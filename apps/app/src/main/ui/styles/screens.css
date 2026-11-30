@@ -473,6 +473,19 @@
   min-width: 0;
 }
 
+/* Floor for a register card whose rows are still behind the loading delay:
+ * during the 180ms wait the card keeps real room instead of collapsing into
+ * a border-only sliver that jumps when the skeleton paints. */
+.register-loading-reserve {
+  min-block-size: 14rem;
+}
+
+@media (width < 768px) {
+  .register-loading-reserve {
+    min-block-size: 12rem;
+  }
+}
+
 .register-loading-card {
   padding: var(--table-cell-padding);
   border-bottom: var(--border-w) solid var(--border);
@@ -2054,7 +2067,10 @@ button.receipt-title {
     font-weight: 600;
     line-height: var(--leading-body);
   }
-  .register-summary .metric-value .ui-skeleton {
+  /* Phone figure placeholders share the component's own scope, so every
+     MetricStrip keeps the same compact geometry, not just register
+     summaries. The wide skeleton already rides its 1lh utility class. */
+  .metric-strip .metric-value .ui-skeleton {
     width: 2.75rem;
     height: 1em;
   }

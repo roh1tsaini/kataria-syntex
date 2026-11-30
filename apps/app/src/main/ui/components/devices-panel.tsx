@@ -16,6 +16,7 @@ import {
   RegisterCard,
   RegisterTable,
 } from "@/ui/components/register-card";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   Empty,
@@ -212,14 +213,25 @@ function deviceFocusTarget(
   );
 }
 
-/** Matches the session rows while their first request is pending. */
-function DevicesPanelSkeleton() {
+/**
+ * Matches the session rows while their first request is pending. Wide layouts
+ * load the same devices table skeleton as the route (real `thead`, three
+ * rows); phone keeps the session row list.
+ */
+function DevicesPanelSkeleton({ phone }: { phone: boolean }) {
+  if (!phone) {
+    return (
+      <RegisterRowsSkeleton kind="devices" rows={3} label="Loading devices" />
+    );
+  }
   return (
     <div role="status" aria-live="polite">
       <span className="sr-only">Loading devices</span>
-      {Array.from({ length: 3 }).map((_, i) => (
-        <DeviceRowSkeleton key={i} action={i > 0} />
-      ))}
+      <div aria-hidden>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <DeviceRowSkeleton key={i} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -341,7 +353,7 @@ export function DevicesPanel() {
         {(!loadError || ordered.length > 0) && (
           <RegisterCard className="devices-register">
             {showSkeleton ? (
-              <DevicesPanelSkeleton />
+              <DevicesPanelSkeleton phone={phone} />
             ) : ordered.length === 0 ? (
               <Empty className="m-4 w-auto border-0">
                 <EmptyHeader>

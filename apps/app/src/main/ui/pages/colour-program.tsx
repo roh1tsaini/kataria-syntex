@@ -74,7 +74,6 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
-  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
@@ -2208,6 +2207,7 @@ export function ColourProgramPage() {
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton
             width={layer.kind === "edit" ? "form" : "compact"}
+            hasDescription
           />
         </div>
       );
@@ -2296,7 +2296,9 @@ export function ColourProgramPage() {
     if (layer.kind === "history") {
       return (
         <div key={key} {...layerProps}>
-          <Suspense fallback={<WorkLayerSkeleton width="compact" />}>
+          <Suspense
+            fallback={<WorkLayerSkeleton width="compact" hasDescription />}
+          >
             <ColourProgramHistoryPage
               entryId={found.id}
               description={`${shadeDisplay(found)} · ${fmtDay(found.date)}`}
@@ -2391,242 +2393,230 @@ export function ColourProgramPage() {
                 )}
               </Empty>
             </RegisterCard>
-          ) : !listQuery.data ? (
-            !listQuery.error &&
-            showLoading && (
-              <>
+          ) : (
+            <>
+              <div aria-busy={refreshing || undefined}>
                 <MetricStrip
                   className="register-summary"
                   label="Color program summary"
-                  metrics={summaryMetrics(undefined)}
+                  filtered={filtered}
+                  pending={refreshing}
+                  metrics={summaryMetrics(summary)}
                 />
-                <section className="register-section" aria-busy="true">
-                  <RegisterToolbarSkeleton
-                    showFilters
-                    description={REGISTER_SCOPE}
+              </div>
+              <section ref={registerSectionRef} className="register-section">
+                <RegisterToolbar
+                  title="Entries"
+                  description={REGISTER_SCOPE}
+                  loading={!listQuery.data}
+                  count={listQuery.data ? items.length : undefined}
+                  total={companyTotal}
+                  search={search}
+                  onSearchChange={setSearch}
+                  searchLabel="Search color program"
+                  placeholder="Search entries"
+                  sort={sort}
+                  sortOptions={SORT_OPTIONS}
+                  onSortChange={setSort}
+                  filters={filters}
+                  onClearFilters={() => {
+                    setStatusFilter("all");
+                    setWorkerFilter("");
+                    setDeliveryFilter("");
+                    setBrokerFilter("");
+                  }}
+                  onClearAll={clearAllFilters}
+                >
+                  <RegisterFilterField
+                    label="Status"
+                    value={statusFilter}
+                    onChange={(value) =>
+                      setStatusFilter(value as ColourProgramQuery["status"])
+                    }
+                    options={[
+                      { value: "all", label: "All entries" },
+                      { value: "pending", label: "Pending" },
+                      { value: "delivered", label: "Delivered" },
+                    ]}
                   />
-                  <RegisterCard>
-                    <RegisterRowsSkeleton
-                      kind="sends"
-                      rows={3}
-                      label="Loading color program"
-                    />
-                  </RegisterCard>
-                </section>
-              </>
-            )
-          ) : (
-            companyId && (
-              <>
-                <div aria-busy={refreshing || undefined}>
-                  <MetricStrip
-                    className="register-summary"
-                    label="Color program summary"
-                    filtered={filtered}
-                    pending={refreshing}
-                    metrics={summaryMetrics(summary)}
+                  <RegisterFilterField
+                    label="Delivery party"
+                    value={deliveryFilter || "__all"}
+                    onChange={(value) =>
+                      setDeliveryFilter(value === "__all" ? "" : value)
+                    }
+                    options={[
+                      { value: "__all", label: "All parties" },
+                      ...deliveryPartyOptions.map((item) => ({
+                        value: item.id,
+                        label: item.name,
+                      })),
+                    ]}
                   />
-                </div>
-                <section ref={registerSectionRef} className="register-section">
-                  <RegisterToolbar
-                    title="Entries"
-                    description={REGISTER_SCOPE}
-                    count={items.length}
-                    total={companyTotal}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchLabel="Search color program"
-                    placeholder="Search entries"
-                    sort={sort}
-                    sortOptions={SORT_OPTIONS}
-                    onSortChange={setSort}
-                    filters={filters}
-                    onClearFilters={() => {
-                      setStatusFilter("all");
-                      setWorkerFilter("");
-                      setDeliveryFilter("");
-                      setBrokerFilter("");
-                    }}
-                    onClearAll={clearAllFilters}
-                  >
-                    <RegisterFilterField
-                      label="Status"
-                      value={statusFilter}
-                      onChange={(value) =>
-                        setStatusFilter(value as ColourProgramQuery["status"])
-                      }
-                      options={[
-                        { value: "all", label: "All entries" },
-                        { value: "pending", label: "Pending" },
-                        { value: "delivered", label: "Delivered" },
-                      ]}
-                    />
-                    <RegisterFilterField
-                      label="Delivery party"
-                      value={deliveryFilter || "__all"}
-                      onChange={(value) =>
-                        setDeliveryFilter(value === "__all" ? "" : value)
-                      }
-                      options={[
-                        { value: "__all", label: "All parties" },
-                        ...deliveryPartyOptions.map((item) => ({
-                          value: item.id,
-                          label: item.name,
-                        })),
-                      ]}
-                    />
-                    <RegisterFilterField
-                      label="Broker"
-                      value={brokerFilter || "__all"}
-                      onChange={(value) =>
-                        setBrokerFilter(value === "__all" ? "" : value)
-                      }
-                      options={[
-                        { value: "__all", label: "All brokers" },
-                        ...brokerOptions.map((item) => ({
-                          value: item.id,
-                          label: item.name,
-                        })),
-                      ]}
-                    />
-                    <RegisterFilterField
-                      label="Worker"
-                      value={workerFilter || "__all"}
-                      onChange={(value) =>
-                        setWorkerFilter(value === "__all" ? "" : value)
-                      }
-                      options={[
-                        { value: "__all", label: "All workers" },
-                        ...workerOptions.map((item) => ({
-                          value: item.id,
-                          label: item.name,
-                        })),
-                      ]}
-                    />
-                  </RegisterToolbar>
-                  <RegisterCard aria-busy={refreshing || undefined}>
-                    {!items.length && !filtered ? (
-                      <Empty className="m-3 border-0 md:m-4">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <Palette aria-hidden />
-                          </EmptyMedia>
-                          <EmptyTitle>No color program entries</EmptyTitle>
-                          <EmptyDescription>
-                            {canManage
-                              ? "Planned shade weights and their deliveries appear here."
-                              : "Shade quantities planned on job sends appear here."}
-                          </EmptyDescription>
-                        </EmptyHeader>
-                      </Empty>
-                    ) : !items.length ? (
-                      <RegisterNoMatches onClear={clearAllFilters} />
-                    ) : phone ? (
-                      <>
-                        <ul
-                          className="receipt-cards register-virtual-list"
-                          style={{ height: cardsWindow.getTotalSize() }}
-                        >
-                          {cardsItems.map((virtualRow) => {
-                            const entry = reveal.rows[virtualRow.index];
-                            if (!entry) return null;
-                            return (
-                              <ColourProgramRegisterRow
-                                key={entry.id}
-                                entry={entry}
-                                index={virtualRow.index}
-                                isLast={
-                                  virtualRow.index === reveal.rows.length - 1
-                                }
-                                start={virtualRow.start}
-                                measure={cardsWindow.measureElement}
-                                canManage={canManage}
-                                openDetail={openDetail}
-                                actionsFor={actionsFor}
-                              />
-                            );
-                          })}
-                        </ul>
-                        {revealEnd}
-                      </>
+                  <RegisterFilterField
+                    label="Broker"
+                    value={brokerFilter || "__all"}
+                    onChange={(value) =>
+                      setBrokerFilter(value === "__all" ? "" : value)
+                    }
+                    options={[
+                      { value: "__all", label: "All brokers" },
+                      ...brokerOptions.map((item) => ({
+                        value: item.id,
+                        label: item.name,
+                      })),
+                    ]}
+                  />
+                  <RegisterFilterField
+                    label="Worker"
+                    value={workerFilter || "__all"}
+                    onChange={(value) =>
+                      setWorkerFilter(value === "__all" ? "" : value)
+                    }
+                    options={[
+                      { value: "__all", label: "All workers" },
+                      ...workerOptions.map((item) => ({
+                        value: item.id,
+                        label: item.name,
+                      })),
+                    ]}
+                  />
+                </RegisterToolbar>
+                <RegisterCard aria-busy={refreshing || undefined}>
+                  {!listQuery.data ? (
+                    showLoading ? (
+                      <RegisterRowsSkeleton
+                        kind="colorProgram"
+                        rows={3}
+                        label="Loading color program"
+                      />
                     ) : (
-                      <RegisterTable
-                        label="Color program"
-                        criteriaKey={viewKey}
-                        footer={revealEnd}
+                      // The card keeps its room through the loading delay
+                      // instead of collapsing until the skeleton reveals.
+                      !listQuery.error && (
+                        <div className="register-loading-reserve" aria-hidden />
+                      )
+                    )
+                  ) : !items.length && !filtered ? (
+                    <Empty className="m-3 border-0 md:m-4">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <Palette aria-hidden />
+                        </EmptyMedia>
+                        <EmptyTitle>No color program entries</EmptyTitle>
+                        <EmptyDescription>
+                          {canManage
+                            ? "Planned shade weights and their deliveries appear here."
+                            : "Shade quantities planned on job sends appear here."}
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : !items.length ? (
+                    <RegisterNoMatches onClear={clearAllFilters} />
+                  ) : phone ? (
+                    <>
+                      <ul
+                        className="receipt-cards register-virtual-list"
+                        style={{ height: cardsWindow.getTotalSize() }}
                       >
-                        <table className="data-table job-table">
-                          <thead>
-                            <tr>
-                              <th scope="col">Shade / quality</th>
-                              <th scope="col">Delivery party / broker</th>
-                              <SortableHeading
-                                column="date"
-                                sort={sort}
-                                onSortChange={setSort}
-                              >
-                                Worker / date
-                              </SortableHeading>
-                              <th scope="col" className="numeric">
-                                Planned kg
-                              </th>
-                              <th scope="col" className="numeric">
-                                Delivered kg
-                              </th>
-                              <SortableHeading
-                                column="pendingKg"
-                                sort={sort}
-                                onSortChange={setSort}
-                                numeric
-                              >
-                                Pending kg
-                              </SortableHeading>
-                              {canManage && (
-                                <th
-                                  scope="col"
-                                  className="register-col-actions text-right"
-                                >
-                                  Actions
-                                </th>
-                              )}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <RegisterWindowRows
-                              items={tableItems}
-                              colSpan={tableColSpan}
-                              renderRow={(virtualRow) => {
-                                const entry = reveal.rows[virtualRow.index];
-                                if (!entry) return null;
-                                return (
-                                  <ColourProgramRegisterRow
-                                    key={entry.id}
-                                    entry={entry}
-                                    index={virtualRow.index}
-                                    isLast={
-                                      virtualRow.index ===
-                                      reveal.rows.length - 1
-                                    }
-                                    measure={tableWindow.measureElement}
-                                    canManage={canManage}
-                                    openDetail={openDetail}
-                                    actionsFor={actionsFor}
-                                  />
-                                );
-                              }}
+                        {cardsItems.map((virtualRow) => {
+                          const entry = reveal.rows[virtualRow.index];
+                          if (!entry) return null;
+                          return (
+                            <ColourProgramRegisterRow
+                              key={entry.id}
+                              entry={entry}
+                              index={virtualRow.index}
+                              isLast={
+                                virtualRow.index === reveal.rows.length - 1
+                              }
+                              start={virtualRow.start}
+                              measure={cardsWindow.measureElement}
+                              canManage={canManage}
+                              openDetail={openDetail}
+                              actionsFor={actionsFor}
                             />
-                            <RegisterVirtualSpacer
-                              height={tableBottom}
-                              colSpan={tableColSpan}
-                            />
-                          </tbody>
-                        </table>
-                      </RegisterTable>
-                    )}
-                  </RegisterCard>
-                </section>
-              </>
-            )
+                          );
+                        })}
+                      </ul>
+                      {revealEnd}
+                    </>
+                  ) : (
+                    <RegisterTable
+                      label="Color program"
+                      criteriaKey={viewKey}
+                      footer={revealEnd}
+                    >
+                      <table className="data-table job-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Shade / quality</th>
+                            <th scope="col">Delivery party / broker</th>
+                            <SortableHeading
+                              column="date"
+                              sort={sort}
+                              onSortChange={setSort}
+                            >
+                              Worker / date
+                            </SortableHeading>
+                            <th scope="col" className="numeric">
+                              Planned kg
+                            </th>
+                            <th scope="col" className="numeric">
+                              Delivered kg
+                            </th>
+                            <SortableHeading
+                              column="pendingKg"
+                              sort={sort}
+                              onSortChange={setSort}
+                              numeric
+                            >
+                              Pending kg
+                            </SortableHeading>
+                            {canManage && (
+                              <th
+                                scope="col"
+                                className="register-col-actions text-right"
+                              >
+                                Actions
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <RegisterWindowRows
+                            items={tableItems}
+                            colSpan={tableColSpan}
+                            renderRow={(virtualRow) => {
+                              const entry = reveal.rows[virtualRow.index];
+                              if (!entry) return null;
+                              return (
+                                <ColourProgramRegisterRow
+                                  key={entry.id}
+                                  entry={entry}
+                                  index={virtualRow.index}
+                                  isLast={
+                                    virtualRow.index === reveal.rows.length - 1
+                                  }
+                                  measure={tableWindow.measureElement}
+                                  canManage={canManage}
+                                  openDetail={openDetail}
+                                  actionsFor={actionsFor}
+                                />
+                              );
+                            }}
+                          />
+                          <RegisterVirtualSpacer
+                            height={tableBottom}
+                            colSpan={tableColSpan}
+                          />
+                        </tbody>
+                      </table>
+                    </RegisterTable>
+                  )}
+                </RegisterCard>
+              </section>
+            </>
           )}
         </PageLayout>
       </div>

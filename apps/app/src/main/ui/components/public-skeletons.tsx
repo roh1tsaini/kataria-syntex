@@ -2,28 +2,46 @@ import { Skeleton } from "@/ui/components/motion";
 import { Card, CardContent, CardHeader } from "@/ui/components/ui/card";
 import "@/ui/styles/signed-out.css";
 
+/** The public pages' brand row: the app mark, its name, the appearance control. */
+function PublicHeaderSkeleton() {
+  return (
+    <header className="public-page-header" aria-hidden>
+      <div className="flex min-w-0 items-center gap-(--surface-padding)">
+        <Skeleton shape="control" className="size-11 shrink-0" />
+        <Skeleton className="h-5 w-40 max-w-full" />
+      </div>
+      <Skeleton shape="circle" className="size-(--control-h) shrink-0" />
+    </header>
+  );
+}
+
 export function AuthSkeleton() {
   return (
     <main className="auth-page" role="status" aria-label="Loading sign-in">
-      <header className="public-page-header" aria-hidden>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Skeleton className="size-11 rounded-(--radius-control)" />
-          <Skeleton className="h-5 w-40 max-w-full" />
-        </div>
-        <Skeleton className="size-11 rounded-full" />
-      </header>
+      <PublicHeaderSkeleton />
       <div className="auth-body" aria-hidden>
         <div className="auth-frame">
           <Card className="auth-card">
             <CardHeader>
-              <Skeleton className="h-9 w-36 max-w-full" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-40 max-w-full" />
+              <Skeleton className="auth-title h-[1lh] w-36 leading-snug" />
+              <Skeleton className="h-[1lh] w-64 max-w-full" />
             </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-4 w-40 max-w-full" />
-              <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
-              <Skeleton className="h-(--control-h-lg) w-full rounded-full" />
+            <CardContent>
+              {/* The card body mirrors the page's own first frame while the
+               * sign-in settings load: the waiting line, then the footer with
+               * the step switch. */}
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+                  <Skeleton shape="circle" className="size-5" />
+                  <Skeleton className="h-[1lh] w-48 max-w-full" />
+                </div>
+                <div className="flex flex-col gap-2 border-t border-border pt-4">
+                  <Skeleton
+                    shape="pill"
+                    className="h-(--control-h) w-36 max-w-full"
+                  />
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -36,26 +54,42 @@ export function ScanApproveSkeleton() {
   return (
     <main role="status" aria-label="Loading approval" className="approval-page">
       <header className="public-page-header" aria-hidden>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Skeleton className="size-11 rounded-(--radius-control)" />
-          <Skeleton className="h-5 w-40 max-w-full" />
+        <div className="flex min-w-0 items-center gap-2">
+          {/* The real header leads with the Go home circle before the brand. */}
+          <Skeleton shape="circle" className="size-(--control-h) shrink-0" />
+          <div className="flex min-w-0 items-center gap-(--surface-padding)">
+            <Skeleton shape="control" className="size-11 shrink-0" />
+            <Skeleton className="h-5 w-40 max-w-full" />
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Skeleton className="size-(--control-h) rounded-full" />
-          <Skeleton className="size-(--control-h) rounded-full" />
-        </div>
+        <Skeleton shape="circle" className="size-(--control-h) shrink-0" />
       </header>
       <div className="auth-body" aria-hidden>
         <div className="approval-frame">
           <Card className="auth-card">
             <CardHeader>
-              <Skeleton className="size-10 rounded-full" />
-              <Skeleton className="mt-4 h-8 w-44 max-w-full" />
-              <Skeleton className="h-4 w-full" />
+              <Skeleton shape="circle" className="size-8" />
+              <Skeleton className="auth-title mt-4 h-[1lh] w-44 leading-snug" />
+              <Skeleton className="h-[1lh] w-full max-w-72" />
             </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-16 w-full rounded-(--radius-surface)" />
-              <Skeleton className="h-(--control-h-lg) w-full rounded-full" />
+            <CardContent className="flex flex-col gap-4">
+              {/* The waiting approval names the request's own facts, which the
+               * loaded page also holds with placeholder values while the QR
+               * info loads. */}
+              <dl className="approval-details">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Claims to be</dt>
+                  <dd className="font-medium text-foreground">
+                    <Skeleton className="h-3 w-28 max-w-full" />
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Signs in as</dt>
+                  <dd className="font-medium text-foreground">
+                    <Skeleton className="h-3 w-20 max-w-full" />
+                  </dd>
+                </div>
+              </dl>
             </CardContent>
           </Card>
         </div>
@@ -72,13 +106,7 @@ export function DownloadSkeleton() {
       role="status"
       aria-label="Loading downloads"
     >
-      <header className="public-page-header" aria-hidden>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Skeleton className="size-11 rounded-(--radius-control)" />
-          <Skeleton className="h-5 w-40 max-w-full" />
-        </div>
-        <Skeleton className="size-11 rounded-full" />
-      </header>
+      <PublicHeaderSkeleton />
       <div className="download-content" aria-hidden>
         <div className="download-heading">
           <div className="min-w-0 space-y-3">
@@ -86,7 +114,10 @@ export function DownloadSkeleton() {
             <Skeleton className="h-4 w-80 max-w-full" />
             <Skeleton className="h-4 w-28 max-w-full" />
           </div>
-          <Skeleton className="h-(--control-h-lg) w-40 max-md:w-full rounded-full" />
+          <Skeleton
+            shape="pill"
+            className="h-(--control-h-lg) w-40 max-md:w-full"
+          />
         </div>
         <div className="download-grid">
           {[2, 2, 1].map((targets, platform) => (
@@ -101,7 +132,10 @@ export function DownloadSkeleton() {
                     <div className="min-w-0 flex-1 space-y-2">
                       <Skeleton className="h-4 w-32 max-w-full" />
                     </div>
-                    <Skeleton className="h-(--control-h) w-28 max-w-full rounded-full" />
+                    <Skeleton
+                      shape="pill"
+                      className="h-(--control-h) w-28 max-w-full"
+                    />
                   </li>
                 ))}
               </ul>

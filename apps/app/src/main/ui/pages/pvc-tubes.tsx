@@ -58,7 +58,6 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
-  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
@@ -430,25 +429,22 @@ export function PvcTubesPage() {
           />
 
           <section className="register-section">
-            {itemsQuery.isPending ? (
-              <RegisterToolbarSkeleton showFilters={false} />
-            ) : (
-              <RegisterToolbar
-                title="Tube items"
-                count={loading ? undefined : filtered.length}
-                total={loading ? undefined : items.length}
-                search={search}
-                onSearchChange={setSearch}
-                searchLabel="Search PVC tubes"
-                placeholder="Search tubes"
-                sort={sort}
-                sortOptions={SORT_OPTIONS}
-                onSortChange={setSort}
-                filters={[]}
-                onClearFilters={() => undefined}
-                onClearAll={() => setSearch("")}
-              />
-            )}
+            <RegisterToolbar
+              title="Tube items"
+              loading={itemsQuery.isPending}
+              count={loading ? undefined : filtered.length}
+              total={loading ? undefined : items.length}
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search PVC tubes"
+              placeholder="Search tubes"
+              sort={sort}
+              sortOptions={SORT_OPTIONS}
+              onSortChange={setSort}
+              filters={[]}
+              onClearFilters={() => undefined}
+              onClearAll={() => setSearch("")}
+            />
 
             <RegisterCard>
               {itemsQuery.isError ? (
@@ -470,7 +466,11 @@ export function PvcTubesPage() {
                   </ScreenNotice>
                 </div>
               ) : itemsQuery.isPending ? (
-                <DelayedSkeleton>
+                <DelayedSkeleton
+                  reserve={
+                    <div className="register-loading-reserve" aria-hidden />
+                  }
+                >
                   <RegisterRowsSkeleton
                     kind="pvc"
                     rows={3}
@@ -768,7 +768,7 @@ function PvcItemLookupState({
   onBack: () => void;
 }) {
   if (!isError && isPending) {
-    return <WorkLayerSkeleton width="form" onBack={onBack} />;
+    return <WorkLayerSkeleton width="form" hasDescription onBack={onBack} />;
   }
   if (isError) {
     return (

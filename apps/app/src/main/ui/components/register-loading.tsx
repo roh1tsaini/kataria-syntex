@@ -1,17 +1,11 @@
-import { lazy, Suspense } from "react";
 import { Skeleton } from "@/ui/components/motion";
 import {
   RegisterCardActions,
   RegisterCardHeader,
 } from "@/ui/components/register-chrome";
+import { RegisterBoardSkeleton } from "@/ui/components/register-board-skeleton";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-
-const RegisterBoardSkeleton = lazy(() =>
-  import("./register-board-skeleton").then((module) => ({
-    default: module.RegisterBoardSkeleton,
-  })),
-);
 
 export type RegisterKind =
   | "orders"
@@ -21,6 +15,8 @@ export type RegisterKind =
   | "arrivals"
   | "masters"
   | "colorRecipes"
+  | "colorProgram"
+  | "devices"
   | "recycle"
   | "pvc"
   | "packing"
@@ -47,6 +43,16 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   ],
   masters: ["Name", "Details", "Actions"],
   colorRecipes: ["Color / shade", "Party", "Saved recipes", "Actions"],
+  colorProgram: [
+    "Shade / quality",
+    "Delivery party / broker",
+    "Worker / date",
+    "Planned kg",
+    "Delivered kg",
+    "Pending kg",
+    "Actions",
+  ],
+  devices: ["Device", "Last active", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
   pvc: [
     "Supplier",
@@ -74,6 +80,8 @@ const NUMERIC_COLUMNS = new Map<string, "weight" | "value">([
   ["Sent kg", "weight"],
   ["Pending kg", "weight"],
   ["Net received", "weight"],
+  ["Planned kg", "weight"],
+  ["Delivered kg", "weight"],
   // PVC figures size to their own values; the loaded table sets no kg width.
   ["Pieces / bag", "value"],
   ["Weight / tube kg", "value"],
@@ -93,11 +101,18 @@ export function RegisterRowsSkeleton({
   view = "list",
   rows = 4,
   label = "Loading records",
+  boardColumns,
 }: {
   kind: RegisterKind;
   view?: "list" | "board";
   rows?: number;
   label?: string;
+  /**
+   * Exact loaded board column count when the caller knows it, such as a
+   * permission-filtered overview; the board skeleton otherwise uses its
+   * per-kind default.
+   */
+  boardColumns?: number;
 }) {
   const phone = useFormFactor();
   const columns = COLUMNS[kind];
@@ -115,6 +130,7 @@ export function RegisterRowsSkeleton({
     kind === "raw" ||
     kind === "sends" ||
     kind === "arrivals" ||
+    kind === "colorProgram" ||
     kind === "pvc" ||
     kind === "packing" ||
     kind === "challan";
@@ -122,11 +138,11 @@ export function RegisterRowsSkeleton({
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
       {view === "board" ? (
-        <Suspense
-          fallback={<div className="register-loading-board" aria-hidden />}
-        >
-          <RegisterBoardSkeleton kind={kind} phone={phone} />
-        </Suspense>
+        <RegisterBoardSkeleton
+          kind={kind}
+          phone={phone}
+          columns={boardColumns}
+        />
       ) : phone ? (
         <div aria-hidden>
           {Array.from({ length: rows }, (_, row) => (
@@ -157,14 +173,15 @@ export function RegisterRowsSkeleton({
                 status={
                   kind === "sends" ||
                   kind === "arrivals" ||
-                  kind === "orders" ? (
-                    <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
+                  kind === "orders" ||
+                  kind === "colorProgram" ? (
+                    <Skeleton className="h-5 w-16" />
                   ) : undefined
                 }
               >
-                <Skeleton className="h-(--touch-min) w-24 rounded-full" />
+                <Skeleton shape="pill" className="h-(--touch-min) w-24" />
                 {actionCount > 1 && (
-                  <Skeleton className="size-(--touch-min) rounded-full" />
+                  <Skeleton shape="pill" className="size-(--touch-min)" />
                 )}
               </RegisterCardActions>
             </div>
@@ -214,7 +231,8 @@ export function RegisterRowsSkeleton({
                           {Array.from({ length: actionCount }, (_, action) => (
                             <Skeleton
                               key={action}
-                              className="h-(--control-h-sm) min-h-(--touch-min) w-16 rounded-full"
+                              shape="pill"
+                              className="h-(--control-h-sm) min-h-(--touch-min) w-16"
                             />
                           ))}
                         </div>

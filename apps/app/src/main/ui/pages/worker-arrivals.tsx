@@ -47,7 +47,6 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
-  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
@@ -976,7 +975,8 @@ export function WorkerArrivalsPage() {
       return (
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton
-            width={layer.kind === "edit" ? "form" : "standard"}
+            width={layer.kind === "edit" ? "form" : "compact"}
+            hasDescription={layer.kind !== "edit"}
           />
         </div>
       );
@@ -1020,6 +1020,7 @@ export function WorkerArrivalsPage() {
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton
             width={layer.kind === "edit" ? "form" : "compact"}
+            hasDescription={layer.kind !== "edit"}
           />
         </div>
       );
@@ -1192,28 +1193,10 @@ export function WorkerArrivalsPage() {
                 )}
               </Empty>
             </RegisterCard>
-          ) : !firstPage ? (
-            !error && (
-              <DelayedSkeleton>
-                <section className="register-section" aria-busy="true">
-                  <RegisterToolbarSkeleton
-                    showFilters={false}
-                    showViewControl
-                  />
-                  <RegisterCard>
-                    <RegisterRowsSkeleton
-                      kind="arrivals"
-                      view={registerView}
-                      rows={3}
-                      label="Loading received yarn"
-                    />
-                  </RegisterCard>
-                </section>
-              </DelayedSkeleton>
-            )
-          ) : (
+          ) : !firstPage && error ? null : (
             <section className="register-section">
               <RegisterToolbar
+                loading={!firstPage}
                 title="Received entries"
                 count={arrivalCount}
                 total={companyTotal}
@@ -1230,7 +1213,20 @@ export function WorkerArrivalsPage() {
                 viewControl={viewControl}
               />
               <RegisterCard>
-                {!companyTotal && !search.trim() ? (
+                {!firstPage ? (
+                  <DelayedSkeleton
+                    reserve={
+                      <div className="register-loading-reserve" aria-hidden />
+                    }
+                  >
+                    <RegisterRowsSkeleton
+                      kind="arrivals"
+                      view={registerView}
+                      rows={3}
+                      label="Loading received yarn"
+                    />
+                  </DelayedSkeleton>
+                ) : !companyTotal && !search.trim() ? (
                   <Empty className="m-3 border-0 md:m-4">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">

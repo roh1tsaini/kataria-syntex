@@ -68,7 +68,6 @@ import {
   RegisterCard,
   RegisterCardActions,
   RegisterTable,
-  RegisterToolbarSkeleton,
 } from "@/ui/components/register-card";
 import {
   REGISTER_NO_MATCH_SEARCH,
@@ -312,15 +311,17 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
 
 function MasterLoadingLayer({
   width,
+  hasDescription,
   active,
   onBack,
 }: {
   width: "form" | "standard";
+  hasDescription: boolean;
   active: boolean;
   onBack: () => void;
 }) {
   useShellBackAction(active ? { onBack, label: "Back" } : null);
-  return <WorkLayerSkeleton width={width} />;
+  return <WorkLayerSkeleton width={width} hasDescription={hasDescription} />;
 }
 
 export function MastersPage() {
@@ -547,6 +548,7 @@ export function MastersPage() {
         <div key={`${layer.kind}:${index}`} {...layerProps}>
           <MasterLoadingLayer
             width="form"
+            hasDescription={layer.kind === "history"}
             active={top}
             onBack={() => closeLayers(index)}
           />
@@ -582,7 +584,7 @@ export function MastersPage() {
     if (!record) return null;
     return (
       <div key={`history:${record.id}:${index}`} {...layerProps}>
-        <Suspense fallback={<WorkLayerSkeleton width="form" />}>
+        <Suspense fallback={<WorkLayerSkeleton width="form" hasDescription />}>
           <MasterHistoryPage
             key={record.id}
             record={record}
@@ -669,35 +671,32 @@ export function MastersPage() {
               className="register-section"
               inert={changingList || records === null}
             >
-              {records === null ? (
-                // Masters has no filters, so only phone keeps a Sort button.
-                <RegisterToolbarSkeleton
-                  showFilters={false}
-                  description={list.description}
-                />
-              ) : (
-                <RegisterToolbar
-                  title={list.label}
-                  // The list's scope belongs with its title and count, not in
-                  // a separate block under the list chips.
-                  description={list.description}
-                  count={firstPage?.count}
-                  total={firstPage?.total}
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchLabel={SEARCH_PLACEHOLDERS[kind]}
-                  placeholder={SEARCH_PLACEHOLDERS[kind]}
-                  sort={sort}
-                  sortOptions={SORTS}
-                  onSortChange={setSort}
-                  filters={[]}
-                  onClearFilters={() => undefined}
-                  onClearAll={() => setSearch("")}
-                />
-              )}
+              <RegisterToolbar
+                title={list.label}
+                // The list's scope belongs with its title and count, not in
+                // a separate block under the list chips.
+                description={list.description}
+                loading={records === null}
+                count={firstPage?.count}
+                total={firstPage?.total}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel={SEARCH_PLACEHOLDERS[kind]}
+                placeholder={SEARCH_PLACEHOLDERS[kind]}
+                sort={sort}
+                sortOptions={SORTS}
+                onSortChange={setSort}
+                filters={[]}
+                onClearFilters={() => undefined}
+                onClearAll={() => setSearch("")}
+              />
               <RegisterCard className="master-register">
                 {records === null ? (
-                  <DelayedSkeleton>
+                  <DelayedSkeleton
+                    reserve={
+                      <div className="register-loading-reserve" aria-hidden />
+                    }
+                  >
                     <RegisterRowsSkeleton
                       kind="masters"
                       label={`Loading ${list.label.toLowerCase()}`}

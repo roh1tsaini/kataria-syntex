@@ -3,10 +3,52 @@
   text-wrap: balance;
 }
 
-.ui-skeleton {
-  max-inline-size: 100%;
-  flex-shrink: 0;
-  background: var(--skeleton-surface);
+@layer components {
+  /* One placeholder surface for every skeleton. The sheen pseudo-element is
+     strictly contained: position, clip and isolation keep the sweep inside
+     the skeleton's own rounded box, so it can never escape its element or
+     paint at the wrong coordinates, whatever the layout around it does.
+     Living in the components layer keeps utility overrides working. */
+  .ui-skeleton {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    isolation: isolate;
+    flex-shrink: 0;
+    max-inline-size: 100%;
+    background: var(--skeleton-surface);
+  }
+
+  .ui-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--skeleton-sheen) 50%,
+      transparent 100%
+    );
+    transform: translateX(-100%);
+    animation: skeleton-shimmer var(--duration-skeleton) var(--ease-pulse)
+      infinite;
+  }
+
+  /* The sweep is the decorative half of the skeleton: reduced motion and
+     contrast needs keep only the calm opacity pulse on the plain surface.
+     The matching app contrast settings live in globals.css. */
+  @media (prefers-reduced-motion: reduce) {
+    .ui-skeleton::after {
+      display: none;
+    }
+  }
+
+  @media (prefers-contrast: more), (forced-colors: active) {
+    .ui-skeleton::after {
+      display: none;
+    }
+  }
 }
 
 [data-slot="field"] :is(input, textarea, button, [role="combobox"]) {

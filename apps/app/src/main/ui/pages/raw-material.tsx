@@ -102,7 +102,6 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
-  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
@@ -122,7 +121,7 @@ import {
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { useLoadingDelay } from "@/ui/hooks/use-loading-delay";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { Button } from "@/ui/components/ui/button";
@@ -501,7 +500,6 @@ export function RawMaterialPage() {
   const { view, setView } = useRegisterView();
   const [params, setParams] = useLiveSearchParams();
   const requestedEntryId = params.get("entry");
-  const loaded = useMasters((s) => s.loaded);
   const companiesLoaded = useMasters((s) => s.companiesLoaded);
   const companies = useMasters((s) => s.companies);
   const activeCompanyId = useMasters((s) => s.activeCompanyId);
@@ -582,7 +580,6 @@ export function RawMaterialPage() {
     register.error && !register.isFetchNextPageError
       ? friendlyError(register.error, "Could not load entries.")
       : mastersError;
-  const showLoading = useLoadingDelay(entries === null && !loadError);
 
   const loadMasters = useCallback(async () => {
     try {
@@ -1083,7 +1080,10 @@ export function RawMaterialPage() {
     [stock, openDetail],
   );
   const canAddCompany = noCompany && canWork(user, "masters.manage");
-  const action = !loaded ? undefined : noCompany ? (
+  // The header action mounts from the first frame: withholding it until the
+  // masters load shifted the wide header once they arrived. The buttons wait
+  // for the active company instead, like every register's create action.
+  const action = noCompany ? (
     canAddCompany ? (
       <PagePrimaryAction
         onClick={() => setCompanyOpen(true)}
@@ -1100,6 +1100,7 @@ export function RawMaterialPage() {
           {
             id: "quality-stock",
             label: "Stock by quality",
+            disabled: !activeCompanyId,
             onSelect: openQualityStock,
           },
           ...(canManage
@@ -1107,6 +1108,7 @@ export function RawMaterialPage() {
                 {
                   id: "opening-stock",
                   label: "Opening stock",
+                  disabled: !activeCompanyId,
                   onSelect: openOpening,
                 },
               ]
@@ -1115,6 +1117,7 @@ export function RawMaterialPage() {
       />
       {canManage && (
         <PagePrimaryAction
+          disabled={!activeCompanyId}
           onClick={openCreate}
           icon={<Plus aria-hidden />}
           label="New receipt"
@@ -1283,7 +1286,10 @@ export function RawMaterialPage() {
     if (!recordEntry)
       return (
         <div key={key} {...layerProps}>
-          <WorkLayerSkeleton />
+          <WorkLayerSkeleton
+            width={layer.kind === "history" ? "form" : "compact"}
+            hasDescription
+          />
         </div>
       );
     if (layer.kind === "receipt-detail") {
@@ -1324,7 +1330,7 @@ export function RawMaterialPage() {
     }
     return (
       <div key={key} {...layerProps}>
-        <Suspense fallback={<WorkLayerSkeleton width="form" />}>
+        <Suspense fallback={<WorkLayerSkeleton width="form" hasDescription />}>
           <HistoryPage
             entry={recordEntry}
             onBack={() => closeLayers(index)}
@@ -1363,7 +1369,7 @@ export function RawMaterialPage() {
             </ScreenNotice>
           )}
 
-          {(entries !== null || showLoading) && (
+          {(entries !== null || !loadError) && (
             <>
               {(entries === null || hasEntries) && (
                 <MetricStrip
@@ -1403,69 +1409,73 @@ export function RawMaterialPage() {
               )}
 
               <section ref={registerSectionRef} className="register-section">
-                {entries === null ? (
-                  <RegisterToolbarSkeleton showViewControl />
-                ) : (
-                  <RegisterToolbar
-                    title="Receipts"
-                    count={summary?.count ?? 0}
-                    total={summary?.total ?? 0}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchLabel="Search raw material entries"
-                    placeholder="Search receipts"
-                    sort={sort}
-                    sortOptions={SORT_OPTIONS}
-                    onSortChange={setSort}
-                    filters={activeFilters}
-                    onClearFilters={() => setFilters(EMPTY_FILTERS)}
-                    onClearAll={clearAll}
-                    viewControl={
-                      <RegisterViewControl value={view} onChange={setView} />
+                <RegisterToolbar
+                  loading={entries === null}
+                  title="Receipts"
+                  count={summary?.count ?? 0}
+                  total={summary?.total ?? 0}
+                  search={search}
+                  onSearchChange={setSearch}
+                  searchLabel="Search raw material entries"
+                  placeholder="Search receipts"
+                  sort={sort}
+                  sortOptions={SORT_OPTIONS}
+                  onSortChange={setSort}
+                  filters={activeFilters}
+                  onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                  onClearAll={clearAll}
+                  viewControl={
+                    <RegisterViewControl value={view} onChange={setView} />
+                  }
+                >
+                  <RegisterFilterField
+                    label="Sender"
+                    value={filters.supplierId}
+                    options={filterOptions.suppliers}
+                    onChange={(supplierId) =>
+                      setFilters((current) => ({ ...current, supplierId }))
                     }
-                  >
-                    <RegisterFilterField
-                      label="Sender"
-                      value={filters.supplierId}
-                      options={filterOptions.suppliers}
-                      onChange={(supplierId) =>
-                        setFilters((current) => ({ ...current, supplierId }))
-                      }
-                    />
-                    <RegisterFilterField
-                      label="Owner"
-                      value={filters.ownerId}
-                      options={filterOptions.owners}
-                      onChange={(ownerId) =>
-                        setFilters((current) => ({ ...current, ownerId }))
-                      }
-                    />
-                    <RegisterFilterField
-                      label="Denier"
-                      value={filters.denier}
-                      options={filterOptions.deniers}
-                      onChange={(denier) =>
-                        setFilters((current) => ({ ...current, denier }))
-                      }
-                    />
-                    <RegisterFilterField
-                      label="Received date"
-                      value={filters.period}
-                      options={REGISTER_PERIOD_OPTIONS}
-                      onChange={(period) =>
-                        setFilters((current) => ({ ...current, period }))
-                      }
-                    />
-                  </RegisterToolbar>
-                )}
+                  />
+                  <RegisterFilterField
+                    label="Owner"
+                    value={filters.ownerId}
+                    options={filterOptions.owners}
+                    onChange={(ownerId) =>
+                      setFilters((current) => ({ ...current, ownerId }))
+                    }
+                  />
+                  <RegisterFilterField
+                    label="Denier"
+                    value={filters.denier}
+                    options={filterOptions.deniers}
+                    onChange={(denier) =>
+                      setFilters((current) => ({ ...current, denier }))
+                    }
+                  />
+                  <RegisterFilterField
+                    label="Received date"
+                    value={filters.period}
+                    options={REGISTER_PERIOD_OPTIONS}
+                    onChange={(period) =>
+                      setFilters((current) => ({ ...current, period }))
+                    }
+                  />
+                </RegisterToolbar>
 
                 <RegisterCard>
                   {entries === null ? (
-                    <RegisterRowsSkeleton
-                      kind="raw"
-                      view={view}
-                      label="Loading entries"
-                    />
+                    <DelayedSkeleton
+                      reserve={
+                        <div className="register-loading-reserve" aria-hidden />
+                      }
+                    >
+                      <RegisterRowsSkeleton
+                        kind="raw"
+                        view={view}
+                        rows={5}
+                        label="Loading entries"
+                      />
+                    </DelayedSkeleton>
                   ) : noCompany ? (
                     <Empty className="m-3 border-0 md:m-4">
                       <EmptyHeader>
@@ -1733,7 +1743,8 @@ function RawSendTask({
   }, [receiptId, companyId, accountId, allowed, attempt]);
 
   if (!allowed || !companyId || !accountId || error || !result) {
-    if (!error) return <WorkLayerSkeleton />;
+    // The send form is a form-width page, so its loading layer matches it.
+    if (!error) return <WorkLayerSkeleton width="form" />;
     return (
       <WorkPage
         id="raw-send-loading"

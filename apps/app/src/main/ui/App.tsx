@@ -320,7 +320,12 @@ function ShellAccess() {
   if (status === "guest" && location.pathname === "/") {
     return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
   }
-  if (permissionsSetup === "checking") return <ShellBootSkeleton />;
+  // Auth loading and the native permission check share one mounted skeleton
+  // branch, so moving from one boot phase to the next reuses the same element
+  // instead of remounting a fresh skeleton that restarts its pulse.
+  if (status === "loading" || permissionsSetup === "checking") {
+    return <ShellBootSkeleton />;
+  }
   if (permissionsSetup) {
     return (
       <Suspense fallback={<ShellBootSkeleton />}>

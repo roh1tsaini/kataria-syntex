@@ -250,8 +250,15 @@ export function AppShell({ children, renderPage }: AppShellProps) {
       id: companyId,
       switches: company.id === null ? company.switches : company.switches + 1,
     });
-  const accessScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}:${company.switches}`;
+  // The account scope remounts the choice host and the shell chrome on a
+  // sign-in, permission or role change. A company switch stays out of the
+  // chrome key on purpose: the sidebar, headers and drawer keep their mount,
+  // and the workspace region inside the shell is keyed instead, so switching
+  // companies never flashes the chrome.
+  const accountScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}`;
+  const accessScope = `${accountScope}:${company.switches}`;
   const scope = `${accessScope}:${workspacePhone}`;
+  const chromeScope = `${accountScope}:${workspacePhone}`;
   const settledScope = useRef<string | null>(null);
   // A new scope or leaving the shell (sign-out) ends the workspace. The first
   // mount and React's development remount keep the same scope, and a cleanup
@@ -300,12 +307,14 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     <PageHeadingProvider>
       <ShellNetwork />
       <ShellBackProvider>
-        <ChoiceScope key={accessScope}>
+        <ChoiceScope key={accountScope}>
+          <ChoiceResetOnCompanySwitch switches={company.switches} />
           <PhonePrimaryActionHostContext.Provider
             value={phone ? primaryActionHost : null}
           >
             <Shell
-              key={scope}
+              key={chromeScope}
+              companySwitches={company.switches}
               workspacePhone={workspacePhone}
               renderPage={renderPage}
               primaryActionHostRef={setPrimaryActionHost}
@@ -317,6 +326,43 @@ export function AppShell({ children, renderPage }: AppShellProps) {
       </ShellBackProvider>
     </PageHeadingProvider>
   );
+}
+
+/**
+ * Closes an open choice overlay on a company switch. The choice scope now
+ * stays mounted across companies, so this replaces the reset its remount
+ * used to perform: nothing opened for the old company stays on screen.
+ */
+function ChoiceResetOnCompanySwitch({ switches }: { switches: number }) {
+  const { current, closeChoice } = useChoiceHost();
+  const seen = useRef(switches);
+  // Before paint, not after: the stale overlay never holds a visible frame
+  // on the new company, and the synchronous close needs no second render.
+  useLayoutEffect(() => {
+    if (seen.current === switches) return;
+    seen.current = switches;
+    if (current !== null) closeChoice();
+  }, [switches, current, closeChoice]);
+  return null;
+}
+
+/**
+ * Owns the work-tab bookkeeping for the shell's workspace region — the
+ * empty-workspace reset on mount, the permission reconcile and the
+ * route-to-tab sync — and hands the visible tabs to the chrome that renders
+ * them. Keyed remounting (a company switch on a wide layout) starts an empty
+ * workspace exactly like a fresh shell, while the chrome around the region
+ * keeps its mount.
+ */
+function WorkspaceRegion({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children: (tabs: ReturnType<typeof useCurrentWorkTabs>) => ReactNode;
+}) {
+  const workTabs = useCurrentWorkTabs(enabled);
+  return <>{children(workTabs)}</>;
 }
 
 function ShellNetwork() {
@@ -387,10 +433,13 @@ function Shell({
   renderPage,
   primaryActionHostRef,
   workspacePhone,
+  companySwitches,
 }: AppShellProps & {
   /** Receives the slot that holds the floating phone primary action. */
   primaryActionHostRef: (node: HTMLDivElement | null) => void;
   workspacePhone: boolean;
+  /** How many company switches happened so far; keys the workspace region. */
+  companySwitches: number;
 }) {
   const location = useLocation();
   const outlet = useOutlet();
@@ -489,6 +538,15 @@ function Shell({
   useLayoutEffect(() => {
     if (location.pathname !== "/settings") lastWorkHref.current = currentHref;
   }, [currentHref, location.pathname]);
+  // A company switch must not carry the old company's task layers into the
+  // remembered work href, Settings' return target or the retained workspace.
+  // The ref resets during render, before anything below reads it, the same
+  // way a fresh shell starts from the first work page.
+  const seenSwitches = useRef(companySwitches);
+  if (seenSwitches.current !== companySwitches) {
+    seenSwitches.current = companySwitches;
+    lastWorkHref.current = fallbackPath;
+  }
   const tabRoute = [...items, ...SETTINGS_LINKS].find(
     (item) =>
       item.to === workTabPath(location.pathname) && item.to !== "/settings",
@@ -508,7 +566,12 @@ function Shell({
     (settingsWide ||
       whatsAppRoute ||
       Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
-  const workTabs = useCurrentWorkTabs(tabbed);
+  // A company switch remounts the workspace region on wide layouts, so the
+  // work-tab workspace starts empty exactly like a fresh shell while this
+  // chrome keeps its mount. Phone layouts have no work tabs: the region
+  // keeps its mount and only the page content inside is keyed, so the phone
+  // header and floating action never rebuild mid-use.
+  const workspaceKey = workspacePhone ? "phone" : `company-${companySwitches}`;
   const workspaceHref = settingsWide ? lastWorkHref.current : currentHref;
   const deferredHref = useDeferredValue(workspaceHref);
   useLayoutEffect(() => {
@@ -626,7 +689,9 @@ function Shell({
       resize.disconnect();
       expand();
     };
-  }, [phone, deferredHref]);
+    // A company switch remounts the workspace region on wide layouts, so the
+    // listeners must re-attach to the fresh scroll container.
+  }, [phone, deferredHref, companySwitches]);
 
   function toggleWideSidebar(moveFocus: boolean) {
     // A closing sidebar becomes inert and an opening one removes the Open
@@ -838,164 +903,186 @@ function Shell({
                   }
                 }}
               >
-                {!phone && (tabbed || desktopWindow() || !sidebarOpen) && (
-                  <header
-                    className={cn(
-                      "shell-topbar",
-                      tabbed && "shell-topbar-tabbed",
-                    )}
-                    style={dragStyle}
-                  >
-                    {!sidebarOpen && (
-                      <Button
-                        ref={sidebarOpenRef}
-                        variant="ghost"
-                        size="icon"
-                        shape="circle"
-                        className="shell-sidebar-toggle"
-                        style={noDragStyle}
-                        aria-label="Open sidebar"
-                        title="Open sidebar (Ctrl or Cmd + B)"
-                        aria-expanded={false}
-                        aria-controls="desktop-sidebar"
-                        onClick={() => toggleWideSidebar(true)}
-                      >
-                        <PanelLeftOpen aria-hidden />
-                      </Button>
-                    )}
-                    {tabbed && (
-                      <WorkTabBar
-                        tabs={workTabs.tabs}
-                        activeId={workTabs.activeId}
-                      />
-                    )}
-                  </header>
-                )}
-                <OfflineBanner />
-                <header
-                  className="mobile-shell-header"
-                  style={noDragStyle}
-                  data-search-open={
-                    phone && choice.current ? "true" : undefined
-                  }
-                >
-                  <div
-                    className="mobile-header-controls"
-                    inert={phone && Boolean(choice.current)}
-                    aria-hidden={
-                      phone && Boolean(choice.current) ? "true" : undefined
-                    }
-                  >
-                    <PhoneNavigationControl
-                      phone={phone}
-                      handle={navigationHandle}
-                      menuRef={menuRef}
-                    />
-                    <ScrolledPageTitle active={phone} />
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      shape="circle"
-                      className="mobile-shell-circle"
-                      aria-label="Search"
-                      onClick={(event) => openSearch(event.currentTarget)}
-                    >
-                      <Search aria-hidden />
-                    </Button>
-                  </div>
-                </header>
-                {/* The floating phone action lives outside the scroll
-                    container and outside the page frame, so a page transition
-                    transform can never re-anchor it. */}
-                <div
-                  ref={primaryActionHostRef}
-                  className="mobile-primary-action-host"
-                  data-search-open={
-                    phone && choice.current ? "true" : undefined
-                  }
-                  inert={phone && Boolean(choice.current)}
-                  aria-hidden={phone && choice.current ? "true" : undefined}
-                />
-                <div
-                  ref={scrollRef}
-                  inert={phone && Boolean(choice.current)}
-                  aria-hidden={phone && choice.current ? "true" : undefined}
-                  className={tabbed ? "shell-workspace" : "shell-scroll"}
-                >
-                  <main
-                    id="main-content"
-                    tabIndex={-1}
-                    className={cn("shell-main", tabbed && "shell-main-tabbed")}
-                  >
-                    <div className="shell-page-stage">
-                      <div
-                        className={
-                          tabbed ? "settings-retained-workspace" : undefined
-                        }
-                        hidden={settingsTask}
-                        inert={settingsTask}
-                      >
-                        {tabbed && renderPage ? (
-                          <WorkTabPages
-                            tabs={workTabs.tabs}
-                            activeId={workTabs.activeId}
-                            renderPage={renderPage}
-                            occluded={settingsWide || choice.current !== null}
-                          />
-                        ) : (
-                          <Suspense
-                            fallback={
-                              <DelayedSkeleton>
-                                {routeSkeleton(location.pathname)}
-                              </DelayedSkeleton>
-                            }
+                <WorkspaceRegion key={workspaceKey} enabled={tabbed}>
+                  {(workTabs) => (
+                    <>
+                      {!phone &&
+                        (tabbed || desktopWindow() || !sidebarOpen) && (
+                          <header
+                            className={cn(
+                              "shell-topbar",
+                              tabbed && "shell-topbar-tabbed",
+                            )}
+                            style={dragStyle}
                           >
-                            <PageTransitionStage
-                              phone={phone}
-                              href={deferredHref}
-                              scrollRef={scrollRef}
-                            >
-                              {renderPage
-                                ? renderPage(deferredHref)
-                                : (children ?? outlet)}
-                            </PageTransitionStage>
-                          </Suspense>
+                            {!sidebarOpen && (
+                              <Button
+                                ref={sidebarOpenRef}
+                                variant="ghost"
+                                size="icon"
+                                shape="circle"
+                                className="shell-sidebar-toggle"
+                                style={noDragStyle}
+                                aria-label="Open sidebar"
+                                title="Open sidebar (Ctrl or Cmd + B)"
+                                aria-expanded={false}
+                                aria-controls="desktop-sidebar"
+                                onClick={() => toggleWideSidebar(true)}
+                              >
+                                <PanelLeftOpen aria-hidden />
+                              </Button>
+                            )}
+                            {tabbed && (
+                              <WorkTabBar
+                                tabs={workTabs.tabs}
+                                activeId={workTabs.activeId}
+                              />
+                            )}
+                          </header>
                         )}
-                      </div>
-                      {settingsWide && (
+                      <OfflineBanner />
+                      <header
+                        className="mobile-shell-header"
+                        style={noDragStyle}
+                        data-search-open={
+                          phone && choice.current ? "true" : undefined
+                        }
+                      >
                         <div
-                          className={
-                            tabbed
-                              ? "settings-task-workspace shell-scroll"
+                          className="mobile-header-controls"
+                          inert={phone && Boolean(choice.current)}
+                          aria-hidden={
+                            phone && Boolean(choice.current)
+                              ? "true"
                               : undefined
                           }
-                          hidden={!settingsTask}
-                          inert={!settingsTask}
                         >
-                          {/* The page carries the gutter and the safe-area
-                              inset, so the sticky save bar docks flush against
-                              the scroll box like the wide work tabs. */}
-                          <div
-                            className={
-                              tabbed ? "settings-task-page" : undefined
-                            }
+                          <PhoneNavigationControl
+                            phone={phone}
+                            handle={navigationHandle}
+                            menuRef={menuRef}
+                          />
+                          <ScrolledPageTitle active={phone} />
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            shape="circle"
+                            className="mobile-shell-circle"
+                            aria-label="Search"
+                            onClick={(event) => openSearch(event.currentTarget)}
                           >
-                            <Suspense
-                              fallback={
-                                <DelayedSkeleton>
-                                  {routeSkeleton("/settings")}
-                                </DelayedSkeleton>
-                              }
-                            >
-                              {children ?? outlet}
-                            </Suspense>
-                          </div>
+                            <Search aria-hidden />
+                          </Button>
                         </div>
-                      )}
-                    </div>
-                  </main>
-                </div>
-                <PageLauncher />
+                      </header>
+                      {/* The floating phone action lives outside the scroll
+                          container and outside the page frame, so a page
+                          transition transform can never re-anchor it. */}
+                      <div
+                        ref={primaryActionHostRef}
+                        className="mobile-primary-action-host"
+                        data-search-open={
+                          phone && choice.current ? "true" : undefined
+                        }
+                        inert={phone && Boolean(choice.current)}
+                        aria-hidden={
+                          phone && choice.current ? "true" : undefined
+                        }
+                      />
+                      <div
+                        ref={scrollRef}
+                        inert={phone && Boolean(choice.current)}
+                        aria-hidden={
+                          phone && choice.current ? "true" : undefined
+                        }
+                        className={tabbed ? "shell-workspace" : "shell-scroll"}
+                      >
+                        <main
+                          id="main-content"
+                          tabIndex={-1}
+                          className={cn(
+                            "shell-main",
+                            tabbed && "shell-main-tabbed",
+                          )}
+                        >
+                          <div className="shell-page-stage">
+                            <div
+                              key={companySwitches}
+                              className={
+                                tabbed
+                                  ? "settings-retained-workspace"
+                                  : undefined
+                              }
+                              hidden={settingsTask}
+                              inert={settingsTask}
+                            >
+                              {tabbed && renderPage ? (
+                                <WorkTabPages
+                                  tabs={workTabs.tabs}
+                                  activeId={workTabs.activeId}
+                                  renderPage={renderPage}
+                                  occluded={
+                                    settingsWide || choice.current !== null
+                                  }
+                                />
+                              ) : (
+                                <Suspense
+                                  fallback={
+                                    <DelayedSkeleton>
+                                      {routeSkeleton(location.pathname)}
+                                    </DelayedSkeleton>
+                                  }
+                                >
+                                  <PageTransitionStage
+                                    phone={phone}
+                                    href={deferredHref}
+                                    scrollRef={scrollRef}
+                                  >
+                                    {renderPage
+                                      ? renderPage(deferredHref)
+                                      : (children ?? outlet)}
+                                  </PageTransitionStage>
+                                </Suspense>
+                              )}
+                            </div>
+                            {settingsWide && (
+                              <div
+                                className={
+                                  tabbed
+                                    ? "settings-task-workspace shell-scroll"
+                                    : undefined
+                                }
+                                hidden={!settingsTask}
+                                inert={!settingsTask}
+                              >
+                                {/* The page carries the gutter and the
+                                    safe-area inset, so the sticky save bar
+                                    docks flush against the scroll box like
+                                    the wide work tabs. */}
+                                <div
+                                  className={
+                                    tabbed ? "settings-task-page" : undefined
+                                  }
+                                >
+                                  <Suspense
+                                    fallback={
+                                      <DelayedSkeleton>
+                                        {routeSkeleton("/settings")}
+                                      </DelayedSkeleton>
+                                    }
+                                  >
+                                    {children ?? outlet}
+                                  </Suspense>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </main>
+                      </div>
+                      <PageLauncher />
+                    </>
+                  )}
+                </WorkspaceRegion>
               </Drawer.Indent>
             </div>
             {phone && (

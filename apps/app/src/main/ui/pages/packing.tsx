@@ -444,6 +444,7 @@ export function PackingPage() {
 
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
+              loading={recordsQuery.isPending}
               title="Packing entries"
               count={companyId && summary ? matchingCount : undefined}
               total={companyId && summary ? totalSaved : undefined}
@@ -502,7 +503,11 @@ export function PackingPage() {
                   </ScreenNotice>
                 </div>
               ) : companyId && recordsQuery.isPending ? (
-                <DelayedSkeleton>
+                <DelayedSkeleton
+                  reserve={
+                    <div className="register-loading-reserve" aria-hidden />
+                  }
+                >
                   <RegisterRowsSkeleton
                     kind="packing"
                     rows={3}
@@ -783,7 +788,9 @@ export function PackingPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" ? (
-              <Suspense fallback={<WorkLayerSkeleton width="form" />}>
+              <Suspense
+                fallback={<WorkLayerSkeleton width="form" hasDescription />}
+              >
                 <OperationHistoryPage
                   kind="packing"
                   company={companyId}

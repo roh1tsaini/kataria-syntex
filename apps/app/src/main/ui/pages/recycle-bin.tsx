@@ -44,7 +44,6 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
-  RegisterToolbarSkeleton,
 } from "@/ui/components/register-card";
 import {
   REGISTER_PERIOD_OPTIONS,
@@ -416,190 +415,186 @@ export function RecycleBinPage() {
 
       {!(loadError && !query.data) && (
         <section ref={registerSectionRef} className="register-section">
-          {!query.data ? (
-            <DelayedSkeleton>
-              <RegisterToolbarSkeleton />
-              <RegisterCard>
+          <RegisterToolbar
+            loading={!query.data}
+            title="Deleted records"
+            count={summary?.count ?? rows.length}
+            total={summary?.total}
+            search={search}
+            onSearchChange={setSearch}
+            searchLabel="Search deleted records"
+            placeholder="Search deleted records"
+            sort={sort}
+            sortOptions={SORT_OPTIONS}
+            onSortChange={setSort}
+            filters={activeFilters}
+            onClearFilters={() => setFilters(EMPTY_FILTERS)}
+            onClearAll={clearAll}
+          >
+            <RegisterFilterField
+              label="Deleted date"
+              value={filters.period}
+              options={REGISTER_PERIOD_OPTIONS}
+              onChange={(period) =>
+                setFilters((current) => ({ ...current, period }))
+              }
+            />
+            <RegisterFilterField
+              label="Restore deadline"
+              value={filters.deadline}
+              options={DEADLINE_OPTIONS}
+              onChange={(deadline) =>
+                setFilters((current) => ({ ...current, deadline }))
+              }
+            />
+          </RegisterToolbar>
+          {/* An empty bin already explains the 30-day rule in its empty
+              state, so the note waits for the first record. */}
+          {(summary?.total ?? 0) > 0 && (
+            <div className="register-note" role="note">
+              <Info aria-hidden />
+              <p>
+                Deleted records stay here for 30 days. Receipts used in a stock
+                check or job-work send stay until that stock check or send is
+                removed.
+              </p>
+            </div>
+          )}
+          <RegisterCard>
+            {!query.data ? (
+              <DelayedSkeleton
+                reserve={
+                  <div className="register-loading-reserve" aria-hidden />
+                }
+              >
                 <RegisterRowsSkeleton
                   kind="recycle"
                   rows={3}
                   label="Loading deleted records"
                 />
-              </RegisterCard>
-            </DelayedSkeleton>
-          ) : (
-            <>
-              <RegisterToolbar
-                title="Deleted records"
-                count={summary?.count ?? rows.length}
-                total={summary?.total}
-                search={search}
-                onSearchChange={setSearch}
-                searchLabel="Search deleted records"
-                placeholder="Search deleted records"
-                sort={sort}
-                sortOptions={SORT_OPTIONS}
-                onSortChange={setSort}
-                filters={activeFilters}
-                onClearFilters={() => setFilters(EMPTY_FILTERS)}
-                onClearAll={clearAll}
-              >
-                <RegisterFilterField
-                  label="Deleted date"
-                  value={filters.period}
-                  options={REGISTER_PERIOD_OPTIONS}
-                  onChange={(period) =>
-                    setFilters((current) => ({ ...current, period }))
-                  }
-                />
-                <RegisterFilterField
-                  label="Restore deadline"
-                  value={filters.deadline}
-                  options={DEADLINE_OPTIONS}
-                  onChange={(deadline) =>
-                    setFilters((current) => ({ ...current, deadline }))
-                  }
-                />
-              </RegisterToolbar>
-              {/* An empty bin already explains the 30-day rule in its empty
-                  state, so the note waits for the first record. */}
-              {(summary?.total ?? 0) > 0 && (
-                <div className="register-note" role="note">
-                  <Info aria-hidden />
-                  <p>
-                    Deleted records stay here for 30 days. Receipts used in a
-                    stock check or job-work send stay until that stock check or
-                    send is removed.
-                  </p>
-                </div>
-              )}
-              <RegisterCard>
-                {(summary?.total ?? 0) === 0 ? (
-                  <Empty className="m-3 border-0 md:m-4">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Trash aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>Nothing in the bin</EmptyTitle>
-                      <EmptyDescription>
-                        Deleted records come here and can be restored. Most are
-                        removed for good after 30 days.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : rows.length === 0 ? (
-                  <RegisterNoMatches onClear={clearAll} />
+              </DelayedSkeleton>
+            ) : (summary?.total ?? 0) === 0 ? (
+              <Empty className="m-3 border-0 md:m-4">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Trash aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>Nothing in the bin</EmptyTitle>
+                  <EmptyDescription>
+                    Deleted records come here and can be restored. Most are
+                    removed for good after 30 days.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : rows.length === 0 ? (
+              <RegisterNoMatches onClear={clearAll} />
+            ) : (
+              <>
+                {revealStart}
+                {!phone ? (
+                  <RegisterTable
+                    label="Deleted records"
+                    criteriaKey={viewKey}
+                    footer={revealEnd}
+                  >
+                    <table className="data-table">
+                      <caption className="sr-only">Deleted records</caption>
+                      <thead>
+                        <tr>
+                          <SortableHeading
+                            column="title"
+                            sort={sort}
+                            onSortChange={setSort}
+                          >
+                            Record
+                          </SortableHeading>
+                          <SortableHeading
+                            column="deletedAt"
+                            sort={sort}
+                            onSortChange={setSort}
+                            className="w-36"
+                          >
+                            Deleted
+                          </SortableHeading>
+                          <SortableHeading
+                            column="purgeAt"
+                            sort={sort}
+                            onSortChange={setSort}
+                            className="w-40"
+                          >
+                            Restore until
+                          </SortableHeading>
+                          <th
+                            scope="col"
+                            className="register-col-actions text-right"
+                          >
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <RegisterWindowRows
+                          items={tableItems}
+                          colSpan={4}
+                          renderRow={(virtualRow) => {
+                            const item = rows[virtualRow.index];
+                            return (
+                              <RecycleRegisterRow
+                                key={`${item.entity}:${item.id}`}
+                                item={item}
+                                index={virtualRow.index}
+                                measure={tableWindow.measureElement}
+                                disabled={
+                                  !canRestore(item) || restoringId !== null
+                                }
+                                loading={restoringId === item.id}
+                                deletedLabel={fmtRelative(
+                                  item.deletedAt,
+                                  relativeTimeOptions,
+                                )}
+                                onRestore={onRestore}
+                              />
+                            );
+                          }}
+                        />
+                        <RegisterVirtualSpacer
+                          height={tableBottom}
+                          colSpan={4}
+                        />
+                      </tbody>
+                    </table>
+                  </RegisterTable>
                 ) : (
-                  <>
-                    {revealStart}
-                    {!phone ? (
-                      <RegisterTable
-                        label="Deleted records"
-                        criteriaKey={viewKey}
-                        footer={revealEnd}
-                      >
-                        <table className="data-table">
-                          <caption className="sr-only">Deleted records</caption>
-                          <thead>
-                            <tr>
-                              <SortableHeading
-                                column="title"
-                                sort={sort}
-                                onSortChange={setSort}
-                              >
-                                Record
-                              </SortableHeading>
-                              <SortableHeading
-                                column="deletedAt"
-                                sort={sort}
-                                onSortChange={setSort}
-                                className="w-36"
-                              >
-                                Deleted
-                              </SortableHeading>
-                              <SortableHeading
-                                column="purgeAt"
-                                sort={sort}
-                                onSortChange={setSort}
-                                className="w-40"
-                              >
-                                Restore until
-                              </SortableHeading>
-                              <th
-                                scope="col"
-                                className="register-col-actions text-right"
-                              >
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <RegisterWindowRows
-                              items={tableItems}
-                              colSpan={4}
-                              renderRow={(virtualRow) => {
-                                const item = rows[virtualRow.index];
-                                return (
-                                  <RecycleRegisterRow
-                                    key={`${item.entity}:${item.id}`}
-                                    item={item}
-                                    index={virtualRow.index}
-                                    measure={tableWindow.measureElement}
-                                    disabled={
-                                      !canRestore(item) || restoringId !== null
-                                    }
-                                    loading={restoringId === item.id}
-                                    deletedLabel={fmtRelative(
-                                      item.deletedAt,
-                                      relativeTimeOptions,
-                                    )}
-                                    onRestore={onRestore}
-                                  />
-                                );
-                              }}
-                            />
-                            <RegisterVirtualSpacer
-                              height={tableBottom}
-                              colSpan={4}
-                            />
-                          </tbody>
-                        </table>
-                      </RegisterTable>
-                    ) : (
-                      <ul
-                        className="receipt-cards register-virtual-list"
-                        style={{ height: cardsWindow.getTotalSize() }}
-                      >
-                        {cardsItems.map((virtualRow) => {
-                          const item = rows[virtualRow.index];
-                          return (
-                            <RecycleRegisterRow
-                              key={`${item.entity}:${item.id}`}
-                              item={item}
-                              index={virtualRow.index}
-                              isLast={virtualRow.index === rows.length - 1}
-                              start={virtualRow.start}
-                              measure={cardsWindow.measureElement}
-                              disabled={
-                                !canRestore(item) || restoringId !== null
-                              }
-                              loading={restoringId === item.id}
-                              deletedLabel={fmtRelative(
-                                item.deletedAt,
-                                relativeTimeOptions,
-                              )}
-                              onRestore={onRestore}
-                            />
-                          );
-                        })}
-                      </ul>
-                    )}
-                    {presentation !== "table" && revealEnd}
-                  </>
+                  <ul
+                    className="receipt-cards register-virtual-list"
+                    style={{ height: cardsWindow.getTotalSize() }}
+                  >
+                    {cardsItems.map((virtualRow) => {
+                      const item = rows[virtualRow.index];
+                      return (
+                        <RecycleRegisterRow
+                          key={`${item.entity}:${item.id}`}
+                          item={item}
+                          index={virtualRow.index}
+                          isLast={virtualRow.index === rows.length - 1}
+                          start={virtualRow.start}
+                          measure={cardsWindow.measureElement}
+                          disabled={!canRestore(item) || restoringId !== null}
+                          loading={restoringId === item.id}
+                          deletedLabel={fmtRelative(
+                            item.deletedAt,
+                            relativeTimeOptions,
+                          )}
+                          onRestore={onRestore}
+                        />
+                      );
+                    })}
+                  </ul>
                 )}
-              </RegisterCard>
-            </>
-          )}
+                {presentation !== "table" && revealEnd}
+              </>
+            )}
+          </RegisterCard>
         </section>
       )}
     </PageLayout>

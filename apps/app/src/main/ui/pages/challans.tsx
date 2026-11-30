@@ -557,6 +557,7 @@ export function ChallansPage() {
 
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
+              loading={recordsQuery.isPending}
               title="Challans"
               count={companyId && summary ? matchingCount : undefined}
               total={companyId && summary ? totalSaved : undefined}
@@ -624,7 +625,11 @@ export function ChallansPage() {
                   </ScreenNotice>
                 </div>
               ) : companyId && recordsQuery.isPending ? (
-                <DelayedSkeleton>
+                <DelayedSkeleton
+                  reserve={
+                    <div className="register-loading-reserve" aria-hidden />
+                  }
+                >
                   <RegisterRowsSkeleton
                     kind="challan"
                     rows={3}
@@ -894,7 +899,9 @@ export function ChallansPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" ? (
-              <Suspense fallback={<WorkLayerSkeleton width="form" />}>
+              <Suspense
+                fallback={<WorkLayerSkeleton width="form" hasDescription />}
+              >
                 <OperationHistoryPage
                   kind="challan"
                   company={companyId}

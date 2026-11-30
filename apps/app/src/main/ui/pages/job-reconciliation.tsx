@@ -70,7 +70,6 @@ import {
   RegisterCardHeader,
   RegisterTable,
 } from "@/ui/components/register-card";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { Badge } from "@/ui/components/ui/badge";
@@ -532,7 +531,19 @@ function KgField({
   );
 }
 
-function StatementLoading() {
+/**
+ * The statement's loading shape: the same section bar and card the loaded
+ * statement opens with, waiting in the quality table's column count on wide
+ * layouts or one balance card's facts on phone, so the swap never changes
+ * the page's geometry.
+ */
+function StatementLoading({
+  phone,
+  canSettle,
+}: {
+  phone: boolean;
+  canSettle: boolean;
+}) {
   return (
     <>
       <MetricStrip
@@ -541,13 +552,120 @@ function StatementLoading() {
         metrics={summaryMetrics(null)}
       />
       <section className="register-section" aria-busy="true">
-        <RegisterBar title={<Skeleton className="h-4 w-36" />} />
+        <RegisterBar title={<Skeleton className="h-[1lh] w-44" />} />
         <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="sends"
-            rows={3}
-            label="Loading reconciliation"
-          />
+          <div
+            role="status"
+            aria-label="Loading reconciliation"
+            className="register-loading"
+          >
+            <span className="sr-only">Loading reconciliation</span>
+            {phone ? (
+              <ul className="receipt-cards" aria-hidden>
+                {[0, 1].map((card) => (
+                  <li key={card} className="receipt-card">
+                    <RegisterCardHeader
+                      quantity={
+                        <>
+                          <Skeleton className="ml-auto h-[1lh] w-20 max-w-full" />
+                          <Skeleton className="receipt-weight-stock h-[1lh] w-28 max-w-full" />
+                        </>
+                      }
+                    >
+                      <Skeleton className="receipt-title h-[1lh] w-32 max-w-full" />
+                    </RegisterCardHeader>
+                    <dl className="job-facts job-reconciliation-card-facts">
+                      {[0, 1, 2, 3, 4, 5].map((fact) => (
+                        <div key={fact}>
+                          <dt>
+                            <Skeleton className="h-[1lh] w-24 max-w-full" />
+                          </dt>
+                          <dd>
+                            <Skeleton className="h-[1lh] w-20 max-w-full" />
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {canSettle && (
+                      <RegisterCardActions>
+                        <Skeleton
+                          shape="pill"
+                          className="h-(--touch-min) w-24"
+                        />
+                      </RegisterCardActions>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="register-table-scroll" aria-hidden>
+                <table className="data-table job-table job-reconciliation-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Quality</th>
+                      <th scope="col" className="numeric">
+                        Opening kg
+                      </th>
+                      <th scope="col" className="numeric">
+                        Out kg
+                      </th>
+                      <th scope="col" className="numeric">
+                        Returned kg
+                      </th>
+                      <th scope="col" className="numeric">
+                        Gain yarn kg
+                      </th>
+                      <th scope="col" className="numeric">
+                        Shortage / surplus kg
+                      </th>
+                      <th scope="col" className="numeric">
+                        Closing kg
+                      </th>
+                      <th scope="col" className="numeric">
+                        Worker closing kg
+                      </th>
+                      {canSettle && (
+                        <th
+                          scope="col"
+                          className="register-col-actions text-right"
+                        >
+                          Actions
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[0, 1, 2].map((row) => (
+                      <tr key={row}>
+                        <td>
+                          <div className="flex h-[1lh] items-center">
+                            <Skeleton className="h-3.5 w-28 max-w-full" />
+                          </div>
+                        </td>
+                        {[0, 1, 2, 3, 4, 5, 6].map((figure) => (
+                          <td key={figure} className="numeric">
+                            <div className="flex h-[1lh] items-center">
+                              <Skeleton className="ml-auto h-3.5 w-20 max-w-full" />
+                            </div>
+                          </td>
+                        ))}
+                        {canSettle && (
+                          <td className="register-col-actions" data-actions="">
+                            <div className="register-row-actions">
+                              <Skeleton
+                                shape="pill"
+                                className="h-(--control-h-sm) min-h-(--touch-min) w-16"
+                              />
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </RegisterCard>
       </section>
     </>
@@ -2572,7 +2690,11 @@ export default function JobReconciliationPage() {
     ) {
       return (
         <div key={key} {...layerProps}>
-          <WorkLayerSkeleton width="form" onBack={() => closeLayers(index)} />
+          <WorkLayerSkeleton
+            width="form"
+            hasDescription
+            onBack={() => closeLayers(index)}
+          />
         </div>
       );
     }
@@ -2957,7 +3079,12 @@ export default function JobReconciliationPage() {
                     <LedgerSection statement={statement} phone={phone} />
                   </div>
                 ) : showLoading ? (
-                  <StatementLoading />
+                  <StatementLoading phone={phone} canSettle={canSettle} />
+                ) : !reconciliation.data && !reconciliation.isError ? (
+                  // The statement's section keeps its room through the
+                  // loading delay instead of appearing once the skeleton
+                  // reveals.
+                  <div className="register-loading-reserve" aria-hidden />
                 ) : (
                   reconciliation.data && (
                     <RegisterCard>

@@ -752,6 +752,9 @@ export function ProcessOverview({
           title="Needs action"
           count={showCount ? totalCount : undefined}
           countLabel="records need action"
+          // Holds the count pill's slot with a same-height placeholder while
+          // the overview loads, so the heading never jumps when it resolves.
+          loading={loading}
         />
         {/* A role that reads none of the four sources gets no search box and no
          * scope note, so Home never offers a control that cannot find anything. */}

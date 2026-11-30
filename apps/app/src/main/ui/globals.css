@@ -207,6 +207,10 @@
   --radius-navigation: 40px;
   --surface-padding: var(--space-3);
   --skeleton-surface: color-mix(in srgb, var(--foreground) 9%, var(--card));
+  /* The sheen band that sweeps a skeleton: card light in light modes, a
+     faint foreground glint in dark ones. Both resolve per skin through the
+     semantic tokens. */
+  --skeleton-sheen: color-mix(in oklab, var(--card) 55%, transparent);
   --overlay-padding: var(--space-5);
   --control-px: var(--space-3);
   --radius-inner: max(
@@ -532,6 +536,9 @@
   --warning: #efc278;
   --info: #8cc2f0;
   --update: #c3a8f5;
+  /* The dark sheen glints from the near-white foreground instead of the dark
+     card, so the sweep reads against the muted surface. */
+  --skeleton-sheen: color-mix(in oklab, var(--foreground) 10%, transparent);
   /* Dark soft fills carry more of the status ink than light ones so a badge
      reads as tinted on the darker cards; each keeps its ink readable on the
      fill. */
@@ -875,6 +882,25 @@
   --color-wc-close-hover: var(--wc-close-hover);
   --color-wc-close-active: var(--wc-close-active);
   --color-wc-close-foreground: var(--wc-close-foreground);
+}
+
+/* Skeleton motion is owned here beside the tokens that time it, never by an
+   implicit framework keyframe: `pulse` is the calm opacity fade every
+   skeleton runs, `skeleton-shimmer` is the contained sheen sweep that
+   primitives.css runs on `.ui-skeleton::after`. */
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 @utility rounded-full {
@@ -1253,6 +1279,27 @@
     animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
   }
+  /* The sheen sweep is dropped, not paused: the calm opacity pulse above is
+   * the whole skeleton under reduced motion. */
+  .ui-skeleton::after {
+    display: none;
+  }
+}
+/* The moving sheen is decoration. Contrast needs, solid surfaces and forced
+   colors drop it entirely and keep the quiet opacity pulse on the plain
+   skeleton surface; only the sweep goes. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .ui-skeleton::after {
+    display: none;
+  }
+}
+:root:is(
+    [data-contrast="high"],
+    [data-contrast="max"],
+    [data-solid-surfaces="true"]
+  )
+  .ui-skeleton::after {
+  display: none;
 }
 @media (prefers-reduced-transparency: reduce),
   (prefers-contrast: more),

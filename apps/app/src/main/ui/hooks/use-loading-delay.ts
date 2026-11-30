@@ -58,9 +58,18 @@ export function useLoadingDelay(pending: boolean, immediate = false) {
 export function DelayedSkeleton({
   children,
   immediate = false,
+  reserve = null,
 }: {
   children: ReactNode;
   immediate?: boolean;
+  /**
+   * Rendered during the delay instead of nothing, so a bordered card keeps
+   * its geometry instead of collapsing into a sliver while no skeleton is
+   * shown yet. Not a skeleton: it must carry no `role="status"` and no
+   * `.register-loading` class, or cached navigations would count a visible
+   * skeleton again.
+   */
+  reserve?: ReactNode;
 }) {
-  return useLoadingDelay(true, immediate) ? children : null;
+  return useLoadingDelay(true, immediate) ? children : reserve;
 }

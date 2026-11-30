@@ -936,6 +936,7 @@ export function OrdersPage() {
               />
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
+                  loading={!firstPage}
                   title="Orders"
                   count={firstPage?.summary.totalMatching}
                   total={
@@ -986,7 +987,11 @@ export function OrdersPage() {
                 </RegisterToolbar>
                 <RegisterCard>
                   {!firstPage && !error ? (
-                    <DelayedSkeleton>
+                    <DelayedSkeleton
+                      reserve={
+                        <div className="register-loading-reserve" aria-hidden />
+                      }
+                    >
                       <RegisterRowsSkeleton kind="orders" view={view} />
                     </DelayedSkeleton>
                   ) : firstPage && rows.length === 0 ? (
@@ -1316,6 +1321,7 @@ export function OrdersPage() {
             ) : !record || !companyId ? (
               <WorkLayerSkeleton
                 width={layer.kind === "edit" ? "form" : "compact"}
+                hasDescription={layer.kind !== "edit"}
               />
             ) : layer.kind === "detail" ? (
               <OrderDetailsPage
@@ -1362,7 +1368,9 @@ export function OrdersPage() {
                 onSaved={saved}
               />
             ) : (
-              <Suspense fallback={<WorkLayerSkeleton width="compact" />}>
+              <Suspense
+                fallback={<WorkLayerSkeleton width="compact" hasDescription />}
+              >
                 <OrderHistoryPage
                   order={record}
                   canRestore={canManage && canWork(user, "history.restore")}

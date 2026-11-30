@@ -16,9 +16,16 @@ function SkeletonBack({ onBack }: { onBack: () => void }) {
 /** Placeholder shown while a task layer waits for its record to load. */
 export function WorkLayerSkeleton({
   width = "compact",
+  hasDescription = false,
   onBack,
 }: {
-  width?: "form" | "compact" | "standard";
+  width?: "form" | "compact" | "standard" | "wide";
+  /**
+   * The loaded work page shows a description line under its title. Pages
+   * without one keep the skeleton without it too, so the header never jumps
+   * when the real page paints.
+   */
+  hasDescription?: boolean;
   onBack?: () => void;
 }) {
   return (
@@ -36,7 +43,9 @@ export function WorkLayerSkeleton({
           <div className="page-header-main">
             <Skeleton className="h-9 w-56 max-w-full" />
           </div>
-          <Skeleton className="page-description h-4 w-80 max-w-full" />
+          {hasDescription && (
+            <Skeleton className="page-description h-4 w-80 max-w-full" />
+          )}
         </div>
       </div>
       <div className="work-page-body" aria-hidden>

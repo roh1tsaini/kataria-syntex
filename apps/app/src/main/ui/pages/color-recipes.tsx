@@ -36,7 +36,6 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
-  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
@@ -366,58 +365,62 @@ export function ColorRecipesPage() {
           />
 
           <section ref={registerSectionRef} className="register-section">
-            {colorsQuery.isPending ? (
-              <RegisterToolbarSkeleton />
-            ) : (
-              <RegisterToolbar
-                title="Color book shades"
-                count={colorsQuery.isError ? undefined : filtered.length}
-                total={colorsQuery.isError ? undefined : colors.length}
-                search={search}
-                onSearchChange={setSearch}
-                searchLabel="Search color recipes"
-                placeholder="Search shades"
-                sort={sort}
-                sortOptions={SORT_OPTIONS}
-                onSortChange={setSort}
-                filters={activeFilters}
-                onClearFilters={() => setFilters(EMPTY_FILTERS)}
-                onClearAll={clearAll}
-              >
-                <RegisterFilterField
-                  label="Recipes"
-                  value={filters.recipeState}
-                  options={[
-                    { value: "", label: "All shades" },
-                    { value: "saved", label: "Has saved recipes" },
-                    { value: "none", label: "Needs recipe" },
-                  ]}
-                  onChange={(value) =>
-                    setFilters((current) => ({
-                      ...current,
-                      recipeState:
-                        value === "saved" || value === "none" ? value : "",
-                    }))
-                  }
-                />
-                <RegisterFilterField
-                  label="Shade tone"
-                  value={filters.tone}
-                  options={[
-                    { value: "", label: "All tones" },
-                    { value: "dark", label: "Dark shades" },
-                    { value: "standard", label: "Standard shades" },
-                  ]}
-                  onChange={(value) =>
-                    setFilters((current) => ({
-                      ...current,
-                      tone:
-                        value === "dark" || value === "standard" ? value : "",
-                    }))
-                  }
-                />
-              </RegisterToolbar>
-            )}
+            <RegisterToolbar
+              title="Color book shades"
+              loading={colorsQuery.isPending}
+              count={
+                colorsQuery.isPending || colorsQuery.isError
+                  ? undefined
+                  : filtered.length
+              }
+              total={
+                colorsQuery.isPending || colorsQuery.isError
+                  ? undefined
+                  : colors.length
+              }
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search color recipes"
+              placeholder="Search shades"
+              sort={sort}
+              sortOptions={SORT_OPTIONS}
+              onSortChange={setSort}
+              filters={activeFilters}
+              onClearFilters={() => setFilters(EMPTY_FILTERS)}
+              onClearAll={clearAll}
+            >
+              <RegisterFilterField
+                label="Recipes"
+                value={filters.recipeState}
+                options={[
+                  { value: "", label: "All shades" },
+                  { value: "saved", label: "Has saved recipes" },
+                  { value: "none", label: "Needs recipe" },
+                ]}
+                onChange={(value) =>
+                  setFilters((current) => ({
+                    ...current,
+                    recipeState:
+                      value === "saved" || value === "none" ? value : "",
+                  }))
+                }
+              />
+              <RegisterFilterField
+                label="Shade tone"
+                value={filters.tone}
+                options={[
+                  { value: "", label: "All tones" },
+                  { value: "dark", label: "Dark shades" },
+                  { value: "standard", label: "Standard shades" },
+                ]}
+                onChange={(value) =>
+                  setFilters((current) => ({
+                    ...current,
+                    tone: value === "dark" || value === "standard" ? value : "",
+                  }))
+                }
+              />
+            </RegisterToolbar>
 
             <RegisterCard>
               {colorsQuery.isError ? (
@@ -439,7 +442,11 @@ export function ColorRecipesPage() {
                   </ScreenNotice>
                 </div>
               ) : colorsQuery.isPending ? (
-                <DelayedSkeleton>
+                <DelayedSkeleton
+                  reserve={
+                    <div className="register-loading-reserve" aria-hidden />
+                  }
+                >
                   <RegisterRowsSkeleton
                     kind="colorRecipes"
                     rows={3}
@@ -700,7 +707,10 @@ export function ColorRecipesPage() {
             className="work-page-host"
           >
             {layer.kind !== "new" && colorsQuery.isPending ? (
-              <WorkLayerSkeleton width="form" />
+              <WorkLayerSkeleton
+                width="form"
+                hasDescription={layer.kind === "history"}
+              />
             ) : layer.kind !== "new" &&
               !colorsQuery.data &&
               colorsQuery.isError ? (
@@ -739,7 +749,9 @@ export function ColorRecipesPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" && seedColor ? (
-              <Suspense fallback={<WorkLayerSkeleton width="form" />}>
+              <Suspense
+                fallback={<WorkLayerSkeleton width="form" hasDescription />}
+              >
                 <MasterHistoryPage
                   record={seedColor}
                   onBack={back}

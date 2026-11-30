@@ -1,29 +1,108 @@
+import type { Page } from "@playwright/test";
 import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
 
-for (const { path, request, label, summary } of [
+/** One measured element box: its offset from the viewport top and height. */
+type Box = { top: number; height: number };
+type ChromeBoxes = {
+  header: Box | null;
+  toolbar: Box | null;
+  register: Box | null;
+};
+
+/** Bounding boxes of the chrome that must not move when real rows land. */
+async function chromeBoxes(page: Page): Promise<ChromeBoxes> {
+  return page.evaluate(() => {
+    // Retained work tabs keep their hidden panes in the DOM, so the first
+    // match for a selector can belong to a hidden tab. Measure the first
+    // node that actually paints, so a hidden pane can never shadow the
+    // visible page's chrome.
+    const box = (
+      nodes: NodeListOf<Element>,
+    ): { top: number; height: number } | null => {
+      for (const node of nodes) {
+        if (!node.getClientRects().length) continue;
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, height: rect.height };
+      }
+      return null;
+    };
+    const main = document.querySelector("#main-content");
+    if (!main) return { header: null, toolbar: null, register: null };
+    return {
+      header: box(main.querySelectorAll(".page-header")),
+      toolbar: box(
+        main.querySelectorAll(
+          ".register-section .register-toolbar, .process-toolbar",
+        ),
+      ),
+      register: box(main.querySelectorAll(".ui-register")),
+    };
+  });
+}
+
+/**
+ * A box measured over the loading skeleton and again after the data lands
+ * stays put: the swap may only change what sits inside the register, never
+ * the geometry of the chrome above it.
+ */
+function expectStableBox(
+  name: string,
+  before: Box | null,
+  after: Box | null,
+  measures: "top" | "top and height",
+) {
+  expect(before, `${name} is mounted while loading`).not.toBeNull();
+  expect(after, `${name} stays mounted after loading`).not.toBeNull();
+  if (!before || !after) return;
+  expect(
+    Math.abs(after.top - before.top),
+    `${name} top stays within 2px across the loading swap`,
+  ).toBeLessThanOrEqual(2);
+  if (measures === "top and height") {
+    expect(
+      Math.abs(after.height - before.height),
+      `${name} height stays within 2px across the loading swap`,
+    ).toBeLessThanOrEqual(2);
+  }
+}
+
+// `/send-to-job-worker` and `/receive-from-job-worker` are the legacy paths
+// App.tsx redirects to `/job-work` and `/job-work/received`.
+for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
   {
     path: "/",
     request: "**/api/overview?*",
     label: "Loading process records",
     summary: true,
+    boardColumns: 4,
+    keepsToolbar: true,
   },
   {
     path: "/raw-material",
     request: "**/api/raw-material/register?**",
     label: "Loading entries",
     summary: true,
+    boardColumns: 3,
+    keepsToolbar: true,
   },
   {
     path: "/send-to-job-worker",
     request: "**/api/job-work/sends?**",
     label: "Loading sent yarn",
     summary: true,
+    // The demo seeds no sends, so the board paints its normal two columns
+    // (open and closed) while the list loads; only real missing balances
+    // add the third.
+    boardColumns: 2,
+    keepsToolbar: false,
   },
   {
     path: "/receive-from-job-worker",
     request: "**/api/job-work/arrivals?**",
     label: "Loading received yarn",
     summary: true,
+    boardColumns: 3,
+    keepsToolbar: false,
   },
 ]) {
   for (const view of ["list", "board"] as const) {
@@ -38,6 +117,7 @@ for (const { path, request, label, summary } of [
         await pending;
         await route.fallback();
       });
+      let loadingBoxes: ChromeBoxes | null = null;
       try {
         await page.goto(`${path}?view=${view}`);
         const phone = (page.viewportSize()?.width ?? 0) < 768;
@@ -72,12 +152,12 @@ for (const { path, request, label, summary } of [
           } else {
             await expect(
               register.locator(".register-board-column"),
-            ).toHaveCount(4);
+            ).toHaveCount(boardColumns);
           }
         } else if (view === "board") {
           await expect(
             register.locator(".register-loading-column"),
-          ).toHaveCount(phone ? 1 : 3);
+          ).toHaveCount(phone ? 1 : boardColumns);
         } else if (phone) {
           await expect(
             register.locator(".register-loading-card").first(),
@@ -93,6 +173,8 @@ for (const { path, request, label, summary } of [
         }));
         expect(issues.content).toBeLessThanOrEqual(issues.width + 1);
         expect(issues.hiddenFromPage).toBe(false);
+        // The skeleton holds the exact geometry the loaded chrome will keep.
+        loadingBoxes = await chromeBoxes(page);
       } finally {
         release();
       }
@@ -100,6 +182,39 @@ for (const { path, request, label, summary } of [
         page.locator(".register-loading, .register-board-loading"),
       ).toHaveCount(0);
       await expect(page.locator(".app-shell-root")).toBeVisible();
+      const loadedBoxes = await chromeBoxes(page);
+      expect(loadingBoxes, "the loading chrome was measured").not.toBeNull();
+      if (loadingBoxes) {
+        expectStableBox(
+          ".page-header",
+          loadingBoxes.header,
+          loadedBoxes.header,
+          "top and height",
+        );
+        if (keepsToolbar) {
+          expectStableBox(
+            "the toolbar",
+            loadingBoxes.toolbar,
+            loadedBoxes.toolbar,
+            "top and height",
+          );
+          expectStableBox(
+            ".ui-register",
+            loadingBoxes.register,
+            loadedBoxes.register,
+            "top",
+          );
+        } else {
+          // The demo's empty job-work registers offer nothing to search, so
+          // the toolbar leaves with the empty state by design and the card
+          // moves up with it; the header still holds its exact box.
+          expect(loadedBoxes.toolbar).toBeNull();
+          expect(
+            loadedBoxes.register,
+            "the register card stays mounted",
+          ).not.toBeNull();
+        }
+      }
     });
   }
 }

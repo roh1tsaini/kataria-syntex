@@ -2,22 +2,42 @@ import { Skeleton } from "@/ui/components/motion";
 import type { RegisterKind } from "@/ui/components/register-loading";
 import "./register-board.css";
 
+/**
+ * Loaded board column counts per kind. Registers whose board is filtered at
+ * run time (permissions, missing balances) pass `columns` instead, so the
+ * skeleton paints exactly what will replace it.
+ */
+const BOARD_COLUMN_COUNT: Partial<Record<RegisterKind, number>> = {
+  orders: 4,
+  overview: 4,
+  sends: 2,
+};
+
+const DEFAULT_BOARD_COLUMNS = 3;
+
 export function RegisterBoardSkeleton({
   kind,
   phone,
+  columns,
 }: {
   kind: RegisterKind;
   phone: boolean;
+  /**
+   * Exact visible column count when the caller knows it, such as a
+   * permission-filtered overview board. Overrides the per-kind default.
+   */
+  columns?: number;
 }) {
-  const columns =
-    kind === "orders" || kind === "overview" ? [0, 1, 2, 3] : [0, 1, 2];
+  const count = columns ?? BOARD_COLUMN_COUNT[kind] ?? DEFAULT_BOARD_COLUMNS;
+  const boardColumns = Array.from({ length: count }, (_, index) => index);
   return phone ? (
     <div aria-hidden>
       <div className="section-chips register-board-tabs">
-        {columns.map((tab) => (
+        {boardColumns.map((tab) => (
           <Skeleton
             key={tab}
-            className="h-(--touch-min) w-24 shrink-0 rounded-full"
+            shape="pill"
+            className="h-(--touch-min) w-24 shrink-0"
           />
         ))}
       </div>
@@ -41,8 +61,11 @@ export function RegisterBoardSkeleton({
                   <Skeleton className="h-3 w-24 max-w-full" />
                   <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
                   <div className="register-board-foot">
-                    <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
-                    <Skeleton className="ms-auto h-(--touch-min) w-20 rounded-full" />
+                    <Skeleton className="h-5 w-16" />
+                    <Skeleton
+                      shape="pill"
+                      className="ms-auto h-(--touch-min) w-20"
+                    />
                   </div>
                 </div>
               </div>
@@ -53,7 +76,7 @@ export function RegisterBoardSkeleton({
     </div>
   ) : (
     <div className="register-loading-board" aria-hidden>
-      {columns.map((column) => (
+      {boardColumns.map((column) => (
         <div
           key={column}
           className="register-board-column register-loading-column"
@@ -72,8 +95,11 @@ export function RegisterBoardSkeleton({
                   <Skeleton className="h-3 w-24 max-w-full" />
                   <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
                   <div className="register-board-foot">
-                    <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
-                    <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
+                    <Skeleton className="h-5 w-16" />
+                    <Skeleton
+                      shape="pill"
+                      className="ms-auto h-(--board-action-h) w-16"
+                    />
                   </div>
                 </div>
               </div>

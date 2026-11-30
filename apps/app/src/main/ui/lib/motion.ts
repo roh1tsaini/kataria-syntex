@@ -165,3 +165,82 @@ export function useLiveReducedMotion(): boolean {
 
   return matches;
 }
+
+export type TransitionLocation = {
+  pathname: string;
+  layerKey: string;
+  depth: number;
+};
+
+/**
+ * Parses a shell href into the layers a page transition cares about: the
+ * route, the open task/entry/section layer and its depth. `?task=` holds a
+ * comma-separated stack of task ids, `?entry=` is one layer, and Settings
+ * adds `?section=` as its own layer; on other routes `?section=` is an
+ * ordinary query parameter.
+ */
+export function parseTransitionLocation(href: string): TransitionLocation {
+  const url = new URL(href, "http://localhost");
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  const task = url.searchParams.get("task")?.trim() ?? "";
+  const entry = url.searchParams.get("entry")?.trim() ?? "";
+  const section =
+    pathname === "/settings"
+      ? (url.searchParams.get("section")?.trim() ?? "")
+      : "";
+  const taskDepth = task
+    ? task.split(",").filter(Boolean).length
+    : entry
+      ? 1
+      : 0;
+  const depth = taskDepth + (section ? 1 : 0);
+  return {
+    pathname,
+    layerKey: `${pathname}|s=${section}|t=${task || entry}`,
+    depth,
+  };
+}
+
+/** A planned page transition: an instant swap or a directional phone slide. */
+export type PageTransitionPlan = {
+  kind: "instant" | "push" | "pop";
+  resetScroll: boolean;
+};
+
+/**
+ * Plans the transition between two shell hrefs, purely from the layer each
+ * one opens:
+ * - Same layer (`null`): the same page stays; nothing animates.
+ * - Route change: an instant swap with a scroll reset. The incoming page
+ *   paints at full opacity right away; copying the outgoing page or fading
+ *   the new one in blanks the page and stalls the commit on large registers.
+ * - Wide `?task=`/`?section=` change: an instant swap without a scroll
+ *   reset, so task opens and closes feel crisp and the page frame never
+ *   drops below full opacity.
+ * - Phone `?task=`/`?section=` depth change: directional `push` and `pop`
+ *   slides. A same-depth change swaps instantly.
+ * - Reduced motion: always an instant swap.
+ */
+export function planPageTransition(
+  prevHref: string,
+  nextHref: string,
+  options: { phone: boolean; reduced: boolean },
+): PageTransitionPlan | null {
+  const prev = parseTransitionLocation(prevHref);
+  const next = parseTransitionLocation(nextHref);
+  if (prev.layerKey === next.layerKey) return null;
+  if (prev.pathname !== next.pathname) {
+    return { kind: "instant", resetScroll: true };
+  }
+  if (options.reduced) return { kind: "instant", resetScroll: false };
+  if (options.phone) {
+    if (next.depth > prev.depth) {
+      return { kind: "push", resetScroll: false };
+    }
+    if (next.depth < prev.depth) {
+      return { kind: "pop", resetScroll: false };
+    }
+    return { kind: "instant", resetScroll: false };
+  }
+  return { kind: "instant", resetScroll: false };
+}

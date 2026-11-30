@@ -9,7 +9,11 @@ import {
   type RefObject,
 } from "react";
 import { cn } from "@/ui/lib/cn";
-import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
+import {
+  getMotionTiming,
+  planPageTransition,
+  useLiveReducedMotion,
+} from "@/ui/lib/motion";
 
 function prefersReducedMotion(): boolean {
   return (
@@ -22,9 +26,9 @@ function prefersReducedMotion(): boolean {
 /**
  * Pages and views above this many elements are not copied for a transition.
  * The snapshot is a synchronous deep clone of the outgoing subtree, so a big
- * page skips it and the incoming page's own opacity enter carries the change.
+ * page skips it and the incoming page carries the change at full opacity.
  * Phones get the tighter cap because the clone lands in the frame where the
- * new page should paint; desktops keep the full sequenced fade far longer.
+ * new page should paint.
  */
 const SMALL_VIEW_NODES_PHONE = 400;
 const SMALL_VIEW_NODES_WIDE = 1500;
@@ -60,41 +64,10 @@ function prepareGhostClone(source: HTMLElement): HTMLElement {
   return clone;
 }
 
-type TransitionLocation = {
-  pathname: string;
-  layerKey: string;
-  depth: number;
-};
-
-function parseTransitionLocation(href: string): TransitionLocation {
-  const url = new URL(href, "http://localhost");
-  const pathname = url.pathname.replace(/\/+$/, "") || "/";
-  const task = url.searchParams.get("task")?.trim() ?? "";
-  const entry = url.searchParams.get("entry")?.trim() ?? "";
-  const section =
-    pathname === "/settings"
-      ? (url.searchParams.get("section")?.trim() ?? "")
-      : "";
-  const taskDepth = task
-    ? task.split(",").filter(Boolean).length
-    : entry
-      ? 1
-      : 0;
-  const depth = taskDepth + (section ? 1 : 0);
-  return {
-    pathname,
-    layerKey: `${pathname}|s=${section}|t=${task || entry}`,
-    depth,
-  };
-}
-
-type PageTransitionKind = "instant" | "fade" | "fade-rise" | "push" | "pop";
-
 type PageTransitionSnapshot =
   | { kind: "instant"; resetScroll: boolean }
-  | { kind: "fade-rise"; resetScroll: boolean }
   | {
-      kind: "fade" | "push" | "pop";
+      kind: "push" | "pop";
       resetScroll: boolean;
       /** Null for a large outgoing page, which is not copied. */
       clone: HTMLElement | null;
@@ -114,12 +87,17 @@ type PageTransitionStageProps = {
 
 /**
  * Coordinates page transitions without unmounting retained route state:
- * - Drawer/sidebar pathname change: sequenced fade (old out, new in with rise), never overlapping text.
- * - Phone `?task=` or Settings `?section=` depth change: iOS push/pop slide with underlay shift and dim.
- * - Wide `?task=` change: short fade-and-rise.
- * - A page at or above the element cap (`SMALL_VIEW_NODES_PHONE` or
- *   `SMALL_VIEW_NODES_WIDE`) is not copied: only the
- *   incoming page fades in.
+ * - Route change: instant swap at full opacity with a scroll reset. The
+ *   outgoing page is never copied, so no synchronous clone stalls the
+ *   commit and the incoming page never hides behind a fade.
+ * - Phone `?task=` or Settings `?section=` depth change: iOS push/pop slide
+ *   with underlay shift and dim. The incoming page never fades from
+ *   transparent.
+ * - Wide `?task=`/`?section=` change and same-depth phone change: instant
+ *   swap without a scroll reset, so the page frame never drops below full
+ *   opacity.
+ * - A page at or above the element cap (`SMALL_VIEW_NODES_PHONE`) is not
+ *   copied: the incoming page slides in at full opacity with no underlay.
  * - Reduced motion: instant swap.
  */
 export class PageTransitionStage extends Component<PageTransitionStageProps> {
@@ -163,41 +141,26 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
   override getSnapshotBeforeUpdate(
     prevProps: PageTransitionStageProps,
   ): PageTransitionSnapshot | null {
-    const prev = parseTransitionLocation(prevProps.href);
-    const next = parseTransitionLocation(this.props.href);
-    if (prev.layerKey === next.layerKey) return null;
-
-    const resetScroll = prev.pathname !== next.pathname;
-    if (prefersReducedMotion()) {
-      return { kind: "instant", resetScroll };
-    }
-
-    let kind: PageTransitionKind;
-    if (prev.pathname !== next.pathname) {
-      kind = "fade";
-    } else if (this.props.phone) {
-      if (next.depth > prev.depth) kind = "push";
-      else if (next.depth < prev.depth) kind = "pop";
-      else kind = "fade-rise";
-    } else {
-      kind = "fade-rise";
-    }
-
-    if (kind === "fade-rise") {
-      return { kind, resetScroll };
+    const plan = planPageTransition(prevProps.href, this.props.href, {
+      phone: this.props.phone,
+      reduced: prefersReducedMotion(),
+    });
+    if (!plan) return null;
+    if (plan.kind === "instant") {
+      return { kind: "instant", resetScroll: plan.resetScroll };
     }
 
     const frame = this.frameRef.current;
     if (!frame || !frame.getClientRects().length) {
-      return { kind: "instant", resetScroll };
+      return { kind: "instant", resetScroll: plan.resetScroll };
     }
     const scroll = this.props.scrollRef.current;
     const scrollRect = scroll?.getBoundingClientRect();
     const frameRect = frame.getBoundingClientRect();
 
     return {
-      kind,
-      resetScroll,
+      kind: plan.kind,
+      resetScroll: plan.resetScroll,
       clone: isSmallTransitionTarget(frame) ? prepareGhostClone(frame) : null,
       prevTopOffset: scrollRect ? frameRect.top - scrollRect.top : 0,
       prevLeftOffset: scrollRect ? frameRect.left - scrollRect.left : 0,
@@ -226,27 +189,21 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     const ghostHost = this.ghostRef.current;
     if (!frame || !stage || typeof frame.animate !== "function") return;
 
-    if (snapshot.kind === "fade-rise") {
-      const enter = getMotionTiming("enter");
-      if (enter.duration <= 0) return;
-      const anim = frame.animate(
-        [
-          { opacity: 0, transform: "translateY(8px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        enter,
-      );
-      this.animations.push(anim);
-      return;
-    }
-
-    // A large outgoing page was not copied: the incoming page fades in on its
-    // own, with no ghost to slide or dim.
+    // A large outgoing page was not copied: the incoming page slides in at
+    // full opacity, with no ghost under it. Fading it from transparent would
+    // flash the background and header through the page for the whole slide.
     if (!snapshot.clone) {
-      const enter = getMotionTiming("enter");
-      if (enter.duration <= 0) return;
+      const navTiming = getMotionTiming("navigation");
+      if (navTiming.duration <= 0) return;
+      const slideFrom =
+        snapshot.kind === "push"
+          ? "translate3d(18%, 0, 0)"
+          : "translate3d(-12%, 0, 0)";
       this.animations.push(
-        frame.animate([{ opacity: 0 }, { opacity: 1 }], enter),
+        frame.animate(
+          [{ transform: slideFrom }, { transform: "translate3d(0, 0, 0)" }],
+          navTiming,
+        ),
       );
       return;
     }
@@ -272,48 +229,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
 
     this.activeGhost = ghost;
     ghostHost.appendChild(ghost);
-
-    if (snapshot.kind === "fade") {
-      const outTiming = getMotionTiming("feedback");
-      const inTiming = getMotionTiming("enter");
-      if (outTiming.duration <= 0 && inTiming.duration <= 0) {
-        this.clearTransition();
-        return;
-      }
-      ghost.style.zIndex = "2";
-      frame.style.zIndex = "1";
-
-      const ghostAnim = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: outTiming.duration,
-        easing: inTiming.easing,
-        fill: "forwards",
-      });
-      const frameAnim = frame.animate(
-        [
-          { opacity: 0, transform: "translateY(8px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        {
-          duration: inTiming.duration,
-          delay: outTiming.duration,
-          easing: inTiming.easing,
-          fill: "backwards",
-        },
-      );
-      this.animations.push(ghostAnim, frameAnim);
-      ghostAnim.onfinish = () => {
-        if (this.activeGhost === ghost) {
-          ghost.remove();
-          this.activeGhost = null;
-        }
-      };
-      frameAnim.onfinish = () => {
-        if (this.animations.includes(frameAnim)) {
-          this.clearTransition();
-        }
-      };
-      return;
-    }
 
     const navTiming = getMotionTiming("navigation");
     if (navTiming.duration <= 0) {
@@ -427,8 +342,10 @@ function isPhonePresentation(): boolean {
  * Crossfades with a subtle scale when switching between sibling views such as
  * List and Board or phone board columns, animating host height from the
  * outgoing view to the incoming view on wide layouts while preserving scroll
- * position. Phone sets the incoming height at once, and a large outgoing view
- * only fades the new content in. Reduced motion swaps immediately.
+ * position. Phone sets the incoming height at once. The incoming view never
+ * goes transparent: it stays visible under the fading outgoing ghost, and a
+ * large outgoing view that has no ghost eases in from near-full opacity.
+ * Reduced motion swaps immediately.
  */
 export class ViewSwitchTransition extends Component<ViewSwitchProps> {
   private readonly hostRef = createRef<HTMLDivElement>();
@@ -459,10 +376,6 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     if (host) {
       host.style.removeProperty("height");
       delete host.dataset.switchingHeight;
-    }
-    const content = this.contentRef.current;
-    if (content) {
-      content.style.removeProperty("opacity");
     }
   }
 
@@ -509,13 +422,14 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     const enterTiming = getMotionTiming("enter");
     if (exitTiming.duration <= 0 && enterTiming.duration <= 0) return;
 
-    // A large outgoing view has no ghost: the new content fades in by itself
-    // and the host takes the incoming height at once.
+    // A large outgoing view has no ghost: the new content eases in by
+    // itself from near-full opacity and the host takes the incoming height
+    // at once. Starting from transparent would flash a blank frame.
     const clone = snapshot.clone;
     if (!clone) {
       const enterAnim = content.animate(
         [
-          { opacity: 0, transform: "scale(0.985)" },
+          { opacity: 0.92, transform: "scale(0.985)" },
           { opacity: 1, transform: "scale(1)" },
         ],
         enterTiming,
@@ -530,7 +444,6 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
       host.style.height = `${snapshot.height}px`;
       host.dataset.switchingHeight = "true";
     }
-    content.style.opacity = "0";
 
     const ghost = document.createElement("div");
     ghost.className = "ui-view-switch-ghost";
@@ -556,7 +469,6 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
       const currentContent = this.contentRef.current;
       if (!currentHost || !currentContent) return;
 
-      currentContent.style.removeProperty("opacity");
       // Measure before starting scale so the natural height is untransformed.
       const nextHeight = currentContent.getBoundingClientRect().height;
       const heightChanged =
@@ -577,11 +489,11 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
         ],
         { ...exitTiming, fill: "forwards" },
       );
+      // The incoming view stays fully visible under the fading ghost, so
+      // only its scale eases in; its opacity never drops, and there is no
+      // gap where both views are transparent.
       const enterAnim = currentContent.animate(
-        [
-          { opacity: 0, transform: "scale(0.985)" },
-          { opacity: 1, transform: "scale(1)" },
-        ],
+        [{ transform: "scale(0.985)" }, { transform: "scale(1)" }],
         enterTiming,
       );
       this.animations.push(ghostAnim, enterAnim);

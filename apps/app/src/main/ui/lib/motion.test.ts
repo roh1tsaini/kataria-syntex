@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { getCrossfadeTiming, getMotionTiming } from "./motion";
+import {
+  getCrossfadeTiming,
+  getMotionTiming,
+  planPageTransition,
+} from "./motion";
 
 const restoreGlobals: (() => void)[] = [];
 
@@ -124,5 +128,138 @@ describe("getCrossfadeTiming", () => {
       duration: 180,
       easing: "cubic-bezier(0.16, 1, 0.3, 1)",
     });
+  });
+});
+
+describe("planPageTransition", () => {
+  const wide = { phone: false, reduced: false };
+  const phone = { phone: true, reduced: false };
+
+  test("returns null when the layer is unchanged", () => {
+    expect(planPageTransition("/orders", "/orders", wide)).toBeNull();
+    expect(planPageTransition("/orders?list=open", "/orders?list=done", wide))
+      .toBeNull;
+    expect(planPageTransition("/orders#row-3", "/orders", wide)).toBeNull();
+    expect(planPageTransition("/orders/", "/orders", phone)).toBeNull();
+  });
+
+  test("a section change outside settings is not a layer change", () => {
+    expect(
+      planPageTransition("/orders?section=a", "/orders?section=b", wide),
+    ).toBeNull();
+  });
+
+  test("a route change swaps instantly with a scroll reset on wide", () => {
+    expect(planPageTransition("/orders", "/challans", wide)).toEqual({
+      kind: "instant",
+      resetScroll: true,
+    });
+  });
+
+  test("a route change swaps instantly with a scroll reset on phone", () => {
+    expect(planPageTransition("/orders", "/packing", phone)).toEqual({
+      kind: "instant",
+      resetScroll: true,
+    });
+  });
+
+  test("a route change wins over an open task layer", () => {
+    expect(planPageTransition("/job-work?task=a", "/orders", phone)).toEqual({
+      kind: "instant",
+      resetScroll: true,
+    });
+  });
+
+  test("a wide task change swaps instantly without a scroll reset", () => {
+    expect(planPageTransition("/job-work", "/job-work?task=a", wide)).toEqual({
+      kind: "instant",
+      resetScroll: false,
+    });
+    expect(
+      planPageTransition("/job-work?task=a", "/job-work?task=b", wide),
+    ).toEqual({ kind: "instant", resetScroll: false });
+    expect(planPageTransition("/job-work?task=a", "/job-work", wide)).toEqual({
+      kind: "instant",
+      resetScroll: false,
+    });
+  });
+
+  test("a wide settings section change swaps instantly", () => {
+    expect(
+      planPageTransition("/settings", "/settings?section=profile", wide),
+    ).toEqual({ kind: "instant", resetScroll: false });
+    expect(
+      planPageTransition(
+        "/settings?section=profile",
+        "/settings?section=security",
+        wide,
+      ),
+    ).toEqual({ kind: "instant", resetScroll: false });
+  });
+
+  test("a wide entry change swaps instantly", () => {
+    expect(
+      planPageTransition("/packing?entry=a", "/packing?entry=b", wide),
+    ).toEqual({ kind: "instant", resetScroll: false });
+  });
+
+  test("a phone task layer going deeper pushes", () => {
+    expect(planPageTransition("/job-work", "/job-work?task=a", phone)).toEqual({
+      kind: "push",
+      resetScroll: false,
+    });
+    expect(
+      planPageTransition("/job-work?task=a", "/job-work?task=a,b", phone),
+    ).toEqual({ kind: "push", resetScroll: false });
+    expect(
+      planPageTransition("/settings", "/settings?section=profile", phone),
+    ).toEqual({ kind: "push", resetScroll: false });
+  });
+
+  test("a phone task layer going shallower pops", () => {
+    expect(
+      planPageTransition("/job-work?task=a,b", "/job-work?task=a", phone),
+    ).toEqual({ kind: "pop", resetScroll: false });
+    expect(planPageTransition("/job-work?task=a", "/job-work", phone)).toEqual({
+      kind: "pop",
+      resetScroll: false,
+    });
+  });
+
+  test("a same-depth phone layer change swaps instantly", () => {
+    expect(
+      planPageTransition("/job-work?task=a", "/job-work?task=b", phone),
+    ).toEqual({ kind: "instant", resetScroll: false });
+    expect(
+      planPageTransition("/packing?entry=a", "/packing?entry=b", phone),
+    ).toEqual({ kind: "instant", resetScroll: false });
+    expect(
+      planPageTransition(
+        "/settings?section=profile",
+        "/settings?section=security",
+        phone,
+      ),
+    ).toEqual({ kind: "instant", resetScroll: false });
+  });
+
+  test("reduced motion always swaps instantly", () => {
+    expect(
+      planPageTransition("/orders", "/challans", {
+        phone: false,
+        reduced: true,
+      }),
+    ).toEqual({ kind: "instant", resetScroll: true });
+    expect(
+      planPageTransition("/job-work", "/job-work?task=a", {
+        phone: false,
+        reduced: true,
+      }),
+    ).toEqual({ kind: "instant", resetScroll: false });
+    expect(
+      planPageTransition("/job-work?task=a,b", "/job-work", {
+        phone: true,
+        reduced: true,
+      }),
+    ).toEqual({ kind: "instant", resetScroll: false });
   });
 });

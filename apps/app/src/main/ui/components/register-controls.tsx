@@ -31,6 +31,7 @@ import {
 import type { RegisterSort } from "@kataria-syntex/app-core";
 
 import { CountPill } from "@/ui/components/register-card";
+import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
@@ -131,6 +132,7 @@ export function RegisterHeading({
   total,
   description,
   countLabel = "matching records",
+  loading = false,
 }: {
   /** Set when the section names itself through aria-labelledby. */
   id?: string;
@@ -141,12 +143,20 @@ export function RegisterHeading({
   description?: string;
   /** What the pill counts, read after it by screen readers. */
   countLabel?: string;
+  /**
+   * True while the counted rows load: holds the count pill's slot with a
+   * placeholder of its exact height, so the heading never jumps when the
+   * count arrives. Loading wins over any count a caller substitutes (such
+   * as a `?? 0` fallback), so a fake zero never paints before the real
+   * figure is known.
+   */
+  loading?: boolean;
 }) {
-  const label = registerCountLabel(count, total);
+  const label = loading ? null : registerCountLabel(count, total);
   return (
     <div className="register-heading">
       <h2 id={id}>{title}</h2>
-      {label !== null && (
+      {label !== null ? (
         <span
           className="register-result-count"
           role="status"
@@ -156,6 +166,8 @@ export function RegisterHeading({
           <CountPill>{label}</CountPill>
           <span className="sr-only">{countLabel}</span>
         </span>
+      ) : (
+        loading && <CountPillSkeleton />
       )}
       {description && (
         <p className="register-heading-description">{description}</p>
@@ -169,6 +181,7 @@ export function RegisterToolbar<Key extends string>({
   description,
   count,
   total,
+  loading = false,
   search,
   onSearchChange,
   searchLabel,
@@ -187,6 +200,12 @@ export function RegisterToolbar<Key extends string>({
   description?: string;
   count?: number;
   total?: number;
+  /**
+   * True while the register's own figures load: the toolbar stays mounted in
+   * place from the first frame instead of appearing once data arrives.
+   * Counts that are still undefined imply the same state on their own.
+   */
+  loading?: boolean;
   search: string;
   onSearchChange: (value: string) => void;
   searchLabel: string;
@@ -203,8 +222,12 @@ export function RegisterToolbar<Key extends string>({
 }) {
   const phone = useFormFactor();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // A register whose counts have not arrived is still loading, so the toolbar
+  // never unmounts for the wait and pops back in when the data lands.
+  const pending = loading || (total === undefined && count === undefined);
   // Criteria keep the controls in place even when nothing matches them.
   const enabled =
+    pending ||
     (total !== undefined && total > 0) ||
     filters.length > 0 ||
     search.length > 0;
@@ -241,6 +264,7 @@ export function RegisterToolbar<Key extends string>({
     <Button
       variant="outline"
       className="register-filter-button"
+      disabled={pending}
       data-active={filters.length > 0 || undefined}
       aria-label={
         filters.length ? `${filterName}, ${filters.length} active` : filterName
@@ -311,10 +335,15 @@ export function RegisterToolbar<Key extends string>({
         count={count}
         total={total}
         description={description}
+        loading={pending}
       />
       {enabled && (
         <>
-          <div className="register-toolbar">
+          <div
+            className="register-toolbar"
+            data-loading={pending || undefined}
+            aria-busy={pending || undefined}
+          >
             <InputGroup className="register-search" role="search">
               <InputGroupAddon align="inline-start">
                 <Search aria-hidden />
@@ -327,6 +356,7 @@ export function RegisterToolbar<Key extends string>({
                 onChange={(event) => onSearchChange(event.target.value)}
                 autoComplete="off"
                 spellCheck={false}
+                disabled={pending}
               />
               {search.length > 0 && (
                 <InputGroupButton
@@ -371,6 +401,7 @@ export function RegisterToolbar<Key extends string>({
                 items={sortItems}
                 onValueChange={changeSort}
                 sheetTitle="Sort records"
+                disabled={pending}
               >
                 <SelectTrigger
                   className="register-sort-picker"

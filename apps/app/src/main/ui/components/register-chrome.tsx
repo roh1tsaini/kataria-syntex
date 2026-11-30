@@ -120,9 +120,10 @@ export function RegisterCard({
     const { duration, easing } = getMotionTiming("enter");
     if (duration === 0) return;
     // Opacity only: a transform would make the card a containing block and
-    // break the sticky header's scroll-driven timeline.
+    // break the sticky header's scroll-driven timeline. Real content settles
+    // in from near-visible instead of flashing through a blank surface.
     for (const child of root.children) {
-      child.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing });
+      child.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration, easing });
     }
   });
   return (
@@ -142,6 +143,21 @@ export function CountPill({ children }: { children: ReactNode }) {
     <span className="inline-flex min-h-(--space-5) items-center rounded-(--radius-full) bg-muted px-(--space-2) py-(--space-0-5) text-(length:--text-meta) font-medium tabular-nums text-muted-foreground">
       {children}
     </span>
+  );
+}
+
+/**
+ * The count pill's loading placeholder, shared by every skeleton that holds
+ * a pill's slot: it wears the loaded `CountPill`'s exact height — its
+ * min-height floor, meta line box and padding — so nothing shifts when the
+ * real count lands.
+ */
+export function CountPillSkeleton() {
+  return (
+    <Skeleton
+      shape="pill"
+      className="inline-block h-[max(var(--space-5),calc(var(--text-meta)*var(--leading-body)+var(--space-1)))] w-8 align-middle"
+    />
   );
 }
 
@@ -173,39 +189,60 @@ export function RegisterBar({
  * Mirrors the loaded toolbar: the heading and count on every width, then
  * search beside one Filter button on phone, or search, Filters, sort and
  * List/Board on wide layouts. A register that loads with a scope line keeps
- * that line in place while the rows arrive.
+ * that line in place while the rows arrive. The heading wears the real
+ * heading's typography and the controls keep the loaded pills' widths, so
+ * nothing shifts when the live toolbar replaces this one.
  */
 export function RegisterToolbarSkeleton({
   showViewControl = false,
   showFilters = true,
   description,
+  title,
 }: {
   showViewControl?: boolean;
   showFilters?: boolean;
   description?: string;
+  /**
+   * Heading text the route already knows, rendered as the real h2 so the
+   * width and height match exactly; unknown headings keep a placeholder bar.
+   */
+  title?: string;
 } = {}) {
   const phone = useFormFactor();
   return (
     <div className="register-tools" aria-hidden>
-      <div className="register-heading">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-5 w-7 rounded-full" />
+      <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) text-foreground">
+        {title ? (
+          <h2>{title}</h2>
+        ) : (
+          <Skeleton className="h-[1lh] w-32 leading-(--leading-heading)" />
+        )}
+        <CountPillSkeleton />
         {description && (
           <p className="register-heading-description">{description}</p>
         )}
       </div>
       <div className="register-toolbar">
-        <Skeleton className="register-search h-(--control-h) rounded-full" />
+        <Skeleton shape="pill" className="register-search h-(--control-h)" />
         {phone ? (
-          <Skeleton className="register-filter-button h-(--control-h) w-24 rounded-full" />
+          <Skeleton
+            shape="pill"
+            className="register-filter-button h-(--control-h) w-24"
+          />
         ) : (
           <>
             {showFilters && (
-              <Skeleton className="register-filter-button h-(--control-h) w-24 rounded-full" />
+              <Skeleton
+                shape="pill"
+                className="register-filter-button h-(--control-h) w-24"
+              />
             )}
-            <Skeleton className="register-sort-picker h-(--control-h) w-36 rounded-full" />
+            <Skeleton
+              shape="pill"
+              className="register-sort-picker h-(--control-h) w-36"
+            />
             {showViewControl && (
-              <Skeleton className="h-(--control-h) w-28 rounded-full" />
+              <Skeleton shape="pill" className="h-(--control-h) w-28" />
             )}
           </>
         )}

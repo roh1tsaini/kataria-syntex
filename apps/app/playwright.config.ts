@@ -66,5 +66,26 @@ export default defineConfig({
         hasTouch: true,
       },
     },
+    // The anti-flicker suite also runs with real animations: reduced motion
+    // hides exactly the opacity and clone behavior these tests watch, so
+    // CI replays them on the wide and phone devices with motion enabled.
+    {
+      name: "wide-motion",
+      use: {
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "no-preference",
+      },
+      testMatch: /no-flicker\.spec\.ts/,
+    },
+    {
+      name: "phone-motion",
+      use: {
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: "no-preference",
+      },
+      testMatch: /no-flicker\.spec\.ts/,
+    },
   ],
 });
