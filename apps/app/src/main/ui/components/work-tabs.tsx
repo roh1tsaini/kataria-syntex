@@ -237,6 +237,8 @@ type ClosingTabGhost = {
   index: number;
   width: number;
   active: boolean;
+  /** The tab was the strip's last one, so the gap to its left collapses. */
+  isLast: boolean;
 };
 
 export function WorkTabBar({
@@ -258,6 +260,8 @@ export function WorkTabBar({
   const focusAfterClose = useRef(false);
   const settleMotions = useRef<Animation[]>([]);
   const ghostCount = useRef(0);
+  // Safety timers that retire closing ghosts whose animationend never fires.
+  const ghostTimers = useRef(new Map<string, number>());
   // Tabs present when the strip first has tabs, or whose opening motion has
   // ended, never play the opening motion again.
   const knownIds = useRef<Set<string> | null>(null);
@@ -299,6 +303,9 @@ export function WorkTabBar({
   useEffect(() => {
     if (!reducedMotion) return;
     setClosingGhosts([]);
+    for (const timer of ghostTimers.current.values())
+      window.clearTimeout(timer);
+    ghostTimers.current.clear();
     // Reduced motion skips every opening, so none may replay when it ends.
     for (const tab of tabs) knownIds.current?.add(tab.id);
   }, [reducedMotion, tabs]);
@@ -310,6 +317,9 @@ export function WorkTabBar({
   useEffect(
     () => () => {
       for (const motion of settleMotions.current) motion.cancel();
+      for (const timer of ghostTimers.current.values())
+        window.clearTimeout(timer);
+      ghostTimers.current.clear();
     },
     [],
   );
@@ -318,6 +328,17 @@ export function WorkTabBar({
     const id = slot.dataset.workTabSlot;
     if (id) knownIds.current?.add(id);
     delete slot.dataset.entering;
+  }
+
+  function removeGhost(ghostId: string) {
+    const timer = ghostTimers.current.get(ghostId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      ghostTimers.current.delete(ghostId);
+    }
+    setClosingGhosts((current) =>
+      current.filter((entry) => entry.id !== ghostId),
+    );
   }
 
   function reorder(fromId: string, toId: string) {
@@ -369,7 +390,8 @@ export function WorkTabBar({
       for (const opening of strip.querySelectorAll<HTMLElement>(
         "[data-entering]",
       )) {
-        for (const motion of opening.getAnimations()) motion.cancel();
+        for (const motion of opening.getAnimations({ subtree: true }))
+          motion.cancel();
         finishOpening(opening);
       }
       const scrollLeft = strip.scrollLeft;
@@ -523,9 +545,10 @@ export function WorkTabBar({
     if (tab.href !== currentHref) navigate(tab.href);
   }
 
-  function close(id: string) {
+  function close(id: string, restoreFocus = false) {
     if (tabWorkBlocked()) return;
-    if (!reducedMotion && tabs.length > 1) {
+    const closingLoneTab = tabs.length === 1;
+    if (!reducedMotion && !closingLoneTab) {
       const closingIndex = tabs.findIndex((tab) => tab.id === id);
       const closingTab = closingIndex >= 0 ? tabs[closingIndex] : undefined;
       const closingItem = closingTab ? tabMeta(closingTab.path) : undefined;
@@ -541,20 +564,22 @@ export function WorkTabBar({
           index: closingIndex,
           width: slotEl.getBoundingClientRect().width,
           active: useWorkTabs.getState().activeId === id,
+          isLast: closingIndex === tabs.length - 1,
         };
         const duration = cssTimeMs(
           getComputedStyle(slotEl).getPropertyValue("--duration-tab-reorder"),
         );
         setClosingGhosts((current) => [...current, ghost]);
-        window.setTimeout(() => {
-          setClosingGhosts((current) =>
-            current.filter((entry) => entry.id !== ghost.id),
-          );
-        }, duration);
+        // The animation end retires the ghost; the timer only catches a lost
+        // animationend, for example in a backgrounded window.
+        ghostTimers.current.set(
+          ghost.id,
+          window.setTimeout(() => removeGhost(ghost.id), duration + 150),
+        );
       }
     }
     const wasActive = useWorkTabs.getState().activeId === id;
-    focusAfterClose.current = true;
+    focusAfterClose.current = restoreFocus;
     useWorkTabs.getState().close(id);
     if (!wasActive) return;
     const next = useWorkTabs.getState();
@@ -568,6 +593,13 @@ export function WorkTabBar({
     const page = pages.find((item) => item.to === fallback);
     if (page) useWorkTabs.getState().open({ path: page.to, href: page.to });
     if (fallback !== currentHref) navigate(fallback);
+    if (!closingLoneTab) return;
+    // The lone tab is replaced in its own slot: the replacement is known
+    // before it renders, so it never plays the opening motion and the strip
+    // never moves. The swap itself is instant, so nothing blinks.
+    const replacement = useWorkTabs.getState().activeId;
+    if (!replacement) return;
+    knownIds.current?.add(replacement);
   }
 
   const renderClosingGhost = (ghost: ClosingTabGhost) => {
@@ -579,13 +611,22 @@ export function WorkTabBar({
         aria-hidden="true"
         inert
         className="work-tab-slot work-tab-slot-closing"
+        data-closing-edge={ghost.isLast ? "end" : "middle"}
         style={{ "--tab-closing-width": `${ghost.width}px` } as CSSProperties}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) removeGhost(ghost.id);
+        }}
       >
         <div className="work-tab" data-active={ghost.active}>
           <div className="work-tab-select">
             <GhostIcon aria-hidden="true" />
             <span>{ghost.label}</span>
           </div>
+          {/* Keeps the live tab's exact layout, so the label never shifts
+              wider on the frame the ghost replaces it. */}
+          <span className="work-tab-close" aria-hidden="true">
+            <X aria-hidden="true" />
+          </span>
         </div>
       </div>
     );
@@ -660,7 +701,7 @@ export function WorkTabBar({
                   onAuxClick={(event) => {
                     if (event.button === 1) {
                       event.preventDefault();
-                      close(tab.id);
+                      close(tab.id, false);
                     }
                   }}
                   onKeyDown={(event) => {
@@ -678,7 +719,7 @@ export function WorkTabBar({
                       !event.shiftKey
                     ) {
                       event.preventDefault();
-                      close(tab.id);
+                      close(tab.id, true);
                       return;
                     }
                     if (
@@ -733,7 +774,13 @@ export function WorkTabBar({
                   className="work-tab-close"
                   aria-label={`Close ${item.label} tab`}
                   title={`Close ${item.label} tab`}
-                  onClick={() => close(tab.id)}
+                  onClick={(event) =>
+                    close(
+                      tab.id,
+                      event.detail === 0 ||
+                        event.currentTarget.matches(":focus-visible"),
+                    )
+                  }
                 >
                   <X aria-hidden="true" />
                 </button>

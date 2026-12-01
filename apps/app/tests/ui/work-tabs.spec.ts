@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures/app";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { beginPointerDrag } from "./fixtures/pointer-drag";
 
 async function openTab(page: Page, name: string) {
@@ -16,6 +16,93 @@ async function startWork(page: Page) {
   await expect(
     page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeVisible();
+}
+
+/** Forces every running animation in an element to its end, firing the same
+ * animationend handlers a natural finish would. */
+async function finishAnimations(scope: Locator) {
+  await scope.evaluate((element) => {
+    for (const motion of element.getAnimations({ subtree: true })) {
+      if (motion.playState === "running" || motion.playState === "paused")
+        motion.finish();
+    }
+  });
+}
+
+/** Closing the strip's only tab must be one calm instant: the slot, the pill
+ * and the + button hold still at full opacity, nothing animates, no focus
+ * ring flashes after the mouse click, and a fresh fallback tab with a new id
+ * takes the slot. */
+async function expectLoneCloseWithoutFlicker(
+  page: Page,
+  closeName: string,
+  closedId: string | null,
+) {
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  const add = page.getByRole("button", { name: "New work tab", exact: true });
+  // Long durations prove the swap plays no motion at all: an opening or
+  // replacement animation would still be running when sampled.
+  await strip.evaluate((element) => {
+    element.style.setProperty("--duration-morph-open", "8s");
+    element.style.setProperty("--duration-tab-reorder", "8s");
+  });
+  const addBefore = await add.boundingBox();
+  const slotBefore = await strip.locator(".work-tab-slot").boundingBox();
+  const pillBefore = await strip.locator(".work-tab").boundingBox();
+  if (!addBefore || !slotBefore || !pillBefore)
+    throw new Error("The lone tab is outside the viewport.");
+  await strip.getByRole("button", { name: closeName, exact: true }).click();
+  // The fresh fallback page is the selected tab in the same slot.
+  const home = strip.getByRole("tab", { name: "Home", exact: true });
+  await expect(home).toHaveAttribute("aria-selected", "true");
+  expect(await home.getAttribute("id")).not.toBe(closedId);
+  await expect(strip.getByRole("tab")).toHaveCount(1);
+  for (let sample = 0; sample < 3; sample += 1) {
+    const steady = await strip.evaluate((element) => {
+      const slot = element.querySelector<HTMLElement>(".work-tab-slot");
+      const pill = element.querySelector<HTMLElement>(".work-tab");
+      const select = element.querySelector<HTMLElement>(".work-tab-select");
+      const add = document.querySelector<HTMLButtonElement>(".work-tab-add");
+      if (!slot || !pill || !select || !add)
+        throw new Error("Missing strip geometry.");
+      return {
+        entering: slot.hasAttribute("data-entering"),
+        replacing: slot.hasAttribute("data-replacing"),
+        animations: slot.getAnimations({ subtree: true }).length,
+        pillOpacity: getComputedStyle(pill).opacity,
+        selectOpacity: getComputedStyle(select).opacity,
+        focusInStrip:
+          document.activeElement instanceof Node &&
+          element.contains(document.activeElement),
+        focusVisibleInStrip: element.querySelector(":focus-visible") !== null,
+        addX: add.getBoundingClientRect().x,
+        slotX: slot.getBoundingClientRect().x,
+        slotWidth: slot.getBoundingClientRect().width,
+        pillWidth: pill.getBoundingClientRect().width,
+      };
+    });
+    expect(steady.entering).toBe(false);
+    expect(steady.replacing).toBe(false);
+    // No animation ever runs on the slot or its children.
+    expect(steady.animations).toBe(0);
+    expect(steady.pillOpacity).toBe("1");
+    expect(steady.selectOpacity).toBe("1");
+    // A mouse click on Close never flashes a focus ring on the fresh tab.
+    expect(steady.focusInStrip).toBe(false);
+    expect(steady.focusVisibleInStrip).toBe(false);
+    // The slot, the pill and the + hold perfectly still while the page
+    // swaps in place.
+    expect(Math.abs(steady.addX - addBefore.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(steady.slotX - slotBefore.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(steady.slotWidth - slotBefore.width)).toBeLessThanOrEqual(
+      1,
+    );
+    expect(Math.abs(steady.pillWidth - pillBefore.width)).toBeLessThanOrEqual(
+      1,
+    );
+  }
+  const addAfter = await add.boundingBox();
+  expect(Math.abs((addAfter?.x ?? -1) - addBefore.x)).toBeLessThanOrEqual(1);
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -1082,6 +1169,221 @@ test("a tab dragged again while it settles measures its resting slot", async ({
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(tabs).toHaveText(["Raw material", "Home", "Masters"]);
+});
+
+test.describe("work tab strip motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("opening a second tab grows it from zero without jumping the + button", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide work tabs only");
+    await startWork(page);
+    const strip = page.getByRole("tablist", { name: "Open work pages" });
+    const add = page.getByRole("button", { name: "New work tab", exact: true });
+    const resting = await strip
+      .locator(".work-tab-slot")
+      .first()
+      .evaluate((element) => element.getBoundingClientRect().width);
+    const firstBefore = await strip
+      .locator(".work-tab")
+      .first()
+      .evaluate((element) => element.getBoundingClientRect().x);
+    const addBefore = await add.boundingBox();
+    if (!addBefore) throw new Error("The + button is outside the viewport.");
+    // Hold the opening motion open so its first frames can be sampled.
+    await strip.evaluate((element) => {
+      element.style.setProperty("--duration-morph-open", "8s");
+      element.style.setProperty("--ease-morph", "linear");
+    });
+    await openTab(page, "Masters");
+    const entering = strip.locator('.work-tab-slot[data-entering="true"]');
+    await expect(entering).toHaveCount(1);
+    const opening = await entering.evaluate((element) => {
+      const pill = element.firstElementChild;
+      const add = document.querySelector<HTMLButtonElement>(".work-tab-add");
+      if (!pill || !add) throw new Error("Missing opening geometry.");
+      const style = getComputedStyle(element);
+      return {
+        width: element.getBoundingClientRect().width,
+        clipPath: style.clipPath,
+        overflow: style.overflow,
+        pillOpacity: Number(getComputedStyle(pill).opacity),
+        addX: add.getBoundingClientRect().x,
+      };
+    });
+    // The slot grows out of zero without clipping or scaling itself.
+    expect(opening.width).toBeGreaterThan(0);
+    expect(opening.width).toBeLessThan(resting);
+    expect(opening.clipPath).toBe("none");
+    expect(opening.overflow).toBe("visible");
+    // The pill fades in above the growing slot.
+    expect(opening.pillOpacity).toBeGreaterThan(0);
+    expect(opening.pillOpacity).toBeLessThan(1);
+    // The + follows the slot's own growth: no gap pops in ahead of it.
+    const growth = opening.addX - addBefore.x;
+    expect(growth).toBeGreaterThan(0);
+    expect(growth).toBeLessThanOrEqual(opening.width + 4);
+    // The tab before it never moves.
+    const firstDuring = await strip
+      .locator(".work-tab")
+      .first()
+      .evaluate((element) => element.getBoundingClientRect().x);
+    expect(Math.abs(firstDuring - firstBefore)).toBeLessThanOrEqual(1);
+    // The opening completes cleanly: the attribute clears and the slot
+    // settles back on the resting width.
+    await finishAnimations(entering);
+    const opened = strip.locator(".work-tab-slot").nth(1);
+    await expect(opened).not.toHaveAttribute("data-entering");
+    await expect
+      .poll(async () =>
+        opened.evaluate((element) =>
+          Math.round(element.getBoundingClientRect().width),
+        ),
+      )
+      .toBe(Math.round(resting));
+    const addAfter = await add.boundingBox();
+    const last = await strip.locator(".work-tab").last().boundingBox();
+    if (!addAfter || !last) throw new Error("Missing strip geometry.");
+    expect(addAfter.x - (last.x + last.width)).toBeCloseTo(8, 0);
+  });
+
+  test("closing the lone tab swaps its page in place without flicker", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide work tabs only");
+    await startWork(page);
+    // A lone tab whose page is not the fallback, so the swap is visible.
+    await page.getByRole("link", { name: "Masters", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Masters", exact: true }),
+    ).toBeVisible();
+    const strip = page.getByRole("tablist", { name: "Open work pages" });
+    const closedId = await strip.getByRole("tab").getAttribute("id");
+    await expectLoneCloseWithoutFlicker(page, "Close Masters tab", closedId);
+  });
+
+  test("closing a lone Home tab reopens Home in place without flicker", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide work tabs only");
+    await page.goto("/");
+    const strip = page.getByRole("tablist", { name: "Open work pages" });
+    const home = strip.getByRole("tab", { name: "Home", exact: true });
+    await expect(home).toHaveAttribute("aria-selected", "true");
+    const closedId = await home.getAttribute("id");
+    await expectLoneCloseWithoutFlicker(page, "Close Home tab", closedId);
+  });
+
+  test("closing one of several tabs fades its ghost out and leaves no gap", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide work tabs only");
+    await startWork(page);
+    await openTab(page, "Masters");
+    const strip = page.getByRole("tablist", { name: "Open work pages" });
+    // Wait for the opening motion to end so the measured widths are the
+    // resting ones.
+    await expect(strip.locator("[data-entering]")).toHaveCount(0);
+    const add = page.getByRole("button", { name: "New work tab", exact: true });
+    // Hold the closing motion open so its middle can be sampled.
+    await strip.evaluate((element) => {
+      element.style.setProperty("--duration-tab-reorder", "2s");
+      element.style.setProperty("--ease-out", "linear");
+    });
+    const live = await strip
+      .locator(".work-tab")
+      .nth(1)
+      .evaluate((element) => {
+        const select = element.querySelector(".work-tab-select");
+        if (!select) throw new Error("Missing live tab structure.");
+        const pill = element.getBoundingClientRect();
+        return {
+          pillWidth: pill.width,
+          chrome: pill.width - select.getBoundingClientRect().width,
+        };
+      });
+    const addBefore = await add.boundingBox();
+    const rawBefore = await strip
+      .locator(".work-tab")
+      .first()
+      .evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, width: box.width };
+      });
+    if (!addBefore) throw new Error("The + button is outside the viewport.");
+    await strip
+      .getByRole("button", { name: "Close Masters tab", exact: true })
+      .click();
+    const ghost = strip.locator(".work-tab-slot-closing");
+    await expect(ghost).toHaveCount(1);
+    // The last tab's ghost folds the gap on its left, never a missing right
+    // one.
+    await expect(ghost).toHaveAttribute("data-closing-edge", "end");
+    const closing = await ghost.evaluate((element) => {
+      const pill = element.firstElementChild;
+      const select = element.querySelector(".work-tab-select");
+      const close = element.querySelector(".work-tab-close");
+      const add = document.querySelector<HTMLButtonElement>(".work-tab-add");
+      if (!pill || !select || !close || !add)
+        throw new Error("Missing ghost structure.");
+      const pillBox = pill.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const pillStyle = getComputedStyle(pill);
+      return {
+        slotWidth: element.getBoundingClientRect().width,
+        slotOverflow: style.overflow,
+        slotClip: style.clipPath,
+        pillOverflow: pillStyle.overflow,
+        pillRadius: pillStyle.borderTopLeftRadius,
+        pillOpacity: Number(pillStyle.opacity),
+        chrome: pillBox.width - select.getBoundingClientRect().width,
+        closeWidth: close.getBoundingClientRect().width,
+        addX: add.getBoundingClientRect().x,
+      };
+    });
+    // The slot never takes a square clip; the pill keeps its capsule.
+    expect(closing.slotOverflow).toBe("visible");
+    expect(closing.slotClip).toBe("none");
+    expect(closing.pillOverflow).toBe("hidden");
+    expect(Number.parseFloat(closing.pillRadius)).toBeGreaterThan(0);
+    // The ghost keeps the close button, so its label never shifts wider.
+    expect(closing.closeWidth).toBeGreaterThan(0);
+    expect(closing.chrome).toBeGreaterThanOrEqual(live.chrome * 0.9);
+    expect(closing.chrome).toBeLessThanOrEqual(live.chrome * 1.05);
+    // Mid-collapse: the slot shrinks while the pill fades out ahead of it.
+    expect(closing.slotWidth).toBeGreaterThan(1);
+    expect(closing.slotWidth).toBeLessThan(live.pillWidth);
+    expect(closing.pillOpacity).toBeLessThan(1);
+    expect(closing.pillOpacity).toBeGreaterThanOrEqual(0);
+    // The + glides left with the collapse, part-way and without a jump.
+    expect(closing.addX).toBeLessThan(addBefore.x);
+    expect(closing.addX).toBeGreaterThan(rawBefore.x + rawBefore.width + 8);
+    // The ghost retires through its own animation end, not a later timer.
+    await finishAnimations(ghost);
+    await expect(ghost).toHaveCount(0, { timeout: 1000 });
+    await expect(strip.locator(".work-tab-slot-closing")).toHaveCount(0);
+    await expect(strip.getByRole("tab")).toHaveCount(1);
+    const addAfter = await add.boundingBox();
+    const rawAfter = await strip
+      .locator(".work-tab")
+      .first()
+      .evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return { x: box.x, width: box.width };
+      });
+    if (!addAfter) throw new Error("Missing strip geometry.");
+    // The strip rests exactly where the collapse ended: no snap at removal,
+    // and the tab before the ghost never moved.
+    expect(
+      Math.abs(addAfter.x - (rawAfter.x + rawAfter.width + 8)),
+    ).toBeLessThanOrEqual(1);
+    expect(Math.abs(rawAfter.x - rawBefore.x)).toBeLessThanOrEqual(1);
+  });
 });
 
 // ── Desktop WhatsApp tab (spec.md "Desktop: WhatsApp sharing") ───────────────

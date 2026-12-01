@@ -23,7 +23,6 @@ export {
   RegisterCardActions,
   RegisterCardFacts,
   RegisterCardHeader,
-  RegisterToolbarSkeleton,
 } from "@/ui/components/register-chrome";
 
 /**

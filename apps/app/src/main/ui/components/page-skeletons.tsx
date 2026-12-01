@@ -1,8 +1,34 @@
 import { useLocation, useSearchParams } from "react-router-dom";
-import { Building2, Info } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Building2,
+  Calendar,
+  Calculator,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Ellipsis,
+  Info,
+  KeyRound,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RefreshCw,
+  Scale,
+  ScanLine,
+  Search,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  SunMoon,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 
 import { useAuth } from "@kataria-syntex/app-core";
-import { MASTER_LISTS } from "@kataria-syntex/shared";
+import { currentYearMonth, MASTER_LISTS } from "@kataria-syntex/shared";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import {
   canWork,
   type WorkPermission,
@@ -14,14 +40,27 @@ import { useDevicePermissions } from "@/lib/device-permissions";
 import { dragStyle } from "@/ui/components/title-bar";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
+import { PageHeader } from "@/ui/components/page-header";
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { MetricStrip } from "@/ui/components/metric-strip";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import {
   CountPillSkeleton,
   RegisterBar,
   RegisterCard,
   RegisterCardActions,
   RegisterCardHeader,
-  RegisterToolbarSkeleton,
+  PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import {
@@ -38,6 +77,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
@@ -90,27 +130,61 @@ const SETTINGS_SECTION_IDS = [
 
 type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
-/** PageHeader shape: title on the left, action on the right. */
-function PageHeaderSkeleton({ actions = 1 }: { actions?: 0 | 1 | 2 }) {
-  return (
-    <div className="page-header" aria-hidden>
-      <div className="page-header-main">
-        {/* The heading bar wears the real title's own typography, so its
-         * height is the loaded `.page-title` line box on phone and wide.
-         * The size and leading repeat the class's own values, so even a
-         * late style chunk cannot change the bar's height. */}
-        <Skeleton className="page-title h-[1lh] w-40 max-w-full text-(length:--text-page) leading-[1.15] md:w-56" />
-        {actions > 0 && (
-          <div className="page-header-action hidden md:flex">
-            {actions === 2 && (
-              <Skeleton shape="circle" className="size-(--control-h)" />
-            )}
-            <Skeleton shape="pill" className="size-(--control-h) md:w-32" />
-          </div>
-        )}
-      </div>
-    </div>
+/**
+ * The page header every route skeleton renders for real: the loaded page's
+ * own `PageHeader` element — same element, same classes — with the route's
+ * real title and a disabled copy of its real primary action, so the header
+ * the boot paints is the header the page lands on.
+ */
+function StaticPageHeader({
+  title,
+  more,
+  action,
+}: {
+  title: string;
+  /** The loaded page keeps a header More menu; its own label, disabled. */
+  more?: string;
+  /** The loaded page's primary action: its real icon and label, disabled. */
+  action?: { icon: React.ComponentType<{ className?: string }>; label: string };
+}) {
+  const Icon = action?.icon;
+  const capsule = action && Icon && (
+    <Button
+      type="button"
+      variant="default"
+      shape="capsule"
+      className="page-primary-action"
+      disabled
+    >
+      <Icon aria-hidden />
+      <span>{action.label}</span>
+    </Button>
   );
+  // The capsule lives inside a `hidden md:flex` wrapper rather than wearing
+  // `max-md:hidden` itself: the phone `.page-primary-action` rule is unlayered
+  // CSS, so it out-ranks any utility and the capsule would paint as a second
+  // floating pill. Only an ancestor's `display: none` hides it on phone, where
+  // the loaded page floats its action from the shell's FAB host and keeps
+  // nothing in the header.
+  const headerAction = more ? (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        shape="circle"
+        aria-label={more}
+        title={more}
+        disabled
+      >
+        <Ellipsis aria-hidden />
+      </Button>
+      {capsule && <div className="hidden md:flex">{capsule}</div>}
+    </div>
+  ) : capsule ? (
+    <div className="hidden md:flex">{capsule}</div>
+  ) : undefined;
+  return <PageHeader title={title} action={headerAction} />;
 }
 
 /**
@@ -123,18 +197,89 @@ function useActionAllowed(permission: WorkPermission): boolean {
   return user ? canWork(user, permission) : true;
 }
 
+/** The Job work registers' own tabs, as `job-work-tabs.tsx` renders them. */
+const JOB_WORK_TABS = [
+  { label: "Sent", path: "/job-work" },
+  { label: "Received", path: "/job-work/received" },
+  { label: "Color program", path: "/job-work/color-program" },
+  { label: "Reconciliation", path: "/job-work/reconciliation" },
+] as const;
+
 /**
- * The Job work tab row, shared by every Job work register skeleton. Mirrors
- * `JobWorkTabs`: the same `.section-chips` nav with four `.section-chip`
- * placeholders, so the chips wrap (wide) or scroll (phone) like the real ones.
+ * The Settings sections' copy, mirroring the loaded page's SECTION_META
+ * (which stays in the settings chunk; the boot frame only needs the labels,
+ * descriptions and icons).
  */
-function JobWorkTabsSkeleton() {
+const SETTINGS_SECTION_META: Record<
+  SettingsSectionId,
+  { label: string; description: string; icon: LucideIcon }
+> = {
+  appearance: {
+    label: "Appearance",
+    description: "Color mode, themes, text size and contrast",
+    icon: SunMoon,
+  },
+  updates: {
+    label: "Updates",
+    description: "Installed version and available updates",
+    icon: RefreshCw,
+  },
+  permissions: {
+    label: "Permissions",
+    description: "Camera and app update access on this phone",
+    icon: ShieldCheck,
+  },
+  security: {
+    label: "Security",
+    description: "Staff access, sign-in approval and account security",
+    icon: KeyRound,
+  },
+};
+
+/** Masters' per-list search copy, mirroring the loaded page's own map. */
+const MASTER_SEARCH: Record<MasterKind, string> = {
+  company: "Search companies",
+  party: "Search parties",
+  color: "Search colors",
+  quality: "Search denier or quality",
+  tare_item: "Search tare items",
+};
+
+/**
+ * The reconciliation month field's text for its default value: the current
+ * month, written the way `MonthField`'s `formatMonth` writes it. Duplicated
+ * here rather than imported so the boot chunk keeps the month picker's
+ * popover modules out.
+ */
+function formatCurrentMonth(): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(currentYearMonth());
+  if (!match) return "";
+  return new Intl.DateTimeFormat("en-IN", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+}
+
+type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
+
+/**
+ * The Job work tab row, shared by every Job work register skeleton. The
+ * loaded row's own `.section-chips` nav with its own four real tab chips —
+ * the active one marked by the route — so the chips wrap (wide) or scroll
+ * (phone) with their real copy from the first frame.
+ */
+function JobWorkTabsSkeleton({ active }: { active: string }) {
   return (
-    <nav className="section-chips" aria-hidden>
-      {(["w-9", "w-14", "w-24", "w-24"] as const).map((width) => (
-        <div key={width} className="section-chip">
-          <Skeleton className={cn("h-[1lh] max-w-full", width)} />
-        </div>
+    <nav className="section-chips" aria-label="Job work registers" aria-hidden>
+      {JOB_WORK_TABS.map(({ label }) => (
+        <span
+          key={label}
+          className="section-chip"
+          aria-current={label === active ? "page" : undefined}
+        >
+          {label}
+        </span>
       ))}
     </nav>
   );
@@ -171,7 +316,10 @@ function HomeSkeleton() {
   const canCreate = useActionAllowed("receipts.manage");
   return (
     <PageLayout width="wide" role="status" aria-label="Loading overview">
-      <PageHeaderSkeleton actions={canCreate ? 1 : 0} />
+      <StaticPageHeader
+        title="Overview"
+        action={canCreate ? { icon: Plus, label: "New receipt" } : undefined}
+      />
       {rawAllowed && <CompanySummarySkeleton />}
       <section
         className="register-section process-overview"
@@ -186,35 +334,72 @@ function HomeSkeleton() {
             <h2>Needs action</h2>
             <CountPillSkeleton />
           </div>
-          {/* A work role that reads none of the four sources gets no search,
-           * note or records on the loaded screen, so none here either. */}
+          {/* A work role that reads none of the four sources gets no search
+           * or note on the loaded screen; here the controls are the real
+           * thing, disabled while the records resolve. */}
           {boardColumns > 0 && (
             <div className="register-toolbar process-toolbar">
-              <Skeleton
-                shape="pill"
-                className="register-search h-(--control-h)"
-              />
+              <InputGroup className="register-search" role="search">
+                <InputGroupAddon align="inline-start">
+                  <Search aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label="Search process overview"
+                  placeholder="Search overview"
+                  value=""
+                  onChange={() => {}}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled
+                />
+              </InputGroup>
               <div className="register-view-control">
-                <div className="segmented-choice">
-                  <Skeleton
-                    shape="pill"
-                    className="min-h-(--control-h-sm) w-12 shrink-0"
-                  />
-                  <Skeleton
-                    shape="pill"
-                    className="min-h-(--control-h-sm) w-12 shrink-0"
-                  />
-                </div>
+                <SlidingChoiceGroup
+                  role="group"
+                  aria-label="View"
+                  className="register-view-choices segmented-choice"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={view === "list"}
+                    data-choice-item=""
+                    disabled
+                  >
+                    <SlidingChoiceIndicator active={view === "list"} />
+                    List
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={view === "board"}
+                    data-choice-item=""
+                    disabled
+                  >
+                    <SlidingChoiceIndicator active={view === "board"} />
+                    Board
+                  </Button>
+                </SlidingChoiceGroup>
               </div>
             </div>
           )}
         </div>
         {boardColumns > 0 && (
-          <div className="register-note">
-            <Skeleton className="size-(--icon-size) shrink-0" />
+          <div className="register-note" role="note">
+            <Info aria-hidden />
             <div className="process-note-line">
-              <Skeleton className="h-[1lh] w-64 max-w-full" />
-              <Skeleton className="h-[1lh] w-10 max-w-full" />
+              <span>Only records that still need action appear here.</span>
+              <button
+                type="button"
+                className="process-why-trigger"
+                data-variant="link"
+                disabled
+              >
+                Why?
+              </button>
             </div>
           </div>
         )}
@@ -277,17 +462,25 @@ function DevicesSkeleton() {
   const isOwner = user ? user.role === "super_admin" : true;
   return (
     <PageLayout role="status" aria-label="Loading devices">
-      <PageHeaderSkeleton actions={isOwner ? 1 : 0} />
+      <StaticPageHeader
+        title="Devices"
+        action={
+          isOwner ? { icon: ScanLine, label: "Sign in device" } : undefined
+        }
+      />
       <section className="register-section" aria-hidden>
-        {/* The heading bar mirrors the loaded panel's RegisterBar, count
-         * pill included: devices hydrate with the sign-in session, so the
-         * loaded bar counts its sessions from its first frame. */}
-        <div className="register-bar">
-          <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) text-foreground">
-            <Skeleton className="h-[1lh] w-36 leading-(--leading-heading)" />
-            <CountPillSkeleton />
-          </div>
-        </div>
+        {/* The loaded panel's own RegisterBar: real heading copy, and the
+         * count pill's slot while the session list hydrates. */}
+        <RegisterBar
+          title={
+            <>
+              <h2 tabIndex={-1} data-devices-heading>
+                Signed-in sessions
+              </h2>
+              <CountPillSkeleton />
+            </>
+          }
+        />
         <RegisterCard className="devices-register">
           {phone ? (
             <div>
@@ -305,23 +498,6 @@ function DevicesSkeleton() {
         </RegisterCard>
       </section>
     </PageLayout>
-  );
-}
-
-/** One Settings index row: icon, label, description, current value, chevron. */
-function SettingsNavItemSkeleton({ value = false }: { value?: boolean }) {
-  return (
-    <div className="settings-nav-item">
-      <Skeleton className="size-(--icon-size) shrink-0" />
-      <div className="min-w-0 flex-1">
-        <Skeleton className="h-[1lh] w-28 max-w-full" />
-        <Skeleton className="mt-(--space-unit) h-[1lh] w-full max-w-64 text-(length:--text-meta) leading-[1.5]" />
-      </div>
-      {value && (
-        <Skeleton className="settings-nav-value h-[1lh] w-16 max-w-full" />
-      )}
-      <Skeleton className="size-(--icon-size-sm) shrink-0" />
-    </div>
   );
 }
 
@@ -376,41 +552,60 @@ function SettingsWindowSkeleton({
         aria-hidden
       >
         <header className="settings-dialog-header">
-          <Skeleton className="h-[1lh] w-24 max-w-full font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)" />
-          <Skeleton shape="circle" className="size-(--control-h-sm) shrink-0" />
+          <h2
+            data-slot="dialog-title"
+            className="font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)"
+          >
+            Settings
+          </h2>
+          <CloseButton label="Close settings" disabled />
         </header>
         <div className="settings-dialog-body">
-          <nav className="settings-dialog-navigation">
+          <nav
+            className="settings-dialog-navigation"
+            aria-label="Settings sections"
+          >
             <div className="settings-nav-list">
-              {sections.map((id) => (
-                <div
-                  key={id}
-                  className="settings-nav-item"
-                  aria-current={id === selected ? "page" : undefined}
-                >
-                  <Skeleton className="size-(--icon-size) shrink-0" />
-                  <Skeleton className="h-[1lh] w-20 max-w-full" />
-                </div>
-              ))}
+              {sections.map((id) => {
+                const { icon: Icon, label } = SETTINGS_SECTION_META[id];
+                return (
+                  <div
+                    key={id}
+                    className="settings-nav-item"
+                    aria-current={id === selected ? "page" : undefined}
+                  >
+                    <Icon aria-hidden />
+                    <span>{label}</span>
+                  </div>
+                );
+              })}
               <hr className="settings-nav-divider" />
               {/* The rows that leave Settings for their own pages. */}
-              <div className="settings-nav-item">
-                <Skeleton className="size-(--icon-size) shrink-0" />
-                <Skeleton className="h-[1lh] w-28 max-w-full" />
-                <Skeleton className="settings-nav-leave size-(--icon-size-sm) shrink-0" />
-              </div>
-              {showRecycleBin && (
-                <div className="settings-nav-item">
-                  <Skeleton className="size-(--icon-size) shrink-0" />
-                  <Skeleton className="h-[1lh] w-24 max-w-full" />
-                  <Skeleton className="settings-nav-leave size-(--icon-size-sm) shrink-0" />
-                </div>
-              )}
+              {SETTINGS_LINKS.filter(
+                (item) => showRecycleBin || item.to !== "/recycle-bin",
+              ).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div key={item.to} className="settings-nav-item">
+                    <Icon aria-hidden />
+                    <span>{item.label}</span>
+                    <ChevronRight
+                      className="settings-nav-leave size-(--icon-size-sm) text-muted-foreground"
+                      aria-hidden
+                    />
+                  </div>
+                );
+              })}
             </div>
           </nav>
-          <section className="settings-dialog-pane">
+          <section
+            className="settings-dialog-pane"
+            aria-labelledby="settings-section-title"
+          >
             <div className="settings-dialog-pane-heading">
-              <Skeleton className="h-[1lh] w-32 max-w-full font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-heading)" />
+              <h1 id="settings-section-title">
+                {SETTINGS_SECTION_META[selected].label}
+              </h1>
             </div>
             <SettingsSectionRowsSkeleton section={selected} />
           </section>
@@ -438,13 +633,17 @@ function SettingsSectionPageSkeleton({
       aria-label="Loading Settings section"
     >
       <div className="settings-page-heading" aria-hidden>
-        <nav className="work-page-topline settings-back-wide">
-          <Skeleton
-            shape="circle"
-            className="work-page-back size-(--control-h) shrink-0"
+        <nav
+          className="work-page-topline settings-back-wide"
+          aria-label="Settings location"
+        >
+          <BackButton
+            label="Back to Settings"
+            className="work-page-back"
+            disabled
           />
         </nav>
-        <PageHeaderSkeleton actions={0} />
+        <PageHeader title={SETTINGS_SECTION_META[section].label} />
       </div>
       <SettingsSectionRowsSkeleton section={section} />
     </PageLayout>
@@ -487,19 +686,60 @@ function SettingsSkeleton() {
       aria-label="Loading Settings"
     >
       <div className="settings-page-heading" aria-hidden>
-        <PageHeaderSkeleton actions={0} />
+        <PageHeader title="Settings" />
       </div>
-      <nav className="settings-page-navigation" aria-hidden>
+      <nav className="settings-page-navigation" aria-label="Settings sections">
         <div className="settings-nav-list">
-          {Array.from({ length: sections.length }, (_, index) => (
-            // Appearance and Updates state their current value; the two
-            // access sections do not.
-            <SettingsNavItemSkeleton key={index} value={index < 2} />
-          ))}
+          {sections.map((id) => {
+            const {
+              icon: Icon,
+              label,
+              description,
+            } = SETTINGS_SECTION_META[id];
+            return (
+              <div key={id} className="settings-nav-item">
+                <Icon aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block">{label}</span>
+                  <span
+                    data-setting-description
+                    className="block text-muted-foreground"
+                  >
+                    {description}
+                  </span>
+                </span>
+                <ChevronRight
+                  className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </div>
+            );
+          })}
         </div>
         <div className="settings-nav-list">
-          <SettingsNavItemSkeleton />
-          {showRecycleBin && <SettingsNavItemSkeleton />}
+          {SETTINGS_LINKS.filter(
+            (item) => showRecycleBin || item.to !== "/recycle-bin",
+          ).map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.to} className="settings-nav-item">
+                <Icon aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block">{item.label}</span>
+                  <span
+                    data-setting-description
+                    className="block text-muted-foreground"
+                  >
+                    {item.description}
+                  </span>
+                </span>
+                <ChevronRight
+                  className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </div>
+            );
+          })}
         </div>
       </nav>
     </PageLayout>
@@ -513,7 +753,11 @@ function RawMaterialSkeleton() {
     <PageLayout role="status" aria-label="Loading raw material">
       {/* The More menu stays for every role; the New receipt capsule is the
        * manager's alone. */}
-      <PageHeaderSkeleton actions={canManage ? 2 : 1} />
+      <StaticPageHeader
+        title="Raw material"
+        more="More raw material actions"
+        action={canManage ? { icon: Plus, label: "New receipt" } : undefined}
+      />
       <MetricStrip
         className="register-summary"
         metrics={[
@@ -523,7 +767,13 @@ function RawMaterialSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showViewControl />
+        <PendingRegisterToolbar
+          showViewControl
+          view={view}
+          title="Receipts"
+          searchLabel="Search raw material entries"
+          placeholder="Search receipts"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="raw"
@@ -540,9 +790,13 @@ function RawMaterialSkeleton() {
 function RecycleBinSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading recycle bin">
-      <PageHeaderSkeleton actions={0} />
+      <StaticPageHeader title="Recycle bin" />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton />
+        <PendingRegisterToolbar
+          title="Deleted records"
+          searchLabel="Search deleted records"
+          placeholder="Search deleted records"
+        />
         {/* The retention note is constant policy copy, so it rides the
          * loading state as real text: the note wraps to the exact lines the
          * loaded one does on every viewport, and the card keeps its place
@@ -578,15 +832,16 @@ export function ShellBootSkeleton() {
   const sidebarOpen = useSidebarOpen();
   const { pathname } = useLocation();
   const user = useAuth((state) => state.user);
-  // The sidebar draws one row per section entry the role can really open,
-  // with Settings stripped exactly as the shell's navigation strips it.
-  // While auth is still resolving the optimistic owner counts hold, so the
-  // boot frame matches the usual owner boot.
-  const navRowCounts = NAV_SECTIONS.map(
-    (section) =>
-      section.items.filter((item) => (user ? canOpenNavItem(user, item) : true))
-        .length,
-  );
+  // The sidebar renders the real navigation rows the role can open, with
+  // Settings stripped exactly as the shell's navigation strips it. While
+  // auth is still resolving the optimistic owner view holds, so the boot
+  // frame matches the usual owner boot.
+  const navSections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) =>
+      user ? canOpenNavItem(user, item) : true,
+    ),
+  }));
   // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
   // every other tabbed route needs one the role can open, so restricted
   // roles never boot under a phantom tab strip. The resolving boot stays
@@ -604,6 +859,13 @@ export function ShellBootSkeleton() {
   // its open control. Wide Android keeps its sidebar and has no work tabs,
   // so its column starts at the page surface like the shell's does.
   const topbar = tabbed || desktopWindow() !== null || !sidebarOpen;
+  // The tab the strip shows while the page boots: the route's own item, or
+  // the Settings entry itself while the settings window boots.
+  const bootTab =
+    tabRoute ??
+    (pathname === "/settings"
+      ? { to: "/settings", label: "Settings", icon: SettingsIcon }
+      : undefined);
   useSkeletonPresence(true);
 
   return (
@@ -621,35 +883,92 @@ export function ShellBootSkeleton() {
           {!phone && (
             <div className="shell-sidebar-panel">
               <div className="shell-brand-row" style={dragStyle}>
-                <div className="flex min-w-0 flex-1 items-center gap-3 px-2">
-                  <Skeleton shape="control" className="size-7 shrink-0" />
-                  <Skeleton className="h-3.5 w-28 max-w-full" />
+                <div className="shell-company-control">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    shape="control"
+                    title={`Company: ${COMPANY_DETAILS.name}`}
+                    aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                    className="company-switcher company-switcher-sidebar"
+                    disabled
+                  >
+                    <span className="company-switcher-mark" aria-hidden>
+                      <Building2 />
+                    </span>
+                    <span className="company-switcher-text">
+                      <span className="company-switcher-label">
+                        {COMPANY_DETAILS.name}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className="company-switcher-chevron"
+                      aria-hidden
+                    />
+                  </Button>
                 </div>
-                <Skeleton
+                <Button
+                  variant="ghost"
+                  size="icon"
                   shape="circle"
-                  className="size-(--control-h) shrink-0"
-                />
+                  className="shell-sidebar-toggle"
+                  aria-label="Close sidebar"
+                  title="Close sidebar (Ctrl or Cmd + B)"
+                  disabled
+                >
+                  <PanelLeftClose aria-hidden />
+                </Button>
               </div>
               <div className="shell-search-trigger-wrap">
-                <Skeleton shape="control" className="h-(--control-h) w-full" />
+                <button
+                  type="button"
+                  className="shell-search-trigger"
+                  aria-label="Search"
+                  title="Search (Ctrl or Cmd + K)"
+                  disabled
+                >
+                  <Search aria-hidden />
+                  <span>Search</span>
+                  <kbd>Ctrl K</kbd>
+                </button>
               </div>
-              <div className="shell-navigation">
-                {NAV_SECTIONS.map((section, index) => (
+              <nav aria-label="Main navigation" className="shell-navigation">
+                {navSections.map((section) => (
                   <div key={section.title} className="shell-nav-section">
-                    <Skeleton className="shell-section-label h-[1lh] w-20" />
+                    <p className="shell-section-label">{section.title}</p>
                     <div className="shell-nav-list">
-                      {Array.from({ length: navRowCounts[index] ?? 0 }).map(
-                        (_, row) => (
-                          <Skeleton
-                            key={row}
-                            shape="control"
-                            className="h-(--row-h-menu) w-full"
-                          />
-                        ),
-                      )}
+                      {section.items.map((item) => {
+                        const active = item.end
+                          ? pathname === item.to
+                          : pathname === item.to ||
+                            pathname.startsWith(`${item.to}/`);
+                        return (
+                          <span
+                            key={item.to}
+                            className={cn(
+                              "shell-nav-link",
+                              active && "shell-nav-link-active",
+                            )}
+                            aria-current={active ? "page" : undefined}
+                          >
+                            <item.icon aria-hidden />
+                            <span>{item.label}</span>
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
+              </nav>
+              <div className="shell-sidebar-footer">
+                <span className="shell-nav-link">
+                  <Calculator aria-hidden />
+                  <span>Calculator</span>
+                </span>
+                <span className="shell-nav-link">
+                  <SettingsIcon aria-hidden />
+                  <span>Settings</span>
+                </span>
               </div>
             </div>
           )}
@@ -658,9 +977,27 @@ export function ShellBootSkeleton() {
           {phone ? (
             <header className="mobile-shell-header" aria-hidden>
               <div className="mobile-header-controls">
-                <Skeleton shape="circle" className="size-(--control-h)" />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  shape="circle"
+                  className="mobile-shell-circle"
+                  aria-label="Open navigation"
+                  disabled
+                >
+                  <Menu aria-hidden />
+                </Button>
                 <span />
-                <Skeleton shape="circle" className="size-(--control-h)" />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  shape="circle"
+                  className="mobile-shell-circle"
+                  aria-label="Search"
+                  disabled
+                >
+                  <Search aria-hidden />
+                </Button>
               </div>
             </header>
           ) : topbar ? (
@@ -673,16 +1010,43 @@ export function ShellBootSkeleton() {
               style={dragStyle}
             >
               {!sidebarOpen && (
-                <Skeleton
+                <Button
+                  variant="ghost"
+                  size="icon"
                   shape="circle"
-                  className="size-(--control-h) shrink-0"
-                />
+                  className="shell-sidebar-toggle"
+                  aria-label="Open sidebar"
+                  title="Open sidebar (Ctrl or Cmd + B)"
+                  disabled
+                >
+                  <PanelLeftOpen aria-hidden />
+                </Button>
               )}
-              {tabbed && (
-                <Skeleton
-                  shape="pill"
-                  className="h-(--control-h) w-44 shrink-0"
-                />
+              {tabbed && bootTab && (
+                <div className="work-tabs">
+                  <div className="work-tab-list">
+                    <div className="work-tab-slot">
+                      <div className="work-tab" data-active="true">
+                        <div className="work-tab-select">
+                          <bootTab.icon aria-hidden="true" />
+                          <span>{bootTab.label}</span>
+                        </div>
+                        <span className="work-tab-close" aria-hidden="true">
+                          <X aria-hidden="true" />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="work-tab-add"
+                    aria-label="New work tab"
+                    title="New work tab"
+                    disabled
+                  >
+                    <Plus aria-hidden="true" />
+                  </button>
+                </div>
               )}
             </header>
           ) : null}
@@ -756,7 +1120,10 @@ function OrdersSkeleton() {
   const canManage = useActionAllowed("orders.manage");
   return (
     <PageLayout role="status" aria-label="Loading orders">
-      <PageHeaderSkeleton actions={canManage ? 1 : 0} />
+      <StaticPageHeader
+        title="Orders"
+        action={canManage ? { icon: Plus, label: "New order" } : undefined}
+      />
       <MetricStrip
         className="register-summary"
         label="Order summary"
@@ -767,7 +1134,13 @@ function OrdersSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showViewControl />
+        <PendingRegisterToolbar
+          showViewControl
+          view={view}
+          title="Orders"
+          searchLabel="Search orders"
+          placeholder="Search orders"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="orders"
@@ -785,8 +1158,13 @@ function JobWorkSkeleton() {
   const canManage = useActionAllowed("job_work.manage");
   return (
     <PageLayout role="status" aria-label="Loading job work">
-      <PageHeaderSkeleton actions={canManage ? 1 : 0} />
-      <JobWorkTabsSkeleton />
+      <StaticPageHeader
+        title="Job work"
+        action={
+          canManage ? { icon: ArrowUpFromLine, label: "Send yarn" } : undefined
+        }
+      />
+      <JobWorkTabsSkeleton active="Sent" />
       <MetricStrip
         className="register-summary"
         label="Job-work summary"
@@ -807,7 +1185,13 @@ function JobWorkSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showViewControl />
+        <PendingRegisterToolbar
+          showViewControl
+          view={view}
+          title="Sent yarn"
+          searchLabel="Search job work"
+          placeholder="Search sent yarn"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="sends"
@@ -827,8 +1211,15 @@ function WorkerArrivalsSkeleton() {
   const canManage = useActionAllowed("job_work.manage");
   return (
     <PageLayout role="status" aria-label="Loading received yarn">
-      <PageHeaderSkeleton actions={canManage ? 1 : 0} />
-      <JobWorkTabsSkeleton />
+      <StaticPageHeader
+        title="Job work"
+        action={
+          canManage
+            ? { icon: ArrowDownToLine, label: "Receive yarn" }
+            : undefined
+        }
+      />
+      <JobWorkTabsSkeleton active="Received" />
       <MetricStrip
         className="register-summary"
         label="Received summary"
@@ -839,7 +1230,14 @@ function WorkerArrivalsSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showFilters={false} showViewControl />
+        <PendingRegisterToolbar
+          showFilters={false}
+          showViewControl
+          view={view}
+          title="Received entries"
+          searchLabel="Search received yarn"
+          placeholder="Search received yarn"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="arrivals"
@@ -857,7 +1255,10 @@ function PackingSkeleton() {
   const canSave = useActionAllowed("packing.manage");
   return (
     <PageLayout role="status" aria-label="Loading packing">
-      <PageHeaderSkeleton actions={canSave ? 1 : 0} />
+      <StaticPageHeader
+        title="Packing"
+        action={canSave ? { icon: Plus, label: "New packing" } : undefined}
+      />
       <MetricStrip
         className="register-summary"
         label="Packing summary"
@@ -868,7 +1269,11 @@ function PackingSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showFilters title="Packing entries" />
+        <PendingRegisterToolbar
+          title="Packing entries"
+          searchLabel="Search packing entries"
+          placeholder="Search lot, shade or box"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="packing"
@@ -887,7 +1292,11 @@ function ChallansSkeleton() {
     <PageLayout role="status" aria-label="Loading challans">
       {/* The More menu stays for every role; the New challan capsule is the
        * saver's alone. */}
-      <PageHeaderSkeleton actions={canSave ? 2 : 1} />
+      <StaticPageHeader
+        title="Challans"
+        more="More challan actions"
+        action={canSave ? { icon: Plus, label: "New challan" } : undefined}
+      />
       <MetricStrip
         className="register-summary"
         label="Challan summary"
@@ -902,7 +1311,11 @@ function ChallansSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showFilters title="Challans" />
+        <PendingRegisterToolbar
+          title="Challans"
+          searchLabel="Search challan entries"
+          placeholder="Search challan no, party or lot"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="challan"
@@ -919,7 +1332,10 @@ function ColorRecipesSkeleton() {
   const canSave = useActionAllowed("masters.manage");
   return (
     <PageLayout role="status" aria-label="Loading color recipes">
-      <PageHeaderSkeleton actions={canSave ? 1 : 0} />
+      <StaticPageHeader
+        title="Color recipes"
+        action={canSave ? { icon: Plus, label: "New recipe" } : undefined}
+      />
       <MetricStrip
         className="register-summary"
         label="Color recipe summary"
@@ -930,7 +1346,12 @@ function ColorRecipesSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton />
+        <PendingRegisterToolbar
+          title="Color book shades"
+          searchLabel="Search color recipes"
+          placeholder="Search shades"
+          sortLabel="Name: A to Z"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="colorRecipes"
@@ -947,7 +1368,10 @@ function PvcTubesSkeleton() {
   const canManage = useActionAllowed("pvc.manage");
   return (
     <PageLayout role="status" aria-label="Loading PVC tubes">
-      <PageHeaderSkeleton actions={canManage ? 1 : 0} />
+      <StaticPageHeader
+        title="PVC tubes"
+        action={canManage ? { icon: Plus, label: "New tube item" } : undefined}
+      />
       <MetricStrip
         className="register-summary"
         label="PVC tube summary"
@@ -958,7 +1382,13 @@ function PvcTubesSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton showFilters={false} />
+        <PendingRegisterToolbar
+          showFilters={false}
+          title="Tube items"
+          searchLabel="Search PVC tubes"
+          placeholder="Search tubes"
+          sortLabel="Supplier: A to Z"
+        />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="pvc"
@@ -983,8 +1413,15 @@ function ColourProgramSkeleton() {
   const noCompany = companiesLoaded && !companyId;
   return (
     <PageLayout role="status" aria-label="Loading color program">
-      <PageHeaderSkeleton actions={canManage && !noCompany ? 1 : 0} />
-      <JobWorkTabsSkeleton />
+      <StaticPageHeader
+        title="Job work"
+        action={
+          canManage && !noCompany
+            ? { icon: Plus, label: "Plan shade" }
+            : undefined
+        }
+      />
+      <JobWorkTabsSkeleton active="Color program" />
       {noCompany ? (
         <RegisterCard>
           <Empty className="m-3 border-0 md:m-4" aria-hidden>
@@ -999,10 +1436,9 @@ function ColourProgramSkeleton() {
             </EmptyHeader>
             {canAddMasters && (
               <EmptyContent>
-                <Skeleton
-                  shape="pill"
-                  className="h-(--control-h) w-32 max-w-full"
-                />
+                <Button type="button" disabled>
+                  Add company
+                </Button>
               </EmptyContent>
             )}
           </Empty>
@@ -1019,9 +1455,11 @@ function ColourProgramSkeleton() {
             ]}
           />
           <section className="register-section" aria-hidden>
-            <RegisterToolbarSkeleton
-              showFilters
+            <PendingRegisterToolbar
               description="Planned weight against deliveries per shade, delivery party and broker."
+              title="Entries"
+              searchLabel="Search color program"
+              placeholder="Search entries"
             />
             <RegisterCard>
               <RegisterRowsSkeleton
@@ -1036,6 +1474,21 @@ function ColourProgramSkeleton() {
     </PageLayout>
   );
 }
+
+/**
+ * The phone balance card's fact labels, in the loaded card's own order
+ * (`QUALITY_FACT_LABELS` in job-reconciliation.tsx). Duplicated here rather
+ * than imported so the boot chunk keeps the reconciliation page's chunk out;
+ * the labels are static copy, so only the fetched figures wait.
+ */
+const RECONCILIATION_FACT_LABELS = [
+  "Opening",
+  "Out",
+  "Returned",
+  "Gain yarn",
+  "Shortage / surplus",
+  "Worker closing",
+] as const;
 
 /** The reconciliation statement's quality cards, as the phone renders them. */
 function ReconciliationCardsSkeleton({ canSettle }: { canSettle: boolean }) {
@@ -1054,11 +1507,9 @@ function ReconciliationCardsSkeleton({ canSettle }: { canSettle: boolean }) {
             <Skeleton className="receipt-title h-[1lh] w-28 max-w-full" />
           </RegisterCardHeader>
           <dl className="job-facts job-reconciliation-card-facts">
-            {Array.from({ length: 6 }, (_, fact) => (
-              <div key={fact}>
-                <dt>
-                  <Skeleton className="h-[1lh] w-14 max-w-full" />
-                </dt>
+            {RECONCILIATION_FACT_LABELS.map((label) => (
+              <div key={label}>
+                <dt>{label}</dt>
                 <dd>
                   <Skeleton className="h-[1lh] w-20 max-w-full" />
                 </dd>
@@ -1170,32 +1621,73 @@ function ReconciliationSkeleton() {
   const canSettle = useActionAllowed("job_work.settle");
   return (
     <PageLayout role="status" aria-label="Loading reconciliation">
-      <PageHeaderSkeleton actions={canSettle ? 1 : 0} />
-      <JobWorkTabsSkeleton />
+      <StaticPageHeader
+        title="Job work"
+        action={
+          canSettle ? { icon: Scale, label: "Record settlement" } : undefined
+        }
+      />
+      <JobWorkTabsSkeleton active="Reconciliation" />
       <section className="register-section" aria-hidden>
         <div className="job-reconciliation-controls">
           <div className="job-reconciliation-month">
-            <Skeleton shape="circle" className="size-(--control-h) shrink-0" />
-            <div className="job-reconciliation-month-field flex w-full min-w-0 flex-col gap-(--space-stack)">
-              <Skeleton className="h-[1lh] w-14 leading-snug" />
-              <Skeleton
-                shape="control"
-                className="h-(--control-h) min-h-(--touch-min) w-full"
-              />
-            </div>
-            <Skeleton shape="circle" className="size-(--control-h) shrink-0" />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              shape="circle"
+              aria-label="Previous month"
+              title="Previous month"
+              disabled
+            >
+              <ChevronLeft aria-hidden />
+            </Button>
+            <Field className="job-reconciliation-month-field">
+              <FieldLabel>Month</FieldLabel>
+              <InputGroup className="touch-44">
+                <InputGroupInput
+                  value={formatCurrentMonth()}
+                  readOnly
+                  disabled
+                  tabIndex={-1}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Month"
+                />
+                <InputGroupAddon align="inline-end" className="pr-1">
+                  <InputGroupButton
+                    size="icon-sm"
+                    disabled
+                    aria-label={`Choose month, ${formatCurrentMonth()}`}
+                  >
+                    <Calendar aria-hidden="true" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+            </Field>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              shape="circle"
+              aria-label="Next month"
+              title="Next month"
+              disabled
+            >
+              <ChevronRight aria-hidden />
+            </Button>
           </div>
-          <div className="flex w-full min-w-0 flex-col gap-(--space-stack)">
-            <Skeleton className="h-[1lh] w-16 leading-snug" />
+          <Field>
+            <FieldLabel>Worker</FieldLabel>
             <div className="section-chips job-reconciliation-workers">
               {[0, 1, 2].map((chip) => (
-                <div key={chip} className="section-chip">
+                <span key={chip} className="section-chip">
                   <Skeleton className="h-[1lh] w-16 max-w-full" />
                   <Skeleton className="h-3 w-10 max-w-full" />
-                </div>
+                </span>
               ))}
             </div>
-          </div>
+          </Field>
         </div>
       </section>
       <MetricStrip
@@ -1211,11 +1703,7 @@ function ReconciliationSkeleton() {
         ]}
       />
       <section className="register-section" aria-hidden>
-        <RegisterBar
-          title={
-            <Skeleton className="h-[1lh] w-44 leading-(--leading-heading)" />
-          }
-        />
+        <RegisterBar title={<h2>Quality balance</h2>} />
         {/* The statement's weights note is constant copy, so it rides the
          * loading state as real text: the note wraps to the exact lines the
          * loaded one does on every viewport, so the quality card keeps its
@@ -1250,23 +1738,39 @@ function MastersSkeleton() {
     MASTER_LISTS[0];
   return (
     <PageLayout role="status" aria-label="Loading Masters">
-      <PageHeaderSkeleton actions={canManage ? 1 : 0} />
-      <nav aria-hidden>
+      <StaticPageHeader
+        title="Masters"
+        action={
+          canManage ? { icon: Plus, label: `Add ${list.singular}` } : undefined
+        }
+      />
+      <nav aria-hidden aria-label="Master lists">
         <div className="section-chips master-list-nav">
-          {(["w-20", "w-14", "w-20", "w-32", "w-20"] as const).map((width) => (
-            <div key={width} className="section-chip">
-              <Skeleton className={cn("h-[1lh] max-w-full", width)} />
-            </div>
+          {MASTER_LISTS.map((item) => (
+            <span
+              key={item.kind}
+              className="section-chip"
+              aria-current={item.kind === list.kind ? "page" : undefined}
+            >
+              {item.label}
+            </span>
           ))}
         </div>
       </nav>
       <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton
+        <PendingRegisterToolbar
           showFilters={false}
           description={list.description}
+          title={list.label}
+          searchLabel={MASTER_SEARCH[list.kind]}
+          placeholder={MASTER_SEARCH[list.kind]}
+          sortLabel="Name: A to Z"
         />
         <RegisterCard className="master-register">
-          <RegisterRowsSkeleton kind="masters" label="Loading Masters" />
+          <RegisterRowsSkeleton
+            kind="masters"
+            label={`Loading ${list.label.toLowerCase()}`}
+          />
         </RegisterCard>
       </section>
     </PageLayout>

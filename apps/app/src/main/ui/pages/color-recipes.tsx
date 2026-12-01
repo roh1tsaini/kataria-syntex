@@ -710,6 +710,11 @@ export function ColorRecipesPage() {
               <WorkLayerSkeleton
                 width="form"
                 hasDescription={layer.kind === "history"}
+                title={layer.kind === "history" ? "Change history" : undefined}
+                actionLabel={
+                  layer.kind === "color" && canSave ? "Save recipe" : undefined
+                }
+                onBack={back}
               />
             ) : layer.kind !== "new" &&
               !colorsQuery.data &&
@@ -750,7 +755,14 @@ export function ColorRecipesPage() {
               </WorkPage>
             ) : layer.kind === "history" && seedColor ? (
               <Suspense
-                fallback={<WorkLayerSkeleton width="form" hasDescription />}
+                fallback={
+                  <WorkLayerSkeleton
+                    width="form"
+                    hasDescription
+                    title="Change history"
+                    onBack={back}
+                  />
+                }
               >
                 <MasterHistoryPage
                   record={seedColor}

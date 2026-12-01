@@ -1207,7 +1207,12 @@ export function RawMaterialPage() {
       if (layer.mode === "edit" && !target)
         return (
           <div key={key} {...layerProps}>
-            <WorkLayerSkeleton width="form" />
+            <WorkLayerSkeleton
+              width="form"
+              title={canManage ? "Edit receipt" : "Receipt details"}
+              actionLabel={canManage ? "Save changes" : undefined}
+              onBack={() => closeLayers(index)}
+            />
           </div>
         );
       const editingEntry =
@@ -1289,6 +1294,19 @@ export function RawMaterialPage() {
           <WorkLayerSkeleton
             width={layer.kind === "history" ? "form" : "compact"}
             hasDescription
+            title={
+              layer.kind === "stock"
+                ? "Receipt stock"
+                : layer.kind === "check"
+                  ? "Count what's left"
+                  : layer.kind === "history"
+                    ? "Change history"
+                    : undefined
+            }
+            actionLabel={
+              layer.kind === "check" ? "Save stock check" : undefined
+            }
+            onBack={() => closeLayers(index)}
           />
         </div>
       );
@@ -1330,7 +1348,16 @@ export function RawMaterialPage() {
     }
     return (
       <div key={key} {...layerProps}>
-        <Suspense fallback={<WorkLayerSkeleton width="form" hasDescription />}>
+        <Suspense
+          fallback={
+            <WorkLayerSkeleton
+              width="form"
+              hasDescription
+              title="Change history"
+              onBack={() => closeLayers(index)}
+            />
+          }
+        >
           <HistoryPage
             entry={recordEntry}
             onBack={() => closeLayers(index)}
@@ -1743,8 +1770,17 @@ function RawSendTask({
   }, [receiptId, companyId, accountId, allowed, attempt]);
 
   if (!allowed || !companyId || !accountId || error || !result) {
-    // The send form is a form-width page, so its loading layer matches it.
-    if (!error) return <WorkLayerSkeleton width="form" />;
+    // The send form is a form-width page, so its loading layer matches it. The
+    // heading is static and the save action appears only for allowed staff.
+    if (!error)
+      return (
+        <WorkLayerSkeleton
+          width="form"
+          title="Send to job worker"
+          actionLabel={allowed ? "Review send-out" : undefined}
+          onBack={onBack}
+        />
+      );
     return (
       <WorkPage
         id="raw-send-loading"

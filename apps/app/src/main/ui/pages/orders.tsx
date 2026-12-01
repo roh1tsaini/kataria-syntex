@@ -1322,6 +1322,13 @@ export function OrdersPage() {
               <WorkLayerSkeleton
                 width={layer.kind === "edit" ? "form" : "compact"}
                 hasDescription={layer.kind !== "edit"}
+                title={layer.kind === "history" ? "Change history" : undefined}
+                actionLabel={
+                  layer.kind === "edit" && canManage
+                    ? "Save changes"
+                    : undefined
+                }
+                onBack={back}
               />
             ) : layer.kind === "detail" ? (
               <OrderDetailsPage
@@ -1369,7 +1376,14 @@ export function OrdersPage() {
               />
             ) : (
               <Suspense
-                fallback={<WorkLayerSkeleton width="compact" hasDescription />}
+                fallback={
+                  <WorkLayerSkeleton
+                    width="compact"
+                    hasDescription
+                    title="Change history"
+                    onBack={back}
+                  />
+                }
               >
                 <OrderHistoryPage
                   order={record}

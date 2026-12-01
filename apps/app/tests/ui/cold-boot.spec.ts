@@ -105,6 +105,34 @@ for (const path of ["/pvc-tubes", "/raw-material"]) {
       await expect(page.locator(".shell-sidebar-panel")).toHaveCount(0);
     }
 
+    // The shell's known chrome paints for real while it boots: no
+    // `.ui-skeleton` stands in for the sidebar, a header button, the work tab
+    // or the page heading, so no grey bar ever turns into text on the handoff.
+    for (const region of [
+      ".shell-sidebar",
+      phone ? ".mobile-shell-header" : ".shell-topbar",
+      ".work-tabs",
+      ".page-header",
+    ]) {
+      await expect(
+        page.locator(`${region} .ui-skeleton`),
+        `${region} paints the shell's real chrome, never a placeholder`,
+      ).toHaveCount(0);
+    }
+    if (!phone) {
+      // The strip's one tab is the route's real label and icon, not a bar.
+      await expect(
+        page.locator(".work-tabs .work-tab"),
+        "the boot strip holds the route's real work tab",
+      ).toHaveCount(1);
+    }
+    // The page's own heading is already on screen: the boot frame never shows
+    // a grey bar where that title paints a frame later.
+    await expect(
+      page.locator(".page-title").first(),
+      "the real page heading paints during the cold boot",
+    ).not.toBeEmpty();
+
     const bootBoxes = await frameBoxes(page);
 
     chunk.release();

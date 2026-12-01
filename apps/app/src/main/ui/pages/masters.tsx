@@ -50,7 +50,6 @@ import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
-import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   RegisterServerEnd,
   RegisterServerStart,
@@ -312,16 +311,27 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
 function MasterLoadingLayer({
   width,
   hasDescription,
-  active,
+  title,
+  actionLabel,
   onBack,
 }: {
   width: "form" | "standard";
   hasDescription: boolean;
-  active: boolean;
+  /** Real static heading of the layer being opened, when known upfront. */
+  title?: string;
+  /** Real static primary action of the layer being opened, when known upfront. */
+  actionLabel?: string;
   onBack: () => void;
 }) {
-  useShellBackAction(active ? { onBack, label: "Back" } : null);
-  return <WorkLayerSkeleton width={width} hasDescription={hasDescription} />;
+  return (
+    <WorkLayerSkeleton
+      width={width}
+      hasDescription={hasDescription}
+      title={title}
+      actionLabel={actionLabel}
+      onBack={onBack}
+    />
+  );
 }
 
 export function MastersPage() {
@@ -543,17 +553,31 @@ export function MastersPage() {
           </WorkPage>
         </div>
       );
-    if ((layer.id && !record) || changingList)
+    if ((layer.id && !record) || changingList) {
+      // The heading and save action of the layer being opened are static
+      // per list and mode, so the loading layer already shows them.
+      const loadingTitle =
+        layer.kind === "history"
+          ? "Change history"
+          : `${canManage ? (layer.id ? "Edit" : "Add") : "View"} ${list.singular}`;
+      const loadingAction =
+        layer.kind === "form" && canManage
+          ? layer.id
+            ? "Save changes"
+            : `Add ${list.singular}`
+          : undefined;
       return (
         <div key={`${layer.kind}:${index}`} {...layerProps}>
           <MasterLoadingLayer
             width="form"
             hasDescription={layer.kind === "history"}
-            active={top}
+            title={loadingTitle}
+            actionLabel={loadingAction}
             onBack={() => closeLayers(index)}
           />
         </div>
       );
+    }
     if (layer.kind === "form") {
       if (layer.id === null) {
         return (
@@ -584,7 +608,16 @@ export function MastersPage() {
     if (!record) return null;
     return (
       <div key={`history:${record.id}:${index}`} {...layerProps}>
-        <Suspense fallback={<WorkLayerSkeleton width="form" hasDescription />}>
+        <Suspense
+          fallback={
+            <WorkLayerSkeleton
+              width="form"
+              hasDescription
+              title="Change history"
+              onBack={() => closeLayers(index)}
+            />
+          }
+        >
           <MasterHistoryPage
             key={record.id}
             record={record}

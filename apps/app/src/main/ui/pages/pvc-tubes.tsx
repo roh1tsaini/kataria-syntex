@@ -732,6 +732,7 @@ export function PvcTubesPage() {
               <PvcItemLookupState
                 isPending={itemsQuery.isPending}
                 isError={itemsQuery.isError}
+                actionLabel={canManage ? "Save changes" : undefined}
                 onRetry={() => void itemsQuery.refetch()}
                 onBack={back}
               />
@@ -759,16 +760,29 @@ export function PvcTubesPage() {
 function PvcItemLookupState({
   isPending,
   isError,
+  actionLabel,
   onRetry,
   onBack,
 }: {
   isPending: boolean;
   isError: boolean;
+  /** Real static save label of the editor being opened, when allowed. */
+  actionLabel?: string;
   onRetry: () => void;
   onBack: () => void;
 }) {
   if (!isError && isPending) {
-    return <WorkLayerSkeleton width="form" hasDescription onBack={onBack} />;
+    // The editor's heading and description are static, so the loading layer
+    // shows them instead of grey bars.
+    return (
+      <WorkLayerSkeleton
+        width="form"
+        title="Edit tube item"
+        description="A new allowance applies to later outward movements; saved rows keep their own figures."
+        actionLabel={actionLabel}
+        onBack={onBack}
+      />
+    );
   }
   if (isError) {
     return (
@@ -1278,8 +1292,15 @@ function PvcLedgerPage({
         </WorkPage>
       );
     }
-    // The ledger is a form-width work page, so it waits in that shape.
-    return <WorkLayerSkeleton width="form" onBack={onBack} />;
+    // The ledger is a form-width work page, so it waits in that shape. Its
+    // heading names the fetched item, but the movement save action is static.
+    return (
+      <WorkLayerSkeleton
+        width="form"
+        actionLabel={canManage ? "Add movement" : undefined}
+        onBack={onBack}
+      />
+    );
   }
 
   const item = ledger.item;

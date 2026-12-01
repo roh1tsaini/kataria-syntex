@@ -930,7 +930,12 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   max-height: 720px;
   flex-direction: column;
   gap: 0;
+  /* overflow: clip keeps the rounded-corner clip without turning the fixed
+     dialog shell into a scroll container: focusing a hidden radio inside the
+     pane must never scroll the whole dialog into blank space. Only the
+     navigation and the pane scroll. */
   overflow: hidden;
+  overflow: clip;
   margin: auto;
   padding: 0;
   translate: none;

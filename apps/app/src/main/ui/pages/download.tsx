@@ -21,7 +21,6 @@ import {
   LinuxGlyph,
   WindowsGlyph,
 } from "@/ui/components/brand-icons";
-import { cn } from "@/ui/lib/cn";
 import "@/ui/styles/signed-out.css";
 
 /** One published build: platform + CPU target where the platform ships more
@@ -189,13 +188,19 @@ function DownloadAction({
   className?: string;
 }) {
   if (href === null) {
+    // The manifest is still loading, so the row shows the real action in
+    // its waiting state instead of a placeholder shape over it.
     return (
-      <Skeleton
-        className={cn(
-          "h-(--control-h-sm) min-h-(--touch-min) w-24 shrink-0 rounded-(--radius-full)",
-          className,
-        )}
-      />
+      <Button
+        variant={recommended ? "default" : "outline"}
+        size="sm"
+        disabled
+        aria-label={ariaLabel}
+        className={className}
+      >
+        <Download aria-hidden />
+        {label}
+      </Button>
     );
   }
 

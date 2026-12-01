@@ -388,6 +388,55 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   await expect(palette).toBeHidden();
 });
 
+test("wide search palette shows keyboard focus on the header, not the field", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide command palette only");
+  await page.goto("/raw-material");
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Search" });
+  const input = palette.getByRole("combobox", { name: "Search" });
+  const header = palette.locator(".command-palette-header");
+  await expect(input).toBeFocused();
+
+  // The field stays frameless while focused: no outline box of its own.
+  const fieldOutline = await input.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { style: style.outlineStyle, width: style.outlineWidth };
+  });
+  expect(fieldOutline.style).toBe("none");
+  expect(fieldOutline.width).toBe("0px");
+
+  // The header row carries the accent instead. Its bottom divider takes the
+  // skin's own ring colour and paints a crisp inner hairline edge to edge,
+  // so the cue never collides with the palette's rounded corner.
+  const [ring, border] = await palette.evaluate(() => {
+    const resolve = (token: string) => {
+      const probe = document.createElement("div");
+      probe.style.display = "none";
+      probe.style.color = `var(${token})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    };
+    return [resolve("--ring"), resolve("--border")];
+  });
+  await expect(header).toHaveCSS("border-bottom-color", ring);
+  expect(
+    await header.evaluate((element) => getComputedStyle(element).boxShadow),
+  ).not.toBe("none");
+
+  // Moving focus to a category chip clears the accent from the header.
+  await input.press("Tab");
+  await expect(
+    palette.getByRole("button", { name: "All", exact: true }),
+  ).toBeFocused();
+  await expect(header).toHaveCSS("box-shadow", "none");
+  await expect(header).toHaveCSS("border-bottom-color", border);
+});
+
 test("wide search palette moves the highlight with the keyboard", async ({
   page,
   isMobile,

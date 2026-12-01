@@ -37,49 +37,110 @@
   height: var(--control-h);
   flex: 0 1 220px;
 }
-/* Opening grows to the slot's own size. The clip lasts only while it grows,
-   so a finished tab never cuts off its own lifted drag. */
+/* Opening grows the slot out of nothing: max-width climbs from zero while
+   flex lays out the true target width, so the motion lands exactly on the
+   resting frame in dense strips too. The gap the new slot would pop in on
+   frame 1 stays negative until the growth absorbs it, so the + button glides
+   right in one unbroken curve. The slot itself never clips or scales; only
+   the pill inside fades in over the growing slot. */
 @keyframes work-tab-open {
   from {
-    max-width: 0;
     min-width: 0;
-    opacity: 0;
-    transform: scale(0.95);
-    clip-path: inset(0);
-  }
-  to {
-    clip-path: inset(0);
+    max-width: 0;
+    margin-inline-start: calc(-1 * var(--space-inline));
   }
 }
-@keyframes work-tab-close {
+/* The strip's first slot has no gap before it to fold away. */
+@keyframes work-tab-open-first {
+  from {
+    min-width: 0;
+    max-width: 0;
+  }
+}
+@keyframes work-tab-pill-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.96);
+  }
+}
+/* The closing ghost holds the tab's exact measured width, then folds to
+   zero. The negative end margin absorbs the strip gap, so the tab behind the
+   ghost glides in without a snap when the ghost unmounts. */
+@keyframes work-tab-close-slot {
   from {
     width: var(--tab-closing-width, 220px);
     min-width: 0;
-    opacity: 1;
-    transform: none;
+    max-width: var(--tab-closing-width, 220px);
+    flex-basis: var(--tab-closing-width, 220px);
+    margin-inline: 0;
   }
   to {
     width: 0;
     min-width: 0;
+    max-width: 0;
+    flex-basis: 0;
     margin-inline-end: calc(-1 * var(--space-inline));
+  }
+}
+/* The last slot has no tab to its right, so the gap that folds is the one
+   before it: the + button glides onto the previous tab's resting edge. */
+@keyframes work-tab-close-slot-end {
+  from {
+    width: var(--tab-closing-width, 220px);
+    min-width: 0;
+    max-width: var(--tab-closing-width, 220px);
+    flex-basis: var(--tab-closing-width, 220px);
+    margin-inline: 0;
+  }
+  to {
+    width: 0;
+    min-width: 0;
+    max-width: 0;
+    flex-basis: 0;
+    margin-inline-start: calc(-1 * var(--space-inline));
+  }
+}
+/* The pill fades out well before its slot finishes collapsing, so no stage
+   of the collapse ever shows a squashed capsule. */
+@keyframes work-tab-pill-out {
+  to {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.92);
   }
 }
 .work-tab-slot-closing {
   flex: 0 0 auto;
   min-width: 0;
-  overflow: hidden;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .work-tab-slot[data-entering="true"] {
-    animation: work-tab-open var(--duration-tab-reorder) var(--ease-out)
+    animation: work-tab-open-first var(--duration-morph-open) var(--ease-morph)
+      backwards;
+  }
+  .work-tab-slot[data-entering="true"]:not(:first-child) {
+    animation-name: work-tab-open;
+  }
+  .work-tab-slot[data-entering="true"] > .work-tab {
+    overflow: hidden;
+    transform-origin: left center;
+    animation: work-tab-pill-in var(--duration-morph-open) var(--ease-morph)
       backwards;
   }
   .work-tab-slot-closing {
-    animation: work-tab-close var(--duration-tab-reorder) var(--ease-out)
+    animation: work-tab-close-slot var(--duration-tab-reorder) var(--ease-out)
       forwards;
+  }
+  .work-tab-slot-closing[data-closing-edge="end"] {
+    animation-name: work-tab-close-slot-end;
+  }
+  /* The pill clips, not the slot: the slot stays open so the control shadow
+     never gets a square edge, while the pill's own capsule stays rounded. */
+  .work-tab-slot-closing > .work-tab {
+    overflow: hidden;
+    transform-origin: center;
+    animation: work-tab-pill-out calc(var(--duration-tab-reorder) * 0.65)
+      var(--ease-out) forwards;
   }
 }
 /* A released tab floats above the neighbours it glides past. Every tab sits

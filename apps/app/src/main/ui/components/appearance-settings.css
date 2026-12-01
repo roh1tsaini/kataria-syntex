@@ -474,7 +474,11 @@ legend.contrast-group-title + * {
 .contrast-choices[data-count="4"] {
   --contrast-columns: 4;
 }
+/* Like .mode-option and .skin-option, the label wraps a .sr-only radio, so it
+   is the positioned containing block that focus scrolls inside, never an
+   ancestor dialog shell. */
 .contrast-choice {
+  position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -598,7 +602,10 @@ legend.contrast-group-title + * {
   flex-wrap: wrap;
   gap: var(--space-inline);
 }
+/* Like .contrast-choice, the label wraps a .sr-only radio, so it is the
+   positioned containing block that focus scrolls inside. */
 .contrast-color-option {
+  position: relative;
   display: inline-flex;
   min-width: 0;
   min-height: max(var(--control-h-sm), var(--touch-min));

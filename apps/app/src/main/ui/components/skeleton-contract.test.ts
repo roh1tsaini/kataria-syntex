@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
 import type { ReactNode } from "react";
@@ -47,6 +47,55 @@ function elementType(node: ReactNode): unknown {
   return typeof node === "object" && node !== null && "type" in node
     ? node.type
     : undefined;
+}
+
+/** One component's own source: from its declaration to the brace that closes
+ * its body. The parameter list is skipped first, so a destructured props
+ * object never ends the region early and a neighbouring export never joins it. */
+function componentSource(source: string, anchor: string): string {
+  const start = source.indexOf(anchor);
+  if (start < 0) return "";
+  const open = source.indexOf("(", start);
+  if (open < 0) return "";
+  let depth = 0;
+  let index = open;
+  for (; index < source.length; index++) {
+    if (source[index] === "(") depth += 1;
+    else if (source[index] === ")") {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  const body = source.indexOf("{", index);
+  if (body < 0) return "";
+  depth = 0;
+  for (let cursor = body; cursor < source.length; cursor++) {
+    if (source[cursor] === "{") depth += 1;
+    else if (source[cursor] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, cursor + 1);
+    }
+  }
+  return source.slice(start);
+}
+
+/** Occurrences of a needle, the way a placeholder count is read. */
+function countOf(source: string, needle: string): number {
+  return source.split(needle).length - 1;
+}
+
+/** The `title`/`description` pair one step of a `STEP_COPY`-shaped map states. */
+function stepCopy(
+  source: string,
+  step: string,
+): { title: string; description: string } {
+  const at = source.indexOf(`\n  ${step}: {`);
+  if (at < 0) return { title: "", description: "" };
+  const end = source.indexOf("\n  },", at);
+  const entry = source.slice(at, end < 0 ? undefined : end);
+  const field = (name: string) =>
+    new RegExp(`${name}:\\s*\\n?\\s*"([^"]*)"`).exec(entry)?.[1] ?? "";
+  return { title: field("title"), description: field("description") };
 }
 
 test("every shell route owns one distinct skeleton", () => {
@@ -213,11 +262,328 @@ test("mounted register pages never swap in a toolbar skeleton", () => {
     "recycle-bin.tsx",
   ]) {
     const source = readSource("..", "pages", page);
+    // A mounted page draws its own toolbar; the pending toolbar is the route
+    // skeleton's stand-in, and the removed skeleton must never come back.
     expect(
       source,
-      `${page} renders its toolbar for real, never a skeleton`,
-    ).not.toContain("RegisterToolbarSkeleton");
+      `${page} renders its toolbar for real, never a pending skeleton`,
+    ).not.toContain("PendingRegisterToolbar");
+    expect(source, `${page} keeps no register toolbar skeleton`).not.toContain(
+      "RegisterToolbarSkeleton",
+    );
   }
+});
+
+test("the boot shell paints its real chrome and never a skeleton bar", () => {
+  const skeletons = readSource("page-skeletons.tsx");
+  const boot = componentSource(skeletons, "export function ShellBootSkeleton");
+  expect(
+    boot.length,
+    "ShellBootSkeleton is still the signed-in boot frame",
+  ).toBeGreaterThan(0);
+
+  // Nothing in the shell's own chrome waits on data: the company switcher, the
+  // search trigger, the nav rows, the footer, both headers and the work tab are
+  // the real thing on the first paint, so no grey bar ever becomes text.
+  expect(
+    boot,
+    "no static shell chrome may paint as a skeleton bar",
+  ).not.toContain("<Skeleton");
+  for (const chrome of [
+    'className="shell-sidebar"',
+    'className="shell-brand-row"',
+    "{COMPANY_DETAILS.name}",
+    'className="shell-search-trigger"',
+    "<span>Search</span>",
+    'className="shell-navigation"',
+    "shell-nav-link",
+    'className="shell-sidebar-footer"',
+    "<span>Calculator</span>",
+    "<span>Settings</span>",
+    'className="mobile-header-controls"',
+    'aria-label="Open navigation"',
+    '"shell-topbar shell-topbar-tabbed"',
+    'className="work-tabs"',
+    "{bootTab.label}",
+  ]) {
+    expect(boot, `the boot shell renders ${chrome} for real`).toContain(chrome);
+  }
+
+  // The nav rows are the role's real sections, filtered exactly as the shell's
+  // navigation filters them; a skeleton row could never decide that.
+  expect(skeletons, "the boot nav reads the shell's own sections").toContain(
+    "const NAV_SECTIONS = SECTIONS.map(",
+  );
+  expect(boot, "the boot nav keeps the role's permitted rows").toContain(
+    "NAV_SECTIONS.map",
+  );
+  expect(boot, "the boot nav filters by the real permission helper").toContain(
+    "canOpenNavItem(user, item)",
+  );
+});
+
+test("route headers and the settings chrome are real, never skeleton bars", () => {
+  const skeletons = readSource("page-skeletons.tsx");
+  // Each of these stood for static chrome and is gone; a placeholder for a
+  // known heading, nav row or toolbar control may never return.
+  for (const gone of [
+    "PageHeaderSkeleton",
+    "SettingsNavItemSkeleton",
+    "RegisterToolbarSkeleton",
+  ]) {
+    expect(
+      skeletons,
+      `page-skeletons.tsx must not bring back ${gone}`,
+    ).not.toContain(gone);
+  }
+
+  const wide = componentSource(skeletons, "function SettingsWindowSkeleton");
+  const phone = componentSource(skeletons, "function SettingsSkeleton");
+  for (const [shape, region] of [
+    ["wide", wide],
+    ["phone", phone],
+  ] as const) {
+    expect(
+      region.length,
+      `the ${shape} settings frame is still there`,
+    ).toBeGreaterThan(0);
+    // Both shapes draw the real rail: section labels, the links that leave
+    // Settings, and no skeleton bar standing in for any of them.
+    expect(
+      region,
+      `the ${shape} settings frame paints no skeleton bar`,
+    ).not.toContain("<Skeleton");
+    expect(
+      region,
+      `the ${shape} settings frame lists the real section labels`,
+    ).toContain("SETTINGS_SECTION_META[id]");
+    expect(
+      region,
+      `the ${shape} settings frame lists the leaving links for real`,
+    ).toContain("SETTINGS_LINKS.filter(");
+  }
+  // Wide opens the dialog's own title, its selected-row marker and the rows
+  // that leave Settings.
+  expect(wide, "the wide frame keeps the dialog's real title").toMatch(
+    /data-slot="dialog-title"[\s\S]*?>\s*Settings\s*<\/h2>/,
+  );
+  expect(wide, "the selected section row is really current").toContain(
+    "aria-current={id === selected",
+  );
+  // Phone keeps its real heading and every section's real description.
+  expect(phone, "the phone frame keeps the real Settings heading").toContain(
+    '<PageHeader title="Settings" />',
+  );
+  expect(phone).toContain("data-setting-description");
+  expect(phone).toContain("item.description");
+});
+
+test("the pending register toolbar keeps every static control real", () => {
+  const chrome = readSource("register-chrome.tsx");
+  expect(chrome).toContain("export function PendingRegisterToolbar");
+  expect(
+    chrome,
+    "the removed toolbar skeleton must never come back",
+  ).not.toContain("RegisterToolbarSkeleton");
+
+  // The fetched count is the toolbar's only unknown: the single `<Skeleton` in
+  // the file belongs to CountPillSkeleton, and the toolbar itself waits on the
+  // shared pill only.
+  expect(
+    countOf(chrome, "<Skeleton"),
+    "the count pill is the one fetched slot in the register chrome",
+  ).toBe(1);
+  const pill = componentSource(chrome, "export function CountPillSkeleton");
+  expect(pill, "the only fetched slot renders the count pill").toContain(
+    "<Skeleton",
+  );
+
+  const toolbar = componentSource(
+    chrome,
+    "export function PendingRegisterToolbar",
+  );
+  expect(
+    toolbar.length,
+    "PendingRegisterToolbar is still the register placeholder",
+  ).toBeGreaterThan(0);
+  expect(
+    toolbar,
+    "no static toolbar control may wait as a grey bar",
+  ).not.toContain("<Skeleton");
+  expect(toolbar, "the toolbar waits on the shared count pill").toContain(
+    "<CountPillSkeleton />",
+  );
+  // The search field, the filter, the sort picker and the view switch are the
+  // loaded toolbar's own controls, disabled.
+  expect(toolbar).toContain("<InputGroupInput");
+  expect(toolbar).toContain("aria-label={searchLabel}");
+  expect(toolbar).toContain("Filters");
+  expect(toolbar).toContain("{sortLabel}");
+  expect(toolbar).toContain("register-view-choices");
+  expect(
+    toolbar,
+    "the view switch shows the pressed List/Board state",
+  ).toContain('aria-pressed={view === "list"}');
+  expect(toolbar).toContain('aria-pressed={view === "board"}');
+});
+
+test("public pages and the Android permission list keep their chrome real", () => {
+  const publicSource = readSource("public-skeletons.tsx");
+
+  const header = componentSource(publicSource, "function PublicHeaderSkeleton");
+  expect(
+    header.length,
+    "the public header frame is still there",
+  ).toBeGreaterThan(0);
+  expect(
+    header,
+    "the public header paints its real brand row, never a bar",
+  ).not.toContain("<Skeleton");
+  expect(header).toContain("<BrandLockup />");
+
+  const auth = componentSource(publicSource, "export function AuthSkeleton");
+  expect(
+    auth,
+    "the sign-in frame paints its real heading copy, never a bar",
+  ).not.toContain("<Skeleton");
+  expect(auth).toContain("{copy.title}");
+  expect(auth).toContain("{copy.description}");
+  // The boot frame's copy is the loaded card's own: the two steps a URL can
+  // open must read exactly as auth.tsx's STEP_COPY states them.
+  const loadedSteps = readSource("..", "pages", "auth.tsx");
+  for (const step of ["staff", "setup"] as const) {
+    const loaded = stepCopy(loadedSteps, step);
+    const boot = stepCopy(publicSource, step);
+    expect(loaded.title, `auth.tsx states the ${step} step title`).not.toBe("");
+    expect(boot.title, `the sign-in frame mirrors the ${step} step title`).toBe(
+      loaded.title,
+    );
+    expect(
+      boot.description,
+      `the sign-in frame mirrors the ${step} step copy`,
+    ).toBe(loaded.description);
+  }
+
+  const download = componentSource(
+    publicSource,
+    "export function DownloadSkeleton",
+  );
+  expect(download.length, "the downloads frame is still there").toBeGreaterThan(
+    0,
+  );
+  for (const copy of [
+    'className="download-title"',
+    "Get the app",
+    "Open web app",
+  ]) {
+    expect(download, `the downloads frame renders its real ${copy}`).toContain(
+      copy,
+    );
+  }
+  // Every platform row is the page's own: real icon, name and file pill, with
+  // the manifest's version line the only thing still on its way.
+  expect(download).toContain("PLATFORM_GROUPS.map(");
+  expect(download).toContain("TARGET_META[target]");
+  expect(download).toContain("{group.name}");
+  expect(download).toContain("{meta.name}");
+  expect(download).toContain("{meta.ext}");
+  expect(
+    countOf(download, "<Skeleton"),
+    "only the fetched release version waits in the downloads frame",
+  ).toBe(1);
+
+  const permissions = readSource("android-permissions.tsx");
+  const row = componentSource(permissions, "function PermissionRowSkeleton");
+  expect(row.length, "the permission row frame is still there").toBeGreaterThan(
+    0,
+  );
+  expect(row, "the permission row keeps its real title").toContain(
+    "{entry.title}",
+  );
+  expect(row, "the permission row keeps its real summary line").toContain(
+    "{entry.summary}",
+  );
+  expect(
+    countOf(row, "<Skeleton"),
+    "only the fetched status badge waits in the permission row",
+  ).toBe(1);
+  expect(row, "the waiting slot is the status badge itself").toContain(
+    'className="status-badge h-5 w-20"',
+  );
+});
+
+test("the work layer placeholder paints the page's real heading and action", () => {
+  const layer = readSource("work-layer-skeleton.tsx");
+  // A known title is the real heading, so the placeholder never shows a bar
+  // where the loaded page shows words.
+  expect(layer).toContain('<h1 className="page-title">{title}</h1>');
+  // A known action label is the real, disabled button.
+  expect(layer).toContain("<Button disabled>{actionLabel}</Button>");
+
+  // A read-only layer omits the label and gets no footer at all: the actions
+  // block must sit inside the `actionLabel` guard, with no other branch able to
+  // close that guard before the block renders.
+  const actionsAt = layer.indexOf('className="work-page-actions"');
+  expect(actionsAt, "the footer block is still there").toBeGreaterThan(0);
+  const guardAt = layer.lastIndexOf("{actionLabel && (", actionsAt);
+  expect(
+    guardAt,
+    "the footer block is guarded by the action label",
+  ).toBeGreaterThan(0);
+  expect(
+    layer.slice(guardAt, actionsAt),
+    "nothing closes the footer guard before the block",
+  ).not.toContain(")}");
+
+  // The reconciliation layers know their copy before the month loads, so each
+  // one passes the real title and footer action instead of leaving bars.
+  const page = readSource("..", "pages", "job-reconciliation.tsx");
+  const callAt = page.indexOf("<WorkLayerSkeleton");
+  expect(
+    callAt,
+    "the reconciliation layers still use the placeholder",
+  ).toBeGreaterThan(0);
+  const call = page.slice(callAt, page.indexOf("/>", callAt));
+  for (const copy of [
+    '"Worker figures"',
+    '"Reverse monthly settlement"',
+    '"Save worker figures"',
+    '"Confirm reversal"',
+    '"Save settlement"',
+  ]) {
+    expect(
+      call,
+      `the layer placeholder passes the loaded page's real ${copy}`,
+    ).toContain(copy);
+  }
+});
+
+test("a lone tab's replacement never fades in from nothing", () => {
+  const css = readSource("work-tabs.css");
+  // The lone tab is replaced inside its own slot; a rule that faded that
+  // replacement in would blank the strip for a frame, which is the flicker.
+  expect(css, "no rule fades the lone tab's replacement in").not.toContain(
+    "work-tab-replace-content",
+  );
+
+  const tabs = readSource("work-tabs.tsx");
+  const loneAt = tabs.indexOf("if (!closingLoneTab) return;");
+  expect(loneAt, "the close handler recognises the lone tab").toBeGreaterThan(
+    0,
+  );
+  const replacementAt = tabs.indexOf(
+    "knownIds.current?.add(replacement);",
+    loneAt,
+  );
+  expect(
+    replacementAt,
+    "the lone tab's replacement is marked known before it paints",
+  ).toBeGreaterThan(loneAt);
+  // The opening motion — the one that starts the pill at opacity 0 — runs only
+  // for tabs the strip has not seen, so a replacement never plays it.
+  expect(tabs, "the opening motion skips every known tab").toContain(
+    "!knownIds.current.has(tab.id)",
+  );
 });
 
 test("the count pill placeholder is one shared component, never a hand-rolled pill", () => {
@@ -272,4 +638,173 @@ test("every register page holds its card open through the loading delay", () => 
       `${page} holds the card with the shared register-loading-reserve`,
     ).toContain("register-loading-reserve");
   }
+});
+
+/** The quoted items of a `const NAME = [ … ] as const` list, in file order. */
+function constList(source: string, name: string): string[] {
+  const start = source.indexOf(`const ${name} = [`);
+  if (start < 0) return [];
+  const end = source.indexOf("] as const;", start);
+  const region = source.slice(start, end < 0 ? undefined : end);
+  return [...region.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+}
+
+test("the balance card placeholder holds the real fact labels, not bars", () => {
+  const skeletons = readSource("page-skeletons.tsx");
+  const card = componentSource(
+    skeletons,
+    "function ReconciliationCardsSkeleton",
+  );
+  expect(
+    card.length,
+    "the phone balance card frame is still there",
+  ).toBeGreaterThan(0);
+
+  // The six facts are static copy, so the card paints them for real and only
+  // the fetched figures wait: a placeholder bar under a known label renames
+  // itself when the statement lands.
+  expect(card, "the fact label is the loaded card's own text").toContain(
+    "<dt>{label}</dt>",
+  );
+  expect(card, "no fact label may wait as a grey bar").not.toMatch(
+    /<dt>\s*<Skeleton/,
+  );
+  expect(
+    card,
+    "the card renders one fact per real label, never six anonymous slots",
+  ).not.toContain("Array.from({ length: 6 }");
+
+  // The labels are the loaded page's own list, in its own order. The boot
+  // chunk duplicates it rather than importing the page's chunk, so this is
+  // the check that keeps the two copies from drifting.
+  const loaded = constList(
+    readSource("..", "pages", "job-reconciliation.tsx"),
+    "QUALITY_FACT_LABELS",
+  );
+  expect(loaded.length, "job-reconciliation states its fact labels").toBe(6);
+  expect(
+    constList(skeletons, "RECONCILIATION_FACT_LABELS"),
+    "the balance card placeholder reads the loaded card's fact labels",
+  ).toEqual(loaded);
+});
+
+test("the pending toolbar's phone control follows the register's filters", () => {
+  const chrome = readSource("register-chrome.tsx");
+  const toolbar = componentSource(
+    chrome,
+    "export function PendingRegisterToolbar",
+  );
+  expect(toolbar.length).toBeGreaterThan(0);
+
+  // Phone pairs search with one button that holds sort, view and filters: a
+  // register with filter fields names it "Filter and sort" behind the filter
+  // icon, a sort-only register names it "Sort" behind the arrows. Both
+  // branches must come from `showFilters`, exactly as the loaded toolbar
+  // branches on its own children.
+  expect(toolbar).toContain('"Filter and sort"');
+  expect(toolbar).toMatch(
+    /aria-label=\{showFilters \? "Filter and sort" : "Sort"\}/,
+  );
+  expect(toolbar).toMatch(
+    /showFilters \?\s*\(?\s*<ListFilter aria-hidden \/>[\s\S]{0,64}?<ArrowDownUp aria-hidden \/>/,
+  );
+  expect(toolbar).toMatch(/\{showFilters \? "Filter" : "Sort"\}/);
+  expect(
+    toolbar,
+    "the wide filter button is the one control a sort-only register drops",
+  ).toContain("{showFilters && (");
+
+  // One docblock, not two: the duplicate pair read as two competing contracts
+  // for the same component.
+  expect(
+    countOf(chrome, "The register toolbar's loading state"),
+    "the pending toolbar states its contract once",
+  ).toBe(1);
+});
+
+test("the static page header keeps its wide actions apart", () => {
+  const skeletons = readSource("page-skeletons.tsx");
+  const header = componentSource(skeletons, "function StaticPageHeader");
+  expect(
+    header.length,
+    "the static page header frame is still there",
+  ).toBeGreaterThan(0);
+
+  // The loaded header holds the More circle and the primary capsule in one
+  // wrapper whose own 8px gap separates them. Without it the two touch on
+  // wide and jump apart when the page lands.
+  const wrapper = 'className="flex flex-wrap items-center justify-end gap-2"';
+  expect(
+    readSource("..", "pages", "raw-material.tsx"),
+    "raw-material states the wrapper the skeleton mirrors",
+  ).toContain("flex flex-wrap items-center justify-end gap-2");
+  expect(header, "the multi-action wrapper carries the loaded gap").toContain(
+    wrapper,
+  );
+
+  // The More circle rides that wrapper on both form factors, the capsule only
+  // where the loaded page keeps it beside the title.
+  const wrapperAt = header.indexOf(wrapper);
+  const moreAt = header.indexOf("<Ellipsis aria-hidden />");
+  expect(moreAt, "the More circle is still rendered").toBeGreaterThan(
+    wrapperAt,
+  );
+  expect(
+    header.slice(wrapperAt, moreAt),
+    "no hidden gate stands between the wrapper and the More circle",
+  ).not.toContain("hidden");
+});
+
+test("the work layer placeholder requires Back and paints no topline bar", () => {
+  const layer = readSource("work-layer-skeleton.tsx");
+
+  // A placeholder that opens without a Back traps staff on hardware back, so
+  // the prop is required and every caller owes one.
+  expect(layer, "the placeholder declares a required onBack").toMatch(
+    /\n\s*onBack: \(\) => void;/,
+  );
+  expect(layer, "onBack may never become optional").not.toMatch(/onBack\?:/);
+
+  // The topline holds the real Back button only: a skeleton bar beside it
+  // would shift the heading once the layer's own chrome takes over.
+  const toplineAt = layer.indexOf('className="work-page-topline');
+  expect(toplineAt, "the topline is still there").toBeGreaterThan(0);
+  const topline = layer.slice(toplineAt, layer.indexOf("</div>", toplineAt));
+  expect(topline, "the topline paints no skeleton bar").not.toMatch(
+    /<Skeleton[\s/>]/,
+  );
+
+  // Every call site in the renderer passes one, so no layer can mount a
+  // placeholder whose Back is dead.
+  const missing: string[] = [];
+  let callSites = 0;
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) {
+        walk(path);
+        continue;
+      }
+      if (!name.endsWith(".tsx") || name.includes(".test.")) continue;
+      const source = readFileSync(path, "utf8");
+      let index = source.indexOf("<WorkLayerSkeleton");
+      while (index >= 0) {
+        callSites += 1;
+        const tag = source.slice(index, source.indexOf(">", index));
+        if (!/\bonBack=/.test(tag)) {
+          missing.push(`${name}:${source.slice(0, index).split("\n").length}`);
+        }
+        index = source.indexOf("<WorkLayerSkeleton", index + 1);
+      }
+    }
+  };
+  walk(join(here, ".."));
+  expect(
+    callSites,
+    "the renderer still mounts the placeholder",
+  ).toBeGreaterThan(10);
+  expect(
+    missing.join(", "),
+    "every WorkLayerSkeleton call site passes onBack=",
+  ).toBe("");
 });

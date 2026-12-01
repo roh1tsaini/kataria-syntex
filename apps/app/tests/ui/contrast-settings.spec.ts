@@ -600,6 +600,79 @@ test("contrast changes sync in both directions between tabs", async ({
   ).toBeChecked();
 });
 
+test("contrast clicks keep the wide Settings dialog anchored", async ({
+  page,
+}) => {
+  const width = page.viewportSize()?.width ?? 1440;
+  test.skip(width < 768, "The wide Settings dialog only exists on desktop");
+  await openAppearance(page, "dark");
+  const dialog = page.locator(".settings-dialog");
+  await expect(dialog).toBeVisible();
+  // Scroll the pane down to the Contrast section, like a user reaching it.
+  await page.locator(".contrast-panel").scrollIntoViewIfNeeded();
+
+  // The header, its "Settings" heading and the Contrast panel must stay
+  // inside the fixed dialog shell, which itself must never scroll away.
+  const anchored = () =>
+    page.evaluate(() => {
+      const box = (element: Element | null) => {
+        if (!element) throw new Error("Settings dialog element missing");
+        const { top, bottom } = element.getBoundingClientRect();
+        return { top, bottom };
+      };
+      const shell = document.querySelector<HTMLElement>(".settings-dialog");
+      if (!shell) throw new Error("Wide settings dialog missing");
+      return {
+        scrollTop: shell.scrollTop,
+        scrollLeft: shell.scrollLeft,
+        dialog: box(shell),
+        header: box(document.querySelector(".settings-dialog-header")),
+        heading: box(
+          document.querySelector(
+            '.settings-dialog-header [data-slot="dialog-title"]',
+          ),
+        ),
+        panel: box(document.querySelector(".contrast-panel")),
+      };
+    });
+
+  for (const [groupName, option] of [
+    ["App contrast", "High"],
+    ["Border contrast", "Strong"],
+    ["Contrast color", "Blue"],
+  ] as const) {
+    await choose(page, groupName, option);
+    const state = await anchored();
+    // Pin the position: relative fix directly: every hidden contrast radio
+    // must treat its own label as the offsetParent, not the positioned
+    // .settings-dialog shell, so focus cannot hand the shell a scroll
+    // offset even if overflow: clip keeps scrollTop at 0.
+    const inputsOwnedByLabel = await page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll<HTMLInputElement>(
+          ".contrast-choice input, .contrast-color-option input",
+        ),
+      ).map((input) => input.offsetParent === input.closest("label")),
+    );
+    expect(
+      inputsOwnedByLabel.length,
+      "contrast radios present",
+    ).toBeGreaterThan(0);
+    expect(inputsOwnedByLabel).not.toContain(false);
+    // Focusing the hidden radio must never program the fixed dialog shell to
+    // scroll itself into its own blank overflow space.
+    expect(state.scrollTop).toBe(0);
+    expect(state.scrollLeft).toBe(0);
+    expect(state.header.top).toBeGreaterThanOrEqual(state.dialog.top);
+    expect(state.header.bottom).toBeLessThanOrEqual(state.dialog.bottom);
+    expect(state.heading.top).toBeGreaterThanOrEqual(state.dialog.top);
+    expect(state.heading.bottom).toBeLessThanOrEqual(state.dialog.bottom);
+    // The Contrast panel stays visibly intersecting the dialog.
+    expect(state.panel.bottom).toBeGreaterThan(state.dialog.top);
+    expect(state.panel.top).toBeLessThan(state.dialog.bottom);
+  }
+});
+
 test.describe("mode motion", () => {
   test.use({ reducedMotion: "no-preference" });
 

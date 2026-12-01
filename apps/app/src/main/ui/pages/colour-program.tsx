@@ -2208,6 +2208,17 @@ export function ColourProgramPage() {
           <WorkLayerSkeleton
             width={layer.kind === "edit" ? "form" : "compact"}
             hasDescription
+            title={
+              layer.kind === "edit"
+                ? "Edit color program entry"
+                : layer.kind === "history"
+                  ? "Change history"
+                  : undefined
+            }
+            actionLabel={
+              layer.kind === "edit" && canManage ? "Save changes" : undefined
+            }
+            onBack={() => closeLayers(index)}
           />
         </div>
       );
@@ -2297,7 +2308,14 @@ export function ColourProgramPage() {
       return (
         <div key={key} {...layerProps}>
           <Suspense
-            fallback={<WorkLayerSkeleton width="compact" hasDescription />}
+            fallback={
+              <WorkLayerSkeleton
+                width="compact"
+                hasDescription
+                title="Change history"
+                onBack={() => closeLayers(index)}
+              />
+            }
           >
             <ColourProgramHistoryPage
               entryId={found.id}

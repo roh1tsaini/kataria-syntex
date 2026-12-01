@@ -609,11 +609,19 @@ export function JobWorkPage() {
     hasDescription: boolean,
     layerError?: unknown,
     retry?: () => void,
+    skeletonTitle?: string,
+    skeletonActionLabel?: string,
   ) => {
     const message = layerError ? friendlyError(layerError) : error;
     if (!message && (!mastersLoaded || activeCompanyId))
       return (
-        <WorkLayerSkeleton width={width} hasDescription={hasDescription} />
+        <WorkLayerSkeleton
+          width={width}
+          hasDescription={hasDescription}
+          title={skeletonTitle}
+          actionLabel={skeletonActionLabel}
+          onBack={() => closeLayers(index)}
+        />
       );
 
     return (
@@ -681,6 +689,8 @@ export function JobWorkPage() {
               false,
               formDeps.error,
               () => void formDeps.refetch(),
+              "Send to job worker",
+              "Review send-out",
             )}
           </div>
         );
@@ -719,7 +729,14 @@ export function JobWorkPage() {
       return (
         <div key={key} {...layerProps}>
           <Suspense
-            fallback={<WorkLayerSkeleton width="compact" hasDescription />}
+            fallback={
+              <WorkLayerSkeleton
+                width="compact"
+                hasDescription
+                title="Change history"
+                onBack={() => closeLayers(index)}
+              />
+            }
           >
             <JobSendHistoryPage send={send} onBack={() => closeLayers(index)} />
           </Suspense>

@@ -5,7 +5,18 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+import { ArrowDownUp, ChevronDown, ListFilter, Search } from "lucide-react";
 import { Skeleton } from "@/ui/components/motion";
+import { Button } from "@/ui/components/ui/button";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
@@ -185,64 +196,156 @@ export function RegisterBar({
   );
 }
 
+/** `SelectTrigger`'s classes (ui/select), for the static sort trigger. */
+const SORT_TRIGGER_CLASS =
+  "flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size)";
+
 /**
- * Mirrors the loaded toolbar: the heading and count on every width, then
- * search beside one Filter button on phone, or search, Filters, sort and
- * List/Board on wide layouts. A register that loads with a scope line keeps
- * that line in place while the rows arrive. The heading wears the real
- * heading's typography and the controls keep the loaded pills' widths, so
- * nothing shifts when the live toolbar replaces this one.
+ * The register toolbar's loading state: the route's real toolbar chrome with
+ * only the fetched count still unknown. Every control is the loaded
+ * `RegisterToolbar`'s own shape and copy — search field, filter, sort and
+ * view controls disabled exactly as `pending` renders them — so
+ * `.register-toolbar` holds the live toolbar's box from the first paint and
+ * no static control ever waits as a grey bar.
  */
-export function RegisterToolbarSkeleton({
+export function PendingRegisterToolbar({
   showViewControl = false,
   showFilters = true,
   description,
   title,
+  searchLabel = "Search records",
+  placeholder = "Search",
+  sortLabel = "Newest first",
+  view = "list",
 }: {
   showViewControl?: boolean;
   showFilters?: boolean;
   description?: string;
-  /**
-   * Heading text the route already knows, rendered as the real h2 so the
-   * width and height match exactly; unknown headings keep a placeholder bar.
-   */
-  title?: string;
-} = {}) {
+  /** The route's real heading, rendered as the loaded toolbar's real h2. */
+  title: string;
+  /** The loaded search input's accessible name. */
+  searchLabel?: string;
+  /** The loaded search input's placeholder copy. */
+  placeholder?: string;
+  /** The register's default sort, as its first option reads. */
+  sortLabel?: string;
+  /** The register's initial view, for the List/Board pressed state. */
+  view?: "list" | "board";
+}) {
   const phone = useFormFactor();
   return (
     <div className="register-tools" aria-hidden>
-      <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) text-foreground">
-        {title ? (
-          <h2>{title}</h2>
-        ) : (
-          <Skeleton className="h-[1lh] w-32 leading-(--leading-heading)" />
-        )}
+      <div className="register-heading">
+        <h2>{title}</h2>
+        {/* The fetched count is the toolbar's only unknown. */}
         <CountPillSkeleton />
         {description && (
           <p className="register-heading-description">{description}</p>
         )}
       </div>
-      <div className="register-toolbar">
-        <Skeleton shape="pill" className="register-search h-(--control-h)" />
-        {phone ? (
-          <Skeleton
-            shape="pill"
-            className="register-filter-button h-(--control-h) w-24"
+      <div className="register-toolbar" data-loading="" aria-busy="true">
+        <InputGroup className="register-search" role="search">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label={searchLabel}
+            placeholder={placeholder}
+            value=""
+            onChange={() => {}}
+            autoComplete="off"
+            spellCheck={false}
+            disabled
           />
+        </InputGroup>
+        {phone ? (
+          // Phone pairs search with one button that holds sort and view, plus
+          // any filter fields. A register that only sorts names it Sort, so
+          // this button's name, icon and copy follow `showFilters` exactly as
+          // the loaded toolbar branches on its own filter fields.
+          <Button
+            type="button"
+            variant="outline"
+            className="register-filter-button"
+            aria-label={showFilters ? "Filter and sort" : "Sort"}
+            aria-haspopup="dialog"
+            aria-expanded={false}
+            disabled
+          >
+            {showFilters ? (
+              <ListFilter aria-hidden />
+            ) : (
+              <ArrowDownUp aria-hidden />
+            )}
+            {showFilters ? "Filter" : "Sort"}
+          </Button>
         ) : (
           <>
             {showFilters && (
-              <Skeleton
-                shape="pill"
-                className="register-filter-button h-(--control-h) w-24"
-              />
+              <Button
+                type="button"
+                variant="outline"
+                className="register-filter-button"
+                aria-label="Filters"
+                aria-haspopup="dialog"
+                aria-expanded={false}
+                disabled
+              >
+                <ListFilter aria-hidden />
+                Filters
+              </Button>
             )}
-            <Skeleton
-              shape="pill"
-              className="register-sort-picker h-(--control-h) w-36"
-            />
+            <button
+              type="button"
+              data-slot="select-trigger"
+              data-size="default"
+              data-layout="content"
+              className={cn(SORT_TRIGGER_CLASS, "register-sort-picker")}
+              aria-label="Sort records"
+              disabled
+            >
+              <ArrowDownUp
+                className="size-(--icon-size) text-muted-foreground"
+                aria-hidden
+              />
+              <span data-slot="select-value">{sortLabel}</span>
+              <ChevronDown
+                className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
+                aria-hidden
+              />
+            </button>
             {showViewControl && (
-              <Skeleton shape="pill" className="h-(--control-h) w-28" />
+              <div className="register-view-control">
+                <SlidingChoiceGroup
+                  role="group"
+                  aria-label="View"
+                  className="register-view-choices segmented-choice"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={view === "list"}
+                    data-choice-item=""
+                    disabled
+                  >
+                    <SlidingChoiceIndicator active={view === "list"} />
+                    List
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={view === "board"}
+                    data-choice-item=""
+                    disabled
+                  >
+                    <SlidingChoiceIndicator active={view === "board"} />
+                    Board
+                  </Button>
+                </SlidingChoiceGroup>
+              </div>
             )}
           </>
         )}

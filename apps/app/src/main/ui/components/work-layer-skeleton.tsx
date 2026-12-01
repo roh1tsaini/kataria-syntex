@@ -3,16 +3,23 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton } from "@/ui/components/motion";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { Button } from "@/ui/components/ui/button";
 // The work page geometry this placeholder borrows rides with it, so the page
 // header and body never paint unstyled while the route chunk loads.
 import "@/ui/components/shell.css";
 
 /** A working Back while the record loads, so a slow or stalled load never traps staff. */
-function SkeletonBack({ onBack }: { onBack: () => void }) {
+function SkeletonBack({
+  onBack,
+  label,
+}: {
+  onBack: () => void;
+  label: string;
+}) {
   const phone = useFormFactor();
-  useShellBackAction({ onBack, label: "Back" });
+  useShellBackAction({ onBack, label });
   return phone ? null : (
-    <BackButton label="Back" className="work-page-back" onClick={onBack} />
+    <BackButton label={label} className="work-page-back" onClick={onBack} />
   );
 }
 
@@ -21,6 +28,10 @@ export function WorkLayerSkeleton({
   width = "compact",
   hasDescription = false,
   onBack,
+  title,
+  description,
+  actionLabel,
+  backLabel = "Back",
 }: {
   width?: "form" | "compact" | "standard" | "wide";
   /**
@@ -29,44 +40,62 @@ export function WorkLayerSkeleton({
    * when the real page paints.
    */
   hasDescription?: boolean;
-  onBack?: () => void;
+  /** A real Back for the layer being opened, wide and on phone hardware back. */
+  onBack: () => void;
+  /**
+   * Real static title when known upfront (e.g., "New order", "Edit receipt").
+   * Omit only when the loaded title itself is a fetched record name or number.
+   */
+  title?: string;
+  /** Real static description when known upfront. */
+  description?: string;
+  /**
+   * Real static primary action label for forms (e.g., "Save order"). Renders
+   * a real disabled button; read-only layers omit it and show no footer.
+   */
+  actionLabel?: string;
+  /** Real static Back button label when known (defaults to "Back"). */
+  backLabel?: string;
 }) {
   return (
     <PageLayout width={width} className="work-page" role="status">
       <span className="sr-only">Loading page</span>
       <div className="work-page-heading">
         <div className="work-page-topline settings-back-wide">
-          {onBack ? (
-            <SkeletonBack onBack={onBack} />
-          ) : (
-            <Skeleton className="h-(--control-h) w-(--control-h) rounded-(--radius-full)" />
-          )}
+          <SkeletonBack onBack={onBack} label={backLabel} />
         </div>
         <div className="page-header" aria-hidden>
           <div className="page-header-main">
-            <Skeleton className="h-9 w-56 max-w-full" />
+            {title ? (
+              <h1 className="page-title">{title}</h1>
+            ) : (
+              <Skeleton className="h-9 w-56 max-w-full" />
+            )}
           </div>
-          {hasDescription && (
-            <Skeleton className="page-description h-4 w-80 max-w-full" />
+          {description ? (
+            <p className="page-description">{description}</p>
+          ) : (
+            hasDescription && (
+              <Skeleton className="page-description h-4 w-80 max-w-full" />
+            )
           )}
         </div>
       </div>
       <div className="work-page-body" aria-hidden>
         <div className="work-loading-fields">
           {[0, 1, 2, 3].map((field) => (
-            <div key={field} className="space-y-2">
-              <Skeleton className="h-4 w-28 max-w-full" />
-              <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
-            </div>
+            <Skeleton
+              key={field}
+              className="h-(--control-h) w-full rounded-(--radius-control)"
+            />
           ))}
         </div>
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-32 max-w-full" />
-          <Skeleton className="h-24 w-full rounded-(--radius-control)" />
-        </div>
-        <div className="work-page-actions">
-          <Skeleton className="h-(--control-h) w-28 rounded-(--radius-full)" />
-        </div>
+        <Skeleton className="h-24 w-full rounded-(--radius-control)" />
+        {actionLabel && (
+          <div className="work-page-actions">
+            <Button disabled>{actionLabel}</Button>
+          </div>
+        )}
       </div>
     </PageLayout>
   );

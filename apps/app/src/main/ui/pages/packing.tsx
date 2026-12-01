@@ -798,7 +798,14 @@ export function PackingPage() {
               </WorkPage>
             ) : layer.kind === "history" ? (
               <Suspense
-                fallback={<WorkLayerSkeleton width="form" hasDescription />}
+                fallback={
+                  <WorkLayerSkeleton
+                    width="form"
+                    hasDescription
+                    title="Change history"
+                    onBack={back}
+                  />
+                }
               >
                 <OperationHistoryPage
                   kind="packing"
@@ -837,6 +844,7 @@ export function PackingPage() {
                 company={companyId}
                 id={layer.id}
                 onBack={back}
+                skeletonActionLabel="Save changes"
               >
                 {(record, lockedBoxIds) => (
                   <PackingForm

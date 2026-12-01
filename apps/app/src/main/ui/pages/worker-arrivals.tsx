@@ -253,7 +253,14 @@ function SeededArrival({
       </WorkPage>
     );
   if (!sendQuery.data || !depsQuery.data)
-    return <WorkLayerSkeleton width="form" />;
+    return (
+      <WorkLayerSkeleton
+        width="form"
+        title="Receive from job worker"
+        actionLabel="Save arrival"
+        onBack={onBack}
+      />
+    );
   return (
     <WorkerArrivalForm
       companyId={companyId}
@@ -318,7 +325,17 @@ function ArrivalFormLayer({
         </ScreenNotice>
       </WorkPage>
     );
-  if (!depsQuery.data) return <WorkLayerSkeleton width="form" />;
+  // The arrival form's heading and save action are static per mode, so the
+  // loading layer already shows them.
+  if (!depsQuery.data)
+    return (
+      <WorkLayerSkeleton
+        width="form"
+        title={record ? "Update worker arrival" : "Receive from job worker"}
+        actionLabel={record ? "Save changes" : "Save arrival"}
+        onBack={onBack}
+      />
+    );
   return (
     <WorkerArrivalForm
       key={formKey}
@@ -882,7 +899,17 @@ export function WorkerArrivalsPage() {
     if (!canManage && layer.kind !== "detail")
       return (
         <div key={key} {...layerProps}>
-          <WorkLayerSkeleton width="form" />
+          {/* The layer never opens for this access, so only its static
+              heading shows; no save action pretends a form will load. */}
+          <WorkLayerSkeleton
+            width="form"
+            title={
+              layer.kind === "edit"
+                ? "Update worker arrival"
+                : "Receive from job worker"
+            }
+            onBack={() => closeLayers(index)}
+          />
         </div>
       );
     if (layer.kind === "new" || layer.kind === "seeded") {
@@ -912,7 +939,12 @@ export function WorkerArrivalsPage() {
       if (!companyId)
         return (
           <div key={key} {...layerProps}>
-            <WorkLayerSkeleton width="form" />
+            <WorkLayerSkeleton
+              width="form"
+              title="Receive from job worker"
+              actionLabel="Save arrival"
+              onBack={() => closeLayers(index)}
+            />
           </div>
         );
       return (
@@ -977,6 +1009,9 @@ export function WorkerArrivalsPage() {
           <WorkLayerSkeleton
             width={layer.kind === "edit" ? "form" : "compact"}
             hasDescription={layer.kind !== "edit"}
+            title={layer.kind === "edit" ? "Update worker arrival" : undefined}
+            actionLabel={layer.kind === "edit" ? "Save changes" : undefined}
+            onBack={() => closeLayers(index)}
           />
         </div>
       );
@@ -1021,6 +1056,9 @@ export function WorkerArrivalsPage() {
           <WorkLayerSkeleton
             width={layer.kind === "edit" ? "form" : "compact"}
             hasDescription={layer.kind !== "edit"}
+            title={layer.kind === "edit" ? "Update worker arrival" : undefined}
+            actionLabel={layer.kind === "edit" ? "Save changes" : undefined}
+            onBack={() => closeLayers(index)}
           />
         </div>
       );

@@ -367,6 +367,10 @@ const SKELETON_SURFACES = [
  */
 const INERT_MARKER_CLASSES: readonly string[] = [
   "shell-nav-section",
+  // Worn beside `segmented-choice` by the loaded `RegisterViewControl`, the
+  // pending toolbar and the register skeletons alike: a scoping hook for
+  // tests, with no rule of its own in any stylesheet.
+  "register-view-choices",
   "register-loading-column",
   "devices-register",
   "master-register",

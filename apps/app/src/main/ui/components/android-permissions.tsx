@@ -554,7 +554,7 @@ export function PermissionsPane() {
           {DEVICE_PERMISSIONS.map((entry) => {
             const status = statuses?.[entry.key] ?? null;
             if (isLoading || !status)
-              return <PermissionRowSkeleton key={entry.key} />;
+              return <PermissionRowSkeleton key={entry.key} entry={entry} />;
             return (
               <PermissionRow
                 key={entry.key}
@@ -662,16 +662,25 @@ function PermissionRow({
   );
 }
 
-/** Matches a loaded row's geometry so the list never jumps. */
-function PermissionRowSkeleton() {
+/**
+ * One row while the device bridge reports its status. The permission's own
+ * tile, title and summary never change, so they render for real; only the
+ * status badge waits, exactly as the guided setup's status line does.
+ */
+function PermissionRowSkeleton({ entry }: { entry: PermissionEntry }) {
+  const Icon = PERMISSION_ICON[entry.key];
   return (
-    <div className="settings-list-row perm-row" aria-hidden>
-      <Skeleton className="perm-row-tile" />
+    <div className="settings-list-row perm-row" data-permission={entry.key}>
+      <span className="perm-row-tile" aria-hidden>
+        <Icon />
+      </span>
       <div className="settings-list-main">
-        <Skeleton className="h-5 w-36" />
-        <Skeleton className="h-4 w-full max-w-64" />
+        <p className="perm-row-title">
+          <span className="settings-list-title">{entry.title}</span>
+          <Skeleton className="status-badge h-5 w-20" />
+        </p>
+        <p className="settings-list-meta">{entry.summary}</p>
       </div>
-      <Skeleton className="h-(--control-h-sm) w-20 rounded-(--radius-full)" />
     </div>
   );
 }

@@ -482,7 +482,16 @@ export function StaffFormPage({
         behavior: "instant",
       });
   }, [error]);
-  if (loading) return <WorkLayerSkeleton width="form" onBack={requestBack} />;
+  // The loaded editor targets a fetched staff name, so its title stays a
+  // placeholder bar; the static save action is real chrome.
+  if (loading)
+    return (
+      <WorkLayerSkeleton
+        width="form"
+        actionLabel="Save changes"
+        onBack={requestBack}
+      />
+    );
   const title = editing ? `Edit ${editing.name}` : "Add staff";
   return (
     <WorkPage

@@ -237,9 +237,13 @@ export function WorkRolePage({
 }) {
   usePendingSaveGuard(busy);
   if (loading) {
+    // The loading layer only waits for an edit target, so the real page
+    // heading and save action are already known.
     return (
       <WorkLayerSkeleton
         width="form"
+        title="Edit work role"
+        actionLabel="Save changes"
         onBack={() => {
           if (!busy) onBack();
         }}

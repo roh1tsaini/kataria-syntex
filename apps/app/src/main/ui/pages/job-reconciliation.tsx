@@ -531,6 +531,18 @@ function KgField({
   );
 }
 
+/** The phone balance card's fact labels in the loaded card's own order
+ *  (QualityCardFacts), so the loading card holds the real names and only
+ *  the fetched figures wait. */
+const QUALITY_FACT_LABELS = [
+  "Opening",
+  "Out",
+  "Returned",
+  "Gain yarn",
+  "Shortage / surplus",
+  "Worker closing",
+] as const;
+
 /**
  * The statement's loading shape: the same section bar and card the loaded
  * statement opens with, waiting in the quality table's column count on wide
@@ -552,7 +564,13 @@ function StatementLoading({
         metrics={summaryMetrics(null)}
       />
       <section className="register-section" aria-busy="true">
-        <RegisterBar title={<Skeleton className="h-[1lh] w-44" />} />
+        {/* The section's own heading is constant copy, so it rides the
+         * loading state for real instead of a bar standing in for it. */}
+        <RegisterBar
+          title={
+            <h2 id="job-reconciliation-quality-heading">Quality balance</h2>
+          }
+        />
         {/* The statement's weights note is constant copy, so the note
             itself rides the loading state: it wraps to the exact lines the
             loaded one does on every viewport, keeping the quality card in
@@ -586,11 +604,9 @@ function StatementLoading({
                       <Skeleton className="receipt-title h-[1lh] w-32 max-w-full" />
                     </RegisterCardHeader>
                     <dl className="job-facts job-reconciliation-card-facts">
-                      {[0, 1, 2, 3, 4, 5].map((fact) => (
-                        <div key={fact}>
-                          <dt>
-                            <Skeleton className="h-[1lh] w-24 max-w-full" />
-                          </dt>
+                      {QUALITY_FACT_LABELS.map((label) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
                           <dd>
                             <Skeleton className="h-[1lh] w-20 max-w-full" />
                           </dd>
@@ -2699,11 +2715,30 @@ export default function JobReconciliationPage() {
       activeCompanyId &&
       (reconciliation.isPending || reconciliation.isFetching)
     ) {
+      // The layer's static chrome is known before the record lands: each kind
+      // opens the same title and the same footer action whether or not the
+      // month has loaded. Only the description waits, because it names the
+      // worker and the month. The settlement form's own title reads its kind
+      // off the statement's row, so that one keeps the placeholder bar.
       return (
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton
             width="form"
+            title={
+              layer.kind === "dyer"
+                ? "Worker figures"
+                : layer.kind === "reverse"
+                  ? "Reverse monthly settlement"
+                  : undefined
+            }
             hasDescription
+            actionLabel={
+              layer.kind === "dyer"
+                ? "Save worker figures"
+                : layer.kind === "reverse"
+                  ? "Confirm reversal"
+                  : "Save settlement"
+            }
             onBack={() => closeLayers(index)}
           />
         </div>

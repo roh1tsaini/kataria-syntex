@@ -915,7 +915,14 @@ export function ChallansPage() {
               </WorkPage>
             ) : layer.kind === "history" ? (
               <Suspense
-                fallback={<WorkLayerSkeleton width="form" hasDescription />}
+                fallback={
+                  <WorkLayerSkeleton
+                    width="form"
+                    hasDescription
+                    title="Change history"
+                    onBack={back}
+                  />
+                }
               >
                 <OperationHistoryPage
                   kind="challan"
@@ -957,6 +964,7 @@ export function ChallansPage() {
                 company={companyId}
                 id={layer.id}
                 onBack={back}
+                skeletonActionLabel="Save changes"
               >
                 {(record) => (
                   <ChallanForm

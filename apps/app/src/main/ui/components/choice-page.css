@@ -244,6 +244,9 @@
   min-height: calc(var(--control-h-lg) + var(--space-4));
   padding: var(--space-2) var(--space-3) var(--space-2) var(--palette-inline);
   border-bottom: var(--border-w) solid var(--border);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .command-palette-search-icon {
@@ -254,28 +257,45 @@
   transition: color var(--duration-fast) var(--ease-out);
 }
 
-.command-palette-header:focus-within .command-palette-search-icon {
+/* The header row owns the focus cue: only the field itself lights the icon,
+   so focusing Clear or a category chip leaves the search glyph at rest. */
+.command-palette-header:has(> input:focus-visible)
+  .command-palette-search-icon {
   color: var(--primary);
 }
 
+/* A frameless field. The bare input paints no box of its own, so its text runs
+   edge to edge, clear of the palette's rounded corner. */
 .command-palette-header input {
   min-width: 0;
   flex: 1;
   min-height: var(--control-h-lg);
   border: 0;
-  border-radius: var(--shape-sm);
   background: transparent;
-  outline: var(--focus-outline-w) solid transparent;
-  outline-offset: var(--focus-outline-offset);
+  outline: none;
   color: var(--foreground);
   font-size: var(--text-section);
-  transition: outline-color var(--duration-fast) var(--ease-out);
 }
 
-/* Only the field itself shows the ring, so focusing Clear does not. The
-   transparent base outline turns visible in forced-colors mode. */
+/* Unlayered, so this also beats the layered base input focus outline in
+   globals.css and the field never draws a second cue of its own. */
 .command-palette-header input:focus-visible {
-  outline-color: var(--ring);
+  outline: none;
+}
+
+/* Keyboard focus on the field paints the header's bottom divider edge to edge:
+   the hairline border and an inner accent both take the ring colour. */
+.command-palette-header:has(> input:focus-visible) {
+  border-bottom-color: var(--ring);
+  box-shadow: inset 0 calc(-1 * var(--border-w)) 0 0 var(--ring);
+}
+
+/* Forced colours drop box-shadows, so the divider border itself keeps a
+   crisp highlighted edge on Windows High Contrast. */
+@media (forced-colors: active) {
+  .command-palette-header:has(> input:focus-visible) {
+    border-bottom-color: Highlight;
+  }
 }
 
 .command-palette-header input::placeholder {

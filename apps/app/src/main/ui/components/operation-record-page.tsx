@@ -26,6 +26,8 @@ export function OperationRecordPage<K extends OperationKind>({
   onBack,
   skeletonWidth = "form",
   skeletonHasDescription = false,
+  skeletonTitle,
+  skeletonActionLabel,
   children,
 }: {
   kind: K;
@@ -39,6 +41,10 @@ export function OperationRecordPage<K extends OperationKind>({
   skeletonWidth?: "form" | "compact";
   /** Detail pages explain the entry under their title; editors do not. */
   skeletonHasDescription?: boolean;
+  /** Real static placeholder title; omit when the record name is fetched. */
+  skeletonTitle?: string;
+  /** Real static placeholder submit label, e.g., "Save changes". */
+  skeletonActionLabel?: string;
   children: (
     record: OperationRecords[K],
     lockedBoxIds: readonly string[],
@@ -53,6 +59,8 @@ export function OperationRecordPage<K extends OperationKind>({
       <WorkLayerSkeleton
         width={skeletonWidth}
         hasDescription={skeletonHasDescription}
+        title={skeletonTitle}
+        actionLabel={skeletonActionLabel}
         onBack={onBack}
       />
     );
