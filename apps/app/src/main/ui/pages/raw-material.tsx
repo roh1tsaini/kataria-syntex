@@ -55,6 +55,7 @@ import {
   listMasterRecords,
 } from "@/lib/business-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   rawReceiptQuery,
   rawRegisterPageQuery,
@@ -595,6 +596,7 @@ export function RawMaterialPage() {
     const filters = { queryKey: ["raw-material", account, activeCompanyId] };
     await appQueryClient.cancelQueries(filters);
     await appQueryClient.invalidateQueries(filters);
+    void invalidateOverviewQueries(account, activeCompanyId);
   };
 
   // Reference data once per visit; a failure keeps its message until retry.

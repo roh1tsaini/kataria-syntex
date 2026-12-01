@@ -96,14 +96,25 @@ function swappedElements(records: MutationRecord[]): boolean {
 
 /**
  * Only a change the person makes to the sheet's structure - switching step or
- * mode, or swapping one view for another - resizes it with motion. Typing in a
- * field filters a list and swaps text without morphing the island under the
- * keyboard.
+ * mode, or swapping one view for another - resizes it with motion.
+ *
+ * A step or mode switch is an explicit attribute (`data-open`, `data-choosing`)
+ * and morphs even while a field holds the caret, because the whole view is
+ * replaced. Typing in a field filters a list and swaps text without morphing
+ * the island under the keyboard, and that includes the `hidden` flags a filter
+ * sets on the options it just hid.
  */
 function changedStructure(records: MutationRecord[], element: HTMLElement) {
-  if (records.some((record) => record.type === "attributes")) return true;
+  const switchedView = records.some(
+    (record) =>
+      record.type === "attributes" && record.attributeName !== "hidden",
+  );
+  if (switchedView) return true;
   if (isTypingIn(element)) return false;
-  return swappedElements(records);
+  return (
+    records.some((record) => record.type === "attributes") ||
+    swappedElements(records)
+  );
 }
 
 /** Fields whose focus raises the soft keyboard. */

@@ -10,7 +10,10 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -47,6 +50,25 @@ class SecureTokenPlugin : Plugin() {
 
     private val prefs
         get() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /**
+     * The token this process already opened. Every API request carries the
+     * token and a keystore decrypt costs real time, so it is read once and
+     * kept until writeToken changes what the store holds.
+     */
+    private var cachedToken: String? = null
+
+    /** True once the store has answered, so "nothing stored" is cached too
+     *  instead of opening SharedPreferences and the keystore again for every
+     *  request made while signed out. */
+    private var cacheLoaded = false
+
+    /**
+     * The stored value can never be opened: it is not the shape this plugin
+     * wrote, or its ciphertext is not this key's. Unlike a keystore or system
+     * failure, retrying cannot help, so the value is worth deleting.
+     */
+    private class UnreadableTokenException : Exception()
 
     /**
      * Fetches the existing keystore key, minting one on first use.
@@ -101,37 +123,86 @@ class SecureTokenPlugin : Plugin() {
         ).joinToString(".")
     }
 
-    private fun decrypt(stored: String): String? = try {
+    private fun decrypt(stored: String): String {
         val parts = stored.split(".", limit = 2)
-        val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-        val cipherText = Base64.decode(parts[1], Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            sessionKey(),
-            GCMParameterSpec(GCM_TAG_BITS, iv)
-        )
-        String(cipher.doFinal(cipherText), Charsets.UTF_8)
-    } catch (_: Exception) {
-        // Unreadable value, or a keystore key the OS invalidated (a factory
-        // reset of the lock screen can invalidate StrongBox keys). Either way
-        // the token is unrecoverable, so drop it - the user signs in again.
-        null
+        if (parts.size != 2) throw UnreadableTokenException()
+        val iv = try {
+            Base64.decode(parts[0], Base64.NO_WRAP)
+        } catch (_: IllegalArgumentException) {
+            throw UnreadableTokenException()
+        }
+        val cipherText = try {
+            Base64.decode(parts[1], Base64.NO_WRAP)
+        } catch (_: IllegalArgumentException) {
+            throw UnreadableTokenException()
+        }
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                sessionKey(),
+                GCMParameterSpec(GCM_TAG_BITS, iv)
+            )
+            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+        } catch (_: AEADBadTagException) {
+            // The GCM tag proves these bytes are not this key's ciphertext.
+            throw UnreadableTokenException()
+        } catch (_: BadPaddingException) {
+            throw UnreadableTokenException()
+        } catch (_: IllegalBlockSizeException) {
+            throw UnreadableTokenException()
+        } catch (_: IllegalArgumentException) {
+            // An IV of the wrong size, or a value base64 could not decode.
+            throw UnreadableTokenException()
+        }
+    }
+
+    /**
+     * The stored token, decrypted at most once per process.
+     *
+     * A value that can never open is deleted: it only makes the next read
+     * repeat the same failure. Every other failure - no keystore, an OS error,
+     * a key the device has not finished unlocking - leaves the stored value
+     * alone, because deleting it there would sign the user out for a fault
+     * that clears up on its own.
+     */
+    @Synchronized
+    private fun cachedSessionToken(): String? {
+        if (cacheLoaded) return cachedToken
+        val stored = prefs.getString(PREFS_KEY, null)
+        if (stored.isNullOrEmpty()) {
+            cachedToken = null
+            cacheLoaded = true
+            return null
+        }
+        return try {
+            val token = decrypt(stored)
+            cachedToken = token
+            cacheLoaded = true
+            token
+        } catch (_: UnreadableTokenException) {
+            prefs.edit().remove(PREFS_KEY).apply()
+            cachedToken = null
+            cacheLoaded = true
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Records what the store now holds, so the next read needs no decrypt. */
+    @Synchronized
+    private fun storeCached(token: String?) {
+        cachedToken = token
+        cacheLoaded = true
     }
 
     /** Resolves with the stored token, or null when there is none to open. */
     @PluginMethod
     fun readToken(call: PluginCall) {
         execute {
-            val stored = prefs.getString(PREFS_KEY, null)
-            val token = if (stored.isNullOrEmpty()) null else decrypt(stored)
-            if (!stored.isNullOrEmpty() && token == null) {
-                // Could not open what was there - stop handing the renderer a
-                // value it can never use.
-                prefs.edit().remove(PREFS_KEY).apply()
-            }
             val result = JSObject()
-            result.put("token", token)
+            result.put("token", cachedSessionToken())
             call.resolve(result)
         }
     }
@@ -147,13 +218,16 @@ class SecureTokenPlugin : Plugin() {
             try {
                 if (token.isNullOrEmpty()) {
                     prefs.edit().remove(PREFS_KEY).apply()
+                    storeCached(null)
                 } else {
                     prefs.edit().putString(PREFS_KEY, encrypt(token)).apply()
+                    storeCached(token)
                 }
                 call.resolve()
             } catch (_: Exception) {
                 // No keystore, no key, no disk. Never fall back to writing the
-                // token in the clear — the caller signs in again instead.
+                // token in the clear — the caller signs in again instead. The
+                // store keeps what it held, so the memory copy is left alone.
                 call.reject("secure_store_unavailable")
             }
         }

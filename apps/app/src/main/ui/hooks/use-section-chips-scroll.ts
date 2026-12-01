@@ -29,16 +29,17 @@ function readInlinePadding(
   return Number.isFinite(pad) ? pad : 0;
 }
 
-function scrollActiveChipIntoView(container: HTMLElement, animate: boolean) {
+function scrollChipIntoView(
+  container: HTMLElement,
+  chip: HTMLElement,
+  animate: boolean,
+) {
   if (container.clientWidth <= 0) return;
   const maxScroll = container.scrollWidth - container.clientWidth;
   if (maxScroll <= 1) return;
 
-  const active = container.querySelector<HTMLElement>(ACTIVE_CHIP_SELECTOR);
-  if (!active) return;
-
   const containerRect = container.getBoundingClientRect();
-  const activeRect = active.getBoundingClientRect();
+  const chipRect = chip.getBoundingClientRect();
   const style = getComputedStyle(container);
   const padStart = readInlinePadding(style, "start");
   const padEnd = readInlinePadding(style, "end");
@@ -48,8 +49,8 @@ function scrollActiveChipIntoView(container: HTMLElement, animate: boolean) {
   // Align a hidden chip's start with the row's start: chips snap to their
   // start, so any other position would be pulled back by scroll snapping.
   const hidden =
-    activeRect.left < visibleStart - 0.5 || activeRect.right > visibleEnd + 0.5;
-  const delta = hidden ? activeRect.left - visibleStart : 0;
+    chipRect.left < visibleStart - 0.5 || chipRect.right > visibleEnd + 0.5;
+  const delta = hidden ? chipRect.left - visibleStart : 0;
 
   if (Math.abs(delta) <= 0.5) return;
 
@@ -69,6 +70,12 @@ function scrollActiveChipIntoView(container: HTMLElement, animate: boolean) {
   } else {
     container.scrollLeft = targetLeft;
   }
+}
+
+function scrollActiveChipIntoView(container: HTMLElement, animate: boolean) {
+  const active = container.querySelector<HTMLElement>(ACTIVE_CHIP_SELECTOR);
+  if (!active) return;
+  scrollChipIntoView(container, active, animate);
 }
 
 /**
@@ -103,7 +110,20 @@ export function useSectionChipsScroll(
       touched = true;
     };
     const onScroll = () => updateScrollFade(node);
+    // Keyboard focus moves independently of the row's own scrolling, so a
+    // chip tabbed to can sit clipped under the edge fade. It is brought in
+    // without animation, without touching the page vertically and without
+    // counting as the person scrolling the row.
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const chip = target.closest<HTMLElement>(".section-chip");
+      if (!chip || !node.contains(chip)) return;
+      scrollChipIntoView(node, chip, false);
+      updateScrollFade(node);
+    };
     node.addEventListener("scroll", onScroll, { passive: true });
+    node.addEventListener("focusin", onFocusIn);
     node.addEventListener("pointerdown", onTouch, { passive: true });
     node.addEventListener("wheel", onTouch, { passive: true });
     const frame = requestAnimationFrame(() => {
@@ -113,6 +133,7 @@ export function useSectionChipsScroll(
     const removeListeners = () => {
       cancelAnimationFrame(frame);
       node.removeEventListener("scroll", onScroll);
+      node.removeEventListener("focusin", onFocusIn);
       node.removeEventListener("pointerdown", onTouch);
       node.removeEventListener("wheel", onTouch);
     };

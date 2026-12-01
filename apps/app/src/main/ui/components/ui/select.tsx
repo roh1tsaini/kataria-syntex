@@ -220,6 +220,7 @@ function SelectContent({
 }: SelectContentProps) {
   const sheet = React.useContext(SelectSheetContext);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const query = sheet?.query.trim().toLocaleLowerCase() ?? "";
   const { options, count, visibleCount } = React.useMemo(
     () => filterOptions(children, query),
@@ -230,6 +231,7 @@ function SelectContent({
       {count > 8 && (
         <div className="ui-select-search">
           <Input
+            ref={searchRef}
             type="search"
             aria-label="Search options"
             placeholder="Search options"
@@ -271,15 +273,21 @@ function SelectContent({
         title={sheet.title}
         selectedLabel={sheet.selectedLabel}
         returnFocusRef={sheet.triggerRef}
-        initialFocus={() =>
-          listRef.current?.querySelector<HTMLElement>(
-            '[role="option"][aria-selected="true"]',
-          ) ??
-          listRef.current?.querySelector<HTMLElement>(
-            '[role="option"]:not([aria-disabled="true"])',
-          ) ??
-          true
-        }
+        initialFocus={() => {
+          // A long list opens on its search field, ready to type on; a short
+          // one lands on its selected or first option so the soft keyboard
+          // stays down and the list is one tap away.
+          if (count > 8 && searchRef.current) return searchRef.current;
+          return (
+            listRef.current?.querySelector<HTMLElement>(
+              '[role="option"][aria-selected="true"]',
+            ) ??
+            listRef.current?.querySelector<HTMLElement>(
+              '[role="option"]:not([aria-disabled="true"])',
+            ) ??
+            true
+          );
+        }}
       >
         <SelectPrimitive.Positioner
           side="bottom"

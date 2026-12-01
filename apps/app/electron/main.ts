@@ -393,7 +393,23 @@ function registerIpc(): void {
       await printWindow.loadURL(
         `data:text/html;charset=utf-8,${encodeURIComponent(raw.html)}`,
       );
-      await new Promise<void>((resolve, reject) =>
+      await new Promise<void>((resolve, reject) => {
+        // A driver that accepts the job and never calls back would leave this
+        // channel hanging and the hidden window alive, so the dialog gets two
+        // minutes and then the caller hears that the printer did not answer.
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error("The printer did not respond. Try again."));
+        }, 120_000);
+        const finish = (error?: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (error) reject(error);
+          else resolve();
+        };
         printWindow.webContents.print(
           {
             silent: false,
@@ -408,14 +424,14 @@ function registerIpc(): void {
             },
           },
           (success, reason) => {
-            if (success || reason.toLowerCase().includes("cancel")) resolve();
+            if (success || reason.toLowerCase().includes("cancel")) finish();
             else
-              reject(
+              finish(
                 new Error("Could not print. Check the printer and try again."),
               );
           },
-        ),
-      );
+        );
+      });
     } finally {
       printWindow.destroy();
     }

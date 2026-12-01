@@ -14,6 +14,7 @@ import {
   ne,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import {
@@ -26,6 +27,7 @@ import {
   type OverviewLane,
   type OverviewLanePage,
   type OverviewResponse,
+  type RawStockSummary,
   type WorkerArrivalListItem,
   type WorkRoleAccess,
 } from "@kataria-syntex/shared";
@@ -40,6 +42,7 @@ import {
   parties,
   rawEntries,
 } from "../db/schema";
+import { rawStockEvidence } from "../db/raw-stock-evidence";
 import {
   workerArrivals,
   workerReturnOutputs,
@@ -49,14 +52,21 @@ import type { Database } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
 import { hydrateOrders } from "./orders";
 import {
+  type JoinedRawEntry,
   entryOwner,
   joinedWithOwner,
   ownerCompany,
   ownerParty,
   toEntry,
 } from "./raw-material-data";
-import { summarizeRawEntries } from "./raw-stock-actions";
+import {
+  loadLatestRawStockChecks,
+  resolveBatchRawStockSummary,
+} from "./raw-stock";
 import { readWorkerSendBalances } from "./worker-send-balance";
+
+/** Physical-check lookups reuse the 200-row cap of the evidence loader. */
+const RAW_LANE_SCAN_BATCH = 200;
 
 export function overviewPermissions(
   auth: AuthContext,
@@ -214,6 +224,154 @@ async function queryOrdersLane(
   };
 }
 
+/** Home's Factory stock contract: needs a check, or still has something to send. */
+export function isRawLaneActionable(
+  stock: Pick<
+    RawStockSummary,
+    "requiresCheck" | "allMaterialMoved" | "availableKg"
+  >,
+): boolean {
+  return (
+    stock.requiresCheck ||
+    (!stock.allMaterialMoved &&
+      (stock.availableKg === null || stock.availableKg > 0))
+  );
+}
+
+type RawLaneKey = { date: string; createdAt: string; id: string };
+type RawLaneRow = JoinedRawEntry & {
+  ownerCompanyId: string | null;
+  ownerCompanyName: string | null;
+  ownerPartyId: string | null;
+  ownerPartyName: string | null;
+};
+type RawLanePageRow = { row: RawLaneRow; stock: RawStockSummary };
+
+/** Ascending scan order: date, then createdAt, with the id ordering oldest first. */
+function compareRawLaneKeys(a: RawLaneKey, b: RawLaneKey): number {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  if (a.id === b.id) return 0;
+  return a.id > b.id ? -1 : 1;
+}
+
+/** Keyset continuation: the rows that follow `after` in the ascending scan. */
+function rawLaneAfter(after: RawLaneKey) {
+  return or(
+    gt(rawEntries.date, after.date),
+    and(
+      eq(rawEntries.date, after.date),
+      or(
+        gt(rawEntries.createdAt, after.createdAt),
+        and(
+          eq(rawEntries.createdAt, after.createdAt),
+          lt(rawEntries.id, after.id),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * A retained physical check can still ask for action after the paper balance
+ * reads empty, so those receipts stay in the scan.
+ */
+function rawStockCheckExists(db: Database) {
+  return exists(
+    db
+      .select({ id: rawStockEvidence.id })
+      .from(rawStockEvidence)
+      .where(
+        and(
+          eq(rawStockEvidence.batchId, batches.id),
+          eq(rawStockEvidence.kind, "physical_check"),
+        ),
+      ),
+  );
+}
+
+function rawLaneRows(db: Database) {
+  return db
+    .select(joinedWithOwner)
+    .from(rawEntries)
+    .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+    .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+    .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId));
+}
+
+/**
+ * Walk the candidate receipts once in register order and let the shared
+ * resolver decide inclusion, so the returned page, the actionable count and
+ * the cursors always agree with the register.
+ */
+async function scanRawLane(
+  db: Database,
+  matching: SQL,
+  cursor: Extract<OverviewCursor, { lane: "stock" }> | undefined,
+  limit: number,
+  reverse: boolean,
+): Promise<{ rows: RawLanePageRow[]; hasMore: boolean; actionable: number }> {
+  const page: RawLanePageRow[] = [];
+  let actionable = 0;
+  let after: RawLaneKey | null = null;
+  for (;;) {
+    const rows: RawLaneRow[] = await rawLaneRows(db)
+      .where(and(matching, after === null ? undefined : rawLaneAfter(after)))
+      .orderBy(
+        asc(rawEntries.date),
+        asc(rawEntries.createdAt),
+        desc(rawEntries.id),
+      )
+      .limit(RAW_LANE_SCAN_BATCH);
+    if (rows.length === 0) break;
+    const checks = await loadLatestRawStockChecks(
+      db,
+      rows.map((row) => row.batchId),
+    );
+    for (const row of rows) {
+      const stock = resolveBatchRawStockSummary(
+        {
+          stockRevision: row.stockRevision,
+          kg: row.netKg,
+          allocatedKg: row.allocatedKg,
+          allMaterialMoved: row.allMaterialMoved,
+          quantityReviewRequired: row.quantityReviewRequired,
+        },
+        checks.get(row.batchId) ?? null,
+      );
+      if (!isRawLaneActionable(stock)) continue;
+      actionable += 1;
+      if (cursor) {
+        const position = compareRawLaneKeys(
+          { date: row.date, createdAt: row.createdAt, id: row.id },
+          cursor,
+        );
+        if (reverse ? position <= 0 : position >= 0) continue;
+      }
+      if (reverse) {
+        // Backwards: the oldest would-be rows sit closest to the cursor.
+        if (page.length < limit + 1) page.push({ row, stock });
+      } else {
+        // Forwards: keep the newest would-be rows and let older ones drop.
+        page.push({ row, stock });
+        if (page.length > limit + 1) page.shift();
+      }
+    }
+    if (rows.length < RAW_LANE_SCAN_BATCH) break;
+    const last = rows[rows.length - 1]!;
+    after = { date: last.date, createdAt: last.createdAt, id: last.id };
+  }
+  const kept = reverse
+    ? page.slice(0, limit)
+    : page.slice(Math.max(0, page.length - limit));
+  return {
+    rows: kept.reverse(),
+    hasMore: page.length > limit,
+    actionable,
+  };
+}
+
 async function queryRawLane(
   db: Database,
   company: string,
@@ -228,22 +386,25 @@ async function queryRawLane(
     isNull(rawEntries.deletedAt),
     or(isNotNull(ownerCompany.id), isNotNull(ownerParty.id)),
   );
-  const actionable = or(
+  // Paper can read finished while a retained physical check, a negative paper
+  // balance or an unknown weight still needs attention: keep those candidates
+  // in the scan and leave the decision to the shared resolver.
+  const candidate = or(
     eq(batches.quantityReviewRequired, 1),
+    eq(batches.allMaterialMoved, 0),
+    rawStockCheckExists(db),
     and(
-      eq(batches.allMaterialMoved, 0),
-      or(
-        isNull(batches.kg),
-        sql`round(${batches.kg} * 1000) > round(${batches.allocatedKg} * 1000)`,
-      ),
+      isNotNull(batches.kg),
+      sql`round(${batches.kg} * 1000) < round(${batches.allocatedKg} * 1000)`,
     ),
+    sql`${batches.allocatedKg} < 0`,
   );
   const ownerName = sql<string>`coalesce(${ownerCompany.name}, ${ownerParty.name})`;
   const stageText = sql<string>`concat(case when ${batches.quantityReviewRequired} = 1 then 'factory stock check stock before moving held' else 'factory stock available' end, case when ${rawEntries.entryKind} = 'opening_stock' then ' opening stock' else '' end, case when ${rawEntries.creditNoteWithStock} = 1 then ' credit note' else '' end)`;
   const formattedDate = sql<string>`concat(${rawEntries.date}, ' ', coalesce(date_format(${rawEntries.date}, '%e %b %Y'), ''))`;
   const matching = and(
     companyFilter,
-    actionable,
+    candidate,
     ...words.map((word) =>
       containsWord(
         word,
@@ -262,44 +423,11 @@ async function queryRawLane(
     ),
   );
   const matchingCond = matching ?? sql`false`;
-  const cursorCond = cursor
-    ? reverse
-      ? or(
-          gt(rawEntries.date, cursor.date),
-          and(
-            eq(rawEntries.date, cursor.date),
-            or(
-              gt(rawEntries.createdAt, cursor.createdAt),
-              and(
-                eq(rawEntries.createdAt, cursor.createdAt),
-                lt(rawEntries.id, cursor.id),
-              ),
-            ),
-          ),
-        )
-      : or(
-          lt(rawEntries.date, cursor.date),
-          and(
-            eq(rawEntries.date, cursor.date),
-            or(
-              lt(rawEntries.createdAt, cursor.createdAt),
-              and(
-                eq(rawEntries.createdAt, cursor.createdAt),
-                gt(rawEntries.id, cursor.id),
-              ),
-            ),
-          ),
-        )
-    : undefined;
 
-  const [summaryRows, rows] = await Promise.all([
+  const [summaryRows, scanned] = await Promise.all([
     db
       .select({
         total: count(),
-        actionable:
-          sql<number>`count(case when ${matchingCond} then 1 end)`.mapWith(
-            Number,
-          ),
         knownKg:
           sql<number>`round(coalesce(sum(round(${batches.kg} * 1000)), 0) / 1000, 3)`.mapWith(
             Number,
@@ -317,52 +445,27 @@ async function queryRawLane(
       .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
       .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
       .where(companyFilter),
-    db
-      .select(joinedWithOwner)
-      .from(rawEntries)
-      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-      .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
-      .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
-      .where(and(matching, cursorCond))
-      .orderBy(
-        ...(reverse
-          ? [
-              asc(rawEntries.date),
-              asc(rawEntries.createdAt),
-              desc(rawEntries.id),
-            ]
-          : [
-              desc(rawEntries.date),
-              desc(rawEntries.createdAt),
-              asc(rawEntries.id),
-            ]),
-      )
-      .limit(limit + 1),
+    scanRawLane(db, matchingCond, cursor, limit, reverse),
   ]);
 
-  const hasMore = rows.length > limit;
-  const pageRows = reverse
-    ? rows.slice(0, limit).reverse()
-    : rows.slice(0, limit);
-  const entries = pageRows.flatMap((row) => {
+  const pageRows = scanned.rows;
+  const entries = pageRows.flatMap(({ row }) => {
     const owner = entryOwner(row);
     return owner ? [toEntry(row, owner)] : [];
   });
-  const stock = await summarizeRawEntries(db, pageRows);
-  const summary = summaryRows[0] ?? {
-    total: 0,
-    actionable: 0,
-    knownKg: 0,
-    unweighedCount: 0,
-    supplierCount: 0,
+  const stock: Record<string, RawStockSummary> = {};
+  for (const { row, stock: summarised } of pageRows) stock[row.id] = summarised;
+  const summary = {
+    total: summaryRows[0]?.total ?? 0,
+    actionable: scanned.actionable,
+    knownKg: summaryRows[0]?.knownKg ?? 0,
+    unweighedCount: summaryRows[0]?.unweighedCount ?? 0,
+    supplierCount: summaryRows[0]?.supplierCount ?? 0,
   };
-  const first = pageRows[0];
-  const last = pageRows.at(-1);
-  const makeCursor = (
-    row: (typeof pageRows)[number],
-    edge?: "prev",
-  ): OverviewCursor => ({
+  const hasMore = scanned.hasMore;
+  const first = pageRows[0]?.row;
+  const last = pageRows.at(-1)?.row;
+  const makeCursor = (row: RawLaneRow, edge?: "prev"): OverviewCursor => ({
     scope,
     lane: "stock",
     date: row.date,

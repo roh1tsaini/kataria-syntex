@@ -24,6 +24,29 @@ export function sheetDragProgress(dy: number, height: number) {
   return Math.min(Math.max(dy / Math.max(height * 0.5, 1), 0), 1);
 }
 
+/**
+ * Whether a released drag swallows the click that follows it. Two things must
+ * hold at once: the pull claimed the touch (a plain tap owns its click), and
+ * the click is the finger's own trusted one. A dialog dismisses by clicking its
+ * own close button from `onDismiss`, and that programmatic click is never the
+ * finger's: swallowing it left the sheet open and springing back.
+ */
+export function swallowsReleasedClick({
+  claimed,
+  trusted,
+}: {
+  claimed: boolean;
+  trusted: boolean;
+}) {
+  return claimed && trusted;
+}
+
+/** Escape belongs to the drag only once the pull is claimed; before that the
+ *  key still closes the sheet it was pressed in. */
+export function escapeAbandonsDrag(claimed: boolean) {
+  return claimed;
+}
+
 /** A pull becomes the sheet's own drag once it is clearly downward. */
 const CLAIM_DISTANCE = 8;
 const CLAIM_DOMINANCE = 1.2;
@@ -138,17 +161,14 @@ export function useSheetDragDismiss({
     };
 
     // A claimed drag must not activate the control under the finger: the
-    // browser can still synthesize its click a few frames after the release,
-    // so the first click inside a short window is swallowed. The window
-    // closes on the next touch or its own timeout, so a quick legitimate tap
-    // never loses its click to the drag that came before.
+    // browser can still synthesize its click a few frames after the release.
+    // The guard closes on the next touch, on the click it swallows or on its
+    // own timeout, so a quick legitimate tap never loses its click to the
+    // drag that came before.
     const CLICK_SUPPRESS_WINDOW = 300;
     let suppressClickTimeout: number | undefined;
-
-    const suppressClick = (click: MouseEvent) => {
-      click.preventDefault();
-      click.stopImmediatePropagation();
-    };
+    // Whether the release being guarded claimed the pull.
+    let guardedClaim = false;
 
     const stopSuppressingClick = () => {
       if (suppressClickTimeout !== undefined) {
@@ -156,6 +176,32 @@ export function useSheetDragDismiss({
         suppressClickTimeout = undefined;
       }
       window.removeEventListener("click", suppressClick, true);
+    };
+
+    const suppressClick = (click: MouseEvent) => {
+      if (
+        !swallowsReleasedClick({
+          claimed: guardedClaim,
+          trusted: click.isTrusted,
+        })
+      )
+        return;
+      click.preventDefault();
+      click.stopImmediatePropagation();
+      // One swallowed click is the whole gesture; the next tap is its own.
+      stopSuppressingClick();
+    };
+
+    // Armed only after the release settled: `onDismiss` runs inside `end`, and
+    // the close-button click it fires has to pass untouched.
+    const guardReleasedClick = (claimed: boolean) => {
+      stopSuppressingClick();
+      guardedClaim = claimed;
+      window.addEventListener("click", suppressClick, true);
+      suppressClickTimeout = window.setTimeout(
+        stopSuppressingClick,
+        CLICK_SUPPRESS_WINDOW,
+      );
     };
 
     // The drag in flight, if any; a second finger cancels it on sight.
@@ -319,20 +365,11 @@ export function useSheetDragDismiss({
         (up) => {
           if (up.pointerId !== pointerId) return;
           record(up.timeStamp, up.clientY);
-          if (state.claimed) {
-            // The synthetic click can land a few frames after the release;
-            // guard long enough to catch it, never past the next touch.
-            stopSuppressingClick();
-            window.addEventListener("click", suppressClick, {
-              capture: true,
-              once: true,
-            });
-            suppressClickTimeout = window.setTimeout(
-              stopSuppressingClick,
-              CLICK_SUPPRESS_WINDOW,
-            );
-          }
           end(up);
+          // Armed after the release settled: a committed drag has already
+          // clicked the dialog's own close button from `onDismiss`, and that
+          // programmatic click must be behind us before the guard exists.
+          guardReleasedClick(state.claimed);
         },
         { signal },
       );
@@ -364,10 +401,12 @@ export function useSheetDragDismiss({
       window.addEventListener(
         "keydown",
         (key) => {
-          if (key.key !== "Escape") return;
-          // Escape abandons the pull outright: the pinned state leaves the
-          // island and its backdrop at once, even on a kept-mounted popup
-          // that no longer receives pointer events.
+          // Escape abandons a claimed pull outright: the pinned state leaves
+          // the island and its backdrop at once, even on a kept-mounted popup
+          // that no longer receives pointer events. Before the pull is
+          // claimed the key still belongs to the dialog and must close it.
+          if (key.key !== "Escape" || !escapeAbandonsDrag(state.claimed))
+            return;
           key.preventDefault();
           key.stopPropagation();
           cancel();

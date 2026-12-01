@@ -77,7 +77,10 @@ export function HistoryPage({
     return () => {
       requestSequence.current += 1;
     };
-  }, [entry, load]);
+    // Keyed on the record id, not the row object: a refetched register row
+    // arrives as a new object for the same record and must not wipe the list
+    // that a restore just refreshed.
+  }, [entry.id, load]);
 
   const onRestore = async (version: number) => {
     if (!canRestore || restorePending.current) return;

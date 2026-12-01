@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  escapeAbandonsDrag,
   resolveSheetDrag,
   sheetDragProgress,
+  swallowsReleasedClick,
 } from "@/ui/hooks/use-sheet-drag-dismiss";
 
 describe("resolveSheetDrag", () => {
@@ -65,5 +67,42 @@ describe("sheetDragProgress", () => {
   test("a sheet without height resolves without dividing by zero", () => {
     expect(sheetDragProgress(0, 0)).toBe(0);
     expect(sheetDragProgress(10, 0)).toBe(1);
+  });
+});
+
+describe("swallowsReleasedClick", () => {
+  test("the close button a committed drag clicks is never swallowed", () => {
+    // `onDismiss` dismisses a Dialog by clicking its own close button that way
+    // on every phone island: that programmatic click is untrusted, and letting
+    // the guard eat it left the sheet open and springing back instead.
+    expect(swallowsReleasedClick({ claimed: true, trusted: false })).toBe(
+      false,
+    );
+    expect(swallowsReleasedClick({ claimed: false, trusted: false })).toBe(
+      false,
+    );
+  });
+
+  test("a claimed drag still swallows the finger's own trailing click", () => {
+    // A refused drag springs back and a committed one closes; neither may
+    // activate the control that sat under the finger.
+    expect(swallowsReleasedClick({ claimed: true, trusted: true })).toBe(true);
+  });
+
+  test("a pull that never claimed the sheet swallows nothing", () => {
+    expect(swallowsReleasedClick({ claimed: false, trusted: true })).toBe(
+      false,
+    );
+  });
+});
+
+describe("escapeAbandonsDrag", () => {
+  test("Escape abandons a claimed drag", () => {
+    expect(escapeAbandonsDrag(true)).toBe(true);
+  });
+
+  test("Escape still closes the sheet when no drag is claimed", () => {
+    // A finger resting on the sheet must not take Escape away from the dialog.
+    expect(escapeAbandonsDrag(false)).toBe(false);
   });
 });

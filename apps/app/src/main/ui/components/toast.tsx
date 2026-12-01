@@ -141,9 +141,32 @@ const ToastCard = memo(function ToastCard({
   } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
+  // A notice wiped mid-swipe (Clear all, Escape, a programmatic dismiss) never
+  // sees its pointerup, so the hold is released here: a leaked "drag" reason
+  // would freeze every countdown for the rest of the session. Only the card
+  // that raised the hold may release it, so a card closing next to one that is
+  // mid-swipe cannot resume the timers under the swipe.
+  useEffect(() => {
+    if (!notice.closing) return;
+    if (swipe.current?.active) setToastPaused("drag", false);
+    swipe.current = null;
+  }, [notice.closing]);
+
+  useEffect(
+    () => () => {
+      if (!swipe.current?.active) return;
+      setToastPaused("drag", false);
+      swipe.current = null;
+    },
+    [],
+  );
+
   const onPointerDown = (event: ReactPointerEvent) => {
     // A mouse never swipes; touch and pen do. Vertical scrolling stays native.
     if (event.pointerType === "mouse" || tier !== "front") return;
+    // A gesture that never saw its pointerup would otherwise hold every
+    // countdown for the rest of the session.
+    if (swipe.current?.active) setToastPaused("drag", false);
     swipe.current = {
       x: event.clientX,
       y: event.clientY,
@@ -437,6 +460,20 @@ export const Toaster = memo(function Toaster() {
       nextTiers.set(notice.id, tier);
 
       if (before === undefined) {
+        // A notice revived by id while it was still leaving reuses its slot:
+        // the filled exit animation and the top pinned for it would keep the
+        // returning notice invisible and frozen, so they are cleared first.
+        if (exiting.current.delete(notice.id)) {
+          element.getAnimations().forEach((animation) => animation.cancel());
+          element.style.removeProperty("top");
+          element.style.removeProperty("position");
+          // A swipe that was cut short left its offset on the card itself.
+          const card = element.firstElementChild;
+          if (card instanceof HTMLElement) {
+            card.style.removeProperty("translate");
+            card.style.removeProperty("opacity");
+          }
+        }
         element.animate(
           reduced
             ? [{ opacity: 0 }, { opacity: 1 }]

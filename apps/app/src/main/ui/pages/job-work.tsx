@@ -38,6 +38,7 @@ import {
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   jobSendDetailQuery,
   jobSendFormDependenciesQuery,
@@ -325,6 +326,7 @@ export function JobWorkPage() {
       void appQueryClient.invalidateQueries({
         queryKey: ["job-sends", accountKey, activeCompanyId],
       });
+      void invalidateOverviewQueries(accountKey, activeCompanyId);
     }
   }, [accountKey, activeCompanyId, loadMasters]);
 
@@ -454,6 +456,7 @@ export function JobWorkPage() {
       void appQueryClient.invalidateQueries({
         queryKey: ["job-sends", accountKey, send.companyId],
       });
+      void invalidateOverviewQueries(accountKey, send.companyId);
     }
     // The send page submitted; land on the fresh details page for the send.
     replaceLayers([{ kind: "detail", id: send.id }]);

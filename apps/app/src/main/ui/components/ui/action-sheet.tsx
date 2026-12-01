@@ -213,6 +213,15 @@ export function FieldActionSheet({
           finalFocus={returnFocusRef}
           data-slot="field-action-sheet-content"
           data-choosing={choice ? "true" : undefined}
+          onKeyDownCapture={(event) => {
+            // A nested choice portals its own subtree, so Escape inside it
+            // never reaches here. From the bar's "Back to ..." button it does,
+            // and it must step back one level instead of closing the island.
+            if (!choice || event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            choice.close();
+          }}
           className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
         >
           {phone && !parent && (

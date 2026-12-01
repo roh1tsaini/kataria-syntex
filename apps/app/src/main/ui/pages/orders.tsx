@@ -38,6 +38,7 @@ import {
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
+import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { useMasters } from "@/store/masters";
 import {
   orderLineSummary,
@@ -97,6 +98,12 @@ import {
 } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -464,6 +471,7 @@ export function OrdersPage() {
       await appQueryClient.invalidateQueries({
         queryKey: ["orders", accountId, companyId],
       });
+      void invalidateOverviewQueries(accountId, companyId);
     })();
   }, [accountId, companyId]);
   const cacheOrder = useCallback(
@@ -817,6 +825,42 @@ export function OrdersPage() {
         canTransitionOrder(statusPickerOrder, column.id),
     );
   }, [statusPickerOrder]);
+  // One set of status actions for both presentations: the phone island and the
+  // compact centered wide popup share labels, variants and behavior exactly.
+  const statusPickerTitle = statusPickerOrder
+    ? `Change status · ${formatOrderNumber(statusPickerOrder.number)}`
+    : "Change status";
+  const statusPickerOptions = statusPickerOrder ? (
+    <div className="action-sheet-options">
+      {pickerTransitions.map((column) => (
+        <Button
+          key={column.id}
+          type="button"
+          variant={
+            column.id === "cancelled" ? "destructive-outline" : "outline"
+          }
+          onClick={() => {
+            const target = statusPickerOrder;
+            setStatusPickerOrder(null);
+            requestStatusChange(target, column.id);
+          }}
+        >
+          {transitionActionLabel(column.id)}
+        </Button>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          const id = statusPickerOrder.id;
+          setStatusPickerOrder(null);
+          open(id);
+        }}
+      >
+        Open order details
+      </Button>
+    </div>
+  ) : null;
   const listHeader = (
     <RegisterServerStart
       active={
@@ -1125,51 +1169,33 @@ export function OrdersPage() {
             </>
           )}
           {dialog}
-          <FieldActionSheet
-            open={statusPickerOrder !== null}
-            onOpenChange={(next) => {
-              if (!next) setStatusPickerOrder(null);
-            }}
-            title={
-              statusPickerOrder
-                ? `Change status · ${formatOrderNumber(statusPickerOrder.number)}`
-                : "Change status"
-            }
-          >
-            {statusPickerOrder && (
-              <div className="action-sheet-options">
-                {pickerTransitions.map((column) => (
-                  <Button
-                    key={column.id}
-                    type="button"
-                    variant={
-                      column.id === "cancelled"
-                        ? "destructive-outline"
-                        : "outline"
-                    }
-                    onClick={() => {
-                      const target = statusPickerOrder;
-                      setStatusPickerOrder(null);
-                      requestStatusChange(target, column.id);
-                    }}
-                  >
-                    {transitionActionLabel(column.id)}
-                  </Button>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    const id = statusPickerOrder.id;
-                    setStatusPickerOrder(null);
-                    open(id);
-                  }}
-                >
-                  Open order details
-                </Button>
-              </div>
-            )}
-          </FieldActionSheet>
+          {phone ? (
+            <FieldActionSheet
+              open={statusPickerOrder !== null}
+              onOpenChange={(next) => {
+                if (!next) setStatusPickerOrder(null);
+              }}
+              title={statusPickerTitle}
+            >
+              {statusPickerOptions}
+            </FieldActionSheet>
+          ) : (
+            // Wide rows open the same actions in a compact centered popup
+            // instead of sliding a phone island up from the screen edge.
+            <Dialog
+              open={statusPickerOrder !== null}
+              onOpenChange={(next) => {
+                if (!next) setStatusPickerOrder(null);
+              }}
+            >
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{statusPickerTitle}</DialogTitle>
+                </DialogHeader>
+                {statusPickerOptions}
+              </DialogContent>
+            </Dialog>
+          )}
           <AlertDialog
             open={cancelScopeOrder !== null}
             onOpenChange={(next) => {

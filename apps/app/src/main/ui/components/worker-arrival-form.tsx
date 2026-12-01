@@ -27,7 +27,8 @@ import {
   useAuth,
   useJobWorkPicks,
 } from "@kataria-syntex/app-core";
-import { appQueryClient } from "@/lib/query";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
@@ -1248,9 +1249,7 @@ export function WorkerArrivalForm({
           onAddAnotherSaved(savedId);
         } else {
           toastSuccess("Arrival saved");
-          void appQueryClient.invalidateQueries({
-            queryKey: ["process-overview"],
-          });
+          void invalidateOverviewQueries(registerAccountKey(user), companyId);
           void appQueryClient.invalidateQueries({
             queryKey: ["worker-arrivals"],
           });

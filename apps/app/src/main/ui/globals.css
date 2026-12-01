@@ -404,7 +404,6 @@
       .contrast-color-option,
       .disclosure-row-trigger,
       .ui-menu-item,
-      .appearance-switch::before,
       .table-sort-button,
       .draft-pick-row,
       .record-link,
@@ -416,6 +415,8 @@
       .master-list-nav a,
       .section-chip,
       .register-board-column,
+      .register-board-card,
+      .register-board-see-all,
       .receipt-card,
       .master-subsection,
       .job-batch,
@@ -427,14 +428,38 @@
       .text-size-preset,
       .register-board-tab,
       .search-chips button,
+      .command-palette-header,
+      .command-palette-search-icon,
+      .choice-row-icon,
       .command-palette-close,
       .whatsapp-account-pill,
       .whatsapp-toolbar-icon,
       .whatsapp-waiting-switch,
       .perm-medallion,
+      .ui-check-box,
+      .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
+      .page-primary-action,
+      .weight-scan-pill,
       [class~="transition-colors"],
       [class~="transition-all"]
     ) {
+    transition-property: none !important;
+  }
+
+  /* Pseudo-elements cannot be matched inside `:is()`, and a selector list
+     carrying a vendor pseudo-element the engine does not know (such as
+     `::-moz-range-thumb` in Chromium) is dropped whole, so each of these keeps
+     its own rule. */
+  :root[data-mode-transition] .appearance-switch::before,
+  :root[data-mode-transition] .perm-progress-segment::after {
+    transition-property: none !important;
+  }
+
+  :root[data-mode-transition] .text-size-range::-webkit-slider-thumb {
+    transition-property: none !important;
+  }
+
+  :root[data-mode-transition] .text-size-range::-moz-range-thumb {
     transition-property: none !important;
   }
 }

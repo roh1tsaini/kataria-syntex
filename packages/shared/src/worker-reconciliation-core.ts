@@ -1,4 +1,4 @@
-import { roundJobKg } from "./job-work-core";
+import { istCalendarParts, roundJobKg } from "./job-work-core";
 
 export const WORKER_SHORTAGE_SETTLEMENT_SCOPE =
   "job-work.reconciliation.settlement";
@@ -19,9 +19,8 @@ export function isYearMonth(value: string): boolean {
 }
 
 export function currentYearMonth(now = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
+  const { year, month } = istCalendarParts(now);
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 export function reconciliationMonthBounds(month: string): {

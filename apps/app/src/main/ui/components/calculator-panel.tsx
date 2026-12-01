@@ -131,7 +131,7 @@ export function CalculatorPanel({
   return createPortal(
     <section
       ref={ref}
-      className="calculator-panel print:hidden"
+      className="calculator-panel"
       style={noDragStyle}
       role="dialog"
       aria-labelledby={title}

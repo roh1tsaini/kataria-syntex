@@ -22,6 +22,24 @@ export const overviewKeys = {
   ) => ["overview", account, companyId, "lane", lane, q] as const,
 };
 
+/**
+ * Marks every Home overview lane for one account and company stale, so the
+ * next Home visit reads the counts this write changed.
+ *
+ * Call this from a write or refresh path instead of naming a key by hand: the
+ * lane keys carry the account and company inside the prefix, so a guessed key
+ * matches nothing and Home keeps showing the old totals.
+ */
+export async function invalidateOverviewQueries(
+  account: string | null,
+  companyId: string | null,
+): Promise<void> {
+  if (!account || !companyId) return;
+  await appQueryClient.invalidateQueries({
+    queryKey: overviewKeys.scoped(account, companyId),
+  });
+}
+
 export function toOverviewLaneSeed(
   lane: OverviewLane,
   data: OverviewResponse,

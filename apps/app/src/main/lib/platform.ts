@@ -1061,16 +1061,13 @@ export function configureWebCore(appVersion: string): void {
         }
       }
       if (shell === "android") {
-        // Keystore-encrypted at rest. No plaintext fallback on purpose: a
-        // secure store that quietly degrades to a readable file is the bug
-        // this replaced, so an unreachable store means the user signs in
-        // again instead of their token sitting in a file.
-        try {
-          const { token } = await (await secureToken()).readToken();
-          return token || null;
-        } catch {
-          return null;
-        }
+        // Keystore-encrypted at rest, and read once per run: the decrypt is
+        // slow enough to feel on every request, and writeToken below is the
+        // only thing that changes the stored value. No plaintext fallback on
+        // purpose: a secure store that quietly degrades to a readable file is
+        // the bug this replaced, so an unreachable store means the user signs
+        // in again instead of their token sitting in a file.
+        return readAndroidToken();
       }
       return null;
     },
@@ -1089,8 +1086,17 @@ export function configureWebCore(appVersion: string): void {
           // An empty string is the plugin's clear signal — the session token
           // is never the empty string.
           await (await secureToken()).writeToken({ token: token ?? "" });
+          // The store now holds this value, so the next request needs no
+          // decrypt and a sign-out cannot be undone by a stale cached token.
+          // The version bump also retires any read still in flight, and the
+          // cleared flight means the next read asks the store, never an older
+          // bridge call that began before this write.
+          androidTokenVersion += 1;
+          androidToken = token || null;
+          androidTokenRead = null;
         } catch {
-          // keystore unavailable — the user signs in again next launch
+          // keystore unavailable — the user signs in again next launch. The
+          // store keeps whatever it held, so the cache is left alone too.
         }
       }
     },
@@ -1382,6 +1388,51 @@ const secureToken = loadOnce(() =>
     };
   }),
 );
+
+// ── Android session token, read once ────────────────────────────────────────
+
+/** The token the native store answered with, kept for this run.
+ *  `undefined` means the store has not answered yet: a request burst then
+ *  shares one decrypt instead of paying for one per request. */
+let androidToken: string | null | undefined;
+/** The read in flight. Cleared when it settles so a later read can ask again. */
+let androidTokenRead: Promise<string | null> | null = null;
+/** Counts writes, so a read that began before one cannot restore an old value. */
+let androidTokenVersion = 0;
+
+/**
+ * The Android session token, from the in-memory copy when there is one.
+ *
+ * A transient bridge or keystore failure is not cached as "signed out": it
+ * answers null for that one request and leaves the cache unset, so the next
+ * request asks the store again and a recovered store signs the user back in.
+ */
+function readAndroidToken(): Promise<string | null> {
+  if (androidToken !== undefined) return Promise.resolve(androidToken);
+  if (androidTokenRead) return androidTokenRead;
+  const version = androidTokenVersion;
+  const flight = (async () => {
+    try {
+      const { token } = await (await secureToken()).readToken();
+      const value = token || null;
+      // A write landed while the bridge was still decrypting, so its value is
+      // newer than this answer and this one must not undo it.
+      if (version !== androidTokenVersion) return androidToken ?? null;
+      // A real answer, including "no token", is worth keeping.
+      androidToken = value;
+      return value;
+    } catch {
+      return null;
+    }
+  })();
+  androidTokenRead = flight;
+  // Only this read clears the slot: a write, or a read it started afterwards,
+  // owns the newer one.
+  flight.finally(() => {
+    if (androidTokenRead === flight) androidTokenRead = null;
+  });
+  return flight;
+}
 
 function apkUrl(apiBase: string, manifest: ReleaseManifest): string {
   const apk = manifest.android?.apk;

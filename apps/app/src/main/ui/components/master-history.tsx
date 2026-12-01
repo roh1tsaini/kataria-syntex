@@ -42,13 +42,17 @@ export function MasterHistoryPage({
   const [reload, setReload] = useState(0);
   const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
   const pending = useRef(false);
+  // The load below is keyed on the record's id: a refetched register row
+  // arrives as a new object for the same record and must not refetch history.
+  const recordRef = useRef(record);
+  recordRef.current = record;
   const saving = restoringVersion !== null;
   // Restoring a version holds the browser-history trap until it lands.
   usePendingSaveGuard(saving);
   const { confirm, dialog } = useConfirm();
   useEffect(() => {
     let alive = true;
-    void fetchMasterHistory(record)
+    void fetchMasterHistory(recordRef.current)
       .then((result) => {
         if (alive) {
           setVersions(result.versions);
@@ -61,7 +65,7 @@ export function MasterHistoryPage({
     return () => {
       alive = false;
     };
-  }, [record, reload]);
+  }, [record.id, record.kind, reload]);
 
   async function restore(version: number) {
     if (!canRestore || pending.current) return;

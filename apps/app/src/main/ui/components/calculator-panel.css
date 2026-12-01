@@ -113,3 +113,11 @@
     border-block-end-color: CanvasText;
   }
 }
+
+/* The panel's own `display: flex` is unlayered, so it wins against a layered
+   `print:hidden` utility. The rule that hides it for print must live here. */
+@media print {
+  .calculator-panel {
+    display: none;
+  }
+}

@@ -5,6 +5,8 @@
  * Section 6.1). Rules: spec.md "Raw yarn, PVC cones and dyeing".
  */
 
+import { istCalendarParts } from "./job-work-core";
+
 export const PVC_LEDGER_DIRECTIONS = ["in", "out", "return"] as const;
 export type PvcLedgerDirection = (typeof PVC_LEDGER_DIRECTIONS)[number];
 
@@ -25,8 +27,8 @@ const GRAMS_PER_KG = 1000;
 export const PVC_OPENING_YEAR_PATTERN = /^\d{4}-\d{2}$/;
 
 export function pvcFinancialYear(date = new Date()): string {
-  const year =
-    date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
+  const { year: calendarYear, month } = istCalendarParts(date);
+  const year = month >= 4 ? calendarYear : calendarYear - 1;
   return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
 }
 

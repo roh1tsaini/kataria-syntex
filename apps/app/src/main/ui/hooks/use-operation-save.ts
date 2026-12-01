@@ -76,7 +76,15 @@ export function useOperationSave(kind: OperationKind | "color_recipe") {
       }
     } catch (error) {
       if (!current()) return;
+      // A blocked retry is a deliberate 4xx the recovery panel explains;
+      // checking it first keeps it out of the generic "could not save" toast,
+      // which would drop the reason and re-offer a retry that cannot work.
+      const blocked =
+        error instanceof ApiError &&
+        (error.code === "operation_expired" ||
+          error.code === "operation_conflict");
       if (
+        !blocked &&
         !recovery &&
         error instanceof ApiError &&
         !error.isNetworkError &&
@@ -87,10 +95,6 @@ export function useOperationSave(kind: OperationKind | "color_recipe") {
         toast.error("Could not save", { description: friendlyError(error) });
         return;
       }
-      const blocked =
-        error instanceof ApiError &&
-        (error.code === "operation_expired" ||
-          error.code === "operation_conflict");
       setRecovery((previous) => ({
         message: blocked
           ? friendlyError(error)

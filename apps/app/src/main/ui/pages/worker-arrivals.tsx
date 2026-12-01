@@ -27,6 +27,7 @@ import {
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   arrivalFormDependenciesQuery,
   jobSendDetailQuery,
@@ -685,6 +686,7 @@ export function WorkerArrivalsPage() {
       await appQueryClient.invalidateQueries({
         queryKey: ["worker-arrivals", account, companyId],
       });
+      void invalidateOverviewQueries(account, companyId);
     })();
   };
   const requestedSend = params.get("send");
@@ -742,6 +744,9 @@ export function WorkerArrivalsPage() {
       void appQueryClient.invalidateQueries({
         queryKey: workerArrivalDetailQuery(account, companyId, id).queryKey,
       });
+      // Reload follows a save the app could not confirm, so Home's counts may
+      // be behind that same write.
+      void invalidateOverviewQueries(account, companyId);
     },
     [account, companyId],
   );
@@ -764,6 +769,7 @@ export function WorkerArrivalsPage() {
       void appQueryClient.invalidateQueries({
         queryKey: arrivalFormDependenciesQuery(account, companyId).queryKey,
       });
+      void invalidateOverviewQueries(account, companyId);
     }
   };
   const savedNew = (id: string, layerIndex: number) => {

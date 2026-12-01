@@ -508,7 +508,7 @@
 
 .register-loading-board {
   display: flex;
-  gap: var(--space-grid);
+  gap: var(--space-inline);
   overflow: hidden;
   padding: 0;
 }
@@ -869,7 +869,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--control-gap);
+  gap: var(--space-inline);
   padding: var(--surface-padding) var(--table-cell-padding);
   border-top: var(--border-w) solid var(--register-divider);
   color: var(--muted-foreground);

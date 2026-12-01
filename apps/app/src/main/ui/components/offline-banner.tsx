@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CloudOff, TriangleAlert } from "lucide-react";
 import { probeServer, useSync } from "@kataria-syntex/app-core";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -14,6 +14,11 @@ export function OfflineBanner() {
   const online = useSync((state) => state.online);
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Reconnecting clears the stale "still unavailable" line, so the next drop
+  // starts from a clean dialog instead of an old retry's verdict.
+  useEffect(() => {
+    if (online) setFailed(false);
+  }, [online]);
   async function retry() {
     setChecking(true);
     try {

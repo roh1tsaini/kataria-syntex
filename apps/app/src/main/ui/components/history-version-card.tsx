@@ -64,8 +64,8 @@ function HistoryTimestamp({ at }: { at: string }) {
       onPointerDown={(event) => {
         if (event.pointerType === "mouse") return;
         longPressed.current = false;
-        startPos.current = { x: event.clientX, y: event.clientY };
         clearTimer();
+        startPos.current = { x: event.clientX, y: event.clientY };
         timer.current = setTimeout(() => {
           longPressed.current = true;
           setShowExact((current) => !current);

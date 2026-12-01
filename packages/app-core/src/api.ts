@@ -261,6 +261,11 @@ export async function api<T>(
       signal: signal ? AbortSignal.any([ctrl.signal, signal]) : ctrl.signal,
     });
   } catch {
+    // A caller's own abort is not a network failure. Reporting it as one shows
+    // an offline message and invites a retry for work the caller cancelled.
+    // The internal timeout below aborts a different signal, so it still
+    // classifies as network_error.
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     throw networkError();
   } finally {
     clearTimeout(timer);

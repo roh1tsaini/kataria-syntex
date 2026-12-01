@@ -160,6 +160,11 @@ export function JobWorkDetails({
           send.workerId,
         ],
       });
+      // The month-end statement prints the same opening balance, so it must
+      // read the value just saved rather than the one it fetched before.
+      await appQueryClient.invalidateQueries({
+        queryKey: ["job-work", accountKey, send.companyId, "reconciliation"],
+      });
       toast.success("Opening balance updated");
       setOpeningEditQuality(null);
       setOpeningInput("");

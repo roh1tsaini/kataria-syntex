@@ -15,7 +15,7 @@ import {
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { createLayoutFrame } from "@/ui/lib/layout-frame";
+import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 export {
   CountPill,
   RegisterBar,
@@ -186,7 +186,6 @@ export function RegisterTable({
   footer?: ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const scrollLeft = useRef(0);
   const previousCriteria = useRef(criteriaKey);
   // The page scrolls the rows. New criteria show the first rows: when the
   // page has scrolled past the table top, bring the table back to it.
@@ -203,51 +202,39 @@ export function RegisterTable({
     previousCriteria.current = criteriaKey;
   }, [criteriaKey]);
 
-  useLayoutEffect(() => {
-    const element = viewport.current;
-    const table = element?.querySelector("table");
-    if (!element || !table) return;
-    // Hidden work pages can lose their native sideways offset before they
-    // reopen, so it is remembered while visible and restored on reveal.
-    let visible = false;
-    // The scroll handler reads no layout: the observer caches the widths it
-    // needs so a sideways scroll only touches scrollLeft.
-    let width = 0;
-    let identityWidth = 0;
-    const sync = () => {
-      width = element.clientWidth;
-      if (!width) {
-        visible = false;
-        return;
-      }
+  // The sideways offset survives a hidden work pane in the shared hook; this
+  // table adds its own overflow mode, header timeline and shade on top.
+  useHorizontalScrollRestore(viewport, {
+    observe: (element) => {
+      const table = element.querySelector("table");
+      return table ? [table] : null;
+    },
+    onLayout: (element) => {
+      const table = element.querySelector("table");
+      if (!table) return;
       // A table that fits is clipped instead of scrolled, so its header can
       // stick to the page. A wider one scrolls sideways and its header
       // follows the page through the scroll-linked rule in screens.css.
-      const overflow = table.getBoundingClientRect().width > width + 0.5;
+      const overflow =
+        table.getBoundingClientRect().width > element.clientWidth + 0.5;
       const mode = overflow ? "scroll" : "fit";
-      const currentMode = element.dataset.overflow;
+      if (mode !== element.dataset.overflow) element.dataset.overflow = mode;
       const tableHeight = table.offsetHeight;
       const travel = overflow
         ? `${Math.max(0, tableHeight - (table.tHead?.offsetHeight ?? 0))}px`
         : "";
-      // The scrolled shade is one strip at the sticky first column's edge, so
-      // it needs that column's width and the table's height.
-      const identityCell = table.tHead?.rows[0]?.cells[0] ?? null;
-      const nextIdentityWidth = identityCell
-        ? identityCell.getBoundingClientRect().width
-        : 0;
-      // Read geometry before changing the overflow mode or header timeline.
-      const left = visible && mode === currentMode ? element.scrollLeft : null;
-      if (mode !== currentMode) element.dataset.overflow = mode;
       if (element.style.getPropertyValue("--register-head-travel") !== travel) {
         element.style.setProperty("--register-head-travel", travel);
       }
-      if (identityWidth !== nextIdentityWidth) {
-        identityWidth = nextIdentityWidth;
-        element.style.setProperty(
-          "--register-identity-width",
-          `${identityWidth}px`,
-        );
+      // The scrolled shade is one strip at the sticky first column's edge, so
+      // it needs that column's width and the table's height.
+      const identityCell = table.tHead?.rows[0]?.cells[0] ?? null;
+      const identityWidth = `${identityCell ? identityCell.getBoundingClientRect().width : 0}px`;
+      if (
+        element.style.getPropertyValue("--register-identity-width") !==
+        identityWidth
+      ) {
+        element.style.setProperty("--register-identity-width", identityWidth);
       }
       const identityHeight = `${tableHeight}px`;
       if (
@@ -256,37 +243,14 @@ export function RegisterTable({
       ) {
         element.style.setProperty("--register-identity-height", identityHeight);
       }
-      if (!visible) {
-        if (scrollLeft.current) element.scrollLeft = scrollLeft.current;
-        visible = true;
-      }
+    },
+    onScroll: (element) => {
       element.toggleAttribute(
         "data-scrolled",
-        overflow && (left ?? element.scrollLeft) > 0.5,
+        element.dataset.overflow === "scroll" && element.scrollLeft > 0.5,
       );
-    };
-    const remember = () => {
-      if (visible && width) {
-        scrollLeft.current = element.scrollLeft;
-        element.toggleAttribute("data-scrolled", element.scrollLeft > 0.5);
-      }
-    };
-    // Switching the overflow mode adds or removes this scroller's own
-    // scrollbar, which resizes the box the observer watches. Doing that inside
-    // the callback makes the browser report a resize loop, so the write waits
-    // for the next frame; it still lands before paint.
-    const frame = createLayoutFrame(sync);
-    sync();
-    const observer = new ResizeObserver(frame.schedule);
-    observer.observe(element);
-    observer.observe(table);
-    element.addEventListener("scroll", remember, { passive: true });
-    return () => {
-      observer.disconnect();
-      frame.cancel();
-      element.removeEventListener("scroll", remember);
-    };
-  }, []);
+    },
+  });
 
   return (
     // The row click only extends the record name's own button, which stays

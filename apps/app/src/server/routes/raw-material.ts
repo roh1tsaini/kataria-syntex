@@ -26,6 +26,7 @@ import type {
 import {
   batches,
   companies,
+  jobSends,
   operationBatchAllocations,
   parties,
   rawEntries,
@@ -667,7 +668,19 @@ rawMaterialRoute.delete("/:id", async (c) => {
         .from(operationBatchAllocations)
         .where(eq(operationBatchAllocations.batchId, previous.batchId))
         .limit(1);
-      if (movement) throw new RawStockError("stock_already_moved");
+      // Job-work sends raise the source's allocated weight without writing an
+      // allocation row, so the send itself must also keep the receipt here.
+      const sent =
+        previous.stock.allocatedKg > 0
+          ? true
+          : (
+              await tx
+                .select({ id: jobSends.id })
+                .from(jobSends)
+                .where(eq(jobSends.sourceBatchId, previous.batchId))
+                .limit(1)
+            ).length > 0;
+      if (movement || sent) throw new RawStockError("stock_already_moved");
       await tx
         .update(rawEntries)
         .set({ deletedAt: now, updatedAt: now })

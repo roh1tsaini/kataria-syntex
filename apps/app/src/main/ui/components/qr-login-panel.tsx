@@ -42,6 +42,7 @@ export function QrLoginPanel({
   const [method, setMethod] = useState<"telegram" | "device">("telegram");
   const [proved, setProved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [visible, setVisible] = useState(
     typeof IntersectionObserver === "undefined",
   );
@@ -49,6 +50,7 @@ export function QrLoginPanel({
   const ref = useRef<HTMLDivElement>(null);
   const delay = useRef(4000);
   const inFlight = useRef(false);
+  const verifyingRef = useRef(false);
   useEffect(() => {
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
@@ -78,23 +80,35 @@ export function QrLoginPanel({
         setStatus("expired");
         return;
       }
+      // A manual verification owns the request while it runs: this tick skips
+      // its own poll so a background answer can never overwrite it.
+      if (verifyingRef.current) {
+        if (!cancelled) timer = setTimeout(() => void tick(), delay.current);
+        return;
+      }
       if (!inFlight.current) {
         inFlight.current = true;
         try {
           const result = await poll(request);
           if (cancelled) return;
-          delay.current = 4000;
-          if (result.status === "pending") setReason(result.reason);
-          else {
-            setStatus(result.status);
-            if (result.status === "ok")
-              navigate(safeNextPath(params.get("next")), { replace: true });
-            return;
+          // A verification started while this poll was out. Its own answer
+          // covers the request, so drop ours and keep the loop scheduled.
+          if (!verifyingRef.current) {
+            delay.current = 4000;
+            if (result.status === "pending") setReason(result.reason);
+            else {
+              setStatus(result.status);
+              if (result.status === "ok")
+                navigate(safeNextPath(params.get("next")), { replace: true });
+              return;
+            }
           }
         } catch (err) {
           if (cancelled) return;
-          delay.current = Math.min(delay.current * 2, 60000);
-          setError(friendlyError(err, "Could not check approval. Retrying."));
+          if (!verifyingRef.current) {
+            delay.current = Math.min(delay.current * 2, 60000);
+            setError(friendlyError(err, "Could not check approval. Retrying."));
+          }
         } finally {
           inFlight.current = false;
         }
@@ -108,9 +122,9 @@ export function QrLoginPanel({
     };
   }, [request, poll, visible, active, status, navigate, params]);
   const verify = async () => {
-    if (busy || inFlight.current) return;
-    setBusy(true);
-    inFlight.current = true;
+    if (verifyingRef.current) return;
+    verifyingRef.current = true;
+    setVerifying(true);
     setError(null);
     try {
       const result = await poll(request, otp);
@@ -129,8 +143,8 @@ export function QrLoginPanel({
     } catch (err) {
       setError(friendlyError(err));
     } finally {
-      inFlight.current = false;
-      setBusy(false);
+      verifyingRef.current = false;
+      setVerifying(false);
     }
   };
   return (
@@ -166,6 +180,7 @@ export function QrLoginPanel({
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
+            if (busy) return;
             setBusy(true);
             setError(null);
             void prove(request, totp, method)
@@ -242,7 +257,7 @@ export function QrLoginPanel({
                 required
               />
             </Field>
-            <LoadingButton type="submit" size="lg" loading={busy}>
+            <LoadingButton type="submit" size="lg" loading={verifying}>
               Verify code
             </LoadingButton>
           </form>
