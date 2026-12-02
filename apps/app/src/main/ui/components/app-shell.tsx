@@ -61,6 +61,7 @@ import {
   useOpenSettings,
 } from "@/ui/hooks/use-settings-navigation";
 import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
+import { OVERLAY_SHEET_PARAM, WORK_LAYER_PARAM } from "@/ui/lib/work-layers";
 import {
   subscribeWorkShortcuts,
   type WorkShortcut,
@@ -283,9 +284,17 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     settledScope.current = accessScope;
     if (previous === null || previous === accessScope) return;
     const params = new URLSearchParams(location.search);
-    if (!params.has("task") && !params.has("entry")) return;
-    params.delete("task");
+    // Page layers and a floating sheet belong to the previous company or
+    // account, so a scope change closes them together.
+    if (
+      !params.has(WORK_LAYER_PARAM) &&
+      !params.has("entry") &&
+      !params.has(OVERLAY_SHEET_PARAM)
+    )
+      return;
+    params.delete(WORK_LAYER_PARAM);
     params.delete("entry");
+    params.delete(OVERLAY_SHEET_PARAM);
     const search = params.size ? `?${params.toString()}` : "";
     navigate(`${location.pathname}${search}${location.hash}`, {
       replace: true,

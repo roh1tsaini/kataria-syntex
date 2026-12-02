@@ -177,7 +177,10 @@ export type TransitionLocation = {
  * route, the open task/entry/section layer and its depth. `?task=` holds a
  * comma-separated stack of task ids, `?entry=` is one layer, and Settings
  * adds `?section=` as its own layer; on other routes `?section=` is an
- * ordinary query parameter.
+ * ordinary query parameter. Floating overlays that mirror their state in the
+ * URL use `?sheet=` instead (`work-layers.ts`): it is outside the page-layer
+ * parameters, so opening or closing a sheet never changes the depth and never
+ * runs a push, pop or any other transition behind it.
  */
 export function parseTransitionLocation(href: string): TransitionLocation {
   const url = new URL(href, "http://localhost");

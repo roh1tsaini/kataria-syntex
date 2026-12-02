@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   getCrossfadeTiming,
   getMotionTiming,
+  parseTransitionLocation,
   planPageTransition,
 } from "./motion";
 
@@ -137,8 +138,9 @@ describe("planPageTransition", () => {
 
   test("returns null when the layer is unchanged", () => {
     expect(planPageTransition("/orders", "/orders", wide)).toBeNull();
-    expect(planPageTransition("/orders?list=open", "/orders?list=done", wide))
-      .toBeNull;
+    expect(
+      planPageTransition("/orders?list=open", "/orders?list=done", wide),
+    ).toBeNull();
     expect(planPageTransition("/orders#row-3", "/orders", wide)).toBeNull();
     expect(planPageTransition("/orders/", "/orders", phone)).toBeNull();
   });
@@ -242,6 +244,62 @@ describe("planPageTransition", () => {
     ).toEqual({ kind: "instant", resetScroll: false });
   });
 
+  test("a floating sheet is not a page layer on phone or wide", () => {
+    expect(
+      planPageTransition("/", "/?sheet=order_status:ord-2", phone),
+    ).toBeNull();
+    expect(
+      planPageTransition("/?sheet=order_status:ord-2", "/", phone),
+    ).toBeNull();
+    expect(
+      planPageTransition("/", "/?sheet=order_status:ord-2", wide),
+    ).toBeNull();
+    expect(
+      planPageTransition("/?sheet=order_status:ord-2", "/", wide),
+    ).toBeNull();
+  });
+
+  test("a floating sheet never changes the depth of an open layer", () => {
+    expect(
+      planPageTransition(
+        "/?task=check:raw-1",
+        "/?task=check:raw-1&sheet=order_status:ord-2",
+        phone,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/?task=check:raw-1&sheet=order_status:ord-2",
+        "/?task=check:raw-1",
+        phone,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/?task=check:raw-1&sheet=order_status:ord-2",
+        "/?task=check:raw-1",
+        wide,
+      ),
+    ).toBeNull();
+  });
+
+  test("a sheet never hides a real layer push or pop on phone", () => {
+    expect(
+      planPageTransition(
+        "/?sheet=order_status:ord-2",
+        "/?task=check:raw-1",
+        phone,
+      ),
+    ).toEqual({ kind: "push", resetScroll: false });
+    expect(
+      planPageTransition(
+        "/?task=check:raw-1",
+        "/?sheet=order_status:ord-2",
+        phone,
+      ),
+    ).toEqual({ kind: "pop", resetScroll: false });
+  });
+
   test("reduced motion always swaps instantly", () => {
     expect(
       planPageTransition("/orders", "/challans", {
@@ -261,5 +319,15 @@ describe("planPageTransition", () => {
         reduced: true,
       }),
     ).toEqual({ kind: "instant", resetScroll: false });
+  });
+});
+
+describe("parseTransitionLocation", () => {
+  test("a floating sheet sits outside the page layers", () => {
+    expect(parseTransitionLocation("/?sheet=order_status:ord-2").depth).toBe(0);
+    expect(
+      parseTransitionLocation("/?task=check:raw-1&sheet=order_status:ord-2")
+        .depth,
+    ).toBe(1);
   });
 });

@@ -18,6 +18,14 @@ import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 
 export const WORK_LAYER_PARAM = "task";
 
+/**
+ * A floating overlay that mirrors its open state in the URL uses this
+ * parameter instead of `WORK_LAYER_PARAM`. It is not a page layer, so opening
+ * or closing one never counts as a page transition, and closing one never
+ * truncates an open work layer underneath.
+ */
+export const OVERLAY_SHEET_PARAM = "sheet";
+
 /** A layer stack beyond this is malformed; the extras are dropped. */
 const MAX_LAYERS = 3;
 
@@ -55,6 +63,35 @@ export function createWorkLayers<Layer>(
   }
 
   return { parse, withLayers };
+}
+
+/**
+ * One floating sheet in the URL, for an overlay that deep-links and dismisses
+ * with Back without opening a page. `withSheet` edits only
+ * `OVERLAY_SHEET_PARAM`, so the work layers and every other parameter survive
+ * a sheet opening or closing.
+ */
+export function createOverlaySheet<Sheet>(
+  decode: (part: string) => Sheet | null,
+  encode: (sheet: Sheet) => string,
+) {
+  function parse(param: string | null): Sheet | null {
+    if (!param) return null;
+    return decode(param.trim());
+  }
+
+  /** Applies a sheet change to an existing params object. */
+  function withSheet(
+    params: URLSearchParams,
+    sheet: Sheet | null,
+  ): URLSearchParams {
+    const next = new URLSearchParams(params);
+    if (sheet === null) next.delete(OVERLAY_SHEET_PARAM);
+    else next.set(OVERLAY_SHEET_PARAM, encode(sheet));
+    return next;
+  }
+
+  return { parse, withSheet };
 }
 
 /**
@@ -196,4 +233,35 @@ export function useWorkLayers<Layer>(
     [setParams, stack],
   );
   return { appendLayer, closeLayers, replaceLayers };
+}
+
+/**
+ * Opens a floating sheet as a history entry, so Back closes it, and closes it
+ * by replacing that entry, so Back never reopens it. Only the sheet parameter
+ * changes: the page the sheet floats over keeps its layers and its scroll,
+ * and no page transition runs behind the sheet.
+ */
+export function useOverlaySheet<Sheet>(
+  sheetStack: ReturnType<typeof createOverlaySheet<Sheet>>,
+  setParams: (
+    next: URLSearchParams | ((current: URLSearchParams) => URLSearchParams),
+    options?: { replace?: boolean },
+  ) => void,
+) {
+  const openSheet = useCallback(
+    (sheet: Sheet) => {
+      setParams((current) => sheetStack.withSheet(current, sheet), {
+        replace: false,
+      });
+      reestablishSaveTrap();
+    },
+    [setParams, sheetStack],
+  );
+  const closeSheet = useCallback(() => {
+    setParams((current) => sheetStack.withSheet(current, null), {
+      replace: true,
+    });
+    reestablishSaveTrap();
+  }, [setParams, sheetStack]);
+  return { openSheet, closeSheet };
 }

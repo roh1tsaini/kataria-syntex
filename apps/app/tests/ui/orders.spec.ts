@@ -23,6 +23,64 @@ async function openOrderAction(page: Page, detail: Locator, name: string) {
   await orderActionItem(page, name).click();
 }
 
+type PageTransitionCounts = {
+  ghosts: number;
+  pushIns: number;
+  animations: number;
+};
+
+/**
+ * Counts page transitions from before a floating sheet opens until the counts
+ * are read, so a slide that starts and finishes between two assertions is
+ * still caught: exit ghosts mounted in the stage, the phone push-in class, and
+ * any animation the stage runs on the page frame, a ghost or the push dim.
+ */
+async function watchPageTransitions(page: Page) {
+  await page.evaluate(() => {
+    const counts: PageTransitionCounts = {
+      ghosts: 0,
+      pushIns: 0,
+      animations: 0,
+    };
+    (
+      window as Window & { pageTransitions?: PageTransitionCounts }
+    ).pageTransitions = counts;
+    const animate = Element.prototype.animate;
+    const patched = function (this: Element, ...args: unknown[]) {
+      if (
+        this.matches(
+          ".shell-page-frame, .shell-transition-ghost, .shell-transition-dim",
+        )
+      )
+        counts.animations += 1;
+      return (animate as (...rest: unknown[]) => Animation).apply(this, args);
+    };
+    Element.prototype.animate = patched as Element["animate"];
+    const sample = () => {
+      const stage = document.querySelector(".shell-page-stage");
+      if (!stage) return;
+      if (stage.querySelector(".shell-transition-ghost")) counts.ghosts += 1;
+      if (stage.querySelector(".shell-page-frame.shell-page-push-in"))
+        counts.pushIns += 1;
+    };
+    new MutationObserver(sample).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    sample();
+  });
+}
+
+async function readPageTransitions(page: Page): Promise<PageTransitionCounts> {
+  return page.evaluate(
+    () =>
+      (window as Window & { pageTransitions?: PageTransitionCounts })
+        .pageTransitions ?? { ghosts: 0, pushIns: 0, animations: 0 },
+  );
+}
+
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: orders register navigation and views`, async ({
     page,
@@ -551,6 +609,10 @@ test("Home Change status confirms an order status change", async ({
   const home = page.locator(".work-page-host").first();
   const sheet = page.getByRole("dialog");
 
+  // The island must never slide the page behind it, so the watch starts
+  // before the first open and is read once the sheet has opened and closed.
+  if (isMobile) await watchPageTransitions(page);
+
   // ORD-2 keeps a completed line, so cancelling offers both scopes.
   await card("ORD-2")
     .getByRole("button", { name: /Change status/ })
@@ -567,7 +629,8 @@ test("Home Change status confirms an order status change", async ({
   await expect(home).toBeVisible();
   await expect(home).toContainText("ORD-2");
   await expect(page).toHaveURL(
-    (url) => url.searchParams.get("task")?.startsWith("order_status:") ?? false,
+    (url) =>
+      url.searchParams.get("sheet")?.startsWith("order_status:") ?? false,
   );
 
   await expect
@@ -619,29 +682,37 @@ test("Home Change status confirms an order status change", async ({
     .getByRole("button", { name: "Cancel entire order", exact: true })
     .click();
   await expect(sheet).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=/);
+  await expect(page).not.toHaveURL(/sheet=/);
   expect(
     (await status()).orders.find((item) => item.number === 2)?.status,
   ).toBe("cancelled");
   await expect(card("ORD-2")).toHaveCount(0);
 
-  // Escape closes the sheet, clears the task parameter and returns focus.
+  // Escape closes the sheet, clears the sheet parameter and returns focus.
   await card("ORD-1")
     .getByRole("button", { name: /Change status/ })
     .click();
   await expect(sheet).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=/);
+  await expect(page).not.toHaveURL(/sheet=/);
   await expect(
     card("ORD-1").getByRole("button", { name: /Change status/ }),
   ).toBeFocused();
+  if (isMobile) {
+    // Opening and closing twice left the page frame still: no ghost, no
+    // push-in class, no animation on the frame, a ghost or the push dim.
+    const transitions = await readPageTransitions(page);
+    expect(transitions.ghosts).toBe(0);
+    expect(transitions.pushIns).toBe(0);
+    expect(transitions.animations).toBe(0);
+  }
 
   // A reloaded status link reopens the same island from the order record.
   const open = (await status()).orders.find((item) => item.number === 1);
   expect(open).toBeDefined();
   if (!open) return;
-  await page.goto(`/?task=order_status:${open.id}`);
+  await page.goto(`/?sheet=order_status:${open.id}`);
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText("ORD-1 · Shah Textiles");
   // A direct step applies without a confirmation step.
@@ -649,7 +720,7 @@ test("Home Change status confirms an order status change", async ({
     .getByRole("button", { name: "Mark in progress", exact: true })
     .click();
   await expect(sheet).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=/);
+  await expect(page).not.toHaveURL(/sheet=/);
   expect(
     (await status()).orders.find((item) => item.number === 1)?.status,
   ).toBe("in_progress");

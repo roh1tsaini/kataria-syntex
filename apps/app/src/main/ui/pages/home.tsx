@@ -54,39 +54,39 @@ import {
 } from "@/ui/components/ui/empty";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
+import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import {
+  OVERLAY_SHEET_PARAM,
   WORK_LAYER_PARAM,
+  createOverlaySheet,
   createWorkLayers,
   isWorkLayerId,
+  useOverlaySheet,
   useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 
-/** Page layers replace Home; the order status sheet floats over it. */
-type OverviewLayer = {
-  kind: OverviewTask["kind"] | "order_status";
-  id: string;
-};
-
-const overviewLayers = createWorkLayers<OverviewLayer>(
+/**
+ * Full-screen page layers replace Home. A floating sheet such as the order
+ * status island lives in `?sheet=` instead, so it never counts as a layer.
+ */
+const overviewLayers = createWorkLayers<OverviewTask>(
   (part) => {
-    const match = /^(check|send|receive|review|match|order_status):(.+)$/.exec(
-      part,
-    );
+    const match = /^(check|send|receive|review|match):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
-    const kind = match[1];
-    if (
-      kind !== "check" &&
-      kind !== "send" &&
-      kind !== "receive" &&
-      kind !== "review" &&
-      kind !== "match" &&
-      kind !== "order_status"
-    )
-      return null;
-    return { kind, id: match[2] };
+    return { kind: match[1] as OverviewTask["kind"], id: match[2] };
   },
   (layer) => `${layer.kind}:${layer.id}`,
+);
+
+/** The order status sheet deep-links as `?sheet=order_status:<id>`. */
+const statusSheets = createOverlaySheet<{ id: string }>(
+  (part) => {
+    const match = /^order_status:(.+)$/.exec(part);
+    if (!match || !isWorkLayerId(match[1])) return null;
+    return { id: match[1] };
+  },
+  (sheet) => `order_status:${sheet.id}`,
 );
 
 export function HomePage() {
@@ -133,24 +133,23 @@ export function HomePage() {
     () => overviewLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],
   );
-  // The status sheet keeps the board and list visible behind its scrim, so it
-  // never counts as a page that hides Home.
-  const pageLayers = useMemo(
-    () =>
-      layers.filter(
-        (layer): layer is OverviewTask => layer.kind !== "order_status",
-      ),
-    [layers],
+  // The status sheet floats over Home and keeps the board and list visible, so
+  // it never hides the page it belongs to.
+  const statusSheet = useMemo(
+    () => statusSheets.parse(params.get(OVERLAY_SHEET_PARAM)),
+    [params],
   );
-  const statusLayer =
-    layers.find((layer) => layer.kind === "order_status") ?? null;
   const [statusOrder, setStatusOrder] = useState<OrderRecord | null>(null);
   const { appendLayer, closeLayers } = useWorkLayers(
     overviewLayers,
     setTaskParams,
   );
+  const { openSheet, closeSheet } = useOverlaySheet(
+    statusSheets,
+    setTaskParams,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
-  useWorkLayerMemory(rootRef, pageLayers.length);
+  useWorkLayerMemory(rootRef, layers.length);
   const previousScope = useRef<string | null>(null);
   useEffect(() => {
     const nextScope = user?.id && companyId ? scope : null;
@@ -159,8 +158,16 @@ export function HomePage() {
     previousScope.current = nextScope;
     if (!hadScope) return;
     setSearch("");
-    closeLayers(0);
-  }, [scope, companyId, user?.id, closeLayers]);
+    setStatusOrder(null);
+    // One update closes the previous scope's page layers and its floating
+    // sheet together, so neither survives a company or account switch.
+    setTaskParams(
+      (current) =>
+        statusSheets.withSheet(overviewLayers.withLayers(current, []), null),
+      { replace: true },
+    );
+    reestablishSaveTrap();
+  }, [scope, companyId, user?.id, setTaskParams]);
 
   useEffect(() => {
     let live = true;
@@ -406,7 +413,7 @@ export function HomePage() {
         hasPreviousPage &&
         !initialQuery.isPlaceholderData &&
         shownCount > 0 &&
-        pageLayers.length === 0
+        layers.length === 0
       }
       loading={isFetchingPreviousPage}
       error={fetchPreviousError}
@@ -418,9 +425,7 @@ export function HomePage() {
     <RegisterServerEnd
       sentinelRef={sentinelRef}
       active={
-        hasNextPage &&
-        !initialQuery.isPlaceholderData &&
-        pageLayers.length === 0
+        hasNextPage && !initialQuery.isPlaceholderData && layers.length === 0
       }
       loading={isFetchingNextPage}
       error={fetchNextError}
@@ -432,14 +437,14 @@ export function HomePage() {
   const openOrderStatus = useCallback(
     (order: OrderRecord) => {
       setStatusOrder(order);
-      appendLayer({ kind: "order_status", id: order.id });
+      openSheet({ id: order.id });
     },
-    [appendLayer],
+    [openSheet],
   );
   const closeOrderStatus = useCallback(() => {
     setStatusOrder(null);
-    closeLayers(layers.length - 1);
-  }, [closeLayers, layers.length]);
+    closeSheet();
+  }, [closeSheet]);
   const createEntry = () => {
     if (
       !canWork(
@@ -455,8 +460,8 @@ export function HomePage() {
     <>
       <div
         ref={rootRef}
-        hidden={pageLayers.length > 0}
-        inert={pageLayers.length > 0}
+        hidden={layers.length > 0}
+        inert={layers.length > 0}
         className="work-page-host"
       >
         <PageLayout width="wide">
@@ -637,11 +642,11 @@ export function HomePage() {
           />
         </PageLayout>
       </div>
-      {pageLayers.map((layer, index) => (
+      {layers.map((layer, index) => (
         <div
           key={`${scope}:${layer.kind}:${layer.id}:${index}`}
-          hidden={index !== pageLayers.length - 1}
-          inert={index !== pageLayers.length - 1}
+          hidden={index !== layers.length - 1}
+          inert={index !== layers.length - 1}
           className="work-page-layer"
           data-work-layer={index}
         >
@@ -657,11 +662,11 @@ export function HomePage() {
           />
         </div>
       ))}
-      {statusLayer && (
+      {statusSheet && (
         <OrderStatusSheet
           companyId={companyId}
-          orderId={statusLayer.id}
-          initialOrder={statusOrder?.id === statusLayer.id ? statusOrder : null}
+          orderId={statusSheet.id}
+          initialOrder={statusOrder?.id === statusSheet.id ? statusOrder : null}
           onClose={closeOrderStatus}
           onChanged={() => {
             refresh();
