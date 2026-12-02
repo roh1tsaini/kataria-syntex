@@ -698,7 +698,9 @@
   background: var(--sidebar);
   color: var(--foreground);
   outline: none;
-  transition: visibility var(--duration-navigation);
+  transition:
+    transform var(--duration-navigation) var(--ease-drawer),
+    visibility var(--duration-navigation);
 }
 .shell-nav-drawer .shell-navigation {
   min-height: calc(3 * var(--row-h-menu));
@@ -708,8 +710,60 @@
   bottom: 0;
   background: var(--sidebar);
 }
+/* The drawer's own contents carry the entrance and exit: they step in from the
+   left a little and brighten while the floating page card slides away, so the
+   sidebar reads as a layer behind that card. The popup keeps no starting
+   transform, so the swipe area always measures its full width as the closed
+   offset, and at rest the wrapper is untransformed, which leaves the sticky
+   footer and the drawer's own scrolling exactly as they were. */
+.shell-drawer-content {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  min-height: min-content;
+  opacity: 1;
+  transform: none;
+  transform-origin: left center;
+  transition:
+    transform var(--duration-navigation) var(--ease-drawer),
+    opacity var(--duration-navigation) var(--ease-drawer);
+}
+.shell-nav-drawer:is([data-starting-style], [data-ending-style])
+  .shell-drawer-content {
+  opacity: 0.45;
+  transform: translate3d(-16px, 0, 0) scale(0.97);
+}
+/* An opening edge swipe drifts the revealed sidebar a step behind the page card
+   instead of leaving it pinned. The movement token is registered at runtime
+   without inheritance by Base UI (`CSS.registerProperty`), so the drift reads it
+   on the drawer itself and never through the content wrapper; it only exists
+   once the swipe has started, so the closed offset is measured before it can
+   apply. Releasing the swipe drops the rule and the drawer's own transition
+   glides those last pixels away instead of snapping them. */
+body:has(.shell-nav-swipe-area[data-swiping]) .shell-nav-drawer[data-swiping] {
+  transform: translate3d(
+    calc(var(--drawer-swipe-movement-x, 0px) * 0.08),
+    0,
+    0
+  );
+}
+.shell-nav-drawer[data-swiping] .shell-drawer-content {
+  transition: none;
+}
+/* The exit only hides the drawer; it never animates the transform. A released
+   opening swipe therefore keeps its last drift pixels on the glide the drawer's
+   own transition owns, a cancelled swipe leaves no residual offset behind, and a
+   swipe that dismissed the drawer is parked where the finger let go (Base UI
+   keeps `--drawer-swipe-movement-x` at the drag delta while `data-swipe-dismiss`
+   is set) under the closing page card until the drawer hides. Scoping the park
+   to the ending style puts `transform` back to `none` once the drawer is closed
+   or reopened. */
 .shell-nav-drawer[data-ending-style] {
   visibility: hidden;
+  transition: visibility var(--duration-navigation);
+}
+.shell-nav-drawer[data-swipe-dismiss][data-ending-style] {
+  transform: translate3d(var(--drawer-swipe-movement-x, 0px), 0, 0);
 }
 .shell-drawer-scrim[data-swiping],
 .shell-nav-drawer[data-swiping],
@@ -1705,19 +1759,27 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .app-shell-root {
     background: var(--sidebar);
   }
+  /* The page floats above the sidebar as a rounded screen card: it tracks the
+     finger 1:1 from its left edge and shrinks around that same edge, so it
+     detaches from the top and bottom of the viewport while the left edge never
+     drifts from the drawer's width. At rest it is the plain page again, with no
+     transform to give `position: fixed` descendants a containing block. */
   .app-shell-col {
     position: relative;
     z-index: 31;
     overflow: hidden;
     border-radius: var(--radius-none);
     background: var(--background);
+    box-shadow: none;
+    transform: none;
+    transform-origin: left center;
     transition: transform var(--duration-navigation) var(--ease-drawer);
   }
   .app-shell-col::after {
     position: absolute;
     z-index: 32;
     inset: 0;
-    background: var(--scrim);
+    background: var(--drawer-page-veil);
     content: "";
     opacity: 0;
     pointer-events: none;
@@ -1726,30 +1788,50 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .app-shell-col[data-active],
   .app-shell-col.drawer-moving,
   .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
-    border-radius: var(--radius-navigation) 0 0 var(--radius-navigation);
+    border-radius: var(--radius-navigation);
     box-shadow: var(--shadow-drawer);
   }
-  .app-shell-col[data-active]::after {
-    opacity: calc(1 - var(--drawer-swipe-progress));
+  /* Forced colors drops box-shadow, so the floating card keeps an edge of its
+     own while it is lifted, moving or swiping. */
+  @media (forced-colors: active) {
+    .app-shell-col[data-active],
+    .app-shell-col.drawer-moving,
+    .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
+      outline: var(--border-w) solid CanvasText;
+    }
   }
-  .app-shell-root:has(.shell-nav-swipe-area[data-swiping])
-    .app-shell-col::after {
-    opacity: var(--drawer-swipe-progress);
-    transition: none;
+  /* The veil fades in and out on the card's own transition. It cannot track a
+     swipe: Base UI registers `--drawer-swipe-progress` at runtime without
+     inheritance (`CSS.registerProperty`), so a pseudo-element never receives
+     it and would sit at `0` for the whole gesture. */
+  .app-shell-col[data-active]::after {
+    opacity: 1;
   }
   .app-shell-col.drawer-moving {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   .app-shell-col[data-active] {
-    transform: translateX(
-      calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress)))
-    );
+    transform: translate3d(
+        calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress))),
+        0,
+        0
+      )
+      scale(
+        calc(
+          1 - var(--phone-nav-page-shrink) * (1 - var(--drawer-swipe-progress))
+        )
+      );
   }
   .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
     /* Opening reports distance revealed; dismissing reports distance closed. */
-    transform: translateX(
-      calc(var(--phone-nav-w) * var(--drawer-swipe-progress))
-    );
+    transform: translate3d(
+        calc(var(--phone-nav-w) * var(--drawer-swipe-progress)),
+        0,
+        0
+      )
+      scale(
+        calc(1 - var(--phone-nav-page-shrink) * var(--drawer-swipe-progress))
+      );
     transition: none;
   }
   .settings-back-wide {
@@ -2189,6 +2271,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-sidebar-panel,
   .shell-page-topic,
   .shell-nav-drawer,
+  .shell-drawer-content,
   .shell-drawer-scrim,
   .app-shell-col,
   .app-shell-col::after,
@@ -2199,6 +2282,21 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .app-shell-col,
   .shell-drawer-scrim {
     will-change: auto;
+  }
+  /* Reduced motion keeps the sidebar fully painted: no drift, no dimming. */
+  .shell-nav-drawer:is([data-starting-style], [data-ending-style])
+    .shell-drawer-content {
+    opacity: 1;
+    transform: none;
+  }
+  /* The exit hides the drawer at once instead of holding it on screen for the
+     length of its visibility delay. */
+  .shell-nav-drawer[data-ending-style] {
+    transition: none;
+  }
+  body:has(.shell-nav-swipe-area[data-swiping])
+    .shell-nav-drawer[data-swiping] {
+    transform: none;
   }
 }
 @media print {
@@ -2316,21 +2414,19 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   /* One navigation circle exists at a time. While the drawer owns the page's
      top-left spot, the page's own trigger steps aside on the circle's own quick
      fade, so the peeking page never shows a second `panel-left` circle beside
-     the drawer's Close. */
+     the drawer's Close. An opening edge swipe starts that fade on the gesture's
+     first pixel: Base UI registers the swipe progress token at runtime without
+     inheritance (`CSS.registerProperty`) on the shell column, so the trigger
+     cannot read it and reads a flat hide instead. */
   .app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,
-  .app-shell-root:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger {
+  body:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger,
+  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {
     opacity: 0;
     pointer-events: none;
   }
-  /* An opening edge swipe dissolves the trigger across the first quarter of the
-     gesture, exactly as the fixed drawer's own circle is revealed underneath. */
-  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {
-    opacity: clamp(0, calc(1 - var(--drawer-swipe-progress, 0) * 4), 1);
-    transition: none;
-  }
   /* A dismissing swipe stays hidden while the drawer's circle is still on
      screen and hands back only once the drawer has closed. */
-  .app-shell-root:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {
+  body:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {
     opacity: 0;
     transition: none;
   }

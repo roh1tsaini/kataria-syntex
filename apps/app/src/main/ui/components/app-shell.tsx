@@ -1162,59 +1162,65 @@ function Shell({
                       aria-describedby={undefined}
                       style={noDragStyle}
                     >
-                      {/* The Close circle leads the header at the page's own
-                          top-left corner, so the circle that opened the drawer
-                          is the one that closes it: the page trigger steps
-                          aside while the drawer owns that spot. */}
-                      <div className="shell-drawer-header">
-                        <Drawer.Close
-                          render={
-                            <Button
-                              variant="outline"
-                              size="icon"
-                              shape="circle"
-                              className="shell-drawer-close"
-                              aria-label="Close navigation"
-                              title="Close navigation"
-                            >
-                              <SidebarIcon open />
-                            </Button>
-                          }
-                        />
-                        <div className="shell-company-control">
-                          <CompanySwitcher variant="drawer" />
+                      {/* The drawer's contents step in and brighten behind the
+                          floating page card. The popup itself stays free of
+                          transforms so its own width is always the closed
+                          offset the swipe area measures. */}
+                      <div className="shell-drawer-content">
+                        {/* The Close circle leads the header at the page's own
+                            top-left corner, so the circle that opened the drawer
+                            is the one that closes it: the page trigger steps
+                            aside while the drawer owns that spot. */}
+                        <div className="shell-drawer-header">
+                          <Drawer.Close
+                            render={
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                shape="circle"
+                                className="shell-drawer-close"
+                                aria-label="Close navigation"
+                                title="Close navigation"
+                              >
+                                <SidebarIcon open />
+                              </Button>
+                            }
+                          />
+                          <div className="shell-company-control">
+                            <CompanySwitcher variant="drawer" />
+                          </div>
                         </div>
-                      </div>
-                      <Drawer.Title className="sr-only">
-                        Main navigation
-                      </Drawer.Title>
-                      {/* The phone's whole-app search sits where the wide
-                          sidebar keeps it: directly under the top row, with no
-                          desktop key cap on a touch layout. */}
-                      <div className="shell-search-trigger-wrap">
-                        <button
-                          type="button"
-                          className="shell-search-trigger"
-                          aria-label="Search"
-                          onClick={(event) => openSearch(event.currentTarget)}
-                        >
-                          <Search aria-hidden />
-                          <span>Search</span>
-                        </button>
-                      </div>
-                      <Navigation
-                        id="phone-navigation"
-                        onNavigate={closeNavigation}
-                      />
-                      <div className="shell-sidebar-footer">
-                        <CalculatorSidebarButton
-                          open={calculatorOpen}
-                          onOpen={openCalculator}
-                        />
-                        <RouteLinks
-                          routes={settingsLinks}
+                        <Drawer.Title className="sr-only">
+                          Main navigation
+                        </Drawer.Title>
+                        {/* The phone's whole-app search sits where the wide
+                            sidebar keeps it: directly under the top row, with
+                            no desktop key cap on a touch layout. */}
+                        <div className="shell-search-trigger-wrap">
+                          <button
+                            type="button"
+                            className="shell-search-trigger"
+                            aria-label="Search"
+                            onClick={(event) => openSearch(event.currentTarget)}
+                          >
+                            <Search aria-hidden />
+                            <span>Search</span>
+                          </button>
+                        </div>
+                        <Navigation
+                          id="phone-navigation"
                           onNavigate={closeNavigation}
                         />
+                        <div className="shell-sidebar-footer">
+                          <CalculatorSidebarButton
+                            open={calculatorOpen}
+                            onOpen={openCalculator}
+                          />
+                          <RouteLinks
+                            routes={settingsLinks}
+                            onNavigate={closeNavigation}
+                          />
+                        </div>
                       </div>
                     </Drawer.Popup>
                   </Drawer.Viewport>

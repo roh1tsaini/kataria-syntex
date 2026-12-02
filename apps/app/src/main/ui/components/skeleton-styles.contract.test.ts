@@ -650,29 +650,40 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   expect(shell).toContain(
     ".app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,",
   );
-  expect(shell).toContain(
-    ".app-shell-root:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger {",
-  );
+  // One grouped hide rule covers the page frame's own open state, an open
+  // drawer and an opening edge swipe. Base UI registers
+  // `--drawer-swipe-progress` at runtime without inheritance
+  // (`CSS.registerProperty`) on the shell column, so the trigger can never read
+  // it: a progress-based fade would evaluate to `1` and paint a second circle
+  // out of thin air on the first pixel of an opening swipe.
   const hidden = ruleBlock(
     shell,
-    ".app-shell-root:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger {",
+    ".app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,",
+  );
+  expect(hidden, "the trigger steps aside while the drawer is open").toContain(
+    "body:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger,",
+  );
+  expect(
+    hidden,
+    "the trigger steps aside as soon as an opening swipe begins",
+  ).toContain(
+    ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger",
   );
   expect(hidden).toContain("opacity: 0");
   expect(hidden).toContain("pointer-events: none");
+  expect(
+    hidden,
+    "the trigger reads no swipe token it cannot inherit",
+  ).not.toContain("--drawer-swipe-progress");
+  expect(
+    hidden,
+    "the trigger keeps the circle's own quick fade instead of snapping",
+  ).not.toContain("transition: none");
 
-  // An opening edge swipe dissolves the trigger across the start of the
-  // gesture; a dismissing swipe keeps it hidden until the drawer has closed.
-  const openingSwipe = ruleBlock(
-    shell,
-    ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {",
-  );
-  expect(openingSwipe).toContain(
-    "opacity: clamp(0, calc(1 - var(--drawer-swipe-progress, 0) * 4), 1)",
-  );
-  expect(openingSwipe).toContain("transition: none");
+  // A dismissing swipe keeps the trigger hidden until the drawer has closed.
   const closingSwipe = ruleBlock(
     shell,
-    ".app-shell-root:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {",
+    "body:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {",
   );
   expect(closingSwipe).toContain("opacity: 0");
   expect(closingSwipe).toContain("transition: none");
@@ -734,6 +745,180 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   expect(drawerBand).toContain(".shell-drawer-close");
   expect(drawerBand).toContain("opacity: 1");
   expect(drawerBand).toContain("transform: scaleX(1)");
+});
+
+test("the phone drawer lifts the page into a floating rounded card", () => {
+  const shell = readSource("..", "components", "shell.css");
+  const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
+  /** Whitespace away: the formatter wraps these rules at its own width. */
+  const tight = (css: string) => css.replace(/\s+/g, "");
+
+  // The card tracks the finger from its own left edge and shrinks around that
+  // same edge, so the left edge never drifts off the drawer's width and the
+  // page's `rect.x` stays the exact translate distance the UI tests measure. At
+  // rest it carries no transform at all, so `position: fixed` descendants keep
+  // the viewport as their containing block.
+  const card =
+    ruleBlocks(phone, ".app-shell-col {").find((block) =>
+      block.includes("transform-origin"),
+    ) ?? "";
+  expect(card.length, "the phone page keeps its own card rule").toBeGreaterThan(
+    0,
+  );
+  expect(tight(card)).toContain("overflow:hidden");
+  expect(tight(card)).toContain("transform:none;transform-origin:leftcenter;");
+  // Only the lift animates: the corners and the shadow swap in one frame, so no
+  // sliver of a half-rounded card is ever painted.
+  expect(
+    /transition:\s*([^;]+);/.exec(card)?.[1].replace(/\s+/g, ""),
+    "the card never transitions its corners or its shadow",
+  ).toBe("transformvar(--duration-navigation)var(--ease-drawer)");
+
+  // Every state that lifts the card rounds all four corners at once to the
+  // navigation radius and hands it the drawer's own elevation.
+  const lifted = ruleBlock(phone, ".app-shell-col[data-active],");
+  expect(tight(lifted), "an open, moving or swiped page is the card").toContain(
+    ".app-shell-col[data-active],.app-shell-col.drawer-moving,.app-shell-root:has(.shell-nav-swipe-area[data-swiping]).app-shell-col{border-radius:var(--radius-navigation);box-shadow:var(--shadow-drawer);",
+  );
+
+  // The paused page rests under a light veil instead of a heavy scrim, so it
+  // stays crisp above the sidebar.
+  const veil = ruleBlock(phone, ".app-shell-col::after {");
+  expect(tight(veil), "the card carries the page veil").toContain(
+    "background:var(--drawer-page-veil)",
+  );
+  expect(tight(veil)).toContain("opacity:0");
+  expect(tight(veil)).toContain(
+    "transition:opacityvar(--duration-navigation)var(--ease-drawer)",
+  );
+  // The veil cannot read the swipe token: Base UI registers
+  // `--drawer-swipe-progress` at runtime without inheritance
+  // (`CSS.registerProperty`), so its pseudo-element always saw `0` and a
+  // progress-tied opacity left the veil dead for the whole gesture. The lifted
+  // card paints the veil plain and the opacity transition carries it in and out.
+  const veilState = ruleBlock(phone, ".app-shell-col[data-active]::after {");
+  expect(tight(veilState), "the lifted card paints the veil").toContain(
+    "opacity:1;",
+  );
+  expect(
+    tight(veilState) + tight(veil),
+    "the veil never reads a token its pseudo-element cannot inherit",
+  ).not.toContain("--drawer-swipe-progress");
+  expect(
+    tight(
+      ruleBlock(
+        phone,
+        ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {",
+      ),
+    ),
+    "the swipe never re-aims the veil",
+  ).not.toContain("::after");
+
+  // Forced colors drops shadows, so the floating card keeps an edge of its own.
+  expect(phone, "the card keeps a forced-colors edge").toContain(
+    "@media (forced-colors: active)",
+  );
+  const forced = ruleBlock(
+    phone.slice(phone.indexOf("@media (forced-colors: active)")),
+    ".app-shell-col[data-active],",
+  );
+  expect(tight(forced)).toContain("outline:var(--border-w)solidCanvasText");
+
+  // The drawer's contents own the tap entrance and exit. The popup itself never
+  // starts transformed, so the swipe area always measures its full width as the
+  // closed offset, and its own transition glides a released swipe's last
+  // parallax pixels away instead of snapping them.
+  const drawer = ruleBlock(shell, ".shell-nav-drawer {");
+  expect(drawer, "the drawer keeps its own rule").toContain(
+    "container: phone-drawer / inline-size",
+  );
+  expect(
+    tight(drawer),
+    "the popup itself never starts transformed",
+  ).not.toContain("transform:");
+  expect(tight(drawer)).toContain(
+    "transition:transformvar(--duration-navigation)var(--ease-drawer),visibilityvar(--duration-navigation)",
+  );
+
+  // The exit only hides the drawer: no transform transition, so a released
+  // opening swipe keeps its last drift pixels on the drawer's own transition, a
+  // cancelled swipe leaves no residual offset, and a swipe that dismissed the
+  // drawer stays parked where the finger let go until the drawer hides.
+  const exit = ruleBlock(shell, ".shell-nav-drawer[data-ending-style] {");
+  expect(tight(exit), "the exit only hides the drawer").toContain(
+    "visibility:hidden;transition:visibilityvar(--duration-navigation);",
+  );
+  expect(
+    tight(exit),
+    "the exit never transitions the drawer's transform",
+  ).not.toContain("transform");
+  expect(
+    tight(
+      ruleBlock(
+        shell,
+        ".shell-nav-drawer[data-swipe-dismiss][data-ending-style] {",
+      ),
+    ),
+    "a dismissed swipe stays parked at its release offset",
+  ).toContain("transform:translate3d(var(--drawer-swipe-movement-x,0px),0,0);");
+
+  const content = ruleBlock(shell, ".shell-drawer-content {");
+  expect(tight(content), "the wrapper rests untransformed").toContain(
+    "opacity:1;transform:none;transform-origin:leftcenter;",
+  );
+  expect(tight(content)).toContain(
+    "transition:transformvar(--duration-navigation)var(--ease-drawer),opacityvar(--duration-navigation)var(--ease-drawer)",
+  );
+
+  const entrance = ruleBlock(
+    shell,
+    ".shell-nav-drawer:is([data-starting-style], [data-ending-style])",
+  );
+  expect(tight(entrance), "the contents step in and brighten").toContain(
+    "opacity:0.45;transform:translate3d(-16px,0,0)scale(0.97);",
+  );
+
+  // An opening edge swipe drifts the drawer itself a step behind the card. Base
+  // UI registers the movement token at runtime without inheritance
+  // (`CSS.registerProperty`) on the drawer, so reading it on the content
+  // wrapper would always yield `0px`.
+  const drift = ruleBlock(
+    shell,
+    "body:has(.shell-nav-swipe-area[data-swiping])",
+  );
+  expect(tight(drift)).toContain(".shell-nav-drawer[data-swiping]{");
+  expect(tight(drift), "the drift reads the token on the drawer").toContain(
+    "calc(var(--drawer-swipe-movement-x,0px)*0.08)",
+  );
+  expect(
+    tight(drift),
+    "the drift never reaches for the content wrapper",
+  ).not.toContain(".shell-drawer-content");
+
+  // Reduced motion drops every fade and every parallax, and keeps the sidebar
+  // fully painted behind a card that no longer moves.
+  const reduced = mediaBlocks(
+    shell,
+    "@media (prefers-reduced-motion: reduce)",
+  ).join("\n");
+  expect(reduced.length, "reduced motion keeps its block").toBeGreaterThan(0);
+  const reducedTight = tight(reduced);
+  expect(
+    reducedTight,
+    "reduced motion stops the drawer, the card and the veil",
+  ).toContain(
+    '.shell-nav-drawer,.shell-drawer-content,.shell-drawer-scrim,.app-shell-col,.app-shell-col::after,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
+  );
+  expect(reducedTight, "reduced motion drops the swipe parallax").toContain(
+    "body:has(.shell-nav-swipe-area[data-swiping]).shell-nav-drawer[data-swiping]{transform:none;",
+  );
+  expect(reducedTight, "reduced motion keeps the sidebar painted").toContain(
+    ".shell-nav-drawer:is([data-starting-style],[data-ending-style]).shell-drawer-content{opacity:1;transform:none;",
+  );
+  expect(
+    reducedTight,
+    "reduced motion hides the drawer without holding it for the exit delay",
+  ).toContain(".shell-nav-drawer[data-ending-style]{transition:none;");
 });
 
 test("MetricStrip keeps its phone geometry fixed between loading and loaded figures", () => {

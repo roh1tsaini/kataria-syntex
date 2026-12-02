@@ -363,6 +363,35 @@ for (const mode of ["light", "dark"] as const) {
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    // The lifted page is a floating card: it shrinks around its own left edge,
+    // so it detaches from the top and bottom of the screen by the same margin
+    // while `pageOffset` above stays the exact translate distance, and all four
+    // corners round to the navigation radius at once.
+    const card = await page.locator(".app-shell-col").evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const root = (element.parentElement ?? element).getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        top: rect.top,
+        bottom: rect.bottom,
+        viewportHeight: window.innerHeight,
+        topGap: rect.top - root.top,
+        bottomGap: root.bottom - rect.bottom,
+        radiusTopLeft: parseFloat(style.borderTopLeftRadius),
+        radiusTopRight: parseFloat(style.borderTopRightRadius),
+        radiusBottomLeft: parseFloat(style.borderBottomLeftRadius),
+        radiusBottomRight: parseFloat(style.borderBottomRightRadius),
+      };
+    });
+    expect(card.top).toBeGreaterThan(0);
+    expect(card.top).toBeLessThan(100);
+    expect(card.bottom).toBeLessThan(card.viewportHeight);
+    expect(card.topGap).toBeGreaterThan(0);
+    expect(Math.abs(card.bottomGap - card.topGap)).toBeLessThanOrEqual(2);
+    expect(card.radiusTopLeft).toBeGreaterThan(0);
+    expect(card.radiusTopRight).toBeGreaterThan(0);
+    expect(card.radiusBottomLeft).toBeGreaterThan(0);
+    expect(card.radiusBottomRight).toBeGreaterThan(0);
     await expect(menu).toHaveAttribute("aria-expanded", "true");
 
     for (let index = 0; index < 12; index++) {
@@ -381,6 +410,14 @@ for (const mode of ["light", "dark"] as const) {
     await expect(drawer).toBeHidden();
     await expect(menu).toBeFocused();
     await expect.poll(() => pageOffset(page)).toBe(0);
+    // The closed page is the plain page again: no offset, no top gap, no radius.
+    await expect
+      .poll(() =>
+        page
+          .locator(".app-shell-col")
+          .evaluate((element) => element.getBoundingClientRect().top),
+      )
+      .toBe(0);
     await expect(page.locator(".app-shell-col")).toHaveCSS(
       "border-radius",
       "0px",

@@ -210,13 +210,18 @@
   --work-tab-bar-h: 52px;
   --sidebar-w: 248px;
   --sidebar-icon-size: var(--icon-size);
-  --phone-nav-max-w: 320px;
+  --phone-nav-max-w: 312px;
   --phone-nav-peek: 56px;
   --phone-nav-swipe-w: 20px;
   --phone-nav-w: min(
     var(--phone-nav-max-w),
     calc(100vw - var(--phone-nav-peek))
   );
+  /* How far the lifted phone page card shrinks while the drawer is open. The
+     card scales by minus this amount around its left edge, so it detaches from
+     the top and bottom edges by the same margin and reads as a floating
+     screen above the sidebar. */
+  --phone-nav-page-shrink: 0.07;
   --sheet-top-gap: 16px;
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
@@ -497,6 +502,10 @@
   --sliding-thumb: var(--card);
   --phone-bar-surface: color-mix(in srgb, var(--background) 80%, transparent);
   --scrim: rgb(15 17 28 / 42%);
+  /* The paused phone page under an open drawer only steps back a little: the
+     lifted card keeps its own brightness so it reads as a floating screen, not
+     a sheet behind a heavy scrim. */
+  --drawer-page-veil: rgb(15 17 28 / 6%);
   --overlay-scrim: rgb(15 17 28 / 22%);
   /* Plain scrim once overlays drop their backdrop blur. */
   --overlay-scrim-solid: rgb(15 17 28 / 38%);
@@ -515,8 +524,12 @@
   --shadow-popover:
     0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
     0 18px 36px -10px rgb(20 24 44 / 16%);
+  /* The lifted phone page card floats above the sidebar: a hairline ring, a
+     tight contact layer, a wide ambient spread and a low drop under the card,
+     so the whole perimeter reads as an edge against both modes. */
   --shadow-drawer:
-    -2px 0 12px rgb(20 24 44 / 10%), -1px 0 3px rgb(20 24 44 / 6%);
+    0 0 0 var(--border-w) var(--border), -4px 0 20px -4px rgb(20 24 44 / 10%),
+    -16px 0 48px -8px rgb(20 24 44 / 16%), 0 16px 40px -12px rgb(20 24 44 / 12%);
   --shadow-float:
     0 2px 4px rgb(20 24 44 / 4%), 0 12px 28px -6px rgb(20 24 44 / 12%),
     0 36px 80px -16px rgb(20 24 44 / 24%);
@@ -555,6 +568,7 @@
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   --phone-bar-surface: color-mix(in srgb, var(--background) 92%, transparent);
   --scrim: rgb(4 6 12 / 65%);
+  --drawer-page-veil: rgb(0 0 0 / 12%);
   --overlay-scrim: rgb(4 6 12 / 46%);
   --overlay-scrim-solid: rgb(4 6 12 / 62%);
   --navigation-control-surface: color-mix(
@@ -582,7 +596,9 @@
   --shadow-popover:
     inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
     0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
-  --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
+  --shadow-drawer:
+    0 0 0 var(--border-w) var(--border), -4px 0 24px -4px rgb(0 0 0 / 40%),
+    -18px 0 52px -8px rgb(0 0 0 / 55%), 0 18px 44px -12px rgb(0 0 0 / 45%);
   --shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
     0 16px 36px -8px rgb(0 0 0 / 40%), 0 44px 88px -18px rgb(0 0 0 / 52%);
