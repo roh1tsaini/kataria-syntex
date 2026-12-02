@@ -50,12 +50,7 @@ const WhatsAppToolbar = lazy(() =>
 );
 import { blockTabNavigation } from "@/ui/lib/save-guard";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
-import {
-  SECTIONS,
-  SETTINGS_LINKS,
-  canOpenNavItem,
-  firstWorkPath,
-} from "./nav-config";
+import { SECTIONS, canOpenNavItem, firstWorkPath } from "./nav-config";
 import { routeSkeleton } from "./page-skeletons";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { dragStyle, noDragStyle } from "./title-bar";
@@ -79,7 +74,7 @@ const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: WhatsAppLogo };
  *  picker page, so it carries its own. */
 function tabMeta(path: string): TabMeta | undefined {
   if (path === WHATSAPP_TAB_PATH) return WHATSAPP_TAB_META;
-  return [...pages, ...SETTINGS_LINKS].find((page) => page.to === path);
+  return pages.find((page) => page.to === path);
 }
 
 /** Bumped whenever a shell starts a fresh workspace or the workspace ends,
@@ -175,7 +170,7 @@ export function useCurrentWorkTabs(enabled: boolean) {
   const activeId = useWorkTabs((state) => state.activeId);
   const href = `${location.pathname}${location.search}${location.hash}`;
   const allowedPaths = useMemo(() => {
-    const paths = [...pages, ...SETTINGS_LINKS]
+    const paths = pages
       .filter((item) => canOpenNavItem(user, item))
       .map((item) => item.to);
     // Web and Android never allow, keep or render a WhatsApp tab.

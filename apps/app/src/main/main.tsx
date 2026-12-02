@@ -1,3 +1,6 @@
+// Self-hosted Inter Variable with its optical-size axis. Bundled by Vite from
+// the package, so the app renders offline in Electron and Capacitor Android.
+import "@fontsource-variable/inter/opsz.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";

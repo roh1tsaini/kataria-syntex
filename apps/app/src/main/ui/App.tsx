@@ -17,7 +17,6 @@ import {
 } from "@kataria-syntex/shared/work-role-core";
 import {
   SECTIONS,
-  SETTINGS_LINKS,
   canOpenNavItem,
   firstWorkPath,
 } from "@/ui/components/nav-config";
@@ -219,10 +218,9 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
 
 function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
   const user = useAuth((state) => state.user);
-  const item = [
-    ...SECTIONS.flatMap((section) => section.items),
-    ...SETTINGS_LINKS,
-  ].find((entry) => entry.to === workTabPath(path));
+  const item = SECTIONS.flatMap((section) => section.items).find(
+    (entry) => entry.to === workTabPath(path),
+  );
   if (item && !canOpenNavItem(user, item))
     return <Navigate to={firstWorkPath(user)} replace />;
   return children;

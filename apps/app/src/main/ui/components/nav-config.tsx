@@ -110,6 +110,12 @@ export const SECTIONS: NavSection[] = [
         permissions: ["stock.view", "masters.manage"],
       },
       {
+        to: "/devices",
+        label: "Connected devices",
+        icon: MonitorSmartphone,
+        description: "Review your signed-in devices",
+      },
+      {
         to: "/recycle-bin",
         label: "Recycle bin",
         icon: Trash,
@@ -123,22 +129,6 @@ export const SECTIONS: NavSection[] = [
         description: "Appearance, updates and account security",
       },
     ],
-  },
-];
-
-export const SETTINGS_LINKS: NavItem[] = [
-  {
-    to: "/devices",
-    label: "Connected devices",
-    icon: MonitorSmartphone,
-    description: "Review your signed-in devices",
-  },
-  {
-    to: "/recycle-bin",
-    label: "Recycle bin",
-    icon: Trash,
-    description: "Find and restore deleted records",
-    permissions: ["history.restore"],
   },
 ];
 

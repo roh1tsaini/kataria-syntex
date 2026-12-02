@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import {
   BLANK_FIELD_VALUE,
   compareFields,
@@ -77,9 +78,7 @@ export function HistoryComparison({
                   >
                     {beforeText}
                   </del>
-                  <span className="history-diff-arrow" aria-hidden="true">
-                    →
-                  </span>
+                  <ArrowRight className="history-diff-arrow" aria-hidden />
                   <span className="sr-only"> changed to </span>
                   <ins
                     className={

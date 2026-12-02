@@ -1175,7 +1175,7 @@ These sections keep the earlier specification and implementation inventory for r
 
 #### Navigation
 
-- General: Home and Settings. Connected devices opens from Settings. Recycle bin sits in the sidebar's Manage group after Masters (and in the phone menu) for users with restore permission, and Settings keeps its link too.
+- General: Home and Settings. Connected devices and Recycle bin sit in the sidebar's Manage group after Masters, in the wide sidebar and the phone drawer alike; Recycle bin appears for users with restore permission. Settings holds only its own sections and never links to them.
 - Operations: Raw material, Orders, Process board, Job work (Sent `/job-work`, Received `/job-work/received`, Color program `/job-work/color-program`, Reconciliation `/job-work/reconciliation`), In-house dyeing, Packing (`/packing`, outputting six-up carton stickers rather than a separate Packing list), Challans (`/challans`), Color recipes (`/color-recipes`), PVC tubes (`/pvc-tubes`), and Reports (including the Date- and party-wise sales challan report as the dispatch record, Monthly worker reconciliation, and Monthly shortage & stock check).
 - Focused registers with a Board start on List and remember the last choice for each register on this device. A view specified in a link takes precedence.
 - Masters: Companies, Parties, Color book, Denier/quality list, Tare items (plus PVC tube items).
@@ -1192,9 +1192,8 @@ flowchart LR
   Sidebar --> Challans
   Sidebar --> Reports["Dispatch, Reconciliation and Shortage reports"]
   Sidebar --> Settings
-  Settings --> Devices["Connected devices"]
-  Settings --> Bin["Recycle bin (with restore permission)"]
-  Sidebar --> Bin
+  Sidebar --> Devices["Connected devices"]
+  Sidebar --> Bin["Recycle bin (with restore permission)"]
 ```
 
 #### Masters management

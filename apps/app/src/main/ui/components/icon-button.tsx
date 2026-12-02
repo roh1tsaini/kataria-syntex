@@ -2,7 +2,7 @@ import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
 import { Button } from "@/ui/components/ui/button";
-import { ChevronLeft, X } from "lucide-react";
+import { ChevronLeft, PanelLeft, X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
 /**
@@ -78,6 +78,26 @@ export function CloseButton({
           the corners of the box, so a matching size would look heavier. */}
       <X aria-hidden />
     </Button>
+  );
+}
+
+/**
+ * Sidebar toggle glyph: Lucide `panel-left`, with the left panel band filled
+ * while the sidebar is open. The band is always in the markup and `shell.css`
+ * reveals it from the button's own state, so the phone drawer trigger fills
+ * from its `aria-expanded` without re-rendering the shell.
+ */
+export function SidebarIcon({ open }: { open?: boolean }) {
+  return (
+    <PanelLeft aria-hidden>
+      <path
+        className="sidebar-icon-fill"
+        data-open={open || undefined}
+        d="M5 3h4v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </PanelLeft>
   );
 }
 

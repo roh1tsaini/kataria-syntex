@@ -542,7 +542,7 @@ legend.contrast-group-title + * {
 .contrast-sample[data-sample="text"][data-level="max"] {
   --sample-ink: 100%;
   --sample-line: 80%;
-  --sample-weight: 700;
+  --sample-weight: 600;
 }
 .contrast-sample-glyph {
   color: color-mix(in srgb, var(--foreground) var(--sample-ink), var(--card));

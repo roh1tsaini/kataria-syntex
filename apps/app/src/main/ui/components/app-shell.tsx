@@ -1,5 +1,5 @@
 import { workTabPath } from "@/lib/work-route";
-import { BackButton, CloseButton } from "@/ui/components/icon-button";
+import { BackButton, SidebarIcon } from "@/ui/components/icon-button";
 import { ShellBackProvider, useShellBack } from "@/ui/components/shell-back";
 import {
   createContext,
@@ -22,13 +22,7 @@ import {
 import { Drawer } from "@base-ui/react/drawer";
 import { prefetchRoute } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import {
-  Calculator,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-} from "lucide-react";
+import { Calculator, Search } from "lucide-react";
 import { useAuth, useNetworkState, toastError } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
 import {
@@ -51,7 +45,6 @@ import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-acti
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
-  SETTINGS_LINKS,
   canOpenNavItem,
   firstWorkPath,
   type NavItem,
@@ -401,7 +394,7 @@ function PhoneNavigationControl({
         />
       }
     >
-      <Menu aria-hidden />
+      <SidebarIcon />
     </Drawer.Trigger>
   );
 }
@@ -547,7 +540,7 @@ function Shell({
     seenSwitches.current = companySwitches;
     lastWorkHref.current = fallbackPath;
   }
-  const tabRoute = [...items, ...SETTINGS_LINKS].find(
+  const tabRoute = items.find(
     (item) =>
       item.to === workTabPath(location.pathname) && item.to !== "/settings",
   );
@@ -834,7 +827,7 @@ function Shell({
                         aria-controls="desktop-sidebar"
                         onClick={() => toggleWideSidebar(true)}
                       >
-                        <PanelLeftClose aria-hidden />
+                        <SidebarIcon open />
                       </Button>
                     </div>
                     <div className="shell-search-trigger-wrap">
@@ -929,7 +922,7 @@ function Shell({
                                 aria-controls="desktop-sidebar"
                                 onClick={() => toggleWideSidebar(true)}
                               >
-                                <PanelLeftOpen aria-hidden />
+                                <SidebarIcon />
                               </Button>
                             )}
                             {tabbed && (
@@ -1160,7 +1153,17 @@ function Shell({
                           <CompanySwitcher variant="drawer" />
                         </div>
                         <Drawer.Close
-                          render={<CloseButton label="Close navigation" />}
+                          render={
+                            <Button
+                              variant="secondary"
+                              size="icon-sm"
+                              shape="circle"
+                              aria-label="Close navigation"
+                              title="Close navigation"
+                            >
+                              <SidebarIcon open />
+                            </Button>
+                          }
                         />
                       </div>
                       <Drawer.Title className="sr-only">

@@ -109,6 +109,8 @@
 }
 
 .history-diff-arrow {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: none;
   color: var(--muted-foreground);
 }

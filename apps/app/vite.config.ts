@@ -30,11 +30,11 @@ function appOrigin(): Plugin {
   };
 }
 
-// Inter carries the body text, and its latin face is the only font the first
-// paint needs. Preloading that one emitted asset keeps the swap off the
-// critical path; Geist and the latin-ext subsets stay discovered from CSS.
-// Dev is untouched: the hashed name only exists in a build.
-const INTER_LATIN_ASSET = /^assets\/inter-latin-wght-normal-[\w-]+\.woff2$/;
+// Inter carries every letter in the app, and its latin face is the only font
+// the first paint needs. Preloading that one emitted asset keeps the swap off
+// the critical path; the other subsets stay discovered from CSS. Dev is
+// untouched: the hashed name only exists in a build.
+const INTER_LATIN_ASSET = /^assets\/inter-latin-opsz-normal-[\w-]+\.woff2$/;
 
 function fontPreload(): Plugin {
   return {

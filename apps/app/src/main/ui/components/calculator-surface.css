@@ -82,7 +82,7 @@
   min-inline-size: 0;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .calculator-history-heading > .ui-button,
@@ -251,7 +251,7 @@
   color: var(--foreground);
   font-family: var(--font-heading);
   font-size: var(--calc-readout-max);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: var(--tracking-heading);
   text-align: end;

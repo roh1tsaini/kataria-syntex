@@ -67,7 +67,6 @@ import {
   TextSizeControl,
 } from "@/ui/components/appearance-settings";
 import { cn } from "@/ui/lib/cn";
-import { SETTINGS_LINKS, canOpenNavItem } from "./nav-config";
 import "./shell.css";
 
 const PermissionsPane = lazy(() =>
@@ -513,52 +512,6 @@ function PaneBody({ id }: { id: SectionId }) {
   }
 }
 
-function SettingsLinks({ phone = false }: { phone?: boolean }) {
-  const user = useAuth((state) => state.user);
-  const links = SETTINGS_LINKS.filter((item) => canOpenNavItem(user, item));
-  if (links.length === 0) return null;
-  const rows = links.map(({ to, label, icon: Icon, description }) => (
-    <Link key={to} to={to} className="settings-nav-item">
-      <Icon aria-hidden />
-      {phone ? (
-        <>
-          <span className="min-w-0 flex-1">
-            <span className="block">{label}</span>
-            <span
-              data-setting-description
-              className="block text-muted-foreground"
-            >
-              {description}
-            </span>
-          </span>
-          <ChevronRight
-            className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
-            aria-hidden
-          />
-        </>
-      ) : (
-        <>
-          <span>{label}</span>
-          {/* Leaves Settings for its own page, unlike a section row. */}
-          <ChevronRight
-            className="settings-nav-leave size-(--icon-size-sm) shrink-0 text-muted-foreground"
-            aria-hidden
-          />
-        </>
-      )}
-    </Link>
-  ));
-  // These rows open their own page instead of a section, so the phone index
-  // keeps them in a second grouped card under the section rows.
-  if (phone) return <div className="settings-nav-list">{rows}</div>;
-  return (
-    <>
-      <hr className="settings-nav-divider" />
-      {rows}
-    </>
-  );
-}
-
 export function SettingsRoute() {
   const phone = useFormFactor();
   return phone ? <SettingsPage /> : <SettingsWindow />;
@@ -662,7 +615,6 @@ function SettingsWindow() {
                     </Link>
                   );
                 })}
-                <SettingsLinks />
               </div>
             </nav>
             <section
@@ -821,7 +773,6 @@ function SettingsPage() {
               );
             })}
           </div>
-          <SettingsLinks phone />
         </nav>
       )}
     </PageLayout>

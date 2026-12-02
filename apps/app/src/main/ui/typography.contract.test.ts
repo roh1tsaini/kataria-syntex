@@ -1,0 +1,264 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "bun:test";
+
+/**
+ * Contracts for the typography system, checked without a DOM.
+ *
+ * Inter Variable is the only font the app ships and it is bundled from the
+ * package, so every shell renders the same text offline in Electron and
+ * Capacitor Android. Weights stay on 400, 500 and 600: the three steps the
+ * design doc names, so a stray bold cannot smuggle in a fourth.
+ */
+
+const here = import.meta.dirname;
+if (!here) throw new Error("This test needs import.meta.dirname.");
+
+const readSource = (...segments: string[]) =>
+  readFileSync(join(here, ...segments), "utf8");
+
+const mainDir = join(here, "..");
+const appRoot = join(here, "..", "..", "..");
+
+/** Every file in a tree whose name ends with one of the given suffixes. */
+function sourceFiles(dir: string, suffixes: string[]): string[] {
+  const found: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      found.push(...sourceFiles(path, suffixes));
+      continue;
+    }
+    if (name.includes(".test.")) continue;
+    if (suffixes.some((suffix) => name.endsWith(suffix))) found.push(path);
+  }
+  return found;
+}
+
+/** The declarations of one CSS rule, by its selector text. */
+function ruleBlock(css: string, selector: string): string {
+  const start = css.indexOf(selector);
+  if (start < 0) return "";
+  const open = css.indexOf("{", start);
+  if (open < 0) return "";
+  let depth = 0;
+  for (let index = open; index < css.length; index++) {
+    if (css[index] === "{") depth += 1;
+    else if (css[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return css.slice(start, index + 1);
+    }
+  }
+  return css.slice(start);
+}
+
+/** Every block of one rule selector, in source order, not just the first. */
+function ruleBlocks(css: string, selector: string): string[] {
+  const blocks: string[] = [];
+  let rest = css;
+  for (;;) {
+    const start = rest.indexOf(selector);
+    if (start < 0) return blocks;
+    const block = ruleBlock(rest, selector);
+    blocks.push(block);
+    rest = rest.slice(start + block.length);
+  }
+}
+
+const globals = readSource("globals.css");
+
+test("both entries load the self-hosted Inter optical-size face once", () => {
+  const importLine = 'import "@fontsource-variable/inter/opsz.css";';
+
+  // Two pages: the app and the separate desktop WhatsApp overlay.
+  for (const entry of ["main.tsx", "whatsapp/surface.ts"]) {
+    const source = readSource("..", ...entry.split("/"));
+    expect(source, `${entry} imports the Inter face`).toContain(importLine);
+    expect(
+      source.split(importLine).length - 1,
+      `${entry} imports it once`,
+    ).toBe(1);
+  }
+
+  // The face has to arrive before the stylesheet that names it, so the first
+  // paint never falls back to a system serif.
+  const main = readSource("..", "main.tsx");
+  expect(
+    main.indexOf(importLine) < main.indexOf('import "@/ui/globals.css";'),
+    "the font import sits above globals.css",
+  ).toBe(true);
+});
+
+test("the app depends on Inter only and never on Geist", () => {
+  const pkg = JSON.parse(readSource("..", "..", "..", "package.json")) as {
+    dependencies: Record<string, string>;
+  };
+  expect(pkg.dependencies["@fontsource-variable/inter"]).toBeDefined();
+  expect(pkg.dependencies["@fontsource-variable/geist"]).toBeUndefined();
+
+  // No manual face left in the stylesheet: the package owns the files and
+  // their unicode ranges.
+  expect(
+    globals.includes("@font-face"),
+    "globals.css declares no face of its own",
+  ).toBe(false);
+  expect(globals).not.toContain("@fontsource-variable/geist");
+});
+
+test("no Geist reference survives in the renderer", () => {
+  const offenders = sourceFiles(mainDir, [".ts", ".tsx", ".css", ".html"])
+    .filter((path) => /geist/i.test(readFileSync(path, "utf8")))
+    .map((path) => path.slice(appRoot.length + 1));
+  expect(offenders.join(", "), "zero Geist references").toBe("");
+});
+
+test("both pages allow bundled fonts and load none from a CDN", () => {
+  for (const page of ["index.html", "whatsapp.html"]) {
+    const html = readSource("..", "..", "..", page);
+    expect(html, `${page} keeps font-src 'self' data:`).toContain(
+      "font-src 'self' data:",
+    );
+    for (const host of ["fonts.googleapis.com", "fonts.gstatic.com"]) {
+      expect(html, `${page} loads no ${host} font`).not.toContain(host);
+    }
+    expect(html, `${page} imports no font stylesheet`).not.toMatch(
+      /<link[^>]+rel="stylesheet"[^>]+fonts/,
+    );
+  }
+});
+
+test("the type scale keeps body at 15px on both form factors", () => {
+  expect(globals).toMatch(/--text-body: calc\(15px \* var\(--text-scale\)\);/);
+  expect(globals).toMatch(/--leading-body: 1\.5;/);
+  expect(globals).toMatch(/--tracking-heading: -0\.02em;/);
+
+  // One body size everywhere: phones no longer grow it to 16px, which would
+  // put phone and wide text on two different rhythms. The token is declared
+  // exactly once, so no phone media block — first, second or future — can
+  // override it.
+  expect(
+    globals.split("--text-body:").length - 1,
+    "--text-body is declared exactly once",
+  ).toBe(1);
+
+  const phoneBlocks = ruleBlocks(globals, "@media (width < 768px)");
+  expect(
+    phoneBlocks.length,
+    "the phone blocks are still there",
+  ).toBeGreaterThan(0);
+  for (const block of phoneBlocks) {
+    expect(block, "phones keep the shared body size").not.toContain(
+      "--text-body:",
+    );
+  }
+
+  // Headings and body share one family.
+  expect(
+    globals.split('--font-heading: "Inter Variable", sans-serif;').length,
+  ).toBe(3);
+  expect(globals).toContain('--font-sans: "Inter Variable", sans-serif;');
+});
+
+test("body text states the weight, smoothing and numeral rules", () => {
+  const body = ruleBlock(globals, "\n  body {");
+  expect(body.length, "the body rule is still there").toBeGreaterThan(0);
+  expect(body).toContain("font-family: var(--font-sans);");
+  expect(body).toContain("font-size: var(--text-body);");
+  expect(body).toContain("font-weight: 400;");
+  expect(body).toContain("line-height: var(--leading-body);");
+  expect(body).toContain("font-optical-sizing: auto;");
+  expect(body).toContain("-webkit-font-smoothing: antialiased;");
+  expect(body).toContain("-webkit-text-size-adjust: 100%;");
+  expect(body).toContain("text-size-adjust: 100%;");
+  expect(body).toContain("font-variant-numeric: tabular-nums;");
+
+  const html = ruleBlock(globals, "\n  html {");
+  expect(html).toContain("font-optical-sizing: auto;");
+  expect(html).toContain("-webkit-font-smoothing: antialiased;");
+  expect(html).toContain("text-size-adjust: 100%;");
+});
+
+test("every heading level takes weight 600 and the heading tracking", () => {
+  const headings = ruleBlock(globals, "\n  h1,\n  h2,\n  h3,");
+  expect(headings.length, "the heading rule is still there").toBeGreaterThan(0);
+  for (const level of ["h1", "h2", "h3", "h4", "h5", "h6"]) {
+    expect(headings, `${level} is styled`).toMatch(
+      new RegExp(`\\n  ${level}[,\\s]`),
+    );
+  }
+  expect(headings).toContain("font-family: var(--font-heading);");
+  expect(headings).toContain("font-weight: 600;");
+  expect(headings).toContain("letter-spacing: var(--tracking-heading);");
+  expect(headings).toContain("line-height: var(--leading-heading);");
+  expect(headings).toContain("text-wrap: balance;");
+});
+
+test("codes and identifiers keep the system monospace face", () => {
+  const code = ruleBlock(globals, ":is(code, kbd, samp, pre, .font-mono)");
+  expect(code).toContain("font-family: var(--font-code);");
+  expect(code).toContain("font-variant-numeric: tabular-nums slashed-zero;");
+
+  // System faces only: a downloaded code font would break offline first paint.
+  const fontCode = /--font-code:\s*([^;]+);/.exec(globals)?.[1] ?? "";
+  expect(fontCode).toContain("monospace");
+  expect(fontCode).not.toContain("url(");
+});
+
+test("no rule falls back to proportional numerals", () => {
+  const offenders = sourceFiles(mainDir, [".css"])
+    .filter((path) =>
+      /font-variant-numeric:\s*(normal|proportional-nums)/.test(
+        readFileSync(path, "utf8"),
+      ),
+    )
+    .map((path) => path.slice(appRoot.length + 1));
+  expect(offenders.join(", "), "figures stay tabular everywhere").toBe("");
+});
+
+test("only weights 400, 500 and 600 reach the app", () => {
+  const allowed = new Set(["400", "500", "600", "inherit", "normal"]);
+  const forbiddenUtilities = [
+    "font-bold",
+    "font-extrabold",
+    "font-black",
+    "font-light",
+    "font-thin",
+    "font-extralight",
+    "font-[",
+  ];
+  const tooLight = new Set(["100", "200", "300", "350"]);
+  const problems: string[] = [];
+
+  for (const path of sourceFiles(mainDir, [".css", ".tsx"])) {
+    const source = readFileSync(path, "utf8");
+    const label = path.slice(appRoot.length + 1);
+
+    for (const match of source.matchAll(/font-weight:\s*([^;]+);/g)) {
+      const value = match[1].trim();
+      if (value.startsWith("var(")) continue;
+      if (allowed.has(value)) continue;
+      problems.push(`${label}: font-weight: ${value}`);
+    }
+
+    // Custom weight properties feed a `font-weight` declaration above, so the
+    // steps they store are the same steps.
+    for (const match of source.matchAll(/--[\w-]*weight[\w-]*:\s*(\d+);/g)) {
+      if (allowed.has(match[1])) continue;
+      problems.push(`${label}: weight token ${match[1]}`);
+    }
+
+    for (const utility of forbiddenUtilities) {
+      if (source.includes(utility)) problems.push(`${label}: ${utility}`);
+    }
+
+    // A bare numeric weight in a shorthand would dodge the declaration scan,
+    // and the two ends of the scale are the ones that read as a mistake.
+    for (const weight of tooLight) {
+      if (new RegExp(`font-weight:\\s*${weight}\\b`).test(source)) {
+        problems.push(`${label}: font-weight: ${weight}`);
+      }
+    }
+  }
+
+  expect(problems.join("\n"), "no weight outside 400/500/600").toBe("");
+});

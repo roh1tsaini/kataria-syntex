@@ -347,8 +347,9 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
       region.length,
       `the ${shape} settings frame is still there`,
     ).toBeGreaterThan(0);
-    // Both shapes draw the real rail: section labels, the links that leave
-    // Settings, and no skeleton bar standing in for any of them.
+    // Both shapes draw the real rail: the section labels alone, and no
+    // skeleton bar standing in for any of them. The pages that leave Settings
+    // live in the sidebar's Manage group, so no frame lists them here.
     expect(
       region,
       `the ${shape} settings frame paints no skeleton bar`,
@@ -358,12 +359,15 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
       `the ${shape} settings frame lists the real section labels`,
     ).toContain("SETTINGS_SECTION_META[id]");
     expect(
+      countOf(region, "settings-nav-list"),
+      `the ${shape} settings frame keeps one card of section rows`,
+    ).toBe(1);
+    expect(
       region,
-      `the ${shape} settings frame lists the leaving links for real`,
-    ).toContain("SETTINGS_LINKS.filter(");
+      `the ${shape} settings frame leaves devices and the bin to the sidebar`,
+    ).not.toMatch(/"\/(?:devices|recycle-bin)"/);
   }
-  // Wide opens the dialog's own title, its selected-row marker and the rows
-  // that leave Settings.
+  // Wide opens the dialog's own title and its selected-row marker.
   expect(wide, "the wide frame keeps the dialog's real title").toMatch(
     /data-slot="dialog-title"[\s\S]*?>\s*Settings\s*<\/h2>/,
   );
@@ -375,7 +379,9 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
     '<PageHeader title="Settings" />',
   );
   expect(phone).toContain("data-setting-description");
-  expect(phone).toContain("item.description");
+  expect(phone, "the phone frame describes every section").toContain(
+    "{description}",
+  );
 });
 
 test("the pending register toolbar keeps every static control real", () => {

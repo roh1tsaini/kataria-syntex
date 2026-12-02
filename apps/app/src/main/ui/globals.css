@@ -1,58 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* inter-latin-ext-wght-normal */
-@font-face {
-  font-family: "Inter Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url(@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2)
-    format("woff2-variations");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
-    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
-    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-/* inter-latin-wght-normal */
-@font-face {
-  font-family: "Inter Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2)
-    format("woff2-variations");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
-/* geist-latin-ext-wght-normal */
-@font-face {
-  font-family: "Geist Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url(@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2)
-    format("woff2-variations");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
-    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
-    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-/* geist-latin-wght-normal */
-@font-face {
-  font-family: "Geist Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url(@fontsource-variable/geist/files/geist-latin-wght-normal.woff2)
-    format("woff2-variations");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -188,7 +136,7 @@
 :root {
   color-scheme: light;
   --font-sans: "Inter Variable", sans-serif;
-  --font-heading: "Geist Variable", sans-serif;
+  --font-heading: "Inter Variable", sans-serif;
   /* System monospace only: login codes and IDs need distinct 0/O and 1/l
      glyphs, and no extra font download. */
   --font-code:
@@ -324,7 +272,7 @@
   --text-2xl: calc(24px * var(--text-scale));
   --text-dense: calc(13px * var(--text-scale));
   --text-meta: calc(12px * var(--text-scale));
-  --text-body: calc(14px * var(--text-scale));
+  --text-body: calc(15px * var(--text-scale));
   --text-section: calc(16px * var(--text-scale));
   --text-title: calc(20px * var(--text-scale));
   --text-page: calc(30px * var(--text-scale));
@@ -854,7 +802,6 @@
     --calendar-w: 356px;
     --calendar-day-size: 44px;
     --text-page: calc(28px * var(--text-scale));
-    --text-body: calc(16px * var(--text-scale));
     --text-meta: calc(13px * var(--text-scale));
     --text-control-sm: var(--text-body);
     --check-size: 22px;
@@ -898,7 +845,7 @@
   --breakpoint-md: 768px;
   --breakpoint-xl: 1280px;
   --font-sans: "Inter Variable", sans-serif;
-  --font-heading: "Geist Variable", sans-serif;
+  --font-heading: "Inter Variable", sans-serif;
   --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
@@ -996,6 +943,9 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     font-optical-sizing: auto;
+    /* Orientation changes and wide tables never inflate the text scale. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     scrollbar-color: var(--input) var(--background);
     scrollbar-width: thin;
     -webkit-user-select: none;
@@ -1008,7 +958,14 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: var(--text-body);
+    font-weight: 400;
     line-height: var(--leading-body);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Figures line up in every row, card and total. */
+    font-variant-numeric: tabular-nums;
     font-feature-settings:
       "cv11" 1,
       "ss01" 1;
@@ -1053,7 +1010,13 @@
   }
   h1,
   h2,
-  h3 {
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    letter-spacing: var(--tracking-heading);
     line-height: var(--leading-heading);
     text-wrap: balance;
   }

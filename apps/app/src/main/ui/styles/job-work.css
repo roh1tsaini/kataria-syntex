@@ -53,7 +53,7 @@
 }
 .job-facts dd .record-id,
 .record-id {
-  font-variant-numeric: proportional-nums;
+  font-variant-numeric: tabular-nums;
 }
 /* Top-align checkboxes with the first line of multi-line labels. */
 .job-check {

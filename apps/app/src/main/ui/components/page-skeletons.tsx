@@ -11,9 +11,6 @@ import {
   Ellipsis,
   Info,
   KeyRound,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   RefreshCw,
   Scale,
@@ -41,7 +38,11 @@ import { dragStyle } from "@/ui/components/title-bar";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
-import { BackButton, CloseButton } from "@/ui/components/icon-button";
+import {
+  BackButton,
+  CloseButton,
+  SidebarIcon,
+} from "@/ui/components/icon-button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import {
@@ -63,11 +64,7 @@ import {
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import {
-  SECTIONS,
-  SETTINGS_LINKS,
-  canOpenNavItem,
-} from "@/ui/components/nav-config";
+import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
   Empty,
@@ -111,12 +108,8 @@ const NAV_SECTIONS = SECTIONS.map((section) => ({
 }));
 
 /** Every address that can hold a work tab, the same list `app-shell`'s tab
- *  route check reads: the sections' items plus the Settings footer links,
- *  with Settings itself excluded. */
-const TAB_ROUTE_ITEMS = [
-  ...SECTIONS.flatMap((section) => section.items),
-  ...SETTINGS_LINKS,
-];
+ *  route check reads: the sections' items, with Settings itself excluded. */
+const TAB_ROUTE_ITEMS = SECTIONS.flatMap((section) => section.items);
 
 /** The Settings section ids the URL may deep-link to, in the loaded page's
  *  own section order. Permissions exists only where the device exposes
@@ -535,11 +528,9 @@ function SettingsSectionRowsSkeleton({
 function SettingsWindowSkeleton({
   sections,
   selected,
-  showRecycleBin,
 }: {
   sections: SettingsSectionId[];
   selected: SettingsSectionId;
-  showRecycleBin: boolean;
 }) {
   return (
     <>
@@ -576,23 +567,6 @@ function SettingsWindowSkeleton({
                   >
                     <Icon aria-hidden />
                     <span>{label}</span>
-                  </div>
-                );
-              })}
-              <hr className="settings-nav-divider" />
-              {/* The rows that leave Settings for their own pages. */}
-              {SETTINGS_LINKS.filter(
-                (item) => showRecycleBin || item.to !== "/recycle-bin",
-              ).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.to} className="settings-nav-item">
-                    <Icon aria-hidden />
-                    <span>{item.label}</span>
-                    <ChevronRight
-                      className="settings-nav-leave size-(--icon-size-sm) text-muted-foreground"
-                      aria-hidden
-                    />
                   </div>
                 );
               })}
@@ -653,16 +627,12 @@ function SettingsSectionPageSkeleton({
 function SettingsSkeleton() {
   const phone = useFormFactor();
   const permissions = useDevicePermissions();
-  const user = useAuth((state) => state.user);
   const [params] = useSearchParams();
   // Settings opens the same sections the shell reports: the Android permission
   // section exists only where the device exposes permission bridges.
   const sections = SETTINGS_SECTION_IDS.filter(
     (id) => id !== "permissions" || permissions.supported,
   );
-  // The index also lists the pages that leave Settings; the recycle bin stays
-  // listed only for roles that may restore history.
-  const showRecycleBin = user ? canWork(user, "history.restore") : true;
   // A deep link names one section; an unknown id resolves exactly as the
   // loaded page does — wide keeps Appearance selected, phone shows the index.
   const active = sections.find((id) => id === params.get("section")) ?? null;
@@ -672,7 +642,6 @@ function SettingsSkeleton() {
         <SettingsWindowSkeleton
           sections={sections}
           selected={active ?? "appearance"}
-          showRecycleBin={showRecycleBin}
         />
       </div>
     );
@@ -706,31 +675,6 @@ function SettingsSkeleton() {
                     className="block text-muted-foreground"
                   >
                     {description}
-                  </span>
-                </span>
-                <ChevronRight
-                  className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-              </div>
-            );
-          })}
-        </div>
-        <div className="settings-nav-list">
-          {SETTINGS_LINKS.filter(
-            (item) => showRecycleBin || item.to !== "/recycle-bin",
-          ).map((item) => {
-            const Icon = item.icon;
-            return (
-              <div key={item.to} className="settings-nav-item">
-                <Icon aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block">{item.label}</span>
-                  <span
-                    data-setting-description
-                    className="block text-muted-foreground"
-                  >
-                    {item.description}
                   </span>
                 </span>
                 <ChevronRight
@@ -916,7 +860,7 @@ export function ShellBootSkeleton() {
                   title="Close sidebar (Ctrl or Cmd + B)"
                   disabled
                 >
-                  <PanelLeftClose aria-hidden />
+                  <SidebarIcon open />
                 </Button>
               </div>
               <div className="shell-search-trigger-wrap">
@@ -985,7 +929,7 @@ export function ShellBootSkeleton() {
                   aria-label="Open navigation"
                   disabled
                 >
-                  <Menu aria-hidden />
+                  <SidebarIcon />
                 </Button>
                 <span />
                 <Button
@@ -1019,7 +963,7 @@ export function ShellBootSkeleton() {
                   title="Open sidebar (Ctrl or Cmd + B)"
                   disabled
                 >
-                  <PanelLeftOpen aria-hidden />
+                  <SidebarIcon />
                 </Button>
               )}
               {tabbed && bootTab && (

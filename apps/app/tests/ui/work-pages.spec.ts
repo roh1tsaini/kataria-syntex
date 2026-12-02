@@ -510,7 +510,7 @@ test("Settings follows section history and keyboard access at each width", async
       dialog
         .getByRole("navigation", { name: "Settings sections" })
         .getByRole("link"),
-    ).toHaveCount(5);
+    ).toHaveCount(3);
     await expect(dialog.getByRole("searchbox")).toHaveCount(0);
     await dialog.getByRole("link", { name: "Updates", exact: true }).click();
     await dialog.getByRole("link", { name: "Security", exact: true }).click();

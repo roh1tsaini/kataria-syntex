@@ -78,6 +78,16 @@
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
 }
+/* The `panel-left` toggle fills its left band while the sidebar is open. The
+   band carries the open state itself (a drawer trigger's `aria-expanded`), so
+   a static button and the phone drawer agree without extra shell state. */
+.sidebar-icon-fill {
+  display: none;
+}
+.sidebar-icon-fill[data-open="true"],
+[aria-expanded="true"] > svg > .sidebar-icon-fill {
+  display: inline;
+}
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
 @media (hover: hover) {
@@ -510,7 +520,9 @@
   color: var(--foreground);
   font-size: var(--text-dense);
   font-weight: 600;
-  text-wrap: wrap;
+  /* One line always: a long company name ends in an ellipsis rather than a
+     second line, on the wide sidebar and the phone drawer alike. */
+  white-space: nowrap;
 }
 .company-switcher-mark {
   display: grid;
@@ -529,15 +541,17 @@
 .company-switcher-text {
   display: flex;
   min-width: 0;
+  overflow: hidden;
   flex: 1;
   flex-direction: column;
   text-align: left;
 }
 .company-switcher-label {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.3;
-  white-space: normal;
+  white-space: nowrap;
 }
 .company-switcher[data-slot="button"] .company-switcher-chevron {
   width: var(--icon-size);
@@ -573,12 +587,11 @@
 }
 /* The phone drawer pill and the Close circle share one height, set on the
    header. It never drops below the touch size and grows with enlarged text
-   so one line of the name always fits: height = one label line + 2 x
-   (inset + border). The radius is half that height, so one line is an exact
+   so the name's one line always fits: height = one label line + 2 x
+   (inset + border). The radius is half that height, so the pill is an exact
    capsule. The mark is a circle inset equally on top, bottom and start,
-   concentric with the pill's end. A wrapped name keeps the same end radius
-   and grows downward instead of swelling into an oval; the mark and chevron
-   stay centred on the first line. */
+   concentric with the pill's end. A long name ends in an ellipsis, and the
+   mark, label and chevron sit on one horizontal axis. */
 .shell-drawer-header {
   --company-pill-line-h: 1.3;
   --company-pill-h: max(
@@ -593,9 +606,8 @@
   --company-pill-inset: calc(var(--space-inline) - var(--border-w));
   --company-mark-size: calc(var(--company-pill-h) - 2 * var(--space-inline));
   width: 100%;
-  height: auto;
-  min-height: var(--company-pill-h);
-  align-items: flex-start;
+  height: var(--company-pill-h);
+  align-items: center;
   justify-content: flex-start;
   gap: var(--space-2-5);
   padding-block: var(--company-pill-inset);
@@ -626,12 +638,6 @@
   min-height: var(--company-mark-size);
   justify-content: center;
 }
-/* Each line box is padded to the mark's height, so a single line fills the
-   pill exactly and a wrapped name keeps its first line on the mark's centre
-   with the same breathing room below the last line. */
-.company-switcher-drawer .company-switcher-label {
-  padding-block: max(0px, calc((var(--company-mark-size) - 1lh) / 2));
-}
 .company-switcher-drawer .company-switcher-mark {
   width: var(--company-mark-size);
   height: var(--company-mark-size);
@@ -640,13 +646,6 @@
 .company-switcher-drawer[data-slot="button"] .company-switcher-chevron {
   width: min(var(--icon-size), var(--space-5));
   height: min(var(--icon-size), var(--space-5));
-  margin-block-start: calc(
-    (
-        max(var(--company-mark-size), 1lh) -
-          min(var(--icon-size), var(--space-5))
-      ) /
-      2
-  );
 }
 .company-switcher-drawer .company-switcher-mark svg {
   width: min(var(--icon-size), var(--space-4));
@@ -712,8 +711,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .shell-drawer-header {
   display: flex;
   flex-shrink: 0;
-  /* Close stays beside the pill's first line when a long name wraps. */
-  align-items: flex-start;
+  /* The pill and its Close circle share one height, so their centres meet. */
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-inline);
   padding: calc(
@@ -1012,15 +1011,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* A row that leaves Settings for its own page reads like a link with a chevron. */
-.settings-nav-leave {
-  margin-inline-start: auto;
-}
-.settings-nav-divider {
-  margin: var(--space-inline) var(--surface-padding);
-  border: 0;
-  border-top: var(--border-w) solid var(--border);
 }
 .settings-dialog-pane-heading {
   margin-bottom: var(--space-grid);
@@ -1670,7 +1660,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   padding-inline: var(--space-inline);
   color: var(--muted-foreground);
   font-size: var(--text-dense);
-  font-weight: 550;
+  font-weight: 500;
 }
 .work-role-group-title + * {
   clear: both;

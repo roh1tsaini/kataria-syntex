@@ -328,7 +328,7 @@
 }
 
 .record-id {
-  font-variant-numeric: proportional-nums;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

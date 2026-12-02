@@ -61,8 +61,8 @@ test("settings index links keep keyboard access at every width", async ({
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL(/\/settings$/);
   }
-  // The phone index splits section rows and pages that leave Settings into
-  // two grouped cards; both keep plain link rows.
+  // The phone index is a single grouped card of section rows; the rows keep
+  // plain links inside it.
   const index = page
     .locator(
       isMobile
