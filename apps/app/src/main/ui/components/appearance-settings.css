@@ -254,13 +254,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .text-size-preset:not(:disabled):active {
-    transform: scale(0.975);
-  }
+    color var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .text-size-preset:hover {
@@ -270,13 +264,19 @@
   }
 }
 .text-size-preset:active {
+  border-color: var(--input-hover);
   background: var(--surface-active);
+  color: var(--foreground);
 }
 .text-size-preset[aria-pressed="true"] {
   border-color: var(--primary);
   background: var(--accent);
   color: var(--accent-foreground);
   font-weight: 600;
+}
+/* The chosen preset keeps its accent fill while pressed and deepens its edge. */
+.text-size-preset[aria-pressed="true"]:active {
+  border-color: var(--primary-active);
 }
 
 /* ── Preview ────────────────────────────────────────────────────────────── */
@@ -622,8 +622,7 @@ legend.contrast-group-title + * {
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .contrast-color-option:hover {
@@ -631,17 +630,22 @@ legend.contrast-group-title + * {
     color: var(--foreground);
   }
 }
-/* A swatch chip is pressed like every other chip in the app. The radio takes
-   the press, so follow it as well as the label. */
-@media (prefers-reduced-motion: no-preference) {
-  .contrast-color-option:is(:active, :has(input:active)) {
-    transform: scale(0.975);
-  }
+/* A swatch chip is pressed like every other chip in the app: the edge
+   strengthens and the fill darkens while the radio is held. The radio takes the
+   press, so follow it as well as the label. */
+.contrast-color-option:is(:active, :has(input:active)) {
+  border-color: var(--input-hover);
+  background: var(--surface-active);
+  color: var(--foreground);
 }
 .contrast-color-option:has(input:checked) {
   border-color: var(--primary);
   background: var(--accent);
   color: var(--foreground);
+}
+/* A chosen chip keeps its accent fill while pressed and deepens its edge. */
+.contrast-color-option:has(input:checked):is(:active, :has(input:active)) {
+  border-color: var(--primary-active);
 }
 .contrast-swatch {
   --swatch: var(--input);

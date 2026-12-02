@@ -104,13 +104,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .search-chips button:not(:disabled):active {
-    transform: scale(0.975);
-  }
+    color var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .search-chips button:hover {
@@ -450,13 +444,7 @@
   color: var(--muted-foreground);
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .command-palette-close:not(:disabled):active {
-    transform: scale(0.975);
-  }
+    color var(--duration-fast) var(--ease-out);
 }
 
 @media (hover: hover) {

@@ -136,13 +136,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .shell-search-trigger:active {
-    transform: scale(0.975);
-  }
+    border-color var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .shell-search-trigger:hover {

@@ -449,14 +449,12 @@
 @keyframes calculator-key-flash-odd {
   from {
     background-color: var(--calc-key-pressed);
-    scale: 0.975;
   }
 }
 
 @keyframes calculator-key-flash-even {
   from {
     background-color: var(--calc-key-pressed);
-    scale: 0.975;
   }
 }
 

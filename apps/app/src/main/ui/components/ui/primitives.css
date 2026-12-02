@@ -88,16 +88,7 @@
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ui-button:not([data-variant="link"]):not(:disabled):not(
-      [aria-disabled="true"]
-    ):active {
-    transform: scale(0.975);
-  }
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .ui-button[aria-disabled="true"]:not(:disabled) {
@@ -1599,8 +1590,7 @@
   color: var(--primary-foreground);
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 [data-slot="radio"] > .ui-check-box {
@@ -1609,7 +1599,7 @@
 
 @media (hover: hover) {
   :is(label:hover, .ui-check:hover)
-    .ui-check-input:not(:disabled, :checked)
+    .ui-check-input:not(:disabled, :checked, :active)
     + .ui-check-box {
     border-color: color-mix(in srgb, var(--input-hover), var(--foreground) 20%);
   }
@@ -1622,7 +1612,7 @@
 
 @media (hover: hover) {
   :is(label:hover, .ui-check:hover)
-    .ui-check-input:checked:not(:disabled)
+    .ui-check-input:checked:not(:disabled, :active)
     + .ui-check-box {
     border-color: var(--primary-hover);
     background: var(--primary-hover);
@@ -1676,10 +1666,16 @@
   transition-duration: var(--duration-morph-open);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ui-check-input:active:not(:disabled) + .ui-check-box {
-    transform: scale(0.9);
-  }
+/* A press deepens the edge and the fill instead of changing the box's size, so
+   checking a box never nudges the row it sits in. */
+.ui-check .ui-check-input:active:not(:disabled) + .ui-check-box {
+  border-color: var(--primary);
+  background: var(--surface-active);
+}
+
+.ui-check .ui-check-input:checked:active:not(:disabled) + .ui-check-box {
+  border-color: var(--primary-active);
+  background: var(--primary-active);
 }
 
 @media (forced-colors: active) {

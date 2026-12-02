@@ -264,8 +264,7 @@
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    opacity var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    opacity var(--duration-fast) var(--ease-out);
 }
 /* A calm strip: with a mouse, an inactive tab shows its close button only
    while the pointer is over the tab or keyboard focus is in it. The button
@@ -277,11 +276,6 @@
   }
   .work-tab:has(.work-tab-select:focus-visible) .work-tab-close {
     opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :is(.work-tab-close, .work-tab-add):not(:disabled):active {
-    transform: scale(0.975);
   }
 }
 .work-tab-close {
@@ -463,8 +457,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 }
 /* Dark mode: the stronger input edge keeps both controls crisp on the
    near-black canvas. */
@@ -603,8 +596,7 @@
   font-weight: 500;
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    border-color var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .whatsapp-waiting-switch:not(:disabled):hover {
@@ -768,11 +760,6 @@
   .whatsapp-account-status[data-state="loading"] {
     animation: whatsapp-status-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite;
-  }
-  .whatsapp-account-pill:not(:disabled):active,
-  .whatsapp-toolbar-icon:not(:disabled):active,
-  .whatsapp-waiting-switch:not(:disabled):active {
-    transform: scale(0.975);
   }
 }
 /* Windows High Contrast: the dot keeps its meaning by shape. Signed in is a

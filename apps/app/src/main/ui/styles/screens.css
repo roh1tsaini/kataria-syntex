@@ -632,8 +632,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -648,12 +647,6 @@
   border-color: var(--input-hover);
   background: var(--surface-active);
   color: var(--foreground);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .section-chip:active {
-    transform: scale(0.975);
-  }
 }
 
 .section-chip:focus-visible {

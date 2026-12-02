@@ -36,8 +36,7 @@ html[data-surface="overlay"] body {
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .wa-card svg {
@@ -242,12 +241,6 @@ html[data-surface="overlay"] #surface {
 .wa-card button:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .wa-card button:not(:disabled):active {
-    transform: scale(0.975);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

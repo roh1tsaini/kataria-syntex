@@ -167,18 +167,39 @@ test("pressing an on toggle changes its fill while held", async ({ page }) => {
 test.describe("full motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("buttons scale down slightly while pressed", async ({ page }) => {
+  test("buttons change their fill while pressed and never shrink", async ({
+    page,
+  }) => {
     await page.goto(FIXTURE);
-    const plain = page
-      .getByRole("region", { name: "Destructive" })
-      .getByRole("button", { name: "Plain outline" });
-    await plain.hover();
-    await page.mouse.down();
-    await expect
-      .poll(() => style(plain, "transform"))
-      .toBe("matrix(0.975, 0, 0, 0.975, 0, 0)");
-    await page.mouse.up();
-    await expect.poll(() => style(plain, "transform")).toBe("none");
+    const section = page.getByRole("region", { name: "Destructive" });
+
+    for (const name of ["Plain outline", "Delete"]) {
+      const control = section.getByRole("button", { name });
+      const resting = await style(control, "background-color");
+      const restingBox = await box(control);
+
+      await control.hover();
+      // Let the hover fill settle so the press fill is a separate change.
+      await page.waitForTimeout(160);
+      const hovered = await style(control, "background-color");
+      expect(hovered).not.toBe(resting);
+
+      await page.mouse.down();
+      // The press reads through the semantic fill, never through size.
+      await expect
+        .poll(() => style(control, "background-color"))
+        .not.toBe(hovered);
+      expect(await style(control, "transform")).toBe("none");
+      expect(await style(control, "scale")).toBe("none");
+      const held = await box(control);
+      expect(held.width).toBe(restingBox.width);
+      expect(held.height).toBe(restingBox.height);
+
+      await page.mouse.up();
+      await expect.poll(() => style(control, "background-color")).toBe(hovered);
+      expect(await style(control, "transform")).toBe("none");
+      expect(await style(control, "scale")).toBe("none");
+    }
   });
 });
 
