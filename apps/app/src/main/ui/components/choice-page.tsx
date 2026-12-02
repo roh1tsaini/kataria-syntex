@@ -319,6 +319,7 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
             element.isConnected &&
             element.offsetParent !== null;
           const fallback = [
+            document.querySelector<HTMLElement>(".mobile-search-circle"),
             document.querySelector<HTMLElement>(".shell-search-trigger"),
             document.querySelector<HTMLElement>(
               '.mobile-shell-circle[aria-label="Open navigation"]',
@@ -677,6 +678,8 @@ function RouteSearchList({
     const fabHost = document.querySelector<HTMLElement>(
       ".mobile-primary-action-host",
     );
+    // The bottom-left circle hands its slot to the search pill, so it leaves
+    // and returns on the search morph instead of its own quick press timing.
     if (header) header.dataset.searchHandoff = "true";
     if (fabHost) fabHost.dataset.searchHandoff = "true";
     return () => {

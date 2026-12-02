@@ -64,6 +64,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { nearestScrollContainer } from "@/ui/components/work-page";
+import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import { cn } from "@/ui/lib/cn";
 import { getMotionTiming } from "@/ui/lib/motion";
 
@@ -133,6 +134,7 @@ export function RegisterHeading({
   description,
   countLabel = "matching records",
   loading = false,
+  trailing,
 }: {
   /** Set when the section names itself through aria-labelledby. */
   id?: string;
@@ -151,6 +153,15 @@ export function RegisterHeading({
    * figure is known.
    */
   loading?: boolean;
+  /**
+   * A control that belongs on the heading's own line, at its end. Phone puts
+   * the compact Filter or Sort button here when the register has no view
+   * switch: the search left the toolbar for the shell's bottom bar, so a lone
+   * button under the heading would sit in a half-empty row above the list. A
+   * register with a view switch keeps the heading clean and shares one toolbar
+   * row with it instead.
+   */
+  trailing?: ReactNode;
 }) {
   const label = loading ? null : registerCountLabel(count, total);
   return (
@@ -169,6 +180,7 @@ export function RegisterHeading({
       ) : (
         loading && <CountPillSkeleton />
       )}
+      {trailing}
       {description && (
         <p className="register-heading-description">{description}</p>
       )}
@@ -216,7 +228,11 @@ export function RegisterToolbar<Key extends string>({
   filters: { key: string; label: string; onRemove: () => void }[];
   onClearFilters: () => void;
   onClearAll: () => void;
-  /** Wide: beside sort. Phone: inside the Filter and sort sheet. */
+  /**
+   * The List/Board switch. Wide puts it beside sort; phone puts it on the
+   * page's own toolbar row beside the compact Filter or Sort button, so the
+   * Filter and sort sheet holds only sort and the filter fields.
+   */
   viewControl?: ReactNode;
   children?: ReactNode;
 }) {
@@ -247,8 +263,8 @@ export function RegisterToolbar<Key extends string>({
       {item.label}
     </SelectItem>
   ));
-  // Phone pairs search with one button that holds sort and view, plus any
-  // filter fields. A register that only sorts names it Sort.
+  // Phone puts one compact button on the page, which opens sort and any filter
+  // fields. A register that only sorts names it Sort.
   const hasFilters = Boolean(children);
   const filterName = phone
     ? hasFilters
@@ -284,12 +300,6 @@ export function RegisterToolbar<Key extends string>({
   );
   const filterContent = (
     <div className="register-filter-panel">
-      {phone && viewControl && (
-        <div className="register-sheet-view">
-          <p className="register-sheet-label">View</p>
-          {viewControl}
-        </div>
-      )}
       {phone && (
         <RegisterSortField
           value={sortValue}
@@ -330,59 +340,86 @@ export function RegisterToolbar<Key extends string>({
   );
   return (
     <div className="register-tools">
+      {/* Phone search lives in the shell's bottom bar, and this hidden marker
+          carries this register's own visibility with it: a background register
+          or a work page on top never claims the circle. */}
+      <PhonePageSearchAnchor
+        enabled={enabled}
+        value={search}
+        onChange={onSearchChange}
+        label={searchLabel}
+        placeholder={placeholder}
+        disabled={pending}
+      />
       <RegisterHeading
         title={title}
         count={count}
         total={total}
         description={description}
         loading={pending}
+        /* Phone pairs the compact Filter or Sort button with the heading when
+           the register has no view switch, so no half-empty toolbar row sits
+           above the list. A register with one shares the row below instead. */
+        trailing={phone && !viewControl && enabled ? filterButton : undefined}
       />
       {enabled && (
         <>
-          <div
-            className="register-toolbar"
-            data-loading={pending || undefined}
-            aria-busy={pending || undefined}
-          >
-            <InputGroup className="register-search" role="search">
-              <InputGroupAddon align="inline-start">
-                <Search aria-hidden />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                aria-label={searchLabel}
-                placeholder={placeholder}
-                value={search}
-                onChange={(event) => onSearchChange(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                disabled={pending}
-              />
-              {search.length > 0 && (
-                <InputGroupButton
-                  size="icon-sm"
-                  shape="circle"
-                  className="ui-search-clear"
-                  aria-label="Clear search"
-                  onClick={() => onSearchChange("")}
+          {phone ? (
+            <>
+              {/* A register with a view switch gives its first phone control a
+                  row of its own under the heading: the switch at the start
+                  edge and the Filter or Sort button at the end. */}
+              {viewControl && (
+                <div
+                  className="register-toolbar"
+                  data-loading={pending || undefined}
+                  aria-busy={pending || undefined}
                 >
-                  <X aria-hidden />
-                </InputGroupButton>
-              )}
-            </InputGroup>
-            {(children || phone) &&
-              (phone ? (
-                <>
+                  {viewControl}
                   {filterButton}
-                  <FieldActionSheet
-                    open={filtersOpen}
-                    onOpenChange={setFiltersOpen}
-                    title={filterName}
+                </div>
+              )}
+              <FieldActionSheet
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                title={filterName}
+              >
+                {filterContent}
+              </FieldActionSheet>
+            </>
+          ) : (
+            <div
+              className="register-toolbar"
+              data-loading={pending || undefined}
+              aria-busy={pending || undefined}
+            >
+              <InputGroup className="register-search" role="search">
+                <InputGroupAddon align="inline-start">
+                  <Search aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label={searchLabel}
+                  placeholder={placeholder}
+                  value={search}
+                  onChange={(event) => onSearchChange(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={pending}
+                />
+                {search.length > 0 && (
+                  <InputGroupButton
+                    size="icon-sm"
+                    shape="circle"
+                    className="ui-search-clear"
+                    aria-label="Clear search"
+                    onClick={() => onSearchChange("")}
                   >
-                    {filterContent}
-                  </FieldActionSheet>
-                </>
-              ) : (
+                    <X aria-hidden />
+                  </InputGroupButton>
+                )}
+              </InputGroup>
+              {children && (
                 <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
                   <PopoverTrigger render={filterButton} />
                   <PopoverContent
@@ -394,8 +431,7 @@ export function RegisterToolbar<Key extends string>({
                     {filterContent}
                   </PopoverContent>
                 </Popover>
-              ))}
-            {!phone && (
+              )}
               <Select
                 value={sortValue}
                 items={sortItems}
@@ -418,9 +454,9 @@ export function RegisterToolbar<Key extends string>({
                   {sortChoices}
                 </SelectContent>
               </Select>
-            )}
-            {!phone && viewControl}
-          </div>
+              {viewControl}
+            </div>
+          )}
           {filters.length > 0 && (
             <div
               className="register-filter-chips"

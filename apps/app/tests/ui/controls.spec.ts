@@ -129,7 +129,17 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     name: "Search raw material entries",
     includeHidden: true,
   });
-  await expect(search).toHaveAttribute("placeholder", "Search receipts");
+  if (isMobile) {
+    // Phone keeps the register's search in the shell's bottom bar: the circle
+    // opens it, and the field carries the register's own placeholder.
+    await page.locator(".mobile-search-circle").click();
+    await expect(
+      page.getByRole("searchbox", { name: "Search raw material entries" }),
+    ).toHaveAttribute("placeholder", "Search receipts");
+    await page.getByRole("button", { name: "Cancel search" }).click();
+  } else {
+    await expect(search).toHaveAttribute("placeholder", "Search receipts");
+  }
   const sort = page.getByRole("combobox", { name: "Sort records" });
   const filters = page.getByRole("button", {
     name: isMobile ? "Filter and sort" : "Filters",
@@ -183,27 +193,49 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     const after = await create.boundingBox();
     expect(after?.x).toBeCloseTo(before.x, 0);
     expect(after?.y).toBeCloseTo(before.y, 0);
-    await expectCentersAligned(page.locator(".register-search"), filters);
-    const radius = await filters.evaluate(
-      (el) => getComputedStyle(el).borderRadius,
-    );
-    await expect(page.locator(".register-search")).toHaveCSS(
-      "border-radius",
-      radius,
-    );
-    await filters.click();
-    const view = page.getByRole("group", { name: "View", exact: true });
+    // The register's search left the phone toolbar, so the List/Board switch
+    // and the compact Filter or Sort button share one page row: the switch at
+    // the start edge, the button at the end.
+    await expect(page.locator(".register-search")).toHaveCount(0);
+    const view = page.locator(".register-toolbar .register-view-control");
+    const [viewBox, filterBox] = await Promise.all([
+      view.boundingBox(),
+      filters.boundingBox(),
+    ]);
+    if (!viewBox || !filterBox)
+      throw new Error("Expected both toolbar controls to be visible");
+    expect(
+      Math.abs(
+        viewBox.y + viewBox.height / 2 - filterBox.y - filterBox.height / 2,
+      ),
+    ).toBeLessThan(2);
+    expect(viewBox.x).toBeLessThan(filterBox.x);
+    expect(viewBox.x + viewBox.width).toBeLessThanOrEqual(filterBox.x);
+    expect(
+      await page
+        .locator(".register-toolbar")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
     for (const label of ["List", "Board"]) {
       const segment = view.getByRole("button", { name: label, exact: true });
       const size = await segment.boundingBox();
       expect(size?.height).toBeGreaterThanOrEqual(44);
       expect(size?.width).toBeGreaterThanOrEqual(44);
     }
-    // The top bar's X closes the sheet; no bottom Done duplicates it.
+    await filters.click();
     const filterSheet = page.getByRole("dialog", {
       name: "Filter and sort",
       exact: true,
     });
+    // The view switch lives on the page now, so the sheet holds sort and the
+    // filter fields only.
+    await expect(
+      filterSheet.getByRole("group", { name: "View", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      filterSheet.getByText("Sort by", { exact: true }),
+    ).toBeVisible();
+    // The top bar's X closes the sheet; no bottom Done duplicates it.
     await expect(filterSheet.getByRole("button", { name: "Done" })).toHaveCount(
       0,
     );

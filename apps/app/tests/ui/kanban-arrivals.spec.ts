@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures/app";
-import { closeFilterSheet } from "./fixtures/filter-sheet";
+import { fillRegisterSearch } from "./fixtures/phone-search";
 import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import {
   jobSendRecordSchema,
@@ -103,21 +103,10 @@ function watchWrites(page: Page) {
   return writes;
 }
 
-async function switchView(
-  page: Page,
-  isMobile: boolean,
-  view: "Board" | "List",
-) {
-  if (isMobile) {
-    // Received has no filter fields, so its phone sheet button reads "Sort".
-    await page
-      .getByRole("button", { name: /^(Filter and sort|Sort)$/ })
-      .click();
-    await page.getByRole("button", { name: view, exact: true }).click();
-    await closeFilterSheet(page);
-  } else {
-    await page.getByRole("button", { name: view, exact: true }).click();
-  }
+/** List and Board sit on the page beside Filter or Sort, on phone too, so one
+ * tap switches the view without opening the filter sheet. */
+async function switchView(page: Page, view: "Board" | "List") {
+  await page.getByRole("button", { name: view, exact: true }).click();
 }
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
@@ -154,7 +143,7 @@ test("list and board show the same arrivals with matching, failed quality and re
     await expect(
       page.getByText(new RegExp(name)).filter({ visible: true }).first(),
     ).toBeVisible();
-  await switchView(page, isMobile, "Board");
+  await switchView(page, "Board");
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("view") === "board" &&
@@ -176,7 +165,7 @@ test("list and board show the same arrivals with matching, failed quality and re
     done.locator(`[data-record-id="${matched.arrival.id}"]`),
   ).toContainText("BOARD-MATCHED");
   await expect(done).toContainText("1 failed portion");
-  await switchView(page, isMobile, "List");
+  await switchView(page, "List");
   for (const name of ["BOARD-UNMATCHED", "BOARD-PARTIAL", "BOARD-MATCHED"])
     await expect(
       page.getByText(new RegExp(name)).filter({ visible: true }).first(),
@@ -211,7 +200,7 @@ test("Match by keyboard opens the real arrival form and Back makes no write", as
   ).toHaveValue("MOVE-CANCEL");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(card).toBeVisible();
-  await switchView(page, isMobile, "List");
+  await switchView(page, "List");
   await page
     .getByRole("button", {
       name: new RegExp(`^Match arrival .*${arrival.arrival.id}`),
@@ -370,7 +359,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
       table.getByRole("button", { name: "Try again", exact: true }),
     ).toBeVisible();
   }
-  await switchView(page, isMobile, "Board");
+  await switchView(page, "Board");
   await expect(
     page.getByRole("region", { name: "Received yarn board" }),
   ).toBeVisible();
@@ -389,7 +378,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
   await expect(needs.getByLabel("50 records")).toBeAttached();
   await retry.click();
   await expect(needs.getByLabel("51 records")).toBeAttached();
-  await switchView(page, isMobile, "List");
+  await switchView(page, "List");
   const lastArrival = page.getByText("CURSOR-50").filter({ visible: true });
   await expect
     .poll(async () => {
@@ -649,9 +638,11 @@ test("receives register avoids eager whole-list job-work/master loads and pagina
     /Showing 50 of 55 records/,
   );
   expect(eagerCalls).toEqual([]);
-  await page
-    .getByRole("searchbox", { name: "Search received yarn" })
-    .fill("RCV-03");
+  await fillRegisterSearch(
+    page,
+    page.getByRole("searchbox", { name: "Search received yarn" }),
+    "RCV-03",
+  );
   await expect(page.locator(".register-result-count")).toContainText(/1 of 55/);
   await expect(page.locator(".register-reveal-end")).toContainText(/1 record/);
 });

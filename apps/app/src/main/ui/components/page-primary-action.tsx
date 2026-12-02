@@ -7,11 +7,14 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/ui/components/ui/button";
 import { hasOpenOverlay, hasOpenWorkDialog } from "@/ui/components/work-tabs";
+import {
+  isAnchorVisible,
+  useAnchorVisible,
+} from "@/ui/components/phone-bottom-search";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -33,63 +36,6 @@ export type PagePrimaryActionProps = Omit<
   icon: ReactNode;
   label: string;
 };
-
-/**
- * A page is active only while none of its ancestors up to the scroll container
- * hides it: a background `work-page-host`, an inactive work layer and a
- * transition ghost clone all set one of these markers.
- */
-function isAnchorVisible(anchor: HTMLElement): boolean {
-  const stop = anchor.closest(".shell-main") ?? document.body;
-  for (
-    let element = anchor.parentElement;
-    element && element !== stop;
-    element = element.parentElement
-  ) {
-    if (
-      element.hidden ||
-      element.hasAttribute("inert") ||
-      element.classList.contains("shell-page-exit")
-    )
-      return false;
-  }
-  return true;
-}
-
-/**
- * Reports whether the page holding the anchor is the active one. Runs before
- * the first paint so a page that mounts already hidden never shows the action.
- */
-function useAnchorVisible(
-  anchorRef: RefObject<HTMLSpanElement | null>,
-  enabled: boolean,
-): boolean {
-  const [visible, setVisible] = useState(false);
-  useLayoutEffect(() => {
-    const anchor = anchorRef.current;
-    if (!enabled || !anchor) {
-      setVisible(false);
-      return;
-    }
-    setVisible(isAnchorVisible(anchor));
-    const observer = new MutationObserver(() => {
-      setVisible(isAnchorVisible(anchor));
-    });
-    const stop = anchor.closest(".shell-main") ?? document.body;
-    for (
-      let element: HTMLElement | null = anchor;
-      element && element !== stop;
-      element = element.parentElement
-    ) {
-      observer.observe(element, {
-        attributes: true,
-        attributeFilter: ["hidden", "inert", "class"],
-      });
-    }
-    return () => observer.disconnect();
-  }, [anchorRef, enabled]);
-  return visible;
-}
 
 /**
  * Phone FAB handoff. A sibling route swap unmounts one page's action and

@@ -69,16 +69,6 @@
 }
 
 @media (width < 768px) {
-  /* Home has no Filters or sort, so search and List/Board share one row. */
-  .process-toolbar .register-search {
-    flex: 1 1 calc(8rem * var(--text-scale));
-    width: auto;
-  }
-
-  .process-toolbar .register-view-control {
-    margin-inline-start: auto;
-  }
-
   /* Phone Board shows one column at a time, so a count of every company item
    * under it would read as missing records. Loading and errors still show. */
   .process-overview[data-view="board"]

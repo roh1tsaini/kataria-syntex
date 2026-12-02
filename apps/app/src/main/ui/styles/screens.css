@@ -354,20 +354,6 @@
   padding: var(--space-1-5);
 }
 
-.register-sheet-view {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline);
-}
-
-.register-sheet-label {
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-
 .register-bar {
   display: flex;
   min-height: var(--row-h-data);
@@ -2213,13 +2199,28 @@ button.receipt-title {
   .register-toolbar {
     flex: 1 1 auto;
   }
-  /* Search and Filter and sort share one row and one centre line down to
-   * 320px; the button wraps whole below search only when enlarged text leaves
-   * no room beside it. */
-  .register-search {
-    flex: 1 1 calc(5.5rem * var(--text-scale));
-    min-width: min(calc(5.5rem * var(--text-scale)), 100%);
+  /* Phone search left the toolbar for the shell's bottom bar, so the heading
+   * line carries the compact Filter or Sort button at its end when the
+   * register has no view switch. The button keeps the heading's own rhythm and
+   * wraps whole below the title only when enlarged text leaves no room beside
+   * it. */
+  .register-heading > .register-filter-button {
+    margin-inline-start: auto;
   }
+  /* A register with a List/Board switch moves both onto one page row under the
+   * heading: the switch takes the start edge at its own two-label width and
+   * the Filter or Sort button keeps the end edge. They share one centre line
+   * down to 320px, and the button wraps whole below the switch only when
+   * enlarged text leaves no room beside it, so the row never scrolls
+   * sideways. */
+  .register-toolbar:has(> .register-view-control) {
+    justify-content: space-between;
+  }
+  .register-toolbar > .register-view-control {
+    max-width: 100%;
+  }
+  /* The Filter or Sort button keeps its own width on the toolbar row and on
+   * the heading line down to 320px. */
   .register-toolbar > .register-filter-button {
     flex: 0 0 auto;
     padding-inline: var(--space-3);
@@ -2284,9 +2285,13 @@ button.receipt-title {
   }
   .page-primary-action {
     --fab-icon-size: calc(var(--icon-size) + 2px);
+    /* The bottom-left search circle owns the start corner of the same bottom
+       line, so the capsule's widest state stops short of it: the round trip of
+       both gutters, the circle and one inline gap. */
     --fab-max-w: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
-        max(var(--gutter), var(--safe-area-inset-right))
+        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
+        var(--space-inline)
     );
     --fab-circle-pad: calc(
       (var(--control-h-lg) - var(--fab-icon-size)) / 2 - var(--border-w)

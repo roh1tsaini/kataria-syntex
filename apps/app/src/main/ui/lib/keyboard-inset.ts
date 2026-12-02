@@ -136,6 +136,19 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/**
+ * The phone's whole-app search bar and its page search bar are fixed to the
+ * bottom edge and lift themselves above `--keyboard-inset`, so the field inside
+ * one never asks the page behind it to scroll.
+ */
+const FLOATING_SEARCH_BAR_SELECTOR =
+  ".phone-search-bar, .phone-page-search-bar";
+
+/** True when the focused field sits in one of the floating search bars. */
+export function isFloatingSearchField(field: Element): boolean {
+  return field.closest(FLOATING_SEARCH_BAR_SELECTOR) !== null;
+}
+
 function isEditableField(element: Element): element is HTMLElement {
   return (
     element instanceof HTMLInputElement ||
@@ -198,6 +211,7 @@ function revealFocusedField(field: Element | null): void {
   // No occlusion means nothing to reveal; desktop never scrolls for focus.
   if (state.inset <= 0 || !field || !isEditableField(field)) return;
   if (field.closest(FLOATING_ISLAND_SELECTOR)) return;
+  if (isFloatingSearchField(field)) return;
   const scroller = findScrollableAncestor(field);
   if (!scroller) return;
   const rect = field.getBoundingClientRect();

@@ -89,22 +89,17 @@ import {
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
-import { closeFilterSheet } from "./fixtures/filter-sheet";
+import {
+  fillRegisterSearch,
+  openRegisterSearch,
+} from "./fixtures/phone-search";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
 import type { Page } from "@playwright/test";
 
-async function switchView(
-  page: Page,
-  isMobile: boolean,
-  view: "Board" | "List",
-) {
-  if (isMobile) {
-    await page.getByRole("button", { name: /^Filter and sort/ }).click();
-    await page.getByRole("button", { name: view, exact: true }).click();
-    await closeFilterSheet(page);
-  } else {
-    await page.getByRole("button", { name: view, exact: true }).click();
-  }
+/** List and Board sit on the page beside Filter, on phone too, so one tap
+ * switches the view without opening the filter sheet. */
+async function switchView(page: Page, view: "Board" | "List") {
+  await page.getByRole("button", { name: view, exact: true }).click();
 }
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
@@ -150,7 +145,7 @@ test("board and list keep criteria and show recorded stock states", async ({
     fulfillRawRegister(route, entries, stock),
   );
   await page.goto("/raw-material?extra=retained");
-  await switchView(page, isMobile, "Board");
+  await switchView(page, "Board");
   const available = await openColumn(page, isMobile, "Available");
   await expect(available).toContainText("2");
   await expect(available).toContainText("Available: 60 kg");
@@ -164,18 +159,20 @@ test("board and list keep criteria and show recorded stock states", async ({
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
   });
-  await search.fill("BOARD-UNKNOWN");
+  await fillRegisterSearch(page, search, "BOARD-UNKNOWN");
   const filteredAvailable = await openColumn(page, isMobile, "Available");
   await expect(filteredAvailable).toContainText("1");
   await expect(filteredAvailable).toContainText("BOARD-UNKNOWN");
-  await switchView(page, isMobile, "List");
-  await expect(search).toHaveValue("BOARD-UNKNOWN");
+  await switchView(page, "List");
+  await expect(await openRegisterSearch(page, search)).toHaveValue(
+    "BOARD-UNKNOWN",
+  );
   await expect(
     page.locator(
       ".receipt-card:visible, .data-table tbody tr:not(.register-virtual-spacer):visible",
     ),
   ).toHaveCount(1);
-  await switchView(page, isMobile, "Board");
+  await switchView(page, "Board");
   await expect(page).toHaveURL(/extra=retained.*view=board/);
   await expect(await openColumn(page, isMobile, "Available")).toContainText(
     "BOARD-UNKNOWN",
@@ -336,7 +333,7 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
     receiptRows(page),
     "BOARD-SEND",
   );
-  await switchView(page, isMobile, "Board");
+  await switchView(page, "Board");
   await expect(
     page.getByRole("region", { name: "Raw material board" }),
   ).toBeVisible();
@@ -356,8 +353,12 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
   ).toBeVisible();
   await expect(page).toHaveURL(/view=board/);
   expect(sends).toBe(0);
+  // Coming back from a work page folds the phone bar away, so reopen it.
   await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    await openRegisterSearch(
+      page,
+      page.getByRole("searchbox", { name: "Search raw material entries" }),
+    ),
   ).toHaveValue("BOARD-SEND");
   await sendAction.click();
   send = page.locator('[data-work-page="job-send"]');

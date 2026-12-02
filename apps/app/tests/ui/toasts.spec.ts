@@ -10,11 +10,20 @@ type Win = {
   __settlePendingNotices?: () => Promise<void>;
 };
 
+/** Phone keeps a register's search behind the shell's bottom-left circle. */
+function phoneLayout(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 768;
+}
+
 /** The store is a Vite module, so the page imports it from the dev server. */
 async function openApp(page: Page) {
   await page.goto("/raw-material");
   await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    phoneLayout(page)
+      ? page.locator(
+          '.mobile-search-circle[aria-label="Search raw material entries"]',
+        )
+      : page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeVisible();
   await page.evaluate(async () => {
     const url = "/src/main/ui/components/toast-store.ts";
@@ -342,9 +351,13 @@ test.describe("notification stack", () => {
     page,
   }) => {
     await openApp(page);
-    const search = page.getByRole("searchbox", {
-      name: "Search raw material entries",
-    });
+    // Phone has no inline register field, so the bottom-left circle holds the
+    // page's focus instead of the search box.
+    const search = phoneLayout(page)
+      ? page.locator(".mobile-search-circle")
+      : page.getByRole("searchbox", {
+          name: "Search raw material entries",
+        });
     await search.focus();
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
@@ -518,11 +531,13 @@ test.describe("notification stack", () => {
     const viewport = page.viewportSize();
     if (!box || !viewport) throw new Error("Missing geometry");
     if (isMobile) {
+      // The header holds one circle now that Search moved to the bottom edge.
       const buttons = await page
-        .locator(".mobile-shell-header button")
+        .locator(".mobile-shell-header .mobile-shell-circle")
         .evaluateAll((elements) =>
           elements.map((element) => element.getBoundingClientRect().bottom),
         );
+      expect(buttons).toHaveLength(1);
       expect(box.y).toBeGreaterThanOrEqual(Math.max(...buttons));
       expect(box.x).toBeCloseTo(18, 0);
       expect(viewport.width - (box.x + box.width)).toBeCloseTo(18, 0);

@@ -64,6 +64,7 @@ import {
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
@@ -304,6 +305,7 @@ function useOverviewAccess(): { boardColumns: number; rawAllowed: boolean } {
 }
 
 function HomeSkeleton() {
+  const phone = useFormFactor();
   const { view } = useRegisterView("board");
   const { boardColumns, rawAllowed } = useOverviewAccess();
   const canCreate = useActionAllowed("receipts.manage");
@@ -330,23 +332,37 @@ function HomeSkeleton() {
           {/* A work role that reads none of the four sources gets no search
            * or note on the loaded screen; here the controls are the real
            * thing, disabled while the records resolve. */}
+          {boardColumns > 0 && phone && (
+            <PhonePageSearchAnchor
+              value=""
+              onChange={() => {}}
+              label="Search process overview"
+              placeholder="Search overview"
+              disabled
+            />
+          )}
           {boardColumns > 0 && (
             <div className="register-toolbar process-toolbar">
-              <InputGroup className="register-search" role="search">
-                <InputGroupAddon align="inline-start">
-                  <Search aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label="Search process overview"
-                  placeholder="Search overview"
-                  value=""
-                  onChange={() => {}}
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled
-                />
-              </InputGroup>
+              {/* Phone searches the overview from the shell's bottom bar, so
+                  the loading frame leaves the field off exactly as the loaded
+                  board does and only the view choice shares the row. */}
+              {!phone && (
+                <InputGroup className="register-search" role="search">
+                  <InputGroupAddon align="inline-start">
+                    <Search aria-hidden />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    aria-label="Search process overview"
+                    placeholder="Search overview"
+                    value=""
+                    onChange={() => {}}
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled
+                  />
+                </InputGroup>
+              )}
               <div className="register-view-control">
                 <SlidingChoiceGroup
                   role="group"
@@ -919,31 +935,39 @@ export function ShellBootSkeleton() {
         </aside>
         <div className="app-shell-col">
           {phone ? (
-            <header className="mobile-shell-header" aria-hidden>
-              <div className="mobile-header-controls">
+            <>
+              <header className="mobile-shell-header" aria-hidden>
+                <div className="mobile-header-controls">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    shape="circle"
+                    className="mobile-shell-circle"
+                    aria-label="Open navigation"
+                    disabled
+                  >
+                    <SidebarIcon />
+                  </Button>
+                  {/* The search trigger sits in the drawer and on the bottom
+                      edge now; the spacer keeps the title on the centre line. */}
+                  <span aria-hidden="true" />
+                </div>
+              </header>
+              {/* The bottom-left search circle holds its place from the first
+                  frame, so boot and the loaded shell share one bottom edge. */}
+              <div className="mobile-search-host" aria-hidden>
                 <Button
                   variant="outline"
                   size="icon"
                   shape="circle"
-                  className="mobile-shell-circle"
-                  aria-label="Open navigation"
-                  disabled
-                >
-                  <SidebarIcon />
-                </Button>
-                <span />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  shape="circle"
-                  className="mobile-shell-circle"
+                  className="mobile-shell-circle mobile-search-circle"
                   aria-label="Search"
                   disabled
                 >
                   <Search aria-hidden />
                 </Button>
               </div>
-            </header>
+            </>
           ) : topbar ? (
             <header
               className={

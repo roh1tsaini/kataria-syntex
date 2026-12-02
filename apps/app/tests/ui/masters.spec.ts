@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { registerRows, searchAndSettle } from "./fixtures/app";
+import { fillRegisterSearch } from "./fixtures/phone-search";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 test.beforeEach(async ({ page }) => {
@@ -590,7 +591,7 @@ test("denier creation updates entry pickers and master searches show an empty re
   await form.getByLabel("Name", { exact: true }).fill("600/192");
   await form.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(form).not.toBeVisible();
-  await page.getByRole("searchbox").fill("not-a-denier");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "not-a-denier");
   await expect(
     page.getByText("No matching records", { exact: true }),
   ).toBeVisible();
@@ -999,7 +1000,7 @@ test("quality parts build the fused name, spellings find it and duplicates are r
   await fits(page);
   await form.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(form).not.toBeVisible();
-  await page.getByRole("searchbox").fill("3-30");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "3-30");
   await expect(
     page.getByRole("button", { name: "Edit 3/30 SPUN", exact: true }),
   ).toBeVisible();
@@ -1007,7 +1008,7 @@ test("quality parts build the fused name, spellings find it and duplicates are r
     page.getByText("Spun · HSN 55092100 · Pink tube nose"),
   ).toBeVisible();
 
-  await page.getByRole("searchbox").fill("");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "");
   await page
     .getByRole("button", { name: "Add denier / quality", exact: true })
     .click();
@@ -1029,7 +1030,7 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   page,
 }) => {
   await page.goto("/masters?list=color");
-  await page.getByRole("searchbox").fill("लाल");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "लाल");
   await expect(
     page.getByRole("button", { name: "Edit RED", exact: true }),
   ).toBeVisible();
@@ -1066,7 +1067,7 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   await page.goBack();
 
   // The built-in In-house worker keeps its name and job-worker role fixed.
-  await page.getByRole("searchbox").fill("In-house");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "In-house");
   await page
     .getByRole("button", { name: "Edit In-house", exact: true })
     .click();
@@ -1099,7 +1100,11 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   await fits(page);
   await party.getByRole("button", { name: "Add party" }).click();
   await expect(party).not.toBeVisible();
-  await page.getByRole("searchbox").fill("name not printed");
+  await fillRegisterSearch(
+    page,
+    page.getByRole("searchbox"),
+    "name not printed",
+  );
   await expect(
     page.getByRole("button", { name: "Edit Quiet test buyer", exact: true }),
   ).toBeVisible();
@@ -1144,7 +1149,7 @@ test("entry pickers find a quality by another spelling and tare material saves",
   await fits(page);
   await tare.getByRole("button", { name: "Add tare item" }).click();
   await expect(tare).not.toBeVisible();
-  await page.getByRole("searchbox").fill("pvc");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "pvc");
   await expect(
     page.getByRole("button", { name: "Edit 42g PVC test cone", exact: true }),
   ).toBeVisible();

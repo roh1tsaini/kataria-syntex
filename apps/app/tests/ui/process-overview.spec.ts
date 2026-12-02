@@ -17,6 +17,10 @@ import {
   type WorkerArrivalPage,
 } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
+import {
+  fillRegisterSearch,
+  openRegisterSearch,
+} from "./fixtures/phone-search";
 import { dragCard } from "./fixtures/pointer-drag";
 
 type Demo = ReturnType<typeof createDemoApi>;
@@ -159,7 +163,7 @@ for (const theme of ["light", "dark"] as const) {
     const search = page.getByRole("searchbox", {
       name: "Search process overview",
     });
-    await search.fill("Surat Dye Works");
+    await fillRegisterSearch(page, search, "Surat Dye Works");
     await expect(await openColumn(page, isMobile, "Job work")).toContainText(
       send.number,
     );
@@ -171,7 +175,9 @@ for (const theme of ["light", "dark"] as const) {
     ).not.toContainText("Available:");
     await page.getByRole("button", { name: "List", exact: true }).click();
     await expect(page).toHaveURL(/view=list/);
-    await expect(search).toHaveValue("Surat Dye Works");
+    await expect(await openRegisterSearch(page, search)).toHaveValue(
+      "Surat Dye Works",
+    );
     const list = page.getByRole("region", { name: "Company process list" });
     await expect(list).toContainText(send.number);
     await expect(list).toContainText("OVERVIEW-RETURN");
@@ -206,7 +212,7 @@ test("Home names its queue, states the count and swaps in one no-match state", a
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
-  await search.fill("NO-SUCH-PROCESS-RECORD");
+  await fillRegisterSearch(page, search, "NO-SUCH-PROCESS-RECORD");
   // The shared no-match state stands in for the board, so columns never read
   // "No records here" beside a second message saying the search found nothing.
   await expect(
@@ -221,7 +227,7 @@ test("Home names its queue, states the count and swaps in one no-match state", a
   await expect(board).toHaveCount(0);
   await page.getByRole("button", { name: "Clear all", exact: true }).click();
   await expect(board).toBeVisible();
-  await expect(search).toHaveValue("");
+  await expect(await openRegisterSearch(page, search)).toHaveValue("");
 });
 
 test("an actionable return awaiting QC keeps its independent pending reason while matched returns stay under See all", async ({
@@ -248,9 +254,11 @@ test("an actionable return awaiting QC keeps its independent pending reason whil
   ).toHaveCount(0);
   await page.getByRole("button", { name: "List", exact: true }).click();
   const list = page.getByRole("region", { name: "Company process list" });
-  await page
-    .getByRole("searchbox", { name: "Search process overview" })
-    .fill("awaiting QC");
+  await fillRegisterSearch(
+    page,
+    page.getByRole("searchbox", { name: "Search process overview" }),
+    "awaiting QC",
+  );
   await expect(list).toContainText("OVERVIEW-RETURN");
   await expect(list).toContainText("1 awaiting QC");
   await expect(list).not.toContainText("With worker");
@@ -326,7 +334,9 @@ test("a partial send uses the receipt's actual batch, survives reload and return
     (url) => url.searchParams.get("task") === `send:${entry.id}`,
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(search).toHaveValue("OVERVIEW-SEND");
+  await expect(await openRegisterSearch(page, search)).toHaveValue(
+    "OVERVIEW-SEND",
+  );
   expect(sends).toBe(0);
   await openColumn(page, isMobile, "Factory stock");
   await card.getByRole("button", { name: /^Send / }).click();
@@ -355,7 +365,9 @@ test("a partial send uses the receipt's actual batch, survives reload and return
     .getByRole("button", { name: "Issue challan and send", exact: true })
     .click();
   await expect(form).toBeHidden();
-  await expect(search).toHaveValue("OVERVIEW-SEND");
+  await expect(await openRegisterSearch(page, search)).toHaveValue(
+    "OVERVIEW-SEND",
+  );
   await openColumn(page, isMobile, "Factory stock");
   await expect(card).toContainText("Available: 60 kg");
   await expect(await openColumn(page, isMobile, "Job work")).toContainText(
@@ -515,7 +527,7 @@ test("confirmed completion removes the closed send from Home while keeping it cl
     .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await expect(review).toHaveCount(0);
-  await expect(search).toHaveValue(send.number);
+  await expect(await openRegisterSearch(page, search)).toHaveValue(send.number);
   await openColumn(page, isMobile, "Job work");
   await expect(card).toHaveCount(0);
   expect(writes).toBe(1);
@@ -846,12 +858,12 @@ test("overview search runs server-side across all company items and List view bo
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
-  await search.fill("OV-REF-260");
+  await fillRegisterSearch(page, search, "OV-REF-260");
   await expect(end).toContainText("1 record");
   await expect(
     page.getByRole("region", { name: "Company process list" }),
   ).toContainText("OV-REF-260");
-  await search.fill("");
+  await fillRegisterSearch(page, search, "");
   await expect(end).toHaveText("Showing 20 of 264 records");
 
   const scrollRegion = page.locator(".shell-scroll:visible").first();

@@ -312,6 +312,19 @@ function ruleBlock(css: string, selector: string): string {
   return css.slice(start, endOfBalanced(css, open));
 }
 
+/** Every rule block that starts with `selector`, in file order. */
+function ruleBlocks(css: string, selector: string): string[] {
+  const blocks: string[] = [];
+  let from = 0;
+  for (;;) {
+    const start = css.indexOf(selector, from);
+    if (start < 0) return blocks;
+    const block = ruleBlock(css.slice(start), selector);
+    if (block.length > 0) blocks.push(block);
+    from = start + selector.length;
+  }
+}
+
 /** One rule block anchored where `selector` matches at a line start, so a
  * qualified rule on the same class (`.register-summary …`) can never stand
  * in for the base rule a substring lookup would find first. */
@@ -371,6 +384,9 @@ const INERT_MARKER_CLASSES: readonly string[] = [
   // pending toolbar and the register skeletons alike: a scoping hook for
   // tests, with no rule of its own in any stylesheet.
   "register-view-choices",
+  // Worn beside `register-toolbar` by Home's queue and its skeleton: a scoping
+  // hook for the loading tests, with no rule of its own in any stylesheet.
+  "process-toolbar",
   "register-loading-column",
   "devices-register",
   "master-register",
@@ -477,6 +493,247 @@ test("ShellBootSkeleton mirrors the shell's phone DOM and carries its stylesheet
     "the shell mounts its panel inside the !phone gate",
   ).toBeGreaterThan(shellGate);
   expect(shellPanel).toBeLessThan(shellGateEnd);
+});
+
+test("the phone bottom search sits level with the primary action and rides the keyboard", () => {
+  const shell = readSource("..", "components", "shell.css");
+  const screens = readSource("..", "styles", "screens.css");
+
+  // The circle is the top-left navigation circle's twin: same 44px frosted
+  // circle, fixed at the bottom edge on the start side.
+  const circle = ruleBlock(
+    shell,
+    '.mobile-search-circle[data-slot="button"] {',
+  );
+  expect(circle, "the bottom search circle is fixed").toContain(
+    "position: fixed",
+  );
+  expect(circle).toContain(
+    "left: max(var(--gutter), var(--safe-area-inset-left))",
+  );
+  expect(circle, "the circle rides above the page content").toContain(
+    "z-index: 25",
+  );
+  // The exact centre line of the 48px primary action, whose own rule keeps the
+  // shared bottom offset and height.
+  expect(circle).toContain("(var(--control-h-lg) - var(--control-h)) / 2");
+  const action = ruleBlock(screens, ".page-primary-action {");
+  expect(action, "the primary action keeps its own bottom offset").toContain(
+    "bottom: calc(var(--space-group) + var(--safe-area-inset-bottom))",
+  );
+  expect(
+    action,
+    "the primary action states the height the circle centres on",
+  ).toContain("height: var(--control-h-lg)");
+
+  // Both phone search bars share one floating slot, so opening search is a
+  // horizontal morph with no vertical jump.
+  const bar = ruleBlock(
+    shell,
+    ":is(.phone-search-bar, .phone-page-search-bar) {",
+  );
+  expect(bar.length, "one slot serves both phone search bars").toBeGreaterThan(
+    0,
+  );
+  expect(bar).toContain("(var(--control-h-lg) - var(--control-h)) / 2");
+  expect(bar, "the bar floats above the soft keyboard").toContain(
+    "var(--keyboard-inset, 0px) + var(--space-3)",
+  );
+  expect(bar).toContain(
+    "grid-template-columns: minmax(0, 1fr) var(--control-h)",
+  );
+
+  // The closed pill is the circle itself, so the two hand over in place.
+  const closedPill = ruleBlock(
+    shell,
+    '[data-phase="closed"] > .phone-search-pill {',
+  );
+  expect(closedPill).toContain(
+    "inset(\n      0 calc(100% - var(--control-h)) 0 0 round var(--radius-full)\n    )",
+  );
+  expect(closedPill, "the closed pill never shifts sideways").toContain(
+    "transform: translate3d(0, 0, 0)",
+  );
+
+  // A live page filter marks the folded circle.
+  expect(shell).toContain(
+    '.mobile-search-circle[data-slot="button"][data-active="true"] {',
+  );
+
+  // The capsule stops short of the circle at every width and text size.
+  const fab = ruleBlock(screens, "--fab-max-w: calc(");
+  expect(fab).toContain("var(--control-h) -");
+  expect(fab).toContain("var(--space-inline)");
+});
+
+test("a work page's save bar moves the phone search circle out of its corner", () => {
+  const shell = readSource("..", "components", "shell.css");
+
+  // The save bar paints at z-index 20 and the circle at 25, so the circle would
+  // sit on top of Save and Cancel unless its host leaves while the bar is on
+  // screen. Only a bar on the page the person is looking at counts: a hidden or
+  // inert layer keeps its own bar in the DOM. Whitespace is compared away
+  // because the selector wraps at whatever width the formatter picks.
+  const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
+  const tight = phone.replace(/\s+/g, "");
+  expect(tight, "a visible save bar hides the circle's host").toContain(
+    ".app-shell-col:has(.shell-main.work-page-actions:not([hidden],[hidden]*,[inert],[inert]*)).mobile-search-host{display:none",
+  );
+});
+
+test("the phone register row holds the List/Board switch beside the Filter or Sort button", () => {
+  const screens = readSource("..", "styles", "screens.css");
+
+  // One row, one centre line: both controls share the toolbar's baseline and
+  // wrap instead of pushing the page sideways.
+  const toolbar = anchoredRuleBlock(screens, /^\.register-toolbar \{/m);
+  expect(toolbar.length, "the toolbar keeps its own rule").toBeGreaterThan(0);
+  expect(toolbar).toContain("flex-wrap: wrap");
+  expect(toolbar).toContain("align-items: center");
+  expect(toolbar).toContain("gap: var(--space-inline)");
+
+  // Phone starts the row with the switch and ends it with the compact Filter
+  // or Sort button, clamped to the row's width at 320px and 150% text scale.
+  const phoneRules = mediaBlocks(screens, "@media (width < 768px)").join("\n");
+  expect(phoneRules.length, "the phone block is still there").toBeGreaterThan(
+    0,
+  );
+  expect(
+    phoneRules,
+    "the switch starts the page row and the button ends it",
+  ).toContain(
+    ".register-toolbar:has(> .register-view-control) {\n    justify-content: space-between;",
+  );
+  expect(phoneRules, "the switch never outgrows the row").toContain(
+    ".register-toolbar > .register-view-control {\n    max-width: 100%;",
+  );
+  expect(
+    phoneRules,
+    "a register without a switch keeps the button on the heading row",
+  ).toContain(
+    ".register-heading > .register-filter-button {\n    margin-inline-start: auto;",
+  );
+
+  // The View row the phone sheet used to hold left with its classes.
+  expect(screens).not.toContain(".register-sheet-view");
+  expect(screens).not.toContain(".register-sheet-label");
+});
+
+test("the phone drawer owns ONE navigation circle at the page toggle's own spot", () => {
+  const shell = readSource("..", "components", "shell.css");
+  const source = readSource("app-shell.tsx");
+  const flat = (css: string) => css.replace(/\s+/g, " ");
+  const topInset =
+    "calc( var(--surface-padding) + max(var(--safe-area-inset-top), var(--chrome-top-inset)) )";
+
+  // The drawer header leads with the Close circle and puts the company pill to
+  // its right, so no second `panel-left` circle can appear beside it.
+  const header = source.slice(
+    source.indexOf('className="shell-drawer-header"'),
+  );
+  const closeAt = header.indexOf("shell-drawer-close");
+  const companyAt = header.indexOf('className="shell-company-control"');
+  expect(closeAt, "the drawer header holds the Close circle").toBeGreaterThan(
+    -1,
+  );
+  expect(companyAt, "the drawer header holds the company pill").toBeGreaterThan(
+    closeAt,
+  );
+  expect(header).toContain('aria-label="Close navigation"');
+  expect(header).toContain('title="Close navigation"');
+
+  // The page's own trigger gives the spot up while the drawer owns it, so the
+  // two circles are never painted side by side.
+  expect(source).toContain(
+    'className="mobile-shell-circle mobile-nav-trigger"',
+  );
+  expect(shell).toContain(
+    ".app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,",
+  );
+  expect(shell).toContain(
+    ".app-shell-root:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger {",
+  );
+  const hidden = ruleBlock(
+    shell,
+    ".app-shell-root:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger {",
+  );
+  expect(hidden).toContain("opacity: 0");
+  expect(hidden).toContain("pointer-events: none");
+
+  // An opening edge swipe dissolves the trigger across the start of the
+  // gesture; a dismissing swipe keeps it hidden until the drawer has closed.
+  const openingSwipe = ruleBlock(
+    shell,
+    ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {",
+  );
+  expect(openingSwipe).toContain(
+    "opacity: clamp(0, calc(1 - var(--drawer-swipe-progress, 0) * 4), 1)",
+  );
+  expect(openingSwipe).toContain("transition: none");
+  const closingSwipe = ruleBlock(
+    shell,
+    ".app-shell-root:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {",
+  );
+  expect(closingSwipe).toContain("opacity: 0");
+  expect(closingSwipe).toContain("transition: none");
+
+  // The drawer header starts on the page header's exact top and start insets,
+  // so the one circle never jumps as the drawer takes over. Both headers own
+  // more than one rule, so read the one that carries the padding.
+  const withPadding = (selector: string) =>
+    flat(
+      ruleBlocks(shell, selector).find((block) => block.includes("padding:")) ??
+        "",
+    );
+  const drawerHeader = withPadding(".shell-drawer-header {");
+  const pageHeader = withPadding(".mobile-shell-header {");
+  expect(
+    drawerHeader,
+    "the drawer header starts on the page header's line",
+  ).toContain(topInset);
+  expect(pageHeader).toContain(topInset);
+  expect(
+    drawerHeader,
+    "the drawer header starts on the page header's column",
+  ).toContain("max(var(--gutter), var(--safe-area-inset-left))");
+  expect(pageHeader).toContain(
+    "max(var(--gutter), var(--safe-area-inset-left))",
+  );
+
+  // The one circle is the page toggle's own 44px circle.
+  const close = ruleBlock(shell, '.shell-drawer-close[data-slot="button"] {');
+  expect(close).toContain("width: var(--control-h)");
+  expect(close).toContain("height: var(--control-h)");
+  expect(close).toContain("flex-shrink: 0");
+  expect(close).toContain("border-radius: var(--radius-full)");
+  expect(close).toContain(
+    "border: var(--border-w) solid var(--sidebar-border)",
+  );
+
+  // The pill centres on the circle's axis without ever moving it: their shared
+  // row is exactly one circle tall.
+  const pillRow = flat(
+    ruleBlock(shell, ".shell-drawer-header .shell-company-control {"),
+  );
+  expect(pillRow).toContain("height: var(--control-h)");
+  expect(pillRow).toContain("align-items: center");
+
+  // The `panel-left` band morphs instead of snapping on and off.
+  const band = ruleBlock(shell, ".sidebar-icon-fill {");
+  expect(band, "the band stays in the SVG").not.toContain("display: none");
+  expect(band).toContain("opacity: 0");
+  expect(band).toContain("transform: scaleX(0)");
+  expect(band).toContain("transform-origin: 3px 12px");
+  const filled = ruleBlock(shell, '.sidebar-icon-fill[data-open="true"],');
+  expect(filled).toContain("opacity: 1");
+  expect(filled).toContain("transform: scaleX(1)");
+  const drawerBand = ruleBlock(
+    shell,
+    ".shell-nav-drawer[data-open]:not([data-starting-style]):not(",
+  );
+  expect(drawerBand).toContain(".shell-drawer-close");
+  expect(drawerBand).toContain("opacity: 1");
+  expect(drawerBand).toContain("transform: scaleX(1)");
 });
 
 test("MetricStrip keeps its phone geometry fixed between loading and loaded figures", () => {

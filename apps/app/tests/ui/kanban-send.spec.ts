@@ -2,8 +2,11 @@ import { expect, registerRows, searchAndSettle, test } from "./fixtures/app";
 import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
-import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
+import {
+  fillRegisterSearch,
+  openRegisterSearch,
+} from "./fixtures/phone-search";
 
 async function seed(api: ReturnType<typeof createDemoApi>) {
   const date = new Date().toISOString().slice(0, 10);
@@ -80,18 +83,10 @@ async function choose(page: Page, field: string, option: RegExp | string) {
   await page.getByRole("option", { name: option }).click();
 }
 
-async function switchView(
-  page: Page,
-  isMobile: boolean,
-  view: "Board" | "List",
-) {
-  if (isMobile) {
-    await page.getByRole("button", { name: /^Filter and sort/ }).click();
-    await page.getByRole("button", { name: view, exact: true }).click();
-    await closeFilterSheet(page);
-  } else {
-    await page.getByRole("button", { name: view, exact: true }).click();
-  }
+/** List and Board sit on the page beside Filter, on phone too, so one tap
+ * switches the view without opening the filter sheet. */
+async function switchView(page: Page, view: "Board" | "List") {
+  await page.getByRole("button", { name: view, exact: true }).click();
 }
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
@@ -120,7 +115,7 @@ for (const theme of ["light", "dark"] as const) {
       registerRows(page),
       send.number,
     );
-    await switchView(page, isMobile, "Board");
+    await switchView(page, "Board");
     await expect(page).toHaveURL(/view=board/);
     const openCol = await openColumn(page, isMobile, "Open");
     const card = openCol.locator(`[data-record-id="${send.id}"]`);
@@ -164,9 +159,12 @@ for (const theme of ["light", "dark"] as const) {
           .locator(`[data-record-id="${send.id}"]`),
       ).toBeVisible();
     }
-    await switchView(page, isMobile, "List");
+    await switchView(page, "List");
     await expect(
-      page.getByRole("searchbox", { name: "Search job work" }),
+      await openRegisterSearch(
+        page,
+        page.getByRole("searchbox", { name: "Search job work" }),
+      ),
     ).toHaveValue(send.number);
     await expect(page.getByText(send.number).first()).toBeVisible();
   });
@@ -224,9 +222,11 @@ test("a missing balance stays unknown in both views and offers no move", async (
     route.fulfill({ json: { balances: {} } }),
   );
   await page.goto("/send-to-job-worker");
-  await page
-    .getByRole("searchbox", { name: "Search job work" })
-    .fill(send.number);
+  await fillRegisterSearch(
+    page,
+    page.getByRole("searchbox", { name: "Search job work" }),
+    send.number,
+  );
   await expect(page.locator(".register-result-count")).toContainText("1");
   await expect(
     page.getByText("Balance unknown", { exact: true }),
@@ -236,7 +236,7 @@ test("a missing balance stays unknown in both views and offers no move", async (
       name: new RegExp(`^(Move|Receive|Review) ${send.number}`),
     }),
   ).toHaveCount(0);
-  await switchView(page, isMobile, "Board");
+  await switchView(page, "Board");
   const unknownCol = await openColumn(page, isMobile, "Balance unknown");
   const card = unknownCol.locator(`[data-record-id="${send.id}"]`);
   await expect(card).toContainText("Balance unknown");

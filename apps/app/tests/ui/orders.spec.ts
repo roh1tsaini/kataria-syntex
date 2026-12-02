@@ -4,6 +4,7 @@ import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 import { openOrderDetails } from "./fixtures/order-form";
+import { fillRegisterSearch } from "./fixtures/phone-search";
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -52,15 +53,15 @@ for (const theme of ["light", "dark"] as const) {
       /Showing all \d+ records|1 record/,
     );
     const search = page.getByRole("searchbox", { name: "Search orders" });
-    await search.fill("ORD-1");
+    await fillRegisterSearch(page, search, "ORD-1");
     await expect(
       page.getByRole("button", { name: /^ORD-1/ }).first(),
     ).toBeVisible();
-    await search.fill("zzzz-no-order");
+    await fillRegisterSearch(page, search, "zzzz-no-order");
     await expect(page.locator(".register-result-count")).toContainText(
       /0 of \d+/,
     );
-    await search.clear();
+    await fillRegisterSearch(page, search, "");
     const filterName = isMobile ? "Filter and sort" : "Filters";
     await page.getByRole("button", { name: filterName, exact: true }).click();
     await expect(
@@ -71,22 +72,21 @@ for (const theme of ["light", "dark"] as const) {
       page.getByText("Denier", { exact: true }).last(),
     ).toBeVisible();
     if (isMobile) {
-      await page.getByRole("button", { name: "Board", exact: true }).click();
+      // The view switch sits on the page beside Filter, never in the sheet.
+      await expect(
+        page
+          .getByRole("dialog", { name: "Filter and sort", exact: true })
+          .getByRole("group", { name: "View", exact: true }),
+      ).toHaveCount(0);
       await closeFilterSheet(page);
     } else {
       await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Board", exact: true }).click();
     }
+    await page.getByRole("button", { name: "Board", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Orders board, loaded orders" }),
     ).toBeVisible();
-    if (isMobile) {
-      await page.getByRole("button", { name: filterName, exact: true }).click();
-      await page.getByRole("button", { name: "List", exact: true }).click();
-      await closeFilterSheet(page);
-    } else {
-      await page.getByRole("button", { name: "List", exact: true }).click();
-    }
+    await page.getByRole("button", { name: "List", exact: true }).click();
     await page.getByRole("button", { name: "New order", exact: true }).click();
     const form = page.locator('[data-work-page="order-form"]');
     await expect(form).toBeVisible();

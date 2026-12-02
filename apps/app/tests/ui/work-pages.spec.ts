@@ -2,12 +2,14 @@ import {
   test,
   expect,
   newReceipt,
+  openReceiptDetail,
   openReceiptEdit,
   openReceiptHistory,
   receiptDetailPage,
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
+import { reopenRegisterSearch } from "./fixtures/phone-search";
 import type { Page } from "@playwright/test";
 
 const SCROLL_CONTAINER =
@@ -163,6 +165,9 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
     ).toHaveCount(0);
+    // The form's own save bar owns the bottom edge, so the search circle steps
+    // out instead of painting over Cancel and Save.
+    await expect(page.locator(".mobile-search-circle")).toBeHidden();
   }
   expect(
     await page.evaluate(
@@ -177,9 +182,51 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
       page.getByRole("button", { name: "Open navigation" }),
     ).toBeVisible();
   await expect(page).toHaveURL(/\/raw-material$/);
-  await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
-  ).toBeVisible();
+  if (isMobile) {
+    // The register's search comes back as the shell's bottom-left circle; the
+    // inline field only exists on wide layouts. It returns as soon as the
+    // form's save bar leaves the screen.
+    await expect(page.locator(".mobile-search-circle")).toBeVisible();
+    await expect(
+      page.locator(
+        '.mobile-search-circle[aria-label="Search raw material entries"]',
+      ),
+    ).toBeVisible();
+  } else {
+    await expect(
+      page.getByRole("searchbox", { name: "Search raw material entries" }),
+    ).toBeVisible();
+  }
+});
+
+test("a filtered register comes back with its search circle still marked", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone keeps a page search in the bottom circle");
+  await page.goto("/raw-material");
+  const rows = receiptRows(page);
+  await expect(rows.first()).toBeVisible();
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+  });
+  await searchAndSettle(search, rows, "KS-1048");
+  await expect(rows).toHaveCount(1);
+
+  // The record replaces the register, so the bar goes with it.
+  await openReceiptDetail(page, rows.first());
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(receiptDetailPage(page)).toBeHidden();
+
+  // The saved filter still narrows the list, so the folded circle keeps its
+  // mark and the words are one tap from being read or changed.
+  await expect(rows).toHaveCount(1);
+  const circle = page.locator(
+    '.mobile-search-circle[aria-label="Search raw material entries"]',
+  );
+  await expect(circle).toHaveAttribute("data-active", "true");
+  const field = await reopenRegisterSearch(page, search);
+  await expect(field).toHaveValue("KS-1048");
 });
 
 test("nested stock page returns to the receipt draft", async ({ page }) => {
@@ -393,11 +440,11 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   await expect(
     page.getByRole("heading", { name: "Raw material", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("searchbox", {
-      name: "Search raw material entries",
-    })
-    .fill("UNSAFE-BACK-1");
+  await searchAndSettle(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    receiptRows(page),
+    "UNSAFE-BACK-1",
+  );
   await expect(receiptRows(page)).toHaveCount(1);
 });
 
@@ -578,7 +625,9 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   if (isMobile) {
-    await expect(page.getByRole("button", { name: "Search" })).toBeFocused();
+    // Phone steps back through the shell's bottom-left search circle before
+    // the header's own back circle: the page's back nav is wide only.
+    await expect(page.locator(".mobile-search-circle")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
   }
   await expect(

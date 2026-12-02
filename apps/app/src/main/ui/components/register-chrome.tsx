@@ -19,6 +19,7 @@ import {
 } from "@/ui/components/ui/sliding-choice";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
+import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import { cn } from "@/ui/lib/cn";
 import { getMotionTiming } from "@/ui/lib/motion";
 
@@ -206,7 +207,10 @@ const SORT_TRIGGER_CLASS =
  * `RegisterToolbar`'s own shape and copy — search field, filter, sort and
  * view controls disabled exactly as `pending` renders them — so
  * `.register-toolbar` holds the live toolbar's box from the first paint and
- * no static control ever waits as a grey bar.
+ * no static control ever waits as a grey bar. Phone draws the loaded toolbar's
+ * own row: the compact Filter or Sort button alone on the heading when the
+ * register has no view switch, and that switch beside the button in
+ * `.register-toolbar` when it has one, so loading and loaded match exactly.
  */
 export function PendingRegisterToolbar({
   showViewControl = false,
@@ -233,123 +237,137 @@ export function PendingRegisterToolbar({
   view?: "list" | "board";
 }) {
   const phone = useFormFactor();
+  // Phone holds the compact Filter or Sort button on the heading's own line, so
+  // the loading frame and the loaded register draw the same row. A register
+  // with a view switch moves the button to the toolbar row below the heading,
+  // exactly as the loaded toolbar does. The register's search itself lives in
+  // the shell's bottom bar and claims its circle here as soon as this frame
+  // paints.
+  const phoneFilter = phone ? (
+    <Button
+      type="button"
+      variant="outline"
+      className="register-filter-button"
+      aria-label={showFilters ? "Filter and sort" : "Sort"}
+      aria-haspopup="dialog"
+      aria-expanded={false}
+      disabled
+    >
+      {showFilters ? <ListFilter aria-hidden /> : <ArrowDownUp aria-hidden />}
+      {showFilters ? "Filter" : "Sort"}
+    </Button>
+  ) : null;
+  // One switch for both rows: the wide toolbar's last control and the phone
+  // row's first, so the two frames never drift apart.
+  const viewControl = showViewControl ? (
+    <div className="register-view-control">
+      <SlidingChoiceGroup
+        role="group"
+        aria-label="View"
+        className="register-view-choices segmented-choice"
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={view === "list"}
+          data-choice-item=""
+          disabled
+        >
+          <SlidingChoiceIndicator active={view === "list"} />
+          List
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={view === "board"}
+          data-choice-item=""
+          disabled
+        >
+          <SlidingChoiceIndicator active={view === "board"} />
+          Board
+        </Button>
+      </SlidingChoiceGroup>
+    </div>
+  ) : null;
   return (
     <div className="register-tools" aria-hidden>
+      <PhonePageSearchAnchor
+        value=""
+        onChange={() => {}}
+        label={searchLabel}
+        placeholder={placeholder}
+        disabled
+      />
       <div className="register-heading">
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}
         <CountPillSkeleton />
+        {!showViewControl && phoneFilter}
         {description && (
           <p className="register-heading-description">{description}</p>
         )}
       </div>
-      <div className="register-toolbar" data-loading="" aria-busy="true">
-        <InputGroup className="register-search" role="search">
-          <InputGroupAddon align="inline-start">
-            <Search aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label={searchLabel}
-            placeholder={placeholder}
-            value=""
-            onChange={() => {}}
-            autoComplete="off"
-            spellCheck={false}
-            disabled
-          />
-        </InputGroup>
-        {phone ? (
-          // Phone pairs search with one button that holds sort and view, plus
-          // any filter fields. A register that only sorts names it Sort, so
-          // this button's name, icon and copy follow `showFilters` exactly as
-          // the loaded toolbar branches on its own filter fields.
-          <Button
-            type="button"
-            variant="outline"
-            className="register-filter-button"
-            aria-label={showFilters ? "Filter and sort" : "Sort"}
-            aria-haspopup="dialog"
-            aria-expanded={false}
-            disabled
-          >
-            {showFilters ? (
-              <ListFilter aria-hidden />
-            ) : (
-              <ArrowDownUp aria-hidden />
-            )}
-            {showFilters ? "Filter" : "Sort"}
-          </Button>
-        ) : (
-          <>
-            {showFilters && (
-              <Button
-                type="button"
-                variant="outline"
-                className="register-filter-button"
-                aria-label="Filters"
-                aria-haspopup="dialog"
-                aria-expanded={false}
-                disabled
-              >
-                <ListFilter aria-hidden />
-                Filters
-              </Button>
-            )}
-            <button
+      {phone && showViewControl && (
+        <div className="register-toolbar" data-loading="" aria-busy="true">
+          {viewControl}
+          {phoneFilter}
+        </div>
+      )}
+      {!phone && (
+        <div className="register-toolbar" data-loading="" aria-busy="true">
+          <InputGroup className="register-search" role="search">
+            <InputGroupAddon align="inline-start">
+              <Search aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label={searchLabel}
+              placeholder={placeholder}
+              value=""
+              onChange={() => {}}
+              autoComplete="off"
+              spellCheck={false}
+              disabled
+            />
+          </InputGroup>
+          {showFilters && (
+            <Button
               type="button"
-              data-slot="select-trigger"
-              data-size="default"
-              data-layout="content"
-              className={cn(SORT_TRIGGER_CLASS, "register-sort-picker")}
-              aria-label="Sort records"
+              variant="outline"
+              className="register-filter-button"
+              aria-label="Filters"
+              aria-haspopup="dialog"
+              aria-expanded={false}
               disabled
             >
-              <ArrowDownUp
-                className="size-(--icon-size) text-muted-foreground"
-                aria-hidden
-              />
-              <span data-slot="select-value">{sortLabel}</span>
-              <ChevronDown
-                className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
-                aria-hidden
-              />
-            </button>
-            {showViewControl && (
-              <div className="register-view-control">
-                <SlidingChoiceGroup
-                  role="group"
-                  aria-label="View"
-                  className="register-view-choices segmented-choice"
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={view === "list"}
-                    data-choice-item=""
-                    disabled
-                  >
-                    <SlidingChoiceIndicator active={view === "list"} />
-                    List
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={view === "board"}
-                    data-choice-item=""
-                    disabled
-                  >
-                    <SlidingChoiceIndicator active={view === "board"} />
-                    Board
-                  </Button>
-                </SlidingChoiceGroup>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+              <ListFilter aria-hidden />
+              Filters
+            </Button>
+          )}
+          <button
+            type="button"
+            data-slot="select-trigger"
+            data-size="default"
+            data-layout="content"
+            className={cn(SORT_TRIGGER_CLASS, "register-sort-picker")}
+            aria-label="Sort records"
+            disabled
+          >
+            <ArrowDownUp
+              className="size-(--icon-size) text-muted-foreground"
+              aria-hidden
+            />
+            <span data-slot="select-value">{sortLabel}</span>
+            <ChevronDown
+              className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
+              aria-hidden
+            />
+          </button>
+          {viewControl}
+        </div>
+      )}
     </div>
   );
 }

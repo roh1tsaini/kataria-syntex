@@ -1,6 +1,42 @@
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
 
 test.use({ reducedMotion: "no-preference" });
+
+/**
+ * The phone header holds one circle at its start edge and an empty spacer, one
+ * circle wide, where the top-right Search circle used to sit. The title pill
+ * fills the column between them, so its right gap is the gutter, that spacer
+ * and one inline gap.
+ */
+async function expectPhoneHeaderRow(page: Page, topic: Locator) {
+  const bar = page.locator(".mobile-shell-header");
+  const circles = bar.locator(".mobile-shell-circle");
+  await expect(circles).toHaveCount(1);
+  const barBox = await bar.boundingBox();
+  const circle = await circles.first().boundingBox();
+  const pill = await topic.boundingBox();
+  if (!barBox || !circle || !pill) throw new Error("Missing header geometry");
+  expect(circle.width).toBeCloseTo(44, 0);
+  expect(circle.height).toBeCloseTo(44, 0);
+  expect(Math.abs(pill.y - circle.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(pill.x - (circle.x + circle.width + 10))).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    Math.abs(
+      barBox.x +
+        barBox.width -
+        (pill.x + pill.width) -
+        (circle.x - barBox.x + circle.width + 10),
+    ),
+  ).toBeLessThanOrEqual(1);
+}
+
+/** The register's own search circle, which claims the page's list filter. */
+function pageSearchCircle(page: Page, label: string) {
+  return page.locator(`.mobile-search-circle[aria-label="${label}"]`);
+}
 
 for (const mode of ["light", "dark"] as const) {
   test(`${mode} title appears only after the entire heading has scrolled away`, async ({
@@ -15,7 +51,7 @@ for (const mode of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: mode });
     await page.goto("/raw-material");
     await expect(
-      page.getByRole("searchbox", { name: "Search raw material entries" }),
+      pageSearchCircle(page, "Search raw material entries"),
     ).toBeVisible();
     const title = page.getByRole("heading", {
       name: "Raw material",
@@ -28,7 +64,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
     await expect(topic).toHaveCSS("backdrop-filter", "none");
-    await expect(bar.locator(".mobile-shell-circle")).toHaveCount(2);
+    await expect(bar.locator(".mobile-shell-circle")).toHaveCount(1);
     for (const control of await bar.locator(".mobile-shell-circle").all()) {
       await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
@@ -107,16 +143,13 @@ for (const mode of ["light", "dark"] as const) {
       0,
     );
     expect(bounds.height).toBeCloseTo(44, 0);
-    const menu = await bar
-      .getByRole("button", { name: "Open navigation" })
-      .boundingBox();
-    const search = await bar
-      .getByRole("button", { name: "Search" })
-      .boundingBox();
-    if (!menu || !search) throw new Error("Missing phone controls");
-    expect(bounds.x).toBeCloseTo(menu.x + menu.width + 10, 0);
-    expect(bounds.x + bounds.width).toBeCloseTo(search.x - 10, 0);
+    await expectPhoneHeaderRow(page, topic);
     await expect(topic).toHaveCSS("text-align", "center");
+    const menu = await bar
+      .locator(".mobile-shell-circle")
+      .first()
+      .boundingBox();
+    if (!menu) throw new Error("Missing phone controls");
     for (const gapX of [menu.x + menu.width + 5, bounds.x + bounds.width + 5]) {
       expect(
         await page.evaluate(
@@ -173,7 +206,7 @@ test("scrolling titles respect reduced motion and follow layout changes", async 
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/raw-material");
   await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    pageSearchCircle(page, "Search raw material entries"),
   ).toBeVisible();
   const scroll = page.locator(".shell-scroll");
   const phoneTopic = page.locator(".mobile-shell-header .shell-page-topic");
@@ -281,7 +314,7 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
   test.skip(!isMobile, "Phone scrolling title");
   await page.goto("/raw-material");
   await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    pageSearchCircle(page, "Search raw material entries"),
   ).toBeVisible();
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
@@ -303,16 +336,9 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
     await expect(topic).toHaveCSS("transform", "none");
     await expect(topic).toHaveCSS("border-radius", "22px");
     await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
-    const menu = await bar
-      .getByRole("button", { name: "Open navigation" })
-      .boundingBox();
-    const search = await bar
-      .getByRole("button", { name: "Search" })
-      .boundingBox();
+    await expectPhoneHeaderRow(page, topic);
     const pill = await topic.boundingBox();
-    if (!menu || !search || !pill) throw new Error("Missing pill geometry");
-    expect(pill.x).toBeCloseTo(menu.x + menu.width + 10, 0);
-    expect(pill.x + pill.width).toBeCloseTo(search.x - 10, 0);
+    if (!pill) throw new Error("Missing pill geometry");
     expect(pill.height).toBeGreaterThanOrEqual(44);
     expect(
       await topic.evaluate(
@@ -368,17 +394,13 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   ).toBe(true);
   const pill = await topic.boundingBox();
   const header = await bar.boundingBox();
-  const search = await bar
-    .getByRole("button", { name: "Search" })
-    .boundingBox();
-  if (!pill || !header || !search) throw new Error("Missing pill geometry");
+  if (!pill || !header) throw new Error("Missing pill geometry");
+  await expectPhoneHeaderRow(page, topic);
   expect(pill.height).toBeCloseTo(44, 0);
   expect(pill.y + pill.height).toBeLessThanOrEqual(header.y + header.height);
-  expect(pill.y).toBeCloseTo(search.y, 0);
-  expect(pill.x + pill.width).toBeCloseTo(search.x - 10, 0);
 
   // Bold borders reach the floating circles and pill.
-  const circle = bar.getByRole("button", { name: "Search" });
+  const circle = page.locator(".mobile-search-circle");
   const edges = () =>
     Promise.all(
       [circle, topic].map((element) =>
@@ -408,15 +430,19 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
     element.scrollTop = 450;
   });
   await expect(topic).toHaveAttribute("data-visible", "true");
-  // Hidden header chrome leaves no blurred layer behind open Search.
+  // Hidden header chrome leaves no blurred layer behind open Search. The
+  // register's Search moved to the drawer and the bottom-left circle, so the
+  // header holds only its navigation circle.
   await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
-  await circle.click();
+  await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
   await expect(topic).toHaveCSS("backdrop-filter", "none");
   for (const control of await bar.locator(".mobile-shell-circle").all()) {
     await expect(control).toHaveCSS("backdrop-filter", "none");
     await expect(control).toHaveCSS("opacity", "0");
   }
+  // The bottom-left circle steps aside too: only the search bar stays painted.
+  await expect(circle).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Exit search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
   await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);

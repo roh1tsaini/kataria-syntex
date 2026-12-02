@@ -5,6 +5,7 @@ import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
 type Box = { top: number; height: number };
 type ChromeBoxes = {
   header: Box | null;
+  heading: Box | null;
   toolbar: Box | null;
   register: Box | null;
 };
@@ -27,9 +28,13 @@ async function chromeBoxes(page: Page): Promise<ChromeBoxes> {
       return null;
     };
     const main = document.querySelector("#main-content");
-    if (!main) return { header: null, toolbar: null, register: null };
+    if (!main)
+      return { header: null, heading: null, toolbar: null, register: null };
     return {
       header: box(main.querySelectorAll(".page-header")),
+      // Phone puts the compact Filter or Sort button on this heading line, so
+      // the row it owns must hold its box across the swap.
+      heading: box(main.querySelectorAll(".register-heading")),
       toolbar: box(
         main.querySelectorAll(
           ".register-section .register-toolbar, .process-toolbar",
@@ -190,6 +195,12 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
           loadingBoxes.header,
           loadedBoxes.header,
           "top and height",
+        );
+        expectStableBox(
+          ".register-heading",
+          loadingBoxes.heading,
+          loadedBoxes.heading,
+          "top",
         );
         if (keepsToolbar) {
           expectStableBox(

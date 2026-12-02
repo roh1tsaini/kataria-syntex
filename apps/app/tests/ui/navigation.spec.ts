@@ -283,7 +283,9 @@ for (const mode of ["light", "dark"] as const) {
     const topic = header.locator(".shell-page-topic");
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
-    await expect(header.getByRole("button")).toHaveCount(2);
+    // One circle: the top-right Search circle moved to the drawer and the
+    // bottom-left circle.
+    await expect(header.getByRole("button")).toHaveCount(1);
     const title = page.getByRole("heading", {
       name: "Raw material",
       exact: true,
@@ -399,19 +401,27 @@ for (const mode of ["light", "dark"] as const) {
     await page.keyboard.press("Control+k");
     await expect(drawer).toBeHidden();
     await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-    const searchDialog = page.locator('[data-phone-search-pill="true"]');
-    await expect(searchDialog).toBeVisible();
+    const searchBar = page.locator(".phone-search-bar");
+    await expect(searchBar).toBeVisible();
     await expect(
-      searchDialog.getByRole("combobox", { name: "Search", exact: true }),
+      searchBar.getByRole("combobox", { name: "Search", exact: true }),
     ).toBeFocused();
-    await expect(
-      page.getByRole("searchbox", {
-        name: "Search raw material entries",
-        includeHidden: true,
-      }),
-    ).toBeVisible();
+    // Results sit above the bar, and the register's own filter stays folded:
+    // this page's circle filters the list, so whole-app search is not it.
+    await expect(page.locator(".phone-search-results")).toBeVisible();
+    await expect(page.locator(".phone-page-search-bar")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(searchDialog).toBeHidden();
+    await expect(searchBar).toBeHidden();
+
+    // The drawer's own Search row opens the same whole-app search on a list
+    // page, where the bottom-left circle filters the register instead.
+    await menu.click();
+    await drawer.locator("button.shell-search-trigger").click();
+    await expect(drawer).toBeHidden();
+    await expect(searchBar).toBeVisible();
+    await page.getByRole("button", { name: "Exit search" }).click();
+    await expect(searchBar).toBeHidden();
+    await expect(menu).toHaveCSS("opacity", "1");
 
     await menu.click();
     const settingsLink = drawer
@@ -442,6 +452,61 @@ for (const mode of ["light", "dark"] as const) {
     ).toBeGreaterThan(1);
   });
 }
+
+test("phone navigation keeps one inline circle at the page's top-left corner", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const menu = page.locator(".mobile-nav-trigger");
+  await expect(menu).toHaveCSS("opacity", "1");
+  const closed = await menu.boundingBox();
+  if (!closed) throw new Error("Missing navigation circle");
+  expect(closed.width).toBeCloseTo(44, 0);
+  expect(closed.height).toBeCloseTo(44, 0);
+  await menu.click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+  // The page's own trigger steps aside so the drawer's Close can sit in its
+  // exact spot: never two panel-left circles side by side.
+  await expect(menu).toHaveCSS("opacity", "0");
+  const close = drawer.locator(".shell-drawer-close");
+  await expect(close).toHaveAttribute("aria-label", "Close navigation");
+  const opened = await close.boundingBox();
+  if (!opened) throw new Error("Missing drawer close circle");
+  expect(Math.abs(opened.x - closed.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(opened.y - closed.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(opened.width - 44)).toBeLessThanOrEqual(2);
+  expect(Math.abs(opened.height - 44)).toBeLessThanOrEqual(2);
+  // Close leads the drawer's own header row, at the page header's gutter.
+  const header = drawer.locator(".shell-drawer-header");
+  expect(
+    await header.evaluate(
+      (element) => element.firstElementChild?.className ?? "",
+    ),
+  ).toContain("shell-drawer-close");
+  expect(
+    await page.evaluate(
+      () =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".mobile-nav-trigger, .shell-drawer-close",
+          ),
+        ).filter(
+          (element) =>
+            element.getClientRects().length > 0 &&
+            getComputedStyle(element).opacity !== "0",
+        ).length,
+    ),
+  ).toBe(1);
+  await close.click();
+  await expect(drawer).toBeHidden();
+  await expect(menu).toHaveCSS("opacity", "1");
+  await expect(menu).toBeFocused();
+});
 
 test("phone drawer clears its page effects with the slide", async ({
   page,

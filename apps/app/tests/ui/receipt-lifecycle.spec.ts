@@ -10,6 +10,10 @@ import {
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
+import {
+  clearRegisterSearch,
+  fillRegisterSearch,
+} from "./fixtures/phone-search";
 import type { Page } from "@playwright/test";
 
 /** Raw material keeps its secondary page actions in one "More" menu. */
@@ -129,7 +133,7 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await expect(receiptRows(page)).toHaveCount(0);
     await page.goto("/raw-material");
-    await page.getByRole("searchbox").fill("E2E-LOT");
+    await fillRegisterSearch(page, page.getByRole("searchbox"), "E2E-LOT");
     await expect(receiptRows(page)).toHaveCount(1);
     await expect(receiptRows(page)).toContainText("12.345");
   });
@@ -368,7 +372,7 @@ test("an uncertain save preserves the draft and explicitly retries the original 
   expect(writes[0]?.id).toBeTruthy();
   expect(writes[0]?.createdAt).toBeTruthy();
   expect(writes[1]).toEqual(writes[0]);
-  await page.getByRole("searchbox").fill("E2E-LOT");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "E2E-LOT");
   await expect(receiptRows(page)).toHaveCount(1);
 });
 
@@ -403,7 +407,7 @@ test("a pending save disables repeat submission and dismissal", async ({
     release();
   }
   await expect(form).toBeHidden();
-  await page.getByRole("searchbox").fill("E2E-LOT");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "E2E-LOT");
   await expect(receiptRows(page)).toHaveCount(1);
 });
 
@@ -466,7 +470,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(receiptDetailPage(page)).toBeHidden();
 
-  await search.fill("");
+  await clearRegisterSearch(page, search);
   await expect(receiptRows(page).first()).toBeVisible();
   await page.getByRole("button", { name: "New receipt", exact: true }).click();
   await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -599,7 +603,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(receiptDetailPage(page)).toBeHidden();
 
-  await search.fill("");
+  await clearRegisterSearch(page, search);
   await openRawAction(page, "Opening stock");
   await expect(
     form.getByRole("heading", { name: "Opening stock", exact: true }),
@@ -615,7 +619,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
     .click();
   await expect(form).toBeHidden();
 
-  await search.fill("OPEN-001");
+  await fillRegisterSearch(page, search, "OPEN-001");
   const openRow = receiptRows(page).filter({ hasText: "OPEN-001" });
   await expect(openRow).toHaveCount(1);
   await expect(openRow).toContainText("Opening stock");

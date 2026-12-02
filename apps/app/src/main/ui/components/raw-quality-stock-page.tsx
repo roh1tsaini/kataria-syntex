@@ -35,6 +35,8 @@ import {
 } from "@/ui/components/ui/empty";
 import { WeightInput } from "@/ui/components/weight-input";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import "@/ui/styles/job-work.css";
 import { referenceLabel } from "@/ui/lib/reference-label";
 
@@ -61,6 +63,7 @@ export function RawQualityStockPage({
   onBack: () => void;
   onOpenStock: (entryId: string) => void;
 }) {
+  const phone = useFormFactor();
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const activeCompanyId = useMasters((state) => state.activeCompanyId);
@@ -189,36 +192,48 @@ export function RawQualityStockPage({
         )}
 
         <div className="flex flex-wrap items-end justify-between gap-(--space-grid)">
-          <Field className="min-w-56 flex-1">
-            <FieldLabel htmlFor="quality-stock-search">
-              Search quality, owner or reference
-            </FieldLabel>
-            <InputGroup>
-              <InputGroupAddon align="inline-start">
-                <Search aria-hidden />
-              </InputGroupAddon>
-              <InputGroupInput
-                id="quality-stock-search"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Denier, owner, lot, DO or challan"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {search.length > 0 && (
-                <InputGroupButton
-                  size="icon-sm"
-                  shape="circle"
-                  className="ui-search-clear"
-                  aria-label="Clear search"
-                  onClick={() => setSearch("")}
-                >
-                  <X aria-hidden />
-                </InputGroupButton>
-              )}
-            </InputGroup>
-          </Field>
+          {/* Phone searches these entries from the shell's bottom bar, so the
+              scope choice keeps the row to itself. */}
+          {phone && (
+            <PhonePageSearchAnchor
+              value={search}
+              onChange={setSearch}
+              label="Search quality, owner or reference"
+              placeholder="Denier, owner, lot, DO or challan"
+            />
+          )}
+          {!phone && (
+            <Field className="min-w-56 flex-1">
+              <FieldLabel htmlFor="quality-stock-search">
+                Search quality, owner or reference
+              </FieldLabel>
+              <InputGroup>
+                <InputGroupAddon align="inline-start">
+                  <Search aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="quality-stock-search"
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Denier, owner, lot, DO or challan"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {search.length > 0 && (
+                  <InputGroupButton
+                    size="icon-sm"
+                    shape="circle"
+                    className="ui-search-clear"
+                    aria-label="Clear search"
+                    onClick={() => setSearch("")}
+                  >
+                    <X aria-hidden />
+                  </InputGroupButton>
+                )}
+              </InputGroup>
+            </Field>
+          )}
           <SlidingChoiceGroup
             role="group"
             aria-label="Quality stock scope"

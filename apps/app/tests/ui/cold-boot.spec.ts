@@ -6,6 +6,7 @@ type Box = { top: number; left: number; height: number };
 type BootFrame = {
   pageTitle: Box | null;
   metricStrip: Box | null;
+  registerHeading: Box | null;
   toolbar: Box | null;
   register: Box | null;
 };
@@ -26,6 +27,9 @@ async function frameBoxes(page: Page): Promise<BootFrame> {
     return {
       pageTitle: box(".page-title"),
       metricStrip: box(".metric-strip"),
+      // The register's heading line carries the phone's compact Filter or Sort
+      // button, so it holds its own row from the boot frame on.
+      registerHeading: box(".register-heading"),
       toolbar: box(".register-toolbar"),
       register: box(".ui-register"),
     };
@@ -70,7 +74,18 @@ function drift(
  * reserved strip (placeholder bars and its reserved notes line) against the
  * loaded strip holding real figures and notes.
  */
-for (const path of ["/pvc-tubes", "/raw-material"]) {
+/**
+ * One cold-boot route per toolbar shape. `viewSwitch` says whether the
+ * register shows a List/Board switch: a register that has one puts its phone
+ * controls on a `.register-toolbar` row, and a register without one keeps the
+ * compact Filter or Sort button on the `.register-heading` line instead. Those
+ * two shapes hold their own frames, so each route is measured against the one
+ * it really paints.
+ */
+for (const { path, viewSwitch } of [
+  { path: "/pvc-tubes", viewSwitch: false },
+  { path: "/raw-material", viewSwitch: true },
+]) {
   test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({
     page,
   }) => {
@@ -174,13 +189,45 @@ for (const path of ["/pvc-tubes", "/raw-material"]) {
     ).toBeLessThanOrEqual(2);
     expect(
       drift(
-        ".register-toolbar top",
-        bootBoxes.toolbar,
-        loadedBoxes.toolbar,
+        ".register-heading top",
+        bootBoxes.registerHeading,
+        loadedBoxes.registerHeading,
         "top",
       ),
-      "the loaded toolbar starts where the boot skeleton's did",
+      "the loaded heading starts where the boot skeleton's did",
     ).toBeLessThanOrEqual(2);
+    expect(
+      drift(
+        ".register-heading height",
+        bootBoxes.registerHeading,
+        loadedBoxes.registerHeading,
+        "height",
+      ),
+      "the loaded heading keeps the boot skeleton's height",
+    ).toBeLessThanOrEqual(2);
+    if (!phone || viewSwitch) {
+      expect(
+        drift(
+          ".register-toolbar top",
+          bootBoxes.toolbar,
+          loadedBoxes.toolbar,
+          "top",
+        ),
+        "the loaded toolbar starts where the boot skeleton's did",
+      ).toBeLessThanOrEqual(2);
+    } else {
+      // Phone shows a toolbar row only beside a List/Board switch. Without one
+      // the Filter or Sort button rides the heading line, so both frames must
+      // paint no row at all: the heading drift above is the whole contract.
+      expect(
+        bootBoxes.toolbar,
+        "a phone register without a view switch paints no toolbar row while it boots",
+      ).toBeNull();
+      expect(
+        loadedBoxes.toolbar,
+        "the loaded phone register keeps no toolbar row",
+      ).toBeNull();
+    }
     expect(
       drift(
         ".ui-register top",

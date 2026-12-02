@@ -79,14 +79,22 @@
   height: var(--sidebar-icon-size);
 }
 /* The `panel-left` toggle fills its left band while the sidebar is open. The
-   band carries the open state itself (a drawer trigger's `aria-expanded`), so
-   a static button and the phone drawer agree without extra shell state. */
+   band always stays in the SVG and grows from the glyph's own left edge, so the
+   fill is a morph rather than a snap. The band carries the open state itself (a
+   static button's `data-open`, a drawer trigger's `aria-expanded`), so a static
+   button and the phone drawer agree without extra shell state. */
 .sidebar-icon-fill {
-  display: none;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: 3px 12px;
+  transition:
+    opacity var(--duration-morph-open) var(--ease-morph),
+    transform var(--duration-morph-open) var(--ease-morph);
 }
 .sidebar-icon-fill[data-open="true"],
 [aria-expanded="true"] > svg > .sidebar-icon-fill {
-  display: inline;
+  opacity: 1;
+  transform: scaleX(1);
 }
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
@@ -585,13 +593,13 @@
 .shell-sidebar .company-switcher-sidebar[data-slot="button"]:active {
   background: var(--sidebar-pressed);
 }
-/* The phone drawer pill and the Close circle share one height, set on the
-   header. It never drops below the touch size and grows with enlarged text
-   so the name's one line always fits: height = one label line + 2 x
-   (inset + border). The radius is half that height, so the pill is an exact
-   capsule. The mark is a circle inset equally on top, bottom and start,
-   concentric with the pill's end. A long name ends in an ellipsis, and the
-   mark, label and chevron sit on one horizontal axis. */
+/* The phone drawer pill keeps one height, set on the header, beside the Close
+   circle. It never drops below the touch size and grows with enlarged text so
+   the name's one line always fits: height = one label line + 2 x (inset +
+   border). The radius is half that height, so the pill is an exact capsule. The
+   mark is a circle inset equally on top, bottom and start, concentric with the
+   pill's end. A long name ends in an ellipsis, and the mark, label and chevron
+   sit on one horizontal axis. */
 .shell-drawer-header {
   --company-pill-line-h: 1.3;
   --company-pill-h: max(
@@ -711,8 +719,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .shell-drawer-header {
   display: flex;
   flex-shrink: 0;
-  /* The pill and its Close circle share one height, so their centres meet. */
-  align-items: center;
+  /* The Close circle sits at the header's start edge, level with the page
+     header's own toggle to the pixel. The pill's own row is one circle tall, so
+     a taller pill centres on the circle's axis without moving the circle. */
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-inline);
   padding: calc(
@@ -720,7 +730,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
         max(var(--safe-area-inset-top), var(--chrome-top-inset))
     )
     var(--space-grid) var(--space-group)
-    max(var(--space-grid), var(--safe-area-inset-left));
+    max(var(--gutter), var(--safe-area-inset-left));
+}
+.shell-drawer-header .shell-company-control {
+  height: var(--control-h);
+  align-items: center;
 }
 @container phone-drawer (inline-size < 290px) {
   .company-switcher-drawer[data-slot="button"] {
@@ -740,23 +754,45 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     padding-inline-start: var(--space-4);
   }
 }
-/* Close matches the company pill: same outer diameter and drawer colors, so
-   pressing it never flashes the page's secondary fill. The fill paints under
-   the button's transparent edge (which forced colors still draws), so it
-   covers the same outer circle as the pill's visible edge. */
-.shell-drawer-header [data-slot="button"][data-variant="secondary"] {
-  width: var(--company-pill-h);
-  height: var(--company-pill-h);
+/* The Close circle is the page toggle's twin at the page toggle's own
+   coordinates: the same `--control-h` circle, the same full radius and the same
+   solid hairline edge, painted in the drawer's own tones so it never flashes
+   the page's fill. It leads the header, so exactly one circle is on screen
+   whether the drawer is closed or open. */
+.shell-drawer-close[data-slot="button"] {
+  width: var(--control-h);
+  height: var(--control-h);
+  flex-shrink: 0;
+  border: var(--border-w) solid var(--sidebar-border);
+  border-radius: var(--radius-full);
   background: var(--sidebar-hover);
   background-clip: border-box;
+  color: var(--foreground);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
-  .shell-drawer-header [data-slot="button"][data-variant="secondary"]:hover {
+  .shell-drawer-close[data-slot="button"]:hover {
     background: var(--sidebar-pressed);
   }
 }
-.shell-drawer-header [data-slot="button"][data-variant="secondary"]:active {
+.shell-drawer-close[data-slot="button"]:active {
   background: color-mix(in srgb, var(--sidebar), var(--foreground) 15%);
+}
+/* The drawer's own circle fills its left band as the drawer settles, so the one
+   circle reads as a single continuous shape from closed to open. */
+.shell-drawer-close .sidebar-icon-fill {
+  opacity: 0;
+  transform: scaleX(0);
+}
+.shell-nav-drawer[data-open]:not([data-starting-style]):not([data-ending-style])
+  .shell-drawer-close
+  .sidebar-icon-fill {
+  opacity: 1;
+  transform: scaleX(1);
 }
 @media (forced-colors: active) {
   .company-switcher-drawer[data-slot="button"]:is(
@@ -764,8 +800,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       :active,
       [aria-expanded="true"]
     ),
-  .shell-drawer-header
-    [data-slot="button"][data-variant="secondary"]:is(:hover, :active) {
+  .shell-drawer-close[data-slot="button"]:is(:hover, :active) {
     border-color: Highlight;
   }
 }
@@ -1842,9 +1877,12 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   .shell-main {
     min-height: 0;
+    /* The bottom-left search circle sits on every phone page, so the page's own
+       end padding clears it even where no floating action exists. */
     padding: var(--gutter) max(var(--gutter), var(--safe-area-inset-right))
       calc(
-        max(var(--space-7), var(--safe-area-inset-bottom)) +
+        var(--space-group) + (var(--control-h-lg) - var(--control-h)) / 2 +
+          var(--control-h) + var(--space-grid) + var(--safe-area-inset-bottom) +
           var(--keyboard-inset, 0px)
       )
       max(var(--gutter), var(--safe-area-inset-left));
@@ -2153,7 +2191,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-nav-drawer,
   .shell-drawer-scrim,
   .app-shell-col,
-  .app-shell-col::after {
+  .app-shell-col::after,
+  .sidebar-icon-fill,
+  .shell-drawer-close[data-slot="button"] {
     transition: none;
   }
   .app-shell-col,
@@ -2273,21 +2313,122 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
       var(--ease-morph), var(--ease-morph);
   }
-  .phone-search-bar {
-    position: absolute;
-    z-index: 1;
-    top: calc(
-      var(--surface-padding) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+  /* One navigation circle exists at a time. While the drawer owns the page's
+     top-left spot, the page's own trigger steps aside on the circle's own quick
+     fade, so the peeking page never shows a second `panel-left` circle beside
+     the drawer's Close. */
+  .app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,
+  .app-shell-root:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* An opening edge swipe dissolves the trigger across the first quarter of the
+     gesture, exactly as the fixed drawer's own circle is revealed underneath. */
+  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {
+    opacity: clamp(0, calc(1 - var(--drawer-swipe-progress, 0) * 4), 1);
+    transition: none;
+  }
+  /* A dismissing swipe stays hidden while the drawer's circle is still on
+     screen and hands back only once the drawer has closed. */
+  .app-shell-root:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {
+    opacity: 0;
+    transition: none;
+  }
+  /* The bottom-left search circle is the top-left navigation circle's twin:
+     the same 44px frosted circle fixed at the bottom edge, level with the
+     bottom-right primary action to the pixel, so the two sit on one line. */
+  .mobile-search-host {
+    display: contents;
+  }
+  /* A work page's own save bar owns the bottom-left corner: while that bar is
+     on screen the circle steps out, so Save and Cancel are never covered. A
+     hidden or inert layer keeps its bar in the DOM, so only a bar on the page
+     the person is looking at counts. */
+  .app-shell-col:has(
+      .shell-main
+        .work-page-actions:not([hidden], [hidden] *, [inert], [inert] *)
+    )
+    .mobile-search-host {
+    display: none;
+  }
+  .mobile-search-circle[data-slot="button"] {
+    position: fixed;
+    left: max(var(--gutter), var(--safe-area-inset-left));
+    bottom: calc(
+      var(--space-group) + var(--safe-area-inset-bottom) +
+        (var(--control-h-lg) - var(--control-h)) / 2
     );
+    z-index: 25;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      opacity var(--duration-morph-open) var(--ease-morph),
+      transform var(--duration-morph-open) var(--ease-morph);
+  }
+  /* The circle hands its slot to the morphing pill and only returns once the
+     pill has folded away, so the two are never painted side by side. */
+  .mobile-search-host[data-search-open="true"]
+    .mobile-search-circle[data-slot="button"],
+  .mobile-search-host[data-occluded="true"]
+    .mobile-search-circle[data-slot="button"] {
+    opacity: 0;
+    transform: scale(0.95);
+    pointer-events: none;
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-fast), var(--duration-morph-exit),
+      var(--duration-morph-exit);
+  }
+  /* A page filter that is narrowing the list stays visible while the bar is
+     folded away, so a filtered register never looks like a complete one. */
+  .mobile-search-circle[data-slot="button"][data-active="true"] {
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .mobile-search-circle[data-slot="button"][data-active="true"]::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-0-5));
+    border: calc(var(--border-w) * 2) solid var(--primary);
+    border-radius: var(--radius-full);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .mobile-search-circle[data-slot="button"][data-active="true"]::after {
+      border-color: Highlight;
+    }
+  }
+  /* One floating slot for both phone searches: the whole-app bar and a page's
+     own bar share the circle's exact bottom edge, so opening search is a pure
+     horizontal morph with no vertical jump. Once the keyboard opens they both
+     ride above `--keyboard-inset` instead of hiding behind it. */
+  :is(.phone-search-bar, .phone-page-search-bar) {
+    position: fixed;
+    z-index: 26;
     left: max(var(--gutter), var(--safe-area-inset-left));
     right: max(var(--gutter), var(--safe-area-inset-right));
+    bottom: max(
+      calc(
+        var(--space-group) + var(--safe-area-inset-bottom) +
+          (var(--control-h-lg) - var(--control-h)) / 2
+      ),
+      calc(var(--keyboard-inset, 0px) + var(--space-3))
+    );
     height: var(--control-h);
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--control-h);
     gap: var(--space-2-5);
     align-items: center;
     pointer-events: auto;
+  }
+  /* Where the platform reports the keyboard in one step, the bar follows it on
+     the shared morph curve instead of jumping; a platform that animates the
+     inset itself moves `bottom` frame by frame already. */
+  :root[data-keyboard-animated="false"]
+    :is(.phone-search-bar, .phone-page-search-bar) {
+    transition: bottom var(--duration-morph-open) var(--ease-morph);
   }
   .phone-search-pill {
     display: flex;
@@ -2303,6 +2444,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       inset 0 var(--border-w) 0 var(--navigation-control-highlight),
       var(--shadow-control);
   }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .phone-search-pill {
+      background: var(--navigation-control-surface);
+    }
+  }
   .phone-search-pill input {
     min-width: 0;
     flex: 1;
@@ -2311,16 +2457,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     outline: 0;
     color: var(--foreground);
   }
+  /* The overlay owns no box of its own: the backdrop, the results and the bar
+     sit where their own rules put them, so the bar can be pinned to the bottom
+     edge instead of the top one. */
   .phone-search-overlay {
     position: fixed;
     inset: 0;
     z-index: 31;
-    padding: calc(
-        var(--control-h) + var(--surface-padding) * 2 +
-          max(var(--safe-area-inset-top), var(--chrome-top-inset))
-      )
-      max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
-      max(var(--gutter), var(--safe-area-inset-left));
+    pointer-events: none;
   }
   .phone-search-backdrop {
     position: absolute;
@@ -2328,26 +2472,51 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     width: 100%;
     height: 100%;
     background: var(--scrim);
+    pointer-events: auto;
   }
-  .phone-search-exit[data-slot="button"] {
-    width: var(--control-h);
-    height: var(--control-h);
-  }
+  /* Results fill from the top safe area down to just above the floating bar,
+     so neither the bar nor the keyboard can cover a row. */
   .phone-search-results {
-    position: relative;
+    position: absolute;
+    top: calc(
+      var(--control-h) + var(--surface-padding) * 2 +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    );
+    right: max(var(--gutter), var(--safe-area-inset-right));
+    bottom: calc(
+      max(
+          calc(
+            var(--space-group) + var(--safe-area-inset-bottom) +
+              (var(--control-h-lg) - var(--control-h)) / 2
+          ),
+          calc(var(--keyboard-inset, 0px) + var(--space-3))
+        ) +
+        var(--control-h) + var(--space-inline) + var(--space-2)
+    );
+    left: max(var(--gutter), var(--safe-area-inset-left));
     display: flex;
-    flex-direction: column;
-    max-height: 100%;
     min-width: 0;
-    /* The keyboard covers the overlay's lower end; the results box ends
-       above it so no row scrolls out of sight behind the keyboard. */
-    padding: var(--surface-padding) var(--surface-padding)
-      calc(var(--surface-padding) + var(--keyboard-inset, 0px))
-      var(--surface-padding);
+    flex-direction: column;
+    padding: var(--surface-padding);
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-overlay);
     background: var(--card);
     box-shadow: var(--shadow-float);
+    pointer-events: auto;
+  }
+  .phone-search-results > .search-results-pane {
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+  .phone-search-results .choice-options {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .phone-search-exit[data-slot="button"] {
+    width: var(--control-h);
+    height: var(--control-h);
+    pointer-events: auto;
   }
   .phone-search-pill {
     clip-path: inset(0 0 0 0 round var(--radius-full));
@@ -2378,22 +2547,25 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     > :is(.phone-search-exit, .phone-search-backdrop, .phone-search-results) {
     opacity: 0;
   }
+  /* The closed pill is the bottom-left circle exactly: same size, same left
+     edge, same bottom line. Opening only widens it to the right. */
   [data-phase="open"] > .phone-search-pill {
+    opacity: 1;
     clip-path: inset(0 0 0 0 round var(--radius-full));
     transform: translate3d(0, 0, 0);
   }
   [data-phase="closed"] > .phone-search-pill {
     opacity: 0.92;
     clip-path: inset(
-      0 0 0 calc(100% - var(--control-h)) round var(--radius-full)
+      0 calc(100% - var(--control-h)) 0 0 round var(--radius-full)
     );
-    transform: translate3d(calc(var(--control-h) + var(--space-2-5)), 0, 0);
+    transform: translate3d(0, 0, 0);
   }
   [data-phase="open"] > .phone-search-results {
     transform: translate3d(0, 0, 0);
   }
   [data-phase="closed"] > .phone-search-results {
-    transform: translate3d(0, calc(-1 * var(--space-2)), 0);
+    transform: translate3d(0, var(--space-2), 0);
   }
   [data-phase="open"] > .phone-search-exit {
     transform: scale(1);
@@ -2401,7 +2573,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   [data-phase="closed"] > .phone-search-exit {
     transform: scale(0.88);
   }
-  :is(.phone-search-bar, .phone-search-overlay)[data-state="closing"] {
+  :is(
+    .phone-search-bar,
+    .phone-page-search-bar,
+    .phone-search-overlay
+  )[data-state="closing"] {
     pointer-events: none;
   }
   [data-state="closing"]
@@ -2426,7 +2602,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     .phone-search-backdrop,
     .phone-search-results,
     .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
-    .mobile-primary-action-host .page-primary-action {
+    .mobile-search-circle[data-slot="button"],
+    .mobile-primary-action-host .page-primary-action,
+    :root[data-keyboard-animated="false"]
+      :is(.phone-search-bar, .phone-page-search-bar) {
       transition: none;
     }
   }

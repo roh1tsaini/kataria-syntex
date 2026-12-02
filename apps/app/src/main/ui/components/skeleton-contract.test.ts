@@ -302,6 +302,8 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
     "<span>Settings</span>",
     'className="mobile-header-controls"',
     'aria-label="Open navigation"',
+    'className="mobile-search-host"',
+    'className="mobile-shell-circle mobile-search-circle"',
     '"shell-topbar shell-topbar-tabbed"',
     'className="work-tabs"',
     "{bootTab.label}",
@@ -319,6 +321,184 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
   );
   expect(boot, "the boot nav filters by the real permission helper").toContain(
     "canOpenNavItem(user, item)",
+  );
+});
+
+test("the boot shell spends its phone header on one circle and one bottom search", () => {
+  const skeletons = readSource("page-skeletons.tsx");
+  const boot = componentSource(skeletons, "export function ShellBootSkeleton");
+  expect(boot.length).toBeGreaterThan(0);
+
+  // The header keeps the navigation toggle and the title slot's own spacer; a
+  // second top-right circle would shift the scrolled title off centre.
+  const header = boot.slice(
+    boot.indexOf('className="mobile-header-controls"'),
+    boot.indexOf("</header>"),
+  );
+  expect(header).toContain('aria-label="Open navigation"');
+  expect(header).toContain('<span aria-hidden="true" />');
+  expect(
+    header,
+    "no top-right search circle is left in the phone header",
+  ).not.toContain('aria-label="Search"');
+
+  // The bottom search circle holds the shell's bottom edge from the first
+  // frame, disabled like every other boot control.
+  const host = boot.slice(
+    boot.indexOf('className="mobile-search-host"'),
+    boot.indexOf("</div>", boot.indexOf('className="mobile-search-host"')),
+  );
+  expect(host).toContain("mobile-search-circle");
+  expect(host).toContain('aria-label="Search"');
+  expect(host).toContain("disabled");
+
+  // The drawer's whole-app search trigger is the loaded shell's, right under
+  // the drawer's own top row and without a desktop key cap.
+  const shell = readSource("app-shell.tsx");
+  const drawerHeader = shell.indexOf('className="shell-drawer-header"');
+  const drawerSearch = shell.indexOf(
+    'className="shell-search-trigger"',
+    drawerHeader,
+  );
+  const drawerNavigation = shell.indexOf('id="phone-navigation"', drawerHeader);
+  expect(drawerHeader).toBeGreaterThan(0);
+  expect(drawerSearch, "the drawer keeps a search trigger").toBeGreaterThan(
+    drawerHeader,
+  );
+  expect(
+    drawerSearch,
+    "the drawer trigger sits above the grouped navigation",
+  ).toBeLessThan(drawerNavigation);
+  expect(
+    shell.slice(drawerSearch, drawerNavigation),
+    "a touch drawer never shows the desktop Ctrl K cap",
+  ).not.toContain("<kbd>");
+});
+
+test("phone registers claim the shell's bottom search instead of an inline field", () => {
+  const controls = readSource("register-controls.tsx");
+  const toolbar = componentSource(controls, "export function RegisterToolbar");
+  expect(toolbar).toContain("<PhonePageSearchAnchor");
+  expect(
+    toolbar,
+    "the compact Filter or Sort button rides the heading row on phone only when the register has no view switch",
+  ).toMatch(
+    /trailing=\{\s*phone && !viewControl && enabled \? filterButton : undefined\s*\}/,
+  );
+  // The inline field survives for wide only: the phone branch is the sheet.
+  const phoneBranch = toolbar.indexOf("{phone ? (");
+  expect(phoneBranch).toBeGreaterThan(0);
+  expect(toolbar.indexOf("<InputGroup")).toBeGreaterThan(phoneBranch);
+
+  const chrome = readSource("register-chrome.tsx");
+  const pending = componentSource(
+    chrome,
+    "export function PendingRegisterToolbar",
+  );
+  expect(pending).toContain("<PhonePageSearchAnchor");
+  expect(
+    pending,
+    "the loading frame holds the same heading-row button",
+  ).toContain("const phoneFilter = phone ?");
+  expect(pending.indexOf("{!phone && (")).toBeGreaterThan(0);
+  expect(pending.indexOf("<InputGroup")).toBeGreaterThan(
+    pending.indexOf("{!phone && ("),
+  );
+
+  const overview = readSource("process-overview.tsx");
+  expect(overview).toContain("<PhonePageSearchAnchor");
+  expect(overview).toContain('label="Search process overview"');
+  expect(overview).toContain('placeholder="Search overview"');
+  expect(
+    overview,
+    "the overview board keeps its inline field on wide only",
+  ).toContain(
+    '{!phone && (\n              <InputGroup className="register-search"',
+  );
+
+  const home = componentSource(
+    readSource("page-skeletons.tsx"),
+    "function HomeSkeleton",
+  );
+  expect(home).toContain("<PhonePageSearchAnchor");
+  expect(home).toContain("{!phone && (");
+  expect(
+    home,
+    "the view choice stays in place while the field is gone",
+  ).toContain("register-view-choices");
+
+  const quality = readSource("raw-quality-stock-page.tsx");
+  expect(quality).toContain("<PhonePageSearchAnchor");
+  expect(quality).toContain('label="Search quality, owner or reference"');
+  expect(quality).toContain('placeholder="Denier, owner, lot, DO or challan"');
+});
+
+test("phone registers hold the List/Board switch on the page, never in the filter sheet", () => {
+  const controls = readSource("register-controls.tsx");
+  const toolbar = componentSource(controls, "export function RegisterToolbar");
+  expect(
+    toolbar.length,
+    "RegisterToolbar is still the register toolbar",
+  ).toBeGreaterThan(0);
+
+  // The Filter and sort sheet holds sort and the register's own filter fields,
+  // so the view switch and its View label never appear inside it.
+  const sheetStart = toolbar.indexOf("const filterContent = (");
+  expect(
+    sheetStart,
+    "the phone sheet keeps its own content block",
+  ).toBeGreaterThan(0);
+  const sheet = toolbar.slice(
+    sheetStart,
+    toolbar.indexOf("return (", sheetStart),
+  );
+  expect(sheet.length, "the sheet content is still there").toBeGreaterThan(0);
+  expect(sheet, "the Filter and sort sheet drops the View row").not.toContain(
+    "viewControl",
+  );
+  expect(controls, "the removed View row leaves no class behind").not.toContain(
+    "register-sheet-view",
+  );
+  expect(controls).not.toContain("register-sheet-label");
+
+  // Phone draws the switch and the compact Filter or Sort button on one page
+  // row directly under the heading, and leaves the heading to its title.
+  const phoneBranch = toolbar.indexOf("{phone ? (");
+  expect(phoneBranch).toBeGreaterThan(0);
+  const phoneRows = toolbar.slice(
+    phoneBranch,
+    toolbar.indexOf("<InputGroup", phoneBranch),
+  );
+  expect(
+    phoneRows,
+    "the switch and the button share one page toolbar row",
+  ).toMatch(
+    /className="register-toolbar"[\s\S]*\{viewControl\}[\s\S]*\{filterButton\}/,
+  );
+  expect(
+    phoneRows,
+    "the switch keeps the sheet for sort and filters on the same branch",
+  ).toContain("<FieldActionSheet");
+
+  // The loading frame draws the same row for the same registers, so loading to
+  // loaded never shifts the switch from the heading to the page row.
+  const pending = componentSource(
+    readSource("register-chrome.tsx"),
+    "export function PendingRegisterToolbar",
+  );
+  expect(
+    pending,
+    "one switch serves the wide toolbar and the phone row",
+  ).toContain("const viewControl = showViewControl ?");
+  expect(
+    pending,
+    "the heading keeps its button only without a view switch",
+  ).toContain("{!showViewControl && phoneFilter}");
+  expect(
+    pending,
+    "the pending frame mirrors the loaded phone row exactly",
+  ).toMatch(
+    /\{phone && showViewControl && \([\s\S]*className="register-toolbar"[\s\S]*\{viewControl\}[\s\S]*\{phoneFilter\}/,
   );
 });
 

@@ -42,6 +42,10 @@ import {
   ScrolledPageTitle,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
+import {
+  PhoneBottomSearch,
+  PhonePageSearchProvider,
+} from "@/ui/components/phone-bottom-search";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
@@ -305,15 +309,17 @@ export function AppShell({ children, renderPage }: AppShellProps) {
           <PhonePrimaryActionHostContext.Provider
             value={phone ? primaryActionHost : null}
           >
-            <Shell
-              key={chromeScope}
-              companySwitches={company.switches}
-              workspacePhone={workspacePhone}
-              renderPage={renderPage}
-              primaryActionHostRef={setPrimaryActionHost}
-            >
-              {children}
-            </Shell>
+            <PhonePageSearchProvider>
+              <Shell
+                key={chromeScope}
+                companySwitches={company.switches}
+                workspacePhone={workspacePhone}
+                renderPage={renderPage}
+                primaryActionHostRef={setPrimaryActionHost}
+              >
+                {children}
+              </Shell>
+            </PhonePageSearchProvider>
           </PhonePrimaryActionHostContext.Provider>
         </ChoiceScope>
       </ShellBackProvider>
@@ -389,7 +395,7 @@ function PhoneNavigationControl({
           variant="outline"
           size="icon"
           shape="circle"
-          className="mobile-shell-circle"
+          className="mobile-shell-circle mobile-nav-trigger"
           aria-label="Open navigation"
         />
       }
@@ -442,6 +448,9 @@ function Shell({
   const floatingCalculator = !phone && supportsFloatingCalculator();
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [calculatorMounted, setCalculatorMounted] = useState(false);
+  // A page search expands over the same bottom edge the primary action owns, so
+  // the capsule steps back for as long as the bar is out.
+  const [pageSearchOpen, setPageSearchOpen] = useState(false);
   const calculatorPanelRef = useRef<HTMLElement>(null);
   const calculatorTriggerRef = useRef<HTMLButtonElement>(null);
   // The launcher or calculator takes focus before the closing drawer finishes.
@@ -457,10 +466,14 @@ function Shell({
     }
     const fallbackTrigger = () => {
       if (trigger) return trigger;
+      // The phone's own bottom-left circle sits at the bottom edge, where a
+      // thumb already is; the drawer and navigation triggers keep the wide and
+      // no-circle cases covered.
       const candidates = [
+        document.querySelector<HTMLElement>(".mobile-search-circle"),
         document.querySelector<HTMLElement>(".shell-search-trigger"),
         document.querySelector<HTMLElement>(
-          '.mobile-shell-header [aria-label="Search"]',
+          '.mobile-shell-circle[aria-label="Open navigation"]',
         ),
       ];
       return (
@@ -956,16 +969,10 @@ function Shell({
                             menuRef={menuRef}
                           />
                           <ScrolledPageTitle active={phone} />
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            shape="circle"
-                            className="mobile-shell-circle"
-                            aria-label="Search"
-                            onClick={(event) => openSearch(event.currentTarget)}
-                          >
-                            <Search aria-hidden />
-                          </Button>
+                          {/* The search trigger moved to the drawer and the
+                              bottom-left circle; the spacer keeps the page
+                              title on the header's own centre line. */}
+                          <span aria-hidden="true" />
                         </div>
                       </header>
                       {/* The floating phone action lives outside the scroll
@@ -975,12 +982,19 @@ function Shell({
                         ref={primaryActionHostRef}
                         className="mobile-primary-action-host"
                         data-search-open={
-                          phone && choice.current ? "true" : undefined
+                          phone && (Boolean(choice.current) || pageSearchOpen)
+                            ? "true"
+                            : undefined
                         }
                         inert={phone && Boolean(choice.current)}
                         aria-hidden={
-                          phone && choice.current ? "true" : undefined
+                          phone && Boolean(choice.current) ? "true" : undefined
                         }
+                      />
+                      <PhoneBottomSearch
+                        openSearch={openSearch}
+                        onExpandedChange={setPageSearchOpen}
+                        occluded={phone && Boolean(choice.current)}
                       />
                       <div
                         ref={scrollRef}
@@ -1148,16 +1162,18 @@ function Shell({
                       aria-describedby={undefined}
                       style={noDragStyle}
                     >
+                      {/* The Close circle leads the header at the page's own
+                          top-left corner, so the circle that opened the drawer
+                          is the one that closes it: the page trigger steps
+                          aside while the drawer owns that spot. */}
                       <div className="shell-drawer-header">
-                        <div className="shell-company-control">
-                          <CompanySwitcher variant="drawer" />
-                        </div>
                         <Drawer.Close
                           render={
                             <Button
-                              variant="secondary"
-                              size="icon-sm"
+                              variant="outline"
+                              size="icon"
                               shape="circle"
+                              className="shell-drawer-close"
                               aria-label="Close navigation"
                               title="Close navigation"
                             >
@@ -1165,10 +1181,27 @@ function Shell({
                             </Button>
                           }
                         />
+                        <div className="shell-company-control">
+                          <CompanySwitcher variant="drawer" />
+                        </div>
                       </div>
                       <Drawer.Title className="sr-only">
                         Main navigation
                       </Drawer.Title>
+                      {/* The phone's whole-app search sits where the wide
+                          sidebar keeps it: directly under the top row, with no
+                          desktop key cap on a touch layout. */}
+                      <div className="shell-search-trigger-wrap">
+                        <button
+                          type="button"
+                          className="shell-search-trigger"
+                          aria-label="Search"
+                          onClick={(event) => openSearch(event.currentTarget)}
+                        >
+                          <Search aria-hidden />
+                          <span>Search</span>
+                        </button>
+                      </div>
                       <Navigation
                         id="phone-navigation"
                         onNavigate={closeNavigation}

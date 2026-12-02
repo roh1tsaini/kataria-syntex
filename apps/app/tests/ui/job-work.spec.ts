@@ -6,6 +6,7 @@ import {
   type JobWorkData,
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
+import { fillRegisterSearch, pageSearchControl } from "./fixtures/phone-search";
 
 async function choose(page: Page, field: string, option: string | RegExp) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
@@ -93,7 +94,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.locator('[data-work-page="register-filters"]'),
     ).toHaveCount(0);
-    await expect(search).toBeVisible();
+    await expect(pageSearchControl(page, search)).toBeVisible();
     await expect(
       filters.getByText(phone ? "Filter and sort" : "Filter records", {
         exact: true,
@@ -346,9 +347,11 @@ test("register recovers from loading failure and no-match filters, and prints tw
   await expect(
     page.getByText("JW1-1").filter({ visible: true }).first(),
   ).toBeVisible();
-  await page
-    .getByRole("searchbox", { name: "Search job work", exact: true })
-    .fill("missing-worker");
+  await fillRegisterSearch(
+    page,
+    page.getByRole("searchbox", { name: "Search job work", exact: true }),
+    "missing-worker",
+  );
   await expect(
     page.getByText("No matching records", { exact: true }),
   ).toBeVisible();

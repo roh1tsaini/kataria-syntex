@@ -12,7 +12,8 @@ Object.assign(globalThis, {
   },
 });
 
-const { computeSheetKeyboardAdjustment } = await import("./keyboard-inset");
+const { computeSheetKeyboardAdjustment, isFloatingSearchField } =
+  await import("./keyboard-inset");
 
 afterAll(() => {
   if (savedWindow === undefined) Reflect.deleteProperty(globalThis, "window");
@@ -115,6 +116,26 @@ test("focus moving above the keyboard relaxes the lift by the headroom", () => {
     resting({ fieldBottom: 528, currentLift: 120 }),
   );
   expect(held).toEqual({ scrollDelta: 0, nextLift: 120 });
+});
+
+test("a field inside a floating phone search bar never scrolls the page behind it", () => {
+  // Both phone search bars are fixed to the bottom edge and lift themselves
+  // above `--keyboard-inset`, so the page's own scroller must stay put while
+  // the person types into one of them.
+  const asked: string[] = [];
+  const field = (inside: boolean) =>
+    ({
+      closest(selector: string) {
+        asked.push(selector);
+        return inside ? ({} as Element) : null;
+      },
+    }) as unknown as Element;
+
+  expect(isFloatingSearchField(field(true))).toBe(true);
+  expect(isFloatingSearchField(field(false))).toBe(false);
+  const selector = asked[0] ?? "";
+  expect(selector).toContain(".phone-search-bar");
+  expect(selector).toContain(".phone-page-search-bar");
 });
 
 test("degenerate and fractional inputs stay on the safe side", () => {

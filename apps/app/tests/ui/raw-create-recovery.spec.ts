@@ -1,4 +1,5 @@
 import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import { fillRegisterSearch } from "./fixtures/phone-search";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -46,7 +47,7 @@ test("a create sends one operation reference and a repeated submit cannot post a
     release();
   }
   await expect(form).toBeHidden();
-  await page.getByRole("searchbox").fill("ONE-WRITE");
+  await fillRegisterSearch(page, page.getByRole("searchbox"), "ONE-WRITE");
   await expect(receiptRows(page)).toHaveCount(1);
 });
 
@@ -76,7 +77,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Save receipt", exact: true })
       .click();
     await expect(form).toBeHidden();
-    await page.getByRole("searchbox").fill(lot);
+    await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
     await expect(receiptRows(page)).toHaveCount(1);
     await page.screenshot({
       path: testInfo.outputPath(`lost-ack-${theme}.png`),
@@ -177,7 +178,7 @@ test("an unknown save stays locked, checks without posting, then retries the sam
     .click();
   await expect(form).toBeHidden();
   expect(posts).toBe(2);
-  await page.getByRole("searchbox").fill(lot);
+  await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
   await expect(receiptRows(page)).toHaveCount(1);
 });
 
@@ -223,7 +224,7 @@ test("a definitive rejection keeps the draft and a later save uses a fresh refer
   expect(request.headers()["x-operation-id"]).toMatch(UUID);
   expect(request.headers()["x-operation-id"]).not.toBe(firstId);
   await expect(form).toBeHidden();
-  await page.getByRole("searchbox").fill(lot);
+  await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
   await expect(receiptRows(page)).toHaveCount(1);
 });
 

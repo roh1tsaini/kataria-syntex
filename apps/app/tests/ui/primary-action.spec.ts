@@ -601,6 +601,35 @@ test.describe("phone floating primary action", () => {
       .toBeGreaterThan(20);
   });
 
+  test("bottom-left search circle and the action share one line at 390px and 320px", async ({
+    page,
+  }) => {
+    test.skip(!phoneLayout(page), "Phone layout only");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/raw-material");
+      await settledFloatingState(page);
+      const circle = await page.locator(".mobile-search-circle").boundingBox();
+      const action = await visiblePrimaryAction(page).boundingBox();
+      if (!circle || !action) throw new Error("Missing bottom-line controls");
+      expect(circle.width).toBeCloseTo(44, 0);
+      expect(circle.height).toBeCloseTo(44, 0);
+      // One centre line for the circle and the action, and no overlap: the
+      // circle owns the start corner and the action keeps the end one.
+      expect(
+        Math.abs(circle.y + circle.height / 2 - (action.y + action.height / 2)),
+      ).toBeLessThanOrEqual(2);
+      expect(circle.x + circle.width).toBeLessThanOrEqual(action.x);
+      expect(action.x + action.width).toBeLessThanOrEqual(width);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    }
+  });
+
   test("short pages stay calm and work pages plus Search step the action aside", async ({
     page,
   }) => {
@@ -637,17 +666,36 @@ test.describe("phone floating primary action", () => {
     expect(Math.abs(restored.bottom - resting.bottom)).toBeLessThanOrEqual(4);
     expect(Math.abs(restored.right - resting.right)).toBeLessThanOrEqual(4);
 
-    // Search takes over the phone header and the floating action steps back.
+    // Search takes over the phone's bottom edge and the floating action steps
+    // back: whole-app search shares the bottom-left circle's own slot, and the
+    // drawer's Search row opens the same bar.
+    const circle = page.locator(".mobile-search-circle");
+    await expect(circle).toHaveAttribute("aria-label", "Search");
+    await circle.click();
+    await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
+    await expect
+      .poll(async () => (await floatingState(page)).blocked)
+      .toBe(true);
+    await expect(circle).toHaveCSS("opacity", "0");
+    await page.getByRole("button", { name: "Exit search" }).click();
+    await expect(page.getByRole("combobox", { name: "Search" })).toBeHidden();
+    await expect
+      .poll(async () => (await floatingState(page)).visible)
+      .toBe(true);
+    await expect(circle).toHaveCSS("opacity", "1");
+
     await page
-      .locator(".mobile-shell-header")
-      .getByRole("button", { name: "Search" })
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Main navigation" })
+      .locator("button.shell-search-trigger")
       .click();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
     await expect
       .poll(async () => (await floatingState(page)).blocked)
       .toBe(true);
     await page.getByRole("button", { name: "Exit search" }).click();
-    await expect(page.getByRole("combobox", { name: "Search" })).toBeHidden();
     await expect
       .poll(async () => (await floatingState(page)).visible)
       .toBe(true);

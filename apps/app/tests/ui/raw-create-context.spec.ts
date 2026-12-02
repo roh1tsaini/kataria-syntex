@@ -1,6 +1,7 @@
 import type { Locator, Page, Request, Response } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import { fillRegisterSearch } from "./fixtures/phone-search";
 
 /**
  * Focused acceptance for the raw-create recovery wiring around live context
@@ -417,7 +418,7 @@ test("switching company through the header retargets the next create to the new 
   const request = await save;
   expect(request.postDataJSON()).toMatchObject({ companyId: "demo-company-2" });
   await expect(form).toBeHidden();
-  await page.getByRole("searchbox").fill(lot);
+  await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
   await expect(receiptRows(page)).toHaveCount(1);
 });
 
@@ -652,6 +653,6 @@ test("dark: the pending save state locks the form and offers no retry", async ({
   }
   await expect(form).toBeHidden();
   expect(posts).toBe(1);
-  await page.getByRole("searchbox").fill(lot);
+  await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
   await expect(receiptRows(page)).toHaveCount(1);
 });

@@ -7,6 +7,7 @@ import {
   workerResponsibilityPageSchema,
 } from "@kataria-syntex/shared";
 import type { Page } from "@playwright/test";
+import { fillRegisterSearch } from "./fixtures/phone-search";
 import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import type { createDemoApi } from "../../scripts/demo/api";
 
@@ -642,7 +643,7 @@ test("the Received summary keeps its figures on an empty register and counts rec
   const search = page.getByRole("searchbox", {
     name: "Search received yarn",
   });
-  await search.fill("zzzz-no-arrival");
+  await fillRegisterSearch(page, search, "zzzz-no-arrival");
   const matching = page.getByLabel("Matching received summary");
   await expect(matching).toContainText(/Received\s*0\s*kg/);
   await expect(matching).toContainText(/Entries\s*0/);
