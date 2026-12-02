@@ -921,6 +921,75 @@ test("the phone drawer lifts the page into a floating rounded card", () => {
   ).toContain(".shell-nav-drawer[data-ending-style]{transition:none;");
 });
 
+test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => {
+  const shell = readSource("..", "components", "shell.css");
+  /** Whitespace away: the formatter wraps these rules at its own width. */
+  const tight = (css: string) => css.replace(/\s+/g, "");
+
+  // The drawer is the phone's only scroll container, and its scrollbar chrome
+  // is hidden so no line is drawn down its edge. Touch, wheel and keyboard
+  // scrolling are untouched by that.
+  const drawer = anchoredRuleBlock(shell, /^\.shell-nav-drawer \{/m);
+  expect(drawer, "the drawer keeps its own rule").toContain("overflow-y: auto");
+  expect(tight(drawer), "the drawer hides its scrollbar").toContain(
+    "scrollbar-width:none;",
+  );
+  expect(tight(drawer), "the drawer hides its scrollbar").not.toContain(
+    "scrollbar-width:thin;",
+  );
+  expect(
+    tight(ruleBlock(shell, ".shell-nav-drawer::-webkit-scrollbar,")),
+    "the drawer hides the webkit scrollbar",
+  ).toContain("display:none;");
+
+  // The list inside the drawer never scrolls on its own: it grows with its rows
+  // and the drawer carries the scroll, footer and all.
+  const list = ruleBlock(shell, ".shell-nav-drawer .shell-navigation {");
+  expect(tight(list), "the drawer's list grows with its rows").toContain(
+    "flex:10auto;",
+  );
+  expect(tight(list), "the drawer's list has no inner scroller").toContain(
+    "overflow-y:visible;",
+  );
+  expect(tight(list), "the drawer's list hides its scrollbar").toContain(
+    "scrollbar-width:none;",
+  );
+  expect(tight(list), "the drawer's list never scrolls").not.toContain(
+    "overflow-y:auto;",
+  );
+
+  // The wide desktop sidebar keeps the inner scroll and thin scrollbar of its
+  // own navigation column.
+  const desktop = tight(anchoredRuleBlock(shell, /^\.shell-navigation \{/m));
+  expect(desktop, "the wide sidebar keeps its own scroll").toContain(
+    "overflow-y:auto;",
+  );
+  expect(desktop, "the wide sidebar keeps its thin scrollbar").toContain(
+    "scrollbar-width:thin;",
+  );
+
+  // Settings and Calculator ride in normal flow at the end of the drawer, so
+  // the whole sidebar scrolls together instead of pinning a footer.
+  const footer = ruleBlock(shell, ".shell-nav-drawer .shell-sidebar-footer {");
+  expect(footer, "the drawer keeps its footer rule").toContain(
+    "background: var(--sidebar)",
+  );
+  expect(tight(footer), "the drawer's footer is never pinned").not.toContain(
+    "position:sticky;",
+  );
+
+  // The wrapper fills the drawer when the items fit and grows past it when they
+  // do not, so the drawer's scroll range always covers the footer.
+  const content = ruleBlock(shell, ".shell-drawer-content {");
+  expect(tight(content), "the wrapper fills the drawer when it fits").toContain(
+    "min-height:100%;",
+  );
+  expect(
+    tight(content),
+    "the wrapper grows past the drawer when the rows need more room",
+  ).not.toContain("min-height:min-content;");
+});
+
 test("MetricStrip keeps its phone geometry fixed between loading and loaded figures", () => {
   const source = readSource("metric-strip.tsx");
   const strip = source.slice(source.indexOf('<dd className="metric-value">'));

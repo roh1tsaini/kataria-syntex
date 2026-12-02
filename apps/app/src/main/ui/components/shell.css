@@ -677,10 +677,10 @@
   inset: 0 0 0 var(--phone-nav-w);
   z-index: 32;
 }
-/* Navigation normally scrolls on its own between the header and the pinned
-   Settings footer. When a long company name and enlarged text leave it too
-   little room on a short screen, the whole drawer scrolls instead and
-   Settings stays pinned to the bottom edge. */
+/* The drawer is the single scroll container for the whole phone sidebar: the
+   header, Search, the navigation groups, Calculator and Settings scroll
+   together as one list. Its scrollbar chrome is hidden so no line is drawn
+   down the drawer's edge; touch, wheel and keyboard scrolling keep working. */
 .shell-nav-drawer {
   container: phone-drawer / inline-size;
   position: fixed;
@@ -694,7 +694,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   background: var(--sidebar);
   color: var(--foreground);
   outline: none;
@@ -702,25 +702,35 @@
     transform var(--duration-navigation) var(--ease-drawer),
     visibility var(--duration-navigation);
 }
+.shell-nav-drawer::-webkit-scrollbar,
+.shell-nav-drawer .shell-navigation::-webkit-scrollbar {
+  display: none;
+}
+/* In the drawer the navigation grows with its rows instead of scrolling on its
+   own, so the footer follows it in normal flow and the drawer scrolls the lot. */
 .shell-nav-drawer .shell-navigation {
-  min-height: calc(3 * var(--row-h-menu));
+  flex: 1 0 auto;
+  min-height: 0;
+  overflow-y: visible;
+  scrollbar-width: none;
 }
 .shell-nav-drawer .shell-sidebar-footer {
-  position: sticky;
-  bottom: 0;
   background: var(--sidebar);
 }
 /* The drawer's own contents carry the entrance and exit: they step in from the
    left a little and brighten while the floating page card slides away, so the
    sidebar reads as a layer behind that card. The popup keeps no starting
    transform, so the swipe area always measures its full width as the closed
-   offset, and at rest the wrapper is untransformed, which leaves the sticky
-   footer and the drawer's own scrolling exactly as they were. */
+   offset, and at rest the wrapper is untransformed. A minimum height of the
+   drawer's own keeps the footer at the bottom edge when the items fit, while
+   taller content pushes the wrapper past that height, and the wrapper never
+   shrinks back to the drawer's height, so the drawer's scroll range always
+   covers every row and it scrolls the whole sidebar in one movement. */
 .shell-drawer-content {
   display: flex;
-  height: 100%;
+  flex-shrink: 0;
   flex-direction: column;
-  min-height: min-content;
+  min-height: 100%;
   opacity: 1;
   transform: none;
   transform-origin: left center;

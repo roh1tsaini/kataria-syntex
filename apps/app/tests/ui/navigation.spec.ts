@@ -755,12 +755,30 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".app-shell-col")
       .evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  const lastLink = drawer.getByRole("link", { name: "Masters" });
-  await lastLink.scrollIntoViewIfNeeded();
-  await expect(lastLink).toBeInViewport();
-  await expect(
-    drawer.getByRole("button", { name: "Close navigation" }),
-  ).toBeInViewport();
+  // The whole phone sidebar is one scroll container: the footer items scroll
+  // with the page and the drawer itself takes the scroll, never the list inside
+  // it, so Settings and Calculator reach the viewport instead of being pinned.
+  const settingsLink = drawer
+    .locator(".shell-sidebar-footer")
+    .getByRole("link", { name: "Settings", exact: true });
+  const calculator = drawer.getByRole("button", { name: "Calculator" });
+  await settingsLink.scrollIntoViewIfNeeded();
+  await expect(settingsLink).toBeInViewport();
+  await expect(calculator).toBeInViewport();
+  await expect
+    .poll(() => drawer.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  expect(
+    await drawer
+      .locator(".shell-navigation")
+      .evaluate((element) => element.scrollTop),
+  ).toBe(0);
+  const close = drawer.getByRole("button", { name: "Close navigation" });
+  await close.scrollIntoViewIfNeeded();
+  await expect(close).toBeInViewport();
+  await expect
+    .poll(() => drawer.evaluate((element) => element.scrollTop))
+    .toBe(0);
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(drawer).toBeHidden();
   await expect(page.locator(".shell-sidebar")).toBeVisible();
