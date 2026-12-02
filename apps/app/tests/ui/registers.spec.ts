@@ -1,4 +1,10 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import {
   selectRawEntries,
   summarizeReceiptWeights,
@@ -10,12 +16,6 @@ import {
   type RawStockSummary,
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
-import {
-  clearRegisterSearch,
-  fillRegisterSearch,
-  openRegisterSearch,
-  pageSearchControl,
-} from "./fixtures/phone-search";
 
 async function fulfillRawRegisterPage(
   route: Route,
@@ -149,6 +149,19 @@ function filterTrigger(page: Page, active = 0, compact = true) {
   });
 }
 
+/**
+ * The register itself stays on screen behind an open filter surface. Wide
+ * shows its own search field there, and phone keeps the rows it reads instead,
+ * because the field it used to show on phone is now the shell's Search page.
+ */
+async function expectRegisterInContext(page: Page, search: Locator) {
+  if (isPhoneViewport(page)) {
+    await expect(visibleRows(page).first()).toBeVisible();
+    return;
+  }
+  await expect(search).toBeVisible();
+}
+
 async function chooseSort(page: Page, option: string, compact = true) {
   if (compact && isPhoneViewport(page)) {
     await page.getByRole("button", { name: /^Filter and sort/ }).click();
@@ -258,13 +271,17 @@ test.beforeEach(async ({ page }) => {
 test("search and filters combine, chips remove filters, and empty results can be reset", async ({
   page,
 }) => {
+  test.skip(
+    isPhoneViewport(page),
+    "Phone no longer narrows a register in place; its search is a page of its own",
+  );
   await page.goto("/raw-material");
   await expect(visibleRows(page)).toHaveCount(8);
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
     includeHidden: true,
   });
-  await fillRegisterSearch(page, search, "  mahavir  SHAH  ");
+  await search.fill("  mahavir  SHAH  ");
   await expect(visibleRows(page)).toHaveCount(2);
   await filterTrigger(page).click();
   const filters = filterSurface(page);
@@ -273,7 +290,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     0,
   );
   // The register stays visible in context behind the filter popup/island.
-  await expect(pageSearchControl(page, search)).toBeVisible();
+  await expectRegisterInContext(page, search);
   await expect(visibleRows(page)).toHaveCount(2);
   await choose(page, "Sender", "Mahavir Polyester and Yarn Trading");
   await choose(page, "Owner", "Shah Textiles");
@@ -287,7 +304,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     .getByRole("button", { name: "Remove Denier: 300/96 filter", exact: true })
     .click();
   await expect(filterTrigger(page, 3)).toBeVisible();
-  await fillRegisterSearch(page, search, "unmatched challan");
+  await search.fill("unmatched challan");
   await expect(
     page.getByText("No matching records", { exact: true }),
   ).toBeVisible();
@@ -299,7 +316,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     .getByRole("button", { name: "Clear all", exact: true })
     .click();
   await expect(visibleRows(page)).toHaveCount(8);
-  await expect(await openRegisterSearch(page, search)).toHaveValue("");
+  await expect(search).toHaveValue("");
   await expect(filterTrigger(page)).toBeVisible();
 });
 
@@ -371,7 +388,7 @@ test("long filter choices stay in nested lists without leaving the register cont
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
     0,
   );
-  await expect(pageSearchControl(page, search)).toBeVisible();
+  await expectRegisterInContext(page, search);
   const sender = filters.getByRole("combobox", {
     name: "Sender",
     exact: true,
@@ -380,7 +397,7 @@ test("long filter choices stay in nested lists without leaving the register cont
   // Even with >4 options, the nested select renders as an in-context list
   // (wide popup or phone sheet choice), never a full-page choice view.
   await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-  await expect(pageSearchControl(page, search)).toBeVisible();
+  await expectRegisterInContext(page, search);
   const nestedList = selectSurface(page, "Sender");
   await expect(nestedList).toBeVisible();
   await expect(page.getByRole("option")).toHaveCount(6);
@@ -461,14 +478,14 @@ test("date presets open as nested lists inside the filter surface and keep the r
     await expect(
       page.locator('[data-work-page="register-filters"]'),
     ).toHaveCount(0);
-    await expect(pageSearchControl(page, search)).toBeVisible();
+    await expectRegisterInContext(page, search);
     const trigger = filters.getByRole("combobox", { name: field, exact: true });
     const surface = selectSurface(page, field);
     await trigger.click();
     await expect(surface).toBeVisible();
     await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
     await expect(filters).toBeVisible();
-    await expect(pageSearchControl(page, search)).toBeVisible();
+    await expectRegisterInContext(page, search);
     await page.getByRole("option", { name: option, exact: true }).click();
     if (phone) {
       await expect(filters).not.toHaveAttribute("data-choosing", "true");
@@ -690,12 +707,18 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await expect(end).toHaveText("Showing 50 of 115 records");
   await expect(visibleRows(page).first()).toContainText("LOT-1");
 
-  const search = page.getByRole("searchbox");
-  await fillRegisterSearch(page, search, "LOT-115");
-  await expect(visibleRows(page)).toHaveCount(1);
-  await expect(end).toHaveText("Showing 1 record");
-  await clearRegisterSearch(page, search);
-  await expect(end).toHaveText("Showing 50 of 115 records");
+  // Only the wide register narrows in place. Phone searches from a page of its
+  // own, so its rows and the reveal window never react to typing.
+  if (wide) {
+    const search = page.getByRole("searchbox");
+    await search.fill("LOT-115");
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(end).toHaveText("Showing 1 record");
+    await page
+      .getByRole("button", { name: "Clear search", exact: true })
+      .click();
+    await expect(end).toHaveText("Showing 50 of 115 records");
+  }
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
@@ -782,13 +805,16 @@ test("raw material bounds cache to five pages and restores evicted top batches o
 test("company switching clears criteria and restores the default order", async ({
   page,
 }) => {
+  const phone = isPhoneViewport(page);
   await page.goto("/raw-material");
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "shreeji");
+  const search = page.getByRole("searchbox");
+  // Phone keeps no typed criteria on the register itself, so only wide shows
+  // that the words go with the company.
+  if (!phone) await search.fill("shreeji");
   await filterTrigger(page).click();
   await choose(page, "Denier", "150/48");
   await closeFilters(page);
   await chooseSort(page, "Received net kg: low to high");
-  const phone = isPhoneViewport(page);
   if (phone) {
     await page
       .getByRole("button", { name: "Open navigation", exact: true })
@@ -809,10 +835,8 @@ test("company switching clears criteria and restores the default order", async (
     await expect(page.locator(".shell-nav-drawer")).toBeHidden();
   }
   await expect(visibleRows(page)).toHaveCount(1);
-  // Criteria clear with the company, and phone reopens the same empty field.
-  await expect(
-    await openRegisterSearch(page, page.getByRole("searchbox")),
-  ).toHaveValue("");
+  // Criteria clear with the company, including the wide register's search.
+  if (!phone) await expect(search).toHaveValue("");
   await expect(filterTrigger(page)).toBeVisible();
   await expectSort(page, "Newest first");
 });
@@ -826,7 +850,8 @@ test("recycle bin combines date/deadline filters and retains a working restore a
     name: "Search deleted records",
     includeHidden: true,
   });
-  await fillRegisterSearch(page, search, "shreeji  ks-");
+  // Only wide narrows the bin in place; phone reads the same rows unfiltered.
+  if (!isPhoneViewport(page)) await search.fill("shreeji  ks-");
   await expect(visibleRows(page)).toHaveCount(1);
   await chooseSort(page, "Expiring soonest");
   await filterTrigger(page).click();
@@ -834,7 +859,7 @@ test("recycle bin combines date/deadline filters and retains a working restore a
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
     0,
   );
-  await expect(pageSearchControl(page, search)).toBeVisible();
+  await expectRegisterInContext(page, search);
   await choose(page, "Deleted date", "Last 7 days");
   await choose(page, "Restore deadline", "Within 7 days");
   await closeFilters(page);

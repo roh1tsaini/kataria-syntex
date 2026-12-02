@@ -375,27 +375,27 @@ test("the boot shell spends its phone header on one circle and one bottom search
   ).not.toContain("<kbd>");
 });
 
-test("phone registers claim the shell's bottom search instead of an inline field", () => {
+test("phone registers carry no field of their own and keep the wide inline search", () => {
   const controls = readSource("register-controls.tsx");
   const toolbar = componentSource(controls, "export function RegisterToolbar");
-  expect(toolbar).toContain("<PhonePageSearchAnchor");
   expect(
     toolbar,
     "the compact Filter or Sort button rides the heading row on phone only when the register has no view switch",
   ).toMatch(
     /trailing=\{\s*phone && !viewControl && enabled \? filterButton : undefined\s*\}/,
   );
-  // The inline field survives for wide only: the phone branch is the sheet.
+  // The inline field survives for wide only: the phone branch opens the filter
+  // sheet and leaves search to the shell's own Search page.
   const phoneBranch = toolbar.indexOf("{phone ? (");
   expect(phoneBranch).toBeGreaterThan(0);
   expect(toolbar.indexOf("<InputGroup")).toBeGreaterThan(phoneBranch);
+  expect(toolbar).toContain('className="register-search"');
 
   const chrome = readSource("register-chrome.tsx");
   const pending = componentSource(
     chrome,
     "export function PendingRegisterToolbar",
   );
-  expect(pending).toContain("<PhonePageSearchAnchor");
   expect(
     pending,
     "the loading frame holds the same heading-row button",
@@ -406,7 +406,6 @@ test("phone registers claim the shell's bottom search instead of an inline field
   );
 
   const overview = readSource("process-overview.tsx");
-  expect(overview).toContain("<PhonePageSearchAnchor");
   expect(overview).toContain('label="Search process overview"');
   expect(overview).toContain('placeholder="Search overview"');
   expect(
@@ -420,7 +419,6 @@ test("phone registers claim the shell's bottom search instead of an inline field
     readSource("page-skeletons.tsx"),
     "function HomeSkeleton",
   );
-  expect(home).toContain("<PhonePageSearchAnchor");
   expect(home).toContain("{!phone && (");
   expect(
     home,
@@ -428,9 +426,19 @@ test("phone registers claim the shell's bottom search instead of an inline field
   ).toContain("register-view-choices");
 
   const quality = readSource("raw-quality-stock-page.tsx");
-  expect(quality).toContain("<PhonePageSearchAnchor");
-  expect(quality).toContain('label="Search quality, owner or reference"');
+  expect(quality).toContain("Search quality, owner or reference");
   expect(quality).toContain('placeholder="Denier, owner, lot, DO or challan"');
+
+  // No page hands a register's search to the shell any more: the circle always
+  // opens the whole-app Search page.
+  for (const source of [
+    controls,
+    chrome,
+    overview,
+    readSource("page-skeletons.tsx"),
+    quality,
+  ])
+    expect(source).not.toContain("PhonePageSearchAnchor");
 });
 
 test("phone registers hold the List/Board switch on the page, never in the filter sheet", () => {

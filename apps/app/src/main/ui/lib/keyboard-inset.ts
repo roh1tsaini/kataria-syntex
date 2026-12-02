@@ -137,12 +137,11 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * The phone's whole-app search bar and its page search bar are fixed to the
- * bottom edge and lift themselves above `--keyboard-inset`, so the field inside
- * one never asks the page behind it to scroll.
+ * The phone's Search page bar is fixed to the bottom edge and lifts itself
+ * above `--keyboard-inset`, so the field inside it never asks the page behind
+ * it to scroll.
  */
-const FLOATING_SEARCH_BAR_SELECTOR =
-  ".phone-search-bar, .phone-page-search-bar";
+const FLOATING_SEARCH_BAR_SELECTOR = ".phone-search-bar";
 
 /** True when the focused field sits in one of the floating search bars. */
 export function isFloatingSearchField(field: Element): boolean {

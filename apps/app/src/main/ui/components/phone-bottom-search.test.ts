@@ -1,34 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import {
-  barCssPhase,
-  barIsMounted,
-  createPhonePageSearchStore,
-  isAnchorVisible,
-  isSearchActive,
-  reducePhoneSearch,
-  visiblePageSearch,
-  type PhonePageSearchConfig,
-  type PhoneSearchPhase,
-} from "./phone-bottom-search";
+import { isAnchorVisible, routeSearchFilter } from "./phone-bottom-search";
+import { patchSearchState, startingSearch } from "./choice-page";
 
 const here = import.meta.dirname;
 if (!here) throw new Error("This test needs import.meta.dirname.");
 
 const readSource = (file: string) => readFileSync(join(here, file), "utf8");
-
-function config(
-  overrides: Partial<PhonePageSearchConfig> = {},
-): PhonePageSearchConfig {
-  return {
-    value: "",
-    onChange: () => {},
-    label: "Search packing",
-    placeholder: "Lot, party or box",
-    ...overrides,
-  };
-}
 
 /* ------------------------------------------------------------------ */
 /* Anchor occlusion                                                     */
@@ -89,7 +68,7 @@ test("an anchor on the page in front is visible", () => {
   expect(isAnchorVisible(anchorScene([{}, {}]))).toBe(true);
 });
 
-test("a hidden, inert or exiting ancestor takes the claim away", () => {
+test("a hidden, inert or exiting ancestor takes the anchor away", () => {
   // A background `work-page-host`, an inactive work layer and a transition
   // ghost clone each mark their own subtree, at any depth.
   expect(isAnchorVisible(anchorScene([{ hidden: true }]))).toBe(false);
@@ -101,204 +80,150 @@ test("a hidden, inert or exiting ancestor takes the claim away", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Claim selection                                                      */
+/* Where the Search page starts                                         */
 /* ------------------------------------------------------------------ */
 
-test("the newest page on screen wins the circle", () => {
-  const claims = [
-    { id: "register", visible: false },
-    { id: "quality-stock", visible: true },
-    { id: "psa", visible: false },
-  ];
-  expect(visiblePageSearch(claims)?.id).toBe("quality-stock");
-  expect(visiblePageSearch([])).toBeNull();
-  // Nothing on screen means the circle falls back to whole-app search.
-  expect(visiblePageSearch([{ visible: false }])).toBeNull();
+test("a workspace route opens the Search page on its own category", () => {
+  expect(routeSearchFilter("/orders")).toBe("orders");
+  expect(routeSearchFilter("/orders/KS-1")).toBe("orders");
+  expect(routeSearchFilter("/raw-material")).toBe("receipts");
+  expect(routeSearchFilter("/raw-material/history")).toBe("receipts");
+  expect(routeSearchFilter("/job-work")).toBe("job-work");
+  expect(routeSearchFilter("/job-work/sends")).toBe("job-work");
+  // The colour program is part of the same job-work area.
+  expect(routeSearchFilter("/colour-program")).toBe("job-work");
+  expect(routeSearchFilter("/colour-program/12")).toBe("job-work");
+  expect(routeSearchFilter("/packing")).toBe("packing");
+  expect(routeSearchFilter("/packing/KS-2")).toBe("packing");
+  expect(routeSearchFilter("/challans")).toBe("challans");
+  expect(routeSearchFilter("/challans/9")).toBe("challans");
+  expect(routeSearchFilter("/color-recipes")).toBe("color-recipes");
+  expect(routeSearchFilter("/color-recipes/shades")).toBe("color-recipes");
+  expect(routeSearchFilter("/masters")).toBe("masters");
+  expect(routeSearchFilter("/masters/parties")).toBe("masters");
+  expect(routeSearchFilter("/settings")).toBe("settings");
+  expect(routeSearchFilter("/settings/security")).toBe("settings");
 });
 
-test("registration, updates and release drive one shell snapshot", () => {
-  const store = createPhonePageSearchStore();
-  const seen: string[] = [];
-  store.subscribe(() => seen.push(store.getSnapshot()?.label ?? "none"));
-  expect(store.getSnapshot()).toBeNull();
+test("every other route starts on All", () => {
+  // Home, the tube and device panels and the bin hold no records of one
+  // category, so narrowing the page there would only hide matches.
+  for (const pathname of [
+    "/",
+    "/pvc-tubes",
+    "/devices",
+    "/recycle-bin",
+    "/whatsapp",
+    "",
+  ])
+    expect(routeSearchFilter(pathname)).toBe("all");
+  // A trailing slash still names the same page.
+  expect(routeSearchFilter("/orders/")).toBe("orders");
+  expect(routeSearchFilter("/")).toBe("all");
+  // A lookalike segment is not the area itself.
+  expect(routeSearchFilter("/orders-archive")).toBe("all");
+  expect(routeSearchFilter("/mastersheet")).toBe("all");
+});
 
-  const register = Symbol("raw-material");
-  store.claim(register, config({ value: "lot" }), false);
-  // A register mounted behind a work page never shows its circle.
-  expect(store.getSnapshot()).toBeNull();
-  expect(seen).toEqual([]);
+/* ------------------------------------------------------------------ */
+/* Search state across one session                                      */
+/* ------------------------------------------------------------------ */
 
-  store.update(register, config({ value: "lot" }), true);
-  expect(store.getSnapshot()).toMatchObject({
-    value: "lot",
-    label: "Search packing",
-    placeholder: "Lot, party or box",
-    disabled: false,
+/** The scope's own store before any session has written to it. */
+const NO_SESSION = { id: "", ...startingSearch(false) };
+
+test("a fresh route-seeded session keeps its category as the person types", () => {
+  // Opening Search from Raw material seeds Receipts. The first keystroke must
+  // not fall back to All, or the page would silently widen under the words.
+  const seed = startingSearch(true, "receipts");
+  expect(seed.filter).toBe("receipts");
+  expect(seed.highlighted).toBe(-1);
+  const typed = patchSearchState(
+    NO_SESSION,
+    "choice-1",
+    { query: "KS-1048" },
+    seed,
+  );
+  expect(typed).toEqual({
+    id: "choice-1",
+    query: "KS-1048",
+    filter: "receipts",
+    highlighted: -1,
   });
-  expect(seen).toEqual(["Search packing"]);
-
-  // Typing republishes the claim once and never clears it.
-  store.update(register, config({ value: "lot 44" }), true);
-  expect(store.getSnapshot()?.value).toBe("lot 44");
-  expect(seen).toHaveLength(2);
-
-  // The same values again notify nobody, so the bar cannot re-render for
-  // renders that changed nothing.
-  store.update(register, config({ value: "lot 44" }), true);
-  expect(seen).toHaveLength(2);
-
-  store.release(register);
-  expect(store.getSnapshot()).toBeNull();
-  expect(seen.at(-1)).toBe("none");
+  // The next keystroke of the same session starts from what is stored.
+  const more = patchSearchState(typed, "choice-1", { query: "KS-1048A" });
+  expect(more.filter).toBe("receipts");
+  expect(more.query).toBe("KS-1048A");
 });
 
-test("a page change hands the claim over, and release restores the page behind", () => {
-  const store = createPhonePageSearchStore();
-  const register = Symbol("raw-material");
-  const qualityStock = Symbol("quality-stock");
-  store.claim(register, config({ label: "Search raw material entries" }), true);
-  store.claim(qualityStock, config({ label: "Search quality stock" }), false);
-  expect(store.getSnapshot()?.label).toBe("Search raw material entries");
+test("one session keeps its words, chip and highlight across a resize", () => {
+  // A window that crosses the breakpoint remounts the shell but not the scope,
+  // so the stored session survives and a phone-side starting point never
+  // overwrites the chip the wide palette was using.
+  const wide = {
+    id: "choice-2",
+    ...startingSearch(false, "settings"),
+    query: "Text size",
+    highlighted: 3,
+  };
+  expect(patchSearchState(wide, "choice-2", { highlighted: 0 })).toEqual({
+    ...wide,
+    highlighted: 0,
+  });
+  // A different session is the only thing that starts from its own seed.
+  expect(
+    patchSearchState(wide, "choice-3", { query: "a" }, startingSearch(true)),
+  ).toEqual({ id: "choice-3", query: "a", filter: "all", highlighted: -1 });
+});
 
-  // Opening the work page hides the register and reveals the new page.
-  store.update(
-    register,
-    config({ label: "Search raw material entries" }),
-    false,
-  );
-  store.update(qualityStock, config({ label: "Search quality stock" }), true);
-  expect(store.getSnapshot()?.label).toBe("Search quality stock");
-
-  // Back returns to the register with its own retained text.
-  store.release(qualityStock);
-  store.update(
-    register,
-    config({ label: "Search raw material entries", value: "lot 7" }),
-    true,
-  );
-  expect(store.getSnapshot()).toMatchObject({
-    label: "Search raw material entries",
-    value: "lot 7",
+test("a wide starting point highlights the first row, a phone one does not", () => {
+  expect(startingSearch(false, "orders")).toEqual({
+    query: "",
+    filter: "orders",
+    highlighted: 0,
+  });
+  // The default seed is All with the first row ready for Enter.
+  expect(patchSearchState(NO_SESSION, "choice-4", {})).toEqual({
+    id: "choice-4",
+    query: "",
+    filter: "all",
+    highlighted: 0,
   });
 });
 
-test("the bar's own edits reach the winning register only", () => {
-  const edits: string[] = [];
-  const store = createPhonePageSearchStore();
-  store.claim(
-    Symbol("hidden"),
-    config({ onChange: (value) => edits.push(`hidden:${value}`) }),
-    false,
-  );
-  store.claim(
-    Symbol("visible"),
-    config({ onChange: (value) => edits.push(`visible:${value}`) }),
-    true,
-  );
-  store.change("box 12");
-  expect(edits).toEqual(["visible:box 12"]);
-  expect(store.getSnapshot()?.value).toBe("");
-});
-
 /* ------------------------------------------------------------------ */
-/* Active query and the bar's own phases                                */
-/* ------------------------------------------------------------------ */
-
-test("an active page filter is what the circle shows", () => {
-  expect(isSearchActive("")).toBe(false);
-  expect(isSearchActive("   ")).toBe(false);
-  expect(isSearchActive("lot")).toBe(true);
-  expect(isSearchActive("  lot 44 ")).toBe(true);
-});
-
-function assertPhase(
-  phase: PhoneSearchPhase,
-  event: Parameters<typeof reducePhoneSearch>[1],
-  expected: PhoneSearchPhase,
-  clear = false,
-) {
-  expect(reducePhoneSearch(phase, event)).toEqual({
-    phase: expected,
-    clear,
-  });
-}
-
-test("the tap opens the circle-sized frame before the pill expands", () => {
-  assertPhase("closed", { type: "tap" }, "opening");
-  assertPhase("opening", { type: "opened" }, "open");
-  assertPhase("open", { type: "tap" }, "open");
-  assertPhase("closing", { type: "opened" }, "closing");
-  expect(barIsMounted("closed")).toBe(false);
-  expect(barIsMounted("opening")).toBe(true);
-  expect(barCssPhase("opening")).toBe("closed");
-  expect(barCssPhase("open")).toBe("open");
-  expect(barCssPhase("closing")).toBe("closed");
-});
-
-test("Enter keeps a filter that found something and folds an empty field", () => {
-  assertPhase("open", { type: "submit", value: "lot 44" }, "open");
-  assertPhase("open", { type: "submit", value: "   " }, "closing");
-  assertPhase("open", { type: "submit", value: "" }, "closing");
-  // A settled bar ignores a stray Enter, so it never reopens or re-closes.
-  assertPhase("closed", { type: "submit", value: "" }, "closed");
-});
-
-test("the detached X and Escape clear the search before folding away", () => {
-  assertPhase("open", { type: "cancel" }, "closing", true);
-  assertPhase("opening", { type: "cancel" }, "closing", true);
-  assertPhase("closing", { type: "cancel" }, "closing", true);
-  assertPhase("closed", { type: "cancel" }, "closed", true);
-});
-
-test("a hidden register folds the bar away and keeps the register's text", () => {
-  assertPhase("open", { type: "dismiss" }, "closing", false);
-  assertPhase("opening", { type: "dismiss" }, "closing", false);
-  assertPhase("closing", { type: "dismiss" }, "closing", false);
-  assertPhase("closed", { type: "dismiss" }, "closed", false);
-  // The collapse ends only after the collapse itself, never before it.
-  assertPhase("closing", { type: "collapsed" }, "closed");
-  assertPhase("open", { type: "collapsed" }, "open");
-});
-
-/* ------------------------------------------------------------------ */
-/* Markup contracts the phone search shares with its neighbours          */
+/* Markup contracts the shell and its neighbours rely on                 */
 /* ------------------------------------------------------------------ */
 
 test("the bottom search keeps the hooks and labels neighbours rely on", () => {
   const source = readSource("phone-bottom-search.tsx");
-  // The shell host, the circle and the page bar are addressed by class from
-  // app-shell, keyboard-inset and the phone search CSS.
+  // The shell host and the circle are addressed by class from app-shell,
+  // keyboard-inset and the phone search CSS.
   expect(source).toContain('className="mobile-search-host"');
   expect(source).toContain(
     'className="mobile-shell-circle mobile-search-circle"',
   );
-  expect(source).toContain('className="phone-page-search-bar"');
-  expect(source).toContain('className="phone-search-exit mobile-shell-circle"');
-  // Accessible names: the register's own label with a claim, plain Search
-  // without one, and one clear cancel for the detached circle.
-  expect(source).toContain('aria-label={claim?.label ?? "Search"}');
-  expect(source).toContain('aria-label="Cancel search"');
-  expect(source).toContain("data-active={isSearchActive(");
-  expect(source).toContain('enterKeyHint="search"');
-  // The shell host reports its own expansion so the primary action can step
-  // back instead of colliding with the bar.
-  expect(source).toContain("data-search-open={mounted");
-  // The bar paints the claim it opened on, never whichever claim wins while
-  // the pill is folding away, so an exit never flashes the next page's words.
-  expect(source).toContain("const shown = owned ? claim : heldRef.current;");
-  expect(source).toContain("value={shown.value}");
+  // One control, one name: the circle always opens the Search page.
+  expect(source).toContain('aria-label="Search"');
+  expect(source).toContain(
+    "openSearch(circleRef.current, routeSearchFilter(location.pathname))",
+  );
+  // The page underneath is inert while the Search page owns the screen.
+  expect(source).toContain("inert={occluded}");
+  expect(source).toContain("data-occluded={occluded");
+  // The dead page-filter bar leaves nothing behind.
+  expect(source).not.toContain("phone-page-search-bar");
+  expect(source).not.toContain("PhonePageSearchAnchor");
 });
 
-test("the phone register chrome claims the circle from the first frame", () => {
-  const chrome = readSource("register-chrome.tsx");
-  const controls = readSource("register-controls.tsx");
-  for (const source of [chrome, controls]) {
-    expect(source).toContain("<PhonePageSearchAnchor");
+test("no page keeps an inline register field on phone any more", () => {
+  for (const file of [
+    "register-controls.tsx",
+    "register-chrome.tsx",
+    "process-overview.tsx",
+    "raw-quality-stock-page.tsx",
+    "page-skeletons.tsx",
+  ]) {
+    expect(readSource(file)).not.toContain("PhonePageSearchAnchor");
   }
-  // A loading register holds the circle in its disabled state, so the loaded
-  // toolbar never moves it.
-  const pending = chrome.slice(
-    chrome.indexOf("export function PendingRegisterToolbar"),
-  );
-  expect(pending).toContain("disabled");
 });

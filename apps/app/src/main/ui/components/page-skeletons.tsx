@@ -64,7 +64,6 @@ import {
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
@@ -332,18 +331,9 @@ function HomeSkeleton() {
           {/* A work role that reads none of the four sources gets no search
            * or note on the loaded screen; here the controls are the real
            * thing, disabled while the records resolve. */}
-          {boardColumns > 0 && phone && (
-            <PhonePageSearchAnchor
-              value=""
-              onChange={() => {}}
-              label="Search process overview"
-              placeholder="Search overview"
-              disabled
-            />
-          )}
           {boardColumns > 0 && (
             <div className="register-toolbar process-toolbar">
-              {/* Phone searches the overview from the shell's bottom bar, so
+              {/* Phone searches the overview from the shell's Search page, so
                   the loading frame leaves the field off exactly as the loaded
                   board does and only the view choice shares the row. */}
               {!phone && (

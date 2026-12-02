@@ -19,7 +19,6 @@ import {
 } from "@/ui/components/ui/sliding-choice";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
-import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import { cn } from "@/ui/lib/cn";
 import { getMotionTiming } from "@/ui/lib/motion";
 
@@ -240,9 +239,8 @@ export function PendingRegisterToolbar({
   // Phone holds the compact Filter or Sort button on the heading's own line, so
   // the loading frame and the loaded register draw the same row. A register
   // with a view switch moves the button to the toolbar row below the heading,
-  // exactly as the loaded toolbar does. The register's search itself lives in
-  // the shell's bottom bar and claims its circle here as soon as this frame
-  // paints.
+  // exactly as the loaded toolbar does. Phone searches the register from the
+  // shell's Search page, so no field of its own waits for this frame.
   const phoneFilter = phone ? (
     <Button
       type="button"
@@ -293,13 +291,6 @@ export function PendingRegisterToolbar({
   ) : null;
   return (
     <div className="register-tools" aria-hidden>
-      <PhonePageSearchAnchor
-        value=""
-        onChange={() => {}}
-        label={searchLabel}
-        placeholder={placeholder}
-        disabled
-      />
       <div className="register-heading">
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}

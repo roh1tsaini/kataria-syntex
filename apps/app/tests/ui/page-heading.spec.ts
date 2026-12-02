@@ -33,9 +33,9 @@ async function expectPhoneHeaderRow(page: Page, topic: Locator) {
   ).toBeLessThanOrEqual(1);
 }
 
-/** The register's own search circle, which claims the page's list filter. */
-function pageSearchCircle(page: Page, label: string) {
-  return page.locator(`.mobile-search-circle[aria-label="${label}"]`);
+/** The shell's bottom-left search circle, which opens the Search page. */
+function pageSearchCircle(page: Page) {
+  return page.locator('.mobile-search-circle[aria-label="Search"]');
 }
 
 for (const mode of ["light", "dark"] as const) {
@@ -50,9 +50,7 @@ for (const mode of ["light", "dark"] as const) {
     });
     await page.emulateMedia({ colorScheme: mode });
     await page.goto("/raw-material");
-    await expect(
-      pageSearchCircle(page, "Search raw material entries"),
-    ).toBeVisible();
+    await expect(pageSearchCircle(page)).toBeVisible();
     const title = page.getByRole("heading", {
       name: "Raw material",
       exact: true,
@@ -205,9 +203,7 @@ test("scrolling titles respect reduced motion and follow layout changes", async 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/raw-material");
-  await expect(
-    pageSearchCircle(page, "Search raw material entries"),
-  ).toBeVisible();
+  await expect(pageSearchCircle(page)).toBeVisible();
   const scroll = page.locator(".shell-scroll");
   const phoneTopic = page.locator(".mobile-shell-header .shell-page-topic");
   const wideTopic = page.locator(".shell-topbar .shell-page-topic");
@@ -313,9 +309,7 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
 }) => {
   test.skip(!isMobile, "Phone scrolling title");
   await page.goto("/raw-material");
-  await expect(
-    pageSearchCircle(page, "Search raw material entries"),
-  ).toBeVisible();
+  await expect(pageSearchCircle(page)).toBeVisible();
   const bar = page.locator(".mobile-shell-header");
   const topic = bar.locator(".shell-page-topic");
   const scroll = page.locator(".shell-scroll");

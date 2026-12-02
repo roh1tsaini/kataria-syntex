@@ -4,7 +4,6 @@ import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 import { openOrderDetails } from "./fixtures/order-form";
-import { fillRegisterSearch } from "./fixtures/phone-search";
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -52,16 +51,20 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator(".register-reveal-end")).toContainText(
       /Showing all \d+ records|1 record/,
     );
-    const search = page.getByRole("searchbox", { name: "Search orders" });
-    await fillRegisterSearch(page, search, "ORD-1");
-    await expect(
-      page.getByRole("button", { name: /^ORD-1/ }).first(),
-    ).toBeVisible();
-    await fillRegisterSearch(page, search, "zzzz-no-order");
-    await expect(page.locator(".register-result-count")).toContainText(
-      /0 of \d+/,
-    );
-    await fillRegisterSearch(page, search, "");
+    if (!isMobile) {
+      // Narrowing the list in place is the wide register's own field; phone
+      // searches the Search page, so its list never narrows while typing.
+      const search = page.getByRole("searchbox", { name: "Search orders" });
+      await search.fill("ORD-1");
+      await expect(
+        page.getByRole("button", { name: /^ORD-1/ }).first(),
+      ).toBeVisible();
+      await search.fill("zzzz-no-order");
+      await expect(page.locator(".register-result-count")).toContainText(
+        /0 of \d+/,
+      );
+      await search.fill("");
+    }
     const filterName = isMobile ? "Filter and sort" : "Filters";
     await page.getByRole("button", { name: filterName, exact: true }).click();
     await expect(
@@ -510,12 +513,12 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await missing.getByRole("button", { name: "Back to orders" }).click();
   await expect(page).toHaveURL(/\/orders$/);
   await page.goto("/recycle-bin");
-  await searchAndSettle(
+  const row = await searchAndSettle(
+    page,
     page.getByRole("searchbox", { name: "Search deleted records" }),
     registerRows(page),
     `ORD-${order.number}`,
   );
-  const row = registerRows(page).filter({ hasText: `ORD-${order.number}` });
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: /^Restore / }).click();
   await expect(row).toHaveCount(0);
@@ -1041,12 +1044,12 @@ test("orders support direct completion with Undo and Add reason, while cancel co
     page.getByRole("heading", { name: "Orders", exact: true, level: 2 }),
   ).toBeVisible();
   const num = `ORD-${order.number}`;
-  await searchAndSettle(
+  const row = await searchAndSettle(
+    page,
     page.getByRole("searchbox", { name: "Search orders" }),
     registerRows(page),
     num,
   );
-  const row = registerRows(page).filter({ hasText: num });
   await expect(row).toHaveCount(1);
 
   if (!isMobile) {

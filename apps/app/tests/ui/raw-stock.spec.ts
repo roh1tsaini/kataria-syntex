@@ -60,8 +60,13 @@ async function measuredSend(api: DemoApi, entry: RawEntry, kg: number) {
   expect(response.status).toBe(201);
 }
 async function stockDialog(page: Page, lot: string) {
-  await searchAndSettle(page.getByRole("searchbox"), receiptRows(page), lot);
-  const row = receiptRows(page).filter({ hasText: lot });
+  const found = await searchAndSettle(
+    page,
+    page.getByRole("searchbox"),
+    receiptRows(page),
+    lot,
+  );
+  const row = found.filter({ hasText: lot });
   const action = { name: `Stock for ${lot}`, exact: true };
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await row.getByRole("button", { name: /^More actions for / }).click();

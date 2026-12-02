@@ -443,15 +443,13 @@ for (const mode of ["light", "dark"] as const) {
     await expect(
       searchBar.getByRole("combobox", { name: "Search", exact: true }),
     ).toBeFocused();
-    // Results sit above the bar, and the register's own filter stays folded:
-    // this page's circle filters the list, so whole-app search is not it.
+    // Search is its own full-screen page now, with the results above the bar.
     await expect(page.locator(".phone-search-results")).toBeVisible();
-    await expect(page.locator(".phone-page-search-bar")).toHaveCount(0);
+    await expect(page.locator(".phone-search-surface")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(searchBar).toBeHidden();
 
-    // The drawer's own Search row opens the same whole-app search on a list
-    // page, where the bottom-left circle filters the register instead.
+    // The drawer's own Search row opens the same page.
     await menu.click();
     await drawer.locator("button.shell-search-trigger").click();
     await expect(drawer).toBeHidden();

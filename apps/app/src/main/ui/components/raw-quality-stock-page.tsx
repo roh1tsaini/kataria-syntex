@@ -36,7 +36,6 @@ import {
 import { WeightInput } from "@/ui/components/weight-input";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import "@/ui/styles/job-work.css";
 import { referenceLabel } from "@/ui/lib/reference-label";
 
@@ -192,16 +191,8 @@ export function RawQualityStockPage({
         )}
 
         <div className="flex flex-wrap items-end justify-between gap-(--space-grid)">
-          {/* Phone searches these entries from the shell's bottom bar, so the
+          {/* Phone searches these entries from the shell's Search page, so the
               scope choice keeps the row to itself. */}
-          {phone && (
-            <PhonePageSearchAnchor
-              value={search}
-              onChange={setSearch}
-              label="Search quality, owner or reference"
-              placeholder="Denier, owner, lot, DO or challan"
-            />
-          )}
           {!phone && (
             <Field className="min-w-56 flex-1">
               <FieldLabel htmlFor="quality-stock-search">

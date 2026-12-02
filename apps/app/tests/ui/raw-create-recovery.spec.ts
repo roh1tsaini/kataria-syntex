@@ -1,5 +1,10 @@
-import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
-import { fillRegisterSearch } from "./fixtures/phone-search";
+import {
+  test,
+  expect,
+  newReceipt,
+  receiptRows,
+  searchAndSettle,
+} from "./fixtures/app";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -47,8 +52,13 @@ test("a create sends one operation reference and a repeated submit cannot post a
     release();
   }
   await expect(form).toBeHidden();
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "ONE-WRITE");
-  await expect(receiptRows(page)).toHaveCount(1);
+  const saved = await searchAndSettle(
+    page,
+    page.getByRole("searchbox"),
+    receiptRows(page),
+    "ONE-WRITE",
+  );
+  await expect(saved).toHaveCount(1);
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -77,8 +87,15 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Save receipt", exact: true })
       .click();
     await expect(form).toBeHidden();
-    await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
-    await expect(receiptRows(page)).toHaveCount(1);
+    // The field narrows the register on wide; phone keeps every row and
+    // reads the new receipt by its own lot text.
+    const saved = await searchAndSettle(
+      page,
+      page.getByRole("searchbox"),
+      receiptRows(page),
+      lot,
+    );
+    await expect(saved).toHaveCount(1);
     await page.screenshot({
       path: testInfo.outputPath(`lost-ack-${theme}.png`),
       fullPage: true,
@@ -178,8 +195,15 @@ test("an unknown save stays locked, checks without posting, then retries the sam
     .click();
   await expect(form).toBeHidden();
   expect(posts).toBe(2);
-  await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
-  await expect(receiptRows(page)).toHaveCount(1);
+  // The field narrows the register on wide; phone keeps every row and
+  // reads the new receipt by its own lot text.
+  const saved = await searchAndSettle(
+    page,
+    page.getByRole("searchbox"),
+    receiptRows(page),
+    lot,
+  );
+  await expect(saved).toHaveCount(1);
 });
 
 test("a definitive rejection keeps the draft and a later save uses a fresh reference", async ({
@@ -224,8 +248,15 @@ test("a definitive rejection keeps the draft and a later save uses a fresh refer
   expect(request.headers()["x-operation-id"]).toMatch(UUID);
   expect(request.headers()["x-operation-id"]).not.toBe(firstId);
   await expect(form).toBeHidden();
-  await fillRegisterSearch(page, page.getByRole("searchbox"), lot);
-  await expect(receiptRows(page)).toHaveCount(1);
+  // The field narrows the register on wide; phone keeps every row and
+  // reads the new receipt by its own lot text.
+  const saved = await searchAndSettle(
+    page,
+    page.getByRole("searchbox"),
+    receiptRows(page),
+    lot,
+  );
+  await expect(saved).toHaveCount(1);
 });
 
 for (const [code, label] of [

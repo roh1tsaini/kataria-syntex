@@ -4,28 +4,27 @@ import { createDemoApi } from "../../scripts/demo/api";
 
 /**
  * Opens the whole-app search. Wide keeps its sidebar trigger. Phone taps the
- * bottom-left circle, which searches the whole app on a page without a list,
- * and opens the navigation drawer's own Search row on a list page, where that
- * circle filters the register instead.
+ * bottom-left circle, which always opens the dedicated Search page; that page
+ * starts on the workspace route's own category, so a generic search test asks
+ * for every category first.
  */
 async function openWholeAppSearch(page: Page, isMobile: boolean) {
   if (!isMobile) {
     await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
     return;
   }
-  const circle = page.locator(".mobile-search-circle");
-  if ((await circle.getAttribute("aria-label")) === "Search") {
-    await circle.click();
-  } else {
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
-    await page
-      .getByRole("dialog", { name: "Main navigation" })
-      .locator("button.shell-search-trigger")
-      .click();
-  }
-  await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
+  await page.locator(".mobile-search-circle").click();
+  const searchPage = page.getByRole("dialog", { name: "Search" });
+  const onAll = searchPage.getByRole("button", { name: "All", exact: true });
+  await expect(onAll).toBeVisible();
+  await onAll.click();
+  await expect(onAll).toHaveAttribute("aria-pressed", "true");
+  // A chip tap hands focus straight back to the field, so the page stays ready
+  // to type instead of dropping the soft keyboard.
+  await expect(
+    searchPage.getByRole("combobox", { name: "Search" }),
+  ).toBeFocused();
 }
 
 /** The distance a bottom-anchored bar keeps from the viewport's lower edge. */
@@ -253,7 +252,7 @@ test("phone search morphs from the bottom-left circle and fits 390px and 320px",
   }
 });
 
-test("phone bottom search bars ride above the keyboard", async ({
+test("the phone Search page bar rides above the keyboard", async ({
   page,
   isMobile,
 }) => {
@@ -278,106 +277,209 @@ test("phone bottom search bars ride above the keyboard", async ({
       document.documentElement.style.removeProperty("--keyboard-inset"),
     );
 
-  // A register's own bar shares the circle's resting bottom line and rides the
+  // The Search page's bar keeps the circle's resting bottom line and rides the
   // keyboard up with one small gap above it.
-  const circle = page.locator(".mobile-search-circle");
-  await expect(circle).toHaveAttribute(
-    "aria-label",
-    "Search raw material entries",
-  );
-  await circle.click();
-  const pageBar = page.locator(".phone-page-search-bar");
-  await expect(pageBar).toBeVisible();
-  expect(Math.abs((await bottomInset(pageBar)) - resting)).toBeLessThanOrEqual(
-    1,
-  );
+  await page.locator(".mobile-search-circle").click();
+  const bar = page.locator(".phone-search-bar");
+  await expect(bar).toBeVisible();
+  expect(Math.abs((await bottomInset(bar)) - resting)).toBeLessThanOrEqual(1);
   await raiseKeyboard();
   await expect
-    .poll(() => bottomInset(pageBar))
+    .poll(() => bottomInset(bar))
     .toBeGreaterThanOrEqual(260 + gap - 1);
-  expect(await bottomInset(pageBar)).toBeLessThanOrEqual(260 + gap + 1);
-  await page.getByRole("button", { name: "Cancel search" }).click();
-  await expect(pageBar).toBeHidden();
-  await dropKeyboard();
-
-  // The whole-app bar is the same slot and moves the same way.
-  await page.goto("/devices");
-  await circle.click();
-  const appBar = page.locator(".phone-search-bar");
-  await expect(appBar).toBeVisible();
-  expect(Math.abs((await bottomInset(appBar)) - resting)).toBeLessThanOrEqual(
-    1,
-  );
-  await raiseKeyboard();
-  await expect
-    .poll(() => bottomInset(appBar))
-    .toBeGreaterThanOrEqual(260 + gap - 1);
-  expect(await bottomInset(appBar)).toBeLessThanOrEqual(260 + gap + 1);
+  expect(await bottomInset(bar)).toBeLessThanOrEqual(260 + gap + 1);
   await dropKeyboard();
   await page.getByRole("button", { name: "Exit search" }).click();
-  await expect(appBar).toBeHidden();
+  await expect(bar).toBeHidden();
 });
 
-test("phone bottom-left circle filters the register and folds back on Cancel", async ({
+test("phone search is a dedicated full-screen page, not a dimmed popup", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/raw-material");
-  const rows = receiptRows(page);
-  await expect(rows.first()).toBeVisible();
-  const seeded = await rows.count();
   const circle = page.locator(".mobile-search-circle");
-  await expect(circle).toHaveAttribute(
-    "aria-label",
-    "Search raw material entries",
-  );
+  await expect(circle).toHaveAttribute("aria-label", "Search");
   await circle.click();
-  const bar = page.locator(".phone-page-search-bar");
-  await expect(bar).toBeVisible();
-  const input = page.getByRole("searchbox", {
-    name: "Search raw material entries",
-  });
-  await expect(input).toBeFocused();
-  const exit = page.getByRole("button", { name: "Cancel search" });
-  const circleBox = await circle.boundingBox();
-  const barBox = await bar.boundingBox();
-  const exitBox = await exit.boundingBox();
-  if (!circleBox || !barBox || !exitBox)
-    throw new Error("Missing page search geometry");
-  // The bar keeps the circle's left edge, 44px line and bottom line, and its
-  // detached X keeps the circle's own size at the far end.
-  expect(Math.abs(barBox.x - circleBox.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(barBox.y - circleBox.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(barBox.height - circleBox.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(exitBox.width - circleBox.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(exitBox.height - circleBox.height)).toBeLessThanOrEqual(1);
+  const searchPage = page.getByRole("dialog", { name: "Search" });
+  await expect(searchPage).toBeVisible();
+
+  // The page replaces the app with its own opaque surface: no dark scrim, no
+  // backdrop and nothing dimming the screen behind it.
+  const surface = page.locator(".phone-search-surface");
+  await expect(surface).toBeVisible();
   expect(
-    Math.abs(exitBox.x - (barBox.x + barBox.width - exitBox.width)),
-  ).toBeLessThanOrEqual(1);
-  expect(Math.abs(exitBox.y - barBox.y)).toBeLessThanOrEqual(1);
-  // The circle hands its slot to the bar instead of sitting beside it.
-  await expect(circle).toHaveCSS("opacity", "0");
+    await surface.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).toBe(
+    await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.color = "var(--background)";
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }),
+  );
+  await expect(surface).toHaveCSS("backdrop-filter", "none");
+  await expect(page.locator(".phone-search-backdrop")).toHaveCount(0);
+  await expect(surface).toHaveCSS("opacity", "1");
 
-  // Typing filters the list live, with no further tap.
-  await input.fill("KS-1048");
-  await expect(rows.filter({ hasNotText: "KS-1048" })).toHaveCount(0);
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("KS-1048");
+  // The content is the page's own: a Search heading, then the category chips
+  // and the results, edge to edge with page padding instead of a floating card.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Search", exact: true }),
+  ).toBeVisible();
+  const results = page.locator(".phone-search-results");
+  const box = await results.boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || !viewport) throw new Error("Missing search geometry");
+  expect(box.x).toBe(0);
+  expect(Math.abs(box.width - viewport.width)).toBeLessThanOrEqual(1);
+  await expect(results).toHaveCSS("border-top-width", "0px");
+  await expect(results).toHaveCSS("box-shadow", "none");
 
-  // Enter dismisses the keyboard and keeps a filter that found something.
-  await input.press("Enter");
-  await expect(input).not.toBeFocused();
-  await expect(bar).toHaveAttribute("data-phase", "open");
-  await expect(rows).toHaveCount(1);
+  // A record group is a grouped card: the first row carries the card's top
+  // edge and rounded top corners, and the rows under it share edges.
+  const group = page
+    .getByRole("listbox", { name: "Search results" })
+    .getByRole("group")
+    .first();
+  const rows = group.getByRole("option");
+  expect(await rows.count()).toBeGreaterThan(0);
+  const radius = (index: number) =>
+    rows
+      .nth(index)
+      .evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+      );
+  expect(await radius(0)).toBeGreaterThan(0);
+  if ((await rows.count()) > 1) expect(await radius(1)).toBe(0);
+  // Clearing the words and leaving the page are one control each.
+  await expect(
+    page.getByRole("button", { name: "Exit search", exact: true }),
+  ).toBeVisible();
+});
 
-  // The detached X clears the filter and folds the bar back into the circle.
-  await exit.click();
-  await expect(bar).toBeHidden();
-  await expect(circle).toHaveCSS("opacity", "1");
-  await expect(circle).toBeFocused();
-  await expect(rows).toHaveCount(seeded);
+test("phone search opens on the route's own category and returns to All in one tap", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone controls only");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cases = [
+    {
+      path: "/raw-material",
+      chip: "Receipts",
+      placeholder: "Search receipts",
+    },
+    { path: "/orders", chip: "Orders", placeholder: "Search orders" },
+    // The colour program belongs to the job-work area.
+    {
+      path: "/colour-program",
+      chip: "Job work",
+      placeholder: "Search job work",
+    },
+    { path: "/masters", chip: "Masters", placeholder: "Search masters" },
+    // A page without records of one category starts on everything.
+    { path: "/devices", chip: "All", placeholder: "Search" },
+  ];
+  for (const item of cases) {
+    await page.goto(item.path);
+    await page.locator(".mobile-search-circle").click();
+    const searchPage = page.getByRole("dialog", { name: "Search" });
+    const chip = searchPage.getByRole("button", {
+      name: item.chip,
+      exact: true,
+    });
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    const input = searchPage.getByRole("combobox", { name: "Search" });
+    await expect(input).toHaveAttribute("placeholder", item.placeholder);
+    if (item.path === "/raw-material") {
+      // Typing on a route-seeded session keeps that route's category: the words
+      // narrow to receipts instead of quietly widening the page to All.
+      await input.fill("KS-1048");
+      await expect(chip).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        searchPage.getByRole("button", { name: "All", exact: true }),
+      ).not.toHaveAttribute("aria-pressed", "true");
+      await expect(input).toHaveAttribute("placeholder", "Search receipts");
+      const receipt = searchPage
+        .getByRole("listbox", { name: "Search results" })
+        .getByRole("option")
+        .first();
+      await expect(receipt).toBeVisible();
+      await expect(receipt).toContainText("KS-1048");
+      // The field keeps the keyboard: a chip tap hands focus back to it.
+      await expect(input).toBeFocused();
+      await input.fill("");
+    }
+    const all = searchPage.getByRole("button", { name: "All", exact: true });
+    await all.click();
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await expect(input).toBeFocused();
+    await page.getByRole("button", { name: "Exit search" }).click();
+    await expect(searchPage).toBeHidden();
+  }
+});
+
+test("the phone drawer Search row opens the same page on All", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone controls only");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await drawer.locator("button.shell-search-trigger").click();
+  await expect(drawer).toBeHidden();
+  const searchPage = page.getByRole("dialog", { name: "Search" });
+  await expect(searchPage).toBeVisible();
+  // The drawer is not standing in an area, so it never narrows the page.
+  await expect(
+    searchPage.getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    searchPage.getByRole("combobox", { name: "Search" }),
+  ).toHaveAttribute("placeholder", "Search");
+});
+
+test("phone search clears its words without leaving the page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone controls only");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  await openWholeAppSearch(page, isMobile);
+  const searchPage = page.getByRole("dialog", { name: "Search" });
+  const input = searchPage.getByRole("combobox", { name: "Search" });
+  await input.fill("Text size");
+  await expect(
+    searchPage.getByRole("option", { name: /Text size/ }),
+  ).toBeVisible();
+  const clear = searchPage.getByRole("button", {
+    name: "Clear search",
+    exact: true,
+  });
+  await expect(clear).toBeVisible();
+  await clear.click();
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await expect(searchPage).toBeVisible();
+  await expect(clear).toHaveCount(0);
+  // Escape leaves the page and hands focus back to the bottom-left circle.
+  await page.keyboard.press("Escape");
+  await expect(searchPage).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
+    .toContain("mobile-shell-circle");
 });
 
 test("Escape closes search from a category chip", async ({
@@ -428,30 +530,25 @@ test("rapid dismissal and reopen leaves search responsive", async ({
   await expect(page.getByRole("option", { name: /Text size/ })).toBeVisible();
 });
 
-test("phone search scrim and focus behavior", async ({ page, isMobile }) => {
+test("phone search takes the screen, traps Tab and hands focus back", async ({
+  page,
+  isMobile,
+}) => {
   test.skip(!isMobile, "Phone controls only");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  // A page without a list hands its bottom-left circle to the whole-app
-  // search, so the circle itself is the trigger and the focus return target.
+  // Every phone page opens search from the same bottom-left circle.
   await page.goto("/devices");
   const circle = page.locator(".mobile-search-circle");
   await circle.click();
-  const dialog = page.getByRole("dialog", { name: "Search" });
-  await expect(
-    dialog
-      .locator(".phone-search-bar")
-      .getByRole("combobox", { name: "Search" }),
-  ).toBeVisible();
-  await expect(
-    dialog
-      .locator(".phone-search-bar")
-      .getByRole("button", { name: "Exit search" }),
-  ).toBeVisible();
+  const searchPage = page.getByRole("dialog", { name: "Search" });
+  const input = searchPage.getByRole("combobox", { name: "Search" });
+  await expect(input).toBeFocused();
   await expect(
     page.locator('.phone-search-overlay[data-phase="open"]'),
   ).toBeVisible();
-  const pill = dialog.locator(".phone-search-pill");
+  const pill = searchPage.locator(".phone-search-pill");
   await expect(pill).toBeVisible();
+  // The pill reaches its full width, so the morph has finished.
   await expect
     .poll(async () =>
       pill.evaluate(
@@ -461,31 +558,41 @@ test("phone search scrim and focus behavior", async ({ page, isMobile }) => {
       ),
     )
     .toBeGreaterThan(0.99);
-  expect(
-    await pill.evaluate(
-      (element) =>
-        element.getBoundingClientRect().width /
-        (element instanceof HTMLElement ? element.offsetWidth : 1),
-    ),
-  ).toBeGreaterThan(0.99);
-  await expect(page.locator(".phone-search-backdrop")).toHaveCSS(
-    "backdrop-filter",
-    "none",
-  );
-  await page
-    .getByRole("button", { name: "Close search" })
-    .click({ position: { x: 2, y: 600 } });
-  await expect(dialog).toBeHidden();
-  // Focus lands back on the shell's circle row, never on the page body, once
-  // the dialog has finished handing it back.
+
+  // Tab never leaves the page: the field, its own controls and the results.
+  const exit = searchPage.getByRole("button", {
+    name: "Exit search",
+    exact: true,
+  });
+  await input.focus();
+  for (let index = 0; index < 8; index++) {
+    await page.keyboard.press("Tab");
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.activeElement?.closest(".phone-search-overlay") !== null,
+        ),
+      )
+      .toBe(true);
+  }
+  await exit.click();
+  await expect(searchPage).toBeHidden();
+  // Focus lands back on the shell's circle, never on the page body, once the
+  // page has finished handing it back.
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
     .toContain("mobile-shell-circle");
+
+  // A result opens its record and leaves search behind.
   await circle.click();
-  await page.getByRole("combobox", { name: "Search" }).fill("Text size");
-  await page.getByRole("option", { name: /Text size/ }).click();
+  await searchPage
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  await searchPage.getByRole("combobox", { name: "Search" }).fill("Text size");
+  await searchPage.getByRole("option", { name: /Text size/ }).click();
   await expect(page).toHaveURL(/\/settings\?section=appearance/);
-  await expect(circle).not.toBeFocused();
+  await expect(searchPage).toBeHidden();
 });
 
 const SEARCH_CHIPS = [

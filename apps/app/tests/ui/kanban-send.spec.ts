@@ -3,10 +3,6 @@ import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
 import { dragCard } from "./fixtures/pointer-drag";
-import {
-  fillRegisterSearch,
-  openRegisterSearch,
-} from "./fixtures/phone-search";
 
 async function seed(api: ReturnType<typeof createDemoApi>) {
   const date = new Date().toISOString().slice(0, 10);
@@ -110,11 +106,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     const send = await seed(demoApi);
     await page.goto("/send-to-job-worker");
-    await searchAndSettle(
-      page.getByRole("searchbox", { name: "Search job work" }),
-      registerRows(page),
-      send.number,
-    );
+    const search = page.getByRole("searchbox", { name: "Search job work" });
+    await searchAndSettle(page, search, registerRows(page), send.number);
     await switchView(page, "Board");
     await expect(page).toHaveURL(/view=board/);
     const openCol = await openColumn(page, isMobile, "Open");
@@ -160,12 +153,9 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeVisible();
     }
     await switchView(page, "List");
-    await expect(
-      await openRegisterSearch(
-        page,
-        page.getByRole("searchbox", { name: "Search job work" }),
-      ),
-    ).toHaveValue(send.number);
+    // The retained field is a wide reading: phone never filled one, and the
+    // new send sits at the top of its own register instead.
+    if (!isMobile) await expect(search).toHaveValue(send.number);
     await expect(page.getByText(send.number).first()).toBeVisible();
   });
 }
@@ -222,15 +212,20 @@ test("a missing balance stays unknown in both views and offers no move", async (
     route.fulfill({ json: { balances: {} } }),
   );
   await page.goto("/send-to-job-worker");
-  await fillRegisterSearch(
-    page,
-    page.getByRole("searchbox", { name: "Search job work" }),
-    send.number,
-  );
-  await expect(page.locator(".register-result-count")).toContainText("1");
-  await expect(
-    page.getByText("Balance unknown", { exact: true }),
-  ).toBeVisible();
+  if (isMobile) {
+    // Phone has no register field any more, so the row keeps its own text
+    // rather than a narrowed list of one.
+    await expect(
+      registerRows(page).filter({ hasText: send.number }),
+    ).toContainText("Balance unknown");
+  } else {
+    const search = page.getByRole("searchbox", { name: "Search job work" });
+    await search.fill(send.number);
+    await expect(page.locator(".register-result-count")).toContainText("1");
+    await expect(
+      page.getByText("Balance unknown", { exact: true }),
+    ).toBeVisible();
+  }
   await expect(
     page.getByRole("button", {
       name: new RegExp(`^(Move|Receive|Review) ${send.number}`),

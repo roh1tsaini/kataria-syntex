@@ -7,7 +7,6 @@ import {
   workerResponsibilityPageSchema,
 } from "@kataria-syntex/shared";
 import type { Page } from "@playwright/test";
-import { fillRegisterSearch } from "./fixtures/phone-search";
 import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import type { createDemoApi } from "../../scripts/demo/api";
 
@@ -616,6 +615,7 @@ test("a weight gain stays open until explicit completion, including recovery aft
 test("the Received summary keeps its figures on an empty register and counts recorded arrivals", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   await page.goto("/receive-from-job-worker");
   const strip = page.getByLabel("Received summary");
@@ -639,15 +639,17 @@ test("the Received summary keeps its figures on an empty register and counts rec
   await expect(filled).toContainText(/Still to match\s*1/);
 
   // A search narrows every figure, and an unweighed receipt says so instead of
-  // guessing its weight.
-  const search = page.getByRole("searchbox", {
-    name: "Search received yarn",
-  });
-  await fillRegisterSearch(page, search, "zzzz-no-arrival");
-  const matching = page.getByLabel("Matching received summary");
-  await expect(matching).toContainText(/Received\s*0\s*kg/);
-  await expect(matching).toContainText(/Entries\s*0/);
-  await expect(matching).toContainText(/Still to match\s*0/);
+  // guessing its weight. Only the wide register has a field to type in.
+  if (!isMobile) {
+    const search = page.getByRole("searchbox", {
+      name: "Search received yarn",
+    });
+    await search.fill("zzzz-no-arrival");
+    const matching = page.getByLabel("Matching received summary");
+    await expect(matching).toContainText(/Received\s*0\s*kg/);
+    await expect(matching).toContainText(/Entries\s*0/);
+    await expect(matching).toContainText(/Still to match\s*0/);
+  }
 });
 
 test("Save & add another keeps date and worker with a fresh operation id, and arrival defaults fill without overwriting typed values", async ({

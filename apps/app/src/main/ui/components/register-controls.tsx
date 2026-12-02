@@ -64,7 +64,6 @@ import {
 } from "@/ui/components/ui/empty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { nearestScrollContainer } from "@/ui/components/work-page";
-import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import { cn } from "@/ui/lib/cn";
 import { getMotionTiming } from "@/ui/lib/motion";
 
@@ -156,8 +155,8 @@ export function RegisterHeading({
   /**
    * A control that belongs on the heading's own line, at its end. Phone puts
    * the compact Filter or Sort button here when the register has no view
-   * switch: the search left the toolbar for the shell's bottom bar, so a lone
-   * button under the heading would sit in a half-empty row above the list. A
+   * switch: phone now searches the whole app from the shell's Search page, so a
+   * lone button under the heading would sit in a half-empty row above the list. A
    * register with a view switch keeps the heading clean and shares one toolbar
    * row with it instead.
    */
@@ -340,17 +339,6 @@ export function RegisterToolbar<Key extends string>({
   );
   return (
     <div className="register-tools">
-      {/* Phone search lives in the shell's bottom bar, and this hidden marker
-          carries this register's own visibility with it: a background register
-          or a work page on top never claims the circle. */}
-      <PhonePageSearchAnchor
-        enabled={enabled}
-        value={search}
-        onChange={onSearchChange}
-        label={searchLabel}
-        placeholder={placeholder}
-        disabled={pending}
-      />
       <RegisterHeading
         title={title}
         count={count}

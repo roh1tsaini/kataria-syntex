@@ -1,5 +1,4 @@
 import { test, expect } from "./fixtures/app";
-import { fillRegisterSearch } from "./fixtures/phone-search";
 import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import {
   jobSendRecordSchema,
@@ -620,6 +619,7 @@ test("an uncertain matching save keeps the task guarded until the original save 
 test("receives register avoids eager whole-list job-work/master loads and paginates with total count", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await createSend(demoApi);
   for (let i = 0; i < 55; i++) {
@@ -638,11 +638,17 @@ test("receives register avoids eager whole-list job-work/master loads and pagina
     /Showing 50 of 55 records/,
   );
   expect(eagerCalls).toEqual([]);
-  await fillRegisterSearch(
-    page,
-    page.getByRole("searchbox", { name: "Search received yarn" }),
-    "RCV-03",
-  );
-  await expect(page.locator(".register-result-count")).toContainText(/1 of 55/);
-  await expect(page.locator(".register-reveal-end")).toContainText(/1 record/);
+  // Phone has no register field any more, so its rows stay whole. Only wide
+  // can show the field narrowing 55 rows to one.
+  if (!isMobile) {
+    await page
+      .getByRole("searchbox", { name: "Search received yarn" })
+      .fill("RCV-03");
+    await expect(page.locator(".register-result-count")).toContainText(
+      /1 of 55/,
+    );
+    await expect(page.locator(".register-reveal-end")).toContainText(
+      /1 record/,
+    );
+  }
 });

@@ -125,20 +125,22 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
   isMobile,
 }) => {
   await page.goto("/raw-material");
-  const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
-    includeHidden: true,
-  });
   if (isMobile) {
-    // Phone keeps the register's search in the shell's bottom bar: the circle
-    // opens it, and the field carries the register's own placeholder.
+    // Phone has no register field of its own: the circle opens the Search page
+    // already narrowed to this register, and its field names that category.
     await page.locator(".mobile-search-circle").click();
+    await expect(
+      page.getByRole("dialog", { name: "Search" }).getByRole("combobox", {
+        name: "Search",
+      }),
+    ).toHaveAttribute("placeholder", "Search receipts");
+    await page
+      .getByRole("button", { name: "Exit search", exact: true })
+      .click();
+  } else {
     await expect(
       page.getByRole("searchbox", { name: "Search raw material entries" }),
     ).toHaveAttribute("placeholder", "Search receipts");
-    await page.getByRole("button", { name: "Cancel search" }).click();
-  } else {
-    await expect(search).toHaveAttribute("placeholder", "Search receipts");
   }
   const sort = page.getByRole("combobox", { name: "Sort records" });
   const filters = page.getByRole("button", {
@@ -193,7 +195,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     const after = await create.boundingBox();
     expect(after?.x).toBeCloseTo(before.x, 0);
     expect(after?.y).toBeCloseTo(before.y, 0);
-    // The register's search left the phone toolbar, so the List/Board switch
+    // Phone has no register search in its toolbar, so the List/Board switch
     // and the compact Filter or Sort button share one page row: the switch at
     // the start edge, the button at the end.
     await expect(page.locator(".register-search")).toHaveCount(0);
@@ -444,7 +446,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     name: "Search raw material entries",
     includeHidden: true,
   });
-  await expect(search).toBeVisible();
+  if (initialWidth >= 768) await expect(search).toBeVisible();
   await expect(page.getByText(/\bKS-1048\b/).first()).toBeVisible();
   // The page scrolls the register on every layout.
   const parentScroll = page.locator(".shell-scroll:visible").first();
@@ -647,14 +649,17 @@ test("master fields reset visible searches, retain all options and wrap long nam
 
 test("sort pickers open as in-context lists that keep the register and draft visible; Escape returns focus", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/raw-material");
-  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  const phone = isMobile;
+  // Wide keeps a register search draft behind the list. Phone has no register
+  // field of its own, so only the wide path has words to keep.
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
     includeHidden: true,
   });
-  await search.fill("sort-draft-query");
+  if (!phone) await search.fill("sort-draft-query");
   // On phone the sort list sits inside the Filter and sort sheet.
   if (phone)
     await page
@@ -675,11 +680,13 @@ test("sort pickers open as in-context lists that keep the register and draft vis
     ? page.getByRole("dialog", { name: "Sort by", exact: true })
     : page.locator('[data-slot="select-content"]:visible');
   await expect(surface).toBeVisible();
-  await expect(search).toBeVisible();
+  if (!phone) {
+    await expect(search).toBeVisible();
+    await expect(search).toHaveValue("sort-draft-query");
+  }
   // Escape dismisses without changing the selection and returns focus.
   await page.keyboard.press("Escape");
   await expect(surface).toBeHidden();
-  await expect(search).toHaveValue("sort-draft-query");
   await expect(sortTrigger).toBeFocused();
   // Reopen and choose with keyboard navigation.
   await sortTrigger.click();
@@ -688,8 +695,10 @@ test("sort pickers open as in-context lists that keep the register and draft vis
   await page.keyboard.press("Enter");
   await expect(surface).toBeHidden();
   await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-  await expect(search).toBeVisible();
-  await expect(search).toHaveValue("sort-draft-query");
+  if (!phone) {
+    await expect(search).toBeVisible();
+    await expect(search).toHaveValue("sort-draft-query");
+  }
   await expect(sortTrigger).toBeFocused();
 });
 

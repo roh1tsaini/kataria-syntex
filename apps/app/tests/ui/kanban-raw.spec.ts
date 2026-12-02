@@ -89,10 +89,6 @@ import {
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
-import {
-  fillRegisterSearch,
-  openRegisterSearch,
-} from "./fixtures/phone-search";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
 import type { Page } from "@playwright/test";
 
@@ -156,23 +152,26 @@ test("board and list keep criteria and show recorded stock states", async ({
   await expect(
     await openColumn(page, isMobile, "No remaining stock"),
   ).toContainText("Available: 0 kg");
-  const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
-  });
-  await fillRegisterSearch(page, search, "BOARD-UNKNOWN");
-  const filteredAvailable = await openColumn(page, isMobile, "Available");
-  await expect(filteredAvailable).toContainText("1");
-  await expect(filteredAvailable).toContainText("BOARD-UNKNOWN");
-  await switchView(page, "List");
-  await expect(await openRegisterSearch(page, search)).toHaveValue(
-    "BOARD-UNKNOWN",
-  );
-  await expect(
-    page.locator(
-      ".receipt-card:visible, .data-table tbody tr:not(.register-virtual-spacer):visible",
-    ),
-  ).toHaveCount(1);
-  await switchView(page, "Board");
+  // Phone has no register field any more, so typing cannot narrow this board
+  // or its list in place. Only wide can show the columns and the list
+  // following the field.
+  if (!isMobile) {
+    const search = page.getByRole("searchbox", {
+      name: "Search raw material entries",
+    });
+    await search.fill("BOARD-UNKNOWN");
+    const filteredAvailable = await openColumn(page, isMobile, "Available");
+    await expect(filteredAvailable).toContainText("1");
+    await expect(filteredAvailable).toContainText("BOARD-UNKNOWN");
+    await switchView(page, "List");
+    await expect(search).toHaveValue("BOARD-UNKNOWN");
+    await expect(
+      page.locator(
+        ".receipt-card:visible, .data-table tbody tr:not(.register-virtual-spacer):visible",
+      ),
+    ).toHaveCount(1);
+    await switchView(page, "Board");
+  }
   await expect(page).toHaveURL(/extra=retained.*view=board/);
   await expect(await openColumn(page, isMobile, "Available")).toContainText(
     "BOARD-UNKNOWN",
@@ -329,6 +328,7 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
     });
   });
   await searchAndSettle(
+    page,
     page.getByRole("searchbox", { name: "Search raw material entries" }),
     receiptRows(page),
     "BOARD-SEND",
@@ -353,13 +353,12 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
   ).toBeVisible();
   await expect(page).toHaveURL(/view=board/);
   expect(sends).toBe(0);
-  // Coming back from a work page folds the phone bar away, so reopen it.
-  await expect(
-    await openRegisterSearch(
-      page,
+  // The retained field is a wide reading: phone never filled one, and the
+  // board picks the new receipt out by its own lot instead.
+  if (!isMobile)
+    await expect(
       page.getByRole("searchbox", { name: "Search raw material entries" }),
-    ),
-  ).toHaveValue("BOARD-SEND");
+    ).toHaveValue("BOARD-SEND");
   await sendAction.click();
   send = page.locator('[data-work-page="job-send"]');
   await send.getByRole("combobox", { name: "Worker" }).click();

@@ -119,9 +119,9 @@ test("focus moving above the keyboard relaxes the lift by the headroom", () => {
 });
 
 test("a field inside a floating phone search bar never scrolls the page behind it", () => {
-  // Both phone search bars are fixed to the bottom edge and lift themselves
+  // The phone Search page's bar is fixed to the bottom edge and lifts itself
   // above `--keyboard-inset`, so the page's own scroller must stay put while
-  // the person types into one of them.
+  // the person types into it.
   const asked: string[] = [];
   const field = (inside: boolean) =>
     ({
@@ -134,8 +134,7 @@ test("a field inside a floating phone search bar never scrolls the page behind i
   expect(isFloatingSearchField(field(true))).toBe(true);
   expect(isFloatingSearchField(field(false))).toBe(false);
   const selector = asked[0] ?? "";
-  expect(selector).toContain(".phone-search-bar");
-  expect(selector).toContain(".phone-page-search-bar");
+  expect(selector).toBe(".phone-search-bar");
 });
 
 test("degenerate and fractional inputs stay on the safe side", () => {

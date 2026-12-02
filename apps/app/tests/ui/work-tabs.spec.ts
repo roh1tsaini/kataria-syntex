@@ -1,6 +1,5 @@
 import { test, expect } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
-import { fillRegisterSearch, pageSearchControl } from "./fixtures/phone-search";
 import { beginPointerDrag } from "./fixtures/pointer-drag";
 
 async function openTab(page: Page, name: string) {
@@ -14,11 +13,10 @@ async function openTab(page: Page, name: string) {
 async function startWork(page: Page) {
   await page.goto("/raw-material");
   // Capture tab identities only after the receipt register is ready for work.
+  // This helper only serves the wide tab strip, where the register keeps its
+  // own field.
   await expect(
-    pageSearchControl(
-      page,
-      page.getByRole("searchbox", { name: "Search raw material entries" }),
-    ),
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeVisible();
 }
 
@@ -127,7 +125,7 @@ for (const theme of ["light", "dark"] as const) {
     const search = page.getByRole("searchbox", {
       name: "Search raw material entries",
     });
-    await fillRegisterSearch(page, search, "FIRST-TAB-FILTER");
+    await search.fill("FIRST-TAB-FILTER");
     await openTab(page, "Masters");
     const secondId = await strip.getByRole("tab").nth(1).getAttribute("id");
     expect(secondId).not.toBe(firstId);
@@ -190,13 +188,10 @@ test("only choosing a work page from + creates a tab", async ({
     menu.getByRole("menuitem", { name: "Orders", exact: true }),
   ).toBeFocused();
   await expect(
-    pageSearchControl(
-      page,
-      page.getByRole("searchbox", {
-        name: "Search raw material entries",
-        includeHidden: true,
-      }),
-    ),
+    page.getByRole("searchbox", {
+      name: "Search raw material entries",
+      includeHidden: true,
+    }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
@@ -286,7 +281,6 @@ for (const theme of ["light", "dark"] as const) {
     const search = page.getByRole("searchbox", {
       name: "Search raw material entries",
     });
-    await expect(pageSearchControl(page, search)).toBeVisible();
     if (isMobile) {
       await expect(
         page.getByRole("tablist", { name: "Open work pages" }),
@@ -310,6 +304,8 @@ for (const theme of ["light", "dark"] as const) {
       return;
     }
     const strip = page.getByRole("tablist", { name: "Open work pages" });
+    // Only the wide register keeps its own field; phone keeps none.
+    await expect(search).toBeVisible();
     await expect(
       strip.getByRole("tab", { name: "Raw material", exact: true }),
     ).toHaveAttribute("aria-selected", "true");

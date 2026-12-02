@@ -8,7 +8,6 @@ import {
   searchAndSettle,
   receiptDetailPage,
 } from "./fixtures/app";
-import { fillRegisterSearch } from "./fixtures/phone-search";
 import type { Page } from "@playwright/test";
 import type { JobWorkData } from "@kataria-syntex/shared";
 
@@ -54,13 +53,13 @@ for (const theme of ["light", "dark"] as const) {
         // Phone repeats summary notes on one line; the tile copy is hidden there.
         .filter({ visible: true }),
     ).toBeVisible();
-    await fillRegisterSearch(
+    const row = await searchAndSettle(
       page,
       page.getByRole("searchbox"),
+      receiptRows(page),
       "UNWEIGHED-COUNTS",
     );
-    const row = receiptRows(page).filter({ hasText: "UNWEIGHED-COUNTS" });
-    await expect(receiptRows(page)).toHaveCount(1);
+    await expect(row).toHaveCount(1);
     await expect(row).toContainText("Unknown");
     await expect(row).toContainText("0 bags · 12 cones");
     await page.goto("/");
@@ -87,6 +86,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await page.goto("/raw-material");
     await searchAndSettle(
+      page,
       page.getByRole("searchbox"),
       receiptRows(page),
       "UNWEIGHED-COUNTS",

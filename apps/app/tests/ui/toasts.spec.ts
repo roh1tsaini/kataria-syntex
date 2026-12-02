@@ -10,7 +10,7 @@ type Win = {
   __settlePendingNotices?: () => Promise<void>;
 };
 
-/** Phone keeps a register's search behind the shell's bottom-left circle. */
+/** Phone opens search as its own page from the bottom-left circle. */
 function phoneLayout(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
 }
@@ -20,9 +20,7 @@ async function openApp(page: Page) {
   await page.goto("/raw-material");
   await expect(
     phoneLayout(page)
-      ? page.locator(
-          '.mobile-search-circle[aria-label="Search raw material entries"]',
-        )
+      ? page.locator('.mobile-search-circle[aria-label="Search"]')
       : page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeVisible();
   await page.evaluate(async () => {

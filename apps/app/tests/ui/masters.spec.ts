@@ -1,7 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { registerRows, searchAndSettle } from "./fixtures/app";
-import { fillRegisterSearch } from "./fixtures/phone-search";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 test.beforeEach(async ({ page }) => {
@@ -486,6 +485,7 @@ test("color recipes retain revisions and party shades can share a name", async (
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).not.toBeVisible();
   await searchAndSettle(
+    page,
     page.getByRole("searchbox"),
     registerRows(page),
     "NEW-8016",
@@ -582,6 +582,7 @@ test("tare average converts kg and grams without changing saved weight", async (
 
 test("denier creation updates entry pickers and master searches show an empty result", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/masters?list=quality");
   await page
@@ -591,11 +592,16 @@ test("denier creation updates entry pickers and master searches show an empty re
   await form.getByLabel("Name", { exact: true }).fill("600/192");
   await form.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(form).not.toBeVisible();
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "not-a-denier");
-  await expect(
-    page.getByText("No matching records", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  if (!isMobile) {
+    // An empty result is what the wide list's own field reaches; phone has no
+    // field to type in, so the list keeps every denier.
+    const search = page.getByRole("searchbox");
+    await search.fill("not-a-denier");
+    await expect(
+      page.getByText("No matching records", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  }
   await expect(
     page.getByRole("button", { name: "Edit 600/192", exact: true }),
   ).toBeVisible();
@@ -980,6 +986,7 @@ test("masters bounds cache to five pages and restores earlier records on upward 
 
 test("quality parts build the fused name, spellings find it and duplicates are refused", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/masters?list=quality");
   await page
@@ -1000,15 +1007,18 @@ test("quality parts build the fused name, spellings find it and duplicates are r
   await fits(page);
   await form.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(form).not.toBeVisible();
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "3-30");
-  await expect(
-    page.getByRole("button", { name: "Edit 3/30 SPUN", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Spun · HSN 55092100 · Pink tube nose"),
-  ).toBeVisible();
-
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "");
+  if (!isMobile) {
+    // Another spelling finds the new record through the wide field only.
+    const search = page.getByRole("searchbox");
+    await search.fill("3-30");
+    await expect(
+      page.getByRole("button", { name: "Edit 3/30 SPUN", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Spun · HSN 55092100 · Pink tube nose"),
+    ).toBeVisible();
+    await search.fill("");
+  }
   await page
     .getByRole("button", { name: "Add denier / quality", exact: true })
     .click();
@@ -1028,13 +1038,20 @@ test("quality parts build the fused name, spellings find it and duplicates are r
 
 test("shades search by code pair and Hindi name, parties keep role details", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/masters?list=color");
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "लाल");
-  await expect(
-    page.getByRole("button", { name: "Edit RED", exact: true }),
-  ).toBeVisible();
+  if (!isMobile) {
+    // The wide field matches a shade's Hindi alias; phone has no field.
+    await page.getByRole("searchbox").fill("लाल");
+    await expect(
+      page.getByRole("button", { name: "Edit RED", exact: true }),
+    ).toBeVisible();
+  }
+  // Wide narrows the list with the shade's code pair; phone keeps the list and
+  // picks the card by the pair it shows.
   await searchAndSettle(
+    page,
     page.getByRole("searchbox"),
     registerRows(page),
     "MEHNDI-1043",
@@ -1067,7 +1084,8 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   await page.goBack();
 
   // The built-in In-house worker keeps its name and job-worker role fixed.
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "In-house");
+  // Wide narrows the list to it first; phone taps the card it already shows.
+  if (!isMobile) await page.getByRole("searchbox").fill("In-house");
   await page
     .getByRole("button", { name: "Edit In-house", exact: true })
     .click();
@@ -1100,11 +1118,9 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   await fits(page);
   await party.getByRole("button", { name: "Add party" }).click();
   await expect(party).not.toBeVisible();
-  await fillRegisterSearch(
-    page,
-    page.getByRole("searchbox"),
-    "name not printed",
-  );
+  // The wide field finds a party by its printed-name setting; phone keeps the
+  // new party in the list it already shows.
+  if (!isMobile) await page.getByRole("searchbox").fill("name not printed");
   await expect(
     page.getByRole("button", { name: "Edit Quiet test buyer", exact: true }),
   ).toBeVisible();
@@ -1112,6 +1128,7 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
 
 test("entry pickers find a quality by another spelling and tare material saves", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/raw-material");
   await page.getByRole("button", { name: "New receipt", exact: true }).click();
@@ -1149,7 +1166,9 @@ test("entry pickers find a quality by another spelling and tare material saves",
   await fits(page);
   await tare.getByRole("button", { name: "Add tare item" }).click();
   await expect(tare).not.toBeVisible();
-  await fillRegisterSearch(page, page.getByRole("searchbox"), "pvc");
+  // Wide narrows tare items with its own field; phone taps the new cone's
+  // card, which leads the list by name.
+  if (!isMobile) await page.getByRole("searchbox").fill("pvc");
   await expect(
     page.getByRole("button", { name: "Edit 42g PVC test cone", exact: true }),
   ).toBeVisible();

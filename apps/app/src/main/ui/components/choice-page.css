@@ -350,9 +350,59 @@
   color: var(--primary);
 }
 
+/* Phone Search page. Each record group is one grouped card: its heading sits
+   above the card and its rows stack with no gap, so a category reads like an
+   iOS settings section instead of a list of separate pills. The card is drawn
+   on the rows themselves, so a group never needs a wrapper element. */
+.phone-search-results .search-chips {
+  gap: var(--space-1-5);
+  padding: var(--space-3) 0 var(--space-inline);
+}
+
+.phone-search-results .choice-options {
+  gap: var(--space-group);
+  padding-block-end: var(--space-grid);
+}
+
+.phone-search-results .search-group-heading {
+  padding: 0 var(--space-1) var(--space-inline);
+}
+
 .phone-search-results .choice-option {
   gap: var(--space-3);
-  padding-inline: var(--space-2);
+  min-height: var(--row-h-data);
+  padding: var(--surface-padding);
+  border-inline: var(--border-w) solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
+  border-radius: 0;
+  background: var(--card);
+}
+
+.phone-search-results .search-group-heading + .choice-option {
+  border-top: var(--border-w) solid var(--border);
+  border-start-start-radius: var(--radius-surface);
+  border-start-end-radius: var(--radius-surface);
+}
+
+.phone-search-results .choice-option:last-child {
+  border-end-start-radius: var(--radius-surface);
+  border-end-end-radius: var(--radius-surface);
+}
+
+.phone-search-results .search-status {
+  padding: var(--space-3) var(--space-1);
+}
+
+@media (forced-colors: active) {
+  .phone-search-results .choice-option {
+    border-color: CanvasText;
+  }
+  .phone-search-results .choice-option[data-highlighted="true"],
+  .phone-search-results .choice-option:focus-visible {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 .page-launcher .search-badge {

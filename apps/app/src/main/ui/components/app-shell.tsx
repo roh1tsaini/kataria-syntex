@@ -42,10 +42,7 @@ import {
   ScrolledPageTitle,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
-import {
-  PhoneBottomSearch,
-  PhonePageSearchProvider,
-} from "@/ui/components/phone-bottom-search";
+import { PhoneBottomSearch } from "@/ui/components/phone-bottom-search";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
@@ -80,6 +77,7 @@ import {
   PageLauncher,
   useChoiceHost,
   useCloseOnChoiceOpen,
+  type SearchFilterId,
 } from "@/ui/components/choice-page";
 import {
   WorkTabBar,
@@ -309,17 +307,15 @@ export function AppShell({ children, renderPage }: AppShellProps) {
           <PhonePrimaryActionHostContext.Provider
             value={phone ? primaryActionHost : null}
           >
-            <PhonePageSearchProvider>
-              <Shell
-                key={chromeScope}
-                companySwitches={company.switches}
-                workspacePhone={workspacePhone}
-                renderPage={renderPage}
-                primaryActionHostRef={setPrimaryActionHost}
-              >
-                {children}
-              </Shell>
-            </PhonePageSearchProvider>
+            <Shell
+              key={chromeScope}
+              companySwitches={company.switches}
+              workspacePhone={workspacePhone}
+              renderPage={renderPage}
+              primaryActionHostRef={setPrimaryActionHost}
+            >
+              {children}
+            </Shell>
           </PhonePrimaryActionHostContext.Provider>
         </ChoiceScope>
       </ShellBackProvider>
@@ -448,14 +444,14 @@ function Shell({
   const floatingCalculator = !phone && supportsFloatingCalculator();
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [calculatorMounted, setCalculatorMounted] = useState(false);
-  // A page search expands over the same bottom edge the primary action owns, so
-  // the capsule steps back for as long as the bar is out.
-  const [pageSearchOpen, setPageSearchOpen] = useState(false);
   const calculatorPanelRef = useRef<HTMLElement>(null);
   const calculatorTriggerRef = useRef<HTMLButtonElement>(null);
   // The launcher or calculator takes focus before the closing drawer finishes.
   const drawerModal = choice.current === null && !calculatorOpen;
-  function openSearch(trigger?: HTMLElement | null) {
+  function openSearch(
+    trigger?: HTMLElement | null,
+    initialFilter: SearchFilterId = "all",
+  ) {
     if (hasPendingSave()) {
       toastError(PENDING_SAVE_BLOCK_COPY);
       return;
@@ -483,6 +479,7 @@ function Shell({
     choice.openChoice({
       trigger: fallbackTrigger(),
       title: "Search",
+      initialFilter,
       onChoose: (row, close) => {
         // A pending save or another visible work page must block leaving.
         if (hasPendingSave()) {
@@ -982,9 +979,7 @@ function Shell({
                         ref={primaryActionHostRef}
                         className="mobile-primary-action-host"
                         data-search-open={
-                          phone && (Boolean(choice.current) || pageSearchOpen)
-                            ? "true"
-                            : undefined
+                          phone && Boolean(choice.current) ? "true" : undefined
                         }
                         inert={phone && Boolean(choice.current)}
                         aria-hidden={
@@ -993,7 +988,6 @@ function Shell({
                       />
                       <PhoneBottomSearch
                         openSearch={openSearch}
-                        onExpandedChange={setPageSearchOpen}
                         occluded={phone && Boolean(choice.current)}
                       />
                       <div

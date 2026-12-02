@@ -32,7 +32,6 @@ import {
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { PhonePageSearchAnchor } from "@/ui/components/phone-bottom-search";
 import {
   orderLineSummary,
   orderStatusBadgeVariant,
@@ -759,16 +758,6 @@ export function ProcessOverview({
         />
         {/* A role that reads none of the four sources gets no search box and no
          * scope note, so Home never offers a control that cannot find anything. */}
-        {!noneAllowed && phone && (
-          /* Phone searches the overview from the shell's bottom bar, which
-             keeps the whole width of the board for the records themselves. */
-          <PhonePageSearchAnchor
-            value={search}
-            onChange={onSearch}
-            label="Search process overview"
-            placeholder="Search overview"
-          />
-        )}
         {!noneAllowed && (
           <div className="register-toolbar process-toolbar">
             {!phone && (

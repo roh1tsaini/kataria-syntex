@@ -526,15 +526,10 @@ test("the phone bottom search sits level with the primary action and rides the k
     "the primary action states the height the circle centres on",
   ).toContain("height: var(--control-h-lg)");
 
-  // Both phone search bars share one floating slot, so opening search is a
+  // The Search page's bar keeps the circle's own slot, so opening search is a
   // horizontal morph with no vertical jump.
-  const bar = ruleBlock(
-    shell,
-    ":is(.phone-search-bar, .phone-page-search-bar) {",
-  );
-  expect(bar.length, "one slot serves both phone search bars").toBeGreaterThan(
-    0,
-  );
+  const bar = ruleBlock(shell, ".phone-search-bar {");
+  expect(bar.length, "the Search page owns one bottom bar").toBeGreaterThan(0);
   expect(bar).toContain("(var(--control-h-lg) - var(--control-h)) / 2");
   expect(bar, "the bar floats above the soft keyboard").toContain(
     "var(--keyboard-inset, 0px) + var(--space-3)",
@@ -542,6 +537,10 @@ test("the phone bottom search sits level with the primary action and rides the k
   expect(bar).toContain(
     "grid-template-columns: minmax(0, 1fr) var(--control-h)",
   );
+  expect(
+    bar,
+    "the pill and its Exit search stay inside the page surface",
+  ).toContain("z-index: 2");
 
   // The closed pill is the circle itself, so the two hand over in place.
   const closedPill = ruleBlock(
@@ -555,15 +554,144 @@ test("the phone bottom search sits level with the primary action and rides the k
     "transform: translate3d(0, 0, 0)",
   );
 
-  // A live page filter marks the folded circle.
-  expect(shell).toContain(
-    '.mobile-search-circle[data-slot="button"][data-active="true"] {',
-  );
+  // The dead page-filter bar and its marked circle leave nothing behind.
+  expect(shell).not.toContain("phone-page-search-bar");
+  expect(shell).not.toContain('[data-active="true"]');
 
   // The capsule stops short of the circle at every width and text size.
   const fab = ruleBlock(screens, "--fab-max-w: calc(");
   expect(fab).toContain("var(--control-h) -");
   expect(fab).toContain("var(--space-inline)");
+});
+
+test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
+  const shell = readSource("..", "components", "shell.css");
+  const choice = readSource("..", "components", "choice-page.css");
+  const source = readSource("..", "components", "choice-page.tsx");
+
+  // The page owns the screen from the bottom bar up, above every sheet and
+  // dialog that could still be open behind it.
+  const overlay = ruleBlock(shell, ".phone-search-overlay {");
+  expect(overlay, "the page is pinned over the whole screen").toContain(
+    "position: fixed",
+  );
+  expect(overlay).toContain("inset: 0");
+  expect(overlay, "the page sits above the floating phone chrome").toContain(
+    "z-index: 45",
+  );
+
+  // Its surface is the app's own opaque background: no scrim, no blur, so the
+  // screen behind is replaced rather than dimmed.
+  const surface = ruleBlock(shell, ".phone-search-surface {");
+  expect(surface).toContain("position: absolute");
+  expect(surface).toContain("inset: 0");
+  expect(surface).toContain("background: var(--background)");
+  expect(surface).toContain("pointer-events: auto");
+  expect(surface).not.toContain("--scrim");
+  expect(surface).not.toContain("backdrop-filter");
+  expect(overlay).not.toContain("--scrim");
+  expect(shell, "no phone search backdrop survives").not.toContain(
+    ".phone-search-backdrop",
+  );
+
+  // The page content runs edge to edge, with page padding instead of a
+  // floating card: no border, no radius and no float shadow of its own.
+  const results = ruleBlock(shell, ".phone-search-results {");
+  expect(results).toContain("inset-inline: 0");
+  expect(results).toContain("top: 0");
+  expect(results, "the content stops just above the search bar").toContain(
+    "var(--control-h) + var(--space-3)",
+  );
+  expect(results, "the page content clears the keyboard").toContain(
+    "var(--keyboard-inset, 0px) + var(--space-3)",
+  );
+  expect(results).toContain("var(--gutter) + max(var(--safe-area-inset-top)");
+  // The page scrolls as one surface, so its heading, chips and results travel
+  // together on a short phone or at enlarged text instead of squeezing the
+  // list between a fixed header and the bottom bar.
+  expect(results, "the whole page scrolls").toContain("overflow-y: auto");
+  expect(results).toContain("overscroll-behavior: contain");
+  expect(results, "the page hides its scrollbar").toContain(
+    "scrollbar-width: none",
+  );
+  const flow = ruleBlock(
+    shell,
+    ".phone-search-results > .search-results-pane,",
+  );
+  expect(flow, "the list and its status lines flow in the page").toContain(
+    "flex: none",
+  );
+  expect(flow).toContain("min-height: auto");
+  expect(flow).toContain("overflow: visible");
+  expect(flow).toContain(".phone-search-results .choice-options {");
+  for (const floating of [
+    "border:",
+    "border-radius:",
+    "box-shadow:",
+    "var(--card)",
+  ])
+    expect(
+      results,
+      `the page content is not a floating card (${floating})`,
+    ).not.toContain(floating);
+
+  // A dedicated page needs its own title, in the page heading's own type.
+  const title = ruleBlock(shell, ".phone-search-title {");
+  expect(title).toContain("font-family: var(--font-heading)");
+  expect(title).toContain("font-size: var(--text-page)");
+  expect(title).toContain("font-weight: 600");
+  expect(title).toContain("letter-spacing: var(--tracking-heading)");
+  expect(source).toContain('className="phone-search-title">Search</h1>');
+
+  // Each record group is one grouped card drawn on its own rows, so the list
+  // keeps its heading-plus-options shape and needs no wrapper element.
+  const group = ruleBlock(choice, ".phone-search-results .choice-options {");
+  expect(group, "category groups are spaced apart").toContain(
+    "gap: var(--space-group)",
+  );
+  const row = ruleBlock(choice, ".phone-search-results .choice-option {");
+  expect(row).toContain("background: var(--card)");
+  expect(row).toContain("border-inline: var(--border-w) solid var(--border)");
+  expect(row).toContain("border-bottom: var(--border-w) solid var(--border)");
+  expect(row).toContain("border-radius: 0");
+  expect(row).toContain("min-height: var(--row-h-data)");
+  expect(row).toContain("padding: var(--surface-padding)");
+  const first = ruleBlock(
+    choice,
+    ".phone-search-results .search-group-heading + .choice-option {",
+  );
+  expect(first, "the card's top edge is drawn by its first row").toContain(
+    "border-top: var(--border-w) solid var(--border)",
+  );
+  expect(first).toContain("border-start-start-radius: var(--radius-surface)");
+  expect(first).toContain("border-start-end-radius: var(--radius-surface)");
+  const last = ruleBlock(
+    choice,
+    ".phone-search-results .choice-option:last-child {",
+  );
+  expect(last).toContain("border-end-start-radius: var(--radius-surface)");
+  expect(last).toContain("border-end-end-radius: var(--radius-surface)");
+
+  // The listbox holds groups only, and a group holds a heading and options
+  // only: the card look must never add a node inside `role="group"`.
+  const groupMarkup = source.slice(
+    source.indexOf("groupedHits.map((group) => {"),
+    source.indexOf("{chips}"),
+  );
+  expect(
+    groupMarkup,
+    "a group paints nothing but its heading and rows",
+  ).not.toContain('className="search-group-card"');
+  expect(groupMarkup).toContain('role="presentation"');
+  expect(groupMarkup).toContain('role="option"');
+
+  // Clearing the words and leaving the page are separate controls, so clearing
+  // never closes the page. The inline one wears both hooks: the shared enter
+  // animation and the pill's own 32px sizing.
+  expect(source).toContain('aria-label="Clear search"');
+  expect(source).toContain('className="ui-search-clear phone-search-clear"');
+  expect(source).toContain('aria-label="Exit search"');
+  expect(source).toContain('aria-label="Search"');
 });
 
 test("a work page's save bar moves the phone search circle out of its corner", () => {

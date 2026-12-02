@@ -2473,10 +2473,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       opacity var(--duration-morph-open) var(--ease-morph),
       transform var(--duration-morph-open) var(--ease-morph);
   }
-  /* The circle hands its slot to the morphing pill and only returns once the
-     pill has folded away, so the two are never painted side by side. */
-  .mobile-search-host[data-search-open="true"]
-    .mobile-search-circle[data-slot="button"],
+  /* The circle hands its slot to the Search page's own pill and fades back
+     only as that page folds away, so the two are never painted side by side. */
   .mobile-search-host[data-occluded="true"]
     .mobile-search-circle[data-slot="button"] {
     opacity: 0;
@@ -2487,32 +2485,12 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--duration-fast), var(--duration-morph-exit),
       var(--duration-morph-exit);
   }
-  /* A page filter that is narrowing the list stays visible while the bar is
-     folded away, so a filtered register never looks like a complete one. */
-  .mobile-search-circle[data-slot="button"][data-active="true"] {
-    border-color: var(--primary);
-    color: var(--primary);
-  }
-  .mobile-search-circle[data-slot="button"][data-active="true"]::after {
-    content: "";
-    position: absolute;
-    inset: calc(-1 * var(--space-0-5));
-    border: calc(var(--border-w) * 2) solid var(--primary);
-    border-radius: var(--radius-full);
-    pointer-events: none;
-  }
-  @media (forced-colors: active) {
-    .mobile-search-circle[data-slot="button"][data-active="true"]::after {
-      border-color: Highlight;
-    }
-  }
-  /* One floating slot for both phone searches: the whole-app bar and a page's
-     own bar share the circle's exact bottom edge, so opening search is a pure
-     horizontal morph with no vertical jump. Once the keyboard opens they both
-     ride above `--keyboard-inset` instead of hiding behind it. */
-  :is(.phone-search-bar, .phone-page-search-bar) {
+  /* The Search page's bar keeps the circle's exact bottom edge, so opening
+     search is a pure horizontal morph with no vertical jump. Once the keyboard
+     opens it rides above `--keyboard-inset` instead of hiding behind it. */
+  .phone-search-bar {
     position: fixed;
-    z-index: 26;
+    z-index: 2;
     left: max(var(--gutter), var(--safe-area-inset-left));
     right: max(var(--gutter), var(--safe-area-inset-right));
     bottom: max(
@@ -2532,8 +2510,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   /* Where the platform reports the keyboard in one step, the bar follows it on
      the shared morph curve instead of jumping; a platform that animates the
      inset itself moves `bottom` frame by frame already. */
-  :root[data-keyboard-animated="false"]
-    :is(.phone-search-bar, .phone-page-search-bar) {
+  :root[data-keyboard-animated="false"] .phone-search-bar {
     transition: bottom var(--duration-morph-open) var(--ease-morph);
   }
   .phone-search-pill {
@@ -2563,32 +2540,32 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     outline: 0;
     color: var(--foreground);
   }
-  /* The overlay owns no box of its own: the backdrop, the results and the bar
-     sit where their own rules put them, so the bar can be pinned to the bottom
-     edge instead of the top one. */
+  /* The overlay owns no box of its own: the page surface, the results and the
+     bar sit where their own rules put them, so the bar can be pinned to the
+     bottom edge instead of the top one. */
   .phone-search-overlay {
     position: fixed;
     inset: 0;
-    z-index: 31;
+    z-index: 45;
     pointer-events: none;
   }
-  .phone-search-backdrop {
+  /* Search replaces the app instead of floating over it: one opaque page
+     surface, no dimming and no blur, so it reads as a page and not a popup. */
+  .phone-search-surface {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    background: var(--scrim);
+    background: var(--background);
     pointer-events: auto;
   }
-  /* Results fill from the top safe area down to just above the floating bar,
-     so neither the bar nor the keyboard can cover a row. */
+  /* The page's own content runs edge to edge, from the top of the screen down to
+     just above the search bar, so neither the bar nor the keyboard covers a
+     row. It scrolls as one surface: on a short phone, at enlarged text or with
+     the keyboard open, the heading and the chips travel with the results
+     instead of squeezing them into what is left. */
   .phone-search-results {
     position: absolute;
-    top: calc(
-      var(--control-h) + var(--surface-padding) * 2 +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
-    );
-    right: max(var(--gutter), var(--safe-area-inset-right));
+    inset-inline: 0;
+    top: 0;
     bottom: calc(
       max(
           calc(
@@ -2597,27 +2574,72 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
           ),
           calc(var(--keyboard-inset, 0px) + var(--space-3))
         ) +
-        var(--control-h) + var(--space-inline) + var(--space-2)
+        var(--control-h) + var(--space-3)
     );
-    left: max(var(--gutter), var(--safe-area-inset-left));
     display: flex;
     min-width: 0;
     flex-direction: column;
-    padding: var(--surface-padding);
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-overlay);
-    background: var(--card);
-    box-shadow: var(--shadow-float);
-    pointer-events: auto;
-  }
-  .phone-search-results > .search-results-pane {
-    min-height: 0;
-    flex: 1 1 auto;
-  }
-  .phone-search-results .choice-options {
-    min-height: 0;
+    padding: calc(
+        var(--gutter) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
+      )
+      max(var(--gutter), var(--safe-area-inset-right)) var(--space-grid)
+      max(var(--gutter), var(--safe-area-inset-left));
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+  .phone-search-results::-webkit-scrollbar {
+    display: none;
+  }
+  .phone-search-header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: baseline;
+    padding-block-end: var(--space-3);
+  }
+  .phone-search-title {
+    font-family: var(--font-heading);
+    font-size: var(--text-page);
+    font-weight: 600;
+    letter-spacing: var(--tracking-heading);
+    line-height: 1.15;
+  }
+  /* The pill's own clear sits inside it, so dropping the words never closes
+     the page or moves the field out from under the keyboard. Its circle stays
+     32px inside the pill's 42px inner height, which leaves 5px of air above
+     and below: a hover or press fill never touches the pill's hairline border,
+     and its keyboard ring stays wholly inside the pill's own clip. */
+  .phone-search-pill .phone-search-clear[data-slot="button"] {
+    position: relative;
+    flex: none;
+    width: var(--space-8);
+    height: var(--space-8);
+    min-width: var(--space-8);
+    min-height: var(--space-8);
+    margin-inline-end: calc(-1 * var(--space-1));
+    color: var(--muted-foreground);
+  }
+  /* The circle stays small; the tap target keeps the 44px touch minimum by
+     reaching into the pill's padding around it. */
+  .phone-search-pill .phone-search-clear[data-slot="button"]::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-1-5));
+  }
+  /* 32px plus the 2px gap and 2px stroke of the ring is 40px, which clears the
+     pill's 42px inner height on every side, including Maximum contrast. */
+  .phone-search-pill .phone-search-clear[data-slot="button"]:focus-visible {
+    outline-offset: var(--space-0-5);
+  }
+  /* Heading, chips and results flow as one page inside the surface above, so a
+     short phone or a large text scale never squeezes the list between a fixed
+     header and the bottom bar. */
+  .phone-search-results > .search-results-pane,
+  .phone-search-results .choice-options {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
   }
   .phone-search-exit[data-slot="button"] {
     width: var(--control-h);
@@ -2631,27 +2653,30 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       transform var(--duration-morph-open) var(--ease-morph),
       clip-path var(--duration-morph-open) var(--ease-morph);
   }
+  .phone-search-surface,
   .phone-search-exit[data-slot="button"],
   .phone-search-results {
     transition:
       opacity var(--duration-morph-open) var(--ease-morph),
       transform var(--duration-morph-open) var(--ease-morph);
   }
-  .phone-search-backdrop {
-    transition: opacity var(--duration-morph-open) var(--ease-morph);
-  }
   [data-phase="open"]
     > :is(
       .phone-search-pill,
       .phone-search-exit,
-      .phone-search-backdrop,
+      .phone-search-surface,
       .phone-search-results
     ) {
     opacity: 1;
   }
   [data-phase="closed"]
-    > :is(.phone-search-exit, .phone-search-backdrop, .phone-search-results) {
+    > :is(.phone-search-exit, .phone-search-surface, .phone-search-results) {
     opacity: 0;
+  }
+  /* The first frame is the closed circle: the page underneath keeps its taps
+     until the surface has faded in. */
+  [data-phase="closed"] > :is(.phone-search-surface, .phone-search-results) {
+    pointer-events: none;
   }
   /* The closed pill is the bottom-left circle exactly: same size, same left
      edge, same bottom line. Opening only widens it to the right. */
@@ -2679,18 +2704,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   [data-phase="closed"] > .phone-search-exit {
     transform: scale(0.88);
   }
-  :is(
-    .phone-search-bar,
-    .phone-page-search-bar,
-    .phone-search-overlay
-  )[data-state="closing"] {
+  :is(.phone-search-bar, .phone-search-overlay)[data-state="closing"] {
     pointer-events: none;
   }
   [data-state="closing"]
     > :is(
       .phone-search-pill,
       .phone-search-exit,
-      .phone-search-backdrop,
+      .phone-search-surface,
       .phone-search-results
     ) {
     transition-duration: var(--duration-morph-exit);
@@ -2705,13 +2726,12 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   @media (prefers-reduced-motion: reduce) {
     .phone-search-pill,
     .phone-search-exit[data-slot="button"],
-    .phone-search-backdrop,
+    .phone-search-surface,
     .phone-search-results,
     .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
     .mobile-search-circle[data-slot="button"],
     .mobile-primary-action-host .page-primary-action,
-    :root[data-keyboard-animated="false"]
-      :is(.phone-search-bar, .phone-page-search-bar) {
+    :root[data-keyboard-animated="false"] .phone-search-bar {
       transition: none;
     }
   }

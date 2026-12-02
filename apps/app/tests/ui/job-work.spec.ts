@@ -6,7 +6,6 @@ import {
   type JobWorkData,
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
-import { fillRegisterSearch, pageSearchControl } from "./fixtures/phone-search";
 
 async function choose(page: Page, field: string, option: string | RegExp) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
@@ -94,7 +93,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.locator('[data-work-page="register-filters"]'),
     ).toHaveCount(0);
-    await expect(pageSearchControl(page, search)).toBeVisible();
+    // Wide keeps the register's own field beside the filters; the phone sheet
+    // carries no field any more, because phone searches its own Search page.
+    if (!phone) await expect(search).toBeVisible();
     await expect(
       filters.getByText(phone ? "Filter and sort" : "Filter records", {
         exact: true,
@@ -331,6 +332,7 @@ test("soft send validates availability, plans cone groups and preserves a failed
 test("register recovers from loading failure and no-match filters, and prints two A5 copies", async ({
   page,
   browserName,
+  isMobile,
 }, testInfo) => {
   const failPattern = /\/api\/job-work\/sends\?company=/;
   await page.route(failPattern, (route) =>
@@ -347,22 +349,23 @@ test("register recovers from loading failure and no-match filters, and prints tw
   await expect(
     page.getByText("JW1-1").filter({ visible: true }).first(),
   ).toBeVisible();
-  await fillRegisterSearch(
-    page,
-    page.getByRole("searchbox", { name: "Search job work", exact: true }),
-    "missing-worker",
-  );
-  await expect(
-    page.getByText("No matching records", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Clear all", exact: true })
-    .filter({ visible: true })
-    .last()
-    .click();
-  await expect(
-    page.getByText("JW1-1").filter({ visible: true }).first(),
-  ).toBeVisible();
+  // Only the wide register has a field that can reach a no-match state.
+  if (!isMobile) {
+    await page
+      .getByRole("searchbox", { name: "Search job work", exact: true })
+      .fill("missing-worker");
+    await expect(
+      page.getByText("No matching records", { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Clear all", exact: true })
+      .filter({ visible: true })
+      .last()
+      .click();
+    await expect(
+      page.getByText("JW1-1").filter({ visible: true }).first(),
+    ).toBeVisible();
+  }
   await fits(page);
   const api = createDemoApi();
   const payload: JobWorkData = await (

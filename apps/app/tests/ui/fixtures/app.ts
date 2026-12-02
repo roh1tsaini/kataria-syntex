@@ -83,28 +83,33 @@ export function receiptRows(page: Page) {
   return registerRows(page);
 }
 
+/** True at the phone width that opens search as its own full-screen page. */
+export function phoneLayout(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 768;
+}
+
 /**
- * Fills a register search box and waits until the list settles onto matching
- * rows so a subsequent tap or click does not land on a moving row. Phone keeps
- * a register's search in the shell's bottom bar behind the bottom-left circle,
- * so the helper opens that bar before typing.
+ * The register rows that carry one record, ready for a tap. Wide narrows the
+ * register with its own inline search field and waits for the list to settle,
+ * so a click never lands on a moving row. Phone has no register field any more:
+ * it keeps every row and picks the record out by its own text, which is the
+ * row the person would tap without searching first.
  */
 export async function searchAndSettle(
+  page: Page,
   search: Locator,
   rows: Locator,
   text: string,
-) {
-  const page = search.page();
-  if (
-    (page.viewportSize()?.width ?? 1440) < 768 &&
-    !(await search.isVisible())
-  ) {
-    await page.locator(".mobile-search-circle").click();
-    await expect(search).toBeVisible();
+): Promise<Locator> {
+  if (phoneLayout(page)) {
+    const found = rows.filter({ hasText: text });
+    await expect(found.first()).toBeVisible();
+    return found;
   }
   await search.fill(text);
   await expect(rows.filter({ hasNotText: text })).toHaveCount(0);
   await expect(rows.filter({ hasText: text }).first()).toBeVisible();
+  return rows;
 }
 
 /**

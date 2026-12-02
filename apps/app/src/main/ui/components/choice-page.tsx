@@ -65,6 +65,8 @@ const CHOICE_MARK = "katariaChoice";
 type RouteSearchChoice = {
   trigger?: HTMLElement | null;
   title: string;
+  /** The category the Search page starts on, so a route opens on its own area. */
+  initialFilter?: SearchFilterId;
   onChoose: (row: SearchHit, close: CloseChoice) => void;
 };
 
@@ -88,6 +90,9 @@ type SearchState = {
 
 type SearchPatch = Partial<Omit<SearchState, "id">>;
 
+/** Everything a session starts with, before it gains its own id. */
+type SearchSeed = Omit<SearchState, "id">;
+
 /** No row carries the highlight: phone results wait for a key or a pointer. */
 const NO_HIGHLIGHT = -1;
 
@@ -95,13 +100,35 @@ const EMPTY_SEARCH = {
   query: "",
   filter: "all",
   highlighted: 0,
-} satisfies Omit<SearchState, "id">;
+} satisfies SearchSeed;
 
 /** A touch open must not paint its first quick action as chosen, so phone
     results start with no highlight; the wide keyboard palette opens with its
     first row highlighted, ready for Enter. */
-function startingSearch(phone: boolean): Omit<SearchState, "id"> {
-  return phone ? { ...EMPTY_SEARCH, highlighted: NO_HIGHLIGHT } : EMPTY_SEARCH;
+export function startingSearch(
+  phone: boolean,
+  filter: SearchFilterId = "all",
+): SearchSeed {
+  const start = { ...EMPTY_SEARCH, filter };
+  return phone ? { ...start, highlighted: NO_HIGHLIGHT } : start;
+}
+
+/** Applies one change to the session's search state. A change for a session
+    that has not stored anything yet starts from the seed its route asked for,
+    so the first keystroke on a page keeps that page's own category instead of
+    dropping back to All; a change to the open session keeps the words, the
+    chip and the highlight it already holds, so a window that crosses the
+    breakpoint never resets the search. */
+export function patchSearchState(
+  previous: SearchState,
+  id: string,
+  patch: SearchPatch,
+  seed: SearchSeed = EMPTY_SEARCH,
+): SearchState {
+  return {
+    ...(previous.id === id ? previous : { id, ...seed }),
+    ...patch,
+  };
 }
 
 type SearchStateProps = Omit<SearchState, "id"> & {
@@ -114,7 +141,7 @@ type SearchStateProps = Omit<SearchState, "id"> & {
     re-rendering every page that only opens choices. */
 const SearchStateContext = createContext<{
   search: SearchState;
-  updateSearch: (id: string, patch: SearchPatch) => void;
+  updateSearch: (id: string, patch: SearchPatch, seed?: SearchSeed) => void;
 } | null>(null);
 
 function useHost(): HostValue {
@@ -354,11 +381,8 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
     ...EMPTY_SEARCH,
   });
   const updateSearch = useCallback(
-    (id: string, patch: SearchPatch) =>
-      setSearch((previous) => ({
-        ...(previous.id === id ? previous : { id, ...EMPTY_SEARCH }),
-        ...patch,
-      })),
+    (id: string, patch: SearchPatch, seed?: SearchSeed) =>
+      setSearch((previous) => patchSearchState(previous, id, patch, seed)),
     [],
   );
   const searchState = useMemo(
@@ -457,7 +481,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 const ALL_SEARCH_HINT =
   "Search by order, challan, lot, box, party, shade, or setting.";
 
-type SearchFilterId =
+export type SearchFilterId =
   | "all"
   | "orders"
   | "receipts"
@@ -578,15 +602,17 @@ export function PageLauncher() {
   if (!searchContext)
     throw new Error("PageLauncher must be inside a ChoiceScope");
   const { search, updateSearch } = searchContext;
+  // A session starts from the seed its own route asked for, so its first
+  // change keeps the category the page opened on instead of falling back to
+  // All, and a resize into the same session keeps what is already stored.
+  const seed = startingSearch(phone, displayed.request.initialFilter);
   const saved =
-    search.id === displayed.id
-      ? search
-      : { id: displayed.id, ...startingSearch(phone) };
+    search.id === displayed.id ? search : { id: displayed.id, ...seed };
   const state: SearchStateProps = {
     query: saved.query,
     filter: saved.filter,
     highlighted: saved.highlighted,
-    update: (patch) => updateSearch(displayed.id, patch),
+    update: (patch) => updateSearch(displayed.id, patch, seed),
   };
   if (phone)
     return (
@@ -716,9 +742,49 @@ function RouteSearchList({
     const raf = requestAnimationFrame(() => setPhase("open"));
     return () => cancelAnimationFrame(raf);
   }, [phone, closing]);
+  const allowed = useMemo<SearchCategory[]>(
+    () => [
+      ...(canWork(user, "orders.view") || canWork(user, "orders.manage")
+        ? ["orders" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "receipts.manage")
+        ? ["receipts" as const]
+        : []),
+      ...(canWork(user, "stock.view") ||
+      canWork(user, "job_work.manage") ||
+      canWork(user, "job_work.settle")
+        ? ["sends" as const, "arrivals" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "packing.manage")
+        ? ["packing" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "challans.manage")
+        ? ["challans" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
+        ? ["color_recipes" as const, "masters" as const]
+        : []),
+      "settings" as const,
+    ],
+    [user],
+  );
+  const availableFilters = useMemo(
+    () =>
+      SEARCH_FILTERS.filter(
+        (item) =>
+          item.id === "all" ||
+          item.categories.some((category) => allowed.includes(category)),
+      ),
+    [allowed],
+  );
+  // A route asks the page to open on its own area, but a role that cannot read
+  // that area falls back to All instead of landing on a chip it cannot use.
+  const activeFilterId = availableFilters.some((item) => item.id === filterId)
+    ? filterId
+    : "all";
   // One record group can carry a server category; a chip that spans several
   // groups asks for all of them and keeps the ones it owns.
-  const filter = findFilter(filterId);
+  const filter = findFilter(activeFilterId);
   const [onlyCategory] = filter.categories;
   const serverCategory =
     filter.categories.length === 1 &&
@@ -774,32 +840,6 @@ function RouteSearchList({
     window.addEventListener("keydown", handleKey, true);
     return () => window.removeEventListener("keydown", handleKey, true);
   }, [phone, closing, close]);
-  const allowed = useMemo<SearchCategory[]>(
-    () => [
-      ...(canWork(user, "orders.view") || canWork(user, "orders.manage")
-        ? ["orders" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "receipts.manage")
-        ? ["receipts" as const]
-        : []),
-      ...(canWork(user, "stock.view") ||
-      canWork(user, "job_work.manage") ||
-      canWork(user, "job_work.settle")
-        ? ["sends" as const, "arrivals" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "packing.manage")
-        ? ["packing" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "challans.manage")
-        ? ["challans" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
-        ? ["color_recipes" as const, "masters" as const]
-        : []),
-      "settings" as const,
-    ],
-    [user],
-  );
   useEffect(() => {
     if (!phone || closing) return;
     const frame = requestAnimationFrame(() =>
@@ -807,15 +847,6 @@ function RouteSearchList({
     );
     return () => cancelAnimationFrame(frame);
   }, [phone, closing, inputRef]);
-  const availableFilters = useMemo(
-    () =>
-      SEARCH_FILTERS.filter(
-        (item) =>
-          item.id === "all" ||
-          item.categories.some((category) => allowed.includes(category)),
-      ),
-    [allowed],
-  );
   const searchKey = `${trimmed}|${filter.id}|${companyId ?? ""}|${retry}`;
   const [settledKey, setSettledKey] = useState("");
   const pending = Boolean(
@@ -953,7 +984,11 @@ function RouteSearchList({
         // change that leaves the words alone, such as a space, keeps it.
         setHighlighted(changed ? firstRow : highlighted);
       }}
-      placeholder="Search"
+      placeholder={
+        phone && filter.id !== "all"
+          ? `Search ${filter.label.toLowerCase()}`
+          : "Search"
+      }
       aria-label="Search"
       role="combobox"
       aria-expanded="true"
@@ -1004,7 +1039,12 @@ function RouteSearchList({
           type="button"
           key={item.id}
           aria-pressed={filter.id === item.id}
-          onClick={() => {
+          onClick={(event) => {
+            // A phone tap returns to the field, so picking a category never
+            // drops the soft keyboard under it. A keyboard press keeps focus
+            // on the chip, where the person already is.
+            if (phone && event.detail !== 0)
+              inputRef.current?.focus({ preventScroll: true });
             if (item.id === filter.id) return;
             setFilter(item.id);
             setHits([]);
@@ -1153,69 +1193,78 @@ function RouteSearchList({
   );
   if (phone) {
     return (
-      <>
+      <div
+        className="phone-search-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search"
+        data-state={closing ? "closing" : "open"}
+        data-phase={phase}
+        inert={closing}
+        aria-hidden={closing || undefined}
+      >
+        {/* The page's own opaque surface: the app behind it is replaced, not
+            dimmed, so search reads as a page rather than a popup over one. */}
+        <div className="phone-search-surface" aria-hidden="true" />
         <div
-          className="phone-search-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Search"
-          data-state={closing ? "closing" : "open"}
+          className="phone-search-bar"
           data-phase={phase}
+          data-state={closing ? "closing" : "open"}
           inert={closing}
           aria-hidden={closing || undefined}
         >
-          <button
-            className="phone-search-backdrop"
-            type="button"
-            aria-label="Close search"
-            tabIndex={-1}
+          <div
+            ref={pillRef}
+            className="phone-search-pill"
+            data-phone-search-pill="true"
+          >
+            <Search
+              className="size-(--icon-size) shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            {input}
+            {query.length > 0 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                shape="circle"
+                className="ui-search-clear phone-search-clear"
+                aria-label="Clear search"
+                onClick={clearQuery}
+              >
+                <X aria-hidden />
+              </Button>
+            )}
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            shape="circle"
+            className="phone-search-exit"
+            aria-label="Exit search"
             onClick={() => close()}
-          />
-          <div
-            className="phone-search-bar"
-            data-phase={phase}
-            data-state={closing ? "closing" : "open"}
-            inert={closing}
-            aria-hidden={closing || undefined}
           >
-            <div
-              ref={pillRef}
-              className="phone-search-pill"
-              data-phone-search-pill="true"
-            >
-              <Search
-                className="size-(--icon-size) shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-              {input}
-            </div>
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="phone-search-exit"
-              aria-label="Exit search"
-              onClick={() => close()}
-            >
-              <X aria-hidden />
-            </Button>
-          </div>
-          <div
-            className="phone-search-results"
-            onTransitionEnd={(event) => {
-              if (
-                closing &&
-                event.target === event.currentTarget &&
-                event.propertyName === "opacity"
-              )
-                onCloseComplete?.();
-            }}
-          >
-            {chips}
-            {results}
-          </div>
+            <X aria-hidden />
+          </Button>
         </div>
-      </>
+        <div
+          className="phone-search-results"
+          onTransitionEnd={(event) => {
+            if (
+              closing &&
+              event.target === event.currentTarget &&
+              event.propertyName === "opacity"
+            )
+              onCloseComplete?.();
+          }}
+        >
+          <div className="phone-search-header">
+            <h1 className="phone-search-title">Search</h1>
+          </div>
+          {chips}
+          {results}
+        </div>
+      </div>
     );
   }
   const footerStatus = !trimmed

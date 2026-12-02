@@ -16,12 +16,15 @@ for (const theme of ["light", "dark"] as const) {
     await form
       .getByRole("button", { name: "Save receipt", exact: true })
       .click();
-    await searchAndSettle(
+    // The field narrows the register on wide; phone keeps every row and reads
+    // the new receipt by its own lot text, which is the row a person taps.
+    const found = await searchAndSettle(
+      page,
       page.getByRole("searchbox", { name: "Search raw material entries" }),
       receiptRows(page),
       "<b>escaped</b>",
     );
-    const row = receiptRows(page).filter({ hasText: "<b>escaped</b>" });
+    const row = found.filter({ hasText: "<b>escaped</b>" });
     await openReceiptEdit(page, row);
     const edit = page.locator(`[data-work-page="receipt"]`);
     await edit.getByLabel("Net weight", { exact: false }).fill("15");
@@ -97,12 +100,15 @@ test("legacy changes disclose missing evidence while creation remains visible", 
   const form = await newReceipt(page);
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
-  await searchAndSettle(
+  // The field narrows the register on wide; phone keeps every row and reads
+  // the new receipt by its own lot text, which is the row a person taps.
+  const found = await searchAndSettle(
+    page,
     page.getByRole("searchbox", { name: "Search raw material entries" }),
     receiptRows(page),
     "E2E-LOT",
   );
-  const row = receiptRows(page).filter({ hasText: "E2E-LOT" });
+  const row = found.filter({ hasText: "E2E-LOT" });
   await openReceiptEdit(page, row);
   const edit = page.locator(`[data-work-page="receipt"]`);
   await edit.getByLabel("Net weight", { exact: false }).fill("15");
