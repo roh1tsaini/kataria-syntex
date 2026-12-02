@@ -28,8 +28,10 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import {
+  createFrameCapture,
   createReadingLock,
   fitScannedWeight,
+  guideCropBox,
   NO_READ_HELP_MS,
   SCAN_INTERVAL_MS,
   type FittedWeight,
@@ -111,6 +113,17 @@ export function WeightScanDialog({
     onOpenChange(false);
   };
 
+  // One capture helper per scanner, so a browser that cannot crop in one step
+  // is not asked again on every frame.
+  const [frameCapture] = useState(() =>
+    createFrameCapture<ImageBitmap>({
+      createBitmap: (source, box) =>
+        box
+          ? createImageBitmap(source, box.x, box.y, box.width, box.height)
+          : createImageBitmap(source),
+    }),
+  );
+
   const access = useCameraAccess();
   const camera = useCameraStream({
     active: open && access.ready,
@@ -121,13 +134,25 @@ export function WeightScanDialog({
       if (current.status !== "ready" || lockedRef.current) return;
       let reading: ScannedReading | null = null;
       try {
-        const frame = await createImageBitmap(video);
+        const box = guideCropBox(
+          { width: video.videoWidth, height: video.videoHeight },
+          region,
+        );
+        const grabbed = await frameCapture.capture(video, box);
         try {
           if (signal.aborted) return;
-          const result = await current.reader.read(frame, { region });
+          // A cropped frame carries no region; the reader crops whole frames.
+          const result = grabbed.cropped
+            ? await current.reader.read(grabbed.frame, { transfer: true })
+            : await current.reader.read(grabbed.frame, {
+                region,
+                transfer: true,
+              });
           if (result.status === "read") reading = result.reading;
         } finally {
-          frame.close();
+          // A frame handed to the reader is detached already, and closing a
+          // detached bitmap does nothing, so this only frees an unused frame.
+          grabbed.frame.close();
         }
       } catch {
         // An unusable frame counts as unreadable; the camera keeps going.
@@ -176,6 +201,8 @@ export function WeightScanDialog({
   }, [locked]);
 
   const scanAgain = () => {
+    const current = engineRef.current;
+    if (current.status === "ready") current.reader.reset?.();
     readingLock.reset();
     lockedRef.current = false;
     lastReadAt.current = performance.now();

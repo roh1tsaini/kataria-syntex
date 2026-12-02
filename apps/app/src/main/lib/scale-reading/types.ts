@@ -21,10 +21,20 @@ export type ScaleRegion = {
   height: number;
 };
 
+export type ScaleReadOptions = {
+  /** Crop of the frame to read, in the frame's own pixels. */
+  region?: ScaleRegion;
+  /**
+   * Hands the frame's bitmap to the reader worker instead of copying it, which
+   * leaves the caller's bitmap detached. Only set this when the frame is used
+   * once and is not needed afterwards.
+   */
+  transfer?: boolean;
+};
+
 export interface ScaleReader {
-  read(
-    frame: ScaleFrame,
-    options?: { region?: ScaleRegion },
-  ): Promise<ScaleReadResult>;
+  read(frame: ScaleFrame, options?: ScaleReadOptions): Promise<ScaleReadResult>;
+  /** Drops the reading the reader remembers between frames, so the next frame starts cold. */
+  reset?(): void;
   dispose(): void;
 }

@@ -1,15 +1,22 @@
 import { framePixels, type ScalePixels } from "./frame";
-import { recognizeScale } from "./recognize";
+import { recognizeScale, resetScaleHint } from "./recognize";
 import type { ScaleReadResult, ScaleRegion } from "./types";
 
 export type WorkerRequest = { id: number } & (
   { raster: ScalePixels } | { bitmap: ImageBitmap; region?: ScaleRegion }
 );
+/** Drops the reading remembered between frames; sent by a new scanner open. */
+export type WorkerReset = { reset: true };
+export type WorkerMessage = WorkerRequest | WorkerReset;
 export type WorkerResponse =
   { id: number; result: ScaleReadResult } | { ready: true };
 
-self.addEventListener("message", (event: MessageEvent<WorkerRequest>) => {
+self.addEventListener("message", (event: MessageEvent<WorkerMessage>) => {
   const request = event.data;
+  if ("reset" in request) {
+    resetScaleHint();
+    return;
+  }
   let result: ScaleReadResult = { status: "unreadable", candidates: [] };
   try {
     const raster =

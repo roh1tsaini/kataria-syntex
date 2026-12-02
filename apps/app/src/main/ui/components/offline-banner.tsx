@@ -39,7 +39,6 @@ export function OfflineBanner() {
         presentation="form"
         className="ui-compact-dialog"
         showCloseButton={false}
-        dragDismiss={false}
       >
         <SystemNoticeHeader
           icon={<CloudOff aria-hidden />}

@@ -4,9 +4,10 @@ import {
   signal,
   strokeContrast,
   type Proposal,
+  type Tone,
 } from "./display";
 import type { ScalePixels } from "./frame";
-import type { ScaleReadResult } from "./types";
+import type { ScaleReadResult, ScaleRegion } from "./types";
 
 type Raster = { width: number; height: number; values: Uint8Array };
 type AlignedRaster = Raster & {
@@ -611,28 +612,176 @@ function readProposals(
   return { status: proposals.length ? "unreadable" : "no_display", candidates };
 }
 
-export function recognizeScale(
+export type ScaleHint = {
+  tone: Tone;
+  /** Where the display was found, in the frame's own pixels. */
+  box: ScaleRegion;
+  /** The pass that read it, tried first on the next frame. */
+  profile: Profile;
+  /** The digits read when the display was accepted; empty when it was not read. */
+  text: string;
+  frameWidth: number;
+  frameHeight: number;
+  /** When the reading was accepted. */
+  at: number;
+};
+
+/** How long a reading is remembered for the next frame. */
+const hintTtlMs = 1500;
+
+/**
+ * The last accepted reading. Frames arrive many times a second, so a steady
+ * display is checked first on this reading's tone, box and pass. Every accepted
+ * read passes the same strict checks as a full scan, and only the remembered
+ * digits take the short path: a changed number is always scanned in full.
+ */
+let hint: ScaleHint | undefined;
+
+/** Forgets the remembered reading, so the next frame is scanned from scratch. */
+export function resetScaleHint(): void {
+  hint = undefined;
+}
+
+function found(box: Proposal | undefined, profile: Profile) {
+  if (!box) return;
+  return {
+    tone: box.tone,
+    box: { x: box.x, y: box.y, width: box.width, height: box.height },
+    profile,
+  };
+}
+
+/** Copies a window of a frame, so a scan of it sees the same pixels. */
+function windowPixels(frame: ScalePixels, area: ScaleRegion): ScalePixels {
+  const pixels = new Uint8ClampedArray(4 * area.width * area.height);
+  for (let y = 0; y < area.height; y++) {
+    const from = 4 * ((area.y + y) * frame.width + area.x);
+    pixels.set(
+      frame.pixels.subarray(from, from + 4 * area.width),
+      y * 4 * area.width,
+    );
+  }
+  return { width: area.width, height: area.height, pixels };
+}
+
+/** Share of the smaller box that two boxes have in common. */
+function sharedArea(a: ScaleRegion, b: ScaleRegion): number {
+  const width = Math.max(
+    0,
+    Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x),
+  );
+  const height = Math.max(
+    0,
+    Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y),
+  );
+  return (width * height) / Math.min(a.width * a.height, b.width * b.height);
+}
+
+/**
+ * Re-reads a display that was read moments ago. The last reading's tone and
+ * pass are tried on a window around its box, which is much cheaper than every
+ * tone and pass. Only the remembered digits are accepted here; a changed number
+ * returns nothing so the full scan confirms it. A window edge inside the frame
+ * means a digit could be cut off, and a box that does not sit where the last one
+ * did means the phone moved, so both give up and let the full scan decide.
+ */
+function warmRead(
+  frame: ScalePixels,
+  remembered: ScaleHint | undefined,
+  now: number,
+  rescue: DigitRescue | undefined,
+): { result: ScaleReadResult; hint: ScaleHint } | undefined {
+  if (!remembered) return;
+  if (
+    remembered.frameWidth !== frame.width ||
+    remembered.frameHeight !== frame.height ||
+    now - remembered.at > hintTtlMs
+  )
+    return;
+  const padX = Math.round(remembered.box.width * 0.35);
+  const padY = Math.round(remembered.box.height * 0.45);
+  const left = Math.max(0, remembered.box.x - padX);
+  const top = Math.max(0, remembered.box.y - padY);
+  const right = Math.min(
+    frame.width,
+    remembered.box.x + remembered.box.width + padX,
+  );
+  const bottom = Math.min(
+    frame.height,
+    remembered.box.y + remembered.box.height + padY,
+  );
+  if (right - left < 24 || bottom - top < 24) return;
+  const area = { x: left, y: top, width: right - left, height: bottom - top };
+  const windowed =
+    area.x === 0 &&
+    area.y === 0 &&
+    area.width === frame.width &&
+    area.height === frame.height
+      ? frame
+      : windowPixels(frame, area);
+  const proposals = locateDisplays(
+    windowed,
+    [remembered.tone],
+    remembered.profile !== "standard",
+  );
+  if (!proposals.length || proposals.length > 2) return;
+  // A box touching a window edge that is not a frame edge may have been cut.
+  const cut = proposals.some(
+    (box) =>
+      (left > 0 && box.x <= 0) ||
+      (top > 0 && box.y <= 0) ||
+      (right < frame.width && box.x + box.width >= area.width) ||
+      (bottom < frame.height && box.y + box.height >= area.height),
+  );
+  if (cut) return;
+  const used = proposals[0];
+  const moved = {
+    x: used.x + area.x,
+    y: used.y + area.y,
+    width: used.width,
+    height: used.height,
+  };
+  if (sharedArea(moved, remembered.box) < 0.4) return;
+  const result = readProposals(windowed, proposals, remembered.profile, rescue);
+  if (result.status !== "read" || result.candidates.length !== 1) return;
+  // Only the remembered digits keep the short path. A changed number goes back
+  // to the full scan, so every new value is confirmed across the whole frame,
+  // all tones and all passes before it can lock a weight in.
+  if (result.reading.text !== remembered.text) return;
+  return {
+    result,
+    hint: {
+      tone: used.tone,
+      box: moved,
+      profile: remembered.profile,
+      text: result.reading.text,
+      frameWidth: frame.width,
+      frameHeight: frame.height,
+      at: now,
+    },
+  };
+}
+
+/** Reads a frame from scratch: every display tone, then contrast and glow passes. */
+function coldRead(
   frame: ScalePixels,
   rescue?: DigitRescue,
-): ScaleReadResult {
-  const colors: Parameters<typeof locateDisplays>[1] = ["green", "red", "blue"];
-  const neutral: Parameters<typeof locateDisplays>[1] = ["light", "dark"];
+): { result: ScaleReadResult; found?: ReturnType<typeof found> } {
+  const colors: Tone[] = ["green", "red", "blue"];
+  const neutral: Tone[] = ["light", "dark"];
   let proposals = locateDisplays(frame, colors);
   if (!proposals.length) proposals = locateDisplays(frame, neutral);
   const standard = readProposals(frame, proposals, "standard");
-  if (standard.status === "read" || standard.candidates.length > 1)
-    return standard;
+  if (standard.status === "read")
+    return { result: standard, found: found(proposals[0], "standard") };
+  if (standard.candidates.length > 1) return { result: standard };
   const colorProposals = locateDisplays(frame, colors, true);
-  const localColors = readProposals(frame, colorProposals, "contrast", rescue);
-  const fallback =
-    localColors.status === "no_display"
-      ? readProposals(
-          frame,
-          locateDisplays(frame, neutral, true),
-          "contrast",
-          rescue,
-        )
-      : localColors;
+  let localProposals = colorProposals;
+  let fallback = readProposals(frame, localProposals, "contrast", rescue);
+  if (fallback.status === "no_display") {
+    localProposals = locateDisplays(frame, neutral, true);
+    fallback = readProposals(frame, localProposals, "contrast", rescue);
+  }
   let candidates = agree([
     ...standard.candidates,
     ...fallback.candidates,
@@ -642,7 +791,10 @@ export function recognizeScale(
     (fallback.status === "read" ||
       (standard.candidates.length === 1 && fallback.candidates.length === 1))
   )
-    return { status: "read", reading: candidates[0], candidates };
+    return {
+      result: { status: "read", reading: candidates[0], candidates },
+      found: found(localProposals[0], "contrast"),
+    };
   if (colorProposals.length && candidates.length < 2) {
     const bloom = readProposals(
       frame,
@@ -653,13 +805,72 @@ export function recognizeScale(
     const prior = candidates;
     candidates = agree([...prior, ...bloom.candidates]).candidates;
     if (candidates.length === 1 && bloom.status === "read")
-      return { status: "read", reading: candidates[0], candidates };
+      return {
+        result: { status: "read", reading: candidates[0], candidates },
+        found: found(colorProposals[0], "bloom"),
+      };
   }
   return {
-    status:
-      standard.status === "no_display" && fallback.status === "no_display"
-        ? "no_display"
-        : "unreadable",
-    candidates,
+    result: {
+      status:
+        standard.status === "no_display" && fallback.status === "no_display"
+          ? "no_display"
+          : "unreadable",
+      candidates,
+    },
   };
+}
+
+export type ScaleScan = {
+  result: ScaleReadResult;
+  /** The display to remember for the next frame, when this frame was read. */
+  hint?: ScaleHint;
+  /** "remembered" when the last reading's tone and pass were enough to read. */
+  path: "remembered" | "full";
+};
+
+/**
+ * Reads one frame. A display read within the last 1.5 seconds and still showing
+ * the same digits is checked first on its own tone, box and pass; anything else
+ * gets the full scan. The returned hint is what the next frame is compared with.
+ */
+export function scaleScan(
+  frame: ScalePixels,
+  remembered: ScaleHint | undefined,
+  now: number,
+  rescue?: DigitRescue,
+): ScaleScan {
+  const warm = warmRead(frame, remembered, now, rescue);
+  if (warm) return { ...warm, path: "remembered" };
+  const { result, found: foundHere } = coldRead(frame, rescue);
+  const hint = foundHere
+    ? {
+        ...foundHere,
+        text: result.status === "read" ? result.reading.text : "",
+        frameWidth: frame.width,
+        frameHeight: frame.height,
+        at: now,
+      }
+    : undefined;
+  return { result, hint, path: "full" };
+}
+
+/** Reads one frame, remembering a fresh reading for the frames that follow. */
+export function scanRemembered(
+  frame: ScalePixels,
+  now = Date.now(),
+  rescue?: DigitRescue,
+): ScaleScan {
+  const scan = scaleScan(frame, hint, now, rescue);
+  hint = scan.hint;
+  return scan;
+}
+
+/** Reads one frame and returns just the reading. */
+export function recognizeScale(
+  frame: ScalePixels,
+  rescue?: DigitRescue,
+  now = Date.now(),
+): ScaleReadResult {
+  return scanRemembered(frame, now, rescue).result;
 }

@@ -6,16 +6,19 @@
 
 export type ScannedReading = { text: string; kg: number };
 
+/** A crop in whole source pixels. */
+export type FrameBox = { x: number; y: number; width: number; height: number };
+
 /** The same reading must repeat in this many reads in a row... */
 const LOCK_MATCHING_READS = 3;
 /** ...spread over at least this long, so a settling scale is not locked early. */
-export const LOCK_MIN_SPAN_MS = 500;
+export const LOCK_MIN_SPAN_MS = 300;
 /** A gap longer than this between matching reads starts the count again. */
 export const LOCK_MAX_GAP_MS = 1000;
 /** With no reading for this long, show the "Can't read the display" help. */
 export const NO_READ_HELP_MS = 4000;
 /** Frames are sampled at most this often. */
-export const SCAN_INTERVAL_MS = 150;
+export const SCAN_INTERVAL_MS = 75;
 
 /** Largest weight any stock form accepts, from spec.md receipt bounds. */
 const MAX_KG = 100_000_000;
@@ -68,6 +71,62 @@ export function createReadingLock(): ReadingLock {
       matches = 0;
       firstAt = 0;
       lastAt = 0;
+    },
+  };
+}
+
+/**
+ * The guide box in whole source pixels, clamped to the frame, or null when the
+ * box is too small to hold a display.
+ */
+export function guideCropBox(
+  frame: { width: number; height: number },
+  region: FrameBox | null,
+): FrameBox | null {
+  if (!region) return null;
+  const x = Math.max(0, Math.floor(region.x));
+  const y = Math.max(0, Math.floor(region.y));
+  const right = Math.min(frame.width, Math.ceil(region.x + region.width));
+  const bottom = Math.min(frame.height, Math.ceil(region.y + region.height));
+  const width = right - x;
+  const height = bottom - y;
+  return width >= 12 && height >= 12 ? { x, y, width, height } : null;
+}
+
+export type FrameCapture<Frame> = {
+  /**
+   * The next camera frame: cropped to the guide box when the browser can do
+   * that, otherwise the whole video. `cropped` says whether the box is already
+   * applied.
+   */
+  capture(
+    source: CanvasImageSource,
+    box: FrameBox | null,
+  ): Promise<{ frame: Frame; cropped: boolean }>;
+};
+
+/**
+ * Grabs frames for reading. Cropping to the guide box while grabbing avoids
+ * copying the whole camera picture, so each scan is quicker. A browser that
+ * cannot crop (or refuses this video) is remembered by this capture helper and
+ * gets the whole frame instead.
+ */
+export function createFrameCapture<Frame>({
+  createBitmap,
+}: {
+  createBitmap: (source: CanvasImageSource, box?: FrameBox) => Promise<Frame>;
+}): FrameCapture<Frame> {
+  let cropSupported = true;
+  return {
+    async capture(source, box) {
+      if (cropSupported && box) {
+        try {
+          return { frame: await createBitmap(source, box), cropped: true };
+        } catch {
+          cropSupported = false;
+        }
+      }
+      return { frame: await createBitmap(source), cropped: false };
     },
   };
 }

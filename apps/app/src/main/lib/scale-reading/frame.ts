@@ -1,6 +1,7 @@
 import type { ScaleFrame, ScaleRegion } from "./types";
 
-const maxFrameSide = 1120;
+/** Longest side a frame is resized to before scanning; smaller is cheaper, larger reads small displays. */
+export const maxFrameSide = 1120;
 
 export type ScalePixels = {
   width: number;

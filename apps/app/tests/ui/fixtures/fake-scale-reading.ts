@@ -44,6 +44,7 @@ export async function loadScaleReader(): Promise<ScaleReader> {
       const reading = { text, kg: Number(text), confidence: 0.95 };
       return { status: "read", reading, candidates: [reading] };
     },
+    reset() {},
     dispose() {},
   };
 }

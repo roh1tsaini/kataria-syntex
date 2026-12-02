@@ -293,8 +293,6 @@ export function useSheetResizeMotion(enabled: boolean) {
     };
 
     const applyKeyboardLift = () => {
-      // A drag owns the island's position; keyboard updates wait it out.
-      if (element.dataset.sheetDragging === "true") return;
       if (!isOpen()) {
         clearKeyboardAdjustment();
         return;
@@ -525,23 +523,10 @@ export function useSheetResizeMotion(enabled: boolean) {
     element.addEventListener("focusin", scheduleKeyboardLift);
     document.addEventListener("selectionchange", scheduleKeyboardLift);
 
-    // A refused drag springs the island back to rest; the lift and covered
-    // height must re-sync with the settled geometry. This observer watches
-    // only the drag flag — the morph observer's attribute filter ignores
-    // it — so toggling a drag never morphs the height.
-    const dragging = new MutationObserver(() => {
-      if (element.dataset.sheetDragging !== "true") scheduleKeyboardLift();
-    });
-    dragging.observe(element, {
-      attributes: true,
-      attributeFilter: ["data-sheet-dragging"],
-    });
-
     return () => {
       if (unlock) cancelAnimationFrame(unlock);
       content.disconnect();
       size.disconnect();
-      dragging.disconnect();
       window.removeEventListener("resize", reset);
       reducedMotion.removeEventListener("change", reset);
       if (liftFrame) cancelAnimationFrame(liftFrame);

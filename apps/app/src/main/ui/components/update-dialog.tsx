@@ -91,8 +91,6 @@ export function UpdateDialog() {
         presentation="form"
         className="ui-compact-dialog ui-compact-dialog-sm"
         showCloseButton={false}
-        // A required update cannot be dismissed by dragging it away.
-        dragDismiss={false}
       >
         <SystemNoticeHeader
           icon={<RefreshCw aria-hidden />}

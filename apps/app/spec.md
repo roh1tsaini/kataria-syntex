@@ -316,7 +316,7 @@ Staff weigh cartons and yarn on digital platform scales with green or red seven-
 
 - **Not scanned:** a Net worked out from gross minus tare (read-only), returned-share allocations, declared missing kg and order target kg. These are figures staff decide, not readings from a scale.
 - **Live reading:** the screen shows the number as it is read and keeps updating while the scale settles.
-- **Lock rule (engineering default):** the same digits in at least 3 reads in a row, spread over at least half a second, lock the reading. A different reading starts the count again. Unreadable frames neither count nor restart it, unless more than 1 second passes between matching reads. A lock freezes the picture and shows **Use 18.400 kg** and **Scan again**.
+- **Lock rule (engineering default):** the same digits in at least 3 reads in a row, spread over at least 300 milliseconds, lock the reading. A different reading starts the count again. Unreadable frames neither count nor restart it, unless more than 1 second passes between matching reads. A lock freezes the picture and shows **Use 18.400 kg** and **Scan again**.
 - **Fitting the field:** the value goes in as the display shows it, never rounded. Gram fields get the same weight in grams. A reading the forms would reject (negative, more than 3 decimal places, or above the [receipt bounds](#raw-yarn-pvc-cones-and-dyeing)) still fills the field, and the reason shows on the scan screen and under the field so staff correct it there.
 - **After Use or Type instead:** the scanner closes and focus returns to the same weight field, so the next field follows as before.
 - **Failures:** the scanner says when the reader is still starting; after 4 seconds with no reading it shows **Can't read the display** with tips (move closer, avoid glare, hold steady) and **Type instead**. Blocked, missing, busy or paused cameras and a reader that fails to start each get a plain explanation and a retry where one can help. **Type instead** and Back are always available. The camera stops when the scanner closes, a weight is used, or the app goes to the background.
@@ -332,7 +332,7 @@ flowchart TD
   Camera --> Read["Reader runs on the device"]
   Read -->|No reading for 4 seconds| Help["Can't read the display: tips + Type instead"]
   Read --> Live["Live number updates while the scale settles"]
-  Live -->|Same digits 3 times over half a second| Locked["Locked: Use 18.400 kg or Scan again"]
+  Live -->|Same digits 3 times over 300 milliseconds| Locked["Locked: Use 18.400 kg or Scan again"]
   Locked -->|Scan again| Live
   Locked -->|Use| Filled["Field filled, focus back on it; reason shown if the value does not fit"]
   Help -->|Type instead| Field
@@ -342,8 +342,8 @@ flowchart TD
 
 ### How the reader works
 
-- **On the device, no model download:** the reader is a small seven-segment decoder (about 15 kB) that runs in a background worker, so the camera preview stays smooth. It loads the first time **Scan** is used and works offline in the installed apps. Camera frames never leave the device.
-- **How it reads:** it finds the row of digits inside the guide box, corrects for tilt and slanted digits, and checks which segments of each digit are lit, trying more than one brightness cutoff. A second pass reduces the glow around bright LEDs. The decimal point is detected separately. Unlit "ghost" segments are ignored.
+- **On the device, no model download:** the reader is a small seven-segment decoder (about 15 kB) that runs in a background worker, so the camera preview stays smooth. It loads the first time **Scan** is used and works offline in the installed apps. Camera frames never leave the device. The worker stays warm between scans, so opening the scanner again starts reading straight away.
+- **How it reads:** each frame is cut to the guide box before its pixels are read, so the whole camera picture is never copied or scanned. A browser that cannot make that crop hands over the whole frame, which is still cut to the guide box before reading. It then finds the row of digits, corrects for tilt and slanted digits, and checks which segments of each digit are lit, trying more than one brightness cutoff. A second pass reduces the glow around bright LEDs. The decimal point is detected separately. Unlit "ghost" segments are ignored. A display read a moment ago is checked first on what it read, which keeps a steady scale quick; when the phone moves or the reading changes, the frame is scanned in full again.
 - **What it reads:** three to six digits, an optional minus sign and up to three decimal places, on LED or LCD seven-segment displays.
 - **Safety rule:** the reader gives a number only when every check agrees on the whole value, including the decimal point. When glare, clipping or blur leaves too little evidence, it gives no reading for that frame and the scanner keeps trying. A wrong number is treated as worse than no number.
 - **Measured accuracy (browser evaluation, not yet on real phones):**

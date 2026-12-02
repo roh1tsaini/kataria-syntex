@@ -1,27 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { parseQrScanId } from "@kataria-syntex/shared";
+import { createQrDecoder, loginCode, type QrDecoder } from "@/lib/qr-decoder";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
 
-const MAX_SCAN_WIDTH = 640;
-const SCAN_INTERVAL_MS = 120;
-
-type Decoder =
-  | { status: "idle" | "loading" | "failed" }
-  | { status: "ready"; decode: typeof import("jsqr").default };
-
-function loginRequestId(data: string): string | null {
-  try {
-    const url = new URL(data);
-    if (
-      !/^https?:$/.test(url.protocol) ||
-      !/^\/login\/scan\/[^/]+\/?$/.test(url.pathname)
-    )
-      return null;
-    return parseQrScanId(data);
-  } catch {
-    return null;
-  }
-}
+// 65 ms keeps scanning responsive while the awaited frame below stops frames
+// from piling up when one decode runs long.
+const SCAN_INTERVAL_MS = 65;
 
 /** QR login scanning on top of the shared camera stream. */
 export function useCameraScanner(
@@ -29,15 +12,21 @@ export function useCameraScanner(
   active: boolean,
 ) {
   const [unrecognized, setUnrecognized] = useState(false);
-  const decoder = useRef<Decoder>({ status: "idle" });
-  const contextRef = useRef<CanvasRenderingContext2D | null>(null);
+  const decoderRef = useRef<QrDecoder | undefined>(undefined);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
 
   useEffect(() => {
-    if (active) setUnrecognized(false);
+    if (!active) return;
+    setUnrecognized(false);
+    // Detection and the fallback worker start now, in parallel with the
+    // camera permission prompt, so the first frame is never wasted.
+    const decoder = createQrDecoder();
+    decoderRef.current = decoder;
+    decoder.preload();
     return () => {
-      contextRef.current = null;
+      decoderRef.current?.dispose();
+      decoderRef.current = undefined;
     };
   }, [active]);
 
@@ -45,57 +34,18 @@ export function useCameraScanner(
     active,
     alternative: "enter the login code",
     intervalMs: SCAN_INTERVAL_MS,
-    onFrame(video, region) {
-      const current = decoder.current;
-      if (current.status === "idle") {
-        // The decoder downloads with the first frame; a failure shows the
-        // camera error with its retry, which downloads it again.
-        decoder.current = { status: "loading" };
-        import("jsqr").then(
-          ({ default: decode }) => {
-            decoder.current = { status: "ready", decode };
-          },
-          () => {
-            decoder.current = { status: "failed" };
-          },
-        );
-        return;
-      }
-      if (current.status === "failed") {
-        decoder.current = { status: "idle" };
-        throw new Error("The QR decoder did not load.");
-      }
-      if (current.status !== "ready") return;
-      const { decode } = current;
-      const context = (contextRef.current ??= document
-        .createElement("canvas")
-        .getContext("2d", { willReadFrequently: true }));
-      if (!context) throw new Error("No canvas context");
-      const { canvas } = context;
-      const scale = Math.min(1, MAX_SCAN_WIDTH / region.width);
-      const width = Math.max(1, Math.round(region.width * scale));
-      const height = Math.max(1, Math.round(region.height * scale));
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      context.drawImage(
-        video,
-        region.x,
-        region.y,
-        region.width,
-        region.height,
-        0,
-        0,
-        canvas.width,
-        canvas.height,
-      );
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const qr = decode(pixels.data, pixels.width, pixels.height);
-      const id = qr?.data ? loginRequestId(qr.data) : null;
+    async onFrame(video, region, signal) {
+      const decoder = decoderRef.current;
+      if (!decoder) return;
+      const values = await decoder.decode(video, region, signal);
+      if (signal.aborted) return;
+      const id = loginCode(values);
       if (id) {
         onCodeRef.current(id);
         return "stop";
       }
-      if (qr) setUnrecognized(true);
+      // Only a frame with a readable QR that is not a login code is a miss.
+      if (values.length > 0) setUnrecognized(true);
     },
   });
 
