@@ -1,4 +1,7 @@
-import { fmtKg, type RawEntry } from "@kataria-syntex/shared";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import { fmtKg } from "@kataria-syntex/shared/format";
+
+const COUNT_FORMAT = new Intl.NumberFormat("en-IN");
 
 export function formatReceiptWeight(netKg: RawEntry["netKg"]): string {
   return netKg === null ? "Weight unknown" : `${fmtKg(netKg)} kg`;
@@ -11,15 +14,15 @@ export function formatReceiptCounts(
   return [
     entry.bags == null
       ? null
-      : `${entry.bags.toLocaleString("en-IN")} ${entry.bags === 1 ? "bag" : "bags"}${
+      : `${COUNT_FORMAT.format(entry.bags)} ${entry.bags === 1 ? "bag" : "bags"}${
           entry.eachBagKg != null ? ` × ${fmtKg(entry.eachBagKg)} kg` : ""
         }`,
     entry.cones == null
       ? null
-      : `${entry.cones.toLocaleString("en-IN")} ${entry.cones === 1 ? "cone" : "cones"}`,
+      : `${COUNT_FORMAT.format(entry.cones)} ${entry.cones === 1 ? "cone" : "cones"}`,
     entry.boxes == null
       ? null
-      : `${entry.boxes.toLocaleString("en-IN")} ${entry.boxes === 1 ? "box" : "boxes"}`,
+      : `${COUNT_FORMAT.format(entry.boxes)} ${entry.boxes === 1 ? "box" : "boxes"}`,
   ]
     .filter((value) => value !== null)
     .join(" · ");

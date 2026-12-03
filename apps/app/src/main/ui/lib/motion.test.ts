@@ -323,11 +323,87 @@ describe("planPageTransition", () => {
 });
 
 describe("parseTransitionLocation", () => {
+  function expectedFromUrl(href: string) {
+    const url = new URL(href, "http://localhost");
+    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+    const task = url.searchParams.get("task")?.trim() ?? "";
+    const entry = url.searchParams.get("entry")?.trim() ?? "";
+    const section =
+      pathname === "/settings"
+        ? (url.searchParams.get("section")?.trim() ?? "")
+        : "";
+    const taskDepth = task
+      ? task.split(",").filter(Boolean).length
+      : entry
+        ? 1
+        : 0;
+    return {
+      pathname,
+      layerKey: `${pathname}|s=${section}|t=${task || entry}`,
+      depth: taskDepth + (section ? 1 : 0),
+    };
+  }
+
   test("a floating sheet sits outside the page layers", () => {
     expect(parseTransitionLocation("/?sheet=order_status:ord-2").depth).toBe(0);
     expect(
       parseTransitionLocation("/?task=check:raw-1&sheet=order_status:ord-2")
         .depth,
     ).toBe(1);
+  });
+
+  test("matches new URL on encoded dot-segments", () => {
+    for (const href of [
+      "/raw/%2e%2e/settings",
+      "/raw/%2e%2e/settings?section=profile",
+      "/raw/%2E/orders?task=a",
+    ]) {
+      expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
+    }
+    expect(parseTransitionLocation("/raw/%2e%2e/settings").pathname).toBe(
+      "/settings",
+    );
+    expect(
+      planPageTransition("/raw/%2e%2e/settings", "/settings", {
+        phone: false,
+        reduced: false,
+      }),
+    ).toBeNull();
+    expect(
+      planPageTransition("/raw/%2e%2e/settings", "/settings?section=profile", {
+        phone: true,
+        reduced: false,
+      }),
+    ).toEqual({ kind: "push", resetScroll: false });
+  });
+
+  test("matches new URL on special path characters", () => {
+    for (const href of [
+      "/orders/a b",
+      "/orders/a%20b",
+      "/orders/café",
+      "/orders/a;b,c",
+      "/orders///",
+      "/orders/\tlist",
+    ]) {
+      expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
+    }
+  });
+
+  test("matches new URL when query strings contain tabs or line breaks", () => {
+    for (const href of [
+      "/job-work?task=a\tb",
+      "/job-work?ta\tsk=a",
+      "/settings?sec\rtion=profile\n&task=a\r,b",
+      "/packing?en\ntry=item-1",
+    ]) {
+      expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
+    }
+    expect(
+      planPageTransition("/job-work", "/job-work?ta\tsk=a", {
+        phone: true,
+        reduced: false,
+      }),
+    ).toEqual({ kind: "push", resetScroll: false });
   });
 });

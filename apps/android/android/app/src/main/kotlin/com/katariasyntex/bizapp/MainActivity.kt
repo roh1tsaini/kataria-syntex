@@ -11,6 +11,11 @@ class MainActivity : BridgeActivity() {
 
     private var appAppearance: Appearance? = null
 
+    /** The appearance already pushed to both the window and the WebView, so a
+     *  repeat does not reset decor and WebView colors and the bar light flags.
+     *  Null until the WebView exists: its canvas color must never be skipped. */
+    private var appliedAppearance: Appearance? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // App-specific native code ships as registered plugin classes — no
         // separate npm package for one screen's installer logic.
@@ -36,8 +41,9 @@ class MainActivity : BridgeActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Capacitor's SystemBars resets the bar icons to the device theme here.
-        applyAppearance()
+        // Capacitor's SystemBars resets the bar icons to the device theme here,
+        // so this repeat has to re-assert them instead of being skipped.
+        applyAppearance(force = true)
     }
 
     internal fun setAppAppearance(light: Boolean, background: Int) {
@@ -45,20 +51,25 @@ class MainActivity : BridgeActivity() {
         applyAppearance()
     }
 
-    private fun applyAppearance() {
+    private fun applyAppearance(force: Boolean = false) {
         val appearance = appAppearance ?: Appearance(
             resources.getBoolean(R.bool.app_launch_light_bars),
             getColor(R.color.app_launch_background),
         )
+        val webView = bridge?.webView
+        // Without a WebView the call stays repeatable, so the page's canvas
+        // color is applied as soon as the bridge has built one.
+        if (!force && webView != null && appearance == appliedAppearance) return
         val decor = window.decorView
         // Older WebViews have native padding around the web canvas.
         decor.setBackgroundColor(appearance.background)
         // The page covers the whole window, so its surface stays opaque at the
         // same color instead of being composited with alpha on every frame.
-        bridge?.webView?.setBackgroundColor(appearance.background)
+        webView?.setBackgroundColor(appearance.background)
         WindowCompat.getInsetsController(window, decor).apply {
             isAppearanceLightStatusBars = appearance.light
             isAppearanceLightNavigationBars = appearance.light
         }
+        appliedAppearance = if (webView != null) appearance else null
     }
 }

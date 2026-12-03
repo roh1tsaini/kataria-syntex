@@ -1,5 +1,6 @@
 import {
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -202,55 +203,88 @@ export function RegisterTable({
     previousCriteria.current = criteriaKey;
   }, [criteriaKey]);
 
+  const layoutCache = useRef<{
+    mode: "scroll" | "fit" | null;
+    travel: string | null;
+    identityWidth: string | null;
+    identityHeight: string | null;
+    scrolled: boolean | null;
+  }>({
+    mode: null,
+    travel: null,
+    identityWidth: null,
+    identityHeight: null,
+    scrolled: null,
+  });
+
   // The sideways offset survives a hidden work pane in the shared hook; this
   // table adds its own overflow mode, header timeline and shade on top.
-  useHorizontalScrollRestore(viewport, {
-    observe: (element) => {
-      const table = element.querySelector("table");
-      return table ? [table] : null;
-    },
-    onLayout: (element) => {
-      const table = element.querySelector("table");
-      if (!table) return;
-      // A table that fits is clipped instead of scrolled, so its header can
-      // stick to the page. A wider one scrolls sideways and its header
-      // follows the page through the scroll-linked rule in screens.css.
-      const overflow =
-        table.getBoundingClientRect().width > element.clientWidth + 0.5;
-      const mode = overflow ? "scroll" : "fit";
-      if (mode !== element.dataset.overflow) element.dataset.overflow = mode;
-      const tableHeight = table.offsetHeight;
-      const travel = overflow
-        ? `${Math.max(0, tableHeight - (table.tHead?.offsetHeight ?? 0))}px`
-        : "";
-      if (element.style.getPropertyValue("--register-head-travel") !== travel) {
-        element.style.setProperty("--register-head-travel", travel);
-      }
-      // The scrolled shade is one strip at the sticky first column's edge, so
-      // it needs that column's width and the table's height.
-      const identityCell = table.tHead?.rows[0]?.cells[0] ?? null;
-      const identityWidth = `${identityCell ? identityCell.getBoundingClientRect().width : 0}px`;
-      if (
-        element.style.getPropertyValue("--register-identity-width") !==
-        identityWidth
-      ) {
-        element.style.setProperty("--register-identity-width", identityWidth);
-      }
-      const identityHeight = `${tableHeight}px`;
-      if (
-        element.style.getPropertyValue("--register-identity-height") !==
-        identityHeight
-      ) {
-        element.style.setProperty("--register-identity-height", identityHeight);
-      }
-    },
-    onScroll: (element) => {
-      element.toggleAttribute(
-        "data-scrolled",
-        element.dataset.overflow === "scroll" && element.scrollLeft > 0.5,
-      );
-    },
-  });
+  const scrollRestoreOptions = useMemo(
+    () => ({
+      observe: (element: HTMLElement) => {
+        const table = element.querySelector("table");
+        return table ? [table] : null;
+      },
+      onLayout: (element: HTMLElement) => {
+        const table = element.querySelector("table");
+        if (!table) return;
+        const cache = layoutCache.current;
+        // Batch all DOM measurements before writing cached attributes and
+        // CSS variables to avoid interleaved layout reads and writes.
+        const tableWidth = table.getBoundingClientRect().width;
+        const clientWidth = element.clientWidth;
+        const tableHeight = table.offsetHeight;
+        const headHeight = table.tHead?.offsetHeight ?? 0;
+        const identityCell = table.tHead?.rows[0]?.cells[0] ?? null;
+        const identityCellWidth = identityCell
+          ? identityCell.getBoundingClientRect().width
+          : 0;
+
+        // A table that fits is clipped instead of scrolled, so its header can
+        // stick to the page. A wider one scrolls sideways and its header
+        // follows the page through the scroll-linked rule in screens.css.
+        const overflow = tableWidth > clientWidth + 0.5;
+        const mode: "scroll" | "fit" = overflow ? "scroll" : "fit";
+        const travel = overflow
+          ? `${Math.max(0, tableHeight - headHeight)}px`
+          : "";
+        // The scrolled shade is one strip at the sticky first column's edge, so
+        // it needs that column's width and the table's height.
+        const identityWidth = `${identityCellWidth}px`;
+        const identityHeight = `${tableHeight}px`;
+
+        if (mode !== cache.mode) {
+          cache.mode = mode;
+          element.dataset.overflow = mode;
+        }
+        if (travel !== cache.travel) {
+          cache.travel = travel;
+          element.style.setProperty("--register-head-travel", travel);
+        }
+        if (identityWidth !== cache.identityWidth) {
+          cache.identityWidth = identityWidth;
+          element.style.setProperty("--register-identity-width", identityWidth);
+        }
+        if (identityHeight !== cache.identityHeight) {
+          cache.identityHeight = identityHeight;
+          element.style.setProperty(
+            "--register-identity-height",
+            identityHeight,
+          );
+        }
+      },
+      onScroll: (element: HTMLElement) => {
+        const cache = layoutCache.current;
+        const nextScrolled =
+          cache.mode === "scroll" && element.scrollLeft > 0.5;
+        if (nextScrolled === cache.scrolled) return;
+        cache.scrolled = nextScrolled;
+        element.toggleAttribute("data-scrolled", nextScrolled);
+      },
+    }),
+    [],
+  );
+  useHorizontalScrollRestore(viewport, scrollRestoreOptions);
 
   return (
     // The row click only extends the record name's own button, which stays

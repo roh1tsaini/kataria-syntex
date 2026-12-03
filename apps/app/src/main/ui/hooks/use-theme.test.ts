@@ -66,6 +66,33 @@ const root = {
   querySelectorAll: () => [],
 };
 
+function createCanvasColorContext(): { fillStyle: string } {
+  let current = "#000000";
+  const hexColor = /^#[0-9a-f]{6}$/i;
+  const namedColors: Record<string, string> = {
+    black: "#000000",
+    white: "#ffffff",
+    red: "#ff0000",
+  };
+  return {
+    get fillStyle() {
+      return current;
+    },
+    set fillStyle(raw: string) {
+      const value = raw.trim().toLowerCase();
+      if (hexColor.test(value)) {
+        current = value;
+      } else if (value in namedColors) {
+        current = namedColors[value];
+      } else if (/^rgba\(/i.test(value)) {
+        current = value;
+      }
+    },
+  };
+}
+
+const canvasColorContext = createCanvasColorContext();
+
 const media = { matches: false, addEventListener: () => undefined };
 const saved = {
   window: Reflect.get(globalThis, "window"),
@@ -85,6 +112,13 @@ Object.assign(globalThis, {
     documentElement: root,
     visibilityState: "visible",
     getElementById: () => null,
+    createElement: (tag: string) =>
+      tag === "canvas"
+        ? {
+            getContext: (kind: string) =>
+              kind === "2d" ? canvasColorContext : null,
+          }
+        : {},
   },
   localStorage: {
     getItem: (key: string) => stored.get(key) ?? null,
@@ -103,6 +137,7 @@ stored.set(APPEARANCE_KEYS.contrastColor, "rose");
 stored.set(APPEARANCE_KEYS.solidSurfaces, "yes");
 
 const theme = await import("./use-theme");
+const { normalizeColorHex } = await import("@/lib/platform");
 theme.initTheme();
 const bootAttributes = new Map(attributes);
 const bootScale = styles.get("--text-scale");
@@ -336,5 +371,18 @@ describe("theme store", () => {
       solidSurfaces: false,
     });
     expect(attributes.has("data-contrast")).toBe(false);
+  });
+});
+
+describe("normalizeColorHex", () => {
+  test("accepts hex, rgb and true black while rejecting invalid or translucent colors", () => {
+    expect(normalizeColorHex("#1a2b3c")).toBe("#1a2b3c");
+    expect(normalizeColorHex("#1A2B3C")).toBe("#1a2b3c");
+    expect(normalizeColorHex("rgb(10, 20, 30)")).toBe("#0a141e");
+    expect(normalizeColorHex("#000000")).toBe("#000000");
+    expect(normalizeColorHex("rgb(0, 0, 0)")).toBe("#000000");
+    expect(normalizeColorHex("black")).toBe("#000000");
+    expect(normalizeColorHex("not-a-color")).toBeUndefined();
+    expect(normalizeColorHex("rgba(0, 0, 0, 0.5)")).toBeUndefined();
   });
 });

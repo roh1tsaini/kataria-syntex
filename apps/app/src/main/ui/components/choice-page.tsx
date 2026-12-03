@@ -944,6 +944,12 @@ function RouteSearchList({
     () => groupedHits.flatMap((group) => group.hits),
     [groupedHits],
   );
+  // Positions feed ids, highlight state and pointer tracking, so an index keeps
+  // the render linear instead of scanning the row list once per row.
+  const rowPositions = useMemo(
+    () => new Map(rows.map((hit, position) => [hit, position])),
+    [rows],
+  );
   // A phone panel keeps nothing highlighted until a key or pointer picks a
   // row, while the wide palette always has a target for Enter.
   const index =
@@ -1084,7 +1090,7 @@ function RouteSearchList({
               {group.label}
             </p>
             {groupRows.map((hit) => {
-              const position = rows.indexOf(hit);
+              const position = rowPositions.get(hit) ?? -1;
               const Icon =
                 (hit.category === "actions"
                   ? ACTION_ICONS[hit.id]

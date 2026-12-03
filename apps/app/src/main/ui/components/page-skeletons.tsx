@@ -24,8 +24,9 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@kataria-syntex/app-core";
-import { currentYearMonth, MASTER_LISTS } from "@kataria-syntex/shared";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
+import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
+import { currentYearMonth } from "@kataria-syntex/shared/worker-reconciliation-core";
 import {
   canWork,
   type WorkPermission,

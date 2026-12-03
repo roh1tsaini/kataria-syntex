@@ -70,6 +70,10 @@ export type PickerOption = {
   keywords?: readonly string[];
 };
 
+/** Every option row is one line of the same height; a stable reference keeps
+    the virtualizer from treating the estimate as changed on each render. */
+const PICKER_OPTION_SIZE = () => 44;
+
 /** Group shape handed to Combobox: leaves are ids, labels come from the map. */
 type PickerComboboxGroup = {
   label: string;
@@ -389,7 +393,7 @@ function VirtualPickerList({
     count: rows.length,
     getScrollElement: () => list.current,
     getItemKey,
-    estimateSize: () => 44,
+    estimateSize: PICKER_OPTION_SIZE,
     overscan: 6,
   });
   useImperativeHandle(

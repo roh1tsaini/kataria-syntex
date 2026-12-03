@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { Link } from "react-router-dom";
+import type { VirtualItem } from "@tanstack/react-virtual";
 import {
   ArrowDownToLine,
   ArrowRightLeft,
@@ -102,6 +103,10 @@ type RecordRow =
       balance: WorkerSendBalanceRecord | undefined;
     }
   | { id: string; kind: "arrival"; arrival: Arrival; worker: string };
+
+/** Stands in for a window that is not on screen, so nothing computes rows for
+    the presentation the person is not looking at. */
+const NO_WINDOW_ROWS: readonly VirtualItem[] = [];
 
 const COLUMNS = [
   {
@@ -576,8 +581,16 @@ export function ProcessOverview({
     enabled: view === "list" && phone,
     windowKey: criteriaKey,
   });
-  const tableItems = table.getVirtualItems();
-  const tableBottom = table.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  // Only the presentation on screen computes its window; the other one stays
+  // cold until it is shown.
+  const tableActive = view === "list" && !phone;
+  const cardsActive = view === "list" && phone;
+  const tableItems = tableActive ? table.getVirtualItems() : NO_WINDOW_ROWS;
+  const tableBottom = tableActive
+    ? table.getTotalSize() - (tableItems.at(-1)?.end ?? 0)
+    : 0;
+  const cardItems = cardsActive ? cards.getVirtualItems() : NO_WINDOW_ROWS;
+  const cardsHeight = cardsActive ? cards.getTotalSize() : 0;
 
   const recordName = useCallback(
     (row: RecordRow) => {
@@ -897,11 +910,11 @@ export function ProcessOverview({
                   {revealStart}
                   <div
                     className="process-list register-virtual-list"
-                    style={{ height: cards.getTotalSize() }}
+                    style={{ height: cardsHeight }}
                     role="region"
                     aria-label="Company process list"
                   >
-                    {cards.getVirtualItems().map((item) => {
+                    {cardItems.map((item) => {
                       const row = filtered[item.index];
                       const itemFacts = factsFor(row);
                       const rowActions = actionsFor(row);

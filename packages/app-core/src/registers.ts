@@ -29,6 +29,21 @@ const collator = new Intl.Collator("en-IN", {
   sensitivity: "base",
 });
 
+const PARSED_TIME_CACHE_LIMIT = 8192;
+const parsedTimeCache = new Map<string, number>();
+
+function parsedTime(iso: string): number {
+  const cached = parsedTimeCache.get(iso);
+  if (cached !== undefined) return cached;
+  const ms = Date.parse(iso);
+  if (parsedTimeCache.size >= PARSED_TIME_CACHE_LIMIT) {
+    const oldest = parsedTimeCache.keys().next().value;
+    if (oldest !== undefined) parsedTimeCache.delete(oldest);
+  }
+  parsedTimeCache.set(iso, ms);
+  return ms;
+}
+
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -47,11 +62,15 @@ function searchWords(search: string): string[] {
 }
 
 function matchesSearch(words: string[], values: (string | null)[]): boolean {
-  const text = values
-    .filter((value) => value !== null)
-    .join(" ")
-    .toLocaleLowerCase();
-  return words.every((word) => text.includes(word));
+  let text = "";
+  for (const value of values) {
+    if (value !== null) text = text ? `${text} ${value}` : value;
+  }
+  const haystack = text.toLocaleLowerCase();
+  for (const word of words) {
+    if (!haystack.includes(word)) return false;
+  }
+  return true;
 }
 
 function compare(
@@ -78,35 +97,38 @@ export function selectRawEntries(
 ): RawEntry[] {
   const words = searchWords(search);
   const period = registerPeriodBounds(filters.period, now);
-  return entries
-    .filter(
-      (entry) =>
-        (!filters.supplierId || entry.supplierId === filters.supplierId) &&
-        (!filters.ownerId || entry.ownerId === filters.ownerId) &&
-        (!filters.denier || entry.denier === filters.denier) &&
-        (!period ||
-          (entry.date >= period.first && entry.date <= period.last)) &&
-        (!words.length ||
-          matchesSearch(words, [
-            entry.entryKind === "opening_stock" ? "opening stock" : null,
-            entry.creditNoteWithStock ? "credit note" : null,
-            entry.supplierName,
-            entry.ownerName,
-            entry.lotNo,
-            entry.denier,
-            entry.doNo,
-            entry.challanNo,
-            entry.invoiceNo,
-            entry.notes,
-          ])),
-    )
-    .sort(
-      (a, b) =>
-        compare(a[sort.key], b[sort.key], sort.direction) ||
-        b.date.localeCompare(a.date) ||
-        Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
-        collator.compare(a.id, b.id),
-    );
+  const matching: RawEntry[] = [];
+  for (const entry of entries) {
+    if (
+      (filters.supplierId && entry.supplierId !== filters.supplierId) ||
+      (filters.ownerId && entry.ownerId !== filters.ownerId) ||
+      (filters.denier && entry.denier !== filters.denier) ||
+      (period && (entry.date < period.first || entry.date > period.last)) ||
+      (words.length > 0 &&
+        !matchesSearch(words, [
+          entry.entryKind === "opening_stock" ? "opening stock" : null,
+          entry.creditNoteWithStock ? "credit note" : null,
+          entry.supplierName,
+          entry.ownerName,
+          entry.lotNo,
+          entry.denier,
+          entry.doNo,
+          entry.challanNo,
+          entry.invoiceNo,
+          entry.notes,
+        ]))
+    ) {
+      continue;
+    }
+    matching.push(entry);
+  }
+  return matching.sort(
+    (a, b) =>
+      compare(a[sort.key], b[sort.key], sort.direction) ||
+      b.date.localeCompare(a.date) ||
+      parsedTime(b.createdAt) - parsedTime(a.createdAt) ||
+      collator.compare(a.id, b.id),
+  );
 }
 
 export function selectRecycleItems(
@@ -120,46 +142,48 @@ export function selectRecycleItems(
   const period = registerPeriodBounds(filters.period, now);
   const start = now.getTime();
   const deadline = new Date(now).setDate(now.getDate() + 7);
-  const matching: {
-    item: RecycleItem;
-    deletedAt: number;
-    sortValue: string | number | null;
-  }[] = [];
+  const matching: RecycleItem[] = [];
   for (const item of items) {
     if (words.length && !matchesSearch(words, [item.title, item.description]))
       continue;
-    const deletedAt = Date.parse(item.deletedAt);
     if (period) {
-      const day = localDay(new Date(deletedAt));
+      const day = localDay(new Date(parsedTime(item.deletedAt)));
       if (day < period.first || day > period.last) continue;
     }
-    const purgeAt =
-      item.purgeAt !== null &&
-      (filters.deadline !== "all" || sort.key === "purgeAt")
-        ? Date.parse(item.purgeAt)
-        : null;
-    if (
-      filters.deadline !== "all" &&
-      !(purgeAt !== null && purgeAt >= start && purgeAt <= deadline)
-    )
-      continue;
-    matching.push({
-      item,
-      deletedAt,
-      sortValue:
-        sort.key === "title"
-          ? item.title
-          : sort.key === "purgeAt"
-            ? purgeAt
-            : deletedAt,
-    });
+    if (filters.deadline !== "all") {
+      const purgeAt = item.purgeAt !== null ? parsedTime(item.purgeAt) : null;
+      if (!(purgeAt !== null && purgeAt >= start && purgeAt <= deadline))
+        continue;
+    }
+    matching.push(item);
   }
-  return matching
-    .sort(
+  if (sort.key === "title") {
+    return matching.sort(
       (a, b) =>
-        compare(a.sortValue, b.sortValue, sort.direction) ||
-        b.deletedAt - a.deletedAt ||
-        collator.compare(a.item.id, b.item.id),
-    )
-    .map(({ item }) => item);
+        compare(a.title, b.title, sort.direction) ||
+        parsedTime(b.deletedAt) - parsedTime(a.deletedAt) ||
+        collator.compare(a.id, b.id),
+    );
+  }
+  if (sort.key === "purgeAt") {
+    return matching.sort(
+      (a, b) =>
+        compare(
+          a.purgeAt !== null ? parsedTime(a.purgeAt) : null,
+          b.purgeAt !== null ? parsedTime(b.purgeAt) : null,
+          sort.direction,
+        ) ||
+        parsedTime(b.deletedAt) - parsedTime(a.deletedAt) ||
+        collator.compare(a.id, b.id),
+    );
+  }
+  return matching.sort((a, b) => {
+    const aDeleted = parsedTime(a.deletedAt);
+    const bDeleted = parsedTime(b.deletedAt);
+    return (
+      compare(aDeleted, bDeleted, sort.direction) ||
+      bDeleted - aDeleted ||
+      collator.compare(a.id, b.id)
+    );
+  });
 }

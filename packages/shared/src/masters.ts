@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { HistoryKind } from "./business";
+import type { MasterKind } from "./master-kinds";
 import {
   colorSpellings,
   QUALITY_FAMILIES,
@@ -14,45 +15,11 @@ import {
   TUBE_MATERIALS,
 } from "./master-normalize";
 
-export const MASTER_LISTS = [
-  {
-    kind: "company",
-    label: "Companies",
-    singular: "company",
-    emptyTitle: "No companies yet",
-    description: "Your company details and challan terms.",
-  },
-  {
-    kind: "party",
-    label: "Parties",
-    singular: "party",
-    emptyTitle: "No parties yet",
-    description:
-      "Suppliers, customers and job workers, shared across companies.",
-  },
-  {
-    kind: "color",
-    label: "Color book",
-    singular: "color",
-    emptyTitle: "No colors yet",
-    description:
-      "Party shades, notes and dye recipes, shared across companies.",
-  },
-  {
-    kind: "quality",
-    label: "Denier / quality",
-    singular: "denier / quality",
-    emptyTitle: "No denier or quality names yet",
-    description: "The shared names picked in material entries.",
-  },
-  {
-    kind: "tare_item",
-    label: "Tare items",
-    singular: "tare item",
-    emptyTitle: "No tare items yet",
-    description: "Tube, box and bag weights, shared across companies.",
-  },
-] as const;
+export {
+  MASTER_LISTS,
+  type MasterKind,
+  type MasterListMeta,
+} from "./master-kinds";
 
 export const masterKindSchema = z.enum([
   "company",
@@ -64,7 +31,6 @@ export const masterKindSchema = z.enum([
 export const IN_HOUSE_PARTY_ID = "00000000-0000-4000-8000-000000000001";
 /** Fixed name of the built-in in-house job worker. */
 export const IN_HOUSE_PARTY_NAME = "In-house";
-export type MasterKind = z.infer<typeof masterKindSchema>;
 const name = z.string().trim().min(1, "Enter a name.").max(120);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
 const gstin = optionalText(15)

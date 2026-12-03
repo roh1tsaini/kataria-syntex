@@ -210,25 +210,194 @@ const adminActions: CatalogEntry[] = [
   },
 ];
 
-const indexedEntries = entries.map((entry) => ({
+type IndexedEntry = CatalogEntry & { haystack: string };
+
+/** Every searchable string for an entry, lowercased once at module load so a
+    keystroke never rebuilds a haystack. */
+function catalogHaystack(entry: {
+  title: string;
+  subtitle?: string;
+  keywords: string;
+}): string {
+  return `${entry.title} ${entry.subtitle ?? ""} ${entry.keywords}`.toLowerCase();
+}
+
+const indexedEntries: IndexedEntry[] = entries.map((entry) => ({
   ...entry,
-  haystack:
-    `${entry.title} ${entry.subtitle ?? ""} ${entry.keywords}`.toLowerCase(),
+  haystack: catalogHaystack(entry),
 }));
 
-const indexedAdminActions = adminActions.map((entry) => ({
+const indexedAdminActions: IndexedEntry[] = adminActions.map((entry) => ({
   ...entry,
   haystack: `${entry.title} ${entry.keywords}`.toLowerCase(),
 }));
 
-const pageHaystacks = new Map<string, string>();
-function pageHaystack(entry: CatalogEntry): string {
-  const cached = pageHaystacks.get(entry.id);
-  if (cached !== undefined) return cached;
-  const haystack =
-    `${entry.title} ${entry.subtitle ?? ""} ${entry.keywords}`.toLowerCase();
-  pageHaystacks.set(entry.id, haystack);
-  return haystack;
+const recipeActionEntries: CatalogEntry[] = [
+  {
+    id: "new-color-recipe",
+    category: "actions",
+    title: "New color recipe",
+    href: "/color-recipes?task=new",
+    keywords: "color recipe shade dye formula batch",
+    permission: "masters.manage",
+  },
+];
+
+const indexedRecipeActions: IndexedEntry[] = recipeActionEntries.map(
+  (entry) => ({ ...entry, haystack: catalogHaystack(entry) }),
+);
+
+// Only shells that report Android permissions have this Settings section.
+const permissionEntries: CatalogEntry[] = [
+  {
+    id: "permissions",
+    category: "settings",
+    title: "Permissions",
+    subtitle: "Camera and app update access",
+    href: "/settings?section=permissions",
+    keywords: "permissions camera access allow install updates android",
+  },
+];
+
+const indexedPermissionEntries: IndexedEntry[] = permissionEntries.map(
+  (entry) => ({ ...entry, haystack: catalogHaystack(entry) }),
+);
+
+/** Page entries keep the work of the day first, so their permissions are the
+    only part resolved per call. */
+type PageTemplate = {
+  id: string;
+  title: string;
+  href: string;
+  keywords: string;
+  haystack: string;
+  permission?: (
+    user: AuthUser | null,
+    recipeReadPermission: WorkPermission,
+  ) => WorkPermission;
+};
+
+const pageEntries: Omit<PageTemplate, "haystack">[] = [
+  {
+    id: "open-home",
+    title: "Open Home",
+    href: "/",
+    keywords: "home",
+  },
+  {
+    id: "open-orders",
+    title: "Open Orders",
+    href: "/orders",
+    keywords: "orders",
+    permission: (user) =>
+      canWork(user, "orders.view") ? "orders.view" : "orders.manage",
+  },
+  {
+    id: "open-raw",
+    title: "Open Raw material",
+    href: "/raw-material",
+    keywords: "raw material",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "receipts.manage",
+  },
+  ...(
+    [
+      ["job-work", "Job work", "/job-work", "job work sent"],
+      [
+        "received-yarn",
+        "Received yarn",
+        "/job-work/received",
+        "received yarn arrivals",
+      ],
+      [
+        "colour-program",
+        "Color program",
+        "/job-work/color-program",
+        "color program colour program planned delivered pending broker",
+      ],
+      [
+        "job-work-reconciliation",
+        "Job work reconciliation",
+        "/job-work/reconciliation",
+        "reconciliation monthly worker statement dyer shortage surplus gain yarn settlement hisab",
+      ],
+    ] as const
+  ).map(([id, title, href, keywords]) => ({
+    id: `open-${id}`,
+    title: `Open ${title}`,
+    href,
+    keywords,
+    permission: (user: AuthUser | null) =>
+      canWork(user, "stock.view")
+        ? ("stock.view" as const)
+        : canWork(user, "job_work.manage")
+          ? ("job_work.manage" as const)
+          : ("job_work.settle" as const),
+  })),
+  {
+    id: "open-packing",
+    title: "Open Packing",
+    href: "/packing",
+    keywords: "packing cartons boxes",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "packing.manage",
+  },
+  {
+    id: "open-challans",
+    title: "Open Challans",
+    href: "/challans",
+    keywords: "challans delivery return custom",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "challans.manage",
+  },
+  {
+    id: "open-color-recipes",
+    title: "Open Color recipes",
+    href: "/color-recipes",
+    keywords: "color recipes shades dyes formula",
+    permission: (_user, recipeReadPermission) => recipeReadPermission,
+  },
+  {
+    id: "open-pvc-tubes",
+    title: "Open PVC tubes",
+    href: "/pvc-tubes",
+    keywords: "pvc tubes cones hisab supplier ledger",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "pvc.manage",
+  },
+  {
+    id: "open-masters",
+    title: "Open Masters",
+    href: "/masters",
+    keywords: "masters",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "masters.manage",
+  },
+];
+
+const pageTemplates: PageTemplate[] = pageEntries.map((entry) => ({
+  ...entry,
+  // A page has no subtitle, so the shared haystack keeps the same spacing as
+  // every other entry and the same matches as before.
+  haystack: catalogHaystack(entry),
+}));
+
+function resolvePages(
+  user: AuthUser | null,
+  recipeReadPermission: WorkPermission,
+): IndexedEntry[] {
+  return pageTemplates.map((page) => {
+    const permission = page.permission?.(user, recipeReadPermission);
+    return {
+      id: page.id,
+      category: "actions",
+      title: page.title,
+      href: page.href,
+      keywords: page.keywords,
+      ...(permission === undefined ? {} : { permission }),
+      haystack: page.haystack,
+    };
+  });
 }
 
 export function workspaceSearchCatalog(
@@ -240,152 +409,12 @@ export function workspaceSearchCatalog(
   const recipeReadPermission: WorkPermission = canWork(user, "stock.view")
     ? "stock.view"
     : "masters.manage";
-  const recipeActions: CatalogEntry[] = [
-    {
-      id: "new-color-recipe",
-      category: "actions",
-      title: "New color recipe",
-      href: "/color-recipes?task=new",
-      keywords: "color recipe shade dye formula batch",
-      permission: "masters.manage",
-    },
-  ];
-  // Only shells that report Android permissions have this Settings section.
-  const permissionEntries: CatalogEntry[] =
-    devicePermissions() !== null
-      ? [
-          {
-            id: "permissions",
-            category: "settings",
-            title: "Permissions",
-            subtitle: "Camera and app update access",
-            href: "/settings?section=permissions",
-            keywords: "permissions camera access allow install updates android",
-          },
-        ]
-      : [];
-  const pages: CatalogEntry[] = [
-    {
-      id: "open-home",
-      category: "actions",
-      title: "Open Home",
-      href: "/",
-      keywords: "home",
-    },
-    {
-      id: "open-orders",
-      category: "actions",
-      title: "Open Orders",
-      href: "/orders",
-      keywords: "orders",
-      permission: canWork(user, "orders.view")
-        ? "orders.view"
-        : "orders.manage",
-    },
-    {
-      id: "open-raw",
-      category: "actions",
-      title: "Open Raw material",
-      href: "/raw-material",
-      keywords: "raw material",
-      permission: canWork(user, "stock.view")
-        ? "stock.view"
-        : "receipts.manage",
-    },
-    ...(
-      [
-        ["job-work", "Job work", "/job-work", "job work sent"],
-        [
-          "received-yarn",
-          "Received yarn",
-          "/job-work/received",
-          "received yarn arrivals",
-        ],
-        [
-          "colour-program",
-          "Color program",
-          "/job-work/color-program",
-          "color program colour program planned delivered pending broker",
-        ],
-        [
-          "job-work-reconciliation",
-          "Job work reconciliation",
-          "/job-work/reconciliation",
-          "reconciliation monthly worker statement dyer shortage surplus gain yarn settlement hisab",
-        ],
-      ] as const
-    ).map(([id, title, href, keywords]) => ({
-      id: `open-${id}`,
-      category: "actions" as const,
-      title: `Open ${title}`,
-      href,
-      keywords,
-      permission: canWork(user, "stock.view")
-        ? ("stock.view" as const)
-        : canWork(user, "job_work.manage")
-          ? ("job_work.manage" as const)
-          : ("job_work.settle" as const),
-    })),
-    {
-      id: "open-packing",
-      category: "actions",
-      title: "Open Packing",
-      href: "/packing",
-      keywords: "packing cartons boxes",
-      permission: canWork(user, "stock.view") ? "stock.view" : "packing.manage",
-    },
-    {
-      id: "open-challans",
-      category: "actions",
-      title: "Open Challans",
-      href: "/challans",
-      keywords: "challans delivery return custom",
-      permission: canWork(user, "stock.view")
-        ? "stock.view"
-        : "challans.manage",
-    },
-    {
-      id: "open-color-recipes",
-      category: "actions",
-      title: "Open Color recipes",
-      href: "/color-recipes",
-      keywords: "color recipes shades dyes formula",
-      permission: recipeReadPermission,
-    },
-    {
-      id: "open-pvc-tubes",
-      category: "actions",
-      title: "Open PVC tubes",
-      href: "/pvc-tubes",
-      keywords: "pvc tubes cones hisab supplier ledger",
-      permission: canWork(user, "stock.view") ? "stock.view" : "pvc.manage",
-    },
-    {
-      id: "open-masters",
-      category: "actions",
-      title: "Open Masters",
-      href: "/masters",
-      keywords: "masters",
-      permission: canWork(user, "stock.view") ? "stock.view" : "masters.manage",
-    },
-  ];
   return [
     ...indexedEntries,
-    ...permissionEntries.map((entry) => ({
-      ...entry,
-      haystack: pageHaystack(entry),
-    })),
-    ...recipeActions.map((entry) => ({
-      ...entry,
-      haystack: pageHaystack(entry),
-    })),
+    ...(devicePermissions() !== null ? indexedPermissionEntries : []),
+    ...indexedRecipeActions,
     ...indexedAdminActions,
-    ...(needle
-      ? pages.map((entry) => ({
-          ...entry,
-          haystack: pageHaystack(entry),
-        }))
-      : []),
+    ...(needle ? resolvePages(user, recipeReadPermission) : []),
   ].filter(
     (entry) =>
       (!entry.owner || user?.role === "super_admin") &&

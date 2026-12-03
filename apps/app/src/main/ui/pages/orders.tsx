@@ -21,6 +21,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import type { VirtualItem } from "@tanstack/react-virtual";
 import {
   canWork,
   fmtDay,
@@ -125,6 +126,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
+import { todayIso } from "@/ui/components/ui/date-field";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
@@ -137,6 +139,10 @@ import {
 
 type Layer =
   { kind: "new" } | { kind: "detail" | "edit" | "history"; id: string };
+
+/** Stands in for a window that is not on screen, so the presentation the person
+    is not looking at stays cold. */
+const NO_WINDOW_ROWS: readonly VirtualItem[] = [];
 
 const stack = createWorkLayers<Layer>(
   (part) => {
@@ -694,10 +700,20 @@ export function OrdersPage() {
     enabled: view === "list" && phone,
     windowKey,
   });
-  const tableItems = tableWindow.getVirtualItems();
-  const cardsItems = cardsWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  // Only the list on screen computes its window; the board and the other
+  // presentation stay cold until they are shown.
+  const tableActive = view === "list" && !phone;
+  const cardsActive = view === "list" && phone;
+  const tableItems = tableActive
+    ? tableWindow.getVirtualItems()
+    : NO_WINDOW_ROWS;
+  const cardsItems = cardsActive
+    ? cardsWindow.getVirtualItems()
+    : NO_WINDOW_ROWS;
+  const tableBottom = tableActive
+    ? tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0)
+    : 0;
+  const cardsHeight = cardsActive ? cardsWindow.getTotalSize() : 0;
   const open = useCallback(
     (id: string) => appendLayer({ kind: "detail", id }),
     [appendLayer],
@@ -706,7 +722,7 @@ export function OrdersPage() {
     (id: string) => appendLayer({ kind: "history", id }),
     [appendLayer],
   );
-  const today = new Date().toLocaleDateString("en-CA");
+  const today = todayIso();
   const overdue = useCallback(
     (row: OrderRecord) =>
       Boolean(row.dueDate) &&
@@ -1077,7 +1093,7 @@ export function OrdersPage() {
                         <>
                           <ul
                             className="receipt-cards register-virtual-list"
-                            style={{ height: cardsWindow.getTotalSize() }}
+                            style={{ height: cardsHeight }}
                           >
                             {cardsItems.map((virtualRow) => {
                               const row = rows[virtualRow.index];

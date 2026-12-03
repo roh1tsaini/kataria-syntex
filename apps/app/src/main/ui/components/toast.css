@@ -15,6 +15,7 @@
   --toast-deck-step: var(--space-3);
   position: fixed;
   z-index: 70;
+  contain: layout style;
   top: var(--toast-top);
   right: max(var(--gutter), var(--safe-area-inset-right));
   left: max(var(--gutter), var(--safe-area-inset-left));
@@ -86,6 +87,7 @@
 .toast-card {
   --toast-accent: var(--muted-foreground);
   position: relative;
+  contain: layout style;
   display: grid;
   grid-template-columns: var(--toast-tile) minmax(0, 1fr) auto;
   align-items: start;

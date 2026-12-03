@@ -43,6 +43,9 @@ class KeyboardInsetsPlugin : Plugin() {
     private var safeTop = 0
     private var safeRight = 0
     private var safeBottom = 0
+    /** Display density in one read: the IME animation path runs at 60-120 Hz
+     *  and must not touch activity resources on every frame. */
+    private var displayDensity = 1f
 
     /** The most recent bottom safe area read with no keyboard showing, kept
      *  so the animation frames restore it once the IME inset drops to 0. */
@@ -67,13 +70,23 @@ class KeyboardInsetsPlugin : Plugin() {
         if (installed) return
         val activity = getActivity() ?: return
         installed = true
+        refreshDensity()
         // The page owns its safe areas through this plugin's events, so the
         // window must not fit or pad itself around the system bars.
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
         val decor = activity.window.decorView
         decor.setPadding(0, 0, 0, 0)
         ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
-            view.setPadding(0, 0, 0, 0)
+            // setPadding invalidates the root layout even when the values are
+            // already zero, and this listener runs on every insets dispatch.
+            if (
+                view.paddingLeft != 0 ||
+                view.paddingTop != 0 ||
+                view.paddingRight != 0 ||
+                view.paddingBottom != 0
+            ) {
+                view.setPadding(0, 0, 0, 0)
+            }
             readState(insets)
             publish()
             zeroInsetsForWebView(insets)
@@ -115,6 +128,7 @@ class KeyboardInsetsPlugin : Plugin() {
 
     /** Reads one settled insets dispatch into the published state. */
     private fun readState(insets: WindowInsetsCompat) {
+        refreshDensity()
         val imeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
         val bars = insets.getInsets(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -140,10 +154,15 @@ class KeyboardInsetsPlugin : Plugin() {
     private fun isIme(mask: Int): Boolean =
         mask and WindowInsetsCompat.Type.ime() != 0
 
-    private fun cssPx(rawPx: Int): Int = Math.round(rawPx / density())
+    private fun cssPx(rawPx: Int): Int = Math.round(rawPx / displayDensity)
 
-    private fun density(): Float =
-        getActivity()?.resources?.displayMetrics?.density ?: 1f
+    /** Re-reads the display density. A display or font-scale change arrives as
+     *  a settled insets dispatch, so that pass refreshes the cached value and
+     *  every animation frame in between reuses it. */
+    private fun refreshDensity() {
+        val density = getActivity()?.resources?.displayMetrics?.density
+        if (density != null && density > 0f) displayDensity = density
+    }
 
     /** The WebView derives env(safe-area-inset-*) from the insets it
      *  receives, so it must see zeros and keep filling the window. */

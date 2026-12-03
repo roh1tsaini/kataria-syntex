@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 
 const ACTIVE_CHIP_SELECTOR =
   '.section-chip:is([aria-current="page"], [aria-selected="true"], [aria-pressed="true"])';
@@ -126,12 +127,13 @@ export function useSectionChipsScroll(
     node.addEventListener("focusin", onFocusIn);
     node.addEventListener("pointerdown", onTouch, { passive: true });
     node.addEventListener("wheel", onTouch, { passive: true });
-    const frame = requestAnimationFrame(() => {
+    const layoutFrame = createLayoutFrame(() => {
       if (!touched) scrollActiveChipIntoView(node, false);
       updateScrollFade(node);
     });
+    layoutFrame.schedule();
     const removeListeners = () => {
-      cancelAnimationFrame(frame);
+      layoutFrame.cancel();
       node.removeEventListener("scroll", onScroll);
       node.removeEventListener("focusin", onFocusIn);
       node.removeEventListener("pointerdown", onTouch);
@@ -143,10 +145,7 @@ export function useSectionChipsScroll(
       return;
     }
 
-    const observer = new ResizeObserver(() => {
-      if (!touched) scrollActiveChipIntoView(node, false);
-      updateScrollFade(node);
-    });
+    const observer = new ResizeObserver(layoutFrame.schedule);
     observer.observe(node);
     for (const chip of node.children) observer.observe(chip);
     cleanupRef.current = () => {

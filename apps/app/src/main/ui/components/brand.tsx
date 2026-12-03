@@ -1,5 +1,5 @@
 import { Building2 } from "lucide-react";
-import { COMPANY_DETAILS } from "@kataria-syntex/shared";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import "./shell.css";
 
 /** One-line lockup — the app mark + business name (sign-in, downloads, scan approval). */

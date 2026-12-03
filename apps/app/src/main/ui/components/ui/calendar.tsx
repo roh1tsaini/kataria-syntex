@@ -11,6 +11,39 @@ type CalendarProps = {
   onSelect: (date: Date) => void;
   className?: string;
 };
+const dayLabelFormat = new Intl.DateTimeFormat("en-IN", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+// Month headings format once per month, not per render: the formatters are
+// built here so a keystroke or an arrow-key move never rebuilds one.
+const monthLabelFormat = new Intl.DateTimeFormat("en-IN", {
+  month: "long",
+  year: "numeric",
+});
+const shortMonthLabelFormat = new Intl.DateTimeFormat("en-IN", {
+  month: "short",
+  year: "numeric",
+});
+// A calendar formats 42 day labels per render, including every arrow-key move.
+// The label depends only on the local calendar day, so it is cached by that day
+// and never read from a UTC-based key.
+const DAY_LABEL_CACHE_LIMIT = 512;
+const dayLabels = new Map<string, string>();
+function dayLabelKey(date: Date) {
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+function dayLabel(date: Date) {
+  const key = dayLabelKey(date);
+  const cached = dayLabels.get(key);
+  if (cached !== undefined) return cached;
+  const label = dayLabelFormat.format(date);
+  if (dayLabels.size >= DAY_LABEL_CACHE_LIMIT) dayLabels.clear();
+  dayLabels.set(key, label);
+  return label;
+}
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&
@@ -152,14 +185,8 @@ function Calendar({
       onMonthChange(next);
     }
   };
-  const label = month.toLocaleDateString("en-IN", {
-    month: "long",
-    year: "numeric",
-  });
-  const shortLabel = month.toLocaleDateString("en-IN", {
-    month: "short",
-    year: "numeric",
-  });
+  const label = monthLabelFormat.format(month);
+  const shortLabel = shortMonthLabelFormat.format(month);
   return (
     <div className={cn("ui-calendar", className)}>
       <div className="calendar-header">
@@ -246,12 +273,7 @@ function Calendar({
                     data-outside={outside || undefined}
                     data-selected={isSelected || undefined}
                     tabIndex={sameDay(date, activeDate) ? 0 : -1}
-                    aria-label={date.toLocaleDateString("en-IN", {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })}
+                    aria-label={dayLabel(date)}
                     aria-current={sameDay(date, today) ? "date" : undefined}
                     onFocus={() => setFocused(date)}
                     onKeyDown={(event) => move(event, date)}

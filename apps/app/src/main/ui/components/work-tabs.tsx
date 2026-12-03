@@ -56,6 +56,7 @@ import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 
 const pages = SECTIONS.flatMap((section) => section.items).filter(
@@ -134,7 +135,19 @@ const APP_OVERLAY_SELECTOR = [
 ].join(", ");
 
 function anyVisible(selector: string) {
+  const first = document.querySelector<HTMLElement>(selector);
+  if (!first) return false;
+  if (
+    !first.hidden &&
+    !first.hasAttribute("inert") &&
+    first.getClientRects().length > 0
+  ) {
+    const style = getComputedStyle(first);
+    if (style.display !== "none" && style.visibility !== "hidden") return true;
+  }
   for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    if (element === first || element.hidden || element.hasAttribute("inert"))
+      continue;
     if (element.getClientRects().length === 0) continue;
     const style = getComputedStyle(element);
     if (style.display !== "none" && style.visibility !== "hidden") return true;
@@ -287,9 +300,13 @@ export function WorkTabBar({
       setMaxTabs(Math.max(1, Math.floor(room / (minTab + gap))));
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    const frame = createLayoutFrame(measure);
+    const observer = new ResizeObserver(frame.schedule);
     observer.observe(bar);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      frame.cancel();
+    };
   }, []);
   const atTabLimit = tabs.length >= maxTabs;
   useEffect(() => {
@@ -1195,16 +1212,17 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       )
         releaseHold();
     };
-    // Checked as soon as the DOM changes, before the next paint: a menu,
-    // popup or dialog hides WhatsApp in the same frame it appears.
-    const onMutation = () => {
+    // Checked on the next animation frame before paint: coalesces rapid DOM
+    // mutations while still hiding WhatsApp before a menu, popup, or dialog
+    // appears on screen.
+    const mutationFrame = createLayoutFrame(() => {
       onSidebarChange();
       const shown = appOverlayOpen();
       if (shown === overlayShown) return;
       overlayShown = shown;
       if (shown) measure();
       else schedule();
-    };
+    });
 
     const focusTab = () => document.getElementById(tabId(tab.id))?.focus();
     const focusToolbar = () => {
@@ -1287,7 +1305,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     // The dock slot follows the account name and the waiting note.
     if (pill) resize.observe(pill);
     if (context) resize.observe(context);
-    const mutations = new MutationObserver(onMutation);
+    const mutations = new MutationObserver(mutationFrame.schedule);
     mutations.observe(document.body, {
       subtree: true,
       childList: true,
@@ -1304,6 +1322,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       setToastsDocked(false);
       DOCK_VARS.forEach((name) => root.style.removeProperty(name));
       cancelAnimationFrame(frameId);
+      mutationFrame.cancel();
       window.clearTimeout(holdTimer);
       resize.disconnect();
       mutations.disconnect();

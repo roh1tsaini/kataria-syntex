@@ -92,6 +92,10 @@ type IngredientErrors = {
   dose?: string;
 };
 
+/** A clean ingredient shares one empty errors object, so its memoized card
+    keeps the same props while the rest of the form is edited. */
+const EMPTY_ITEM_ERRORS: IngredientErrors = {};
+
 const DOSE_UNITS: { value: DoseUnit; label: string }[] = [
   { value: "percent", label: "% on weight" },
   { value: "grams_per_kg", label: "g per kg" },
@@ -1043,7 +1047,7 @@ export function ColorRecipeForm({
                     ? grams * validBatchKg
                     : null;
                 const firstError = Object.values(
-                  itemErrors[item.key] ?? {},
+                  itemErrors[item.key] ?? EMPTY_ITEM_ERRORS,
                 ).find(Boolean);
                 const blank = !item.name.trim() && !item.dose.trim();
                 return (
@@ -1082,7 +1086,7 @@ export function ColorRecipeForm({
                       setItemSheet({
                         key: item.key,
                         draft: item,
-                        errors: itemErrors[item.key] ?? {},
+                        errors: itemErrors[item.key] ?? EMPTY_ITEM_ERRORS,
                       })
                     }
                     removeLabel={`Remove ingredient ${index + 1}`}
@@ -1100,7 +1104,7 @@ export function ColorRecipeForm({
                   canRemove={items.length > 1}
                   unit={unit}
                   batchKg={validBatchKg}
-                  errors={itemErrors[item.key] ?? {}}
+                  errors={itemErrors[item.key] ?? EMPTY_ITEM_ERRORS}
                   onPatch={patchItem}
                   onRemove={removeItem}
                 />

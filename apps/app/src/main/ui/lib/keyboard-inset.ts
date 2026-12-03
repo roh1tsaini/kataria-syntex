@@ -241,6 +241,47 @@ function sameSafeInsets(
   );
 }
 
+/** What the root element currently carries, so a sample that changes nothing
+ *  writes nothing: a root style write invalidates every surface keyed on it. */
+type RootState = {
+  inset: number | null;
+  top: number | null;
+  right: number | null;
+  bottom: number | null;
+  left: number | null;
+  /** True for the `data-keyboard-animated` flag, false for its absence. */
+  animated: boolean | null;
+};
+
+const NOT_WRITTEN: RootState = {
+  inset: null,
+  top: null,
+  right: null,
+  bottom: null,
+  left: null,
+  animated: null,
+};
+
+let rootState: RootState = { ...NOT_WRITTEN };
+
+/** The pending focus reveal, coalesced across IME animation frames: many
+ *  progress samples share one nudge. */
+let revealFrame = 0;
+
+function cancelReveal(): void {
+  if (revealFrame === 0) return;
+  cancelAnimationFrame(revealFrame);
+  revealFrame = 0;
+}
+
+function scheduleReveal(): void {
+  if (revealFrame !== 0) return;
+  revealFrame = requestAnimationFrame(() => {
+    revealFrame = 0;
+    revealFocusedField(document.activeElement);
+  });
+}
+
 function applySample(sample: KeyboardInsetSample): void {
   if (
     lastSample &&
@@ -259,41 +300,46 @@ function applySample(sample: KeyboardInsetSample): void {
     visibleBottom: sample.visibleBottom,
   };
   const root = document.documentElement;
-  root.style.setProperty("--keyboard-inset", `${sample.inset}px`);
+  const next: RootState = { ...rootState };
+  if (next.inset !== sample.inset) {
+    next.inset = sample.inset;
+    root.style.setProperty("--keyboard-inset", `${sample.inset}px`);
+  }
   // Keyboard-following surfaces transition with the inset only where the
   // platform does not animate it frame by frame already.
-  if (sample.animated) root.removeAttribute("data-keyboard-animated");
-  else root.setAttribute("data-keyboard-animated", "false");
+  if (next.animated !== sample.animated) {
+    next.animated = sample.animated;
+    if (sample.animated) root.removeAttribute("data-keyboard-animated");
+    else root.setAttribute("data-keyboard-animated", "false");
+  }
   if (sample.safeInsets) {
-    root.style.setProperty(
-      "--safe-area-inset-top",
-      `${sample.safeInsets.top}px`,
-    );
-    root.style.setProperty(
-      "--safe-area-inset-right",
-      `${sample.safeInsets.right}px`,
-    );
-    root.style.setProperty(
-      "--safe-area-inset-bottom",
-      `${sample.safeInsets.bottom}px`,
-    );
-    root.style.setProperty(
-      "--safe-area-inset-left",
-      `${sample.safeInsets.left}px`,
-    );
+    for (const [name, value] of [
+      ["top", sample.safeInsets.top],
+      ["right", sample.safeInsets.right],
+      ["bottom", sample.safeInsets.bottom],
+      ["left", sample.safeInsets.left],
+    ] as const) {
+      if (next[name] === value) continue;
+      next[name] = value;
+      root.style.setProperty(`--safe-area-inset-${name}`, `${value}px`);
+    }
   } else if (sample.inset > 0) {
     // Web: the keyboard replaces the home-indicator strip as the bottom
     // edge while it shows.
-    root.style.setProperty("--safe-area-inset-bottom", "0px");
-  } else {
+    if (next.bottom !== 0) {
+      next.bottom = 0;
+      root.style.setProperty("--safe-area-inset-bottom", "0px");
+    }
+  } else if (next.bottom !== null) {
     // Drop the inline override so env(safe-area-inset-bottom) resumes.
+    next.bottom = null;
     root.style.removeProperty("--safe-area-inset-bottom");
   }
+  rootState = next;
   emit();
   // A growing keyboard progressively covers the field focus just moved to.
-  if (sample.inset > previousInset) {
-    revealFocusedField(document.activeElement);
-  }
+  if (sample.inset > previousInset) scheduleReveal();
+  else if (sample.inset <= 0) cancelReveal();
 }
 
 /** Subscribes once and wires the shared keyboard state into the document: the
@@ -319,6 +365,8 @@ export function initKeyboardInset(): () => void {
     style.removeProperty("--safe-area-inset-bottom");
     style.removeProperty("--safe-area-inset-left");
     lastSample = null;
+    rootState = { ...NOT_WRITTEN };
+    cancelReveal();
   };
   return dispose;
 }

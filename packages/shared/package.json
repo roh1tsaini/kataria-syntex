@@ -20,6 +20,7 @@
     "./job-reconciliation-html": "./src/job-reconciliation-html.ts",
     "./job-work-core": "./src/job-work-core.ts",
     "./job-work": "./src/job-work.ts",
+    "./master-kinds": "./src/master-kinds.ts",
     "./masters": "./src/masters.ts",
     "./master-normalize": "./src/master-normalize.ts",
     "./next-path": "./src/next-path.ts",

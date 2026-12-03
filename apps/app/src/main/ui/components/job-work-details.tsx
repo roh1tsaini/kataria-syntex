@@ -50,6 +50,13 @@ import { WorkerSendCompletePanel } from "./worker-send-complete-panel";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/job-work.css";
 
+// The challan print choice never changes, so it keeps one reference while the
+// detail page re-renders around it.
+const PRINT_ROW_OPTIONS = [
+  { value: "summary", label: "One summary row" },
+  { value: "batches", label: "Planned cone groups" },
+];
+
 const kgOrUnknown = (kg: number | null) =>
   kg === null ? <MutedValue>Unknown</MutedValue> : <KgValue kg={kg} />;
 
@@ -570,10 +577,7 @@ export function JobWorkDetails({
           label="Challan rows"
           value={printRows}
           onChange={setPrintRows}
-          options={[
-            { value: "summary", label: "One summary row" },
-            { value: "batches", label: "Planned cone groups" },
-          ]}
+          options={PRINT_ROW_OPTIONS}
         />
         <div className="job-challan-actions">
           <LoadingButton

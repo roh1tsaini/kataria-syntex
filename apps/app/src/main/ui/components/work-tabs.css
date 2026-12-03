@@ -350,6 +350,8 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  contain: style;
 }
 /* Panes fill the workspace edge to edge, so their ring sits inside. */
 .shell-tab-pane:focus-visible {
@@ -415,6 +417,11 @@
 }
 .shell-tab-pane[hidden] {
   display: none;
+}
+.shell-tab-pane[hidden] *,
+.shell-tab-pane[hidden] *::before,
+.shell-tab-pane[hidden] *::after {
+  animation-play-state: paused !important;
 }
 /* Desktop: the WhatsApp tab. A rounded top bar sits on the workspace canvas
    (no second bar colour, no repeated title), above a framed rounded canvas

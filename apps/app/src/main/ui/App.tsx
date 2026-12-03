@@ -24,8 +24,6 @@ import { initUpdateChecks, useUpdates } from "@/store/updates";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterRegisterPageQuery } from "@/lib/master-register-queries";
-import { rawRegisterPageQuery } from "@/lib/raw-register-queries";
 import { isNative, supportsWhatsAppTab } from "@/lib/platform";
 import {
   PERMISSIONS_SETUP_PATH,
@@ -183,15 +181,23 @@ export function prefetchRoute(pathname: string) {
   );
   if (!item || !canOpenNavItem(user, item)) return;
   if (key === "/masters") {
-    void appQueryClient.prefetchInfiniteQuery(
-      masterRegisterPageQuery(account, "company"),
-    );
+    void import("@/lib/master-register-queries")
+      .then(({ masterRegisterPageQuery }) =>
+        appQueryClient.prefetchInfiniteQuery(
+          masterRegisterPageQuery(account, "company"),
+        ),
+      )
+      .catch(() => {});
   } else {
     const company = useMasters.getState().activeCompanyId;
     if (company)
-      void appQueryClient.prefetchInfiniteQuery(
-        rawRegisterPageQuery(account, company),
-      );
+      void import("@/lib/raw-register-queries")
+        .then(({ rawRegisterPageQuery }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            rawRegisterPageQuery(account, company),
+          ),
+        )
+        .catch(() => {});
   }
 }
 

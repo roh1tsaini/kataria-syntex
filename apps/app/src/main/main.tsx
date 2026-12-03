@@ -1,6 +1,6 @@
-// Self-hosted Inter Variable with its optical-size axis. Bundled by Vite from
-// the package, so the app renders offline in Electron and Capacitor Android.
-import "@fontsource-variable/inter/opsz.css";
+// Self-hosted Inter Variable with its optical-size axis (latin and latin-ext).
+// Bundled by Vite, so the app renders offline in Electron and Capacitor Android.
+import "@/ui/fonts.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
@@ -39,6 +39,21 @@ installWorkShortcuts();
 // Shell boot: adapter (host/token/storage/network seam) + toast sink before
 // the first render, so no store or API call can run unconfigured.
 configureWebCore(__APP_VERSION__);
+
+// The entry document is always the "/" route: any shell that hands it a
+// literal /index.html path would land the router on the 404 route.
+if (location.pathname.endsWith("/index.html")) {
+  history.replaceState(
+    null,
+    "",
+    location.pathname.slice(0, -"index.html".length),
+  );
+}
+
+// Preload AppShell and the active route chunk before awaiting Android storage
+// hydration so chunk fetches overlap with LocalCache.readAll().
+prefetchRoute(location.pathname);
+
 // Android's sync storage is a session map over async Preferences — hydrate it
 // before the first render so the offline engine never reads an empty store.
 if (isAndroid()) {
@@ -55,18 +70,7 @@ configureToasts({
   update: (title, description) => toast.update(title, { description }),
 });
 
-// The entry document is always the "/" route: any shell that hands it a
-// literal /index.html path would land the router on the 404 route.
-if (location.pathname.endsWith("/index.html")) {
-  history.replaceState(
-    null,
-    "",
-    location.pathname.slice(0, -"index.html".length),
-  );
-}
-
 void useAuth.getState().bootstrap();
-prefetchRoute(location.pathname);
 
 initializeDesktopChrome();
 

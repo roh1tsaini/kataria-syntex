@@ -88,6 +88,7 @@ export function RegisterCardActions({
  */
 export function RegisterCard({
   className,
+  children,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);
@@ -96,9 +97,31 @@ export function RegisterCard({
   // Which of the two contents the card holds, so replacing one with the other
   // reads as a change rather than a first paint.
   const contentMode = useRef<"rows" | "empty" | null>(null);
+  const lastChildren = useRef<Element[]>([]);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
+    const domChildren = Array.from(root.children);
+    // .ui-view-switch stays mounted across loading, rows and empty states, so
+    // it cannot take the unchanged-children shortcut.
+    const hasViewSwitch = domChildren.some((child) =>
+      child.classList.contains("ui-view-switch"),
+    );
+    const sameChildren =
+      domChildren.length === lastChildren.current.length &&
+      lastChildren.current.every(
+        (child, index) => domChildren[index] === child,
+      );
+    if (
+      sameChildren &&
+      !hasViewSwitch &&
+      !firstRender.current &&
+      !showedSkeleton.current &&
+      contentMode.current !== null
+    ) {
+      return;
+    }
+    lastChildren.current = domChildren;
     // Every register skeleton renders `.register-loading`, and the delays keep
     // it out of the DOM until it is actually on screen.
     if (root.querySelector(".register-loading")) {
@@ -111,15 +134,12 @@ export function RegisterCard({
     const handoff = firstRender.current && hasOnScreenSkeleton();
     firstRender.current = false;
     // Nothing painted yet, such as the delay before the skeleton appears.
-    if (!root.children.length) {
+    if (!domChildren.length) {
       contentMode.current = null;
       return;
     }
-    const mode: "rows" | "empty" = Array.from(root.children).some((child) =>
-      child.matches('[data-slot="empty"]'),
-    )
-      ? "empty"
-      : "rows";
+    const hasEmpty = Boolean(root.querySelector('[data-slot="empty"]'));
+    const mode: "rows" | "empty" = hasEmpty ? "empty" : "rows";
     const swapped =
       contentMode.current !== null && contentMode.current !== mode;
     contentMode.current = mode;
@@ -133,10 +153,10 @@ export function RegisterCard({
     // Opacity only: a transform would make the card a containing block and
     // break the sticky header's scroll-driven timeline. Real content settles
     // in from near-visible instead of flashing through a blank surface.
-    for (const child of root.children) {
+    for (const child of domChildren) {
       child.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration, easing });
     }
-  });
+  }, [children]);
   return (
     <div
       ref={ref}
@@ -145,7 +165,9 @@ export function RegisterCard({
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+    </div>
   );
 }
 

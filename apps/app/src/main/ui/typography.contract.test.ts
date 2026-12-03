@@ -68,7 +68,7 @@ function ruleBlocks(css: string, selector: string): string[] {
 const globals = readSource("globals.css");
 
 test("both entries load the self-hosted Inter optical-size face once", () => {
-  const importLine = 'import "@fontsource-variable/inter/opsz.css";';
+  const importLine = 'import "@/ui/fonts.css";';
 
   // Two pages: the app and the separate desktop WhatsApp overlay.
   for (const entry of ["main.tsx", "whatsapp/surface.ts"]) {
@@ -87,6 +87,18 @@ test("both entries load the self-hosted Inter optical-size face once", () => {
     main.indexOf(importLine) < main.indexOf('import "@/ui/globals.css";'),
     "the font import sits above globals.css",
   ).toBe(true);
+
+  // We declare the faces ourselves because Fontsource's stylesheets cover every
+  // script, and only latin and latin-ext are ever set. Both keep the
+  // optical-size axis, which is why they are the opsz files.
+  const ownFaces = readSource("fonts.css");
+  const faces = ruleBlocks(ownFaces, "@font-face");
+  expect(faces.length, "latin and latin-ext, nothing more").toBe(2);
+  expect(ownFaces).toContain("inter-latin-opsz-normal.woff2");
+  expect(ownFaces).toContain("inter-latin-ext-opsz-normal.woff2");
+  expect(ownFaces, "no other subset is bundled").not.toMatch(
+    /cyrillic|greek|vietnamese/,
+  );
 });
 
 test("the app depends on Inter only and never on Geist", () => {
@@ -230,7 +242,13 @@ test("only weights 400, 500 and 600 reach the app", () => {
   const problems: string[] = [];
 
   for (const path of sourceFiles(mainDir, [".css", ".tsx"])) {
-    const source = readFileSync(path, "utf8");
+    // A variable face states its axis range in `font-weight`, not a chosen
+    // step, so faces are out of scope here: the weights that reach the page are
+    // the ones the rules below pick.
+    const source = readFileSync(path, "utf8").replace(
+      /@font-face\s*\{[^}]*\}/g,
+      "",
+    );
     const label = path.slice(appRoot.length + 1);
 
     for (const match of source.matchAll(/font-weight:\s*([^;]+);/g)) {

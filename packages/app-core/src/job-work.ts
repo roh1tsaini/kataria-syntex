@@ -1,7 +1,4 @@
-import {
-  type JobSend,
-  type WorkerSendBalanceRecord,
-} from "@kataria-syntex/shared";
+import type { JobSend, WorkerSendBalanceRecord } from "@kataria-syntex/shared";
 import type { RegisterSort } from "./registers";
 import { create } from "zustand";
 import { registerDataCache } from "./data-caches";

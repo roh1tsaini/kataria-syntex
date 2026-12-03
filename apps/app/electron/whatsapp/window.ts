@@ -167,6 +167,8 @@ type AccountView = {
   probing: boolean;
   paneRevision: number;
   boundsRevision: number;
+  /** Border radius last applied, so an unchanged layout skips the native call. */
+  radius: number;
   closing: boolean;
   /** This page load already reported its icons; later reports are
    *  WhatsApp redrawing them with an unread count. */
@@ -428,6 +430,7 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
     probing: false,
     paneRevision: 0,
     boundsRevision: 0,
+    radius: 0,
     closing: false,
     faviconSeen: false,
   };
@@ -516,7 +519,13 @@ function layout(): void {
       entry.boundsRevision++;
       entry.view.setBounds(bounds);
     }
-    entry.view.setBorderRadius(fitTabRadius(s.radius, zoom));
+    // A resize burst re-lays out every frame; only a changed radius is worth
+    // another native call.
+    const radius = fitTabRadius(s.radius, zoom);
+    if (entry.radius !== radius) {
+      entry.radius = radius;
+      entry.view.setBorderRadius(radius);
+    }
   } else if (entry && viewAlive(entry) && entry.view.getBounds().width === 0) {
     // A preloaded page lays out at window size, so WhatsApp builds its wide
     // layout before the tab first shows it.
@@ -532,7 +541,7 @@ function layout(): void {
     pushState();
     return;
   }
-  entry.view.setVisible(true);
+  if (!entry.view.getVisible()) entry.view.setVisible(true);
   syncOverlay(s);
   startPolling();
   pushState();
@@ -1936,6 +1945,9 @@ export function initWhatsApp(next: WhatsAppHost): void {
 
 /** Keeps the WhatsApp canvas backing in step with the app's `--card`. */
 export function setWhatsAppBackgroundColor(color: string): void {
+  // The renderer reports on every appearance pass; repainting every guest on
+  // an unchanged color is pure bridge work.
+  if (cardColor === color) return;
   cardColor = color;
   const s = surfaces;
   if (!s || s.win.isDestroyed()) return;

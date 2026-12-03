@@ -94,6 +94,10 @@ let mainWindow: BrowserWindow | null = null;
  *  first window is created. */
 let initialState: DesktopState = {};
 
+/** The background the shell already paints, so a repeated theme report from
+ *  the renderer writes nothing and repaints nothing. */
+let lastThemeBackground: string | null = null;
+
 // ── Origin & sender guards ──────────────────────────────────────────────────
 // One place decides what counts as "inside the app": navigation, window
 // opens, and permission grants all compare parsed origins — never string
@@ -457,6 +461,10 @@ function registerIpc(): void {
     // WhatsApp's canvas sits on the app's card color inside its frame.
     if (typeof card === "string" && card.length <= 40)
       setWhatsAppBackgroundColor(card);
+    // The renderer reports on every appearance pass; a color the shell already
+    // paints must not rewrite the state file or reset the window background.
+    if (background === lastThemeBackground) return;
+    lastThemeBackground = background;
     saveDesktopState({ backgroundColor: background });
     initialState = { ...initialState, backgroundColor: background };
     const win = mainWindow;
@@ -730,6 +738,7 @@ async function onReady(): Promise<void> {
     isTrustedAppSender: isTrustedSender,
   });
   initialState = await statePromise;
+  lastThemeBackground = initialState.backgroundColor ?? null;
   createWindow();
   startupComplete = true;
   app.on("activate", () => {

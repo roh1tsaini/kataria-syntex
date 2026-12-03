@@ -147,6 +147,11 @@ type RowMetrics = {
   negativeNet: boolean;
 };
 
+/** Clean rows share one empty errors object and one empty batch set, so a
+    keystroke never hands a memoized row card a fresh reference. */
+const EMPTY_ROW_ERRORS: RowErrors = {};
+const EMPTY_BATCH_IDS: ReadonlySet<string> = new Set<string>();
+
 function createItemRow(): ChallanItemDraft {
   return {
     key: randomId(),
@@ -283,41 +288,50 @@ function ChallanRowInputs({
       .filter(Boolean)
       .join(" ") || undefined;
 
+  // A packed box stays with the row that already sends it, so the offered
+  // sources read from the row and the batches its siblings hold. One memo
+  // keeps the option list stable while the row is edited.
+  const stockOptions = useMemo<PickerOption[]>(() => {
+    const options: PickerOption[] = stock
+      ? stock
+          .filter(
+            (item) =>
+              !item.box ||
+              item.id === row.sourceBatchId ||
+              !usedBatchIds?.has(item.id),
+          )
+          .map((item) => ({
+            id: item.id,
+            name: [
+              item.box?.boxNo,
+              item.lotNo || "No lot",
+              item.denier,
+              fmtKg(item.availableKg) + " kg",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          }))
+      : [];
+    if (
+      row.sourceBatchId &&
+      stock &&
+      !stock.some((item) => item.id === row.sourceBatchId)
+    ) {
+      options.push({
+        id: row.sourceBatchId,
+        name: row.boxNo || row.lotNo || "Saved stock source",
+      });
+    }
+    return options;
+  }, [stock, row.sourceBatchId, row.boxNo, row.lotNo, usedBatchIds]);
+
   return (
     <div className="grid gap-(--space-grid)">
       {stock && (
         <PickerField
           label="Stock source"
           required
-          options={[
-            ...stock
-              .filter(
-                (item) =>
-                  !item.box ||
-                  item.id === row.sourceBatchId ||
-                  !usedBatchIds?.has(item.id),
-              )
-              .map((item) => ({
-                id: item.id,
-                name: [
-                  item.box?.boxNo,
-                  item.lotNo || "No lot",
-                  item.denier,
-                  fmtKg(item.availableKg) + " kg",
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-              })),
-            ...(row.sourceBatchId &&
-            !stock.some((item) => item.id === row.sourceBatchId)
-              ? [
-                  {
-                    id: row.sourceBatchId,
-                    name: row.boxNo || row.lotNo || "Saved stock source",
-                  },
-                ]
-              : []),
-          ]}
+          options={stockOptions}
           value={row.sourceBatchId}
           placeholder="Choose measured stock"
           description={
@@ -1065,25 +1079,51 @@ export function ChallanForm({
     () => new Map((stock ?? []).map((item) => [item.id, item])),
     [stock],
   );
-  const usedBatchIdsForRow = useCallback(
-    (rowKey: string | null) => {
-      if (challanType !== "delivery") return undefined;
-      const used = new Set<string>();
-      for (const item of rows) {
-        if (item.key === rowKey || !item.sourceBatchId) continue;
-        const match = stockById.get(item.sourceBatchId);
-        if (match?.box || item.boxNo.trim()) used.add(item.sourceBatchId);
+  // Batches this challan already sends. A packed box cannot go twice, so a
+  // primitive key freezes every sibling row's set unless a packed choice changes.
+  const packedBatchKey = useMemo(() => {
+    if (challanType !== "delivery") return "";
+    const entries: string[] = [];
+    for (const item of rows) {
+      if (!item.sourceBatchId) continue;
+      const match = stockById.get(item.sourceBatchId);
+      if (match?.box || item.boxNo.trim()) {
+        entries.push(`${item.key}:${item.sourceBatchId}`);
       }
-      return used;
-    },
-    [challanType, rows, stockById],
-  );
+    }
+    return entries.join("\n");
+  }, [challanType, rows, stockById]);
+  const packedBatchIds = useMemo<ReadonlySet<string>>(() => {
+    if (!packedBatchKey) return EMPTY_BATCH_IDS;
+    const used = new Set<string>();
+    for (const entry of packedBatchKey.split("\n")) {
+      const sep = entry.indexOf(":");
+      if (sep >= 0) used.add(entry.slice(sep + 1));
+    }
+    return used;
+  }, [packedBatchKey]);
+  const usedBatchIdsByRow = useMemo(() => {
+    const byRow = new Map<string, ReadonlySet<string>>();
+    if (!packedBatchKey) return byRow;
+    const entries = packedBatchKey.split("\n").map((entry) => {
+      const sep = entry.indexOf(":");
+      return [entry.slice(0, sep), entry.slice(sep + 1)] as const;
+    });
+    const allIds = new Set<string>(entries.map(([, batchId]) => batchId));
+    for (const [rowKey, batchId] of entries) {
+      const used = new Set(allIds);
+      used.delete(batchId);
+      byRow.set(rowKey, used);
+    }
+    return byRow;
+  }, [packedBatchKey]);
   // Packed boxes this challan does not already send, ready to add in one go.
   const unusedPackedBoxes = useMemo(() => {
-    const used = usedBatchIdsForRow(null);
-    if (!used) return [];
-    return (stock ?? []).filter((item) => item.box && !used.has(item.id));
-  }, [stock, usedBatchIdsForRow]);
+    if (challanType !== "delivery") return [];
+    return (stock ?? []).filter(
+      (item) => item.box && !packedBatchIds.has(item.id),
+    );
+  }, [challanType, stock, packedBatchIds]);
 
   const selectedPartyRecord = useMemo(
     () =>
@@ -1827,7 +1867,7 @@ export function ChallanForm({
                       setRowSheet({
                         key: row.key,
                         draft: row,
-                        errors: rowErrors[row.key] ?? {},
+                        errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
                       })
                     }
                     removeLabel={`Remove item ${index + 1}`}
@@ -1842,12 +1882,14 @@ export function ChallanForm({
                   key={row.key}
                   row={row}
                   stock={stock}
-                  usedBatchIds={usedBatchIdsForRow(row.key)}
+                  usedBatchIds={
+                    usedBatchIdsByRow.get(row.key) ?? packedBatchIds
+                  }
                   index={index}
                   canRemove={rows.length > 1}
                   qualityOptions={qualityOptions}
                   colorOptions={colorOptions}
-                  errors={rowErrors[row.key] ?? {}}
+                  errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
                   unit={unit}
                   onPatch={patchRow}
                   onRemove={removeRow}
@@ -2156,7 +2198,11 @@ export function ChallanForm({
               <ChallanRowInputs
                 row={rowSheet.draft}
                 stock={stock}
-                usedBatchIds={usedBatchIdsForRow(rowSheet.key)}
+                usedBatchIds={
+                  rowSheet.key === null
+                    ? packedBatchIds
+                    : (usedBatchIdsByRow.get(rowSheet.key) ?? packedBatchIds)
+                }
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}

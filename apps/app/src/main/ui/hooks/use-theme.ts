@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { syncNativeAppearance } from "@/lib/platform";
+import { syncNativeAppearance, normalizeColorHex } from "@/lib/platform";
 import { getMotionTiming } from "@/ui/lib/motion";
 import {
   APPEARANCE_KEYS,
@@ -120,9 +120,23 @@ function syncThemeBackground() {
   return true;
 }
 
+/** Color syntaxes a token value can carry once the browser has computed it.
+ *  Anything else (`var(...)`, an unset token) needs the probing element. */
+const COLOR_VALUE = /^(#|rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color\()/i;
+
 /** A color token resolved to a plain color string the desktop host accepts,
  *  whatever contrast mix produced it. Undefined when it cannot be read. */
 function resolvedColor(token: string): string | undefined {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(token)
+    .trim();
+  // The color tokens register as `<color>`, so the browser computes them to a
+  // color the shell can normalize directly — no element needed in the common
+  // case. A probe stays only for tokens that do not compute to a color.
+  if (COLOR_VALUE.test(value)) {
+    const direct = normalizeColorHex(value);
+    if (direct) return direct;
+  }
   const body = document.body;
   if (!body) return undefined;
   const probe = document.createElement("span");
@@ -132,11 +146,7 @@ function resolvedColor(token: string): string | undefined {
   const color = getComputedStyle(probe).color;
   probe.remove();
   if (!color) return undefined;
-  // Canvas normalizes opaque colors to #rrggbb.
-  const context = document.createElement("canvas").getContext("2d");
-  if (!context) return color;
-  context.fillStyle = color;
-  return context.fillStyle;
+  return normalizeColorHex(color) ?? color;
 }
 
 function apply() {

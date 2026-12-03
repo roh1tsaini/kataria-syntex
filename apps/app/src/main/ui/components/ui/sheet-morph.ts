@@ -105,16 +105,15 @@ function swappedElements(records: MutationRecord[]): boolean {
  * sets on the options it just hid.
  */
 function changedStructure(records: MutationRecord[], element: HTMLElement) {
-  const switchedView = records.some(
-    (record) =>
-      record.type === "attributes" && record.attributeName !== "hidden",
-  );
-  if (switchedView) return true;
+  let hasHiddenAttr = false;
+  for (const record of records) {
+    if (record.type === "attributes") {
+      if (record.attributeName !== "hidden") return true;
+      hasHiddenAttr = true;
+    }
+  }
   if (isTypingIn(element)) return false;
-  return (
-    records.some((record) => record.type === "attributes") ||
-    swappedElements(records)
-  );
+  return hasHiddenAttr || swappedElements(records);
 }
 
 /** Fields whose focus raises the soft keyboard. */
@@ -282,14 +281,38 @@ export function useSheetResizeMotion(enabled: boolean) {
     // listens for structure, not style.
     let currentLift = 0;
     let currentPad = 0;
+    let writtenLift: string | null = null;
+    let writtenPad: string | null = null;
+    let writtenCovered: string | null = null;
     let liftFrame = 0;
+
+    const setSheetVar = (
+      name:
+        | "--sheet-keyboard-lift"
+        | "--sheet-keyboard-pad"
+        | "--sheet-keyboard-covered",
+      value: string | null,
+    ) => {
+      if (name === "--sheet-keyboard-lift") {
+        if (writtenLift === value) return;
+        writtenLift = value;
+      } else if (name === "--sheet-keyboard-pad") {
+        if (writtenPad === value) return;
+        writtenPad = value;
+      } else {
+        if (writtenCovered === value) return;
+        writtenCovered = value;
+      }
+      if (value === null) element.style.removeProperty(name);
+      else element.style.setProperty(name, value);
+    };
 
     const clearKeyboardAdjustment = () => {
       currentLift = 0;
       currentPad = 0;
-      element.style.removeProperty("--sheet-keyboard-lift");
-      element.style.removeProperty("--sheet-keyboard-pad");
-      element.style.removeProperty("--sheet-keyboard-covered");
+      setSheetVar("--sheet-keyboard-lift", null);
+      setSheetVar("--sheet-keyboard-pad", null);
+      setSheetVar("--sheet-keyboard-covered", null);
     };
 
     const applyKeyboardLift = () => {
@@ -310,9 +333,10 @@ export function useSheetResizeMotion(enabled: boolean) {
           ? active
           : null;
 
+      // Batch all DOM reads before any style/scroll writes to avoid layout thrash.
       // Resting coordinates: where the island sits with no lift, derived
-      // from resolved tokens and from rect differences that CSS `bottom`
-      // and `translateY` transitions cannot move. The web animates `bottom`
+      // from resolved tokens and from rect differences that CSS `translate`
+      // and `translateY` transitions cannot move. The web animates `translate`
       // over --duration-navigation, so measuring the visual rect
       // mid-transition would double-count the lift this function just
       // wrote; resting coordinates make t=0, mid-transition and settled
@@ -352,6 +376,15 @@ export function useSheetResizeMotion(enabled: boolean) {
       const scroller = field
         ? nearestSheetScroller(field, element)
         : element.querySelector<HTMLElement>(KNOWN_SHEET_SCROLLERS);
+      const elementScrollHeight =
+        scroller === element ? element.scrollHeight : 0;
+      const scrollerClientHeight = scroller ? scroller.clientHeight : 0;
+      const scrollerScrollHeight = scroller ? scroller.scrollHeight : 0;
+      const scrollerScrollTop = scroller ? scroller.scrollTop : 0;
+      const scrollerTop =
+        scroller && scroller !== element && fieldRect
+          ? scroller.getBoundingClientRect().top
+          : 0;
 
       // The card's natural height with any previously applied pad backed
       // out, capped at the resting ceiling. Only the scroller's content
@@ -361,16 +394,16 @@ export function useSheetResizeMotion(enabled: boolean) {
       if (scroller === element) {
         unpaddedHeight = Math.min(
           maxAtRest,
-          Math.max(0, element.scrollHeight - currentPad),
+          Math.max(0, elementScrollHeight - currentPad),
         );
-      } else if (scroller && scroller.clientHeight > 0) {
+      } else if (scroller && scrollerClientHeight > 0) {
         unpaddedHeight = Math.min(
           maxAtRest,
           Math.max(
             0,
             popupRect.height -
-              scroller.clientHeight +
-              (scroller.scrollHeight - currentPad),
+              scrollerClientHeight +
+              (scrollerScrollHeight - currentPad),
           ),
         );
       }
@@ -378,39 +411,39 @@ export function useSheetResizeMotion(enabled: boolean) {
       const restingFieldBottom = fieldRect
         ? restingPopupBottom - (popupRect.bottom - fieldRect.bottom)
         : 0;
+      const naturalScrollHeight = scroller
+        ? currentPad > 0
+          ? scrollerScrollHeight - currentPad
+          : scrollerScrollHeight
+        : 0;
 
       let nextLift = currentLift;
       let adjustment: ReturnType<typeof computeSheetKeyboardAdjustment> | null =
         null;
       if (field) {
         // Step 1: a card already pinned at its max-height ceiling cannot
-        // grow by a single pixel, so its pad can land up front and open
-        // scroll room inside the fixed height. A shorter card measures its
-        // natural scroll room instead, backing out any stale pad so it is
-        // never counted as scrollable content.
+        // grow by a single pixel, so its pad opens scroll room inside the
+        // fixed height. A shorter card measures its natural scroll room
+        // instead, backing out any stale pad so it is never counted as
+        // scrollable content.
         let maxScrollable = 0;
         if (unpaddedHeight >= maxAtRest - 1) {
           const pinnedPad =
             Math.max(0, Math.round(restingPopupBottom - visibleBottom)) +
             scanBarHeight;
-          element.style.setProperty("--sheet-keyboard-pad", `${pinnedPad}px`);
-          currentPad = pinnedPad;
           if (scroller) {
             maxScrollable = Math.max(
               0,
-              scroller.scrollHeight -
-                scroller.clientHeight -
-                scroller.scrollTop,
+              naturalScrollHeight +
+                pinnedPad -
+                scrollerClientHeight -
+                scrollerScrollTop,
             );
           }
         } else if (scroller) {
-          const naturalScrollHeight =
-            currentPad > 0
-              ? scroller.scrollHeight - currentPad
-              : scroller.scrollHeight;
           maxScrollable = Math.max(
             0,
-            naturalScrollHeight - scroller.clientHeight - scroller.scrollTop,
+            naturalScrollHeight - scrollerClientHeight - scrollerScrollTop,
           );
         }
 
@@ -426,10 +459,6 @@ export function useSheetResizeMotion(enabled: boolean) {
           currentLift: 0,
         });
         nextLift = adjustment.nextLift;
-
-        // Step 3: the lift itself.
-        element.style.setProperty("--sheet-keyboard-lift", `${nextLift}px`);
-        currentLift = nextLift;
       }
 
       // How much of the island's bottom edge will rest behind the keyboard
@@ -445,24 +474,25 @@ export function useSheetResizeMotion(enabled: boolean) {
       // This is true both for naturally tall cards and for medium cards
       // whose lift clamped at minSheetTop.
       const pinnedAtMaxHeight = unpaddedHeight >= maxAtRest - nextLift - 1;
+      let nextPadValue: string | null | undefined;
       if (field) {
         // Step 4: a pinned card gains nothing in outer height from the pad,
         // so pad freely for scroll room; any other card stays crisp at its
         // natural height with no pad at all.
         if (pinnedAtMaxHeight) {
           const nextPad = rawCovered + scanBarHeight;
-          element.style.setProperty("--sheet-keyboard-pad", `${nextPad}px`);
           currentPad = nextPad;
+          nextPadValue = `${nextPad}px`;
         } else {
           currentPad = 0;
-          element.style.removeProperty("--sheet-keyboard-pad");
+          nextPadValue = null;
         }
       } else if (!pinnedAtMaxHeight) {
         // Focus moved off every text field while the keyboard still covers
         // the island: keep the lift, and drop the pad unless the pinned
         // card still needs the room.
         currentPad = 0;
-        element.style.removeProperty("--sheet-keyboard-pad");
+        nextPadValue = null;
       }
 
       // The covered height can never exceed the card's own body height, so
@@ -471,14 +501,14 @@ export function useSheetResizeMotion(enabled: boolean) {
         Math.max(0, Math.round(unpaddedHeight - topBarHeight - scanBarHeight)),
         rawCovered,
       );
-      element.style.setProperty("--sheet-keyboard-covered", `${covered}px`);
 
-      if (field && adjustment) {
+      let scrollDeltaTotal = 0;
+      if (field && adjustment && scroller) {
         // Step 5: reveal the field. Direct scrollTop keeps the caret and
         // its keyboard untouched; a smooth scroll here can blur the field
         // it is trying to help.
-        if (adjustment.scrollDelta > 0 && scroller) {
-          scroller.scrollTop += adjustment.scrollDelta;
+        if (adjustment.scrollDelta > 0) {
+          scrollDeltaTotal += adjustment.scrollDelta;
         }
         // What neither the scroller nor the lift could reach — the lift
         // clamped at minSheetTop pins the card at its ceiling, so the pad
@@ -491,20 +521,30 @@ export function useSheetResizeMotion(enabled: boolean) {
           0,
           deficit - adjustment.scrollDelta - adjustment.nextLift,
         );
-        if (unreached > 0 && scroller) {
-          scroller.scrollTop += unreached;
+        if (unreached > 0) {
+          scrollDeltaTotal += unreached;
         }
         // A field scrolled above the scroller's top edge — a search input
         // above a picker list — scrolls back into view cleanly.
-        if (scroller && scroller !== element && fieldRect) {
-          const scrollerTop = scroller.getBoundingClientRect().top;
-          if (fieldRect.top < scrollerTop) {
-            scroller.scrollTop -= Math.max(
-              0,
-              scrollerTop - fieldRect.top + KEYBOARD_FIELD_CLEARANCE,
-            );
-          }
+        if (scroller !== element && fieldRect && fieldRect.top < scrollerTop) {
+          scrollDeltaTotal -= Math.max(
+            0,
+            scrollerTop - fieldRect.top + KEYBOARD_FIELD_CLEARANCE,
+          );
         }
+      }
+
+      // Batch all DOM writes after reads.
+      if (field) {
+        currentLift = nextLift;
+        setSheetVar("--sheet-keyboard-lift", `${nextLift}px`);
+      }
+      if (nextPadValue !== undefined) {
+        setSheetVar("--sheet-keyboard-pad", nextPadValue);
+      }
+      setSheetVar("--sheet-keyboard-covered", `${covered}px`);
+      if (scroller && scrollDeltaTotal !== 0) {
+        scroller.scrollTop = scrollerScrollTop + scrollDeltaTotal;
       }
     };
 
@@ -517,11 +557,18 @@ export function useSheetResizeMotion(enabled: boolean) {
       });
     };
 
+    const onSelectionChange = () => {
+      if (getKeyboardInsetState().inset <= 0) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !element.contains(active)) return;
+      scheduleKeyboardLift();
+    };
+
     applyKeyboardLift();
     const unsubscribeKeyboard =
       subscribeKeyboardInsetState(scheduleKeyboardLift);
     element.addEventListener("focusin", scheduleKeyboardLift);
-    document.addEventListener("selectionchange", scheduleKeyboardLift);
+    document.addEventListener("selectionchange", onSelectionChange);
 
     return () => {
       if (unlock) cancelAnimationFrame(unlock);
@@ -532,7 +579,7 @@ export function useSheetResizeMotion(enabled: boolean) {
       if (liftFrame) cancelAnimationFrame(liftFrame);
       unsubscribeKeyboard();
       element.removeEventListener("focusin", scheduleKeyboardLift);
-      document.removeEventListener("selectionchange", scheduleKeyboardLift);
+      document.removeEventListener("selectionchange", onSelectionChange);
       clearKeyboardAdjustment();
       animation?.cancel();
     };

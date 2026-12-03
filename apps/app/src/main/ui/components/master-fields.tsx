@@ -1,4 +1,10 @@
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Check, Plus, X } from "lucide-react";
 import {
   IN_HOUSE_PARTY_ID,
@@ -405,6 +411,47 @@ function ListTextField({
 type QualityValue = Extract<MasterInput, { kind: "quality" }>;
 const NO_CHOICE = "none";
 
+// These choice lists never change with the form, so they are built once and
+// keep the same reference while staff type in the fields beside them.
+const QUALITY_FAMILY_OPTIONS: {
+  value: (typeof QUALITY_FAMILIES)[number] | typeof NO_CHOICE;
+  label: string;
+}[] = [
+  { value: NO_CHOICE, label: "Not specified" },
+  ...QUALITY_FAMILIES.map((family) => ({
+    value: family,
+    label: QUALITY_FAMILY_LABELS[family],
+  })),
+];
+const SHADE_SYSTEM_OPTIONS = SHADE_SYSTEMS.map((system) => ({
+  value: system,
+  label: SHADE_SYSTEM_LABELS[system],
+}));
+const SHADE_DEPTH_OPTIONS: {
+  value: (typeof SHADE_DEPTHS)[number] | typeof NO_CHOICE;
+  label: string;
+}[] = [
+  { value: NO_CHOICE, label: "Not specified" },
+  ...SHADE_DEPTHS.map((depth) => ({
+    value: depth,
+    label: SHADE_DEPTH_LABELS[depth],
+  })),
+];
+const TARE_TYPE_OPTIONS = TARE_TYPES.map((type) => ({
+  value: type,
+  label: TARE_TYPE_LABELS[type],
+}));
+const TUBE_MATERIAL_OPTIONS: {
+  value: (typeof TUBE_MATERIALS)[number] | typeof NO_CHOICE;
+  label: string;
+}[] = [
+  { value: NO_CHOICE, label: "Not specified" },
+  ...TUBE_MATERIALS.map((material) => ({
+    value: material,
+    label: TUBE_MATERIAL_LABELS[material],
+  })),
+];
+
 /** The parts behind a fused quality name; the name follows them until staff change it. */
 function QualityDetailFields({
   value,
@@ -430,13 +477,7 @@ function QualityDetailFields({
         <RegisterFilterField
           label="Family"
           value={value.family ?? NO_CHOICE}
-          options={[
-            { value: NO_CHOICE, label: "Not specified" },
-            ...QUALITY_FAMILIES.map((family) => ({
-              value: family,
-              label: QUALITY_FAMILY_LABELS[family],
-            })),
-          ]}
+          options={QUALITY_FAMILY_OPTIONS}
           onChange={(family) =>
             change({
               family: family === NO_CHOICE ? null : family,
@@ -863,6 +904,16 @@ export function MasterFields({
 }) {
   const parties = useMasters((s) => s.parties);
   const qualities = useMasters((s) => s.qualities);
+  const defaultBrokerId = value.kind === "party" ? value.defaultBrokerId : null;
+  const defaultBrokerOptions = useMemo(
+    () =>
+      parties.filter(
+        (party) =>
+          party.id !== recordId &&
+          (party.tags.includes("broker") || party.id === defaultBrokerId),
+      ),
+    [parties, recordId, defaultBrokerId],
+  );
   const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
   const phone = useFormFactor();
   const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
@@ -1085,12 +1136,7 @@ export function MasterFields({
               optional
               clearLabel="No broker"
               value={value.defaultBrokerId}
-              options={parties.filter(
-                (party) =>
-                  party.id !== recordId &&
-                  (party.tags.includes("broker") ||
-                    party.id === value.defaultBrokerId),
-              )}
+              options={defaultBrokerOptions}
               onChange={(defaultBrokerId) =>
                 onChange({ ...value, defaultBrokerId })
               }
@@ -1481,10 +1527,7 @@ export function MasterFields({
             <RegisterFilterField
               label="Shade system"
               value={value.shadeSystem}
-              options={SHADE_SYSTEMS.map((system) => ({
-                value: system,
-                label: SHADE_SYSTEM_LABELS[system],
-              }))}
+              options={SHADE_SYSTEM_OPTIONS}
               onChange={(shadeSystem) =>
                 onChange({
                   ...value,
@@ -1504,13 +1547,7 @@ export function MasterFields({
               <RegisterFilterField
                 label="Depth"
                 value={value.depth ?? NO_CHOICE}
-                options={[
-                  { value: NO_CHOICE, label: "Not specified" },
-                  ...SHADE_DEPTHS.map((depth) => ({
-                    value: depth,
-                    label: SHADE_DEPTH_LABELS[depth],
-                  })),
-                ]}
+                options={SHADE_DEPTH_OPTIONS}
                 onChange={(depth) =>
                   onChange({
                     ...value,
@@ -1742,10 +1779,7 @@ export function MasterFields({
             <RegisterFilterField
               label="Item type"
               value={value.type}
-              options={TARE_TYPES.map((type) => ({
-                value: type,
-                label: TARE_TYPE_LABELS[type],
-              }))}
+              options={TARE_TYPE_OPTIONS}
               onChange={(type) =>
                 onChange({
                   ...value,
@@ -1758,13 +1792,7 @@ export function MasterFields({
               <RegisterFilterField
                 label="Tube material"
                 value={value.material ?? NO_CHOICE}
-                options={[
-                  { value: NO_CHOICE, label: "Not specified" },
-                  ...TUBE_MATERIALS.map((material) => ({
-                    value: material,
-                    label: TUBE_MATERIAL_LABELS[material],
-                  })),
-                ]}
+                options={TUBE_MATERIAL_OPTIONS}
                 onChange={(material) =>
                   onChange({
                     ...value,

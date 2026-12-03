@@ -3,33 +3,84 @@ import { useLocation } from "react-router-dom";
 
 export type RegisterView = "list" | "board";
 
+const REGISTER_VIEW_PREFIX = "register-view:";
+const viewCache = new Map<string, RegisterView | null>();
+let cachedStorage: Storage | null = null;
+let storageListenerAttached = false;
+
+function parseRegisterView(value: string | null): RegisterView | null {
+  return value === "board" || value === "list" ? value : null;
+}
+
+function attachStorageListener() {
+  if (
+    storageListenerAttached ||
+    typeof window === "undefined" ||
+    typeof window.addEventListener !== "function"
+  ) {
+    return;
+  }
+  storageListenerAttached = true;
+  window.addEventListener("storage", (event) => {
+    if (event.key === null) {
+      viewCache.clear();
+      return;
+    }
+    if (!event.key.startsWith(REGISTER_VIEW_PREFIX)) return;
+    viewCache.set(event.key, parseRegisterView(event.newValue));
+  });
+}
+
+function getStorage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function syncStorageCache(storage: Storage) {
+  if (cachedStorage === storage) return;
+  viewCache.clear();
+  cachedStorage = storage;
+}
+
+function readSavedView(key: string): RegisterView | null {
+  const storage = getStorage();
+  if (!storage) return null;
+  syncStorageCache(storage);
+  attachStorageListener();
+  if (viewCache.has(key)) return viewCache.get(key) ?? null;
+  try {
+    const parsed = parseRegisterView(storage.getItem(key));
+    viewCache.set(key, parsed);
+    return parsed;
+  } catch {
+    // The current URL still carries the choice when storage is unavailable.
+    return null;
+  }
+}
+
 export function useRegisterView(defaultView: RegisterView = "list") {
   const [params, setParams] = useLiveSearchParams();
   const location = useLocation();
-  const requested = params.get("view");
+  const requested = parseRegisterView(params.get("view"));
   const path = location.pathname.replace(/\/+$/, "") || "/";
-  const key = path === "/" ? null : `register-view:${path}`;
-  let saved: string | null = null;
-  if (key) {
-    try {
-      saved = localStorage.getItem(key);
-    } catch {
-      // The current URL still carries the choice when storage is unavailable.
-    }
-  }
-  const view: RegisterView =
-    requested === "board" || requested === "list"
-      ? requested
-      : saved === "board" || saved === "list"
-        ? saved
-        : defaultView;
+  const key = path === "/" ? null : `${REGISTER_VIEW_PREFIX}${path}`;
+  const saved = key ? readSavedView(key) : null;
+  const view: RegisterView = requested ?? saved ?? defaultView;
   const setView = (nextView: RegisterView) => {
     if (key) {
-      try {
-        localStorage.setItem(key, nextView);
-      } catch {
-        // Keep the choice in the URL for the current visit.
+      const storage = getStorage();
+      if (storage) {
+        syncStorageCache(storage);
+        try {
+          storage.setItem(key, nextView);
+        } catch {
+          // Keep the choice in the URL for the current visit.
+        }
       }
+      viewCache.set(key, nextView);
     }
     setParams(
       (current) => {

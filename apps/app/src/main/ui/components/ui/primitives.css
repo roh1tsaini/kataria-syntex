@@ -459,18 +459,25 @@
     0px,
     calc(var(--radius-overlay) - var(--menu-padding))
   );
+  contain: layout style;
   inset-inline: max(var(--sheet-island-gap), var(--safe-area-inset-left))
     max(var(--sheet-island-gap), var(--safe-area-inset-right));
-  /* The keyboard lift moves only what the focused field needs; the island's
-     height never shrinks for the keyboard, so lower fields stay reachable
-     by scrolling. */
-  bottom: calc(
-    max(
-        var(--sheet-island-gap),
-        var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-      ) +
-      var(--sheet-keyboard-lift, 0px)
-  );
+  /* The keyboard lift moves on the GPU only what the focused field needs;
+     keeping `bottom: 0` avoids a layout snap if `--safe-area-inset-bottom`
+     collapses when the keyboard opens, and the island's height never shrinks
+     for the keyboard. */
+  bottom: 0;
+  translate: 0
+    calc(
+      -1 *
+        (
+          max(
+              var(--sheet-island-gap),
+              var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+            ) +
+            var(--sheet-keyboard-lift, 0px)
+        )
+    );
   /* Subtracting the lift keeps a lifted island's top bar at or below
      minSheetTop even when inline errors or expanded sections grow the
      card past its natural height. */
@@ -491,11 +498,11 @@
 }
 
 /* The lift rides the island's own drawer curve unless the platform animates
-   the keyboard itself; then `bottom` follows the keyboard natively. The
+   the keyboard itself; then `translate` follows the keyboard natively. The
    keyboard module sets `data-keyboard-animated` to "false" only where the
    platform delivers the inset in one step. */
 :root[data-keyboard-animated="false"] .ui-field-sheet {
-  transition-property: opacity, transform, bottom;
+  transition-property: opacity, transform, translate;
 }
 
 /* The current value under a top bar title. */
@@ -1060,17 +1067,22 @@
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
     left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
-    /* The keyboard lift moves only what the focused field needs; the
-       island's height never shrinks for the keyboard. */
-    bottom: calc(
-      max(
-          var(--sheet-island-gap),
-          var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-        ) +
-        var(--sheet-keyboard-lift, 0px)
-    );
+    /* The keyboard lift moves on the GPU only what the focused field needs;
+       keeping `bottom: 0` avoids a layout snap if `--safe-area-inset-bottom`
+       collapses when the keyboard opens. */
+    bottom: 0;
     width: auto;
-    translate: none;
+    translate: 0
+      calc(
+        -1 *
+          (
+            max(
+                var(--sheet-island-gap),
+                var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+              ) +
+              var(--sheet-keyboard-lift, 0px)
+          )
+      );
     border-radius: var(--radius-overlay);
     max-height: max(
       0px,
@@ -1107,7 +1119,7 @@
   }
 
   /* The keyboard lift rides the island's own drawer curve unless the
-     platform animates the keyboard itself; then `bottom` follows the
+     platform animates the keyboard itself; then `translate` follows the
      keyboard natively instead of lagging behind a transition. The keyboard
      module sets `data-keyboard-animated` to "false" only where the inset
      arrives in one step. */
@@ -1116,7 +1128,7 @@
       .ui-form-dialog[data-slot="dialog-content"],
       .ui-alert-dialog[data-slot="alert-dialog-content"]
     ) {
-    transition-property: opacity, transform, bottom;
+    transition-property: opacity, transform, translate;
   }
 
   .ui-form-dialog[data-slot="dialog-content"][data-ending-style],
@@ -1142,13 +1154,7 @@
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
     left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
     /* Same minimal keyboard lift as the other phone islands. */
-    bottom: calc(
-      max(
-          var(--sheet-island-gap),
-          var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
-        ) +
-        var(--sheet-keyboard-lift, 0px)
-    );
+    bottom: 0;
     width: auto;
     max-height: max(
       0px,
@@ -1162,7 +1168,17 @@
           var(--sheet-keyboard-lift, 0px)
       )
     );
-    translate: none;
+    translate: 0
+      calc(
+        -1 *
+          (
+            max(
+                var(--sheet-island-gap),
+                var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+              ) +
+              var(--sheet-keyboard-lift, 0px)
+          )
+      );
     border-radius: var(--radius-overlay);
     transform-origin: center bottom;
     /* The alert island scrolls itself; the controller pads it the same way
@@ -1632,6 +1648,7 @@
 .ui-view-switch {
   position: relative;
   min-width: 0;
+  contain: layout style;
 }
 
 .ui-view-switch[data-switching-height="true"] {
@@ -1673,4 +1690,12 @@
 
 .ui-expand[data-open="true"][data-settled="true"] > .ui-expand-inner {
   overflow: visible;
+}
+
+/* Pause infinite descendant animations (skeletons, spinners) while collapsed
+   without stopping `.ui-expand`'s own grid-row/opacity transition. */
+.ui-expand[data-open="false"] *,
+.ui-expand[data-open="false"] *::before,
+.ui-expand[data-open="false"] *::after {
+  animation-play-state: paused !important;
 }

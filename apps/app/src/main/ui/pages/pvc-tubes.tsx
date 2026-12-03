@@ -157,6 +157,9 @@ const SORT_OPTIONS: RegisterSortOption<PvcSortKey>[] = [
   { label: "Balance: low to high", sort: { key: "balance", direction: "asc" } },
 ];
 
+/** One formatter for every count on the page, so a row never builds its own. */
+const countFormat = new Intl.NumberFormat("en-IN");
+
 const nameOrder = new Intl.Collator("en-IN", {
   numeric: true,
   sensitivity: "base",
@@ -173,8 +176,7 @@ function allowanceLabel(percent: number) {
 /** One tube's weight reads in grams until it reaches a kilogram. */
 function pieceWeightLabel(kg: number | null) {
   if (kg === null) return "Not counted";
-  if (kg < 1)
-    return `${(Math.round(kg * 10000) / 10).toLocaleString("en-IN")} g`;
+  if (kg < 1) return `${countFormat.format(Math.round(kg * 10000) / 10)} g`;
   return `${formatPvcPieceWeight(kg)} kg`;
 }
 
@@ -553,7 +555,7 @@ export function PvcTubesPage() {
                               // balance starts.
                               `Opening ${kgLabel(item.totals.openingKg)} · ${item.openingYear}`,
                               item.size,
-                              `${item.piecesPerBag.toLocaleString("en-IN")} pieces per bag`,
+                              `${countFormat.format(item.piecesPerBag)} pieces per bag`,
                               item.totals.weightPerPieceKg === null
                                 ? "Tube weight not counted"
                                 : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg per tube`,
@@ -661,7 +663,7 @@ export function PvcTubesPage() {
                               </td>
                               <td className="text-foreground">{item.size}</td>
                               <td className="numeric text-foreground">
-                                {item.piecesPerBag.toLocaleString("en-IN")}
+                                {countFormat.format(item.piecesPerBag)}
                               </td>
                               <td className="numeric text-foreground">
                                 {item.totals.weightPerPieceKg === null ? (
@@ -1350,7 +1352,7 @@ function PvcLedgerPage({
         facts={[
           {
             label: "Pieces per bag",
-            value: item.piecesPerBag.toLocaleString("en-IN"),
+            value: countFormat.format(item.piecesPerBag),
           },
           {
             label: "Weight per tube",
@@ -1375,7 +1377,7 @@ function PvcLedgerPage({
             label: "Inward",
             value: fmtKg(item.totals.inKg),
             unit: "kg",
-            detail: `${item.totals.inBags.toLocaleString("en-IN")} bags`,
+            detail: `${countFormat.format(item.totals.inBags)} bags`,
           },
           {
             label: "Outward",

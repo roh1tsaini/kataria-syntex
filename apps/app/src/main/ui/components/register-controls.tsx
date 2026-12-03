@@ -26,7 +26,9 @@ import {
   measureElement as measureVirtualElement,
   observeElementRect,
   useVirtualizer,
+  type Rect,
   type VirtualItem,
+  type Virtualizer,
 } from "@tanstack/react-virtual";
 import type { RegisterSort } from "@kataria-syntex/app-core";
 
@@ -536,13 +538,14 @@ function RegisterFilterChip({
   );
 }
 
+const INDIAN_NUMBER_FORMAT = new Intl.NumberFormat("en-IN");
+
 /** One count in one pill: "8", or "3 of 8" while criteria narrow it. */
 function registerCountLabel(count?: number, total?: number) {
   if (count === undefined) return null;
-  const number = (value: number) => value.toLocaleString("en-IN");
   return total === undefined || count === total
-    ? number(count)
-    : `${number(count)} of ${number(total)}`;
+    ? INDIAN_NUMBER_FORMAT.format(count)
+    : `${INDIAN_NUMBER_FORMAT.format(count)} of ${INDIAN_NUMBER_FORMAT.format(total)}`;
 }
 
 /** Sort as a labelled field inside the phone Filter and sort sheet. */
@@ -694,6 +697,12 @@ export function useRegisterReveal<T>(
       : Math.min(step, records.length);
   const allShown = shown >= records.length;
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const viewKeyRef = useRef(viewKey);
+  viewKeyRef.current = viewKey;
+  const recordsLengthRef = useRef(records.length);
+  recordsLengthRef.current = records.length;
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const armedRef = useRef(false);
 
   useEffect(() => {
     if (allShown) return;
@@ -706,35 +715,47 @@ export function useRegisterReveal<T>(
       if (observer) return;
       observer = new IntersectionObserver(
         (entries) => {
-          const list = node
-            .closest(".ui-register")
-            ?.querySelector(".register-virtual-list, tbody");
-          if (
-            node.getClientRects().length &&
-            (list?.getBoundingClientRect().height ?? 0) > 0 &&
-            entries.some((entry) => entry.isIntersecting)
-          ) {
+          // Hidden retained registers report empty rootBounds or no client rects;
+          // check IO geometry first and fall back to getClientRects() only when
+          // the sentinel is a zero-size box inside an intersecting container.
+          const visible = entries.some(
+            (entry) =>
+              entry.isIntersecting &&
+              (entry.rootBounds === null ||
+                (entry.rootBounds.width > 0 && entry.rootBounds.height > 0)) &&
+              (entry.boundingClientRect.width > 0 ||
+                entry.boundingClientRect.height > 0 ||
+                node.getClientRects().length > 0),
+          );
+          if (visible) {
+            const key = viewKeyRef.current;
+            const total = recordsLengthRef.current;
             setState((current) => {
-              const currentShown =
-                current.key === viewKey ? current.shown : step;
-              return {
-                key: viewKey,
-                shown: Math.min(currentShown + step, records.length),
-              };
+              const currentShown = current.key === key ? current.shown : step;
+              const nextShown = Math.min(currentShown + step, total);
+              if (current.key === key && nextShown === current.shown) {
+                return current;
+              }
+              return { key, shown: nextShown };
             });
           }
         },
         // Reveal the next batch before the end of the list reaches the edge.
         { root, rootMargin: "0px 0px 600px 0px" },
       );
+      observerRef.current = observer;
+      armedRef.current = false;
       // A criteria change first updates the virtual window. Observe its
       // settled geometry rather than the briefly collapsed retained list.
       frame = requestAnimationFrame(() => {
         frame = null;
+        armedRef.current = true;
         observer?.observe(node);
       });
     };
     const stop = () => {
+      armedRef.current = false;
+      observerRef.current = null;
       observer?.disconnect();
       observer = null;
       if (frame !== null) cancelAnimationFrame(frame);
@@ -756,7 +777,22 @@ export function useRegisterReveal<T>(
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
     };
-  }, [allShown, viewKey, presentation, shown, records.length, step]);
+  }, [allShown, viewKey, presentation, step]);
+
+  // If a revealed batch leaves the sentinel inside the 600px margin (short rows
+  // or tall viewport), re-evaluate intersection without recreating the observer.
+  useEffect(() => {
+    if (!armedRef.current || allShown) return;
+    const observer = observerRef.current;
+    const node = sentinelRef.current;
+    if (!observer || !node) return;
+    const frame = requestAnimationFrame(() => {
+      if (!armedRef.current || observerRef.current !== observer) return;
+      observer.unobserve(node);
+      observer.observe(node);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [allShown, shown, records.length]);
 
   return {
     rows: useMemo(
@@ -775,6 +811,17 @@ export function useRegisterReveal<T>(
  * two-line row at the standard 48px minimum. Measured heights replace it.
  */
 export const TABLE_ROW_ESTIMATE = 56;
+
+function observeVisibleElementRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  onRect: (rect: Rect) => void,
+) {
+  return observeElementRect(instance, (rect) => {
+    // A work page hides its register. A zero-sized hidden scroller must
+    // not empty the visible window when the register is revealed again.
+    if (rect.width > 0 && rect.height > 0) onRect(rect);
+  });
+}
 
 /**
  * Window the revealed rows to the scroll area instead of mounting them all.
@@ -817,6 +864,8 @@ export function useRegisterWindow<T extends { id: string }>(
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const measuredSizes = useRef(new WeakMap<Element, number>());
   const observedRef = useRef<{
+    anchor: HTMLElement;
+    anchorIsList: boolean;
     register: Element;
     list: HTMLElement;
     root: HTMLElement;
@@ -834,23 +883,40 @@ export function useRegisterWindow<T extends { id: string }>(
   useLayoutEffect(() => {
     const observed = observedRef.current;
     const anchor = enabled ? sentinelRef.current : null;
-    const register = anchorIsList
-      ? anchor?.parentElement
-      : anchor?.closest(".ui-register");
-    const list = anchorIsList
-      ? anchor
-      : register?.querySelector<HTMLElement>(".register-virtual-list, tbody");
-    const root = nearestScrollContainer(anchor);
+    if (
+      observed &&
+      anchor === observed.anchor &&
+      anchorIsList === observed.anchorIsList &&
+      observed.root.isConnected &&
+      observed.list.isConnected &&
+      observed.register.isConnected
+    ) {
+      return;
+    }
+    const register = anchor
+      ? anchorIsList
+        ? anchor.parentElement
+        : anchor.closest(".ui-register")
+      : null;
+    const list = anchor
+      ? anchorIsList
+        ? anchor
+        : (register?.querySelector<HTMLElement>(
+            ".register-virtual-list, tbody",
+          ) ?? null)
+      : null;
+    const root = anchor ? nearestScrollContainer(anchor) : null;
     if (
       observed &&
       observed.register === register &&
       observed.list === list &&
       observed.root === root
-    )
+    ) {
       return;
+    }
     observed?.observer.disconnect();
     observedRef.current = null;
-    if (!root || !list || !register) {
+    if (!anchor || !root || !list || !register) {
       if (geometry.root) updateGeometry(null, null, 0);
       return;
     }
@@ -878,7 +944,14 @@ export function useRegisterWindow<T extends { id: string }>(
       observer.observe(parent);
     const heading = register.querySelector("thead");
     if (heading) observer.observe(heading);
-    observedRef.current = { register, list, root, observer };
+    observedRef.current = {
+      anchor,
+      anchorIsList,
+      register,
+      list,
+      root,
+      observer,
+    };
   });
   useEffect(
     () => () => {
@@ -931,37 +1004,48 @@ export function useRegisterWindow<T extends { id: string }>(
       return indexes;
     };
   }, [focusedId, rowIndexById]);
-  const getItemKey = useCallback((index: number) => rows[index].id, [rows]);
-  const virtualizer = useVirtualizer({
-    enabled: enabled && geometry.root !== null,
-    count: rows.length,
-    getScrollElement: () => geometry.root,
-    scrollMargin: geometry.margin,
-    estimateSize: () => estimateSize,
-    overscan: 8,
-    // Leave the scroll event free to finish before rendering the next window.
-    useFlushSync: false,
-    useAnimationFrameWithResizeObserver: true,
-    observeElementRect: (instance, onRect) =>
-      observeElementRect(instance, (rect) => {
-        // A work page hides its register. A zero-sized hidden scroller must
-        // not empty the visible window when the register is revealed again.
-        if (rect.width > 0 && rect.height > 0) onRect(rect);
-      }),
-    measureElement: (element, entry, instance) => {
+  const getItemKey = useCallback(
+    (index: number) => currentRows.current[index]?.id ?? index,
+    [],
+  );
+  const getScrollElement = useCallback(() => geometry.root, [geometry.root]);
+  const getEstimateSize = useCallback(() => estimateSize, [estimateSize]);
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLElement, Element>,
+    ) => {
       const previous = measuredSizes.current.get(element) ?? estimateSize;
       // Retained registers are hidden behind work pages. Their zero-height
       // observations must not erase real row sizes or the parent's scroll.
       const size = measureVirtualElement(element, entry, instance);
       if (size > 0) {
         measuredSizes.current.set(element, size);
-        const index = Number((element as HTMLElement).dataset.index);
+        const index =
+          element instanceof HTMLElement
+            ? Number(element.dataset.index)
+            : Number.NaN;
         const id = currentRows.current[index]?.id;
         if (id) rowHeights.current.set(id, size);
         return size;
       }
       return previous;
     },
+    [estimateSize],
+  );
+  const virtualizer = useVirtualizer({
+    enabled: enabled && geometry.root !== null,
+    count: rows.length,
+    getScrollElement,
+    scrollMargin: geometry.margin,
+    estimateSize: getEstimateSize,
+    overscan: 8,
+    // Leave the scroll event free to finish before rendering the next window.
+    useFlushSync: false,
+    useAnimationFrameWithResizeObserver: true,
+    observeElementRect: observeVisibleElementRect,
+    measureElement,
     getItemKey,
     rangeExtractor,
   });
@@ -1077,7 +1161,7 @@ export function RegisterRevealEnd({
   allShown: boolean;
   sentinelRef: RefObject<HTMLDivElement | null>;
 }) {
-  const number = (value: number) => value.toLocaleString("en-IN");
+  const formatCount = INDIAN_NUMBER_FORMAT.format;
   return (
     <div className="register-reveal-end">
       <div ref={sentinelRef} aria-hidden="true" />
@@ -1085,8 +1169,8 @@ export function RegisterRevealEnd({
         {allShown
           ? total === 1
             ? "Showing 1 record"
-            : `Showing all ${number(total)} records`
-          : `Showing ${number(shown)} of ${number(total)} records`}
+            : `Showing all ${formatCount(total)} records`
+          : `Showing ${formatCount(shown)} of ${formatCount(total)} records`}
       </p>
     </div>
   );

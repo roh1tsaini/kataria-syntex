@@ -27,6 +27,11 @@ export * from "./print-format";
 export * from "./delivery-challan-html";
 export * from "./challan-view";
 export * from "./shared-documents";
+export {
+  MASTER_LISTS,
+  type MasterKind,
+  type MasterListMeta,
+} from "./master-kinds";
 export * from "./masters";
 export * from "./master-normalize";
 export * from "./shades";

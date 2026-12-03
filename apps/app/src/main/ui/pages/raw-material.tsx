@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import type { VirtualItem } from "@tanstack/react-virtual";
 
 import {
   ArrowUpFromLine,
@@ -140,6 +141,9 @@ import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { cn } from "@/ui/lib/cn";
 import { referenceLabel } from "@/ui/lib/reference-label";
 
+/** Stands in for a window that is not on screen, so the presentation the person
+    is not looking at stays cold. */
+const NO_WINDOW_ROWS: readonly VirtualItem[] = [];
 const EMPTY_STOCK: Record<string, RawStockSummary> = {};
 const EMPTY_ENTRIES: RawEntry[] = [];
 const EMPTY_FILTERS: RawEntryFilters = {
@@ -849,10 +853,20 @@ export function RawMaterialPage() {
     enabled: view === "list" && phone,
     windowKey: viewKey,
   });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
+  // Only the list on screen computes its window; the board and the other
+  // presentation stay cold until they are shown.
+  const tableActive = view === "list" && !phone;
+  const cardsActive = view === "list" && phone;
+  const tableItems = tableActive
+    ? tableWindow.getVirtualItems()
+    : NO_WINDOW_ROWS;
+  const tableBottom = tableActive
+    ? tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0)
+    : 0;
+  const cardsItems = cardsActive
+    ? cardsWindow.getVirtualItems()
+    : NO_WINDOW_ROWS;
+  const cardsHeight = cardsActive ? cardsWindow.getTotalSize() : 0;
   const filterOptions = useMemo(() => {
     const suppliers = new Map<string, string>();
     const owners = new Map<string, string>();
@@ -1551,7 +1565,7 @@ export function RawMaterialPage() {
                       ) : phone ? (
                         <ul
                           className="receipt-cards register-virtual-list"
-                          style={{ height: cardsWindow.getTotalSize() }}
+                          style={{ height: cardsHeight }}
                         >
                           {cardsItems.map((virtualRow) => {
                             const entry = filteredEntries[virtualRow.index];

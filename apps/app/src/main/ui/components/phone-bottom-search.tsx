@@ -38,15 +38,24 @@ export function useAnchorVisible<T extends HTMLElement>(
   enabled: boolean,
 ): boolean {
   const [visible, setVisible] = useState(false);
+  const lastVisibleRef = useRef(false);
   useLayoutEffect(() => {
+    let active = true;
+    const update = (next: boolean) => {
+      if (!active || lastVisibleRef.current === next) return;
+      lastVisibleRef.current = next;
+      setVisible(next);
+    };
     const anchor = anchorRef.current;
     if (!enabled || !anchor) {
-      setVisible(false);
-      return;
+      update(false);
+      return () => {
+        active = false;
+      };
     }
-    setVisible(isAnchorVisible(anchor));
+    update(isAnchorVisible(anchor));
     const observer = new MutationObserver(() => {
-      setVisible(isAnchorVisible(anchor));
+      update(isAnchorVisible(anchor));
     });
     const stop = anchor.closest(".shell-main") ?? document.body;
     for (
@@ -59,7 +68,10 @@ export function useAnchorVisible<T extends HTMLElement>(
         attributeFilter: ["hidden", "inert", "class"],
       });
     }
-    return () => observer.disconnect();
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   }, [anchorRef, enabled]);
   return visible;
 }

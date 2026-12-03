@@ -54,6 +54,7 @@ import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { Button } from "@/ui/components/ui/button";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { cn } from "@/ui/lib/cn";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -625,20 +626,15 @@ function Shell({
     // a pixel or two per event still cross the thresholds.
     let travel = 0;
     let folded = false;
-    let contentWatch: MutationObserver | null = null;
-    let checkFrame: number | null = null;
+    let canScroll = false;
 
-    const scrollable = () =>
-      container.scrollHeight >
-      container.clientHeight + PRIMARY_ACTION_MIN_OVERFLOW;
+    const updateScrollable = () => {
+      canScroll =
+        container.scrollHeight >
+        container.clientHeight + PRIMARY_ACTION_MIN_OVERFLOW;
+    };
 
     const expand = () => {
-      contentWatch?.disconnect();
-      contentWatch = null;
-      if (checkFrame !== null) {
-        cancelAnimationFrame(checkFrame);
-        checkFrame = null;
-      }
       travel = 0;
       if (!folded) return;
       folded = false;
@@ -649,18 +645,16 @@ function Shell({
       folded = true;
       travel = 0;
       col.dataset.scrollDirection = "down";
-      // A filter can empty the list beneath a folded action, leaving no
-      // downward scroll to come back from. Watch the content only while folded
-      // and settle the shape on the next frame.
-      contentWatch = new MutationObserver(() => {
-        if (checkFrame !== null) return;
-        checkFrame = requestAnimationFrame(() => {
-          checkFrame = null;
-          if (container.scrollTop <= PRIMARY_ACTION_TOP || !scrollable())
-            expand();
-        });
-      });
-      contentWatch.observe(container, { childList: true, subtree: true });
+    };
+
+    const checkUnfold = () => {
+      if (
+        reducedQuery.matches ||
+        container.scrollTop <= PRIMARY_ACTION_TOP ||
+        !canScroll
+      ) {
+        expand();
+      }
     };
 
     const onScroll = () => {
@@ -671,7 +665,7 @@ function Shell({
         travel =
           Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
       }
-      if (reducedQuery.matches || top <= PRIMARY_ACTION_TOP || !scrollable()) {
+      if (reducedQuery.matches || top <= PRIMARY_ACTION_TOP || !canScroll) {
         expand();
         return;
       }
@@ -684,21 +678,30 @@ function Shell({
         collapse();
     };
 
-    // Rotating the phone, opening the keyboard or resizing the window can
-    // remove the overflow that justified the folded shape.
-    const resize = new ResizeObserver(() => {
+    // Rotating the phone, opening the keyboard, resizing the window, or a
+    // filter emptying the list changes stage or container size and updates the
+    // cached overflow state without reading layout on every scroll event.
+    const layoutFrame = createLayoutFrame(() => {
+      updateScrollable();
       lastTop = container.scrollTop;
-      if (container.scrollTop <= PRIMARY_ACTION_TOP || !scrollable()) expand();
+      checkUnfold();
     });
+    const resize = new ResizeObserver(layoutFrame.schedule);
 
+    updateScrollable();
     expand();
     container.addEventListener("scroll", onScroll, { passive: true });
     reducedQuery.addEventListener("change", expand);
     resize.observe(container);
+    const main = container.firstElementChild;
+    if (main) resize.observe(main, { box: "border-box" });
+    const stage = container.querySelector(".shell-page-stage");
+    if (stage && stage !== main) resize.observe(stage);
     return () => {
       container.removeEventListener("scroll", onScroll);
       reducedQuery.removeEventListener("change", expand);
       resize.disconnect();
+      layoutFrame.cancel();
       expand();
     };
     // A company switch remounts the workspace region on wide layouts, so the

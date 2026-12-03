@@ -177,7 +177,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               },
               {
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack)|components[\\/](?:icon-button|page-layout|page-header|page-skeletons|public-skeletons|protected-route|error-boundary|register-chrome|register-loading|title-bar|loading-button|theme-select|toast|toast-store)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset)|components[\\/](?:icon-button|page-layout|page-header|page-skeletons|public-skeletons|protected-route|error-boundary|register-chrome|register-loading|title-bar|loading-button|theme-select|toast|toast-store)))\./,
               },
               {
                 name: "ui-forms",

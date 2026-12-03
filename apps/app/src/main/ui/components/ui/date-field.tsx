@@ -230,9 +230,15 @@ export function DateField({
   useEffect(() => {
     const nextSelected = parseIso(value);
     const malformed = value.length > 0 && !nextSelected;
-    setView(nextSelected ?? new Date());
-    setDraft(nextSelected ? fmtDay(value) : malformed ? value : "");
-    setInvalid(malformed);
+    const nextView = nextSelected ?? new Date();
+    const nextDraft = nextSelected ? fmtDay(value) : malformed ? value : "";
+    // A value that parses to what is already shown leaves state untouched, so
+    // it schedules no render.
+    setView((current) =>
+      current.getTime() === nextView.getTime() ? current : nextView,
+    );
+    setDraft((current) => (current === nextDraft ? current : nextDraft));
+    setInvalid((current) => (current === malformed ? current : malformed));
     onInvalidChange?.(malformed);
   }, [onInvalidChange, value]);
 

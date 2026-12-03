@@ -40,11 +40,24 @@ export function formatUpdateProgress(p: UpdateProgress): string {
   return parts.join(" · ");
 }
 
-const fmtDate = (iso: string) => {
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+const DAY_FORMAT = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+const DAY_CACHE_MAX = 512;
+const dayCache = new Map<string, string>();
+
+const fmtDate = (iso: string): string => {
+  const cached = dayCache.get(iso);
+  if (cached !== undefined) return cached;
   // Date-only strings ("2026-09-03") parse as UTC midnight — construct the
   // date from its parts so timezones west of UTC don't render the previous
   // day.
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const dateOnly = DATE_ONLY.test(iso);
   const d = dateOnly
     ? new Date(
         Number(iso.slice(0, 4)),
@@ -52,11 +65,15 @@ const fmtDate = (iso: string) => {
         Number(iso.slice(8, 10)),
       )
     : new Date(iso);
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const formatted = Number.isNaN(d.getTime())
+    ? "Invalid Date"
+    : DAY_FORMAT.format(d);
+  if (dayCache.size >= DAY_CACHE_MAX) {
+    const oldest = dayCache.keys().next().value;
+    if (oldest !== undefined) dayCache.delete(oldest);
+  }
+  dayCache.set(iso, formatted);
+  return formatted;
 };
 
 /** Fresh end of a timestamp: "Active now" (or the caller's `freshLabel`),

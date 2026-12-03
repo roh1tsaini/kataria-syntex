@@ -878,6 +878,7 @@
 
 .register-virtual-list {
   position: relative;
+  contain: layout style;
 }
 
 .register-virtual-list > li,
@@ -953,6 +954,7 @@
  * scroll-linked timeline. RegisterTable sets data-overflow and the travel. */
 .register-table-scroll {
   container: register-table / inline-size;
+  contain: layout style;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   overflow-anchor: none;
@@ -2285,6 +2287,7 @@ button.receipt-title {
   }
   .page-primary-action {
     --fab-icon-size: calc(var(--icon-size) + 2px);
+    contain: layout style;
     /* The bottom-left search circle owns the start corner of the same bottom
        line, so the capsule's widest state stops short of it: the round trip of
        both gutters, the circle and one inline gap. */

@@ -106,6 +106,7 @@ export function useLayerScrollMemory(
 ) {
   const scrollMemory = useRef<number[]>([]);
   const previousDepth = useRef(0);
+  const liveRef = useRef(false);
   useLayoutEffect(() => {
     const previous = previousDepth.current;
     previousDepth.current = depth;
@@ -126,30 +127,77 @@ export function useLayerScrollMemory(
   useLayoutEffect(() => {
     const container = nearestScrollContainer(rootRef.current);
     if (!container) return;
-    const remember = () => {
-      if (!container.getClientRects().length) return;
-      // A queued scroll from the outgoing surface can arrive after it hides.
-      const visiblePage =
+    let active = true;
+    liveRef.current = true;
+    // Resolve the visible layer node once per depth so scroll frames never
+    // walk the DOM or force layout with getClientRects().
+    let visiblePage: HTMLElement | null =
+      depth === 0
+        ? rootRef.current
+        : (container.querySelector<HTMLElement>(
+            `[data-work-layer="${depth - 1}"]:not([hidden])`,
+          ) ??
+          container.querySelector<HTMLElement>(
+            `[data-work-layer="${depth - 1}"]`,
+          ));
+    const resolveVisiblePage = () => {
+      if (visiblePage?.isConnected) return visiblePage;
+      visiblePage =
         depth === 0
           ? rootRef.current
-          : container.querySelector(
+          : (container.querySelector<HTMLElement>(
               `[data-work-layer="${depth - 1}"]:not([hidden])`,
-            );
-      if (!visiblePage?.getClientRects().length) return;
+            ) ??
+            container.querySelector<HTMLElement>(
+              `[data-work-layer="${depth - 1}"]`,
+            ));
+      return visiblePage;
+    };
+    const retainedHost = container.closest<HTMLElement>(
+      ".settings-retained-workspace",
+    );
+    const isSurfaceLive = () => {
+      if (
+        !active ||
+        !liveRef.current ||
+        container.hidden ||
+        container.hasAttribute("inert") ||
+        retainedHost?.hidden ||
+        retainedHost?.hasAttribute("inert")
+      ) {
+        return false;
+      }
+      const page = resolveVisiblePage();
+      return Boolean(page && !page.hidden);
+    };
+    const rememberOnScroll = () => {
+      if (!isSurfaceLive()) return;
+      scrollMemory.current[depth] = container.scrollTop;
+    };
+    const rememberOnPopstate = () => {
+      if (!isSurfaceLive() || container.closest("[hidden]") !== null) return;
       scrollMemory.current[depth] = container.scrollTop;
     };
     // Capture before a task hides the register: a shorter page can clamp
     // native scrollTop to zero before the next layout effect runs.
-    remember();
-    container.addEventListener("scroll", remember, { passive: true });
-    container.addEventListener("pointerdown", remember, true);
-    container.addEventListener("keydown", remember, true);
-    window.addEventListener("popstate", remember);
+    if (
+      isSurfaceLive() &&
+      container.closest("[hidden]") === null &&
+      (visiblePage?.getClientRects().length ?? 0) > 0
+    ) {
+      scrollMemory.current[depth] = container.scrollTop;
+    }
+    container.addEventListener("scroll", rememberOnScroll, { passive: true });
+    container.addEventListener("pointerdown", rememberOnScroll, true);
+    container.addEventListener("keydown", rememberOnScroll, true);
+    window.addEventListener("popstate", rememberOnPopstate);
     return () => {
-      container.removeEventListener("scroll", remember);
-      container.removeEventListener("pointerdown", remember, true);
-      container.removeEventListener("keydown", remember, true);
-      window.removeEventListener("popstate", remember);
+      active = false;
+      liveRef.current = false;
+      container.removeEventListener("scroll", rememberOnScroll);
+      container.removeEventListener("pointerdown", rememberOnScroll, true);
+      container.removeEventListener("keydown", rememberOnScroll, true);
+      window.removeEventListener("popstate", rememberOnPopstate);
     };
   }, [rootRef, depth]);
 }

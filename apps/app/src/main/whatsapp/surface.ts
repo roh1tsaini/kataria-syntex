@@ -21,7 +21,7 @@ import {
   resolveTheme,
 } from "@/ui/lib/appearance";
 import { attachLabel, overlayMessage } from "./overlay-copy";
-import "@fontsource-variable/inter/opsz.css";
+import "@/ui/fonts.css";
 import "@/ui/globals.css";
 import "./surface.css";
 

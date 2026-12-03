@@ -382,7 +382,8 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior: contain;
+  contain: style;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
 }
@@ -971,6 +972,17 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--control-h) + var(--space-grid) * 3 + var(--border-w)
     );
   }
+}
+
+/* Hidden/inert work layers and background register hosts keep their DOM state,
+   so pause infinite skeletons/spinners inside them without affecting transitions. */
+[data-work-layer][inert] *,
+[data-work-layer][inert] *::before,
+[data-work-layer][inert] *::after,
+.work-page-host[inert] *,
+.work-page-host[inert] *::before,
+.work-page-host[inert] *::after {
+  animation-play-state: paused !important;
 }
 
 .history-page-body {
@@ -2485,21 +2497,25 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--duration-fast), var(--duration-morph-exit),
       var(--duration-morph-exit);
   }
-  /* The Search page's bar keeps the circle's exact bottom edge, so opening
-     search is a pure horizontal morph with no vertical jump. Once the keyboard
-     opens it rides above `--keyboard-inset` instead of hiding behind it. */
+  /* The Search page's bar keeps `bottom: 0` fixed and lifts via `translate`
+     for both the resting safe-area slot and `--keyboard-inset`, so opening
+     search stays aligned with the circle and `--safe-area-inset-bottom`
+     collapsing to 0px never snaps `bottom` by a frame. */
   .phone-search-bar {
     position: fixed;
     z-index: 2;
     left: max(var(--gutter), var(--safe-area-inset-left));
     right: max(var(--gutter), var(--safe-area-inset-right));
-    bottom: max(
+    bottom: 0;
+    translate: 0
       calc(
-        var(--space-group) + var(--safe-area-inset-bottom) +
-          (var(--control-h-lg) - var(--control-h)) / 2
-      ),
-      calc(var(--keyboard-inset, 0px) + var(--space-3))
-    );
+        -1 *
+          max(
+            var(--space-group) + var(--safe-area-inset-bottom) +
+              (var(--control-h-lg) - var(--control-h)) / 2,
+            var(--keyboard-inset, 0px) + var(--space-3)
+          )
+      );
     height: var(--control-h);
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--control-h);
@@ -2509,9 +2525,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   /* Where the platform reports the keyboard in one step, the bar follows it on
      the shared morph curve instead of jumping; a platform that animates the
-     inset itself moves `bottom` frame by frame already. */
+     inset itself moves `translate` frame by frame already. */
   :root[data-keyboard-animated="false"] .phone-search-bar {
-    transition: bottom var(--duration-morph-open) var(--ease-morph);
+    transition: translate var(--duration-morph-open) var(--ease-morph);
   }
   .phone-search-pill {
     display: flex;

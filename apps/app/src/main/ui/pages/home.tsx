@@ -14,6 +14,7 @@ import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import {
   canWork,
   fmtKg,
+  type MasterRecord,
   type OrderRecord,
   type RawEntry,
   type RawStockSummary,
@@ -78,6 +79,9 @@ const overviewLayers = createWorkLayers<OverviewTask>(
   },
   (layer) => `${layer.kind}:${layer.id}`,
 );
+
+/** Home reads no master rows in its overview, so every render shares one list. */
+const EMPTY_MASTERS: MasterRecord[] = [];
 
 /** The order status sheet deep-links as `?sheet=order_status:<id>`. */
 const statusSheets = createOverlaySheet<{ id: string }>(
@@ -434,6 +438,76 @@ export function HomePage() {
       total={totalMatching}
     />
   );
+  // Typing in the overview search re-renders this page, so the data handed to
+  // the overview keeps its identity until the figures themselves change.
+  const overviewRaw = useMemo(
+    () =>
+      rawAllowed && !rawInvalid && overview?.raw
+        ? { entries: rawEntries, stock: rawStock }
+        : null,
+    [rawAllowed, rawInvalid, overview?.raw, rawEntries, rawStock],
+  );
+  const overviewCounts = useMemo(
+    () => ({
+      ...(ordersAllowed && overview?.summary.ordersCount !== null
+        ? {
+            orders:
+              ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0,
+          }
+        : {}),
+      ...(rawAllowed && !rawInvalid && rawSummary
+        ? { stock: stockPages.at(-1)?.count ?? rawSummary.actionable }
+        : {}),
+      ...(jobAllowed && overview?.summary.jobCount !== null
+        ? {
+            job: jobPages.at(-1)?.count ?? overview?.summary.jobCount ?? 0,
+          }
+        : {}),
+      ...(jobAllowed && overview?.summary.returnsCount !== null
+        ? {
+            returns:
+              returnsPages.at(-1)?.count ?? overview?.summary.returnsCount ?? 0,
+          }
+        : {}),
+    }),
+    [
+      ordersAllowed,
+      rawAllowed,
+      rawInvalid,
+      jobAllowed,
+      overview?.summary.ordersCount,
+      overview?.summary.jobCount,
+      overview?.summary.returnsCount,
+      ordersPages,
+      stockPages,
+      jobPages,
+      returnsPages,
+      rawSummary,
+    ],
+  );
+  const rawMetrics = useMemo(
+    () => [
+      {
+        label: rawSummary?.unweighedCount ? "Known received" : "Total received",
+        value: rawSummary ? fmtKg(rawSummary.knownKg) : undefined,
+        unit: "kg",
+        detail: rawSummary?.unweighedCount
+          ? `${rawSummary.unweighedCount} ${rawSummary.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
+          : undefined,
+      },
+      {
+        label: "Receipts",
+        singular: "Receipt",
+        value: rawSummary?.total.toLocaleString("en-IN"),
+      },
+      {
+        label: "Senders",
+        singular: "Sender",
+        value: rawSummary?.supplierCount.toLocaleString("en-IN"),
+      },
+    ],
+    [rawSummary],
+  );
   const openOrderStatus = useCallback(
     (order: OrderRecord) => {
       setStatusOrder(order);
@@ -533,28 +607,7 @@ export function HomePage() {
                   label="Company raw material summary"
                   caption="Raw material receipts"
                   pending={initialQuery.isPlaceholderData}
-                  metrics={[
-                    {
-                      label: rawSummary?.unweighedCount
-                        ? "Known received"
-                        : "Total received",
-                      value: rawSummary ? fmtKg(rawSummary.knownKg) : undefined,
-                      unit: "kg",
-                      detail: rawSummary?.unweighedCount
-                        ? `${rawSummary.unweighedCount} ${rawSummary.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
-                        : undefined,
-                    },
-                    {
-                      label: "Receipts",
-                      singular: "Receipt",
-                      value: rawSummary?.total.toLocaleString("en-IN"),
-                    },
-                    {
-                      label: "Senders",
-                      singular: "Sender",
-                      value: rawSummary?.supplierCount.toLocaleString("en-IN"),
-                    },
-                  ]}
+                  metrics={rawMetrics}
                 />
               )}
               <ProcessOverview
@@ -567,52 +620,17 @@ export function HomePage() {
                 ordersAllowed={ordersAllowed}
                 ordersReady={Boolean(overview?.orders)}
                 canManageOrders={canManageOrders}
-                raw={
-                  rawAllowed && !rawInvalid && overview?.raw
-                    ? { entries: rawEntries, stock: rawStock }
-                    : null
-                }
+                raw={overviewRaw}
                 sends={sends}
                 balances={balances}
                 arrivals={arrivals}
-                masters={[]}
+                masters={EMPTY_MASTERS}
                 workerNames={workerNames}
                 rawAllowed={rawAllowed}
                 jobAllowed={jobAllowed}
                 rawReady={Boolean(overview?.raw) && !rawInvalid}
                 rawHasReceipts={(rawSummary?.total ?? 0) > 0}
-                counts={{
-                  ...(ordersAllowed && overview?.summary.ordersCount !== null
-                    ? {
-                        orders:
-                          ordersPages.at(-1)?.count ??
-                          overview?.summary.ordersCount ??
-                          0,
-                      }
-                    : {}),
-                  ...(rawAllowed && !rawInvalid && rawSummary
-                    ? {
-                        stock:
-                          stockPages.at(-1)?.count ?? rawSummary.actionable,
-                      }
-                    : {}),
-                  ...(jobAllowed && overview?.summary.jobCount !== null
-                    ? {
-                        job:
-                          jobPages.at(-1)?.count ??
-                          overview?.summary.jobCount ??
-                          0,
-                      }
-                    : {}),
-                  ...(jobAllowed && overview?.summary.returnsCount !== null
-                    ? {
-                        returns:
-                          returnsPages.at(-1)?.count ??
-                          overview?.summary.returnsCount ??
-                          0,
-                      }
-                    : {}),
-                }}
+                counts={overviewCounts}
                 totalCount={totalMatching}
                 canCheck={canWork(user, "receipts.manage")}
                 canSend={rawAllowed && canManageJobs && Boolean(overview?.job)}

@@ -98,6 +98,10 @@ type BoxErrors = {
   rejectNote?: string;
 };
 
+/** A clean box shares one empty errors object, so its memoized card keeps the
+    same props while the rest of the form is edited. */
+const EMPTY_BOX_ERRORS: BoxErrors = {};
+
 type BoxMetrics = {
   grossKg: number | null;
   cones: number | null;
@@ -584,21 +588,31 @@ export function PackingForm({
   const [sourceBatchId, setSourceBatchId] = useState<string | null>(
     initialDraft?.sourceBatchId ?? null,
   );
-  const stockOptions = (stockQuery.data?.stock ?? []).map((row) => ({
-    id: row.id,
-    name: [row.lotNo || "No lot", row.denier, fmtKg(row.availableKg) + " kg"]
-      .filter(Boolean)
-      .join(" · "),
-  }));
-  if (
-    initialDraft &&
-    !stockOptions.some((item) => item.id === initialDraft.sourceBatchId)
-  ) {
-    stockOptions.push({
-      id: initialDraft.sourceBatchId,
-      name: initialDraft.lotNo || "Saved stock source",
-    });
-  }
+  const savedSourceBatchId = initialDraft?.sourceBatchId;
+  const savedSourceName = initialDraft?.lotNo || "Saved stock source";
+  // A saved draft may point at a batch that has since left the available
+  // stock, so its own source is offered beside the current ones.
+  const stockOptions = useMemo<PickerOption[]>(() => {
+    const options: PickerOption[] = (stockQuery.data?.stock ?? []).map(
+      (row) => ({
+        id: row.id,
+        name: [
+          row.lotNo || "No lot",
+          row.denier,
+          fmtKg(row.availableKg) + " kg",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }),
+    );
+    if (
+      savedSourceBatchId &&
+      !options.some((item) => item.id === savedSourceBatchId)
+    ) {
+      options.push({ id: savedSourceBatchId, name: savedSourceName });
+    }
+    return options;
+  }, [stockQuery.data, savedSourceBatchId, savedSourceName]);
   const qualities = useMasters((state) => state.qualities);
   const lastBoxTareId = useDraftWorkspaces((state) => state.lastBoxTareId);
   const lastTubeTareId = useDraftWorkspaces((state) => state.lastTubeTareId);
@@ -1552,9 +1566,9 @@ export function PackingForm({
                 const locked = isBoxLocked(box);
                 const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
                 const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
-                const firstError = Object.values(boxErrors[box.key] ?? {}).find(
-                  Boolean,
-                );
+                const firstError = Object.values(
+                  boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
+                ).find(Boolean);
                 const blank = !box.gross.trim() && !box.cones.trim();
                 const statusBadges =
                   locked || box.isReject ? (
@@ -1603,7 +1617,7 @@ export function PackingForm({
                       setBoxSheet({
                         key: box.key,
                         draft: box,
-                        errors: boxErrors[box.key] ?? {},
+                        errors: boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
                       })
                     }
                     removeLabel={`Remove box ${index + 1}`}
@@ -1625,7 +1639,7 @@ export function PackingForm({
                   autoFocusGross={grossFocusKey === box.key}
                   tubeGrams={tubeGrams}
                   boxGrams={boxGrams}
-                  errors={boxErrors[box.key] ?? {}}
+                  errors={boxErrors[box.key] ?? EMPTY_BOX_ERRORS}
                   onPatch={patchBox}
                   onRemove={removeBox}
                 />

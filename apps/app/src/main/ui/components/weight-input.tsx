@@ -29,6 +29,7 @@ import { FieldDescription } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { toast } from "@/ui/components/toast";
 import { cn } from "@/ui/lib/cn";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import type { FittedWeight, WeightUnit } from "@/ui/lib/weight-scan";
 import "./weight-input.css";
 
@@ -654,6 +655,7 @@ function ScanPill({
     const actions = fieldRef.current
       ?.closest("[data-work-page]")
       ?.querySelector(".work-page-actions");
+    let lastOffset = -1;
     const place = () => {
       // One shared keyboard store keeps the pill on the real keyboard edge in
       // every shell, including the edge-to-edge Android APK.
@@ -666,19 +668,24 @@ function ScanPill({
       if (bar && bar.height > 0 && bar.top < visibleBottom) {
         anchor = inset > 0 ? Math.min(visibleBottom, bar.top) : bar.top;
       }
-      pill.style.setProperty(
-        "--weight-scan-pill-offset",
-        `${Math.max(0, Math.round(window.innerHeight - anchor))}px`,
-      );
+      const nextOffset = Math.max(0, Math.round(window.innerHeight - anchor));
+      if (nextOffset === lastOffset) return;
+      lastOffset = nextOffset;
+      pill.style.setProperty("--weight-scan-pill-offset", `${nextOffset}px`);
     };
+    const scrollFrame = createLayoutFrame(place);
     place();
     const unsubscribeKeyboard = subscribeKeyboardInsetState(place);
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("scroll", scrollFrame.schedule, {
+      capture: true,
+      passive: true,
+    });
     return () => {
+      scrollFrame.cancel();
       unsubscribeKeyboard();
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", scrollFrame.schedule, true);
     };
   }, [buttonRef, fieldRef]);
 

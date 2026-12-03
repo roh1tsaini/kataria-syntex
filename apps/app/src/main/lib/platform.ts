@@ -120,6 +120,63 @@ const appAppearance = loadOnce(() =>
   }),
 );
 
+/** Colors the native shells already take as-is: opaque hex, and `rgb()` with
+ *  whole components. Both skip the canvas parse below. */
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const RGB_COLOR = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i;
+
+/** One offscreen 2D context for the whole app: parsing a color must never
+ *  allocate a canvas. Undefined until first use, null when unavailable. */
+let colorContext: CanvasRenderingContext2D | null | undefined;
+
+function normalizeContext(): CanvasRenderingContext2D | null {
+  if (colorContext === undefined) {
+    try {
+      colorContext = document.createElement("canvas").getContext("2d");
+    } catch {
+      colorContext = null;
+    }
+  }
+  return colorContext;
+}
+
+function hexComponent(text: string): string {
+  const value = Math.min(255, Math.max(0, Number.parseInt(text, 10)));
+  return value.toString(16).padStart(2, "0");
+}
+
+/** A CSS color as `#rrggbb` — the one form both native shells accept
+ *  (`Color.parseColor` on Android, `setBackgroundColor` on Electron).
+ *  Undefined when this shell cannot read the value as a color. */
+export function normalizeColorHex(value: string): string | undefined {
+  const color = value.trim();
+  if (!color) return undefined;
+  if (HEX_COLOR.test(color)) return color.toLowerCase();
+  const rgb = RGB_COLOR.exec(color);
+  if (rgb) {
+    return `#${hexComponent(rgb[1])}${hexComponent(rgb[2])}${hexComponent(rgb[3])}`;
+  }
+  // Anything else — fractional rgb(), hsl(), color(), named colors — goes
+  // through canvas, which resolves the same syntax in the same color space.
+  const context = normalizeContext();
+  if (!context) return undefined;
+  context.fillStyle = "#000000";
+  context.fillStyle = color;
+  const fromBlack = context.fillStyle;
+  context.fillStyle = "#ffffff";
+  context.fillStyle = color;
+  const fromWhite = context.fillStyle;
+  if (fromBlack !== fromWhite) return undefined;
+  return typeof fromBlack === "string" && HEX_COLOR.test(fromBlack)
+    ? fromBlack.toLowerCase()
+    : undefined;
+}
+
+/** The appearance a native shell already has: an identical sync must never
+ *  reach the Capacitor bridge or the Electron IPC channel again. */
+type NativeAppearance = { light: boolean; background: string; card?: string };
+let lastNativeAppearance: NativeAppearance | null = null;
+
 /** Save the desktop canvas (and the card color behind WhatsApp) and keep
  *  Android's system bars readable. */
 export function syncNativeAppearance(
@@ -127,26 +184,56 @@ export function syncNativeAppearance(
   background: string,
   card?: string,
 ): void {
+  const light = theme === "light";
   const host = detectHost();
+  const hexBackground = normalizeColorHex(background);
+  const electronBackground = hexBackground ?? background;
   if (host === "electron") {
-    void window.desktop?.setThemeBackground(background, card).catch(() => {
+    const setThemeBackground = window.desktop?.setThemeBackground;
+    if (!setThemeBackground) return;
+    const next: NativeAppearance = {
+      light,
+      background: electronBackground,
+      card,
+    };
+    const sent = lastNativeAppearance;
+    if (
+      sent &&
+      sent.light === next.light &&
+      sent.background === next.background &&
+      sent.card === next.card
+    ) {
+      return;
+    }
+    lastNativeAppearance = next;
+    void setThemeBackground(electronBackground, card).catch(() => {
       // Keep the renderer theme if the window is closing.
+      if (lastNativeAppearance === next) lastNativeAppearance = null;
     });
   } else if (host === "android") {
+    // CSS serializes registered colors as rgb(), which Color.parseColor
+    // rejects — normalize to hex first.
+    if (!hexBackground) return;
+    const next: NativeAppearance = {
+      light,
+      background: hexBackground,
+      card,
+    };
+    const sent = lastNativeAppearance;
+    if (
+      sent &&
+      sent.light === next.light &&
+      sent.background === next.background &&
+      sent.card === next.card
+    ) {
+      return;
+    }
+    lastNativeAppearance = next;
     void appAppearance()
-      .then((plugin) => {
-        // CSS serializes registered colors as rgb(). Canvas normalizes our
-        // opaque canvas colors to hex for Android's Color.parseColor().
-        const color = document.createElement("canvas").getContext("2d");
-        if (!color) return;
-        color.fillStyle = background;
-        return plugin.setTheme({
-          light: theme === "light",
-          background: color.fillStyle,
-        });
-      })
+      .then((plugin) => plugin.setTheme({ light, background: hexBackground }))
       .catch(() => {
         // A failed native call keeps the current system bar appearance.
+        if (lastNativeAppearance === next) lastNativeAppearance = null;
       });
   }
 }
