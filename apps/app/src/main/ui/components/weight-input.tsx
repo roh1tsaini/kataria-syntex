@@ -13,7 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { ScanLine } from "lucide-react";
 import { useCameraAvailability } from "@/ui/hooks/use-camera-available";
-import { useDevicePermissions } from "@/lib/device-permissions";
+import { useCameraPermissionStatus } from "@/lib/device-permissions";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   getKeyboardInsetState,
@@ -226,10 +226,9 @@ export function WeightInput({
   const [note, setNote] = useState<{ value: string; problem: string } | null>(
     null,
   );
-  const permissions = useDevicePermissions();
-  const cameraAccess = permissions.supported
-    ? permissions.statuses?.camera
-    : undefined;
+  // The camera status alone: a permission check for another capability must
+  // never re-render every weight field on the page.
+  const cameraAccess = useCameraPermissionStatus();
   // Android: explain the camera before its system prompt.
   const needsCameraAccess =
     cameraAccess === "prompt" || cameraAccess === "denied";

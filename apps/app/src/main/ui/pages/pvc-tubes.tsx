@@ -117,6 +117,7 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import "@/ui/styles/pvc-tubes.css";
+import { foldSearch } from "@kataria-syntex/shared/format";
 
 type PvcLayer =
   { kind: "item"; id?: string } | { kind: "ledger"; itemId: string };
@@ -299,14 +300,14 @@ export function PvcTubesPage() {
   const filtered = useMemo(() => {
     const words = deferredSearch
       .trim()
-      .toLocaleLowerCase()
+      .toLowerCase()
       .split(/\s+/)
       .filter(Boolean);
     const list = items.filter((item) => {
       if (!words.length) return true;
       const haystack = [item.supplierName, item.size, item.openingYear]
         .join(" ")
-        .toLocaleLowerCase();
+        .toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
     const direction = sort.direction === "asc" ? 1 : -1;
@@ -920,7 +921,7 @@ function PvcItemForm({
       (row) =>
         row.id !== item?.id &&
         row.supplierId === parsed.data.supplierId &&
-        row.size.toLocaleLowerCase() === parsed.data.size.toLocaleLowerCase(),
+        foldSearch(row.size) === foldSearch(parsed.data.size),
     );
     if (taken) {
       setErrors({ size: "This supplier already has a tube of this size." });

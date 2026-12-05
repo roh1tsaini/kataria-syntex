@@ -387,16 +387,29 @@ function NewColourProgramForm({
   const invalidated = savePhase === "invalidated";
   const fieldsDisabled = locked || invalidated;
   usePendingSaveGuard(locked);
-  const snapshot = JSON.stringify([
-    date,
-    denier,
-    colorId,
-    plannedKg,
-    workerId,
-    deliveryPartyId,
-    brokerId,
-    notes,
-  ]);
+  const snapshot = useMemo(
+    () =>
+      JSON.stringify([
+        date,
+        denier,
+        colorId,
+        plannedKg,
+        workerId,
+        deliveryPartyId,
+        brokerId,
+        notes,
+      ]),
+    [
+      date,
+      denier,
+      colorId,
+      plannedKg,
+      workerId,
+      deliveryPartyId,
+      brokerId,
+      notes,
+    ],
+  );
   const [baseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     !invalidated && snapshot !== baseline,
@@ -2033,16 +2046,29 @@ export function ColourProgramPage() {
     !companiesLoaded ||
       (Boolean(companyId) && !listQuery.data && !listQuery.error),
   );
-  const viewKey = JSON.stringify([
-    account,
-    companyId,
-    deferredSearch,
-    statusFilter,
-    workerFilter,
-    deliveryFilter,
-    brokerFilter,
-    sort,
-  ]);
+  const viewKey = useMemo(
+    () =>
+      JSON.stringify([
+        account,
+        companyId,
+        deferredSearch,
+        statusFilter,
+        workerFilter,
+        deliveryFilter,
+        brokerFilter,
+        sort,
+      ]),
+    [
+      account,
+      companyId,
+      deferredSearch,
+      statusFilter,
+      workerFilter,
+      deliveryFilter,
+      brokerFilter,
+      sort,
+    ],
+  );
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(items, viewKey, presentation);
   const revealEnd = <RegisterRevealEnd {...reveal} />;

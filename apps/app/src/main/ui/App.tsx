@@ -6,7 +6,6 @@ import {
   Suspense,
   useEffect,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
@@ -27,7 +26,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { isNative, supportsWhatsAppTab } from "@/lib/platform";
 import {
   PERMISSIONS_SETUP_PATH,
-  useDevicePermissions,
+  useDevicePermissionsSetupState,
 } from "@/lib/device-permissions";
 import {
   WHATSAPP_TAB_PATH,
@@ -65,11 +64,8 @@ import {
   DownloadSkeleton,
   ScanApproveSkeleton,
 } from "@/ui/components/public-skeletons";
-import {
-  ShellBootSkeleton,
-  routeSkeleton,
-  type ShellRoute,
-} from "@/ui/components/page-skeletons";
+import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
+import type { ShellRoute } from "@/ui/components/page-skeletons";
 import "@/ui/styles/screens.css";
 
 const HomePage = lazyRoute(() =>
@@ -164,23 +160,47 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/login/scan/": ScanApprovePage.preload,
 };
 
+/** Every shell nav item by its path, built once: `prefetchRoute` and every
+ * `WorkScreen` render used to flatten and scan the same section list. */
+const NAV_ITEMS_BY_PATH = new Map(
+  SECTIONS.flatMap((section) => section.items).map((item) => [item.to, item]),
+);
+
 export function prefetchRoute(pathname: string) {
   const key = pathname.startsWith("/login/scan/")
     ? "/login/scan/"
     : (legacyJobPath(pathname) ?? pathname);
-  if (key !== "/auth" && key !== "/downloads" && key !== "/login/scan/") {
+  const user = useAuth.getState().user;
+  // Only a signed-in route mounts the workspace shell. A guest landing on
+  // /downloads or /auth would otherwise download the whole shell chunk for a
+  // screen it can never render.
+  if (
+    key !== "/auth" &&
+    key !== "/downloads" &&
+    key !== "/login/scan/" &&
+    user !== null
+  ) {
     void AppShell.preload().catch(() => {});
   }
   void routePreloaders[key]?.().catch(() => {});
-  const user = useAuth.getState().user;
   const account = registerAccountKey(user);
   if (!account) return;
-  if (key !== "/masters" && key !== "/raw-material") return;
-  const item = SECTIONS.flatMap((section) => section.items).find(
-    (entry) => entry.to === key,
-  );
+  if (key !== "/" && key !== "/masters" && key !== "/raw-material") return;
+  const item = NAV_ITEMS_BY_PATH.get(key);
   if (!item || !canOpenNavItem(user, item)) return;
-  if (key === "/masters") {
+  const company = useMasters.getState().activeCompanyId;
+  if (key === "/") {
+    // The overview's first query needs nothing but the account and company;
+    // its lanes seed themselves from the same response.
+    if (!company) return;
+    void import("@/lib/overview-queries")
+      .then(({ overviewInitialQuery }) =>
+        appQueryClient.prefetchQuery(
+          overviewInitialQuery(account, company, ""),
+        ),
+      )
+      .catch(() => {});
+  } else if (key === "/masters") {
     void import("@/lib/master-register-queries")
       .then(({ masterRegisterPageQuery }) =>
         appQueryClient.prefetchInfiniteQuery(
@@ -189,7 +209,6 @@ export function prefetchRoute(pathname: string) {
       )
       .catch(() => {});
   } else {
-    const company = useMasters.getState().activeCompanyId;
     if (company)
       void import("@/lib/raw-register-queries")
         .then(({ rawRegisterPageQuery }) =>
@@ -224,9 +243,7 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
 
 function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
   const user = useAuth((state) => state.user);
-  const item = SECTIONS.flatMap((section) => section.items).find(
-    (entry) => entry.to === workTabPath(path),
-  );
+  const item = NAV_ITEMS_BY_PATH.get(workTabPath(path));
   if (item && !canOpenNavItem(user, item))
     return <Navigate to={firstWorkPath(user)} replace />;
   return children;
@@ -271,13 +288,18 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
  */
 function usePermissionsSetup(authed: boolean, pathname: string) {
   const { supported, isLoading, needsGuidedSetup, setupCompleted } =
-    useDevicePermissions();
-  const [started, setStarted] = useState(false);
-  if (authed && needsGuidedSetup && !started) setStarted(true);
+    useDevicePermissionsSetupState();
+  // Latched once guided setup is needed: staff finish or skip it on its own
+  // page, and a permission granted mid-flow must not close that page under
+  // them. The latch is monotone and written during render on purpose — a
+  // state write here re-rendered the whole shell access branch to reach the
+  // same answer.
+  const guided = useRef(false);
+  if (authed && needsGuidedSetup) guided.current = true;
   if (!supported || !authed) return null;
   if (pathname === PERMISSIONS_SETUP_PATH) return "manual";
   if (setupCompleted) return null;
-  if (started) return "first-run";
+  if (guided.current) return "first-run";
   return isLoading ? "checking" : null;
 }
 
@@ -350,7 +372,7 @@ function ShellAccess() {
             <AccountAccess />
           </Suspense>
           {location.pathname === "/settings" && (
-            <Suspense fallback={routeSkeleton("/settings")}>
+            <Suspense fallback={<ShellBootSkeleton />}>
               <SettingsRoute />
             </Suspense>
           )}
@@ -359,11 +381,7 @@ function ShellAccess() {
     }
     return location.pathname === "/devices" ||
       location.pathname === "/settings" ? (
-      <Suspense
-        fallback={routeSkeleton(
-          location.pathname === "/devices" ? "/devices" : "/settings",
-        )}
-      >
+      <Suspense fallback={<ShellBootSkeleton />}>
         {location.pathname === "/devices" ? <DevicesPage /> : <SettingsRoute />}
       </Suspense>
     ) : (
@@ -403,23 +421,24 @@ function RequiredUpdate() {
 }
 
 export function App() {
-  const bootstrap = useAuth((s) => s.bootstrap);
   const status = useAuth((s) => s.status);
   const scrollRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
   useEffect(() => {
     initUpdateChecks();
+    // Every return to the tab used to run a full bootstrap. The store
+    // throttles it to once a minute and shares the in-flight call instead.
     const refresh = () => {
       if (
         document.visibilityState === "visible" &&
         useAuth.getState().status === "authed"
       )
-        void bootstrap();
+        void useAuth.getState().reconcileForeground();
     };
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
-  }, [bootstrap]);
+  }, []);
 
   useEffect(() => {
     if (status === "authed")

@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from "react";
 
 import { CodeEntryForm } from "@/ui/components/code-entry-form";
-import { DialogIconButton, BackButton } from "@/ui/components/icon-button";
+import { BackButton } from "@/ui/components/icon-button";
+import { DialogIconButton } from "@/ui/components/dialog-icon-button";
 import {
   Dialog,
   DialogContent,

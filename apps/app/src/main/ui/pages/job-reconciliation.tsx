@@ -2092,7 +2092,11 @@ function WorkerFiguresWorkPage({
   const [saving, setSaving] = useState(false);
 
   const baseline = useMemo(() => JSON.stringify(initialDraft), [initialDraft]);
-  const dirty = JSON.stringify(draft) !== baseline;
+  // Serialized once per change instead of on every keystroke render.
+  const dirty = useMemo(
+    () => JSON.stringify(draft) !== baseline,
+    [draft, baseline],
+  );
   const { requestBack: confirmBack, dialog } = useDiscardGuard(dirty, onBack);
   usePendingSaveGuard(saving);
 

@@ -63,6 +63,7 @@ import {
 } from "@/lib/raw-register-queries";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { fmtInt } from "@kataria-syntex/shared/format";
 const HistoryPage = lazy(() =>
   import("@/ui/components/history-page").then((module) => ({
     default: module.HistoryPage,
@@ -1437,15 +1438,13 @@ export function RawMaterialPage() {
                       value:
                         entries === null
                           ? undefined
-                          : (summary?.count ?? 0).toLocaleString("en-IN"),
+                          : fmtInt(summary?.count ?? 0),
                     },
                     {
                       label: "Senders",
                       singular: "Sender",
                       value:
-                        entries === null
-                          ? undefined
-                          : supplierCount.toLocaleString("en-IN"),
+                        entries === null ? undefined : fmtInt(supplierCount),
                     },
                   ]}
                 />

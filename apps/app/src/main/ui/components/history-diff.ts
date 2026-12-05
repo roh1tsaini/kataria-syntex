@@ -39,6 +39,7 @@ export type DiffRow = {
   beforeBlank: boolean;
   afterBlank: boolean;
 };
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 function isBlankInput(
   value: string | number | boolean | null | undefined,
@@ -590,7 +591,7 @@ export function orderFields(order: OrderRecord): DiffField[] {
           value:
             line.targetCones === null
               ? BLANK_FIELD_VALUE
-              : `${line.targetCones.toLocaleString("en-IN")} ${line.targetCones === 1 ? "cone" : "cones"}`,
+              : `${fmtInt(line.targetCones)} ${line.targetCones === 1 ? "cone" : "cones"}`,
           blank: line.targetCones === null,
           identity: String(line.targetCones),
         },

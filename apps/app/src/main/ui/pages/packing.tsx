@@ -31,6 +31,7 @@ import {
   useAuth,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 const loadStickerPrintDialog = () =>
@@ -426,7 +427,7 @@ export function PackingPage() {
                 singular: "Saved batch",
                 value: companyId
                   ? summary
-                    ? summary.count.toLocaleString("en-IN")
+                    ? fmtInt(summary.count)
                     : undefined
                   : "0",
               },
@@ -434,12 +435,12 @@ export function PackingPage() {
                 label: "Total boxes",
                 value: companyId
                   ? summary
-                    ? summary.totalBoxes.toLocaleString("en-IN")
+                    ? fmtInt(summary.totalBoxes)
                     : undefined
                   : "0",
                 detail:
                   companyId && summary && summary.rejectBoxes > 0
-                    ? `${summary.rejectBoxes.toLocaleString("en-IN")} ${
+                    ? `${fmtInt(summary.rejectBoxes)} ${
                         summary.rejectBoxes === 1 ? "reject" : "rejects"
                       }`
                     : undefined,
@@ -724,7 +725,7 @@ export function PackingPage() {
                                 <div>
                                   {row.totalBoxes}{" "}
                                   {row.totalBoxes === 1 ? "box" : "boxes"} ·{" "}
-                                  {row.totalCones.toLocaleString("en-IN")} cones
+                                  {fmtInt(row.totalCones)} cones
                                 </div>
                                 {row.rejectBoxes > 0 && (
                                   <div className="register-badges mt-1">

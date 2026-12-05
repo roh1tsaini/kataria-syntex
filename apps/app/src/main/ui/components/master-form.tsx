@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useMemo, useId, useRef, useState } from "react";
 import {
   ApiError,
   friendlyError,
@@ -49,7 +49,7 @@ export function MasterFormPage({
   const pending = useRef(false);
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
-  const snapshot = JSON.stringify(draft);
+  const snapshot = useMemo(() => JSON.stringify(draft), [draft]);
   const [baseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     canManage && snapshot !== baseline,

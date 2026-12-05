@@ -1,0 +1,95 @@
+/*
+ * The shell frame stylesheet.
+ *
+ * Every rule the boot frame and the eager modules around it wear lives here,
+ * so a screen that paints before the lazy shell chunk loads — the app scroll
+ * host, the page header, the brand lockup, the page column — is styled from
+ * its first frame. The chrome that only the loaded shell mounts (sidebar,
+ * drawer, top bar, switcher, work layers, phone search, page transitions)
+ * stays in shell.css and loads with it.
+ *
+ * Both files are part of the eager boot set today, so moving a rule between
+ * them never changes what the first paint shows.
+ */
+.page-layout {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+.page-layout[data-width="compact"],
+.page-layout[data-width="form"] {
+  max-width: var(--content-max-compact);
+}
+/* Wide pages sit centred in the content area (Rohit's choice); the form
+   width applies only on wide layouts. */
+@media (width >= 768px) {
+  .page-layout[data-width="form"] {
+    max-width: var(--content-max-form);
+  }
+}
+.page-layout[data-width="wide"] {
+  max-width: var(--content-max-wide);
+}
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+}
+.page-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline) var(--space-grid);
+}
+.page-title {
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-heading);
+  font-size: var(--text-page);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.page-description {
+  max-width: 64ch;
+  margin-top: var(--space-inline);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+.page-header-action {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+  margin-inline-start: auto;
+}
+
+.brand-mark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.brand-lockup {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--surface-padding);
+}
+.brand-lockup-name {
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}

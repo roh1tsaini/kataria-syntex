@@ -54,6 +54,7 @@ export type BoardColumnDef = {
   seeAllLabel?: string;
   loading?: boolean;
 };
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 export function RegisterViewControl({
   value,
@@ -380,9 +381,9 @@ export function RegisterBoard<T extends { id: string }>({
                 {!isLoading && (
                   <span
                     className="register-board-count"
-                    aria-label={`${count.toLocaleString("en-IN")} records`}
+                    aria-label={`${fmtInt(count)} records`}
                   >
-                    {count.toLocaleString("en-IN")}
+                    {fmtInt(count)}
                   </span>
                 )}
               </h3>
@@ -477,9 +478,7 @@ export function RegisterBoard<T extends { id: string }>({
               >
                 <span>{column.label}</span>
                 {!column.loading && (
-                  <span className="section-chip-count">
-                    {count.toLocaleString("en-IN")}
-                  </span>
+                  <span className="section-chip-count">{fmtInt(count)}</span>
                 )}
               </button>
             );

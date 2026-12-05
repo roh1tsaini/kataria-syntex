@@ -14,9 +14,10 @@ import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/draft-forms.css";
 import "@/ui/styles/job-work.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 function countText(count: number, one: string, many: string) {
-  return `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;
+  return `${fmtInt(count)} ${count === 1 ? one : many}`;
 }
 
 type PackingDetailsPageProps = {
@@ -147,7 +148,7 @@ export function PackingDetailsPage({
           </div>
           <div>
             <dt>Total cones</dt>
-            <dd>{record.totalCones.toLocaleString("en-IN")}</dd>
+            <dd>{fmtInt(record.totalCones)}</dd>
           </div>
           <div>
             <dt>Tube tare</dt>
@@ -224,7 +225,7 @@ export function PackingDetailsPage({
                 </div>
                 <div>
                   <dt>Cones</dt>
-                  <dd>{weights.cones.toLocaleString("en-IN")}</dd>
+                  <dd>{fmtInt(weights.cones)}</dd>
                 </div>
                 {box.rejectNote.trim() && (
                   <div>

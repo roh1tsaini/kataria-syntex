@@ -60,14 +60,26 @@ interface MotionTiming {
   easing: string;
 }
 
-function prefersReducedMotion(): boolean {
-  if (
-    typeof window === "undefined" ||
-    typeof window.matchMedia !== "function"
-  ) {
-    return false;
+let reducedMotionQuery: MediaQueryList | null | undefined;
+
+/**
+ * The one `prefers-reduced-motion` MediaQueryList for the session.
+ * `matchMedia` allocates a fresh list per call, and animation, scroll and
+ * keydown paths ask this question many times per interaction. `null` means
+ * the host has no `matchMedia` at all.
+ */
+export function reducedMotionList(): MediaQueryList | null {
+  if (reducedMotionQuery === undefined) {
+    reducedMotionQuery =
+      typeof window === "undefined" || typeof window.matchMedia !== "function"
+        ? null
+        : window.matchMedia("(prefers-reduced-motion: reduce)");
   }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return reducedMotionQuery;
+}
+
+function prefersReducedMotion(): boolean {
+  return reducedMotionList()?.matches ?? false;
 }
 
 // Resolved token numbers, kept per kind because the tokens only change with
@@ -148,14 +160,13 @@ export function getLoadingSkeletonDelay(): number {
  * Tracks live changes to `prefers-reduced-motion` media query.
  */
 export function useLiveReducedMotion(): boolean {
-  const [matches, setMatches] = useState(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return false;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  });
+  const [matches, setMatches] = useState(
+    () => reducedMotionList()?.matches ?? false,
+  );
 
   useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const query = reducedMotionList();
+    if (!query) return;
     const onChange = (event: MediaQueryListEvent) => {
       setMatches(event.matches);
     };

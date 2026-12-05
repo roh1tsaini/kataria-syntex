@@ -66,6 +66,7 @@ import {
   useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 /**
  * Full-screen page layers replace Home. A floating sheet such as the order
@@ -498,12 +499,12 @@ export function HomePage() {
       {
         label: "Receipts",
         singular: "Receipt",
-        value: rawSummary?.total.toLocaleString("en-IN"),
+        value: rawSummary ? fmtInt(rawSummary.total) : undefined,
       },
       {
         label: "Senders",
         singular: "Sender",
-        value: rawSummary?.supplierCount.toLocaleString("en-IN"),
+        value: rawSummary ? fmtInt(rawSummary.supplierCount) : undefined,
       },
     ],
     [rawSummary],

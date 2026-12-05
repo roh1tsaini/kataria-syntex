@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
-import { ShellBootSkeleton } from "@/ui/components/page-skeletons";
+import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
 

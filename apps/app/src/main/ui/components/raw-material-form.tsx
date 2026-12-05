@@ -61,6 +61,7 @@ import {
 } from "@/ui/lib/raw-receipt-picks";
 import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 const UNITS: WeightUnit[] = ["kg", "g"];
 
@@ -1200,7 +1201,7 @@ export function RawMaterialFormPage({
                   error={errors.eachBagKg}
                   hint={
                     derivedBagsTotalKg !== null
-                      ? `${parsedBags?.toLocaleString("en-IN")} × ${fmtKg(eachBagKg ?? 0)} kg = ${fmtKg(derivedBagsTotalKg)} kg (fills Net weight)`
+                      ? `${fmtInt(parsedBags ?? 0)} × ${fmtKg(eachBagKg ?? 0)} kg = ${fmtKg(derivedBagsTotalKg)} kg (fills Net weight)`
                       : "Fills Net weight from bags × each bag."
                   }
                   disabled={fieldsDisabled}

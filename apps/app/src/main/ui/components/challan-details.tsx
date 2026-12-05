@@ -20,6 +20,7 @@ import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 type ChallanDetailsPageProps = {
   record: ChallanRecord;
@@ -153,7 +154,7 @@ export function ChallanDetailsPage({
                 <span className="receipt-weight-unit">kg</span>
               </span>
               <span className="job-summary-tail">
-                · {record.totalRows.toLocaleString("en-IN")}{" "}
+                · {fmtInt(record.totalRows)}{" "}
                 {record.totalRows === 1 ? "row" : "rows"}
               </span>
             </div>

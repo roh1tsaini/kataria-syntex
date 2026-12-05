@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { usePageHeading } from "@/ui/components/page-heading";
-import "./shell.css";
+import "./shell-frame.css";
 
 export function PageHeader({
   title,

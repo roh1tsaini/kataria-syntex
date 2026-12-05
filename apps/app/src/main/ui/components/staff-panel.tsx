@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMemo, useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import { fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
@@ -459,7 +459,7 @@ export function StaffFormPage({
   onPickRole: (value: string) => void;
 }) {
   usePendingSaveGuard(busy);
-  const snapshot = JSON.stringify(draft);
+  const snapshot = useMemo(() => JSON.stringify(draft), [draft]);
   // Cold deep links mount while the staff list is still loading, so hold off on
   // capturing the baseline until the hydrated record draft arrives.
   const [baseline, setBaseline] = useState<string | null>(() =>

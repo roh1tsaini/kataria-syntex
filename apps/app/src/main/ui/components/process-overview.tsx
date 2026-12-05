@@ -86,6 +86,7 @@ import {
   EmptyTitle,
 } from "./ui/empty";
 import "./process-overview.css";
+import { foldSearch } from "@kataria-syntex/shared/format";
 
 type Arrival = WorkerArrivalPage["arrivals"][number];
 type RecordRow =
@@ -535,7 +536,7 @@ export function ProcessOverview({
     };
   }, [today]);
 
-  const term = search.trim().toLocaleLowerCase();
+  const term = foldSearch(search.trim());
   const searching = term.length > 0;
   const filtered = rows;
 

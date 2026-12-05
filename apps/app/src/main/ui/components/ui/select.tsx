@@ -8,6 +8,7 @@ import {
 } from "@/ui/components/ui/action-sheet";
 import { Input } from "./input";
 import "./primitives.css";
+import { foldSearch } from "@kataria-syntex/shared/format";
 
 type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
   SelectPrimitive.Root.Props<Value, Multiple>,
@@ -38,8 +39,7 @@ function filterOptions(children: React.ReactNode, query: string) {
       if (child.type === SelectItem) {
         count += 1;
         const visible =
-          !query ||
-          nodeText(child.props.children).toLocaleLowerCase().includes(query);
+          !query || foldSearch(nodeText(child.props.children)).includes(query);
         if (visible) visibleCount += 1;
         // Keep Select's registered items mounted while the query changes.
         return visible
@@ -221,7 +221,7 @@ function SelectContent({
   const sheet = React.useContext(SelectSheetContext);
   const listRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
-  const query = sheet?.query.trim().toLocaleLowerCase() ?? "";
+  const query = sheet ? foldSearch(sheet.query.trim()) : "";
   const { options, count, visibleCount } = React.useMemo(
     () => filterOptions(children, query),
     [children, query],

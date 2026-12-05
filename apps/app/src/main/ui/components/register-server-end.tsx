@@ -3,6 +3,7 @@ import { friendlyError } from "@kataria-syntex/app-core";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { nearestScrollContainer } from "@/ui/components/work-page";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 function useEdgeAutoLoad(
   nodeRef: RefObject<HTMLDivElement | null>,
@@ -146,8 +147,8 @@ export function RegisterServerEnd({
             : !active && total > 0 && shown >= total
               ? total === 1
                 ? "Showing 1 record"
-                : `Showing all ${total.toLocaleString("en-IN")} records`
-              : `Showing ${shown.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} records`}
+                : `Showing all ${fmtInt(total)} records`
+              : `Showing ${fmtInt(shown)} of ${fmtInt(total)} records`}
       </p>
       {error && (
         <Button variant="outline" size="sm" onClick={() => void load()}>

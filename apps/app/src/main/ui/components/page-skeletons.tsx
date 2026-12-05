@@ -1,11 +1,9 @@
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Building2,
   Calendar,
-  Calculator,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
@@ -16,15 +14,12 @@ import {
   Scale,
   ScanLine,
   Search,
-  Settings as SettingsIcon,
   ShieldCheck,
   SunMoon,
-  X,
   type LucideIcon,
 } from "lucide-react";
 
 import { useAuth } from "@kataria-syntex/app-core";
-import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { currentYearMonth } from "@kataria-syntex/shared/worker-reconciliation-core";
 import {
@@ -32,10 +27,7 @@ import {
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
 import { useMasters } from "@/store/masters";
-import { workTabPath } from "@/lib/work-route";
-import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
-import { useDevicePermissions } from "@/lib/device-permissions";
-import { dragStyle } from "@/ui/components/title-bar";
+import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
@@ -65,7 +57,6 @@ import {
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
   Empty,
@@ -77,8 +68,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
-import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
-import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 // The skeleton's classes live in the shell's own stylesheets, which load
 // with the lazy app-shell and page chunks. Self-importing them keeps the
@@ -100,17 +90,6 @@ export {
  * Each skeleton copies the loaded screen's first frame — its real wrappers,
  * headings and control shapes — so the handoff never shifts geometry.
  */
-
-/** The sidebar's sections with Settings stripped, exactly as the shell's
- *  navigation builds them: Settings opens from the footer, not a section. */
-const NAV_SECTIONS = SECTIONS.map((section) => ({
-  ...section,
-  items: section.items.filter((item) => item.to !== "/settings"),
-}));
-
-/** Every address that can hold a work tab, the same list `app-shell`'s tab
- *  route check reads: the sections' items, with Settings itself excluded. */
-const TAB_ROUTE_ITEMS = SECTIONS.flatMap((section) => section.items);
 
 /** The Settings section ids the URL may deep-link to, in the loaded page's
  *  own section order. Permissions exists only where the device exposes
@@ -633,12 +612,12 @@ function SettingsSectionPageSkeleton({
 
 function SettingsSkeleton() {
   const phone = useFormFactor();
-  const permissions = useDevicePermissions();
+  const permissionsSupported = useDevicePermissionsSupported();
   const [params] = useSearchParams();
   // Settings opens the same sections the shell reports: the Android permission
   // section exists only where the device exposes permission bridges.
   const sections = SETTINGS_SECTION_IDS.filter(
-    (id) => id !== "permissions" || permissions.supported,
+    (id) => id !== "permissions" || permissionsSupported,
   );
   // A deep link names one section; an unknown id resolves exactly as the
   // loaded page does — wide keeps Appearance selected, phone shows the index.
@@ -778,257 +757,6 @@ function RecycleBinSkeleton() {
  * Signed-in boot: mirror the shell chrome while auth resolves so the sidebar,
  * header and page surface do not appear only after a standalone splash.
  */
-export function ShellBootSkeleton() {
-  const phone = useFormFactor();
-  const sidebarOpen = useSidebarOpen();
-  const { pathname } = useLocation();
-  const user = useAuth((state) => state.user);
-  // The sidebar renders the real navigation rows the role can open, with
-  // Settings stripped exactly as the shell's navigation strips it. While
-  // auth is still resolving the optimistic owner view holds, so the boot
-  // frame matches the usual owner boot.
-  const navSections = NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter((item) =>
-      user ? canOpenNavItem(user, item) : true,
-    ),
-  }));
-  // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
-  // every other tabbed route needs one the role can open, so restricted
-  // roles never boot under a phantom tab strip. The resolving boot stays
-  // optimistic, like the owner.
-  const tabRoute = TAB_ROUTE_ITEMS.find(
-    (item) => item.to === workTabPath(pathname) && item.to !== "/settings",
-  );
-  const tabbed =
-    !phone &&
-    supportsWorkTabs() &&
-    (pathname === "/settings" ||
-      Boolean(tabRoute && (user ? canOpenNavItem(user, tabRoute) : true)));
-  // The wide top bar appears exactly when the shell renders one: work-tab
-  // layouts, the desktop window's drag strip, or a closed sidebar needing
-  // its open control. Wide Android keeps its sidebar and has no work tabs,
-  // so its column starts at the page surface like the shell's does.
-  const topbar = tabbed || desktopWindow() !== null || !sidebarOpen;
-  // The tab the strip shows while the page boots: the route's own item, or
-  // the Settings entry itself while the settings window boots.
-  const bootTab =
-    tabRoute ??
-    (pathname === "/settings"
-      ? { to: "/settings", label: "Settings", icon: SettingsIcon }
-      : undefined);
-  useSkeletonPresence(true);
-
-  return (
-    <div
-      role="status"
-      aria-label="Loading app"
-      data-sidebar={sidebarOpen ? "open" : "closed"}
-      className="app-shell-root"
-    >
-      <div className="shell-body">
-        <aside className="shell-sidebar" aria-hidden>
-          {/* Phone never mounts the wide sidebar's panel, exactly as the
-           * shell does: the drawer owns phone navigation, so the boot
-           * phone DOM holds no desktop bars. */}
-          {!phone && (
-            <div className="shell-sidebar-panel">
-              <div className="shell-brand-row" style={dragStyle}>
-                <div className="shell-company-control">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    shape="control"
-                    title={`Company: ${COMPANY_DETAILS.name}`}
-                    aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                    className="company-switcher company-switcher-sidebar"
-                    disabled
-                  >
-                    <span className="company-switcher-mark" aria-hidden>
-                      <Building2 />
-                    </span>
-                    <span className="company-switcher-text">
-                      <span className="company-switcher-label">
-                        {COMPANY_DETAILS.name}
-                      </span>
-                    </span>
-                    <ChevronDown
-                      className="company-switcher-chevron"
-                      aria-hidden
-                    />
-                  </Button>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  shape="circle"
-                  className="shell-sidebar-toggle"
-                  aria-label="Close sidebar"
-                  title="Close sidebar (Ctrl or Cmd + B)"
-                  disabled
-                >
-                  <SidebarIcon open />
-                </Button>
-              </div>
-              <div className="shell-search-trigger-wrap">
-                <button
-                  type="button"
-                  className="shell-search-trigger"
-                  aria-label="Search"
-                  title="Search (Ctrl or Cmd + K)"
-                  disabled
-                >
-                  <Search aria-hidden />
-                  <span>Search</span>
-                  <kbd>Ctrl K</kbd>
-                </button>
-              </div>
-              <nav aria-label="Main navigation" className="shell-navigation">
-                {navSections.map((section) => (
-                  <div key={section.title} className="shell-nav-section">
-                    <p className="shell-section-label">{section.title}</p>
-                    <div className="shell-nav-list">
-                      {section.items.map((item) => {
-                        const active = item.end
-                          ? pathname === item.to
-                          : pathname === item.to ||
-                            pathname.startsWith(`${item.to}/`);
-                        return (
-                          <span
-                            key={item.to}
-                            className={cn(
-                              "shell-nav-link",
-                              active && "shell-nav-link-active",
-                            )}
-                            aria-current={active ? "page" : undefined}
-                          >
-                            <item.icon aria-hidden />
-                            <span>{item.label}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </nav>
-              <div className="shell-sidebar-footer">
-                <span className="shell-nav-link">
-                  <Calculator aria-hidden />
-                  <span>Calculator</span>
-                </span>
-                <span className="shell-nav-link">
-                  <SettingsIcon aria-hidden />
-                  <span>Settings</span>
-                </span>
-              </div>
-            </div>
-          )}
-        </aside>
-        <div className="app-shell-col">
-          {phone ? (
-            <>
-              <header className="mobile-shell-header" aria-hidden>
-                <div className="mobile-header-controls">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    shape="circle"
-                    className="mobile-shell-circle"
-                    aria-label="Open navigation"
-                    disabled
-                  >
-                    <SidebarIcon />
-                  </Button>
-                  {/* The search trigger sits in the drawer and on the bottom
-                      edge now; the spacer keeps the title on the centre line. */}
-                  <span aria-hidden="true" />
-                </div>
-              </header>
-              {/* The bottom-left search circle holds its place from the first
-                  frame, so boot and the loaded shell share one bottom edge. */}
-              <div className="mobile-search-host" aria-hidden>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  shape="circle"
-                  className="mobile-shell-circle mobile-search-circle"
-                  aria-label="Search"
-                  disabled
-                >
-                  <Search aria-hidden />
-                </Button>
-              </div>
-            </>
-          ) : topbar ? (
-            <header
-              className={
-                tabbed ? "shell-topbar shell-topbar-tabbed" : "shell-topbar"
-              }
-              aria-hidden
-              // The shell hides the global drag strip; its bars stay draggable.
-              style={dragStyle}
-            >
-              {!sidebarOpen && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  shape="circle"
-                  className="shell-sidebar-toggle"
-                  aria-label="Open sidebar"
-                  title="Open sidebar (Ctrl or Cmd + B)"
-                  disabled
-                >
-                  <SidebarIcon />
-                </Button>
-              )}
-              {tabbed && bootTab && (
-                <div className="work-tabs">
-                  <div className="work-tab-list">
-                    <div className="work-tab-slot">
-                      <div className="work-tab" data-active="true">
-                        <div className="work-tab-select">
-                          <bootTab.icon aria-hidden="true" />
-                          <span>{bootTab.label}</span>
-                        </div>
-                        <span className="work-tab-close" aria-hidden="true">
-                          <X aria-hidden="true" />
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="work-tab-add"
-                    aria-label="New work tab"
-                    title="New work tab"
-                    disabled
-                  >
-                    <Plus aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-            </header>
-          ) : null}
-          <div className="shell-scroll">
-            {/* The loaded tabbed shell zeroes `.shell-main`'s own padding
-             * and moves it onto the tab page (16px top, gutter inline), so
-             * the boot frame wears the same pair and the wide page holds
-             * its boxes through the handoff. */}
-            <main className={cn("shell-main", tabbed && "shell-main-tabbed")}>
-              <div
-                className={cn("shell-page-stage", tabbed && "shell-tab-page")}
-                aria-hidden
-              >
-                {routeSkeleton(pathname) ?? <HomeSkeleton />}
-              </div>
-            </main>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /**
  * The shell's screens — the one route set App.tsx's router and the skeleton
  * map below are typed against. A new route fails typecheck until

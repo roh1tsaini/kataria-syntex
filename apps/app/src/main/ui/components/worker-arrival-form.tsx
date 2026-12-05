@@ -1056,16 +1056,30 @@ export function WorkerArrivalForm({
     save.status === "committed" ||
     Boolean(fresh);
   usePendingSaveGuard(locked);
-  const snapshot = buildArrivalSnapshot({
-    workerId,
-    date,
-    challan,
-    workerInvoiceNo,
-    notes,
-    overall,
-    portions,
-    reason,
-  });
+  // Serialized once per change instead of on every keystroke render.
+  const snapshot = useMemo(
+    () =>
+      buildArrivalSnapshot({
+        workerId,
+        date,
+        challan,
+        workerInvoiceNo,
+        notes,
+        overall,
+        portions,
+        reason,
+      }),
+    [
+      workerId,
+      date,
+      challan,
+      workerInvoiceNo,
+      notes,
+      overall,
+      portions,
+      reason,
+    ],
+  );
   const [baseline, setBaseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     snapshot !== baseline,

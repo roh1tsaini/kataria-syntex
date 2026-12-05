@@ -1,5 +1,4 @@
 import type { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
 import { Button } from "@/ui/components/ui/button";
 import { ChevronLeft, PanelLeft, X } from "lucide-react";
@@ -98,32 +97,5 @@ export function SidebarIcon({ open }: { open?: boolean }) {
         stroke="none"
       />
     </PanelLeft>
-  );
-}
-
-/** Dialog corner close: standardized close button wired to dismiss. */
-export function DialogIconButton({
-  className,
-  label = "Close",
-  disabled,
-}: {
-  className?: string;
-  label?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <DialogPrimitive.Close
-      data-slot="dialog-close"
-      disabled={disabled}
-      render={
-        <CloseButton
-          label={label}
-          className={cn(
-            "absolute top-(--overlay-padding) right-(--overlay-padding)",
-            className,
-          )}
-        />
-      }
-    />
   );
 }

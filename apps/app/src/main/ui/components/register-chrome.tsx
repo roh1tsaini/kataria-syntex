@@ -20,7 +20,7 @@ import {
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 
 export function RegisterCardHeader({
   children,
@@ -146,8 +146,7 @@ export function RegisterCard({
     if (!showedSkeleton.current && !handoff && !swapped) return;
     showedSkeleton.current = false;
     if (typeof root.animate !== "function") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (reduced?.matches) return;
+    if (reducedMotionList()?.matches) return;
     const { duration, easing } = getMotionTiming("enter");
     if (duration === 0) return;
     // Opacity only: a transform would make the card a containing block and

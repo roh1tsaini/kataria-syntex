@@ -35,6 +35,7 @@ import {
   useAuth,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 const loadChallanSeriesDialog = () =>
   import("@/ui/components/challan-series-dialog").then((module) => ({
@@ -555,7 +556,7 @@ export function ChallansPage() {
                 singular: "Saved challan",
                 value: companyId
                   ? summary
-                    ? summary.count.toLocaleString("en-IN")
+                    ? fmtInt(summary.count)
                     : undefined
                   : "0",
               },
@@ -563,7 +564,7 @@ export function ChallansPage() {
                 label: "Total rows",
                 value: companyId
                   ? summary
-                    ? summary.totalRows.toLocaleString("en-IN")
+                    ? fmtInt(summary.totalRows)
                     : undefined
                   : "0",
               },
@@ -848,9 +849,9 @@ export function ChallansPage() {
                                   <div className="table-secondary">
                                     {[
                                       row.totalBags > 0 &&
-                                        `${row.totalBags.toLocaleString("en-IN")} bags`,
+                                        `${fmtInt(row.totalBags)} bags`,
                                       row.totalCones > 0 &&
-                                        `${row.totalCones.toLocaleString("en-IN")} cones`,
+                                        `${fmtInt(row.totalCones)} cones`,
                                     ]
                                       .filter(Boolean)
                                       .join(" · ")}

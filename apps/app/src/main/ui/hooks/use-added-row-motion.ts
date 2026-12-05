@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 
 /** Repeating rows staff add inside an entry form: wide item cards and phone row summaries. */
 const ADDED_ROW = "form .job-batch, form .row-summary";
@@ -14,8 +14,7 @@ export async function animateRowRemoval(
   element: HTMLElement | null | undefined,
 ): Promise<void> {
   if (!element || typeof element.animate !== "function") return;
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  if (reduced?.matches) return;
+  if (reducedMotionList()?.matches) return;
   const { duration, easing } = getMotionTiming("exit");
   if (duration === 0) return;
   try {
@@ -42,14 +41,13 @@ export function useAddedRowMotion<T extends HTMLElement>() {
   useEffect(() => {
     const root = ref.current;
     if (!root || typeof MutationObserver === "undefined") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     // Rows rendered with the form's first frames are its starting state.
     let ready = false;
     const frame = requestAnimationFrame(() => {
       ready = true;
     });
     const observer = new MutationObserver((records) => {
-      if (!ready || reduced?.matches) return;
+      if (!ready || reducedMotionList()?.matches) return;
       const added = records.flatMap((record) =>
         [...record.addedNodes].filter(
           (node): node is HTMLElement =>

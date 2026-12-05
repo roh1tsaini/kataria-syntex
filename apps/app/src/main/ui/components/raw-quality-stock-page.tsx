@@ -38,6 +38,7 @@ import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import { referenceLabel } from "@/ui/lib/reference-label";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 type ViewFilter = "active" | "all";
 
@@ -101,7 +102,7 @@ export function RawQualityStockPage({
   const visibleGroups = useMemo(() => {
     const words = deferredSearch
       .trim()
-      .toLocaleLowerCase()
+      .toLowerCase()
       .split(/\s+/)
       .filter(Boolean);
     return groups.filter((group) => {
@@ -129,7 +130,7 @@ export function RawQualityStockPage({
         ]),
       ]
         .join(" ")
-        .toLocaleLowerCase();
+        .toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
   }, [groups, filter, deferredSearch]);
@@ -158,9 +159,7 @@ export function RawQualityStockPage({
             {
               label: "Checks needed",
               singular: "Check needed",
-              value: query.data
-                ? totals.checkRequiredCount.toLocaleString("en-IN")
-                : undefined,
+              value: query.data ? fmtInt(totals.checkRequiredCount) : undefined,
             },
             {
               label: "Check difference",

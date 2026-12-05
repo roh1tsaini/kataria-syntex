@@ -360,6 +360,7 @@ const REQUIRED_EAGER_CSS = [
 
 /** Skeleton markup files whose `className` lists must all be styled. */
 const SKELETON_SURFACES = [
+  "shell-boot-skeleton.tsx",
   "page-skeletons.tsx",
   "public-skeletons.tsx",
   "register-chrome.tsx",
@@ -441,7 +442,7 @@ test("every custom skeleton class is defined by a stylesheet in the eager closur
 });
 
 test("ShellBootSkeleton mirrors the shell's phone DOM and carries its stylesheets", () => {
-  const skeletons = readSource("page-skeletons.tsx");
+  const skeletons = readSource("shell-boot-skeleton.tsx");
   // The boot skeleton self-imports the shell stylesheets: the lazy chunk that
   // otherwise carries them is held off screen while this skeleton paints.
   for (const specifier of [
@@ -460,7 +461,6 @@ test("ShellBootSkeleton mirrors the shell's phone DOM and carries its stylesheet
   // would jump the page column when the real shell replaces it.
   const boot = skeletons.slice(
     skeletons.indexOf("export function ShellBootSkeleton"),
-    skeletons.indexOf("export const SHELL_ROUTES"),
   );
   const bootPanel = boot.indexOf('"shell-sidebar-panel"');
   expect(bootPanel, "ShellBootSkeleton holds a sidebar panel").toBeGreaterThan(

@@ -69,6 +69,7 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 type ColorRecord = Extract<MasterRecord, { kind: "color" }>;
 
@@ -101,14 +102,21 @@ const DOSE_UNITS: { value: DoseUnit; label: string }[] = [
   { value: "grams_per_kg", label: "g per kg" },
 ];
 
+// Dose figures carry decimals, so they keep their own hoisted formatters: one
+// instance for the session instead of one per rendered row.
+const DOSE_PERCENT_FORMAT = new Intl.NumberFormat("en-IN", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 4,
+});
+const DOSE_GRAMS_FORMAT = new Intl.NumberFormat("en-IN", {
+  maximumFractionDigits: 3,
+});
+
 /** A read-only dose: percent with three decimals, grams per kg as typed. */
 function formatDose(gramsPerKg: number, unit: DoseUnit): string {
   return unit === "percent"
-    ? (gramsPerKg / 10).toLocaleString("en-IN", {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 4,
-      })
-    : gramsPerKg.toLocaleString("en-IN", { maximumFractionDigits: 3 });
+    ? DOSE_PERCENT_FORMAT.format(gramsPerKg / 10)
+    : DOSE_GRAMS_FORMAT.format(gramsPerKg);
 }
 
 function createIngredient(): RecipeIngredientDraft {
@@ -232,7 +240,7 @@ function IngredientInputs({
         <Field>
           <FieldLabel>
             {batchKg !== null
-              ? `For ${batchKg.toLocaleString("en-IN")} kg batch`
+              ? `For ${fmtInt(batchKg)} kg batch`
               : "Batch amount"}
           </FieldLabel>
           <div
@@ -424,27 +432,48 @@ export function ColorRecipeForm({
   >({});
   const [itemSheet, setItemSheet] = useState<IngredientSheetState | null>(null);
 
-  const snapshot = JSON.stringify([
-    colorId,
-    shadeName,
-    shadeCode,
-    isDark,
-    yarnName,
-    yarnType,
-    labDipRef,
-    timeMinutes,
-    temperatureC,
-    liquorRatio,
-    bathPh,
-    targetBatchKg,
-    steps,
-    // Compared as grams per kg, so switching the unit alone is not a change.
-    items.map((row) => [
-      row.name,
-      row.role,
-      gramsPerKgFromDoseText(row.dose, unit),
-    ]),
-  ]);
+  // Serialized once per change instead of on every keystroke render.
+  const snapshot = useMemo(
+    () =>
+      JSON.stringify([
+        colorId,
+        shadeName,
+        shadeCode,
+        isDark,
+        yarnName,
+        yarnType,
+        labDipRef,
+        timeMinutes,
+        temperatureC,
+        liquorRatio,
+        bathPh,
+        targetBatchKg,
+        steps,
+        // Compared as grams per kg, so switching the unit alone is not a change.
+        items.map((row) => [
+          row.name,
+          row.role,
+          gramsPerKgFromDoseText(row.dose, unit),
+        ]),
+      ]),
+    [
+      colorId,
+      shadeName,
+      shadeCode,
+      isDark,
+      yarnName,
+      yarnType,
+      labDipRef,
+      timeMinutes,
+      temperatureC,
+      liquorRatio,
+      bathPh,
+      targetBatchKg,
+      steps,
+      unit,
+      items,
+    ],
+  );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
     snapshot !== baseline,
@@ -936,7 +965,7 @@ export function ColorRecipeForm({
             <h2 className="form-section-title">Batch calculator</h2>
             {validBatchKg !== null && (
               <Badge variant="default" className="status-badge">
-                Scaling for {validBatchKg.toLocaleString("en-IN")} kg
+                Scaling for {fmtInt(validBatchKg)} kg
               </Badge>
             )}
           </div>
@@ -1005,9 +1034,7 @@ export function ColorRecipeForm({
           >
             <div className="draft-total-cell">
               <span className="draft-total-label">Ingredients</span>
-              <span className="draft-total-value">
-                {summary.count.toLocaleString("en-IN")}
-              </span>
+              <span className="draft-total-value">{fmtInt(summary.count)}</span>
             </div>
             <div className="draft-total-cell">
               <span className="draft-total-label">Recipe total</span>
@@ -1021,7 +1048,7 @@ export function ColorRecipeForm({
             {validBatchKg !== null && (
               <div className="draft-total-cell">
                 <span className="draft-total-label">
-                  For {validBatchKg.toLocaleString("en-IN")} kg batch
+                  For {fmtInt(validBatchKg)} kg batch
                 </span>
                 <span className="draft-total-value">
                   {batchTotal ? (
@@ -1073,7 +1100,7 @@ export function ColorRecipeForm({
                         ? []
                         : [
                             scaledGrams !== null && validBatchKg !== null
-                              ? `${formatScaledWeight(scaledGrams)} for ${validBatchKg.toLocaleString("en-IN")} kg batch`
+                              ? `${formatScaledWeight(scaledGrams)} for ${fmtInt(validBatchKg)} kg batch`
                               : grams !== null
                                 ? "No batch weight set"
                                 : "Dose not entered yet",

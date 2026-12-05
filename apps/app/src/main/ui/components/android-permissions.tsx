@@ -31,7 +31,8 @@ import type {
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
-import { BackButton, DialogIconButton } from "@/ui/components/icon-button";
+import { DialogIconButton } from "@/ui/components/dialog-icon-button";
+import { BackButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { SystemNoticeHeader } from "@/ui/components/system-notice-header";

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMemo, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   WORK_ROLE_PERMISSION_CATALOG,
   type WorkPermission,
@@ -103,7 +103,10 @@ function RoleForm({
     : WORK_ROLE_PERMISSION_CATALOG.filter((permission) =>
         permissions.includes(permission),
       );
-  const snapshot = JSON.stringify([name, all, selectedPermissions]);
+  const snapshot = useMemo(
+    () => JSON.stringify([name, all, selectedPermissions]),
+    [name, all, selectedPermissions],
+  );
   const [baseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     snapshot !== baseline,

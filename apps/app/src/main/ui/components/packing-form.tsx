@@ -86,6 +86,7 @@ import {
 import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 const NONE_TARE = "__none__";
 const NONE_TARE_LABEL = "None (0 g)";
@@ -784,24 +785,42 @@ export function PackingForm({
         !initialDraft.denier),
     ),
   );
-  const [wasAutoOpen, setWasAutoOpen] = useState(autoOpenDetails);
-  if (autoOpenDetails !== wasAutoOpen) {
-    setWasAutoOpen(autoOpenDetails);
+  // `autoOpenDetails` arriving is a one-shot: remember it in a ref so the
+  // reopen never costs a second render of the whole form.
+  const autoOpenSeen = useRef(autoOpenDetails);
+  if (autoOpenSeen.current !== autoOpenDetails) {
+    autoOpenSeen.current = autoOpenDetails;
     if (autoOpenDetails) setDetailsOpen(true);
   }
 
-  const snapshot = JSON.stringify([
-    sourceBatchId,
-    date,
-    lotNo,
-    customerId,
-    colorId,
-    denier,
-    tube.id,
-    boxTare.id,
-    remarks,
-    boxes,
-  ]);
+  // Serialized once per change instead of on every keystroke render.
+  const snapshot = useMemo(
+    () =>
+      JSON.stringify([
+        sourceBatchId,
+        date,
+        lotNo,
+        customerId,
+        colorId,
+        denier,
+        tube.id,
+        boxTare.id,
+        remarks,
+        boxes,
+      ]),
+    [
+      sourceBatchId,
+      date,
+      lotNo,
+      customerId,
+      colorId,
+      denier,
+      tube.id,
+      boxTare.id,
+      remarks,
+      boxes,
+    ],
+  );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
     snapshot !== baseline,
@@ -1393,7 +1412,7 @@ export function PackingForm({
                 });
                 const nextEmpty = !nextLot.trim() || !nextColor || !nextDenier;
                 setDetailsOpen(nextEmpty);
-                setWasAutoOpen(nextEmpty);
+                autoOpenSeen.current = nextEmpty;
               }}
             />
           )}
@@ -1516,13 +1535,13 @@ export function PackingForm({
               <div className="draft-total-cell">
                 <span className="draft-total-label">Boxes</span>
                 <span className="draft-total-value">
-                  {totals.totalBoxes.toLocaleString("en-IN")}
+                  {fmtInt(totals.totalBoxes)}
                 </span>
               </div>
               <div className="draft-total-cell">
                 <span className="draft-total-label">Cones</span>
                 <span className="draft-total-value">
-                  {totals.totalCones.toLocaleString("en-IN")}
+                  {fmtInt(totals.totalCones)}
                 </span>
               </div>
               <div className="draft-total-cell">

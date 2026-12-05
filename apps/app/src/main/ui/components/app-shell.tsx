@@ -55,6 +55,7 @@ import { Button } from "@/ui/components/ui/button";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
+import { reducedMotionList } from "@/ui/lib/motion";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -235,10 +236,16 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     hasPendingSave,
   );
   const hasTask = new URLSearchParams(location.search).has(TASK_PARAM);
-  const [workspacePhone, setWorkspacePhone] = useState(phone);
-  // Keep the route mounted while its fields and controls reflow at the breakpoint.
-  if (workspacePhone !== phone && !pendingSave && !hasTask)
-    setWorkspacePhone(phone);
+  // Keep the route mounted while its fields and controls reflow at the
+  // breakpoint: the hold freezes the last settled form factor instead of
+  // writing state during render, which re-rendered the whole shell twice for
+  // one breakpoint change.
+  const [heldPhone, setHeldPhone] = useState(phone);
+  const holdingPhone = pendingSave || hasTask;
+  const workspacePhone = holdingPhone ? heldPhone : phone;
+  useLayoutEffect(() => {
+    if (!holdingPhone && heldPhone !== phone) setHeldPhone(phone);
+  }, [holdingPhone, heldPhone, phone]);
   // The first company arriving after start is not a company change: keep the
   // shell, its tabs and the open page instead of remounting them.
   const [company, setCompany] = useState({ id: companyId, switches: 0 });
@@ -620,7 +627,7 @@ function Shell({
       delete col?.dataset.scrollDirection;
       return;
     }
-    const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const reducedQuery = reducedMotionList();
     let lastTop = container.scrollTop;
     // Same-direction travel since the last reversal, so slow drags that move
     // a pixel or two per event still cross the thresholds.
@@ -649,7 +656,7 @@ function Shell({
 
     const checkUnfold = () => {
       if (
-        reducedQuery.matches ||
+        reducedQuery?.matches ||
         container.scrollTop <= PRIMARY_ACTION_TOP ||
         !canScroll
       ) {
@@ -665,7 +672,7 @@ function Shell({
         travel =
           Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
       }
-      if (reducedQuery.matches || top <= PRIMARY_ACTION_TOP || !canScroll) {
+      if (reducedQuery?.matches || top <= PRIMARY_ACTION_TOP || !canScroll) {
         expand();
         return;
       }
@@ -691,7 +698,7 @@ function Shell({
     updateScrollable();
     expand();
     container.addEventListener("scroll", onScroll, { passive: true });
-    reducedQuery.addEventListener("change", expand);
+    reducedQuery?.addEventListener("change", expand);
     resize.observe(container);
     const main = container.firstElementChild;
     if (main) resize.observe(main, { box: "border-box" });
@@ -699,7 +706,7 @@ function Shell({
     if (stage && stage !== main) resize.observe(stage);
     return () => {
       container.removeEventListener("scroll", onScroll);
-      reducedQuery.removeEventListener("change", expand);
+      reducedQuery?.removeEventListener("change", expand);
       resize.disconnect();
       layoutFrame.cancel();
       expand();
@@ -1120,11 +1127,7 @@ function Shell({
                   const moving =
                     page.hasAttribute("data-active") ||
                     Math.abs(page.getBoundingClientRect().x) > 1;
-                  if (
-                    moving &&
-                    !window.matchMedia("(prefers-reduced-motion: reduce)")
-                      .matches
-                  )
+                  if (moving && !reducedMotionList()?.matches)
                     page.classList.add("drawer-moving");
                   else page.classList.remove("drawer-moving");
                 }}

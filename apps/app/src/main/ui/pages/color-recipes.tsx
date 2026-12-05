@@ -20,6 +20,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
 import { ColorRecipeForm } from "@/ui/components/color-recipe-form";
+import { fmtInt } from "@kataria-syntex/shared/format";
 const MasterHistoryPage = lazy(() =>
   import("@/ui/components/master-history").then((module) => ({
     default: module.MasterHistoryPage,
@@ -177,7 +178,7 @@ export function ColorRecipesPage() {
   const filtered = useMemo(() => {
     const words = deferredSearch
       .trim()
-      .toLocaleLowerCase()
+      .toLowerCase()
       .split(/\s+/)
       .filter(Boolean);
     const list = colors.filter((color) => {
@@ -203,7 +204,7 @@ export function ColorRecipesPage() {
       ]
         .filter(Boolean)
         .join(" ")
-        .toLocaleLowerCase();
+        .toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
     const direction = sort.direction === "asc" ? 1 : -1;
@@ -344,7 +345,7 @@ export function ColorRecipesPage() {
                 value:
                   colorsQuery.isPending || colorsQuery.isError
                     ? undefined
-                    : colors.length.toLocaleString("en-IN"),
+                    : fmtInt(colors.length),
               },
               {
                 label: "Recipes",
@@ -352,14 +353,14 @@ export function ColorRecipesPage() {
                 value:
                   colorsQuery.isPending || colorsQuery.isError
                     ? undefined
-                    : savedRecipeCount.toLocaleString("en-IN"),
+                    : fmtInt(savedRecipeCount),
               },
               {
                 label: "Needs recipe",
                 value:
                   colorsQuery.isPending || colorsQuery.isError
                     ? undefined
-                    : missingRecipeCount.toLocaleString("en-IN"),
+                    : fmtInt(missingRecipeCount),
               },
             ]}
           />

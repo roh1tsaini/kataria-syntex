@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { syncNativeAppearance, normalizeColorHex } from "@/lib/platform";
 import { getMotionTiming } from "@/ui/lib/motion";
 import {
@@ -483,15 +483,37 @@ function useStoreValue<T>(value: () => T) {
 }
 
 export function useTheme() {
-  return {
-    theme: useStoreValue(() => theme),
-    preference: useStoreValue(() => preference),
-    skin: useStoreValue(() => skin),
-    textSize: useStoreValue(() => textSize),
-    contrast: useStoreValue(() => contrast),
-    borderContrast: useStoreValue(() => borderContrast),
-    contrastColor: useStoreValue(() => contrastColor),
-    solidSurfaces: useStoreValue(() => solidSurfaces),
-    ...appearanceActions,
-  };
+  const currentTheme = useStoreValue(() => theme);
+  const currentPreference = useStoreValue(() => preference);
+  const currentSkin = useStoreValue(() => skin);
+  const currentTextSize = useStoreValue(() => textSize);
+  const currentContrast = useStoreValue(() => contrast);
+  const currentBorderContrast = useStoreValue(() => borderContrast);
+  const currentContrastColor = useStoreValue(() => contrastColor);
+  const currentSolidSurfaces = useStoreValue(() => solidSurfaces);
+  // One value per appearance change: a fresh object literal on every render
+  // re-ran every consumer effect that lists the theme it reads.
+  return useMemo(
+    () => ({
+      theme: currentTheme,
+      preference: currentPreference,
+      skin: currentSkin,
+      textSize: currentTextSize,
+      contrast: currentContrast,
+      borderContrast: currentBorderContrast,
+      contrastColor: currentContrastColor,
+      solidSurfaces: currentSolidSurfaces,
+      ...appearanceActions,
+    }),
+    [
+      currentTheme,
+      currentPreference,
+      currentSkin,
+      currentTextSize,
+      currentContrast,
+      currentBorderContrast,
+      currentContrastColor,
+      currentSolidSurfaces,
+    ],
+  );
 }

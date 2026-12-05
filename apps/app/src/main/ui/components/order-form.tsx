@@ -409,16 +409,20 @@ export function OrderForm({
       (save.reason === "conflict" || save.reason === "expired"));
   const locked = busy || blocked;
   usePendingSaveGuard(locked);
-  const snapshot = JSON.stringify([
-    party,
-    date,
-    due,
-    location,
-    type,
-    reference,
-    notes,
-    lines,
-  ]);
+  const snapshot = useMemo(
+    () =>
+      JSON.stringify([
+        party,
+        date,
+        due,
+        location,
+        type,
+        reference,
+        notes,
+        lines,
+      ]),
+    [party, date, due, location, type, reference, notes, lines],
+  );
   const [baseline, setBaseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
     snapshot !== baseline,

@@ -93,6 +93,7 @@ import {
 import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 const NONE_LOCATION = "__none__";
 /** Use the chosen party's default delivery location once parties load. */
@@ -986,33 +987,63 @@ export function ChallanForm({
   const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({});
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
-  const snapshot = JSON.stringify([
-    challanType,
-    customHeading,
-    customSeries,
-    date,
-    partyId,
-    deliveryLocationId,
-    consigneePartyId,
-    consigneeName,
-    consigneeAddress,
-    throughPartyId,
-    through,
-    ppRrMrNo,
-    lrNo,
-    vehicleNo,
-    driver,
-    ewayBillNo,
-    brokerId,
-    broker,
-    buyersOrderNo,
-    invoiceNo,
-    hsnCode,
-    remarks,
-    rows,
-    unit,
-    reason,
-  ]);
+  const snapshot = useMemo(
+    () =>
+      JSON.stringify([
+        challanType,
+        customHeading,
+        customSeries,
+        date,
+        partyId,
+        deliveryLocationId,
+        consigneePartyId,
+        consigneeName,
+        consigneeAddress,
+        throughPartyId,
+        through,
+        ppRrMrNo,
+        lrNo,
+        vehicleNo,
+        driver,
+        ewayBillNo,
+        brokerId,
+        broker,
+        buyersOrderNo,
+        invoiceNo,
+        hsnCode,
+        remarks,
+        rows,
+        unit,
+        reason,
+      ]),
+    [
+      challanType,
+      customHeading,
+      customSeries,
+      date,
+      partyId,
+      deliveryLocationId,
+      consigneePartyId,
+      consigneeName,
+      consigneeAddress,
+      throughPartyId,
+      through,
+      ppRrMrNo,
+      lrNo,
+      vehicleNo,
+      driver,
+      ewayBillNo,
+      brokerId,
+      broker,
+      buyersOrderNo,
+      invoiceNo,
+      hsnCode,
+      remarks,
+      rows,
+      unit,
+      reason,
+    ],
+  );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
     snapshot !== baseline,
@@ -1768,19 +1799,19 @@ export function ChallanForm({
               <div className="draft-total-cell">
                 <span className="draft-total-label">Items</span>
                 <span className="draft-total-value">
-                  {totals.totalRows.toLocaleString("en-IN")}
+                  {fmtInt(totals.totalRows)}
                 </span>
               </div>
               <div className="draft-total-cell">
                 <span className="draft-total-label">Bags</span>
                 <span className="draft-total-value">
-                  {totals.totalBags.toLocaleString("en-IN")}
+                  {fmtInt(totals.totalBags)}
                 </span>
               </div>
               <div className="draft-total-cell">
                 <span className="draft-total-label">Cones</span>
                 <span className="draft-total-value">
-                  {totals.totalCones.toLocaleString("en-IN")}
+                  {fmtInt(totals.totalCones)}
                 </span>
               </div>
               <div className="draft-total-cell">

@@ -53,6 +53,7 @@ import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
+import { foldSearch } from "@kataria-syntex/shared/format";
 
 /**
  * Reference pickers keep typing in the field. Their dropdown offers matches
@@ -228,8 +229,8 @@ function indexOptions(options: PickerOption[]) {
   const entries = options.map((option) => ({
     option,
     searchName: option.keywords?.length
-      ? [option.name, ...option.keywords].join("|").toLocaleLowerCase()
-      : option.name.toLocaleLowerCase(),
+      ? foldSearch([option.name, ...option.keywords].join("|"))
+      : foldSearch(option.name),
   }));
   const ids = options.map((option) => option.id);
   return {
@@ -239,7 +240,7 @@ function indexOptions(options: PickerOption[]) {
     groups: groupOptions(options),
     byId: new Map(options.map((option) => [option.id, option])),
     exactNames: new Set(
-      options.map((option) => option.name.trim().toLocaleLowerCase()),
+      options.map((option) => foldSearch(option.name.trim())),
     ),
   };
 }
@@ -517,7 +518,7 @@ export function PickerField({
   const optionIndex = getOptionIndex(options);
   const selected = value === null ? null : optionIndex.byId.get(value);
   const typedName = query?.trim() ?? "";
-  const search = typedName.toLocaleLowerCase();
+  const search = foldSearch(typedName);
   const canCreate = Boolean(
     onAdd && addLabel && typedName && !optionIndex.exactNames.has(search),
   );
@@ -539,7 +540,7 @@ export function PickerField({
       };
 
     const matching: PickerOption[] = [];
-    if (optional && clearLabel.toLocaleLowerCase().includes(search))
+    if (optional && foldSearch(clearLabel).includes(search))
       matching.push(clearOption);
     for (const { option, searchName } of optionIndex.entries) {
       if (searchName.includes(search)) matching.push(option);

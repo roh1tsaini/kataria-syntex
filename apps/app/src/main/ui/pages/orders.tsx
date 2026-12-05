@@ -62,6 +62,7 @@ import {
   undoOrderCompletion,
   type OrderCompletionReasonDraft,
 } from "@/ui/components/order-details";
+import { fmtInt } from "@kataria-syntex/shared/format";
 const OrderHistoryPage = lazy(() =>
   import("@/ui/components/order-history").then((module) => ({
     default: module.OrderHistoryPage,
@@ -975,21 +976,23 @@ export function OrdersPage() {
                 metrics={[
                   {
                     label: "Open",
-                    value: firstPage?.summary.openCount.toLocaleString("en-IN"),
+                    value: firstPage
+                      ? fmtInt(firstPage.summary.openCount)
+                      : undefined,
                   },
                   {
                     label: "In progress",
-                    value:
-                      firstPage?.summary.inProgressCount.toLocaleString(
-                        "en-IN",
-                      ),
+                    value: firstPage
+                      ? fmtInt(firstPage.summary.inProgressCount)
+                      : undefined,
                   },
                   {
                     label: "Completed",
-                    value:
-                      firstPage?.summary.completedCount.toLocaleString("en-IN"),
+                    value: firstPage
+                      ? fmtInt(firstPage.summary.completedCount)
+                      : undefined,
                     detail: firstPage?.summary.cancelledCount
-                      ? `${firstPage.summary.cancelledCount.toLocaleString("en-IN")} cancelled`
+                      ? `${fmtInt(firstPage.summary.cancelledCount)} cancelled`
                       : undefined,
                   },
                 ]}

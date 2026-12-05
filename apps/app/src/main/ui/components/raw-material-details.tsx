@@ -16,6 +16,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
+import { fmtInt } from "@kataria-syntex/shared/format";
 
 /**
  * The lead figure the Stock action also reports. A count that is needed and a
@@ -36,7 +37,7 @@ function remainingFigure(stock: RawStockSummary | undefined): {
 }
 
 function countText(count: number, one: string, many: string) {
-  return `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;
+  return `${fmtInt(count)} ${count === 1 ? one : many}`;
 }
 
 type RawMaterialDetailsPageProps = {

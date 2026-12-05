@@ -275,7 +275,7 @@ test("mounted register pages never swap in a toolbar skeleton", () => {
 });
 
 test("the boot shell paints its real chrome and never a skeleton bar", () => {
-  const skeletons = readSource("page-skeletons.tsx");
+  const skeletons = readSource("shell-boot-skeleton.tsx");
   const boot = componentSource(skeletons, "export function ShellBootSkeleton");
   expect(
     boot.length,
@@ -325,7 +325,7 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
 });
 
 test("the boot shell spends its phone header on one circle and one bottom search", () => {
-  const skeletons = readSource("page-skeletons.tsx");
+  const skeletons = readSource("shell-boot-skeleton.tsx");
   const boot = componentSource(skeletons, "export function ShellBootSkeleton");
   expect(boot.length).toBeGreaterThan(0);
 
