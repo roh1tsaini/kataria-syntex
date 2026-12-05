@@ -94,6 +94,7 @@
   - Commit all finished work in the folder, including other agents' finished changes, so nothing stays on one device only. Leave out work another agent is still in the middle of.
 - CI: use GitHub Actions freely to test and deploy. Do not limit runs, shards or reruns to save Actions minutes; if the private-repo minutes run out, Rohit makes the repository public.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
+- The agent VM is small: one core and little free disk. Install only what the task in hand needs, use tools already present, and never add a second toolchain, a spare browser set or a package cache to keep around. Clear temporary downloads, browser caches and build output when a task ends, and ask before any download over 1 GB.
 - Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
 - Data loss and factory-PC outages matter most; never assume local hosting.
 - Never create `rules.md` or a second memory file.

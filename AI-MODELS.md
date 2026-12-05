@@ -70,11 +70,11 @@ Continue the thread that errored; send `continue` and let it resume with its con
 
 Hydrogen has the stronger vision. Every screenshot, image, mockup, chart or rendered UI state that needs a verdict goes to it. DeepSeek may read images while working, but it does not sign off visually. If Hydrogen is unavailable or the task does not qualify for it, report the visual check as not done rather than guessing.
 
-## Concurrency
+## Concurrency and machine load
 
-- At most 6 sub-agents at once.
+- At most 4 sub-agents at once.
 - At most 2 Hydrogen reviews at once.
-- Browser tests, builds and other heavy compute only while 1 or 2 sub-agents are working.
+- Heavy work runs alone. Builds, Playwright suites, repo-wide typecheck, lint, tests and installs take the whole machine: start them only with no sub-agents running, and wait for running sub-agents to finish first.
 
 ## Sub-agent briefs
 
