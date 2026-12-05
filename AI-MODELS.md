@@ -1,21 +1,21 @@
 # AI models for agents
 
-## Coordinator and sub-agent roles
+## Coordinator
 
-The main conversation agent is the coordinator. It talks with Rohit, gives guidance and recommendations, breaks work into clear tasks, assigns and controls sub-agents, runs the three stages below in order, and confirms the result matches what Rohit asked for. The main agent does not write code directly; sub-agents handle coding, research, documentation, reviews and other tasks.
+The main conversation agent is the coordinator. It guides Rohit, splits work into clear tasks, assigns sub-agents, and confirms the result matches the request. It never writes code itself.
 
 ## Model roster
 
-| Role                                                 | Model               | Exact model string                      | Provider + instance           | Thinking options                         |
-| ---------------------------------------------------- | ------------------- | --------------------------------------- | ----------------------------- | ---------------------------------------- |
-| All work, then the first-pass audit of that work     | DeepSeek V4.1 Flash | `mistral_vibe/deepseek-v4-1-flash-1017` | Mistral Vibe (`mistral_vibe`) | `thinking: max`, always                  |
-| Final check before sign-off, including UI and vision | Gemini 4 Hydrogen   | `gemini-4-hydrogen`                     | Antigravity accounts 0 to 4   | `thought_level: high`, `xhigh` when hard |
+| Role                                  | Model               | Exact model string                      | Provider + instance           | Thinking                                 |
+| ------------------------------------- | ------------------- | --------------------------------------- | ----------------------------- | ---------------------------------------- |
+| All work, then the audit of that work | DeepSeek V4.1 Flash | `mistral_vibe/deepseek-v4-1-flash-1017` | Mistral Vibe (`mistral_vibe`) | `thinking: max`, always                  |
+| Final check before sign-off           | Gemini 4 Hydrogen   | `gemini-4-hydrogen`                     | Antigravity accounts 0 to 4   | `thought_level: high`, `xhigh` when hard |
 
-Both models are good. They differ in cost, not quality: DeepSeek capacity is plentiful and runs on every task, while Gemini 4 Hydrogen is limited, so it is spent on final checks rather than on every task. No other model and no other account is in scope unless Rohit authorizes it in chat.
+DeepSeek capacity is plentiful and runs on every task. Gemini 4 Hydrogen is limited, so it only runs where this file says. Any other model or account is out of scope.
 
-### Antigravity accounts for Gemini 4 Hydrogen
+### Hydrogen accounts
 
-Use `gemini-4-hydrogen` on any antigravity account from 0 upwards. The accounts below are equivalent; give each concurrent review its own account so one account's rate limit does not stall the others.
+Any account from 0 to 4, all equivalent. Give each concurrent review its own account so one rate limit does not stall the others.
 
 | Account              | Provider instance id  |
 | -------------------- | --------------------- |
@@ -25,70 +25,66 @@ Use `gemini-4-hydrogen` on any antigravity account from 0 upwards. The accounts 
 | Antigravity_real_3   | `antigravity_real`    |
 | Antigravity_biz_4    | `antigravity_biz_4`   |
 
-Do not use pro. Never delegate to the `vega_pro` account (provider instance `antigravity`) and never select the `gemini-pro-orchestrator`, `gemini-pro-orchestrator-neon` or `gemini-pro-orchestrator-argon` models.
+Never use the `vega_pro` account or any `gemini-pro-orchestrator` model.
 
-## How work flows
+## Work flow
 
-Three stages, always in this order.
+1. **DeepSeek does the work.** Coding, documentation, tests, research, exploration. Split independent pieces across sub-agents.
+2. **A second DeepSeek audits it.** A sub-agent that did not write it looks for bugs, edge cases, wrong assumptions and drift from the request. The writer fixes what it finds. This is where most checking happens.
+3. **Hydrogen gives the final check** when the next section says so. It reads the audited result as a finished product: code, UI, screenshots and interaction states. Findings go back to the DeepSeek sub-agent that owns the work.
 
-1. **DeepSeek V4.1 Flash does the work.** Coding, editing, documentation, tests, research, exploration: whatever the task needs, at `thinking: max`. Split independent pieces across several DeepSeek sub-agents.
-2. **DeepSeek V4.1 Flash audits that work.** Hand the finished work to a second DeepSeek sub-agent that did not write it, briefed to find what is wrong: bugs, edge cases, wrong assumptions, spec mismatches, and anything that drifts from what Rohit asked for. The writer fixes what the audit finds. This pass carries most of the checking, and it costs no Hydrogen capacity.
-3. **Gemini 4 Hydrogen gives the final check.** Only for work that earns it (see the next section). It reads the audited result as a finished product, with the request in hand, and covers code and UI together, including screenshots, layout, interaction states and browser checks, because its vision is the stronger one. Findings go back to the DeepSeek sub-agent that owns the work.
+Do not skip step 2, and do not open step 3 for every task.
 
-Do not skip stage 2 to reach stage 3 sooner. Do not open stage 3 for every task.
+## When Hydrogen gets the final check
 
-## When Gemini 4 Hydrogen gets the final check
+Send it:
 
-Hydrogen is limited, so it is not for every task. Send it:
-
-- Anything Rohit will see: layout, UI, interaction, motion, light and dark themes, phone and wide viewports.
-- Large or risky changes: many files, shared or load-bearing code, auth, permissions, migrations, money, data loss, security.
+- Anything Rohit will see: layout, UI, interaction, motion, light and dark themes, phone and wide.
+- Large or risky changes: many files, shared code, auth, permissions, migrations, money, data loss, security.
 - Work about to land: a PR, a merge, a release, or a hand-off Rohit will act on.
-- Work where the DeepSeek audit came back thin, disagreed with itself, or flagged something it could not settle.
+- Work where the DeepSeek audit came back thin or could not settle something.
 
-Do not spend it on:
+Skip it:
 
 - Trivial edits: a typo, a one-line fix, formatting or lint only.
-- Documentation and comment changes with no behaviour.
-- Small internal refactors, and exploratory work that gets thrown away.
+- Documentation and comments with no behaviour.
+- Small internal refactors and throwaway exploration.
 - Any task Rohit says to run without it.
 
-When a task sits near the line, treat it as small and let the DeepSeek audit carry it.
+When a task sits near the line, treat it as small.
 
-## Errors and continuing threads
+## Thinking levels
 
-When a thread or chat returns an error, continue it in the same thread. Send `continue` to that thread and let it pick up with its context intact, instead of opening a new chat or thread for the same task.
+- DeepSeek never runs below `thinking: max`.
+- Hydrogen raises from `high` to `xhigh` for large diffs, subtle layout or interaction bugs, deep design or spec audits, and anything where a miss would be expensive.
+- Never lower either to save time. Split the work across more sub-agents instead.
 
-- Keep the same thread through transient trouble: timeouts, dropped connections, provider hiccups, failed tool calls, truncated or interrupted turns.
-- A new chat starts from nothing. The briefing, the files read and the reasoning all get paid for twice, and whatever the old thread had learned is lost.
-- Retry in the same thread two or three times before calling it stuck. If it stays stuck, start a fresh thread, carry the findings so far into the new brief, and say why the old one was abandoned.
-- Quota is the one real exception. If the model's quota is used up, a new thread cannot help, because the same model and account are still out. Report it. For Hydrogen, move to another numbered antigravity account; for DeepSeek, stop and ask Rohit, per Guardrails.
-- Never route around an error by quietly switching models.
+## Errors and threads
 
-## Model roles
+Continue the thread that errored; send `continue` and let it resume with its context. A new chat starts from nothing, so the briefing and reasoning get paid for twice.
 
-- **DeepSeek V4.1 Flash** is the only model for coding execution, meaning writing and editing code, documentation and tests, and the default worker for research, codebase exploration and agentic tasks. It runs at `thinking: max` with no exceptions. It can read images for its own work, but its vision is the weaker of the two, so visual sign-off is Hydrogen's.
-- **Gemini 4 Hydrogen** is the reviewer and final checker, never a coding model. It has the stronger vision, so every screenshot, image, mockup, chart and rendered UI state that needs a verdict goes to it rather than to a DeepSeek sub-agent. It also handles the slow audits that need the most thought.
-- **Never assign coding execution to Gemini 4 Hydrogen or any other model.** A fallback happens only when Rohit explicitly authorizes it, such as when DeepSeek is unavailable; ask before substituting, per Guardrails.
-- Every documentation brief must point the writer to [AGENTS.md](AGENTS.md) Section 1.1 and Section 2.4 docs-only checks.
-- For UI and design changes, follow [apps/app/design.md](apps/app/design.md) Section 1 Design quality bar (phone and wide viewports, light and dark themes, corner radii, motion, readability).
-- Reviewers report findings; the DeepSeek sub-agent that owns the work applies the agreed fixes.
+- Retry two or three times before calling a thread stuck. If it stays stuck, start a fresh thread that carries the findings so far, and say why.
+- Quota is the one exception: a new thread cannot fix it. For Hydrogen, move to another account; for DeepSeek, stop and ask Rohit.
 
-## Concurrency, heavy compute and thinking levels
+## Vision
 
-- **Parallelism**: Run at most 6 sub-agents at once.
-- **Coding runs in parallel DeepSeek sub-agents**: DeepSeek V4.1 Flash takes every assignment; run several DeepSeek sub-agents at once for independent coding, documentation, research, audit and test pieces.
-- **Hydrogen capacity is scarce**: run at most 2 Hydrogen reviews at once, each on its own antigravity account, and only on tasks that clear the bar above.
-- **Heavy compute, builds and browser tests**: Run browser tests, builds or other heavy compute tasks only when 1 to 2 sub-agents are working, never while a larger batch is active.
-- **Thinking levels**: DeepSeek V4.1 Flash always runs at `thinking: max`. Gemini 4 Hydrogen runs at `thought_level: high` by default and at `xhigh` for the harder reviews: large diffs, subtle layout or interaction bugs, deep design and spec audits, and anything where a missed flaw would be expensive. Never below `high`.
+Hydrogen has the stronger vision. Every screenshot, image, mockup, chart or rendered UI state that needs a verdict goes to it. DeepSeek may read images while working, but it does not sign off visually. If Hydrogen is unavailable or the task does not qualify for it, report the visual check as not done rather than guessing.
+
+## Concurrency
+
+- At most 6 sub-agents at once.
+- At most 2 Hydrogen reviews at once.
+- Browser tests, builds and other heavy compute only while 1 or 2 sub-agents are working.
+
+## Sub-agent briefs
+
+- Documentation briefs point the writer to [AGENTS.md](AGENTS.md) Section 1.1 and Section 2.4 docs-only checks.
+- UI and design changes follow [apps/app/design.md](apps/app/design.md) Section 1 Design quality bar.
 
 ## Guardrails
 
-- Check live provider and model capabilities before the first delegation in a session to confirm both models are available and that the thinking values used here still exist.
-- Never trade thinking down to save time: DeepSeek V4.1 Flash stays at `thinking: max` and Gemini 4 Hydrogen stays at `thought_level: high` or `xhigh`. Split the work across more sub-agents instead.
-- Never silently switch away from the listed models. If a required model is unavailable, report it and ask before substituting.
-- On an error, continue the existing thread rather than opening a new chat or thread; a new thread is only warranted when the old one is stuck after retries, or when the quota for that model is spent and the work has to go elsewhere.
-- If a Hydrogen account is rate limited or unavailable, move to another numbered antigravity account. Never reach for a pro antigravity model or the `vega_pro` account instead. Once a task has cleared the bar, never drop its final check just to keep moving; say the check is outstanding.
-- Never ask a DeepSeek sub-agent for a visual verdict on a screenshot, image, mockup or rendered UI. Hydrogen gives that read. If Hydrogen capacity is gone, report the visual check as not done rather than substituting a guess.
-- If DeepSeek V4.1 Flash is unavailable for coding execution, stop and ask Rohit; never hand coding execution to Gemini 4 Hydrogen or any other model without his explicit authorization.
-- The newest user instruction in chat overrides these defaults.
+- Check live capabilities before the first delegation: both models available, and the thinking values above still exist.
+- Never assign coding execution to Hydrogen or any other model without Rohit's approval; if DeepSeek is unavailable, stop and ask.
+- Never switch models silently. Report the problem and ask.
+- Once work qualifies for the Hydrogen check, never drop it; say it is outstanding.
+- Newest user instruction wins.
