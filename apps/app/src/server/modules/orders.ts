@@ -13,17 +13,17 @@ import {
   sql,
 } from "drizzle-orm";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
-import { orderRecordSchema } from "@kataria-syntex/shared";
+import { orderRecordSchema } from "@kataria-syntex/shared/orders";
 import type {
   OrderCursor,
   OrderRecord,
   OrderSortKey,
-  OrderStatus,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import { alias } from "drizzle-orm/mysql-core";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { colors, orderLines, orders, parties } from "../db/schema";
-import type { Db } from "../lib/db";
+import type { Database, Db } from "../lib/db";
 import {
   containsWord,
   oppositeDirection,
@@ -43,10 +43,22 @@ export class OrderError extends Error {
   }
 }
 type OrderRow = typeof orders.$inferSelect;
+type OrderHydrationRow = OrderRow & { partyName?: string | null };
 
-export async function hydrateOrders(
+/**
+ * Lines and party names read the same ids independently. A Drizzle query starts
+ * only when it is awaited, so the caller decides whether the two reads run one
+ * after another or together: a TiDB transaction over HTTP issues one statement
+ * per round trip and rejects overlapping work, while a top-level read pays a
+ * single round trip for both.
+ */
+async function hydrateOrdersWith(
   db: Db,
-  rows: (OrderRow & { partyName?: string | null })[],
+  rows: OrderHydrationRow[],
+  read: <Lines, Parties>(
+    lines: PromiseLike<Lines>,
+    partyRows: PromiseLike<Parties>,
+  ) => Promise<[Lines, Parties]>,
 ): Promise<OrderRecord[]> {
   if (!rows.length) return [];
   const colorParty = alias(parties, "color_party");
@@ -55,8 +67,7 @@ export async function hydrateOrders(
       rows.filter((row) => !("partyName" in row)).map((row) => row.partyId),
     ),
   ];
-  // Lines and party names are independent reads of the same ids: together.
-  const [lines, partyRows] = await Promise.all([
+  const [lines, partyRows] = await read(
     db
       .select({
         line: getTableColumns(orderLines),
@@ -85,8 +96,8 @@ export async function hydrateOrders(
           .select({ id: parties.id, name: parties.name })
           .from(parties)
           .where(inArray(parties.id, missingPartyIds))
-      : Promise.resolve([]),
-  ]);
+      : Promise.resolve<{ id: string; name: string }[]>([]),
+  );
   const partyMap = new Map(partyRows.map((party) => [party.id, party.name]));
   const linesByOrder = new Map<string, typeof lines>();
   for (const item of lines) {
@@ -123,8 +134,30 @@ export async function hydrateOrders(
     }),
   );
 }
-export async function getOrder(
+
+/** In-transaction hydration: one statement at a time, as TiDB HTTP requires. */
+export function hydrateOrders(
   db: Db,
+  rows: OrderHydrationRow[],
+): Promise<OrderRecord[]> {
+  return hydrateOrdersWith(db, rows, async (lines, partyRows) => [
+    await lines,
+    await partyRows,
+  ]);
+}
+
+/** Hydration outside a transaction: both reads share one round trip. */
+export function hydrateOrdersConcurrent(
+  db: Database,
+  rows: OrderHydrationRow[],
+): Promise<OrderRecord[]> {
+  return hydrateOrdersWith(db, rows, (lines, partyRows) =>
+    Promise.all([lines, partyRows]),
+  );
+}
+
+export async function getOrder(
+  db: Database,
   id: string,
   companyId?: string,
 ): Promise<OrderRecord> {
@@ -140,7 +173,7 @@ export async function getOrder(
     )
     .limit(1);
   if (!row) throw new OrderError("not_found", 404);
-  const [record] = await hydrateOrders(db, [row]);
+  const [record] = await hydrateOrdersConcurrent(db, [row]);
   if (!record) throw new OrderError("not_found", 404);
   return record;
 }
@@ -158,7 +191,7 @@ type ListQuery = {
   sort?: OrderSortKey;
   direction?: "asc" | "desc";
 };
-export async function listOrders(db: Db, query: ListQuery) {
+export async function listOrders(db: Database, query: ListQuery) {
   const denier = query.denier?.toLowerCase();
   const sort = query.sort ?? "date";
   const direction = query.direction ?? "desc";
@@ -316,7 +349,7 @@ export async function listOrders(db: Db, query: ListQuery) {
   }
   const hasMore = rows.length > 50;
   const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
-  const result = await hydrateOrders(db, ordered);
+  const result = await hydrateOrdersConcurrent(db, ordered);
   const makeCursor = (item: OrderRecord, cursorEdge?: "prev") => ({
     date: item.date,
     id: item.id,
@@ -351,7 +384,7 @@ export async function listOrders(db: Db, query: ListQuery) {
 }
 
 export async function checkDuplicateOrders(
-  db: Db,
+  db: Database,
   query: { companyId: string; partyId: string; date: string; exclude?: string },
 ) {
   const rows = await db
@@ -367,7 +400,7 @@ export async function checkDuplicateOrders(
         or(eq(orders.status, "open"), eq(orders.status, "in_progress")),
       ),
     );
-  const records = await hydrateOrders(
+  const records = await hydrateOrdersConcurrent(
     db,
     rows.filter((row) => row.id !== query.exclude),
   );

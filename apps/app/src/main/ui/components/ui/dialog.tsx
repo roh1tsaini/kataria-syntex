@@ -12,6 +12,7 @@ import {
 
 import { CloseButton } from "@/ui/components/icon-button";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
+import { useDialogRef } from "@/ui/lib/overlay-registry";
 
 /** Closes the choice shown inside an open phone form island, if any. */
 const DialogChoiceCloseContext = React.createContext<React.RefObject<
@@ -95,6 +96,16 @@ function DialogContent({
   const { choice, slot, context } = useSheetChoiceHost(sheet);
   const choiceTitleId = React.useId();
   const closeChoice = React.useContext(DialogChoiceCloseContext);
+  // The shell's shortcut guard reads this registry instead of querying the
+  // document for `role="dialog"` on every key press.
+  const registerDialog = useDialogRef();
+  const popupRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      sheetRef(node);
+      registerDialog(node);
+    },
+    [sheetRef, registerDialog],
+  );
   React.useLayoutEffect(() => {
     if (!closeChoice) return;
     closeChoice.current = sheet && choice ? choice.close : null;
@@ -111,7 +122,7 @@ function DialogContent({
         className={overlayClassName}
       />
       <DialogPrimitive.Popup
-        ref={sheetRef}
+        ref={popupRef}
         data-slot="dialog-content"
         data-presentation={presentation}
         data-has-close={showCloseButton ? "true" : undefined}

@@ -4,8 +4,9 @@ import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import {
   workRoleInputSchema,
   workRoleUpdateInputSchema,
-} from "@kataria-syntex/shared";
-import type { UpdateStaffInput, WorkRole } from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role";
+import type { UpdateStaffInput } from "@kataria-syntex/shared/auth";
+import type { WorkRole } from "@kataria-syntex/shared/work-role";
 import type { TelegramActionInput } from "../db/telegram-admin";
 import {
   createStaff,

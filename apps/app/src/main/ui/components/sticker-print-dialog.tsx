@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
-import { friendlyError, registerDataCache } from "@kataria-syntex/app-core";
-import { financialYearLabel, type PackingRecord } from "@kataria-syntex/shared";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
 import { printPackingStickers } from "@/lib/operation-print";
 import { partyOptionsForRole } from "@/lib/party-options";
 import { useMasters } from "@/store/masters";

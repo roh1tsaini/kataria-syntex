@@ -10,17 +10,16 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
-import {
-  canWork,
-  fmtKg,
-  type MasterRecord,
-  type OrderRecord,
-  type RawEntry,
-  type RawStockSummary,
-  type WorkerArrivalPage,
-  type WorkerSendBalanceRecord,
-} from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtKg } from "@kataria-syntex/shared/format";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import type { RawStockSummary } from "@kataria-syntex/shared/raw-stock";
+import type { WorkerArrivalPage } from "@kataria-syntex/shared/worker-arrival";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
 import {
   overviewInitialQuery,
   overviewKeys,

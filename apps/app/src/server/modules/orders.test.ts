@@ -550,7 +550,7 @@ test("deleting an order increments its revision and records deletion history", a
     },
     {
       query: /^select .* from `history_version_counters`.*for update$/,
-      rows: [{ last_version: 1 }],
+      rows: [{ last_version: 1, legacy_max: 0 }],
     },
     { query: /^update `history_version_counters` set `last_version`/ },
     {
@@ -563,12 +563,12 @@ test("deleting an order increments its revision and records deletion history", a
   fixture.done();
 });
 import { getOrderHistory, restoreOrderVersion } from "./orders-actions";
-import { orderSnapshotSchema } from "@kataria-syntex/shared";
+import { orderSnapshotSchema } from "@kataria-syntex/shared/orders";
 
 const historyWrite = (kind: string): Step[] => [
   {
     query: /^select .* from `history_version_counters`.*for update$/,
-    rows: [{ last_version: 1 }],
+    rows: [{ last_version: 1, legacy_max: 0 }],
   },
   { query: /^update `history_version_counters` set `last_version`/ },
   {

@@ -5,7 +5,6 @@ import {
   desc,
   eq,
   exists,
-  getTableColumns,
   gt,
   gte,
   inArray,
@@ -18,12 +17,12 @@ import {
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import { formatOrderNumber } from "@kataria-syntex/shared";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type {
   RecycleBinCriteria,
   RecycleBinCursor,
   RecycleBinPage,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/recycle-bin";
 import {
   batches,
   companies,
@@ -441,9 +440,14 @@ export async function listRecycleBinPage(
         .from(orders)
         .innerJoin(parties, eq(parties.id, orders.partyId))
         .where(ordersBase),
+      // The bin only renders a title and a removal date, so the register
+      // payload and the timestamps it does not read stay in the table.
       db
         .select({
-          ...getTableColumns(operationRecords),
+          id: operationRecords.id,
+          kind: operationRecords.kind,
+          data: operationRecords.data,
+          deletedAt: operationRecords.deletedAt,
           companyName: companies.name,
         })
         .from(operationRecords)

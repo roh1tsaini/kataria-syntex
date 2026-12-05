@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
   devicePermissions,
   type DevicePermissionKey,
@@ -64,20 +65,26 @@ let inMemoryCompletion: boolean | undefined;
 
 export function hasCompletedPermissionsSetup(): boolean {
   if (inMemoryCompletion !== undefined) return inMemoryCompletion;
+  let completed = false;
   try {
-    return localStorage.getItem(SETUP_KEY) === "1";
+    completed = localStorage.getItem(SETUP_KEY) === "1";
   } catch {
-    return false;
+    // Storage unavailable — the in-memory answer is the only one there is.
   }
+  // Kept for this session: the read is a synchronous storage round-trip on
+  // Android, so nobody pays for it twice.
+  inMemoryCompletion = completed;
+  return completed;
 }
 
 function setPermissionsSetupCompleted(completed: boolean): void {
+  // The memory copy is the session's answer whether or not storage works.
+  inMemoryCompletion = completed;
   try {
     if (completed) localStorage.setItem(SETUP_KEY, "1");
     else localStorage.removeItem(SETUP_KEY);
-    inMemoryCompletion = undefined;
   } catch {
-    inMemoryCompletion = completed;
+    // Blocked storage still leaves the in-memory answer authoritative.
   }
   sharedStore?.getState().setSetupCompleted(completed);
 }
@@ -122,6 +129,9 @@ export function createDevicePermissionsStore(
     let subscribers = 0;
     let stopWatching: (() => void) | undefined;
     let refreshAfterAction = false;
+    /** A bridge read is open right now; a second one would only cross the
+     *  native bridge for an answer the first is already carrying. */
+    let refreshInFlight = false;
     let activeAction:
       | {
           key: DevicePermissionKey;
@@ -167,6 +177,7 @@ export function createDevicePermissionsStore(
         return;
       }
       const revision = ++readRevision;
+      refreshInFlight = true;
       if (!get().statuses) set({ isLoading: true });
       try {
         const statuses = await bridge.checkAll();
@@ -185,6 +196,8 @@ export function createDevicePermissionsStore(
             refreshError: "Could not check device permissions. Try again.",
           });
         }
+      } finally {
+        refreshInFlight = false;
       }
     }
 
@@ -259,7 +272,12 @@ export function createDevicePermissionsStore(
         subscribers += 1;
         if (subscribers === 1) {
           stopWatching = bridge.watchResume(() => void refresh());
-          void refresh();
+          // `prewarmDevicePermissions` opens the first read on a native cold
+          // start, before this hook mounts, and a resume can land first too.
+          // That read publishes exactly the statuses this mount would ask for,
+          // so only a store with no read open and no statuses yet — a prewarm
+          // that never ran, or one that failed — starts a read here.
+          if (!refreshInFlight && !get().statuses) void refresh();
         }
         return () => {
           subscribers -= 1;
@@ -275,11 +293,73 @@ export function createDevicePermissionsStore(
 
 let sharedStore: StoreApi<StoreState> | undefined;
 
+/** The one store for the app, created on first use — a hook or
+ *  prewarmDevicePermissions, whichever runs first. */
+function permissionsStore(): StoreApi<StoreState> {
+  return (sharedStore ??= createDevicePermissionsStore(devicePermissions()));
+}
+
+/**
+ * Starts the first permission read before the shell mounts, so the native
+ * `checkAll` call overlaps auth bootstrap instead of waiting for the first
+ * page that shows permissions. Called once from main.tsx.
+ */
+export function prewarmDevicePermissions(): void {
+  const state = permissionsStore().getState();
+  if (!state.supported) return;
+  void state.refresh();
+}
+
 export function useDevicePermissions(): DevicePermissionsState {
-  const store = (sharedStore ??=
-    createDevicePermissionsStore(devicePermissions()));
-  const state = useStore(store);
+  const store = permissionsStore();
+  // A shallow compare of the state object: the store updates on every
+  // permission read, and a hook that only reads one field must not re-render
+  // for the others.
+  const state = useStore(
+    store,
+    useShallow((current) => current),
+  );
   const { connect } = state;
+  useEffect(() => connect(), [connect]);
+  return state;
+}
+
+/** Whether this shell has a device-permission bridge at all. */
+export function useDevicePermissionsSupported(): boolean {
+  return useStore(permissionsStore(), (state) => state.supported);
+}
+
+/** The camera's status, or null until the first read answers. */
+export function useCameraPermissionStatus(): DevicePermissionStatus | null {
+  return useStore(
+    permissionsStore(),
+    (state) => state.statuses?.camera ?? null,
+  );
+}
+
+export type DevicePermissionsSetupState = {
+  supported: boolean;
+  isLoading: boolean;
+  needsGuidedSetup: boolean;
+  setupCompleted: boolean;
+};
+
+/** Everything the guided-setup gate needs, and nothing that changes on every
+ *  permission read. Connects like useDevicePermissions, so mounting this hook
+ *  is enough on its own. */
+export function useDevicePermissionsSetupState(): DevicePermissionsSetupState {
+  const store = permissionsStore();
+  const state = useStore(
+    store,
+    useShallow((current) => ({
+      supported: current.supported,
+      isLoading: current.isLoading,
+      needsGuidedSetup: current.needsGuidedSetup,
+      setupCompleted: current.setupCompleted,
+    })),
+  );
+  // The store's connect is stable for its lifetime.
+  const connect = store.getState().connect;
   useEffect(() => connect(), [connect]);
   return state;
 }

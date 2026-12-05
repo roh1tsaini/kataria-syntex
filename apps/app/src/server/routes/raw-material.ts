@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import type { z } from "zod";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { coerce, object, string, uuid } from "zod";
 import { alias } from "drizzle-orm/mysql-core";
@@ -13,50 +12,34 @@ import { isCanonicalUtcTimestamp } from "@kataria-syntex/shared/stock-operation-
 import {
   RAW_STOCK_CHECK_OPERATION_SCOPE,
   RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
-  rawRegisterCriteriaSchema,
-  rawStockActionResultSchema,
+} from "@kataria-syntex/shared/raw-stock-operation-core";
+import { rawRegisterCriteriaSchema } from "@kataria-syntex/shared/register-page";
+import { rawStockActionResultSchema } from "@kataria-syntex/shared/raw-stock-operation";
+import {
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
 
 import type {
   HistoryKind,
   HistoryPayload,
-  RawEntry,
-  RawSnapshot,
 } from "@kataria-syntex/shared/business";
 
-import {
-  batches,
-  companies,
-  jobSends,
-  operationBatchAllocations,
-  parties,
-  rawEntries,
-} from "../db/schema";
+import { batches, companies, parties, rawEntries } from "../db/schema";
 import { requireAuth } from "../auth/session";
 import {
   businessTransaction,
   requireWorkPermission,
 } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
-import { getDb, type Transaction } from "../lib/db";
-import { toIso } from "../lib/datetime";
-import {
-  listVersions,
-  appendVersion,
-  retainedVersion,
-  HistoryError,
-} from "../lib/history";
+import { getDb } from "../lib/db";
+import { listVersions, HistoryError } from "../lib/history";
 import {
   checkRawStock,
   correctRawReceiptWeight,
-  guardOrdinaryRawEdit,
   summarizeRawEntries,
-  nextRawStockRevision,
   readRawStockEvidencePage,
 } from "../modules/raw-stock-actions";
-import { generateId } from "../lib/token";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { RawStockError } from "../modules/raw-stock-error";
 import {
@@ -65,18 +48,17 @@ import {
   receiptById,
 } from "../modules/raw-material-register";
 import { readRegisterCursor, registerScope } from "../lib/register-read";
+import { entryOwner, joined, toEntry } from "../modules/raw-material-data";
 import {
-  entryOwner,
-  joined,
-  lockRawSnapshot,
-  readEntry,
-  resolveOwner,
-  resolveOwnerConcurrently,
-  toEntry,
-} from "../modules/raw-material-data";
+  createRawEntry,
+  deleteRawEntry,
+  editRawEntry,
+  RawSaveFieldError,
+  rawSaveWeights,
+  restoreRawEntryVersion,
+} from "../modules/raw-material-save";
 import { readJson } from "../lib/validate";
 import {
-  executeStockOperation,
   getStockOperation,
   isExpiredIntentResolutionWindow,
   OperationError,
@@ -98,146 +80,6 @@ const checkQuerySchema = object({
   challan: string().trim().min(1).max(60),
   exclude: string().max(64).optional(),
 });
-
-/** A master reference that disappeared between load and save: same 400 shape
- *  the route used to return before opening the transaction. */
-class RawSaveFieldError extends Error {
-  constructor(public readonly field: "companyId" | "supplierId" | "ownerId") {
-    super("invalid_raw_field");
-    this.name = "RawSaveFieldError";
-  }
-}
-
-function round3(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
-function roundNullable3(value: number | null): number | null {
-  return value === null ? null : round3(value);
-}
-
-/** Validates master references and writes stock, history and the mirrored
- *  response inside the caller's locked business transaction. */
-async function saveRawEntry(
-  tx: Transaction,
-  input: z.infer<typeof rawEntryCreateSchema>,
-  userId: string,
-): Promise<{ entry: RawEntry }> {
-  const companyRows = await tx
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.id, input.companyId), isNull(companies.deletedAt)));
-  if (!companyRows[0]) throw new RawSaveFieldError("companyId");
-
-  const supplierRows = input.supplierId
-    ? await tx
-        .select({ id: parties.id, name: parties.name })
-        .from(parties)
-        .where(and(eq(parties.id, input.supplierId), isNull(parties.deletedAt)))
-    : [];
-  const supplier = supplierRows[0];
-  if (input.supplierId !== null && !supplier)
-    throw new RawSaveFieldError("supplierId");
-
-  const owner = await resolveOwner(tx, input.ownerId);
-  if (!owner) throw new RawSaveFieldError("ownerId");
-
-  const entryId = generateId();
-  const batchId = generateId();
-  const now = toIso(new Date());
-  const snapshot: RawSnapshot = {
-    entryKind: input.entryKind,
-    date: input.date,
-    supplierId: input.supplierId,
-    ownerId: input.ownerId,
-    lotNo: input.lotNo,
-    netKg: input.netKg,
-    grossKg: input.grossKg,
-    tareKg: input.tareKg,
-    bags: input.bags,
-    eachBagKg: input.eachBagKg,
-    cones: input.cones,
-    boxes: input.boxes,
-    notes: input.notes,
-    denier: input.denier,
-    doNo: input.doNo,
-    challanNo: input.challanNo,
-    invoiceNo: input.invoiceNo,
-    creditNoteWithStock: input.creditNoteWithStock,
-  };
-
-  await tx.insert(batches).values({
-    id: batchId,
-    lotNo: input.lotNo,
-    companyId: input.companyId,
-    ownerId: input.ownerId,
-    ownerType: owner.type,
-    holderId: input.companyId,
-    holderType: "factory",
-    stage: "raw",
-    denier: input.denier,
-    kg: input.netKg,
-    weightSupplied: Number(input.netKg !== null),
-    createdAt: now,
-    updatedAt: now,
-  });
-  await tx.insert(rawEntries).values({
-    id: entryId,
-    batchId,
-    entryKind: input.entryKind,
-    date: input.date,
-    supplierId: input.supplierId,
-    grossKg: input.grossKg,
-    tareKg: input.tareKg,
-    bags: input.bags,
-    eachBagKg: input.eachBagKg,
-    cones: input.cones,
-    boxes: input.boxes,
-    notes: input.notes,
-    doNo: input.doNo,
-    supplierChallanNo: input.challanNo,
-    invoiceNo: input.invoiceNo,
-    creditNoteWithStock: Number(input.creditNoteWithStock),
-    createdAt: now,
-    updatedAt: now,
-  });
-  await appendVersion(tx, {
-    entity: "raw_entry",
-    recordId: entryId,
-    kind: "create",
-    before: null,
-    data: snapshot,
-    userId,
-  });
-
-  return {
-    entry: {
-      id: entryId,
-      entryKind: input.entryKind,
-      date: input.date,
-      supplierId: input.supplierId,
-      supplierName: supplier?.name ?? null,
-      ownerId: input.ownerId,
-      ownerType: owner.type,
-      ownerName: owner.name,
-      lotNo: input.lotNo,
-      netKg: input.netKg,
-      grossKg: input.grossKg,
-      tareKg: input.tareKg,
-      bags: input.bags,
-      eachBagKg: input.eachBagKg,
-      cones: input.cones,
-      boxes: input.boxes,
-      notes: input.notes,
-      denier: input.denier,
-      doNo: input.doNo,
-      challanNo: input.challanNo,
-      invoiceNo: input.invoiceNo,
-      creditNoteWithStock: input.creditNoteWithStock,
-      createdAt: now,
-    },
-  };
-}
 
 export const rawMaterialRoute = new Hono<AuthEnv>();
 rawMaterialRoute.use("*", requireAuth);
@@ -357,39 +199,23 @@ rawMaterialRoute.post("/", async (c) => {
   const body = await readJson(c.req, rawEntryCreateSchema);
   if (!body) return apiError(c, "invalid_request", 400);
 
-  const netKg = roundNullable3(body.netKg);
-  const grossKg = roundNullable3(body.grossKg);
-  const tareKg = roundNullable3(body.tareKg);
-  const eachBagKg = roundNullable3(body.eachBagKg);
-  if (grossKg !== null && netKg !== null && grossKg < netKg) {
-    return apiError(c, "invalid_request", 400, { field: "grossKg" });
-  }
   // Normalised, validated create payload: the hash covers every field the
   // save writes, including the company register it writes into.
-  const input = { ...body, netKg, grossKg, tareKg, eachBagKg };
+  const input = { ...body, ...rawSaveWeights(body) };
+  if (
+    input.grossKg !== null &&
+    input.netKg !== null &&
+    input.grossKg < input.netKg
+  ) {
+    return apiError(c, "invalid_request", 400, { field: "grossKg" });
+  }
 
-  const db = getDb(c.env);
-  const auth = c.get("auth");
   try {
-    const saved = await businessTransaction(
-      db,
-      auth,
-      "receipts.manage",
-      async (tx) =>
-        operation
-          ? executeStockOperation(
-              tx,
-              {
-                userId: auth.userId,
-                id: operation.id,
-                createdAt: operation.createdAt,
-                scope: RAW_CREATE_OPERATION_SCOPE,
-                payload: input,
-              },
-              rawEntrySaveResultSchema,
-              () => saveRawEntry(tx, input, auth.userId),
-            )
-          : saveRawEntry(tx, input, auth.userId),
+    const saved = await createRawEntry(
+      getDb(c.env),
+      c.get("auth"),
+      input,
+      operation,
     );
     return c.json(saved, 201);
   } catch (error) {
@@ -522,119 +348,27 @@ rawMaterialRoute.put("/:id", async (c) => {
   const idParsed = idSchema.safeParse(c.req.param("id"));
   const body = await readJson(c.req, rawEntryInputSchema);
   if (!idParsed.success || !body) return apiError(c, "invalid_request", 400);
-  const id = idParsed.data;
-
-  const netKg = roundNullable3(body.netKg);
-  const grossKg = roundNullable3(body.grossKg);
-  const tareKg = roundNullable3(body.tareKg);
-  const eachBagKg = roundNullable3(body.eachBagKg);
-  if (grossKg !== null && netKg !== null && grossKg < netKg) {
+  const weights = rawSaveWeights(body);
+  if (
+    weights.grossKg !== null &&
+    weights.netKg !== null &&
+    weights.grossKg < weights.netKg
+  ) {
     return apiError(c, "invalid_request", 400, { field: "grossKg" });
   }
 
-  const db = getDb(c.env);
-  // Record scope, supplier and owner are independent reads.
-  const [currentRows, supplierRows, owner] = await Promise.all([
-    db
-      .select({ batchId: rawEntries.batchId })
-      .from(rawEntries)
-      .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt))),
-    body.supplierId
-      ? db
-          .select({ id: parties.id })
-          .from(parties)
-          .where(
-            and(eq(parties.id, body.supplierId), isNull(parties.deletedAt)),
-          )
-      : [],
-    resolveOwnerConcurrently(db, body.ownerId),
-  ]);
-  const current = currentRows[0];
-  if (!current) return apiError(c, "not_found", 404);
-
-  const supplier = supplierRows[0];
-  if (body.supplierId !== null && !supplier) {
-    return apiError(c, "invalid_request", 400, { field: "supplierId" });
-  }
-  if (!owner) {
-    return apiError(c, "invalid_request", 400, { field: "ownerId" });
-  }
-
-  const now = toIso(new Date());
-  const snapshot: RawSnapshot = {
-    entryKind: body.entryKind,
-    date: body.date,
-    supplierId: body.supplierId,
-    ownerId: body.ownerId,
-    lotNo: body.lotNo,
-    netKg,
-    grossKg,
-    tareKg,
-    bags: body.bags,
-    eachBagKg,
-    cones: body.cones,
-    boxes: body.boxes,
-    notes: body.notes,
-    denier: body.denier,
-    doNo: body.doNo,
-    challanNo: body.challanNo,
-    invoiceNo: body.invoiceNo,
-    creditNoteWithStock: body.creditNoteWithStock,
-  };
-
-  await businessTransaction(
-    db,
+  const result = await editRawEntry(
+    getDb(c.env),
     c.get("auth"),
-    "receipts.manage",
-    async (tx) => {
-      const previous = await lockRawSnapshot(tx, id);
-      await guardOrdinaryRawEdit(tx, previous, snapshot);
-      await tx
-        .update(rawEntries)
-        .set({
-          entryKind: body.entryKind,
-          date: body.date,
-          supplierId: body.supplierId,
-          grossKg,
-          tareKg,
-          bags: body.bags,
-          eachBagKg,
-          cones: body.cones,
-          boxes: body.boxes,
-          notes: body.notes,
-          doNo: body.doNo,
-          supplierChallanNo: body.challanNo,
-          invoiceNo: body.invoiceNo,
-          creditNoteWithStock: Number(body.creditNoteWithStock),
-          updatedAt: now,
-        })
-        .where(eq(rawEntries.id, id));
-      await tx
-        .update(batches)
-        .set({
-          lotNo: body.lotNo,
-          ownerId: body.ownerId,
-          ownerType: owner.type,
-          denier: body.denier,
-          kg: netKg,
-          weightSupplied: Number(netKg !== null),
-          stockRevision: nextRawStockRevision(previous.stock.stockRevision),
-          updatedAt: now,
-        })
-        .where(eq(batches.id, current.batchId));
-      await appendVersion(tx, {
-        entity: "raw_entry",
-        recordId: id,
-        kind: "edit",
-        before: previous.snapshot,
-        data: snapshot,
-        userId: c.get("auth").userId,
-      });
-    },
+    idParsed.data,
+    body,
   );
-  const entry = await readEntry(db, id);
-  if (!entry) return apiError(c, "internal_server_error", 500);
-  return c.json({ entry });
+  if (result.status === "not_found") return apiError(c, "not_found", 404);
+  if (result.status === "invalid_field")
+    return apiError(c, "invalid_request", 400, { field: result.field });
+  if (result.status === "unreadable")
+    return apiError(c, "internal_server_error", 500);
+  return c.json({ entry: result.entry });
 });
 
 // ── Delete — into the Recycle bin; the stock leaves with it ────────────────
@@ -642,63 +376,12 @@ rawMaterialRoute.put("/:id", async (c) => {
 rawMaterialRoute.delete("/:id", async (c) => {
   const idParsed = idSchema.safeParse(c.req.param("id"));
   if (!idParsed.success) return apiError(c, "invalid_request", 400);
-  const id = idParsed.data;
-  const db = getDb(c.env);
-  const rows = await db
-    .select(joined)
-    .from(rawEntries)
-    .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-    .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-    .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt)));
-  const row = rows[0];
-  if (!row) return apiError(c, "not_found", 404);
-  const now = toIso(new Date());
-  await businessTransaction(
-    db,
+  const result = await deleteRawEntry(
+    getDb(c.env),
     c.get("auth"),
-    "receipts.manage",
-    async (tx) => {
-      const previous = await lockRawSnapshot(tx, id);
-      const [movement] = await tx
-        .select({ id: operationBatchAllocations.recordId })
-        .from(operationBatchAllocations)
-        .where(eq(operationBatchAllocations.batchId, previous.batchId))
-        .limit(1);
-      // Job-work sends raise the source's allocated weight without writing an
-      // allocation row, so the send itself must also keep the receipt here.
-      const sent =
-        previous.stock.allocatedKg > 0
-          ? true
-          : (
-              await tx
-                .select({ id: jobSends.id })
-                .from(jobSends)
-                .where(eq(jobSends.sourceBatchId, previous.batchId))
-                .limit(1)
-            ).length > 0;
-      if (movement || sent) throw new RawStockError("stock_already_moved");
-      await tx
-        .update(rawEntries)
-        .set({ deletedAt: now, updatedAt: now })
-        .where(eq(rawEntries.id, id));
-      await tx
-        .update(batches)
-        .set({
-          deletedAt: now,
-          updatedAt: now,
-          stockRevision: nextRawStockRevision(previous.stock.stockRevision),
-        })
-        .where(eq(batches.id, row.batchId));
-      await appendVersion(tx, {
-        entity: "raw_entry",
-        recordId: id,
-        kind: "delete",
-        data: previous.snapshot,
-        before: previous.snapshot,
-        userId: c.get("auth").userId,
-      });
-    },
+    idParsed.data,
   );
+  if (result.status === "not_found") return apiError(c, "not_found", 404);
   return c.body(null, 204);
 });
 
@@ -778,93 +461,14 @@ rawMaterialRoute.post("/:id/versions/:version/restore", async (c) => {
   ) {
     return apiError(c, "invalid_request", 400);
   }
-  const id = idParsed.data;
-  const db = getDb(c.env);
-  await businessTransaction(
-    db,
+  const result = await restoreRawEntryVersion(
+    getDb(c.env),
     c.get("auth"),
-    ["receipts.manage", "history.restore"],
-    async (tx) => {
-      const current = await lockRawSnapshot(tx, id);
-      const stored = await retainedVersion(tx, "raw_entry", id, version);
-      if (!stored) throw new HistoryError("not_found", 404);
-      const parsed = rawEntryInputSchema.safeParse(
-        JSON.parse(stored.data) as unknown,
-      );
-      if (!parsed.success) throw new HistoryError("not_found", 404);
-      const snapshot = parsed.data;
-      const [supplier] = snapshot.supplierId
-        ? await tx
-            .select({ id: parties.id })
-            .from(parties)
-            .where(
-              and(
-                eq(parties.id, snapshot.supplierId),
-                isNull(parties.deletedAt),
-              ),
-            )
-            .limit(1)
-        : [undefined];
-      const owner = await resolveOwner(tx, snapshot.ownerId);
-      if ((snapshot.supplierId !== null && !supplier) || !owner)
-        throw new HistoryError("not_found", 404);
-      const netKg = roundNullable3(snapshot.netKg);
-      const grossKg = roundNullable3(snapshot.grossKg);
-      const tareKg = roundNullable3(snapshot.tareKg);
-      const eachBagKg = roundNullable3(snapshot.eachBagKg);
-      const data: RawSnapshot = {
-        ...snapshot,
-        netKg,
-        grossKg,
-        tareKg,
-        eachBagKg,
-      };
-      const now = toIso(new Date());
-      await guardOrdinaryRawEdit(tx, current, data);
-      await tx
-        .update(rawEntries)
-        .set({
-          entryKind: data.entryKind,
-          date: data.date,
-          supplierId: data.supplierId,
-          grossKg,
-          tareKg,
-          bags: data.bags,
-          eachBagKg,
-          cones: data.cones,
-          boxes: data.boxes,
-          notes: data.notes,
-          doNo: data.doNo,
-          supplierChallanNo: data.challanNo,
-          invoiceNo: data.invoiceNo,
-          creditNoteWithStock: Number(data.creditNoteWithStock),
-          updatedAt: now,
-        })
-        .where(eq(rawEntries.id, id));
-      await tx
-        .update(batches)
-        .set({
-          lotNo: data.lotNo,
-          ownerId: data.ownerId,
-          ownerType: owner.type,
-          denier: data.denier,
-          kg: netKg,
-          weightSupplied: Number(netKg !== null),
-          stockRevision: nextRawStockRevision(current.stock.stockRevision),
-          updatedAt: now,
-        })
-        .where(eq(batches.id, current.batchId));
-      await appendVersion(tx, {
-        entity: "raw_entry",
-        recordId: id,
-        kind: "restore",
-        before: current.snapshot,
-        data,
-        userId: c.get("auth").userId,
-      });
-    },
+    idParsed.data,
+    version,
   );
-  const entry = await readEntry(db, id);
-  if (!entry) return apiError(c, "internal_server_error", 500);
-  return c.json({ entry });
+  // A missing receipt or version already threw `HistoryError("not_found", 404)`.
+  if (result.status === "unreadable")
+    return apiError(c, "internal_server_error", 500);
+  return c.json({ entry: result.entry });
 });

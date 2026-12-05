@@ -13,25 +13,27 @@ import {
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { BookOpen, RotateCcwClock, Plus } from "lucide-react";
-import {
-  friendlyError,
-  ApiError,
-  toastError,
-  useAuth,
-  type RegisterSort,
-} from "@kataria-syntex/app-core";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   MASTER_LISTS,
+  type MasterKind,
+} from "@kataria-syntex/shared/master-kinds";
+import {
   QUALITY_FAMILY_LABELS,
   SHADE_SYSTEM_LABELS,
   TARE_TYPE_LABELS,
   TUBE_MATERIAL_LABELS,
-  canWork,
   colorDisplayName,
+} from "@kataria-syntex/shared/master-normalize";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import {
   masterKindSchema,
-  type MasterKind,
   type MasterRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/masters";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import {
   masterDetailQuery,

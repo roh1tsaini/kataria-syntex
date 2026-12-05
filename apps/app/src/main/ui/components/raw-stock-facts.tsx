@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
-import { fmtKg, type RawStockSummary } from "@kataria-syntex/shared";
+import { fmtKg } from "@kataria-syntex/shared/format";
+import type { RawStockSummary } from "@kataria-syntex/shared/raw-stock";
 import { cn } from "@/ui/lib/cn";
 import { Badge } from "./ui/badge";
 import { KgValue, MutedValue } from "./detail-values";

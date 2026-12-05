@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { strictObject, string, uuid } from "zod";
+import type { infer as ZodInfer } from "zod";
 import { isCanonicalUtcTimestamp } from "./stock-operation-core";
 
 const LOWERCASE_UUID =
@@ -10,12 +11,13 @@ const LOWERCASE_UUID =
  * behind the user's back. The server owns freshness windows and replay
  * decisions.
  */
-export const stockOperationReferenceSchema = z.strictObject({
-  id: z.uuid().regex(LOWERCASE_UUID, "Expected a lowercase canonical UUID."),
-  createdAt: z
-    .string()
-    .refine(isCanonicalUtcTimestamp, "Expected a canonical UTC ISO timestamp."),
+export const stockOperationReferenceSchema = strictObject({
+  id: uuid().regex(LOWERCASE_UUID, "Expected a lowercase canonical UUID."),
+  createdAt: string().refine(
+    isCanonicalUtcTimestamp,
+    "Expected a canonical UTC ISO timestamp.",
+  ),
 });
-export type StockOperationReference = z.infer<
+export type StockOperationReference = ZodInfer<
   typeof stockOperationReferenceSchema
 >;

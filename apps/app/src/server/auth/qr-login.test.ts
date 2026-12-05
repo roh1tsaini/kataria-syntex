@@ -15,10 +15,20 @@ type Row = Record<string, string | number | null>;
 type Step = {
   query: RegExp;
   row?: Row;
+  /** A statement that locks several rows at once, such as the user lock. */
+  rows?: Row[];
   changed?: number;
   fail?: boolean;
   inspect?: (query: string) => void;
 };
+/** A lock statement answers exactly the ids it names. */
+function fixtureRows(step: Step, query: string): Row[] {
+  const rows = step.rows ?? (step.row ? [step.row] : []);
+  const named = /\`users\`\.\`id\` in \(([^)]*)\)/.exec(query)?.[1];
+  if (!named) return rows;
+  const ids = named.split(", ").map((value) => value.replaceAll("'", ""));
+  return rows.filter((row) => ids.includes(String(row.id)));
+}
 function database(steps: Step[]) {
   let cursor = 0;
   const queries: string[] = [];
@@ -41,6 +51,7 @@ function database(steps: Step[]) {
       if (!step) throw new Error("unexpected_fixture_statement");
       expect(body.query).toMatch(step.query);
       step.inspect?.(body.query);
+      const fixture = fixtureRows(step, body.query);
       const fields =
         /^select (.+?) from /i
           .exec(body.query)?.[1]
@@ -52,19 +63,17 @@ function database(steps: Step[]) {
         step.fail
           ? { code: "1105", message: "fixture failure" }
           : {
-              rows: step.row
-                ? [
-                    fields.map((name) =>
-                      step.row?.[name] === null ||
-                      step.row?.[name] === undefined
-                        ? null
-                        : String(step.row[name]),
-                    ),
-                  ]
-                : [],
+              rows: fixture.map((row) =>
+                fields.map((name) =>
+                  row[name] === null || row[name] === undefined
+                    ? null
+                    : String(row[name]),
+                ),
+              ),
               types: fields.map((name) => ({
                 name,
-                type: typeof step.row?.[name] === "number" ? "INT" : "VARCHAR",
+                type:
+                  typeof fixture[0]?.[name] === "number" ? "INT" : "VARCHAR",
               })),
               rowsAffected: step.changed ?? 0,
             },
@@ -191,20 +200,22 @@ const ownerUser = (row = owner): Step => ({
   query: /^select .* from `users`.*'owner-user'.*for update$/,
   row,
 });
-const staffUser: Step = {
-  query: /^select .* from `users`.*'staff-user'.*for update$/,
-  row: {
-    id: "staff-user",
-    name: "Staff",
-    phone: "+919876543210",
-    email: null,
-    role: "staff",
-    status: "active",
-    permission_version: 5,
-    approved_by: auth.userId,
-    approved_at: iso(-10000),
-  },
+const staffRow: Row = {
+  id: "staff-user",
+  name: "Staff",
+  phone: "+919876543210",
+  email: null,
+  role: "staff",
+  status: "active",
+  permission_version: 5,
+  approved_by: auth.userId,
+  approved_at: iso(-10000),
 };
+/** One statement locks the approver and the target together, in id order. */
+const usersLock = (rows: Row[]): Step => ({
+  query: /^select .* from `users`.*for update$/,
+  rows,
+});
 const approvingDeviceLock: Step = {
   query: /^select .* from `devices`.*'z-owner-device'.*for update$/,
   row: approvingDevice,
@@ -451,8 +462,7 @@ describe("owner-only QR approval and transactional device claims", () => {
         identifier: "+919876543210",
       }),
       begin,
-      ownerUser(),
-      staffUser,
+      usersLock([owner, staffRow]),
       ownerSetting,
       commit,
     ]);
@@ -611,8 +621,7 @@ describe("owner-only QR approval and transactional device claims", () => {
   test("a staff target cannot be approved even by the owner", async () => {
     const f = database([
       begin,
-      ownerUser(),
-      staffUser,
+      usersLock([owner, staffRow]),
       approvingDeviceLock,
       { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
       ownerSetting,

@@ -9,7 +9,8 @@
  *   preview left unsent survives switching accounts back and forth.
  * - overlay: the app-owned floating "Attach PDF" card on a transparent view
  *   (app bundle + overlay-preload), sized to the card so every other pixel
- *   stays clickable in WhatsApp.
+ *   stays clickable in WhatsApp. Created on the first real tab presentation
+ *   (ensureOverlay), never at launch.
  *
  * Accounts live in accounts.ts. Attaching uses the DevTools protocol on the
  * WhatsApp view only while the user's click is being handled: a trusted file
@@ -185,7 +186,10 @@ type Surfaces = {
   bounds: WhatsAppTabBounds | null;
   radius: number;
   views: Map<string, AccountView>;
-  overlay: WebContentsView;
+  /** The floating attach card, created on the first real tab presentation
+   *  (see ensureOverlay) — a launch that never opens the tab never pays for
+   *  that renderer. Null until then. */
+  overlay: WebContentsView | null;
   overlayReady: boolean;
   /** The card reported a height for the current files. */
   overlayMeasured: boolean;
@@ -214,8 +218,14 @@ let overlaySeq = 0;
 let queueRevision = 0;
 /** First state sequence that carried the current files. */
 let queueSeq = 0;
-let lastOverlayState = "";
-let lastRendererState = "";
+/** The state the card was last sent. Compared field by field: the card and
+ *  the toolbar are re-checked on every layout frame, and serializing the whole
+ *  state per frame was the cost on the resize hot path. */
+let lastOverlayState: Omit<OverlayState, "seq"> | null = null;
+/** The state the toolbar was last sent, with the logo revision that stood in
+ *  for comparing the logo's data URL. */
+let lastRendererState: { state: WhatsAppState; logoRevision: number } | null =
+  null;
 let logoCache: LogoCache | null = null;
 /** WhatsApp's own logo for the tab, as an image data URL (logo.ts). */
 let logo: string | null = null;
@@ -243,6 +253,12 @@ const partitionViews = new Map<
 /** Attached share folders waiting for their delayed delete. */
 const pendingDeletes = new Map<string, NodeJS.Timeout>();
 const configuredPartitions = new Set<string>();
+
+/** What one IPC channel does. The desktop shell registers the channels and
+ *  forwards to callWhatsAppIpc below, so it can register them at launch
+ *  without loading this module. */
+type IpcHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
+let ipcHandlers = new Map<string, IpcHandler>();
 
 const root = () => shareRoot(app.getPath("temp"));
 
@@ -350,10 +366,12 @@ function openExternalHttps(url: string): void {
 // ── Views ───────────────────────────────────────────────────────────────────
 
 function alive(s: Surfaces): boolean {
+  const overlay = s.overlay;
   return (
     !s.win.isDestroyed() &&
     s.win.webContents?.isDestroyed() === false &&
-    s.overlay.webContents?.isDestroyed() === false
+    // The card may not exist yet; a destroyed one still counts as gone.
+    (overlay === null || overlay.webContents?.isDestroyed() === false)
   );
 }
 
@@ -395,6 +413,46 @@ function createOverlay(): WebContentsView {
   return view;
 }
 
+/**
+ * The floating attach card's view, created the first time it can be needed.
+ *
+ * The warm WhatsApp guest (spec.md:1037, preloadWhatsApp) deliberately stays,
+ * but the card is a second renderer plus a CSS parse that a launch which never
+ * opens the WhatsApp tab must not pay for. Bounds, layering and behaviour are
+ * unchanged once it exists: it is added above the account views, hidden, and
+ * shown by syncOverlay once it has loaded and reported its height.
+ */
+function ensureOverlay(s: Surfaces): WebContentsView | null {
+  const existing = s.overlay;
+  if (existing && existing.webContents?.isDestroyed() === false)
+    return existing;
+  const h = host;
+  if (!h || s.win.isDestroyed()) return null;
+  const overlay = createOverlay();
+  overlay.setVisible(false);
+  // Later children draw above earlier ones; account views go in at index 0.
+  s.win.contentView.addChildView(overlay);
+  s.overlay = overlay;
+  s.overlayReady = false;
+  s.overlayMeasured = false;
+  lastOverlayState = null;
+  configureOverlayKeys(s, overlay);
+  overlay.webContents.on("did-start-navigation", (details) => {
+    if (!details.isMainFrame || details.isSameDocument) return;
+    s.overlayReady = false;
+    s.overlayMeasured = false;
+    if (surfaces === s && alive(s)) hideOverlay(s);
+  });
+  overlay.webContents.on("did-finish-load", () => {
+    if (surfaces !== s || s.overlay !== overlay) return;
+    s.overlayReady = true;
+    lastOverlayState = null;
+    refresh();
+  });
+  void overlay.webContents.loadURL(h.appPageUrl(OVERLAY_PAGE)).catch(() => {});
+  return overlay;
+}
+
 function createAccountView(s: Surfaces, accountId: string): AccountView | null {
   const h = requireHost();
   const partition = partitionForAccount(accountId);
@@ -412,7 +470,8 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
       sandbox: true,
       spellcheck: true,
       devTools: h.devTools,
-      // Opting out bypasses frame throttling for the whole business window.
+      // Explicit default: a hidden guest keeps Chromium's timer and animation
+      // throttling, and only the active account's view is ever on screen.
       backgroundThrottling: true,
     },
   });
@@ -591,16 +650,42 @@ function overlayState(s: Surfaces | null): Omit<OverlayState, "seq"> {
   };
 }
 
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** A state the card already has: compared field by field instead of
+ *  serializing both shapes on every layout frame. */
+function sameOverlayState(
+  a: Omit<OverlayState, "seq">,
+  b: Omit<OverlayState, "seq"> | null,
+): boolean {
+  if (!b) return false;
+  return (
+    a.revision === b.revision &&
+    a.status === b.status &&
+    a.chatOpen === b.chatOpen &&
+    a.maxHeight === b.maxHeight &&
+    sameStrings(a.files, b.files)
+  );
+}
+
 /** Sends the card its state when it changed, then places or hides it. */
 function syncOverlay(s: Surfaces): void {
   if (!alive(s)) return;
+  // The card is only worth a renderer once files wait for the account on
+  // screen; a launch that never opens the tab never creates it.
+  if (overlayWanted(s)) ensureOverlay(s);
+  const overlay = s.overlay;
+  if (!overlay) return;
   if (s.overlayReady) {
     const next = overlayState(s);
-    const key = JSON.stringify(next);
-    if (key !== lastOverlayState) {
-      lastOverlayState = key;
+    if (!sameOverlayState(next, lastOverlayState)) {
+      lastOverlayState = next;
       overlaySeq++;
-      s.overlay.webContents.send("kc:wa-overlay:state", {
+      overlay.webContents.send("kc:wa-overlay:state", {
         ...next,
         seq: overlaySeq,
       } satisfies OverlayState);
@@ -617,20 +702,21 @@ function syncOverlay(s: Surfaces): void {
     hideOverlay(s);
     return;
   }
-  s.overlay.setBounds(bounds);
-  s.overlay.setVisible(true);
+  overlay.setBounds(bounds);
+  overlay.setVisible(true);
 }
 
 function hideOverlay(s: Surfaces): void {
-  if (!s.overlay.getVisible()) return;
+  const overlay = s.overlay;
+  if (!overlay || !overlay.getVisible()) return;
   const entry = activeEntry(s);
   const restoreFocus =
     s.win.isFocused() &&
-    s.overlay.webContents.isFocused() &&
+    overlay.webContents.isFocused() &&
     !!entry?.view.getVisible();
-  s.overlay.setVisible(false);
+  overlay.setVisible(false);
   if (restoreFocus) entry?.view.webContents.focus();
-  else if (s.win.isFocused() && s.overlay.webContents.isFocused())
+  else if (s.win.isFocused() && overlay.webContents.isFocused())
     s.win.webContents.focus();
 }
 
@@ -669,29 +755,63 @@ function rendererState(): WhatsAppState {
       queue && queue.files.length > 0
         ? { accountId: queue.accountId, count: queue.files.length }
         : null,
-    attachCard: !!s && alive(s) && s.overlay.getVisible(),
+    attachCard: !!s && alive(s) && (s.overlay?.getVisible() ?? false),
     logo,
   };
+}
+
+function sameWaiting(
+  a: WhatsAppState["waiting"],
+  b: WhatsAppState["waiting"],
+): boolean {
+  if (a === null || b === null) return a === b;
+  return a.accountId === b.accountId && a.count === b.count;
+}
+
+function sameAccountList(
+  a: WhatsAppState["accounts"],
+  b: WhatsAppState["accounts"],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || a[i].label !== b[i].label) return false;
+  }
+  return true;
+}
+
+/** Everything the toolbar sees, compared field by field; the logo's data URL
+ *  is compared by revision instead of by bytes (see pushState). */
+function sameRendererState(a: WhatsAppState, b: WhatsAppState): boolean {
+  return (
+    a.activeAccountId === b.activeAccountId &&
+    a.maxAccounts === b.maxAccounts &&
+    a.paneState === b.paneState &&
+    a.load === b.load &&
+    a.busy === b.busy &&
+    a.attachCard === b.attachCard &&
+    sameWaiting(a.waiting, b.waiting) &&
+    sameAccountList(a.accounts, b.accounts)
+  );
 }
 
 function pushState(): void {
   const win = host?.getWindow();
   if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
   const next = rendererState();
-  const key = JSON.stringify({ ...next, logo: logoRevision });
-  if (key === lastRendererState) return;
-  lastRendererState = key;
+  const sent = lastRendererState;
+  if (
+    sent &&
+    sent.logoRevision === logoRevision &&
+    sameRendererState(next, sent.state)
+  )
+    return;
+  lastRendererState = { state: next, logoRevision };
   win.webContents.send("kc:wa:state", next);
 }
 
 // ── Presentation ────────────────────────────────────────────────────────────
 
 function createSurfaces(win: BrowserWindow, id: string): Surfaces {
-  const h = requireHost();
-  const overlay = createOverlay();
-  overlay.setVisible(false);
-  // Later children draw above earlier ones; account views go in at index 0.
-  win.contentView.addChildView(overlay);
   const next: Surfaces = {
     win,
     id,
@@ -699,29 +819,17 @@ function createSurfaces(win: BrowserWindow, id: string): Surfaces {
     bounds: null,
     radius: 0,
     views: new Map(),
-    overlay,
+    // The attach card is created by ensureOverlay on the first real tab; the
+    // warm preloaded guest (WARM_ID) never needs it.
+    overlay: null,
     overlayReady: false,
     overlayMeasured: false,
     lastUserGesture: -Infinity,
   };
   surfaces = next;
-  configureOverlayKeys(next);
   const windowEvents: NodeJS.EventEmitter = win;
   for (const event of LAYOUT_EVENTS) windowEvents.on(event, scheduleLayout);
 
-  overlay.webContents.on("did-start-navigation", (details) => {
-    if (!details.isMainFrame || details.isSameDocument) return;
-    next.overlayReady = false;
-    next.overlayMeasured = false;
-    if (surfaces === next && alive(next)) hideOverlay(next);
-  });
-  overlay.webContents.on("did-finish-load", () => {
-    if (surfaces !== next) return;
-    next.overlayReady = true;
-    lastOverlayState = "";
-    refresh();
-  });
-  void overlay.webContents.loadURL(h.appPageUrl(OVERLAY_PAGE)).catch(() => {});
   // The saved account list decides which account opens first.
   void accountsReady.then(() => {
     if (surfaces === next) layout();
@@ -744,6 +852,9 @@ function setTabPresentation(
     if (surfaces) surfaces.id = presentation.id;
   }
   const s = surfaces ?? createSurfaces(win, presentation.id);
+  // A real tab can show the attach card, so its renderer starts here — while
+  // the tab and its guest are still loading — instead of at every launch.
+  ensureOverlay(s);
   // Messages arrive in order, but a stale one must never reshow a view a
   // newer one hid.
   if (presentation.revision <= s.revision) return;
@@ -958,18 +1069,19 @@ function configureGuestKeys(s: Surfaces, entry: AccountView): void {
       focusApp(s, "toolbar");
       return;
     }
-    if (!s.overlay.getVisible()) {
+    const overlay = s.overlay;
+    if (!overlay?.getVisible()) {
       focusApp(s, "notifications");
       return;
     }
-    s.overlay.webContents.focus();
-    s.overlay.webContents.send("kc:wa-overlay:focus");
+    overlay.webContents.focus();
+    overlay.webContents.send("kc:wa-overlay:focus");
   });
 }
 
-function configureOverlayKeys(s: Surfaces): void {
-  s.overlay.webContents.on("before-input-event", (event, input) => {
-    if (surfaces !== s || !s.overlay.getVisible() || !alive(s)) return;
+function configureOverlayKeys(s: Surfaces, overlay: WebContentsView): void {
+  overlay.webContents.on("before-input-event", (event, input) => {
+    if (surfaces !== s || !overlay.getVisible() || !alive(s)) return;
     const command = forwardedCommand(input);
     if (command) {
       event.preventDefault();
@@ -1720,10 +1832,11 @@ function fromOverlay(
 ): Surfaces | null {
   const s = surfaces;
   const h = host;
-  if (!s || !h || !alive(s)) return null;
+  const overlay = s?.overlay;
+  if (!s || !h || !overlay || !alive(s)) return null;
   if (
-    event.sender !== s.overlay.webContents ||
-    (requireVisible && !s.overlay.getVisible())
+    event.sender !== overlay.webContents ||
+    (requireVisible && !overlay.getVisible())
   )
     return null;
   const frame = event.senderFrame;
@@ -1744,7 +1857,14 @@ function fromCurrentCard(
   return s && revision === queueRevision && overlayWanted(s) ? s : null;
 }
 
-function registerIpc(h: WhatsAppHost): void {
+/** Builds this module's channel handlers. The shell registers the channels
+ *  once and forwards to callWhatsAppIpc below, so ipcMain owns registration
+ *  and this module can load on first use. */
+function buildIpc(h: WhatsAppHost): Map<string, IpcHandler> {
+  const handlers = new Map<string, IpcHandler>();
+  const on = (channel: string, handler: IpcHandler): void => {
+    handlers.set(channel, handler);
+  };
   /** The trusted business renderer, about the tab that is open now. */
   const forTab = (event: IpcMainInvokeEvent, tabId: unknown) => {
     const s = surfaces;
@@ -1797,118 +1917,108 @@ function registerIpc(h: WhatsAppHost): void {
   };
 
   // Business-app renderer: queue app-generated documents.
-  ipcMain.handle("kc:wa:share", (event, raw: unknown) => {
+  on("kc:wa:share", (event, raw: unknown) => {
     if (!h.isTrustedAppSender(event)) throw new Error("invalid_share_request");
     return share(raw);
   });
-  ipcMain.handle("kc:wa:tab", (event, raw: unknown) => {
+  on("kc:wa:tab", (event, raw: unknown) => {
     if (!h.isTrustedAppSender(event)) return;
     const win = h.getWindow();
     const presentation = parseTabPresentation(raw);
     if (!win || win.isDestroyed() || presentation === undefined) return;
     setTabPresentation(win, presentation);
   });
-  ipcMain.handle("kc:wa:reset-workspace", (event) => {
+  on("kc:wa:reset-workspace", (event) => {
     if (h.isTrustedAppSender(event)) closeWhatsAppTab();
   });
-  ipcMain.handle(
-    "kc:wa:tab-focus",
-    (event, tabId: unknown, target: unknown) => {
-      const s = forTab(event, tabId);
-      if (!s) return false;
-      // Shift+F6 from notifications lands on the attach card when it shows.
-      if (target === "card" && s.overlay.getVisible()) {
-        s.overlay.webContents.focus();
-        s.overlay.webContents.send("kc:wa-overlay:focus");
-        return true;
-      }
-      return focusGuest(s);
-    },
-  );
-  ipcMain.handle("kc:wa:state", async (event) => {
+  on("kc:wa:tab-focus", (event, tabId: unknown, target: unknown) => {
+    const s = forTab(event, tabId);
+    if (!s) return false;
+    // Shift+F6 from notifications lands on the attach card when it shows.
+    const overlay = s.overlay;
+    if (target === "card" && overlay?.getVisible()) {
+      overlay.webContents.focus();
+      overlay.webContents.send("kc:wa-overlay:focus");
+      return true;
+    }
+    return focusGuest(s);
+  });
+  on("kc:wa:state", async (event) => {
     if (!h.isTrustedAppSender(event)) return null;
     await accountsReady;
     return rendererState();
   });
-  ipcMain.handle("kc:wa:reload", (event, tabId: unknown) =>
+  on("kc:wa:reload", (event, tabId: unknown) =>
     forTab(event, tabId) ? reloadWhatsApp() : fail("invalid"),
   );
-  ipcMain.handle(
-    "kc:wa:account:select",
-    (event, tabId: unknown, accountId: unknown) =>
-      accountAction(event, tabId, accountId, selectWhatsAppAccount),
+  on("kc:wa:account:select", (event, tabId: unknown, accountId: unknown) =>
+    accountAction(event, tabId, accountId, selectWhatsAppAccount),
   );
-  ipcMain.handle("kc:wa:account:add", (event, tabId: unknown) =>
+  on("kc:wa:account:add", (event, tabId: unknown) =>
     runAccountAction(event, tabId, addWhatsAppAccount),
   );
-  ipcMain.handle(
+  on(
     "kc:wa:account:rename",
     (event, tabId: unknown, accountId: unknown, label: unknown) =>
       accountAction(event, tabId, accountId, (id) =>
         renameWhatsAppAccount(id, label),
       ),
   );
-  ipcMain.handle(
-    "kc:wa:account:remove",
-    (event, tabId: unknown, accountId: unknown) =>
-      accountAction(event, tabId, accountId, (id, stillCurrent) =>
-        forgetOrRemoveAccount(id, true, stillCurrent),
-      ),
+  on("kc:wa:account:remove", (event, tabId: unknown, accountId: unknown) =>
+    accountAction(event, tabId, accountId, (id, stillCurrent) =>
+      forgetOrRemoveAccount(id, true, stillCurrent),
+    ),
   );
-  ipcMain.handle(
-    "kc:wa:account:forget",
-    (event, tabId: unknown, accountId: unknown) =>
-      accountAction(event, tabId, accountId, (id, stillCurrent) =>
-        forgetOrRemoveAccount(id, false, stillCurrent),
-      ),
+  on("kc:wa:account:forget", (event, tabId: unknown, accountId: unknown) =>
+    accountAction(event, tabId, accountId, (id, stillCurrent) =>
+      forgetOrRemoveAccount(id, false, stillCurrent),
+    ),
   );
 
   // Floating attach card.
-  ipcMain.handle("kc:wa-overlay:state", (event) => {
+  on("kc:wa-overlay:state", (event) => {
     const s = fromOverlay(event, false);
     return s ? { ...overlayState(s), seq: overlaySeq } : null;
   });
-  ipcMain.handle("kc:wa-overlay:attach", (event, revision: unknown) =>
+  on("kc:wa-overlay:attach", (event, revision: unknown) =>
     fromCurrentCard(event, revision) ? attach() : undefined,
   );
-  ipcMain.handle("kc:wa-overlay:dismiss", (event, revision: unknown) => {
+  on("kc:wa-overlay:dismiss", (event, revision: unknown) => {
     const s = fromCurrentCard(event, revision);
     if (!s) return;
     replaceQueue(null);
     refresh();
     focusGuest(s);
   });
-  ipcMain.handle("kc:wa-overlay:reveal", (event, revision: unknown) => {
+  on("kc:wa-overlay:reveal", (event, revision: unknown) => {
     if (!fromCurrentCard(event, revision)) return;
     const first = queue?.files[0];
     if (first) shell.showItemInFolder(first.path);
   });
-  ipcMain.handle(
-    "kc:wa-overlay:height",
-    (event, raw: unknown, seq: unknown) => {
-      const s = fromOverlay(event, false);
-      if (!s) return;
-      const next = parseOverlayHeight(raw);
-      if (
-        next === null ||
-        typeof seq !== "number" ||
-        !Number.isSafeInteger(seq) ||
-        seq < queueSeq ||
-        seq > overlaySeq
-      )
-        return;
-      overlayHeight = next;
-      // The first report measured with the current files reveals the card.
-      s.overlayMeasured = true;
-      refresh();
-    },
-  );
-  ipcMain.handle("kc:wa-overlay:move-focus", (event, target: unknown) => {
+  on("kc:wa-overlay:height", (event, raw: unknown, seq: unknown) => {
+    const s = fromOverlay(event, false);
+    if (!s) return;
+    const next = parseOverlayHeight(raw);
+    if (
+      next === null ||
+      typeof seq !== "number" ||
+      !Number.isSafeInteger(seq) ||
+      seq < queueSeq ||
+      seq > overlaySeq
+    )
+      return;
+    overlayHeight = next;
+    // The first report measured with the current files reveals the card.
+    s.overlayMeasured = true;
+    refresh();
+  });
+  on("kc:wa-overlay:move-focus", (event, target: unknown) => {
     const s = fromOverlay(event);
     if (!s) return;
     if (target === "whatsapp") focusGuest(s);
     if (target === "app") focusApp(s, "tab");
   });
+  return handlers;
 }
 
 // ── Lifecycle ───────────────────────────────────────────────────────────────
@@ -1937,10 +2047,25 @@ export function initWhatsApp(next: WhatsAppHost): void {
     logoRevision++;
     pushState();
   });
-  registerIpc(next);
+  // The channels this module owns. The shell registers forwarders at launch
+  // (so a tab can be presented before this module has loaded) and drops them
+  // right before this call; from here the module answers directly, and
+  // callWhatsAppIpc below serves any call that was already in flight.
+  ipcHandlers = buildIpc(next);
+  for (const [channel, handler] of ipcHandlers)
+    ipcMain.handle(channel, handler);
   // Nothing can be in use at startup (single-instance lock): sweep leftovers.
   shareRootReady = prepareShareRoot();
-  app.on("will-quit", closeWhatsApp);
+}
+
+/** Runs the handler for a channel the shell forwards (see buildIpc). Returns
+ *  undefined for a channel this module does not own. */
+export function callWhatsAppIpc(
+  channel: string,
+  event: IpcMainInvokeEvent,
+  ...args: unknown[]
+): unknown {
+  return ipcHandlers.get(channel)?.(event, ...args);
 }
 
 /** Keeps the WhatsApp canvas backing in step with the app's `--card`. */
@@ -1998,7 +2123,7 @@ export function closeWhatsAppTab(): void {
       void destroyAccountView(s, entry).catch(() => {});
   status = "ready";
   overlayHeight = 140;
-  lastOverlayState = "";
+  lastOverlayState = null;
   removeAllShareFiles();
   layout();
 }
@@ -2022,7 +2147,11 @@ export function closeWhatsApp(): void {
   if (s) {
     attaching?.controller.abort();
     const winAlive = !s.win.isDestroyed();
-    const views = [s.overlay, ...[...s.views.values()].map((e) => e.view)];
+    const overlay = s.overlay;
+    const views = [
+      ...(overlay ? [overlay] : []),
+      ...[...s.views.values()].map((e) => e.view),
+    ];
     const restoreFocus =
       winAlive &&
       s.win.webContents?.isDestroyed() === false &&
@@ -2031,10 +2160,19 @@ export function closeWhatsApp(): void {
     const windowEvents: NodeJS.EventEmitter = s.win;
     for (const event of LAYOUT_EVENTS)
       windowEvents.removeListener(event, scheduleLayout);
-    if (winAlive) s.win.contentView.removeChildView(s.overlay);
-    const overlayContents = s.overlay.webContents;
-    if (overlayContents && !overlayContents.isDestroyed())
-      overlayContents.close();
+    // The card may never have been created; a launch that never opened the
+    // WhatsApp tab closes without one.
+    if (overlay && winAlive) s.win.contentView.removeChildView(overlay);
+    // A window teardown can destroy the card's contents between the check and
+    // the call, and `close()` throws on destroyed contents instead of
+    // reporting it — the same guarded shape the account views close with.
+    const overlayContents = overlay?.webContents;
+    if (overlayContents)
+      void Promise.resolve()
+        .then(() => {
+          if (!overlayContents.isDestroyed()) overlayContents.close();
+        })
+        .catch(() => {});
     for (const entry of s.views.values()) {
       if (!entry.closing) void destroyAccountView(s, entry).catch(() => {});
     }
@@ -2044,7 +2182,7 @@ export function closeWhatsApp(): void {
   }
   status = "ready";
   overlayHeight = 140;
-  lastOverlayState = "";
+  lastOverlayState = null;
   removeAllShareFiles();
   pushState();
 }

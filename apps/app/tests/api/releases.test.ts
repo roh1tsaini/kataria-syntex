@@ -19,6 +19,8 @@ function bucket() {
         options?: { range?: { offset: number; length: number } },
       ) => {
         calls.push(`get:${key}`);
+        // Real R2 answers null for a key that is not there.
+        if (key.endsWith("missing.apk")) return null;
         const range = options?.range;
         const body = range
           ? content.slice(range.offset, range.offset + range.length)
@@ -45,12 +47,15 @@ describe("installer and update downloads", () => {
     expect(response.headers.get("cache-control")).toBe("public, max-age=60");
   });
   test("versioned APKs are immutable and advertise byte ranges", async () => {
+    const { env, calls } = bucket();
     const response = await serveReleases(
       new Request(
         "https://app.example.invalid/releases/app/android/0.69/app.apk",
       ),
-      bucket().env,
+      env,
     );
+    // A plain download reads the object once: no head() first.
+    expect(calls).toEqual(["get:app/android/0.69/app.apk"]);
     expect(response.headers.get("cache-control")).toContain("immutable");
     expect(response.headers.get("content-type")).toBe(
       "application/vnd.android.package-archive",
@@ -131,12 +136,15 @@ describe("installer and update downloads", () => {
       ["missing.apk", "GET"],
       ["app.apk", "POST"],
     ]) {
+      const { env, calls } = bucket();
       const response = await serveReleases(
         new Request(`https://app.example.invalid/releases/${path}`, { method }),
-        bucket().env,
+        env,
       );
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: "not_found" });
+      // The plain GET learns the object is gone from the read itself.
+      expect(calls).toEqual(method === "GET" ? ["get:missing.apk"] : []);
     }
   });
 });

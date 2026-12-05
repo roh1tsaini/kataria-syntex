@@ -400,6 +400,64 @@ function resolvePages(
   });
 }
 
+/**
+ * The page rows resolved for one account, kept between keystrokes: typing
+ * rebuilt the same fifteen permission-tagged rows on every character. Only
+ * what `resolvePages` reads is in the key, and a permission or work-role change
+ * moves it, so a stale entry can never outlive the access it was resolved for.
+ * The map is small and bounded; an account switch is a new key.
+ */
+const PAGES_CACHE_LIMIT = 8;
+const pagesCache = new Map<string, IndexedEntry[]>();
+
+function pagesCacheKey(
+  user: AuthUser | null,
+  recipeReadPermission: WorkPermission,
+): string {
+  return [
+    user?.id ?? "",
+    user?.permissionVersion ?? 0,
+    user?.role ?? "",
+    user?.workRole?.id ?? "",
+    user?.workRole?.version ?? 0,
+    recipeReadPermission,
+  ].join("|");
+}
+
+function resolvedPages(
+  user: AuthUser | null,
+  recipeReadPermission: WorkPermission,
+): IndexedEntry[] {
+  const key = pagesCacheKey(user, recipeReadPermission);
+  const cached = pagesCache.get(key);
+  if (cached) return cached;
+  const pages = resolvePages(user, recipeReadPermission);
+  if (pagesCache.size >= PAGES_CACHE_LIMIT) {
+    const oldest = pagesCache.keys().next().value;
+    if (oldest !== undefined) pagesCache.delete(oldest);
+  }
+  pagesCache.set(key, pages);
+  return pages;
+}
+
+/**
+ * Whether this shell reports Android permissions, which decides whether the
+ * Permissions entry exists. It used to be asked on every keystroke, and asking
+ * detects the host and, in a preview build, reads the address bar; the answer
+ * can only change when the address does.
+ */
+let permissionsKey: string | null = null;
+let permissionsAvailable = false;
+
+function hasDevicePermissions(): boolean {
+  const key = typeof window === "undefined" ? "" : window.location.search;
+  if (key !== permissionsKey) {
+    permissionsKey = key;
+    permissionsAvailable = devicePermissions() !== null;
+  }
+  return permissionsAvailable;
+}
+
 export function workspaceSearchCatalog(
   user: AuthUser | null,
   companyId: string | null | undefined,
@@ -411,10 +469,12 @@ export function workspaceSearchCatalog(
     : "masters.manage";
   return [
     ...indexedEntries,
-    ...(devicePermissions() !== null ? indexedPermissionEntries : []),
+    ...(hasDevicePermissions() ? indexedPermissionEntries : []),
     ...indexedRecipeActions,
     ...indexedAdminActions,
-    ...(needle ? resolvePages(user, recipeReadPermission) : []),
+    // An empty query lists the work of the day, which is exactly the entries
+    // that need no page rows.
+    ...(needle ? resolvedPages(user, recipeReadPermission) : []),
   ].filter(
     (entry) =>
       (!entry.owner || user?.role === "super_admin") &&

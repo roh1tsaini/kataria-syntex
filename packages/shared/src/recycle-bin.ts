@@ -1,7 +1,17 @@
-import { z } from "zod";
+import {
+  array,
+  iso,
+  number,
+  object,
+  string,
+  union,
+  enum as zEnum,
+  null as zNull,
+} from "zod";
+import type { output as ZodOutput, ZodType } from "zod";
 import type { RecycleItem } from "./business";
 
-export const recycleBinEntitySchema = z.enum([
+export const recycleBinEntitySchema = zEnum([
   "raw_entry",
   "order",
   "packing",
@@ -9,51 +19,51 @@ export const recycleBinEntitySchema = z.enum([
   "color_recipe",
 ]);
 
-export const recycleBinItemSchema = z.object({
+export const recycleBinItemSchema = object({
   entity: recycleBinEntitySchema,
-  id: z.string().min(1).max(64),
-  title: z.string(),
-  description: z.string(),
-  companyName: z.string().nullable(),
-  deletedAt: z.string(),
-  purgeAt: z.string().nullable(),
-}) satisfies z.ZodType<RecycleItem>;
+  id: string().min(1).max(64),
+  title: string(),
+  description: string(),
+  companyName: string().nullable(),
+  deletedAt: string(),
+  purgeAt: string().nullable(),
+}) satisfies ZodType<RecycleItem>;
 
-export const recycleBinSortSchema = z.enum(["deletedAt", "title", "purgeAt"]);
-export type RecycleBinSortKey = z.output<typeof recycleBinSortSchema>;
+export const recycleBinSortSchema = zEnum(["deletedAt", "title", "purgeAt"]);
+export type RecycleBinSortKey = ZodOutput<typeof recycleBinSortSchema>;
 
-export const recycleBinDeadlineSchema = z.enum(["all", "week"]);
-export type RecycleBinDeadlineFilter = z.output<
+export const recycleBinDeadlineSchema = zEnum(["all", "week"]);
+export type RecycleBinDeadlineFilter = ZodOutput<
   typeof recycleBinDeadlineSchema
 >;
 
-export const recycleBinCriteriaSchema = z.object({
-  q: z.string().trim().max(1000).optional(),
-  deletedAfter: z.iso.datetime().optional(),
-  deletedBefore: z.iso.datetime().optional(),
+export const recycleBinCriteriaSchema = object({
+  q: string().trim().max(1000).optional(),
+  deletedAfter: iso.datetime().optional(),
+  deletedBefore: iso.datetime().optional(),
   deadline: recycleBinDeadlineSchema.default("all"),
   sort: recycleBinSortSchema.default("deletedAt"),
-  direction: z.enum(["asc", "desc"]).default("desc"),
+  direction: zEnum(["asc", "desc"]).default("desc"),
 });
-export type RecycleBinCriteria = z.output<typeof recycleBinCriteriaSchema>;
+export type RecycleBinCriteria = ZodOutput<typeof recycleBinCriteriaSchema>;
 
-export const recycleBinCursorSchema = z.object({
-  scope: z.string().length(43),
+export const recycleBinCursorSchema = object({
+  scope: string().length(43),
   entity: recycleBinEntitySchema,
-  id: z.string().min(1).max(64),
-  deletedAt: z.string().min(1).max(30),
-  value: z.union([z.string().max(500), z.null()]).optional(),
-  edge: z.enum(["next", "prev"]).optional(),
+  id: string().min(1).max(64),
+  deletedAt: string().min(1).max(30),
+  value: union([string().max(500), zNull()]).optional(),
+  edge: zEnum(["next", "prev"]).optional(),
 });
-export type RecycleBinCursor = z.output<typeof recycleBinCursorSchema>;
+export type RecycleBinCursor = ZodOutput<typeof recycleBinCursorSchema>;
 
-export const recycleBinPageSchema = z.object({
-  items: z.array(recycleBinItemSchema),
-  summary: z.object({
-    count: z.number().int().nonnegative(),
-    total: z.number().int().nonnegative(),
+export const recycleBinPageSchema = object({
+  items: array(recycleBinItemSchema),
+  summary: object({
+    count: number().int().nonnegative(),
+    total: number().int().nonnegative(),
   }),
   nextCursor: recycleBinCursorSchema.nullable(),
   prevCursor: recycleBinCursorSchema.nullable(),
 });
-export type RecycleBinPage = z.output<typeof recycleBinPageSchema>;
+export type RecycleBinPage = ZodOutput<typeof recycleBinPageSchema>;

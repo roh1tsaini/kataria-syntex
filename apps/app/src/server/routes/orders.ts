@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { coerce, iso, object, string, uuid } from "zod";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { ORDER_CREATE_OPERATION_SCOPE } from "@kataria-syntex/shared/orders-core";
 import {
-  ORDER_CREATE_OPERATION_SCOPE,
   orderCreateInputSchema,
   orderDeleteInputSchema,
   orderRegisterCursorValue,
@@ -10,7 +10,7 @@ import {
   orderSaveResultSchema,
   orderStatusActionSchema,
   orderUpdateInputSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";

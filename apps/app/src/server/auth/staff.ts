@@ -24,7 +24,7 @@ import type {
   CreateStaffInput,
   StaffAccount,
   UpdateStaffInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/auth";
 import type { AuthContext } from "./session";
 import {
   configuredOwnerId,

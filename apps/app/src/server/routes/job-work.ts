@@ -18,7 +18,8 @@ import {
   workerQualityLedgerQuerySchema,
   workerQualityOpeningUpsertSchema,
 } from "@kataria-syntex/shared/worker-quality-ledger";
-import { MissingCaseError, sharedChallanUrl } from "@kataria-syntex/shared";
+import { MissingCaseError } from "@kataria-syntex/shared/worker-missing";
+import { sharedChallanUrl } from "@kataria-syntex/shared/shared-documents";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
@@ -44,11 +45,11 @@ import {
   readWorkerSendBalances,
   completeWorkerSend,
 } from "../modules/worker-send-balance";
+import { WORKER_SEND_COMPLETE_SCOPE } from "@kataria-syntex/shared/worker-send-balance-core";
 import {
-  WORKER_SEND_COMPLETE_SCOPE,
   workerSendCompleteResultSchema,
   workerSendCompleteSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-send-balance";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { getStockOperation, OperationError } from "../lib/stock-operation";
 import {

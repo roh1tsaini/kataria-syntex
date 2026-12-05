@@ -6,25 +6,24 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtDay,
-  fmtKg,
   workerResponsibilityActionSchema,
-  type JobSend,
-  type MissingQuantity,
   type WorkerMissingCase,
   type WorkerResponsibilityAction,
   type WorkerResponsibilityEvent,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-responsibility";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import type { MissingQuantity } from "@kataria-syntex/shared/worker-missing";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   WorkerResponsibilitySaveController,
-  fmtDateTime,
-  friendlyError,
-  useAuth,
   type WorkerResponsibilitySaveState,
-  randomId,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/worker-responsibility-save";
 import {
   listWorkerResponsibility,
   listWorkerResponsibilityHistory,
@@ -53,6 +52,13 @@ const labels: Record<Mode, string> = {
   physical_complete: "Nothing remains there",
   reopen_send: "Reopen worker balance",
 };
+/** Module scope: the field sheet re-maps its options whenever the array
+ *  identity changes, so a fresh literal per render rebuilt every row. */
+const CONE_RELATION_OPTIONS: readonly { value: string; label: string }[] = [
+  { value: "unknown", label: "Not known" },
+  { value: "same", label: "Same physical cones" },
+  { value: "changed", label: "Rewound or different cones" },
+];
 function missingQuantityText(quantity: MissingQuantity): string {
   const weight =
     quantity.netKg === null ? "Unknown kg" : `${fmtKg(quantity.netKg)} kg`;
@@ -572,14 +578,7 @@ export function WorkerResponsibilityPanel({
                       label="Cone tracking"
                       value={relation}
                       onChange={setRelation}
-                      options={[
-                        { value: "unknown", label: "Not known" },
-                        { value: "same", label: "Same physical cones" },
-                        {
-                          value: "changed",
-                          label: "Rewound or different cones",
-                        },
-                      ]}
+                      options={CONE_RELATION_OPTIONS}
                     />
                   </div>
                 )}

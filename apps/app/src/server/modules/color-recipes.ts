@@ -4,14 +4,12 @@ import { fmtDay } from "@kataria-syntex/shared/format";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
-import {
-  operationRequestResultSchema,
-  removedRecipeSchema,
-} from "@kataria-syntex/shared";
+import { operationRequestResultSchema } from "@kataria-syntex/shared/packing-challan";
+import { removedRecipeSchema } from "@kataria-syntex/shared/color-recipe-save";
 import type {
   ColorRecipeDelete,
   ColorRecipeSave,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/color-recipe-save";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { colors, operationRecords } from "../db/schema";

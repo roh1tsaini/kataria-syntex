@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
-import { workerArrivalUpdateSchema } from "@kataria-syntex/shared";
+import { workerArrivalUpdateSchema } from "@kataria-syntex/shared/worker-arrival";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import { updateWorkerArrival } from "./worker-arrival-update";
 import { insertedRows } from "../db/sql-fixture";

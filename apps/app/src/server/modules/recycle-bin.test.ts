@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { recycleBinCriteriaSchema } from "@kataria-syntex/shared";
+import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;

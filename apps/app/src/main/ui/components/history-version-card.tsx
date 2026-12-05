@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
-import { fmtRelativeTime } from "@kataria-syntex/app-core";
-import type { HistoryKind } from "@kataria-syntex/shared";
+import { fmtRelativeTime } from "@kataria-syntex/app-core/format-date";
+import type { HistoryKind } from "@kataria-syntex/shared/business";
 import { HistoryComparison } from "./history-comparison";
 import type { DiffField } from "./history-diff";
 import { LoadingButton } from "./loading-button";

@@ -1,6 +1,6 @@
 import type { ExportedHandler } from "@cloudflare/workers-types";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import type { SharedChallan } from "@kataria-syntex/shared";
+import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import type { Env } from "./env";
 import { app } from "./index";
 import { serveReleases } from "./lib/releases";

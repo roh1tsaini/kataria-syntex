@@ -1,10 +1,8 @@
 import { expect, test } from "bun:test";
-import {
-  jobSendRecordSchema,
-  masterInputSchema,
-  type ColourProgramHistorySnapshot,
-  type OrderRecord,
-} from "@kataria-syntex/shared";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
+import { masterInputSchema } from "@kataria-syntex/shared/masters";
+import type { ColourProgramHistorySnapshot } from "@kataria-syntex/shared/colour-program";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import {
   BLANK_FIELD_VALUE,
   colourProgramFields,

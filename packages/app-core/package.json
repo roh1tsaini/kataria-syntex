@@ -2,12 +2,40 @@
   "name": "@kataria-syntex/app-core",
   "version": "1.0.0",
   "private": true,
-  "sideEffects": false,
+  "sideEffects": [
+    "src/job-work.ts",
+    "src/store/auth.ts"
+  ],
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./adapter": "./src/adapter.ts",
+    "./api": "./src/api.ts",
+    "./data-caches": "./src/data-caches.ts",
+    "./errors": "./src/errors.ts",
+    "./format-date": "./src/format-date.ts",
+    "./id": "./src/id.ts",
+    "./job-send-create-save": "./src/job-send-create-save.ts",
+    "./job-work": "./src/job-work.ts",
+    "./network": "./src/network.ts",
+    "./offline/core": "./src/offline/core.ts",
+    "./offline/sync-state": "./src/offline/sync-state.ts",
+    "./operation-registers": "./src/operation-registers.ts",
+    "./order-create-save": "./src/order-create-save.ts",
+    "./pvc-tubes": "./src/pvc-tubes.ts",
+    "./raw-create-save": "./src/raw-create-save.ts",
+    "./raw-stock-save": "./src/raw-stock-save.ts",
+    "./receipt-weights": "./src/receipt-weights.ts",
+    "./registers": "./src/registers.ts",
+    "./save-outcome-save": "./src/save-outcome-save.ts",
+    "./store/auth": "./src/store/auth.ts",
+    "./toast": "./src/toast.ts",
+    "./worker-arrival-save": "./src/worker-arrival-save.ts",
+    "./worker-responsibility-save": "./src/worker-responsibility-save.ts",
+    "./worker-send-complete-save": "./src/worker-send-complete-save.ts",
+    "./worker-settlement-save": "./src/worker-settlement-save.ts"
   },
   "scripts": {
     "typecheck": "bunx tsc --noEmit"

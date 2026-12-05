@@ -1,4 +1,4 @@
-import { registerDataCache } from "@kataria-syntex/app-core";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 
 type ReceiptPicks = { senderId: string | null };
 

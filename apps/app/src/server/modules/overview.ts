@@ -11,7 +11,9 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
+  notExists,
   or,
   sql,
   type SQL,
@@ -22,17 +24,20 @@ import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
 import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
-  workerArrivalDisplayNetKg,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/overview";
+import { workerArrivalDisplayNetKg } from "@kataria-syntex/shared/worker-arrival";
 import type {
   OverviewCriteria,
   OverviewCursor,
   OverviewLane,
   OverviewLanePage,
   OverviewResponse,
+} from "@kataria-syntex/shared/overview";
+import type {
+  RawStockCheckSnapshot,
   RawStockSummary,
-  WorkerArrivalListItem,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
+import type { WorkerArrivalListItem } from "@kataria-syntex/shared/worker-arrival";
 import { AuthorizationError } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
@@ -44,7 +49,11 @@ import {
   parties,
   rawEntries,
 } from "../db/schema";
-import { rawStockEvidence } from "../db/raw-stock-evidence";
+import {
+  parseRawStockEvidenceRow,
+  rawStockCheckSnapshot,
+  rawStockEvidence,
+} from "../db/raw-stock-evidence";
 import {
   workerArrivals,
   workerReturnOutputs,
@@ -52,7 +61,7 @@ import {
 } from "../db/worker-returns";
 import type { Database } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
-import { hydrateOrders } from "./orders";
+import { hydrateOrdersConcurrent } from "./orders";
 import {
   type JoinedRawEntry,
   entryOwner,
@@ -61,14 +70,8 @@ import {
   ownerParty,
   toEntry,
 } from "./raw-material-data";
-import {
-  loadLatestRawStockChecks,
-  resolveBatchRawStockSummary,
-} from "./raw-stock";
+import { resolveBatchRawStockSummary, type RawStockBatch } from "./raw-stock";
 import { readWorkerSendBalances } from "./worker-send-balance";
-
-/** Physical-check lookups reuse the 200-row cap of the evidence loader. */
-const RAW_LANE_SCAN_BATCH = 200;
 
 export function overviewPermissions(
   auth: AuthContext,
@@ -194,7 +197,7 @@ async function queryOrdersLane(
   const pageRows = reverse
     ? rows.slice(0, limit).reverse()
     : rows.slice(0, limit);
-  const items = await hydrateOrders(db, pageRows);
+  const items = await hydrateOrdersConcurrent(db, pageRows);
   const first = items[0];
   const last = items.at(-1);
   const makeCursor = (
@@ -240,34 +243,87 @@ export function isRawLaneActionable(
   );
 }
 
-type RawLaneKey = { date: string; createdAt: string; id: string };
+type RawLaneCursor = Extract<OverviewCursor, { lane: "stock" }>;
 type RawLaneRow = JoinedRawEntry & {
   ownerCompanyId: string | null;
   ownerCompanyName: string | null;
   ownerPartyId: string | null;
   ownerPartyName: string | null;
+  checkId: string | null;
+  checkBatchId: string | null;
+  checkStockRevision: number | null;
+  checkUserId: string | null;
+  checkAt: string | null;
+  checkEvidence: string | null;
 };
-type RawLanePageRow = { row: RawLaneRow; stock: RawStockSummary };
 
-/** Ascending scan order: date, then createdAt, with the id ordering oldest first. */
-function compareRawLaneKeys(a: RawLaneKey, b: RawLaneKey): number {
-  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
-  if (a.id === b.id) return 0;
-  return a.id > b.id ? -1 : 1;
+/**
+ * The retained physical check for a receipt. The anti-join keeps the newest
+ * revision, and the unique revision index makes that at most one row, so the
+ * lane reads the same latest observation as the register without a second
+ * query per scan batch.
+ */
+const laneCheck = alias(rawStockEvidence, "lane_check");
+const olderLaneCheck = alias(rawStockEvidence, "older_lane_check");
+
+function latestLaneCheck(db: Database) {
+  return and(
+    eq(laneCheck.batchId, batches.id),
+    eq(laneCheck.kind, "physical_check"),
+    notExists(
+      db
+        .select({ id: olderLaneCheck.id })
+        .from(olderLaneCheck)
+        .where(
+          and(
+            eq(olderLaneCheck.batchId, laneCheck.batchId),
+            eq(olderLaneCheck.kind, "physical_check"),
+            gt(olderLaneCheck.stockRevision, laneCheck.stockRevision),
+          ),
+        ),
+    ),
+  );
 }
 
-/** Keyset continuation: the rows that follow `after` in the ascending scan. */
-function rawLaneAfter(after: RawLaneKey) {
+/** Whole grams, because the shared resolver compares stock in integer grams. */
+const receiptGrams = sql`round(${batches.kg} * 1000)`;
+const allocatedGrams = sql`round(${batches.allocatedKg} * 1000)`;
+/** Check weights live in the evidence document and round to grams the same way. */
+const checkRemainingGrams = sql`round(cast(json_unquote(json_extract(${laneCheck.evidence}, '$.remainingKg')) as decimal(20, 3)) * 1000)`;
+const checkAllocatedGrams = sql`round(cast(json_unquote(json_extract(${laneCheck.evidence}, '$.allocatedKgAtCheck')) as decimal(20, 3)) * 1000)`;
+
+/**
+ * Register order is date, then createdAt, with the id ordering oldest first, so
+ * these bounds repeat that order for the keyset cursor. Older first: the next
+ * page continues past the cursor.
+ */
+function rawLaneOlderThan(cursor: RawLaneCursor) {
   return or(
-    gt(rawEntries.date, after.date),
+    lt(rawEntries.date, cursor.date),
     and(
-      eq(rawEntries.date, after.date),
+      eq(rawEntries.date, cursor.date),
       or(
-        gt(rawEntries.createdAt, after.createdAt),
+        lt(rawEntries.createdAt, cursor.createdAt),
         and(
-          eq(rawEntries.createdAt, after.createdAt),
-          lt(rawEntries.id, after.id),
+          eq(rawEntries.createdAt, cursor.createdAt),
+          gt(rawEntries.id, cursor.id),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Rows the register lists before the cursor: the previous, newer page. */
+function rawLaneNewerThan(cursor: RawLaneCursor) {
+  return or(
+    gt(rawEntries.date, cursor.date),
+    and(
+      eq(rawEntries.date, cursor.date),
+      or(
+        gt(rawEntries.createdAt, cursor.createdAt),
+        and(
+          eq(rawEntries.createdAt, cursor.createdAt),
+          lt(rawEntries.id, cursor.id),
         ),
       ),
     ),
@@ -294,85 +350,143 @@ function rawStockCheckExists(db: Database) {
 
 function rawLaneRows(db: Database) {
   return db
-    .select(joinedWithOwner)
+    .select({
+      ...joinedWithOwner,
+      checkId: laneCheck.id,
+      checkBatchId: laneCheck.batchId,
+      checkStockRevision: laneCheck.stockRevision,
+      checkUserId: laneCheck.userId,
+      checkAt: laneCheck.at,
+      checkEvidence: laneCheck.evidence,
+    })
     .from(rawEntries)
     .innerJoin(batches, eq(batches.id, rawEntries.batchId))
     .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
     .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
-    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId));
+    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+    .leftJoin(laneCheck, latestLaneCheck(db));
 }
 
 /**
- * Walk the candidate receipts once in register order and let the shared
- * resolver decide inclusion, so the returned page, the actionable count and
- * the cursors always agree with the register.
+ * SQL twin of `resolveBatchRawStockSummary` plus `isRawLaneActionable`, so the
+ * count and the page keep exactly the receipts the shared resolver keeps:
+ * a check newer than the receipt revision is supplied but invalid; a negative
+ * allocation always needs a check; a current check drops the receipt once its
+ * remainder is used up and needs a check once the allocation moved past it or a
+ * review flag outran the check revision; without a check, a review flag needs a
+ * check, an unknown weight stays until someone weighs it, and a negative paper
+ * balance needs a check.
  */
-async function scanRawLane(
-  db: Database,
-  matching: SQL,
-  cursor: Extract<OverviewCursor, { lane: "stock" }> | undefined,
-  limit: number,
-  reverse: boolean,
-): Promise<{ rows: RawLanePageRow[]; hasMore: boolean; actionable: number }> {
-  const page: RawLanePageRow[] = [];
-  let actionable = 0;
-  let after: RawLaneKey | null = null;
-  for (;;) {
-    const rows: RawLaneRow[] = await rawLaneRows(db)
-      .where(and(matching, after === null ? undefined : rawLaneAfter(after)))
-      .orderBy(
-        asc(rawEntries.date),
-        asc(rawEntries.createdAt),
-        desc(rawEntries.id),
-      )
-      .limit(RAW_LANE_SCAN_BATCH);
-    if (rows.length === 0) break;
-    const checks = await loadLatestRawStockChecks(
-      db,
-      rows.map((row) => row.batchId),
-    );
-    for (const row of rows) {
-      const stock = resolveBatchRawStockSummary(
-        {
-          stockRevision: row.stockRevision,
-          kg: row.netKg,
-          allocatedKg: row.allocatedKg,
-          allMaterialMoved: row.allMaterialMoved,
-          quantityReviewRequired: row.quantityReviewRequired,
-        },
-        checks.get(row.batchId) ?? null,
-      );
-      if (!isRawLaneActionable(stock)) continue;
-      actionable += 1;
-      if (cursor) {
-        const position = compareRawLaneKeys(
-          { date: row.date, createdAt: row.createdAt, id: row.id },
-          cursor,
-        );
-        if (reverse ? position <= 0 : position >= 0) continue;
-      }
-      if (reverse) {
-        // Backwards: the oldest would-be rows sit closest to the cursor.
-        if (page.length < limit + 1) page.push({ row, stock });
-      } else {
-        // Forwards: keep the newest would-be rows and let older ones drop.
-        page.push({ row, stock });
-        if (page.length > limit + 1) page.shift();
-      }
-    }
-    if (rows.length < RAW_LANE_SCAN_BATCH) break;
-    const last = rows[rows.length - 1];
-    if (!last) break;
-    after = { date: last.date, createdAt: last.createdAt, id: last.id };
+function rawLaneActionable() {
+  const allocationDelta = sql`(${allocatedGrams} - ${checkAllocatedGrams})`;
+  const paperBalance = sql`(${receiptGrams} - ${allocatedGrams})`;
+  return or(
+    gt(laneCheck.stockRevision, batches.stockRevision),
+    // Compared in whole grams, exactly as the shared resolver compares it, so a
+    // paper allocation below zero cannot round its way out of needing a check.
+    sql`${allocatedGrams} < 0`,
+    and(
+      lte(laneCheck.stockRevision, batches.stockRevision),
+      or(
+        sql`${allocationDelta} < 0`,
+        sql`${allocationDelta} > ${checkRemainingGrams}`,
+        and(
+          ne(batches.quantityReviewRequired, 0),
+          ne(laneCheck.stockRevision, batches.stockRevision),
+        ),
+        and(
+          eq(batches.allMaterialMoved, 0),
+          sql`${allocationDelta} < ${checkRemainingGrams}`,
+        ),
+      ),
+    ),
+    and(
+      isNull(laneCheck.id),
+      or(
+        ne(batches.quantityReviewRequired, 0),
+        and(isNull(batches.kg), eq(batches.allMaterialMoved, 0)),
+        and(isNotNull(batches.kg), sql`${paperBalance} < 0`),
+        and(
+          isNotNull(batches.kg),
+          eq(batches.allMaterialMoved, 0),
+          sql`${paperBalance} > 0`,
+        ),
+      ),
+    ),
+  );
+}
+
+/** The latest check the lane joined, parsed the way the register reads it. */
+function rawLaneCheck(row: RawLaneRow): RawStockCheckSnapshot | null {
+  if (
+    row.checkId === null ||
+    row.checkBatchId === null ||
+    row.checkStockRevision === null ||
+    row.checkUserId === null ||
+    row.checkAt === null ||
+    row.checkEvidence === null
+  )
+    return null;
+  return rawStockCheckSnapshot(
+    parseRawStockEvidenceRow({
+      id: row.checkId,
+      batchId: row.checkBatchId,
+      kind: "physical_check",
+      stockRevision: row.checkStockRevision,
+      userId: row.checkUserId,
+      at: row.checkAt,
+      evidence: row.checkEvidence,
+    }),
+  );
+}
+
+/**
+ * Home's stock summary for one receipt, from its weight, its paper allocation and
+ * its latest check. `allocatedKg` is a cumulative movement counter that a receipt
+ * correction can push below zero, and the response schema bounds it at zero, so
+ * the shared resolver refuses such a row. The lane still shows it: nothing is
+ * available and a check is pending, and the paper remainder reads unknown rather
+ * than the larger-than-receipt number the negative allocation would produce.
+ * A check newer than the receipt revision belongs to a later edit: the shaped
+ * branch reports it as absent, and the shared resolver needs it raw to treat it
+ * as supplied but invalid, which is what keeps such a receipt actionable.
+ */
+export function rawLaneStockSummary(
+  batch: RawStockBatch,
+  latestCheck: RawStockCheckSnapshot | null,
+): RawStockSummary {
+  if (batch.allocatedKg < 0) {
+    const check =
+      latestCheck && latestCheck.stockRevision > batch.stockRevision
+        ? null
+        : latestCheck;
+    return {
+      stockRevision: batch.stockRevision,
+      receiptKg: batch.kg,
+      allocatedKg: 0,
+      receiptRemainingKg: null,
+      availableKg: 0,
+      requiresCheck: true,
+      allMaterialMoved: batch.allMaterialMoved !== 0,
+      latestCheck: check,
+      differenceKg: null,
+    };
   }
-  const kept = reverse
-    ? page.slice(0, limit)
-    : page.slice(Math.max(0, page.length - limit));
-  return {
-    rows: kept.reverse(),
-    hasMore: page.length > limit,
-    actionable,
-  };
+  return resolveBatchRawStockSummary(batch, latestCheck);
+}
+
+/** Home's stock summary for one page row, from its receipt and latest check. */
+function rawLaneStock(row: RawLaneRow): RawStockSummary {
+  return rawLaneStockSummary(
+    {
+      stockRevision: row.stockRevision,
+      kg: row.netKg,
+      allocatedKg: row.allocatedKg,
+      allMaterialMoved: row.allMaterialMoved,
+      quantityReviewRequired: row.quantityReviewRequired,
+    },
+    rawLaneCheck(row),
+  );
 }
 
 async function queryRawLane(
@@ -391,16 +505,18 @@ async function queryRawLane(
   );
   // Paper can read finished while a retained physical check, a negative paper
   // balance or an unknown weight still needs attention: keep those candidates
-  // in the scan and leave the decision to the shared resolver.
+  // and let the SQL twin of the shared resolver decide. The review flag is
+  // compared the way that twin compares it, so any set flag stays a candidate.
   const candidate = or(
-    eq(batches.quantityReviewRequired, 1),
+    ne(batches.quantityReviewRequired, 0),
     eq(batches.allMaterialMoved, 0),
     rawStockCheckExists(db),
     and(
       isNotNull(batches.kg),
       sql`round(${batches.kg} * 1000) < round(${batches.allocatedKg} * 1000)`,
     ),
-    sql`${batches.allocatedKg} < 0`,
+    // Whole grams again, so the candidate set matches the resolver's answer.
+    sql`${allocatedGrams} < 0`,
   );
   const ownerName = sql<string>`coalesce(${ownerCompany.name}, ${ownerParty.name})`;
   const stageText = sql<string>`concat(case when ${batches.quantityReviewRequired} = 1 then 'factory stock check stock before moving held' else 'factory stock available' end, case when ${rawEntries.entryKind} = 'opening_stock' then ' opening stock' else '' end, case when ${rawEntries.creditNoteWithStock} = 1 then ' credit note' else '' end)`;
@@ -426,8 +542,14 @@ async function queryRawLane(
     ),
   );
   const matchingCond = matching ?? sql`false`;
+  const actionable = rawLaneActionable();
+  const cursorCond = cursor
+    ? reverse
+      ? rawLaneNewerThan(cursor)
+      : rawLaneOlderThan(cursor)
+    : undefined;
 
-  const [summaryRows, scanned] = await Promise.all([
+  const [summaryRows, countRows, rows] = await Promise.all([
     db
       .select({
         total: count(),
@@ -448,26 +570,57 @@ async function queryRawLane(
       .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
       .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
       .where(companyFilter),
-    scanRawLane(db, matchingCond, cursor, limit, reverse),
+    // Home and the lane header count every actionable receipt, so one grouped
+    // query replaces a scan of the whole register.
+    db
+      .select({ count: count() })
+      .from(rawEntries)
+      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+      .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+      .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+      .leftJoin(laneCheck, latestLaneCheck(db))
+      .where(and(matchingCond, actionable)),
+    rawLaneRows(db)
+      .where(and(matchingCond, actionable, cursorCond))
+      .orderBy(
+        ...(reverse
+          ? [
+              asc(rawEntries.date),
+              asc(rawEntries.createdAt),
+              desc(rawEntries.id),
+            ]
+          : [
+              desc(rawEntries.date),
+              desc(rawEntries.createdAt),
+              asc(rawEntries.id),
+            ]),
+      )
+      .limit(limit + 1),
   ]);
 
-  const pageRows = scanned.rows;
-  const entries = pageRows.flatMap(({ row }) => {
+  const hasMore = rows.length > limit;
+  // Both directions read outwards from the cursor, so rows arrive nearest the
+  // cursor first: the next page already reads newest first, and only the
+  // previous page needs reversing.
+  const pageRows: RawLaneRow[] = reverse
+    ? rows.slice(0, limit).reverse()
+    : rows.slice(0, limit);
+  const entries = pageRows.flatMap((row) => {
     const owner = entryOwner(row);
     return owner ? [toEntry(row, owner)] : [];
   });
   const stock: Record<string, RawStockSummary> = {};
-  for (const { row, stock: summarised } of pageRows) stock[row.id] = summarised;
+  for (const row of pageRows) stock[row.id] = rawLaneStock(row);
   const summary = {
     total: summaryRows[0]?.total ?? 0,
-    actionable: scanned.actionable,
+    actionable: countRows[0]?.count ?? 0,
     knownKg: summaryRows[0]?.knownKg ?? 0,
     unweighedCount: summaryRows[0]?.unweighedCount ?? 0,
     supplierCount: summaryRows[0]?.supplierCount ?? 0,
   };
-  const hasMore = scanned.hasMore;
-  const first = pageRows[0]?.row;
-  const last = pageRows.at(-1)?.row;
+  const first = pageRows[0];
+  const last = pageRows.at(-1);
   const makeCursor = (row: RawLaneRow, edge?: "prev"): OverviewCursor => ({
     scope,
     lane: "stock",

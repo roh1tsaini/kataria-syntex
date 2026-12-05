@@ -23,7 +23,7 @@ import { Menu } from "@base-ui/react/menu";
 import { prefetchRoute } from "@/ui/App";
 import { useCloseOnChoiceOpen } from "./choice-page";
 import "./work-tabs.css";
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   WHATSAPP_TAB_PATH,
   isWhatsAppTab,
@@ -43,6 +43,7 @@ import { toast } from "@/ui/components/toast";
 import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
+import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
 const WhatsAppToolbar = lazy(() =>
   import("./whatsapp-toolbar").then((module) => ({
     default: module.WhatsAppToolbar,
@@ -156,7 +157,10 @@ function anyVisible(selector: string) {
 }
 
 export function hasOpenWorkDialog() {
-  return anyVisible(WORK_DIALOG_SELECTOR);
+  // Forms, sheets, confirmations and the search surfaces register themselves,
+  // so the tabs read the registry instead of sweeping the document for a
+  // dialog and measuring it on every tab change and shortcut.
+  return hasRegisteredWorkDialog();
 }
 
 /** True while any app overlay is open, including the floating calculator,

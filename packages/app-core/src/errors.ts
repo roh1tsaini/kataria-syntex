@@ -1,4 +1,4 @@
-import type { ApiCode } from "@kataria-syntex/shared";
+import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { ApiError } from "./api";
 
 /** Codes this layer generates itself — never emitted by the server. */

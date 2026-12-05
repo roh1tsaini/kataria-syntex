@@ -6,7 +6,7 @@ import {
   listPvcTubeItems,
   updatePvcTubeEntry,
   updatePvcTubeItem,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/pvc-tubes";
 
 /** Reads and writes for the PVC-tube register (spec.md "Raw yarn, PVC cones and dyeing"). */
 

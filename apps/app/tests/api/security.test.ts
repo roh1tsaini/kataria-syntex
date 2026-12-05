@@ -201,6 +201,9 @@ describe("auth session revocation and UUID parameter normalization", () => {
       expires_at: futureIso,
       last_seen_at: nowIso,
       totp_verified_at: nowIso,
+      // The session read joins the configured owner setting and compares the
+      // stored value with this user in JavaScript.
+      key: "super_admin_user_id",
       value: userId,
     };
     const replyFor = (query: string): Response => {
@@ -256,6 +259,23 @@ describe("auth session revocation and UUID parameter normalization", () => {
     expect(res.status).toBe(200);
     const update = queries.find((q) => /^update `sessions`/i.test(q));
     expect(update).toContain("`revoked_at` is null");
+  });
+
+  test("the session read compares the owner setting in JavaScript, not in SQL", async () => {
+    // A SQL comparison would run under the table's case-insensitive collation,
+    // so a stored id differing only in case could pass for the owner.
+    const queries = ownerSessionTransport();
+    await app.request(
+      "/api/auth/logout",
+      { method: "POST", headers: authHeaders },
+      databaseEnv,
+    );
+    const session = queries.find((q) => /from `sessions`/i.test(q)) ?? "";
+    expect(session).toContain(
+      "left join `app_settings` on `app_settings`.`key` =",
+    );
+    expect(session).toContain("`app_settings`.`value` from");
+    expect(session).not.toContain("`app_settings`.`value` =");
   });
 
   test("auth UUID routes normalize uppercase UUID parameters to lowercase", async () => {

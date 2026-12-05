@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { number } from "zod";
+import type { RefinementCtx } from "zod";
 
 export type RawMeasurements = {
   netKg: number | null;
@@ -10,7 +11,7 @@ function hasAtMostThreeDecimals(value: number): boolean {
   return value === Math.round(value * 1000) / 1000;
 }
 
-export const rawStockKg = z.number().finite().min(0).max(100_000_000);
+export const rawStockKg = number().finite().min(0).max(100_000_000);
 export const rawMeasurementKg = rawStockKg.refine(
   hasAtMostThreeDecimals,
   "Use no more than three decimal places.",
@@ -25,7 +26,7 @@ function grossLessTareGrams({ grossKg, tareKg }: RawMeasurements) {
 
 export function checkRawMeasurements(
   value: RawMeasurements,
-  ctx: z.RefinementCtx,
+  ctx: RefinementCtx,
 ) {
   const measuredNet = grossLessTareGrams(value);
   const net = value.netKg === null ? null : Math.round(value.netKg * 1000);

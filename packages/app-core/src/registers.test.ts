@@ -346,6 +346,59 @@ test("raw entry search matches DO no, invoice no, opening stock and credit note 
   ).toEqual(["opening"]);
 });
 
+test("missing optional fields never match the word undefined", () => {
+  const entries = [
+    receipt("sparse", {
+      supplierName: undefined,
+      ownerName: undefined,
+      lotNo: undefined,
+      notes: undefined,
+      denier: undefined,
+      doNo: undefined,
+      challanNo: undefined,
+      invoiceNo: undefined,
+    }),
+  ];
+  expect(selectRawEntries(entries, "undefined", filters, newest)).toEqual([]);
+  expect(selectRawEntries(entries, "kataria syntex", filters, newest)).toEqual(
+    [],
+  );
+  expect(ids(selectRawEntries(entries, "", filters, newest))).toEqual([
+    "sparse",
+  ]);
+});
+
+test("every word matches one field and empty fields add no words", () => {
+  const entries = [
+    receipt("cross", { supplierName: "Shreeji Yarns", lotNo: "KS-10" }),
+    receipt("blank", {
+      supplierName: "",
+      ownerName: "",
+      lotNo: "",
+      notes: "",
+      denier: "",
+      doNo: "",
+      challanNo: "",
+      invoiceNo: "",
+    }),
+  ];
+  expect(
+    ids(selectRawEntries(entries, "shreeji ks-10", filters, newest)),
+  ).toEqual(["cross"]);
+  expect(ids(selectRawEntries(entries, "ks-10", filters, newest))).toEqual([
+    "cross",
+  ]);
+  // One word that no field holds rejects the row even when another word does.
+  expect(selectRawEntries(entries, "shreeji missing", filters, newest)).toEqual(
+    [],
+  );
+  // Empty fields contribute no words, so a blank row only survives no search.
+  expect(ids(selectRawEntries(entries, "  ", filters, newest))).toEqual([
+    "blank",
+    "cross",
+  ]);
+});
+
 test("retained stock evidence has no deadline and sorts after dated records", () => {
   const retained: RecycleItem = { ...binned("retained", 1), purgeAt: null };
   const items = [retained, binned("soon", 1), binned("later", 5)];

@@ -144,7 +144,11 @@ function installColourProgramDb(
     }
 
     if (/^select /i.test(query)) {
-      const fromTable = /from `([^`]+)`/i.exec(query)?.[1] ?? "";
+      // The counter read answers the newest retained version from a scalar
+      // subquery on `history`, so its own table is the outer one.
+      const fromTable = /from `history_version_counters`/i.test(query)
+        ? "history_version_counters"
+        : (/from `([^`]+)`/i.exec(query)?.[1] ?? "");
       const fields = selectedFields(query);
       const sourceRow = tables[fromTable];
       const types = fields.map((field) => {

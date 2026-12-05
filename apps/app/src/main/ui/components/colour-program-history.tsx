@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
-import { friendlyError } from "@kataria-syntex/app-core";
-import type { ColourProgramHistoryPayload } from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { ColourProgramHistoryPayload } from "@kataria-syntex/shared/colour-program";
 import { fetchColourProgramHistory } from "@/lib/business-api";
 import { colourProgramFields } from "@/ui/components/history-diff";
 import { HistoryVersionCard } from "@/ui/components/history-version-card";

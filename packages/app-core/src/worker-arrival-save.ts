@@ -1,16 +1,18 @@
 import {
   WORKER_ARRIVAL_CREATE_SCOPE,
   WORKER_ARRIVAL_UPDATE_SCOPE,
-  stockOperationReferenceSchema,
+} from "@kataria-syntex/shared/worker-arrival-core";
+import {
   workerArrivalCreateSchema,
   workerArrivalSaveResultSchema,
   workerArrivalUpdateSchema,
-  parseUserRole,
   type WorkerArrivalInput,
   type WorkerArrivalSaveResult,
   type WorkerArrivalUpdateInput,
-  type StockOperationReference,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-arrival";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";

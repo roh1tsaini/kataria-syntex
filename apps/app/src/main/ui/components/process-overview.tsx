@@ -20,18 +20,15 @@ import {
   Search,
   X,
 } from "lucide-react";
-import {
-  fmtDay,
-  fmtKg,
-  formatOrderNumber,
-  type OrderRecord,
-  type JobSend,
-  type MasterRecord,
-  type RawEntry,
-  type RawStockRegister,
-  type WorkerArrivalPage,
-  type WorkerSendBalanceRecord,
-} from "@kataria-syntex/shared";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import type { RawStockRegister } from "@kataria-syntex/shared/raw-stock-operation";
+import type { WorkerArrivalPage } from "@kataria-syntex/shared/worker-arrival";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   orderLineSummary,

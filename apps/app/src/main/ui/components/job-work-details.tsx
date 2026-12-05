@@ -8,18 +8,18 @@ import {
   MessageCircle,
   Printer,
 } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtDay,
-  fmtKg,
   jobSendAllowanceDifferenceKg,
   jobSendExpectedReturnKg,
-  normalizeQualityKey,
   roundJobKg,
-  type JobSend,
-  type WorkerSendBalanceRecord,
-} from "@kataria-syntex/shared";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/job-work-core";
+import { normalizeQualityKey } from "@kataria-syntex/shared/worker-quality-ledger";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   createJobChallanLink,
   revokeJobChallanLink,

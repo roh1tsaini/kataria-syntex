@@ -8,16 +8,19 @@ import {
   RotateCcw,
   Trash,
 } from "lucide-react";
-import { ApiError, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  fmtDay,
-  fmtKg,
   formatOrderNumber,
-  type OrderRecord,
   type OrderStatus,
-  type OrderStatusAction,
   type OrderYarnType,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders-core";
+import type {
+  OrderRecord,
+  OrderStatusAction,
+} from "@kataria-syntex/shared/orders";
 import { changeOrderStatus, deleteOrder, fetchOrder } from "@/lib/business-api";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";

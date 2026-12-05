@@ -18,23 +18,24 @@ import {
   Settings,
   Trash,
 } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  financialYearLabel,
-  fmtDay,
-  fmtKg,
   operationPermissions,
   type ChallanSortKey,
   type ChallanType,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   deleteOperationEntry,
-  friendlyError,
   readOperationRecord,
+} from "@kataria-syntex/app-core/operation-registers";
+import {
   registerPeriodBounds,
-  useAuth,
   type RegisterSort,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtInt } from "@kataria-syntex/shared/format";
 
 const loadChallanSeriesDialog = () =>
@@ -173,6 +174,19 @@ const SORT_OPTIONS: RegisterSortOption<ChallanSortKey>[] = [
   { label: "Party: Z to A", sort: { key: "partyName", direction: "desc" } },
   { label: "Net kg: high to low", sort: { key: "netKg", direction: "desc" } },
   { label: "Net kg: low to high", sort: { key: "netKg", direction: "asc" } },
+];
+
+/** Every type the form can create, plus "all": one immutable list, because the
+ *  filter sheet re-maps its rows whenever the array identity changes. */
+const CHALLAN_TYPE_OPTIONS: readonly {
+  value: ChallanFilters["challanType"];
+  label: string;
+}[] = [
+  { value: "", label: "All types" },
+  ...CHALLAN_TYPE_ITEMS.map((item) => ({
+    value: item.value,
+    label: item.label,
+  })),
 ];
 
 export function ChallansPage() {
@@ -591,13 +605,7 @@ export function ChallansPage() {
               <RegisterFilterField
                 label="Challan type"
                 value={filters.challanType}
-                options={[
-                  { value: "", label: "All types" },
-                  ...CHALLAN_TYPE_ITEMS.map((item) => ({
-                    value: item.value,
-                    label: item.label,
-                  })),
-                ]}
+                options={CHALLAN_TYPE_OPTIONS}
                 onChange={(value) =>
                   setFilters((current) => ({
                     ...current,

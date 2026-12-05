@@ -348,9 +348,21 @@ export const Toaster = memo(function Toaster() {
     .slice(limit)
     .filter((notice) => notice.kind === "error").length;
 
-  useEffect(() => setToastPaused("pointer", hover), [hover]);
-  useEffect(() => setToastPaused("focus", focus), [focus]);
-  useEffect(() => setToastPaused("pinned", pinned), [pinned]);
+  // The hold is two stores — this component's own flag and the toast store's
+  // timer — so both are written where the state changes. Through an effect the
+  // stack re-rendered once before the pause even reached the store.
+  const holdPointer = useCallback((next: boolean) => {
+    setHover(next);
+    setToastPaused("pointer", next);
+  }, []);
+  const holdFocus = useCallback((next: boolean) => {
+    setFocus(next);
+    setToastPaused("focus", next);
+  }, []);
+  const holdPinned = useCallback((next: boolean) => {
+    setPinned(next);
+    setToastPaused("pinned", next);
+  }, []);
   // Never leave a hold behind if the stack unmounts mid-hover.
   useEffect(
     () => () => {
@@ -366,28 +378,28 @@ export const Toaster = memo(function Toaster() {
   useEffect(() => {
     const region = regionRef.current;
     if (items.length === 0) {
-      setHover(false);
-      setFocus(false);
-      setPinned(false);
+      holdPointer(false);
+      holdFocus(false);
+      holdPinned(false);
       return;
     }
-    if (focus && !region?.contains(document.activeElement)) setFocus(false);
-    if (hover && !region?.matches(":hover")) setHover(false);
-  }, [items, focus, hover]);
+    if (focus && !region?.contains(document.activeElement)) holdFocus(false);
+    if (hover && !region?.matches(":hover")) holdPointer(false);
+  }, [items, focus, hover, holdPointer, holdFocus, holdPinned]);
   useEffect(() => {
     if (!hasDeck) {
-      setPinned(false);
+      holdPinned(false);
       setFoldedByUser(false);
     }
-  }, [hasDeck]);
+  }, [hasDeck, holdPinned]);
   useEffect(() => {
     if (!hover && !focus) setFoldedByUser(false);
   }, [hover, focus]);
   useEffect(() => {
     if (!pinned) return;
-    const timer = setTimeout(() => setPinned(false), PINNED_IDLE);
+    const timer = setTimeout(() => holdPinned(false), PINNED_IDLE);
     return () => clearTimeout(timer);
-  }, [pinned, touched]);
+  }, [pinned, touched, holdPinned]);
 
   const register = useCallback((id: ToastId, element: HTMLLIElement | null) => {
     if (element) slots.current.set(id, element);
@@ -514,7 +526,7 @@ export const Toaster = memo(function Toaster() {
 
   const showMore = () => {
     clearTimeout(leaveTimer.current);
-    setPinned(true);
+    holdPinned(true);
     setTouched((count) => count + 1);
   };
 
@@ -604,12 +616,15 @@ export const Toaster = memo(function Toaster() {
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse") return;
             clearTimeout(leaveTimer.current);
-            setHover(true);
+            holdPointer(true);
           }}
           onPointerLeave={(event) => {
             if (event.pointerType !== "mouse") return;
             clearTimeout(leaveTimer.current);
-            leaveTimer.current = setTimeout(() => setHover(false), LEAVE_DELAY);
+            leaveTimer.current = setTimeout(
+              () => holdPointer(false),
+              LEAVE_DELAY,
+            );
           }}
           onPointerDownCapture={() => setTouched((count) => count + 1)}
           onFocus={(event) => {
@@ -620,13 +635,13 @@ export const Toaster = memo(function Toaster() {
             ) {
               returnFocus.current = event.relatedTarget;
             }
-            setFocus(true);
+            holdFocus(true);
           }}
           onBlur={(event) => {
             if (
               !regionRef.current?.contains(event.relatedTarget as Node | null)
             ) {
-              setFocus(false);
+              holdFocus(false);
             }
           }}
         >
@@ -659,7 +674,7 @@ export const Toaster = memo(function Toaster() {
                       variant="outline"
                       aria-expanded="true"
                       onClick={() => {
-                        setPinned(false);
+                        holdPinned(false);
                         setFoldedByUser(true);
                       }}
                     >

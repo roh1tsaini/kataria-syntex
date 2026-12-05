@@ -1,4 +1,5 @@
-import type { RawEntry, RecycleItem } from "@kataria-syntex/shared";
+import type { RawEntry, RecycleItem } from "@kataria-syntex/shared/business";
+import { foldSearch } from "@kataria-syntex/shared/format";
 
 export type RegisterSort<Key extends string> = {
   key: Key;
@@ -58,19 +59,87 @@ export function registerPeriodBounds(period: RegisterPeriod, now = new Date()) {
 }
 
 function searchWords(search: string): string[] {
-  return search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return foldSearch(search.trim()).split(/\s+/).filter(Boolean);
 }
 
-function matchesSearch(words: string[], values: (string | null)[]): boolean {
-  let text = "";
-  for (const value of values) {
-    if (value !== null) text = text ? `${text} ${value}` : value;
+// The searchable fields of the row being tested. Filtering runs once per row
+// on every keystroke, so one buffer holds them instead of a fresh array per
+// row; it is filled and read in the same synchronous pass.
+const rowFields: (string | null | undefined)[] = [];
+// Lowered copies of the current row's non-empty fields, filled only when the
+// search carries more than one word.
+const foldedFields: string[] = [];
+
+/**
+ * True when every search word appears in at least one field.
+ *
+ * `searchWords` splits on whitespace, so no word can contain any. A match
+ * therefore always sits inside a single field, and testing the fields one at a
+ * time answers exactly what testing them joined by spaces answers, without
+ * building that string. Missing and empty fields are skipped, so a row never
+ * matches the literal text "undefined".
+ */
+function matchesSearch(
+  words: readonly string[],
+  fields: readonly (string | null | undefined)[],
+): boolean {
+  const wordCount = words.length;
+  const first = words[0];
+  let foldedCount = 0;
+  for (let index = 0; index < fields.length; index += 1) {
+    const value = fields[index];
+    if (typeof value !== "string" || value.length === 0) continue;
+    const folded = foldSearch(value);
+    if (wordCount === 1) {
+      // Typing one word is the common case: the first field that contains it
+      // ends the scan and no other field is lowered.
+      if (folded.includes(first)) return true;
+      continue;
+    }
+    foldedFields[foldedCount] = folded;
+    foldedCount += 1;
   }
-  const haystack = text.toLocaleLowerCase();
-  for (const word of words) {
-    if (!haystack.includes(word)) return false;
+  if (wordCount === 1) return false;
+  foldedFields.length = foldedCount;
+  for (let wordIndex = 0; wordIndex < wordCount; wordIndex += 1) {
+    const word = words[wordIndex];
+    let found = false;
+    for (let index = 0; index < foldedCount; index += 1) {
+      if (foldedFields[index].includes(word)) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
   }
   return true;
+}
+
+/** Keeps a raw row's search fields in one shape for `matchesSearch`. */
+function matchesRawEntry(words: readonly string[], entry: RawEntry): boolean {
+  rowFields[0] = entry.entryKind === "opening_stock" ? "opening stock" : null;
+  rowFields[1] = entry.creditNoteWithStock ? "credit note" : null;
+  rowFields[2] = entry.supplierName;
+  rowFields[3] = entry.ownerName;
+  rowFields[4] = entry.lotNo;
+  rowFields[5] = entry.denier;
+  rowFields[6] = entry.doNo;
+  rowFields[7] = entry.challanNo;
+  rowFields[8] = entry.invoiceNo;
+  rowFields[9] = entry.notes;
+  rowFields.length = 10;
+  return matchesSearch(words, rowFields);
+}
+
+/** Keeps a recycle-bin row's search fields in one shape for `matchesSearch`. */
+function matchesRecycleItem(
+  words: readonly string[],
+  item: RecycleItem,
+): boolean {
+  rowFields[0] = item.title;
+  rowFields[1] = item.description;
+  rowFields.length = 2;
+  return matchesSearch(words, rowFields);
 }
 
 function compare(
@@ -104,19 +173,7 @@ export function selectRawEntries(
       (filters.ownerId && entry.ownerId !== filters.ownerId) ||
       (filters.denier && entry.denier !== filters.denier) ||
       (period && (entry.date < period.first || entry.date > period.last)) ||
-      (words.length > 0 &&
-        !matchesSearch(words, [
-          entry.entryKind === "opening_stock" ? "opening stock" : null,
-          entry.creditNoteWithStock ? "credit note" : null,
-          entry.supplierName,
-          entry.ownerName,
-          entry.lotNo,
-          entry.denier,
-          entry.doNo,
-          entry.challanNo,
-          entry.invoiceNo,
-          entry.notes,
-        ]))
+      (words.length > 0 && !matchesRawEntry(words, entry))
     ) {
       continue;
     }
@@ -144,8 +201,7 @@ export function selectRecycleItems(
   const deadline = new Date(now).setDate(now.getDate() + 7);
   const matching: RecycleItem[] = [];
   for (const item of items) {
-    if (words.length && !matchesSearch(words, [item.title, item.description]))
-      continue;
+    if (words.length && !matchesRecycleItem(words, item)) continue;
     if (period) {
       const day = localDay(new Date(parsedTime(item.deletedAt)));
       if (day < period.first || day > period.last) continue;

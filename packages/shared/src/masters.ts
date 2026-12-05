@@ -1,4 +1,14 @@
-import { z } from "zod";
+import {
+  array,
+  boolean,
+  discriminatedUnion,
+  literal,
+  number,
+  object,
+  string,
+  enum as zEnum,
+} from "zod";
+import type { infer as ZodInfer } from "zod";
 import type { HistoryKind } from "./business";
 import type { MasterKind } from "./master-kinds";
 import {
@@ -21,7 +31,7 @@ export {
   type MasterListMeta,
 } from "./master-kinds";
 
-export const masterKindSchema = z.enum([
+export const masterKindSchema = zEnum([
   "company",
   "party",
   "color",
@@ -31,8 +41,8 @@ export const masterKindSchema = z.enum([
 export const IN_HOUSE_PARTY_ID = "00000000-0000-4000-8000-000000000001";
 /** Fixed name of the built-in in-house job worker. */
 export const IN_HOUSE_PARTY_NAME = "In-house";
-const name = z.string().trim().min(1, "Enter a name.").max(120);
-const optionalText = (max: number) => z.string().trim().max(max).default("");
+const name = string().trim().min(1, "Enter a name.").max(120);
+const optionalText = (max: number) => string().trim().max(max).default("");
 const gstin = optionalText(15)
   .transform((s) => s.toUpperCase())
   .refine(
@@ -43,17 +53,15 @@ const mobile = optionalText(24).refine(
   (s) => !s || /^\+?[\d ()-]{7,24}$/.test(s),
   "Enter a valid mobile number.",
 );
-const positiveCount = z
-  .number()
+const positiveCount = number()
   .int()
   .positive()
   .max(1_000_000)
   .nullable()
   .default(null);
-const optionalId = z.string().trim().min(1).max(36).nullable().default(null);
+const optionalId = string().trim().min(1).max(36).nullable().default(null);
 /** Other spellings staff search by: Hindi names, misspellings, old codes. */
-const aliases = z
-  .array(z.string().trim().min(1).max(60))
+const aliases = array(string().trim().min(1).max(60))
   .max(20, "Keep at most 20 other names.")
   .default([])
   .transform((rows) => {
@@ -66,42 +74,36 @@ const aliases = z
     });
   });
 
-export const masterRecipeSchema = z.object({
-  id: z.string().trim().min(1).max(36),
-  version: z.number().int().positive().default(1),
+export const masterRecipeSchema = object({
+  id: string().trim().min(1).max(36),
+  version: number().int().positive().default(1),
   /** The quality name from the Denier / quality list; older recipes may hold free text. */
-  yarnName: z.string().trim().min(1, "Choose the recipe's quality.").max(120),
+  yarnName: string().trim().min(1, "Choose the recipe's quality.").max(120),
   yarnType: optionalText(60),
   /** Lab-dip or card reference written on the dye-house card, such as 115/10. */
   labDipRef: optionalText(40),
-  timeMinutes: z.number().nonnegative().max(100_000).nullable().default(null),
-  temperatureC: z.number().min(0).max(300).nullable().default(null),
-  liquorRatio: z.string().trim().max(40).optional(),
-  bathPh: z.string().trim().max(24).optional(),
-  targetBatchKg: z.number().positive().max(100_000_000).nullable().optional(),
+  timeMinutes: number().nonnegative().max(100_000).nullable().default(null),
+  temperatureC: number().min(0).max(300).nullable().default(null),
+  liquorRatio: string().trim().max(40).optional(),
+  bathPh: string().trim().max(24).optional(),
+  targetBatchKg: number().positive().max(100_000_000).nullable().optional(),
   steps: optionalText(4000),
-  items: z
-    .array(
-      z.object({
-        name: z
-          .string()
-          .trim()
-          .min(1, "Enter a dye or chemical name.")
-          .max(120),
-        role: z.enum(["dye", "auxiliary", "salt_alkali", "other"]).optional(),
-        gramsPerKg: z
-          .number()
-          .positive("Enter a quantity above zero.")
-          .max(1_000_000),
-      }),
-    )
+  items: array(
+    object({
+      name: string().trim().min(1, "Enter a dye or chemical name.").max(120),
+      role: zEnum(["dye", "auxiliary", "salt_alkali", "other"]).optional(),
+      gramsPerKg: number()
+        .positive("Enter a quantity above zero.")
+        .max(1_000_000),
+    }),
+  )
     .min(1, "Add at least one dye or chemical.")
     .max(100),
 });
-export type MasterRecipe = z.infer<typeof masterRecipeSchema>;
+export type MasterRecipe = ZodInfer<typeof masterRecipeSchema>;
 
-const companySchema = z.object({
-  kind: z.literal("company"),
+const companySchema = object({
+  kind: literal("company"),
   name,
   address: optionalText(1000),
   gstin,
@@ -114,37 +116,30 @@ const companySchema = z.object({
   mobile,
   terms: optionalText(4000),
 });
-const partySchema = z.object({
-  kind: z.literal("party"),
+const partySchema = object({
+  kind: literal("party"),
   name,
   address: optionalText(1000),
   gstin,
   mobile,
-  tags: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .max(24)
-        .transform((s) => s.toLowerCase()),
-    )
+  tags: array(
+    string()
+      .trim()
+      .min(1)
+      .max(24)
+      .transform((s) => s.toLowerCase()),
+  )
     .max(30)
     .default([])
     .transform((tags) => [...new Set(tags)]),
-  locations: z
-    .array(
-      z.object({
-        id: z.string().trim().min(1).max(36),
-        name: z.string().trim().min(1, "Enter a location name.").max(120),
-        address: z
-          .string()
-          .trim()
-          .min(1, "Enter a delivery address.")
-          .max(1000),
-        isDefault: z.boolean(),
-      }),
-    )
+  locations: array(
+    object({
+      id: string().trim().min(1).max(36),
+      name: string().trim().min(1, "Enter a location name.").max(120),
+      address: string().trim().min(1, "Enter a delivery address.").max(1000),
+      isDefault: boolean(),
+    }),
+  )
     .max(50)
     .default([])
     .refine(
@@ -156,11 +151,10 @@ const partySchema = z.object({
       (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
       "Each location must be separate.",
     ),
-  jobWorker: z
-    .object({
-      capacityCones: positiveCount,
-      alertDays: positiveCount,
-    })
+  jobWorker: object({
+    capacityCones: positiveCount,
+    alertDays: positiveCount,
+  })
     .nullable()
     .default(null),
   /** Short name printed on reports and job-work papers. */
@@ -168,33 +162,31 @@ const partySchema = z.object({
   city: optionalText(60),
   state: optionalText(60),
   /** "NAME JAYGA / NAME NAHI JAYGA": print this party's name on challans and stickers. */
-  printNameOnDocument: z.boolean().default(true),
+  printNameOnDocument: boolean().default(true),
   defaultBrokerId: optionalId,
   /** Transporter details; kept only while the party has the transporter tag. */
   bookingStation: optionalText(120),
   godownAddress: optionalText(1000),
-  distanceKm: z
-    .number()
+  distanceKm: number()
     .int("Enter whole kilometres.")
     .positive("Enter a distance above zero.")
     .max(10_000)
     .nullable()
     .default(null),
 });
-export const colorMasterInputSchema = z.object({
-  kind: z.literal("color"),
+export const colorMasterInputSchema = object({
+  kind: literal("color"),
   name,
   code: optionalText(40),
-  partyId: z.string().trim().min(1).max(36).nullable().default(null),
+  partyId: string().trim().min(1).max(36).nullable().default(null),
   notes: optionalText(4000),
-  isDark: z.boolean().default(false),
-  shadeSystem: z.enum(SHADE_SYSTEMS).default("customer_name"),
+  isDark: boolean().default(false),
+  shadeSystem: zEnum(SHADE_SYSTEMS).default("customer_name"),
   /** RAJ card depth; blank for shades outside a depth ladder. */
-  depth: z.enum(SHADE_DEPTHS).nullable().default(null),
+  depth: zEnum(SHADE_DEPTHS).nullable().default(null),
   defaultQualityId: optionalId,
   aliases,
-  recipes: z
-    .array(masterRecipeSchema)
+  recipes: array(masterRecipeSchema)
     .max(50)
     .default([])
     .refine(
@@ -202,19 +194,17 @@ export const colorMasterInputSchema = z.object({
       "Each recipe must be separate.",
     ),
 });
-const qualitySchema = z.object({
-  kind: z.literal("quality"),
+const qualitySchema = object({
+  kind: literal("quality"),
   /** The fused name staff write and pick ("300 LICHI", "2/40 SPUN"). */
   name: name.max(60),
-  family: z.enum(QUALITY_FAMILIES).nullable().default(null),
-  denierOrCount: z
-    .number()
+  family: zEnum(QUALITY_FAMILIES).nullable().default(null),
+  denierOrCount: number()
     .positive("Enter a denier or count above zero.")
     .max(100_000)
     .nullable()
     .default(null),
-  ply: z
-    .number()
+  ply: number()
     .int("Enter a whole number of plies.")
     .positive()
     .max(12)
@@ -229,29 +219,28 @@ const qualitySchema = z.object({
   tubeColor: optionalText(30),
   aliases,
 });
-const tareSchema = z.object({
-  kind: z.literal("tare_item"),
+const tareSchema = object({
+  kind: literal("tare_item"),
   name,
-  type: z.enum(TARE_TYPES).default("tube"),
+  type: zEnum(TARE_TYPES).default("tube"),
   /** Tubes only: paper tubes fail in the dye bath, PVC ones survive it. */
-  material: z.enum(TUBE_MATERIALS).nullable().default(null),
-  grams: z
-    .number()
+  material: zEnum(TUBE_MATERIALS).nullable().default(null),
+  grams: number()
     .positive("Enter a weight above zero.")
     .max(100_000_000)
     .nullable()
     .default(null),
-  active: z.boolean().default(true),
+  active: boolean().default(true),
 });
 
-export const masterInputSchema = z.discriminatedUnion("kind", [
+export const masterInputSchema = discriminatedUnion("kind", [
   companySchema,
   partySchema,
   colorMasterInputSchema,
   qualitySchema,
   tareSchema,
 ]);
-export type MasterInput = z.infer<typeof masterInputSchema>;
+export type MasterInput = ZodInfer<typeof masterInputSchema>;
 export type MasterRecord = MasterInput & { id: string };
 export type MasterVersion = {
   version: number;

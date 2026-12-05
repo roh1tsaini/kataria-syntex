@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { iso, strictObject, string, uuid } from "zod";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { WORKER_RESPONSIBILITY_SCOPE } from "@kataria-syntex/shared/worker-responsibility-core";
 import {
-  WORKER_RESPONSIBILITY_SCOPE,
   workerResponsibilityActionSchema,
   workerResponsibilityResultSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-responsibility";
 import { requireWorkPermission } from "../auth/permissions";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";

@@ -1,5 +1,6 @@
-import { canWork } from "@kataria-syntex/shared";
-import { useAuth, type RawCreateSaveContext } from "@kataria-syntex/app-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type { RawCreateSaveContext } from "@kataria-syntex/app-core/raw-create-save";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { useMasters } from "@/store/masters";
 
 /** Every receipt intent belongs to one live account, firm and permission version. */

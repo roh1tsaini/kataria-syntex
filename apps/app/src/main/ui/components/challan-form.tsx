@@ -1,20 +1,20 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   CHALLAN_SERIES,
-  challanFieldsSchema,
-  financialYearLabel,
-  fmtKg,
   type StockChoice,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
+import { challanFieldsSchema } from "@kataria-syntex/shared/packing-challan";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { fmtKg } from "@kataria-syntex/shared/format";
+import { randomId } from "@kataria-syntex/app-core/id";
 import {
-  useAuth,
-  randomId,
   readNextChallanNumber,
   saveOperationEntry,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateOperations,
   useOperationStock,

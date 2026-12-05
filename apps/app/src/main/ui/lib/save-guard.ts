@@ -1,6 +1,11 @@
 /** Keep unresolved saves mounted during browser/Android history travel. In-app navigation uses the same guard. No extra history entry is added. */
 
-import { toastError } from "@kataria-syntex/app-core";
+import { toastError } from "@kataria-syntex/app-core/toast";
+
+import {
+  hasVisibleWorkPage,
+  visibleWorkPages,
+} from "@/ui/lib/overlay-registry";
 
 let depth = 0;
 const listeners = new Set<() => void>();
@@ -87,22 +92,6 @@ export function releaseSaveGuard() {
 /** True while any work page holds a pending or uncertain save. */
 export function hasPendingSave() {
   return depth > 0;
-}
-
-/** Dedicated work pages on screen; pages in hidden tabs or transition clones do not count. */
-function visibleWorkPages() {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>("[data-work-page]"),
-  ).filter(
-    (element) =>
-      element.getClientRects().length > 0 &&
-      !element.closest('[inert], [aria-hidden="true"]'),
-  );
-}
-
-/** True while a work page is visible anywhere (it must not be swapped away). */
-function hasVisibleWorkPage() {
-  return visibleWorkPages().length > 0;
 }
 
 /** Toast copy shown when in-app navigation is refused mid-save. */

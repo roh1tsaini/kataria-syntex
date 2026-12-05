@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent } from "react";
-import { friendlyError, useAuth, randomId } from "@kataria-syntex/app-core";
-import type { StaffLoginRequest } from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { StaffLoginRequest } from "@kataria-syntex/shared/staff-login";
 import { Input } from "./ui/input";
 import { CodeInput } from "./code-input";
 import { Button } from "./ui/button";

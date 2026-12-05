@@ -71,12 +71,16 @@ function parseRange(
   return [start, Math.min(end, size - 1)];
 }
 
+function notFound(): Response {
+  return Response.json({ error: "not_found" }, { status: 404 });
+}
+
 export async function serveReleases(
   request: Request,
   env: Env,
 ): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return Response.json({ error: "not_found" }, { status: 404 });
+    return notFound();
   }
 
   const { pathname } = new URL(request.url);
@@ -84,16 +88,31 @@ export async function serveReleases(
   try {
     key = decodeURIComponent(pathname.slice("/releases/".length));
   } catch {
-    return Response.json({ error: "not_found" }, { status: 404 });
+    return notFound();
   }
   if (!key || key.includes("..") || key.startsWith("/")) {
-    return Response.json({ error: "not_found" }, { status: 404 });
+    return notFound();
   }
 
-  const meta = await env.RELEASES.head(key);
-  if (!meta) return Response.json({ error: "not_found" }, { status: 404 });
-
   const asked = request.headers.get("range");
+
+  // A plain GET needs one bucket read: the object it streams carries the same
+  // size and ETag that head() would return, so asking twice only added a
+  // round trip to every download.
+  if (request.method === "GET" && asked === null) {
+    const whole = await env.RELEASES.get(key);
+    if (!whole || !("body" in whole) || whole.body === null) return notFound();
+    return new Response(whole.body, {
+      status: 200,
+      headers: baseHeaders(key, whole.size, whole.httpEtag),
+    });
+  }
+
+  // A ranged GET and every HEAD still need the whole-object size: it decides
+  // 416 and fills the Content-Range denominator.
+  const meta = await env.RELEASES.head(key);
+  if (!meta) return notFound();
+
   const range = parseRange(asked, meta.size);
 
   // An unparsable Range is the client's mistake — say so (416) instead of
@@ -121,26 +140,15 @@ export async function serveReleases(
     return new Response(null, { status: 206, headers });
   }
 
-  // No usable Range header: stream the whole object.
-  if (!range) {
-    const obj = await env.RELEASES.get(key);
-    if (!obj || !("body" in obj) || obj.body === null) {
-      return Response.json({ error: "not_found" }, { status: 404 });
-    }
-    return new Response(obj.body, {
-      status: 200,
-      headers: baseHeaders(key, obj.size, obj.httpEtag),
-    });
-  }
-
+  // Only a ranged GET reaches here: the plain GET answered above, so this
+  // guard just narrows the type.
+  if (!range) return notFound();
   const [start, end] = range;
   const length = end - start + 1;
   const slice = await env.RELEASES.get(key, {
     range: { offset: start, length },
   });
-  if (!slice || !("body" in slice) || slice.body === null) {
-    return Response.json({ error: "not_found" }, { status: 404 });
-  }
+  if (!slice || !("body" in slice) || slice.body === null) return notFound();
   const headers = baseHeaders(key, length, slice.httpEtag);
   headers.set("Content-Range", `bytes ${start}-${end}/${meta.size}`);
   return new Response(slice.body, { status: 206, headers });

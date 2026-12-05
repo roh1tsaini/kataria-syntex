@@ -1,7 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@kataria-syntex/app-core";
-import type { DyeSuggestion } from "@kataria-syntex/shared";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { DyeSuggestion } from "@kataria-syntex/shared/dye-catalog";
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { fetchDyeSuggestions } from "@/lib/business-api";

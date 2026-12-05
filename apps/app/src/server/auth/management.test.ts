@@ -12,9 +12,19 @@ type Row = Record<string, string | number | null>;
 type Step = {
   query: RegExp;
   row?: Row;
+  /** A statement that locks several rows at once, such as the user lock. */
+  rows?: Row[];
   changed?: number;
   inspect?: (sql: string) => void;
 };
+/** A lock statement answers exactly the ids it names. */
+function fixtureRows(step: Step, query: string): Row[] {
+  const rows = step.rows ?? (step.row ? [step.row] : []);
+  const named = /\`users\`\.\`id\` in \(([^)]*)\)/.exec(query)?.[1];
+  if (!named) return rows;
+  const ids = named.split(", ").map((value) => value.replaceAll("'", ""));
+  return rows.filter((row) => ids.includes(String(row.id)));
+}
 function database(steps: Step[]) {
   let position = 0;
   const client = connect({
@@ -35,6 +45,7 @@ function database(steps: Step[]) {
       if (!step) throw new Error("unexpected_management_query");
       expect(body.query).toMatch(step.query);
       step.inspect?.(body.query);
+      const fixture = fixtureRows(step, body.query);
       const fields =
         /^select (.+?) from /i
           .exec(body.query)?.[1]
@@ -44,16 +55,14 @@ function database(steps: Step[]) {
           ) ?? [];
       return Response.json(
         {
-          rows: step.row
-            ? [
-                fields.map((field) =>
-                  step.row?.[field] == null ? null : String(step.row[field]),
-                ),
-              ]
-            : [],
+          rows: fixture.map((row) =>
+            fields.map((field) =>
+              row[field] == null ? null : String(row[field]),
+            ),
+          ),
           types: fields.map((name) => ({
             name,
-            type: typeof step.row?.[name] === "number" ? "INT" : "VARCHAR",
+            type: typeof fixture[0]?.[name] === "number" ? "INT" : "VARCHAR",
           })),
           rowsAffected: step.changed ?? 0,
         },
@@ -97,23 +106,23 @@ function authority(): Step[] {
   return [
     begin,
     { query: /from `app_settings`/, row: { value: ownerId } },
+    // One statement locks the owner and the target together, in id order.
     {
       query: /from `users`.*for update$/,
-      row: {
-        id: ownerId,
-        role: "super_admin",
-        status: "active",
-        permission_version: 1,
-      },
-    },
-    {
-      query: /from `users`.*for update$/,
-      row: {
-        id: staffId,
-        role: "staff",
-        status: "active",
-        permission_version: 1,
-      },
+      rows: [
+        {
+          id: ownerId,
+          role: "super_admin",
+          status: "active",
+          permission_version: 1,
+        },
+        {
+          id: staffId,
+          role: "staff",
+          status: "active",
+          permission_version: 1,
+        },
+      ],
     },
     acl,
   ];

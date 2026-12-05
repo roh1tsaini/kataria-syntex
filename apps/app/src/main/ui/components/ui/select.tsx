@@ -108,37 +108,45 @@ function Select<Value, Multiple extends boolean | undefined = false>({
     props.value ?? props.defaultValue,
   );
 
-  const handleOpenChange = (
-    nextOpen: boolean,
-    details?: SelectPrimitive.Root.OpenChangeEventDetails,
-  ) => {
-    if (!nextOpen && details?.reason === "escape-key")
-      details.event.preventDefault();
-    if (nextOpen) {
-      const target = details?.event.target;
-      triggerRef.current =
-        target instanceof Element
-          ? target.closest<HTMLElement>('[data-slot="select-trigger"]')
-          : null;
-    }
-    setQuery("");
-    if (openProp === undefined) setInternalOpen(nextOpen);
-    onOpenChange?.(nextOpen);
-  };
+  const handleOpenChange = React.useCallback(
+    (
+      nextOpen: boolean,
+      details?: SelectPrimitive.Root.OpenChangeEventDetails,
+    ) => {
+      if (!nextOpen && details?.reason === "escape-key")
+        details.event.preventDefault();
+      if (nextOpen) {
+        const target = details?.event.target;
+        triggerRef.current =
+          target instanceof Element
+            ? target.closest<HTMLElement>('[data-slot="select-trigger"]')
+            : null;
+      }
+      setQuery("");
+      if (openProp === undefined) setInternalOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+    },
+    [openProp, onOpenChange],
+  );
+
+  // One context value per change: a fresh object per render re-rendered every
+  // trigger and sheet that reads it, even when nothing it holds had changed.
+  const sheetContext = React.useMemo<SelectSheetContextValue>(
+    () => ({
+      open,
+      onOpenChange: handleOpenChange,
+      smallScreen,
+      title: sheetTitle,
+      selectedLabel,
+      query,
+      setQuery,
+      triggerRef,
+    }),
+    [open, handleOpenChange, smallScreen, sheetTitle, selectedLabel, query],
+  );
 
   return (
-    <SelectSheetContext.Provider
-      value={{
-        open,
-        onOpenChange: handleOpenChange,
-        smallScreen,
-        title: sheetTitle,
-        selectedLabel,
-        query,
-        setQuery,
-        triggerRef,
-      }}
-    >
+    <SelectSheetContext.Provider value={sheetContext}>
       <SelectPrimitive.Root
         {...props}
         open={open}

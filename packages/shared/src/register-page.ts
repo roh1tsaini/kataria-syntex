@@ -1,59 +1,69 @@
-import { z } from "zod";
+import {
+  array,
+  iso,
+  number,
+  object,
+  string,
+  union,
+  enum as zEnum,
+  null as zNull,
+} from "zod";
+import type { output as ZodOutput } from "zod";
 import { rawEntrySchema } from "./raw-material";
 import { rawStockSummarySchema } from "./raw-stock";
 import { rawStockRegisterSchema } from "./raw-stock-operation";
 
-export const registerDirectionSchema = z.enum(["asc", "desc"]);
-export const registerCursorEdgeSchema = z.enum(["next", "prev"]);
-export const masterRegisterCriteriaSchema = z.object({
-  q: z.string().trim().max(1000).optional(),
+export const registerDirectionSchema = zEnum(["asc", "desc"]);
+export const registerCursorEdgeSchema = zEnum(["next", "prev"]);
+export const masterRegisterCriteriaSchema = object({
+  q: string().trim().max(1000).optional(),
   direction: registerDirectionSchema.default("asc"),
 });
-export const masterRegisterCursorSchema = z.object({
-  scope: z.string().length(43),
-  id: z.string().min(1).max(64),
-  name: z.string().max(120),
+export const masterRegisterCursorSchema = object({
+  scope: string().length(43),
+  id: string().min(1).max(64),
+  name: string().max(120),
   edge: registerCursorEdgeSchema.optional(),
 });
-export type MasterRegisterCriteria = z.output<
+export type MasterRegisterCriteria = ZodOutput<
   typeof masterRegisterCriteriaSchema
 >;
-export type MasterRegisterCursor = z.output<typeof masterRegisterCursorSchema>;
-export const rawRegisterCriteriaSchema = z.object({
-  company: z.string().trim().min(1).max(64),
-  q: z.string().trim().max(1000).optional(),
-  supplier: z.string().trim().min(1).max(64).optional(),
-  owner: z.string().trim().min(1).max(64).optional(),
-  denier: z.string().trim().min(1).max(100).optional(),
-  first: z.iso.date().optional(),
-  last: z.iso.date().optional(),
-  sort: z
-    .enum(["date", "lotNo", "netKg", "ownerName", "supplierName"])
-    .default("date"),
+export type MasterRegisterCursor = ZodOutput<typeof masterRegisterCursorSchema>;
+export const rawRegisterCriteriaSchema = object({
+  company: string().trim().min(1).max(64),
+  q: string().trim().max(1000).optional(),
+  supplier: string().trim().min(1).max(64).optional(),
+  owner: string().trim().min(1).max(64).optional(),
+  denier: string().trim().min(1).max(100).optional(),
+  first: iso.date().optional(),
+  last: iso.date().optional(),
+  sort: zEnum(["date", "lotNo", "netKg", "ownerName", "supplierName"]).default(
+    "date",
+  ),
   direction: registerDirectionSchema.default("desc"),
 });
-export const registerCursorSchema = z.object({
-  scope: z.string().length(43),
-  id: z.string().min(1).max(64),
-  date: z.iso.date(),
-  createdAt: z.string().min(1).max(30),
-  value: z.union([z.string().max(1000), z.number(), z.null()]),
+export const registerCursorSchema = object({
+  scope: string().length(43),
+  id: string().min(1).max(64),
+  date: iso.date(),
+  createdAt: string().min(1).max(30),
+  value: union([string().max(1000), number(), zNull()]),
   edge: registerCursorEdgeSchema.optional(),
 });
-export type RegisterCursor = z.output<typeof registerCursorSchema>;
-export type RawRegisterCriteria = z.output<typeof rawRegisterCriteriaSchema>;
+export type RegisterCursor = ZodOutput<typeof registerCursorSchema>;
+export type RawRegisterCriteria = ZodOutput<typeof rawRegisterCriteriaSchema>;
 
-export const rawRegisterSummarySchema = z.object({
-  count: z.number().int().nonnegative(),
-  total: z.number().int().nonnegative(),
-  knownKg: z.number().nonnegative(),
-  unweighedCount: z.number().int().nonnegative(),
-  supplierCount: z.number().int().nonnegative(),
+export const rawRegisterSummarySchema = object({
+  count: number().int().nonnegative(),
+  total: number().int().nonnegative(),
+  knownKg: number().nonnegative(),
+  unweighedCount: number().int().nonnegative(),
+  supplierCount: number().int().nonnegative(),
 });
-export const rawRegisterFacetsSchema = z.object({
-  suppliers: z.array(z.object({ id: z.string(), name: z.string() })),
-  owners: z.array(z.object({ id: z.string(), name: z.string() })),
-  deniers: z.array(z.string()),
+export const rawRegisterFacetsSchema = object({
+  suppliers: array(object({ id: string(), name: string() })),
+  owners: array(object({ id: string(), name: string() })),
+  deniers: array(string()),
 });
 export const rawRegisterPageSchema = rawStockRegisterSchema.safeExtend({
   summary: rawRegisterSummarySchema,
@@ -61,7 +71,7 @@ export const rawRegisterPageSchema = rawStockRegisterSchema.safeExtend({
   nextCursor: registerCursorSchema.nullable(),
   prevCursor: registerCursorSchema.nullable().optional(),
 });
-export const rawReceiptDetailSchema = z.object({
+export const rawReceiptDetailSchema = object({
   entry: rawEntrySchema,
   stock: rawStockSummarySchema,
 });

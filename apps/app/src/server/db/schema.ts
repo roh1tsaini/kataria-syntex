@@ -490,8 +490,10 @@ export const rawEntries = mysqlTable(
     index("idx_raw_entries_batch").on(t.batchId),
     index("idx_raw_entries_supplier").on(t.supplierId),
     index("idx_raw_entries_date").on(t.date),
-    // The receipt register lists live rows newest-first; the index covers the
-    // filter and the date/created_at/id ordering without a filesort.
+    // Accelerates the live-row filter (`deleted_at is null`) and covers the
+    // date/created_at/id ordering the register pages by. The ordering direction
+    // is mixed (descending date and created_at, ascending id) and TiDB still
+    // sorts that from the index, so the column order stays as it is.
     index("idx_raw_entries_active_order").on(
       t.deletedAt,
       t.date,

@@ -7,14 +7,14 @@ import {
   listOperationRegister,
   listOperationStock,
   readOperationRecord,
-  useAuth,
   type OperationCursor,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type {
   ChallanRegisterCriteria,
   OperationKind,
   PackingRegisterCriteria,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
 import { appQueryClient, registerAccountKey } from "./query";
 
 export function operationRegisterQueryOptions<K extends OperationKind>(

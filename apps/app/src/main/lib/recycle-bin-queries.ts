@@ -2,7 +2,7 @@ import { infiniteQueryOptions } from "@tanstack/react-query";
 import type {
   RecycleBinCriteria,
   RecycleBinCursor,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/recycle-bin";
 import { listRecycleBin } from "@/lib/business-api";
 
 export const recycleBinKeys = {

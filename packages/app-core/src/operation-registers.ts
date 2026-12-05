@@ -1,22 +1,26 @@
 import type {
   ChallanRegisterCriteria,
-  ChallanSave,
   ChallanSeriesSetting,
-  ChallanSeriesSettingsSave,
   ChallanSummary,
-  ColorRecipeDelete,
-  ColorRecipeSave,
   OperationCursor,
   OperationKind,
-  OperationRecords,
   PackingRegisterCriteria,
-  PackingSave,
   PackingSummary,
   StockChoice,
-  StockOperationReference,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
+import {
+  operationSaveStatusSchema,
+  type ChallanSave,
+  type ChallanSeriesSettingsSave,
+  type OperationRecords,
+  type PackingSave,
+} from "@kataria-syntex/shared/packing-challan";
+import type {
+  ColorRecipeDelete,
+  ColorRecipeSave,
+} from "@kataria-syntex/shared/color-recipe-save";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { api } from "./api";
-import { operationSaveStatusSchema } from "@kataria-syntex/shared";
 
 export type { OperationCursor };
 

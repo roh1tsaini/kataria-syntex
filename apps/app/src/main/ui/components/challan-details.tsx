@@ -7,13 +7,10 @@ import {
   Trash,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import {
-  challanRowWeights,
-  financialYearLabel,
-  fmtDay,
-  fmtKg,
-  type ChallanRecord,
-} from "@kataria-syntex/shared";
+import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";

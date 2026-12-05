@@ -17,8 +17,8 @@ import {
 import type { Db, Transaction } from "../lib/db";
 import { changedRows, isDuplicateKey } from "../lib/db";
 import { AuthorizationError } from "../auth/errors";
-import { MANAGEMENT_ACTIONS } from "@kataria-syntex/shared";
-import type { ManagementAction } from "@kataria-syntex/shared";
+import { MANAGEMENT_ACTIONS } from "@kataria-syntex/shared/security-admin-core";
+import type { ManagementAction } from "@kataria-syntex/shared/security-admin-core";
 
 export const telegramAdmins = mysqlTable(
   "telegram_admins",

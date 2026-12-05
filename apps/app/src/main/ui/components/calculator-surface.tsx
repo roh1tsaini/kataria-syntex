@@ -9,7 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { registerDataCache } from "@kataria-syntex/app-core";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { Check, Copy, Delete } from "lucide-react";
 import {
   calculatorCopyValue,

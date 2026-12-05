@@ -3,12 +3,12 @@ import { workRoleNameKey } from "@kataria-syntex/shared/work-role-core";
 import {
   workRoleInputSchema,
   workRoleUpdateInputSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role";
 import type {
   WorkRole,
   WorkRoleInput,
   WorkRoleUpdateInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role";
 import { workRoleFromRow, workRoles } from "../db/work-roles";
 import type { TelegramActionInput } from "../db/telegram-admin";
 import { changedRows, isDuplicateKey, type Database } from "../lib/db";

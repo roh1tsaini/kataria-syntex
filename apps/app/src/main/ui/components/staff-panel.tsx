@@ -1,16 +1,14 @@
 import { useMemo, useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronRight } from "lucide-react";
-import { fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import {
   type UseInfiniteQueryResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import {
-  devicePlatformLabel,
-  type StaffAccount,
-  type StaffDevice,
-  type WorkRole,
-} from "@kataria-syntex/shared";
+import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
+import type { StaffAccount, StaffDevice } from "@kataria-syntex/shared/auth";
+import type { WorkRole } from "@kataria-syntex/shared/work-role";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";

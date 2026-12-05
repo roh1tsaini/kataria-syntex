@@ -15,17 +15,19 @@ import {
 import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
 import {
   resolveWorkerReturn,
+  workerReturnInputSchema,
+} from "@kataria-syntex/shared/worker-return";
+import {
   workerArrivalCreateSchema,
   workerArrivalDisplayNetKg,
   workerArrivalPageSchema,
   workerArrivalRecordSchema,
-  workerReturnInputSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-arrival";
 import type {
   WorkerArrivalInput,
   WorkerArrivalListCriteria,
   WorkerArrivalPage,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-arrival";
 import { jobSends, parties } from "../db/schema";
 import {
   workerArrivals,
@@ -76,6 +78,50 @@ export async function loadWorkerSends(
   });
 }
 
+type ArrivalOutput = typeof workerReturnOutputs.$inferSelect;
+type ArrivalLink = typeof workerReturnSources.$inferSelect;
+
+/** Positions are dense and unique, and one arrival stays bounded. */
+function checkedOutputs(outputs: ArrivalOutput[]): ArrivalOutput[] {
+  if (outputs.length === 0 || outputs.length > 200)
+    throw new JobWorkError("job_work_conflict");
+  if (
+    new Set(outputs.map((output) => output.position)).size !== outputs.length ||
+    outputs.some(
+      (output) =>
+        !Number.isSafeInteger(output.position) ||
+        output.position < 0 ||
+        output.position >= outputs.length,
+    )
+  )
+    throw new JobWorkError("job_work_conflict");
+  return outputs;
+}
+
+/** Every link names a send of this company, worker and source batch. */
+async function loadArrivalSends(
+  db: Db,
+  links: readonly ArrivalLink[],
+  companyId: string,
+  workerId: string,
+  lock = false,
+) {
+  const sends = await loadWorkerSends(
+    db,
+    links.map((link) => link.sendId),
+    companyId,
+    workerId,
+    lock,
+  );
+  for (const link of links) {
+    const send = sends.find((item) => item.id === link.sendId);
+    if (!send || send.sourceBatchId !== link.sourceBatchId)
+      throw new JobWorkError("job_work_conflict");
+  }
+  return sends;
+}
+
+/** One read per table, each locked with the caller's transaction. */
 export async function loadWorkerArrivalState(
   db: Db,
   id: string,
@@ -96,19 +142,9 @@ export async function loadWorkerArrivalState(
     .from(workerReturnOutputs)
     .where(eq(workerReturnOutputs.arrivalId, id))
     .orderBy(asc(workerReturnOutputs.position), asc(workerReturnOutputs.id));
-  const outputs = await (lock ? outputsQuery.for("update") : outputsQuery);
-  if (outputs.length === 0 || outputs.length > 200)
-    throw new JobWorkError("job_work_conflict");
-  if (
-    new Set(outputs.map((output) => output.position)).size !== outputs.length ||
-    outputs.some(
-      (output) =>
-        !Number.isSafeInteger(output.position) ||
-        output.position < 0 ||
-        output.position >= outputs.length,
-    )
-  )
-    throw new JobWorkError("job_work_conflict");
+  const outputs = checkedOutputs(
+    await (lock ? outputsQuery.for("update") : outputsQuery),
+  );
   const linksQuery = db
     .select()
     .from(workerReturnSources)
@@ -123,22 +159,77 @@ export async function loadWorkerArrivalState(
       asc(workerReturnSources.sendId),
     );
   const links = await (lock ? linksQuery.for("update") : linksQuery);
-  const sends = await loadWorkerSends(
+  const sends = await loadArrivalSends(
     db,
-    links.map((link) => link.sendId),
+    links,
     companyId,
     header.workerId,
     lock,
   );
-  for (const link of links) {
-    const send = sends.find((item) => item.id === link.sendId);
-    if (!send || send.sourceBatchId !== link.sourceBatchId)
-      throw new JobWorkError("job_work_conflict");
-  }
   return { header, outputs, links, sends };
 }
 
 type WorkerArrivalState = Awaited<ReturnType<typeof loadWorkerArrivalState>>;
+
+/**
+ * The same state from one snapshot: a save landing between two table reads can
+ * pair a fresh header with portions it never saw, so the page read joins the
+ * header, its portions and their links instead. TiDB answers the join from one
+ * statement and one snapshot, then the referenced sends ride one more read.
+ * Portions and links repeat once per join row, so they are deduplicated by
+ * their own primary keys and keep the order the register already relied on.
+ */
+async function readArrivalState(
+  db: Database,
+  id: string,
+  companyId: string,
+): Promise<WorkerArrivalState> {
+  const rows = await db
+    .select({
+      header: workerArrivals,
+      output: workerReturnOutputs,
+      link: workerReturnSources,
+    })
+    .from(workerArrivals)
+    .leftJoin(
+      workerReturnOutputs,
+      eq(workerReturnOutputs.arrivalId, workerArrivals.id),
+    )
+    .leftJoin(
+      workerReturnSources,
+      eq(workerReturnSources.outputId, workerReturnOutputs.id),
+    )
+    .where(
+      and(eq(workerArrivals.id, id), eq(workerArrivals.companyId, companyId)),
+    )
+    .orderBy(
+      asc(workerReturnOutputs.position),
+      asc(workerReturnOutputs.id),
+      asc(workerReturnSources.outputId),
+      asc(workerReturnSources.sendId),
+    );
+  const [first] = rows;
+  if (!first) throw new JobWorkError("not_found");
+  const outputs = new Map<string, ArrivalOutput>();
+  const links = new Map<string, Map<string, ArrivalLink>>();
+  for (const row of rows) {
+    if (row.output) outputs.set(row.output.id, row.output);
+    const link = row.link;
+    if (!link) continue;
+    const bySend = links.get(link.outputId) ?? new Map<string, ArrivalLink>();
+    bySend.set(link.sendId, link);
+    links.set(link.outputId, bySend);
+  }
+  const portions = checkedOutputs([...outputs.values()]);
+  const sources = [...links.values()].flatMap((bySend) => [...bySend.values()]);
+  const sends = await loadArrivalSends(
+    db,
+    sources,
+    companyId,
+    first.header.workerId,
+  );
+  return { header: first.header, outputs: portions, links: sources, sends };
+}
 
 export function resolveArrival(
   input: WorkerArrivalInput,
@@ -234,11 +325,14 @@ export function workerArrivalRecord(state: WorkerArrivalState) {
   });
 }
 
-/** A transaction keeps header, output and source reads on one consistent snapshot. */
+/**
+ * Read-only, so it opens no transaction: one joined statement reads the header,
+ * its portions and their links from a single snapshot in one round trip, and
+ * the referenced sends ride one more bounded read. A snapshot transaction would
+ * add a begin and a commit round trip to a pure page read.
+ */
 export function readWorkerArrival(db: Database, id: string, companyId: string) {
-  return db.transaction(async (tx) =>
-    workerArrivalRecord(await loadWorkerArrivalState(tx, id, companyId)),
-  );
+  return readArrivalState(db, id, companyId).then(workerArrivalRecord);
 }
 
 /** Bounded header and portion reads avoid loading every arrival's source history. */

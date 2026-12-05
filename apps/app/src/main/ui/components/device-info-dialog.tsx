@@ -14,7 +14,7 @@ import {
 } from "@/ui/components/ui/dialog";
 import { DialogIconButton } from "@/ui/components/dialog-icon-button";
 import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
-import { useAuth, type Device } from "@kataria-syntex/app-core";
+import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
 import {
   lastActive,
   platformIcon,

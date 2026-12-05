@@ -8,18 +8,17 @@
  * save, and calls dispose() when the form or its captured context goes away.
  */
 
+import { RAW_CREATE_OPERATION_SCOPE } from "@kataria-syntex/shared/raw-material-core";
 import {
-  RAW_CREATE_OPERATION_SCOPE,
   rawCreateOperationLookupSchema,
   rawEntryCreateSchema,
   rawEntrySaveResultSchema,
-  stockOperationReferenceSchema,
-  type RawEntry,
   type RawEntryInput,
-  type StockOperationReference,
-  type UserRole,
-  parseUserRole,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-material";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { parseUserRole, type UserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";

@@ -17,26 +17,25 @@ import {
   Building2,
   ClipboardCheck,
 } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtDay,
-  fmtKg,
   jobPendingDays,
   roundJobKg,
-  type WorkerSendBalanceRecord,
-  type JobSend,
-  type JobSendSortKey,
-  type JobSendStatusFilter,
-  type MasterRecord,
-} from "@kataria-syntex/shared";
-import {
-  ApiError,
-  friendlyError,
-  toastError,
-  useAuth,
-  type JobWorkFilters,
-  type RegisterSort,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/job-work-core";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
+import type {
+  JobSend,
+  JobSendSortKey,
+  JobSendStatusFilter,
+} from "@kataria-syntex/shared/job-work";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { JobWorkFilters } from "@kataria-syntex/app-core/job-work";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
@@ -122,6 +121,16 @@ const SEND_COLUMNS = [
 const SEND_COLUMNS_WITH_UNKNOWN = [
   ...SEND_COLUMNS,
   { id: "unknown", label: "Balance unknown" },
+];
+/** Module scope: the filter sheet re-maps its options whenever the array
+ *  identity changes, so a fresh literal per render rebuilt every row. */
+const SEND_STATUS_OPTIONS: readonly {
+  value: JobSendStatusFilter;
+  label: string;
+}[] = [
+  { value: "all", label: "All sends" },
+  { value: "pending", label: "Open" },
+  { value: "completed", label: "Closed" },
 ];
 const sendName = (send: JobSend) => `${send.number} ${send.workerName}`;
 
@@ -476,6 +485,11 @@ export function JobWorkPage() {
         label: worker.name,
       })),
     [activeWorkers],
+  );
+  // The sheet re-maps its rows whenever the option array changes identity.
+  const workerFilterOptions = useMemo(
+    () => [{ value: "", label: "All workers" }, ...workerOptions],
+    [workerOptions],
   );
   const chips = [
     ...(filters.workerId
@@ -924,10 +938,7 @@ export function JobWorkPage() {
                     onChange={(workerId) =>
                       setFilters((current) => ({ ...current, workerId }))
                     }
-                    options={[
-                      { value: "", label: "All workers" },
-                      ...workerOptions,
-                    ]}
+                    options={workerFilterOptions}
                   />
                   <RegisterFilterField
                     label="Status"
@@ -935,11 +946,7 @@ export function JobWorkPage() {
                     onChange={(status) =>
                       setFilters((current) => ({ ...current, status }))
                     }
-                    options={[
-                      { value: "all", label: "All sends" },
-                      { value: "pending", label: "Open" },
-                      { value: "completed", label: "Closed" },
-                    ]}
+                    options={SEND_STATUS_OPTIONS}
                   />
                 </RegisterToolbar>
                 <RegisterCard>

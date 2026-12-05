@@ -3,12 +3,12 @@ import {
   challanRowWeights,
   packingBoxWeights,
   roundKg3,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
 import type {
   ChallanRecord,
   PackingRecord,
-  StockChoice,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
+import type { StockChoice } from "@kataria-syntex/shared/packing-challan-core";
 import {
   batches,
   jobSends,

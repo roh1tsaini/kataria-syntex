@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react";
 
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
@@ -21,6 +21,10 @@ import { routeSkeleton } from "@/ui/components/page-skeletons";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
+import {
+  useDocumentShellMounted,
+  useDocumentTabbed,
+} from "@/ui/lib/document-tabbed";
 // The boot frame paints before any lazy chunk exists, so it carries the
 // stylesheets its own classes live in: the shell chunk that ships them
 // otherwise loads after the first frame.
@@ -84,6 +88,12 @@ export function ShellBootSkeleton() {
   // its open control. Wide Android keeps its sidebar and has no work tabs,
   // so its column starts at the page surface like the shell's does.
   const topbar = tabbed || desktopWindow() !== null || !sidebarOpen;
+  // The tabbed bar raises the document's bar tokens; the boot frame claims
+  // them exactly where the loaded shell will, so the handoff keeps one height.
+  useDocumentTabbed(tabbed);
+  // The boot frame mounts `.app-shell-root` too, so it claims the same
+  // document flag and the swap to the loaded shell never drops it.
+  useDocumentShellMounted();
   // The tab the strip shows while the page boots: the route's own item, or
   // the Settings entry itself while the settings window boots.
   const bootTab =

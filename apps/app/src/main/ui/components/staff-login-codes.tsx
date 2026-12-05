@@ -1,6 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api, fmtTime, friendlyError, useAuth } from "@kataria-syntex/app-core";
-import type { ActiveStaffCode } from "@kataria-syntex/shared";
+import { api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtTime } from "@kataria-syntex/app-core/format-date";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { ActiveStaffCode } from "@kataria-syntex/shared/staff-login";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";

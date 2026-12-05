@@ -12,20 +12,17 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, Building2, FileText, Link2 } from "lucide-react";
-import {
-  canWork,
-  fmtDay,
-  fmtKg,
-  type WorkerArrivalPage,
-  type WorkerArrivalRecord,
-} from "@kataria-syntex/shared";
-import {
-  ApiError,
-  friendlyError,
-  toastError,
-  useAuth,
-  type RegisterSort,
-} from "@kataria-syntex/app-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import type {
+  WorkerArrivalPage,
+  WorkerArrivalRecord,
+} from "@kataria-syntex/shared/worker-arrival";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {

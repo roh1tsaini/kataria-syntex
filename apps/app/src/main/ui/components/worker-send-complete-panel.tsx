@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { fmtKg, type WorkerSendBalanceRecord } from "@kataria-syntex/shared";
-import {
-  WorkerSendCompleteSaveController,
-  friendlyError,
-} from "@kataria-syntex/app-core";
+import { fmtKg } from "@kataria-syntex/shared/format";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { WorkerSendCompleteSaveController } from "@kataria-syntex/app-core/worker-send-complete-save";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { LoadingButton } from "./loading-button";
 import { Button } from "./ui/button";

@@ -1,10 +1,11 @@
 import { WORKER_SEND_COMPLETE_SCOPE } from "./worker-send-balance-core";
 export * from "./worker-send-balance-core";
-import { z } from "zod";
+import { boolean, number, strictObject, string, uuid } from "zod";
+import type { output as ZodOutput } from "zod";
 import { workerBalanceResultSchema } from "./worker-balance";
 
-const id = z.string().trim().min(1).max(36).toLowerCase();
-const safeCount = z.number().int().safe().min(0);
+const id = string().trim().min(1).max(36).toLowerCase();
+const safeCount = number().int().safe().min(0);
 
 function isCanonicalTimestamp(value: string): boolean {
   const date = new Date(value);
@@ -12,42 +13,43 @@ function isCanonicalTimestamp(value: string): boolean {
   return Number.isSafeInteger(time) && date.toISOString() === value;
 }
 
-const canonicalTimestamp = z
-  .string()
-  .refine(isCanonicalTimestamp, "Expected a canonical UTC ISO timestamp.");
+const canonicalTimestamp = string().refine(
+  isCanonicalTimestamp,
+  "Expected a canonical UTC ISO timestamp.",
+);
 
 /** Current worker-send quantities and the explicit physical-completion state. */
-export const workerSendBalanceRecordSchema = z.strictObject({
+export const workerSendBalanceRecordSchema = strictObject({
   sendId: id,
   revision: safeCount,
   quantities: workerBalanceResultSchema,
-  coneBalance: z
-    .strictObject({
-      comparable: z.boolean(),
-      pendingCones: safeCount.nullable(),
-    })
-    .refine(
-      ({ comparable, pendingCones }) => comparable === (pendingCones !== null),
-      "Comparable cone balances need a count; unknown balances do not.",
-    ),
+  coneBalance: strictObject({
+    comparable: boolean(),
+    pendingCones: safeCount.nullable(),
+  }).refine(
+    ({ comparable, pendingCones }) => comparable === (pendingCones !== null),
+    "Comparable cone balances need a count; unknown balances do not.",
+  ),
   physicalCompleteAt: canonicalTimestamp.nullable(),
   closedAt: canonicalTimestamp.nullable(),
 });
-export type WorkerSendBalanceRecord = z.output<
+export type WorkerSendBalanceRecord = ZodOutput<
   typeof workerSendBalanceRecordSchema
 >;
 
-export const workerSendCompleteSchema = z.strictObject({
+export const workerSendCompleteSchema = strictObject({
   companyId: id,
   sendId: id,
-  expectedRevision: z.number().int().safe().min(1),
+  expectedRevision: number().int().safe().min(1),
 });
-export type WorkerSendCompleteInput = z.output<typeof workerSendCompleteSchema>;
+export type WorkerSendCompleteInput = ZodOutput<
+  typeof workerSendCompleteSchema
+>;
 
-export const workerSendCompleteResultSchema = z.strictObject({
-  operationId: z.uuid(),
+export const workerSendCompleteResultSchema = strictObject({
+  operationId: uuid(),
   balance: workerSendBalanceRecordSchema,
 });
-export type WorkerSendCompleteResult = z.output<
+export type WorkerSendCompleteResult = ZodOutput<
   typeof workerSendCompleteResultSchema
 >;

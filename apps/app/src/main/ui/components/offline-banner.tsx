@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { CloudOff, TriangleAlert } from "lucide-react";
-import { probeServer, useSync } from "@kataria-syntex/app-core";
+import {
+  probeServer,
+  useSync,
+} from "@kataria-syntex/app-core/offline/sync-state";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
 import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";

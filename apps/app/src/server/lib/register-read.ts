@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
-import { registerCursorSchema } from "@kataria-syntex/shared";
+import { registerCursorSchema } from "@kataria-syntex/shared/register-page";
 import type { ZodType } from "zod";
 
 export const REGISTER_BATCH = 50;

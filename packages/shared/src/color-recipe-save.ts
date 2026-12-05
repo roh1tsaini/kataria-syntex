@@ -1,29 +1,30 @@
-import { z } from "zod";
+import { boolean, number, object, string } from "zod";
+import type { infer as ZodInfer } from "zod";
 import { masterRecipeSchema } from "./masters";
 import { operationIdSchema } from "./packing-challan";
 
 const shadeFields = {
-  shadeName: z.string().trim().min(1).max(120),
-  shadeCode: z.string().trim().max(40),
-  isDark: z.boolean(),
+  shadeName: string().trim().min(1).max(120),
+  shadeCode: string().trim().max(40),
+  isDark: boolean(),
 };
-export const colorRecipeSaveSchema = z.object({
+export const colorRecipeSaveSchema = object({
   colorId: operationIdSchema.nullable(),
-  expectedVersion: z.number().int().positive().nullable(),
-  expectedShade: z.object(shadeFields).optional(),
+  expectedVersion: number().int().positive().nullable(),
+  expectedShade: object(shadeFields).optional(),
   ...shadeFields,
   recipe: masterRecipeSchema,
 });
-export const colorRecipeDeleteSchema = z.object({
+export const colorRecipeDeleteSchema = object({
   colorId: operationIdSchema,
   recipeId: operationIdSchema,
-  version: z.number().int().positive(),
+  version: number().int().positive(),
 });
-export const removedRecipeSchema = z.object({
+export const removedRecipeSchema = object({
   colorId: operationIdSchema,
-  shadeName: z.string(),
+  shadeName: string(),
   recipe: masterRecipeSchema,
 });
-export type ColorRecipeSave = z.infer<typeof colorRecipeSaveSchema>;
-export type ColorRecipeDelete = z.infer<typeof colorRecipeDeleteSchema>;
-export type RemovedRecipe = z.infer<typeof removedRecipeSchema>;
+export type ColorRecipeSave = ZodInfer<typeof colorRecipeSaveSchema>;
+export type ColorRecipeDelete = ZodInfer<typeof colorRecipeDeleteSchema>;
+export type RemovedRecipe = ZodInfer<typeof removedRecipeSchema>;

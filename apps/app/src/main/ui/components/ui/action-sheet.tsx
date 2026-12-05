@@ -20,6 +20,7 @@ import {
   useSheetResizeMotion,
 } from "./sheet-morph";
 import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
+import { useDialogRef } from "@/ui/lib/overlay-registry";
 
 export function useSmallScreen() {
   return useFormFactor();
@@ -48,6 +49,16 @@ export function FieldActionSheet({
   const id = useId();
   const { choice, slot, context } = useSheetChoiceHost(open);
   const popup = useSheetResizeMotion(!parent && open);
+  // The shell's shortcut guard reads this registry instead of querying the
+  // document for `role="dialog"` on every key press.
+  const registerDialog = useDialogRef();
+  const popupRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      popup(node);
+      registerDialog(node);
+    },
+    [popup, registerDialog],
+  );
   // Only the page launcher should hold focus when it opens.
   const closeOnChoice = useCallback(() => onOpenChange(false), [onOpenChange]);
   useCloseOnChoiceOpen(closeOnChoice, open);
@@ -181,6 +192,14 @@ export function FieldActionSheet({
         onOpenChange(next);
       }}
     >
+      {/* The portal stays mounted while the sheet is closed on purpose. The
+          sheet's backdrop is a body-level `z-50` sibling of the phone drawer's
+          portal, and equal layers paint in portal order: mounting a sheet's
+          portal when it first opens puts it after the drawer only when the
+          drawer is not the one opening it — the company picker rendered inside
+          the drawer would then sit under it. Keeping the portal from mount
+          keeps that order fixed, and the morph controller (sheet-morph.ts)
+          only ever reads the popup, which Base UI mounts on open either way. */}
       <DialogPortal keepMounted>
         {/* The company picker needs its own backdrop over the drawer. */}
         <DialogOverlay
@@ -189,7 +208,7 @@ export function FieldActionSheet({
           className="w-screen"
         />
         <DialogPrimitive.Popup
-          ref={popup}
+          ref={popupRef}
           initialFocus={initialFocus ?? startAtFirstField}
           finalFocus={returnFocusRef}
           data-slot="field-action-sheet-content"

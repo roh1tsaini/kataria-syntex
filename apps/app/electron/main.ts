@@ -28,11 +28,12 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from "electron";
-import { join, sep } from "node:path";
+import { join, sep, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readFile, writeFile, unlink, stat } from "node:fs/promises";
 import {
   loadDesktopState,
+  flushDesktopState,
   saveDesktopState,
   trackWindow,
   visibleBounds,
@@ -42,13 +43,7 @@ import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
-import {
-  closeWhatsApp,
-  closeWhatsAppTab,
-  initWhatsApp,
-  preloadWhatsApp,
-  setWhatsAppBackgroundColor,
-} from "./whatsapp/window";
+import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
 
 // The packaged SPA must not load from file:// — Chromium blocks ES-module
 // scripts (CORS, null origin) and CSP 'self' matches nothing there, leaving
@@ -98,6 +93,93 @@ let initialState: DesktopState = {};
  *  the renderer writes nothing and repaints nothing. */
 let lastThemeBackground: string | null = null;
 
+/** The `--card` the renderer last reported — the canvas behind WhatsApp's
+ *  first paint. Kept here because the WhatsApp module may not be loaded when
+ *  the report arrives; it reads this through the host's cardColor(). */
+let lastCardBackground: string | null = null;
+
+// ── WhatsApp tab, loaded on first use ───────────────────────────────────────
+// The desktop WhatsApp tab is a second renderer plus ~3,100 lines of main
+// process code. A launch that only signs in and shows the dashboard needs
+// neither, so the module is imported when the tab is presented or the warm
+// guest starts (spec.md:1037) and not before.
+
+type WhatsAppModule = typeof import("./whatsapp/window");
+
+let wa: WhatsAppModule | null = null;
+let waLoading: Promise<WhatsAppModule> | null = null;
+
+/** The shell side of the WhatsApp module's host contract. */
+function whatsAppHost() {
+  const appOrigin = DEV ? "http://localhost:1420" : "app://bundle";
+  return {
+    appPageUrl: (page: string) => `${appOrigin}/${page}`,
+    preloadDir: join(APP_ROOT, "dist-electron", "whatsapp"),
+    dataDir: app.getPath("userData"),
+    devTools: DEV,
+    getWindow: () => mainWindow,
+    // Until the renderer reports its `--card`, the Tokyo card colors.
+    cardColor: () =>
+      lastCardBackground ??
+      (nativeTheme.shouldUseDarkColors ? "#181a1f" : "#ffffff"),
+    isTrustedAppSender: isTrustedSender,
+  };
+}
+
+/** Imports the WhatsApp module once and initializes it. A failed load is
+ *  forgotten so the next call retries. */
+function loadWhatsApp(): Promise<WhatsAppModule> {
+  waLoading ??= import("./whatsapp/window")
+    .then((mod) => {
+      // The forwarders exist only to bridge the load: the module registers
+      // its own handlers in initWhatsApp, so ours are dropped first (a
+      // channel cannot be registered twice). Any call already awaiting the
+      // load still answers through callWhatsAppIpc.
+      for (const channel of WHATSAPP_IPC_CHANNELS)
+        ipcMain.removeHandler(channel);
+      try {
+        mod.initWhatsApp(whatsAppHost());
+      } catch (error) {
+        // Nothing usable initialized: put the forwarders back so the next call
+        // retries the load instead of finding no handler at all. Init can fail
+        // after registering some of its own handlers, so every channel is
+        // cleared first — a second `handle` on one throws "second handler for
+        // …" and would replace the real failure.
+        for (const channel of WHATSAPP_IPC_CHANNELS)
+          ipcMain.removeHandler(channel);
+        registerWhatsAppIpc();
+        throw error;
+      }
+      wa = mod;
+      return mod;
+    })
+    .catch((error: unknown) => {
+      waLoading = null;
+      throw error;
+    });
+  return waLoading;
+}
+
+/** Every WhatsApp channel is registered here, at launch, and forwards once
+ *  the module is loaded — so the renderer never talks to a missing handler. */
+function registerWhatsAppIpc(): void {
+  for (const channel of WHATSAPP_IPC_CHANNELS) {
+    ipcMain.handle(
+      channel,
+      async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+        let mod: WhatsAppModule;
+        try {
+          mod = await loadWhatsApp();
+        } catch (error) {
+          console.error("whatsapp_load_failed", channel, error);
+          throw new Error("whatsapp_unavailable");
+        }
+        return mod.callWhatsAppIpc(channel, event, ...args);
+      },
+    );
+  }
+}
+
 // ── Origin & sender guards ──────────────────────────────────────────────────
 // One place decides what counts as "inside the app": navigation, window
 // opens, and permission grants all compare parsed origins — never string
@@ -121,6 +203,82 @@ function sameOrigin(a: string, b: string): boolean {
 function isInternalUrl(raw: string): boolean {
   if (DEV) return sameOrigin(raw, "http://localhost:1420");
   return sameOrigin(raw, "app://bundle") || sameOrigin(raw, API_ORIGIN);
+}
+
+// ── app://bundle responses ──────────────────────────────────────────────────
+
+/** Immutable bundle assets kept in memory. The renderer re-requests them on
+ *  every reload, and only these carry a content hash, so memory is safe for
+ *  exactly this set. Bounded so a large build cannot pin the heap. */
+type CachedAsset = { body: Uint8Array<ArrayBuffer>; type: string };
+
+const ASSET_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const assetCache = new Map<string, CachedAsset>();
+let assetCacheBytes = 0;
+
+/** Types served for immutable assets. An extension outside this map keeps the
+ *  net.fetch path, where Chromium decides. */
+const ASSET_MIME_TYPES: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
+
+/** Headers the shell always sets, so a file response never overrides them. */
+const SECURITY_HEADERS = new Set([
+  "x-frame-options",
+  "content-security-policy",
+  "permissions-policy",
+]);
+
+/** The shell's own response policy for app://bundle. public/_headers does not
+ *  reach this document — app:// is served from disk, not by the assets layer —
+ *  so the framing policy is set here too. The QR approve screen grants a
+ *  session; a shell window that can be framed is a shell window whose Approve
+ *  button can be clicked elsewhere. Custom protocols are cached by Chromium
+ *  against the request URL, and an installed update reuses the same
+ *  app://bundle/ URLs, so hashed assets are immutable and everything unhashed
+ *  is revalidated (microsoft/vscode#148541). */
+function secureHeaders(immutable: boolean): Headers {
+  const headers = new Headers();
+  headers.set(
+    "Cache-Control",
+    immutable ? "public, max-age=31536000, immutable" : "no-store",
+  );
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
+  return headers;
+}
+
+/** An already-read immutable asset, with the same policy as a disk read. */
+function assetResponse(body: Uint8Array<ArrayBuffer>, type: string): Response {
+  const headers = secureHeaders(true);
+  headers.set("Content-Type", type);
+  headers.set("Content-Length", String(body.byteLength));
+  return new Response(body, { status: 200, headers });
+}
+
+/** Keeps an asset's bytes while the build stays under the cap; a file that
+ *  would exceed it is still served, just read from disk again next time. */
+function rememberAsset(
+  file: string,
+  body: Uint8Array<ArrayBuffer>,
+  type: string,
+): void {
+  if (assetCache.has(file)) return;
+  // The 16 MB cap covers a whole build's hashed assets. Past it the cache
+  // stops admitting instead of evicting: the file is still served, one disk
+  // read later, and nothing already cached is dropped for it.
+  if (assetCacheBytes + body.byteLength > ASSET_CACHE_MAX_BYTES) return;
+  assetCache.set(file, { body, type });
+  assetCacheBytes += body.byteLength;
 }
 
 /** Links leave the app only over the web — `file:`, `smb:`, UNC paths and
@@ -196,6 +354,22 @@ if (!gotLock) {
     if (process.platform !== "darwin") app.quit();
   });
 
+  // Quit waits here for the last window bounds and theme to reach disk, and
+  // closes the WhatsApp surfaces. Both are bounded: a slow disk must never
+  // keep the window from closing.
+  app.on("will-quit", (event) => {
+    wa?.closeWhatsApp();
+    if (quitDrained) return;
+    quitDrained = true;
+    event.preventDefault();
+    void Promise.race([
+      flushDesktopState(),
+      settleAfter(STATE_FLUSH_TIMEOUT_MS),
+    ])
+      .catch(() => {})
+      .finally(() => app.quit());
+  });
+
   // A main-process throw must surface in the logs, not vanish into an
   // invisible unhandled rejection with no window on screen.
   process.on("uncaughtException", (error) => {
@@ -205,6 +379,19 @@ if (!gotLock) {
     console.error("main_unhandled_rejection", reason);
   });
 }
+
+/** Resolves after `ms` without holding the process open on its own. */
+function settleAfter(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms).unref();
+  });
+}
+
+/** Set once quit has already waited for the queued desktop-state writes. */
+let quitDrained = false;
+
+/** Deadline for the desktop-state flush on quit. */
+const STATE_FLUSH_TIMEOUT_MS = 500;
 
 let startupComplete = false;
 
@@ -311,12 +498,51 @@ function parseApiRequest(raw: unknown): ApiRequest | null {
   return { path: req.path, method, headers, body, timeoutMs };
 }
 
+/** Headers the bridge owns: a renderer-supplied host, origin or cookie would
+ *  override the request's own authority, so they are dropped instead. */
+const RESTRICTED_HEADERS = new Set(["host", "origin", "cookie"]);
+
+/** The API origin, parsed once. Cached as null when it is unusable so the
+ *  request fails instead of the process. */
+let apiOriginUrl: URL | null | undefined;
+
+function apiOrigin(): URL | null {
+  if (apiOriginUrl === undefined) {
+    try {
+      apiOriginUrl = new URL(API_ORIGIN);
+    } catch {
+      apiOriginUrl = null;
+    }
+  }
+  return apiOriginUrl;
+}
+
+function invalidRequest() {
+  return { status: 0, body: { error: "invalid_request" }, headers: {} };
+}
+
 async function handleApi(raw: unknown) {
   const req = parseApiRequest(raw);
-  if (!req)
-    return { status: 0, body: { error: "invalid_request" }, headers: {} };
-  const url = `${API_ORIGIN}/api${req.path}`;
-  const headers: Record<string, string> = { ...req.headers };
+  if (!req) return invalidRequest();
+  const origin = apiOrigin();
+  if (!origin) return invalidRequest();
+  // `${API_ORIGIN}/api${req.path}` alone trusts the renderer's path: `/../`
+  // segments or an absolute URL would reach the API origin outside /api/.
+  // Parse the result and require both the origin and the /api/ prefix.
+  let url: string;
+  try {
+    const target = new URL(`${API_ORIGIN}/api${req.path}`);
+    if (target.origin !== origin.origin || !target.pathname.startsWith("/api/"))
+      return invalidRequest();
+    url = target.toString();
+  } catch {
+    return invalidRequest();
+  }
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(req.headers ?? {})) {
+    if (RESTRICTED_HEADERS.has(key.toLowerCase())) continue;
+    headers[key] = value;
+  }
   // Version gate (server/lib/version-gate.ts): the packaged build always
   // announces itself — app.getVersion() beats anything the renderer claims.
   headers["X-App-Version"] = releaseVersion(app.getVersion());
@@ -449,18 +675,25 @@ function registerIpc(): void {
     return writeToken(token);
   });
   ipcMain.handle("kc:api", (event, raw: unknown) =>
-    isTrustedSender(event)
-      ? handleApi(raw)
-      : { status: 0, body: { error: "invalid_request" }, headers: {} },
+    isTrustedSender(event) ? handleApi(raw) : invalidRequest(),
   );
   // The renderer reports its resolved background so the next launch paints in
   // the user's theme instead of flashing the built-in default.
   ipcMain.handle("kc:theme", (event, background: unknown, card: unknown) => {
     if (!isTrustedSender(event)) return;
     if (typeof background !== "string" || background.length > 40) return;
-    // WhatsApp's canvas sits on the app's card color inside its frame.
-    if (typeof card === "string" && card.length <= 40)
-      setWhatsAppBackgroundColor(card);
+    // WhatsApp's canvas sits on the app's card color inside its frame. The
+    // color is remembered even while the WhatsApp module is not loaded — it
+    // reads it through cardColor() when its first guest opens — and a repeat
+    // never reaches the module at all.
+    if (
+      typeof card === "string" &&
+      card.length <= 40 &&
+      card !== lastCardBackground
+    ) {
+      lastCardBackground = card;
+      wa?.setWhatsAppBackgroundColor(card);
+    }
     // The renderer reports on every appearance pass; a color the shell already
     // paints must not rewrite the state file or reset the window background.
     if (background === lastThemeBackground) return;
@@ -540,15 +773,23 @@ function createWindow(): void {
   // IPC and second-instance focus would then throw "Object has been destroyed".
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
-    closeWhatsApp();
+    wa?.closeWhatsApp();
   });
   // A reload or renderer crash closes the WhatsApp tab; the preloaded page
   // stays for the next share.
   win.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) closeWhatsAppTab();
+    if (details.isMainFrame && !details.isSameDocument) wa?.closeWhatsAppTab();
   });
-  win.webContents.on("render-process-gone", closeWhatsAppTab);
-  win.webContents.on("did-finish-load", preloadWhatsApp);
+  win.webContents.on("render-process-gone", () => wa?.closeWhatsAppTab());
+  // The warm guest (spec.md:1037) starts here: the module loads once the app
+  // is on screen and schedules its own three-second wait before the guest
+  // opens, so neither cost lands on the first paint.
+  win.webContents.on("did-finish-load", () => {
+    void loadWhatsApp().then(
+      (mod) => mod.preloadWhatsApp(),
+      (error: unknown) => console.error("whatsapp_load_failed", error),
+    );
+  });
   trackWindow(win);
   if (initialState.maximized) win.maximize();
 
@@ -692,6 +933,11 @@ async function onReady(): Promise<void> {
     if (file !== distRoot && !file.startsWith(distRoot + sep)) {
       return new Response("forbidden", { status: 403 });
     }
+    // Only content-hashed bundles under assets/ are immutable (see
+    // secureHeaders), so only they may be served from memory.
+    const immutable = rel.startsWith("assets/");
+    const cached = immutable ? assetCache.get(file) : undefined;
+    if (cached) return assetResponse(cached.body, cached.type);
     let fileCheck = fileCache.get(file);
     if (!fileCheck) {
       fileCheck = stat(file)
@@ -700,46 +946,44 @@ async function onReady(): Promise<void> {
       if (fileCache.size < 4096) fileCache.set(file, fileCheck);
     }
     const isFile = await fileCheck;
+    if (isFile && immutable) {
+      const type = ASSET_MIME_TYPES[extname(rel).toLowerCase()];
+      // An unknown extension keeps the net.fetch path: Chromium sniffs it.
+      if (type) {
+        const body = await readFile(file).catch(() => null);
+        if (body) {
+          // An exact, unpooled copy: what the cache holds and what Response
+          // accepts as a body.
+          const bytes = new Uint8Array(body);
+          rememberAsset(file, bytes, type);
+          return assetResponse(bytes, type);
+        }
+      }
+    }
     const target = isFile ? file : join(distRoot, "index.html");
     const res = await net.fetch(pathToFileURL(target).toString());
-    // Custom protocols are cached by Chromium against the request URL, and an
-    // installed update reuses the same app://bundle/ URLs — so the shell would
-    // keep serving the previous release's HTML (microsoft/vscode#148541).
-    // Mirror the deployed policy (public/_headers): hashed assets are
-    // immutable, everything unhashed is revalidated.
-    const headers = new Headers(res.headers);
-    headers.set(
-      "Cache-Control",
-      isFile && rel.startsWith("assets/")
-        ? "public, max-age=31536000, immutable"
-        : "no-store",
-    );
-    // public/_headers does not reach this document — app:// is served from
-    // disk, not by the assets layer — so the framing policy is set here too.
-    // The QR approve screen grants a session; a shell window that can be
-    // framed is a shell window whose Approve button can be clicked elsewhere.
-    headers.set("X-Frame-Options", "DENY");
-    headers.set("Content-Security-Policy", "frame-ancestors 'none'");
-    headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
+    // Keep the file's own type/length headers; the cache and security policy
+    // below are the shell's to decide.
+    const headers = secureHeaders(isFile && immutable);
+    res.headers.forEach((value, key) => {
+      const name = key.toLowerCase();
+      if (name === "cache-control" || SECURITY_HEADERS.has(name)) return;
+      headers.set(key, value);
+    });
     return new Response(res.body, { status: res.status, headers });
   });
 
   registerIpc();
-  initUpdater(isTrustedSender);
-  const appOrigin = DEV ? "http://localhost:1420" : "app://bundle";
-  initWhatsApp({
-    appPageUrl: (page) => `${appOrigin}/${page}`,
-    preloadDir: join(APP_ROOT, "dist-electron", "whatsapp"),
-    dataDir: app.getPath("userData"),
-    devTools: DEV,
-    getWindow: () => mainWindow,
-    // Until the renderer reports its `--card`, the Tokyo card colors.
-    cardColor: () => (nativeTheme.shouldUseDarkColors ? "#181a1f" : "#ffffff"),
-    isTrustedAppSender: isTrustedSender,
-  });
+  registerWhatsAppIpc();
+  initUpdater(isTrustedSender, () => mainWindow);
   initialState = await statePromise;
   lastThemeBackground = initialState.backgroundColor ?? null;
   createWindow();
+  // Warm the token cache while Chromium starts the renderer: the renderer's
+  // first `kc:get-token` then reads memory instead of waiting for the file
+  // read and the synchronous keychain decrypt. A failure here is the same
+  // "signed out" answer that call answers with, so it is not logged twice.
+  void readToken().catch(() => {});
   startupComplete = true;
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

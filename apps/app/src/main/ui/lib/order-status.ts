@@ -1,8 +1,6 @@
-import {
-  fmtKg,
-  type OrderRecord,
-  type OrderStatus,
-} from "@kataria-syntex/shared";
+import { fmtKg } from "@kataria-syntex/shared/format";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 
 /** One badge tone per order status so lists, details and the process overview match. */
 export function orderStatusBadgeVariant(

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
-import { friendlyError, toastUpdate, useAuth } from "@kataria-syntex/app-core";
-import {
-  canWork,
-  type MasterRecord,
-  type MasterVersion,
-} from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastUpdate } from "@kataria-syntex/app-core/toast";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type {
+  MasterRecord,
+  MasterVersion,
+} from "@kataria-syntex/shared/masters";
 import { fetchMasterHistory, restoreMasterVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { WorkPage } from "@/ui/components/work-page";

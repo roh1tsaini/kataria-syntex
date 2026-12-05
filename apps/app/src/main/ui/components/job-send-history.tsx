@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
-import { friendlyError } from "@kataria-syntex/app-core";
-import type { JobSend, JobVersion } from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { JobSend, JobVersion } from "@kataria-syntex/shared/job-work";
 import { fetchJobHistory } from "@/lib/business-api";
 import { jobSendFields } from "@/ui/components/history-diff";
 import { HistoryVersionCard } from "@/ui/components/history-version-card";

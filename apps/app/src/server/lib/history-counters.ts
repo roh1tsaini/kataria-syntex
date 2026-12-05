@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import { history, versionCounters, appSettings } from "../db/schema";
 import type { Db, Transaction } from "./db";
@@ -71,9 +71,19 @@ export async function rememberVersionFloors(
 
 /**
  * The counter row stays locked until the surrounding business transaction ends.
- * A live counter answers in two round trips: lock it, then bump it. Only the
- * first revision of a record still seeds the counter from its retained history,
- * because a counter is never deleted and every later revision keeps it ahead.
+ * The locked read is an equality on the primary key with `limit 1`, which TiDB
+ * plans as `PointGet` + `SelectLock`, so the lock lands on the counter row
+ * itself. An aggregate over the same row would be planned as
+ * `LogicalAggregation`, which drops the row handle below `SelectLock` and
+ * leaves nothing locked. The same statement also answers the newest retained
+ * snapshot, because a counter seeded mid-backfill can sit behind the history a
+ * record already carries; taking the larger of the two keeps an edit from ever
+ * reusing a version the unique record index already holds.
+ *
+ * A missing counter is seeded at zero with an idempotent insert and re-read
+ * under the same lock, so two first edits of one record still serialise on the
+ * primary key instead of racing into it. A live counter answers in two round
+ * trips: read it, then bump it. A missing counter costs the seed plus that pair.
  */
 export async function allocateRecordVersion(
   tx: Transaction,
@@ -81,46 +91,39 @@ export async function allocateRecordVersion(
   recordId: string,
 ): Promise<number> {
   const key = counterKey(entity, recordId);
-  const locked = (
-    await tx
-      .select({ version: versionCounters.lastVersion })
+  const readCounter = () =>
+    tx
+      .select({
+        lastVersion: versionCounters.lastVersion,
+        legacyMax: sql<
+          number | null
+        >`COALESCE((SELECT MAX(${history.version}) FROM ${history} WHERE ${history.entity} = ${entity} AND ${history.recordId} = ${recordId}), 0)`.as(
+          "legacy_max",
+        ),
+      })
       .from(versionCounters)
       .where(eq(versionCounters.key, key))
       .limit(1)
-      .for("update")
-  )[0];
-  if (locked) {
-    const next = checkedVersion(Number(locked.version) + 1);
+      .for("update");
+  let [locked] = await readCounter();
+  if (!locked) {
     await tx
-      .update(versionCounters)
-      .set({ lastVersion: next })
-      .where(eq(versionCounters.key, key));
-    return next;
+      .insert(versionCounters)
+      .values({ key, lastVersion: 0 })
+      .onDuplicateKeyUpdate({ set: { key: sql`${versionCounters.key}` } });
+    [locked] = await readCounter();
+    if (!locked) throw new HistoryError("history_preparing", 503);
   }
-  const [legacy] = await tx
-    .select({ version: history.version })
-    .from(history)
-    .where(and(eq(history.entity, entity), eq(history.recordId, recordId)))
-    .orderBy(desc(history.version))
-    .limit(1);
-  await rememberVersionFloors(tx, [
-    { entity, recordId, version: Number(legacy?.version ?? 0) },
-  ]);
-  const seeded = (
-    await tx
-      .select({ version: versionCounters.lastVersion })
-      .from(versionCounters)
-      .where(eq(versionCounters.key, key))
-      .limit(1)
-      .for("update")
-  )[0];
-  if (!seeded) throw new HistoryError("history_preparing", 503);
-  const first = checkedVersion(Number(seeded.version) + 1);
+  const next = checkedVersion(
+    Math.max(Number(locked.lastVersion), Number(locked.legacyMax ?? 0)) + 1,
+  );
   await tx
     .update(versionCounters)
-    .set({ lastVersion: first })
+    .set({
+      lastVersion: sql`GREATEST(${versionCounters.lastVersion}, ${next})`,
+    })
     .where(eq(versionCounters.key, key));
-  return first;
+  return next;
 }
 
 export async function historyBackfillComplete(db: Db): Promise<boolean> {
@@ -134,9 +137,10 @@ export async function historyBackfillComplete(db: Db): Promise<boolean> {
   try {
     state = JSON.parse(row.value);
   } catch {
-    // An unreadable checkpoint would otherwise read as "never backfilled" and
-    // block every later write with no trace: name the problem, never the value.
-    console.error("history_backfill_state_unreadable");
+    // Name the problem, never the value. The scheduled backfill restarts its
+    // checkpoint when it cannot be read, so a damaged setting repairs itself
+    // instead of reading as "never backfilled" forever.
+    console.error("history_backfill_state_unreadable", HISTORY_BACKFILL_KEY);
     return false;
   }
   return (

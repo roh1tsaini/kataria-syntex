@@ -1,8 +1,9 @@
-import { z } from "zod";
+import { array, boolean, number, object, string } from "zod";
+import type { output as ZodOutput } from "zod";
 import { roundJobKg } from "./job-work-core";
 
-const id = z.string().trim().min(1).max(36);
-const weight = z.number().finite().min(-100_000_000).max(100_000_000);
+const id = string().trim().min(1).max(36);
+const weight = number().finite().min(-100_000_000).max(100_000_000);
 
 export function normalizeQualityKey(denier: string | null | undefined): string {
   const trimmed = denier?.trim() ?? "";
@@ -128,47 +129,47 @@ export function computeWorkerQualityLedger(params: {
   };
 }
 
-export const workerQualityLedgerQuerySchema = z.object({
+export const workerQualityLedgerQuerySchema = object({
   company: id,
   workerId: id,
 });
-export type WorkerQualityLedgerQuery = z.output<
+export type WorkerQualityLedgerQuery = ZodOutput<
   typeof workerQualityLedgerQuerySchema
 >;
 
-export const workerQualityLedgerRowSchema = z.object({
-  quality: z.string(),
+export const workerQualityLedgerRowSchema = object({
+  quality: string(),
   openingKg: weight,
-  outKg: z.number().finite().nonnegative(),
-  returnedKg: z.number().finite().nonnegative(),
+  outKg: number().finite().nonnegative(),
+  returnedKg: number().finite().nonnegative(),
   closingKg: weight,
-  sendCount: z.number().int().nonnegative(),
-  returnCount: z.number().int().nonnegative(),
-  overReturned: z.boolean(),
+  sendCount: number().int().nonnegative(),
+  returnCount: number().int().nonnegative(),
+  overReturned: boolean(),
 });
 
-export const workerQualityLedgerResponseSchema = z.object({
+export const workerQualityLedgerResponseSchema = object({
   companyId: id,
   workerId: id,
-  workerName: z.string(),
-  rows: z.array(workerQualityLedgerRowSchema),
-  totals: z.object({
+  workerName: string(),
+  rows: array(workerQualityLedgerRowSchema),
+  totals: object({
     openingKg: weight,
-    outKg: z.number().finite().nonnegative(),
-    returnedKg: z.number().finite().nonnegative(),
+    outKg: number().finite().nonnegative(),
+    returnedKg: number().finite().nonnegative(),
     closingKg: weight,
   }),
 });
-export type WorkerQualityLedgerResponse = z.output<
+export type WorkerQualityLedgerResponse = ZodOutput<
   typeof workerQualityLedgerResponseSchema
 >;
 
-export const workerQualityOpeningUpsertSchema = z.object({
+export const workerQualityOpeningUpsertSchema = object({
   companyId: id,
   workerId: id,
-  quality: z.string().trim().min(1).max(60),
+  quality: string().trim().min(1).max(60),
   openingKg: weight,
 });
-export type WorkerQualityOpeningUpsertInput = z.output<
+export type WorkerQualityOpeningUpsertInput = ZodOutput<
   typeof workerQualityOpeningUpsertSchema
 >;

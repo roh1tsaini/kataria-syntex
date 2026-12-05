@@ -1,9 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { ZodError, json } from "zod";
-import {
-  MANAGEMENT_ACTION_LABELS,
-  managementActionSchema,
-} from "@kataria-syntex/shared";
+import { MANAGEMENT_ACTION_LABELS } from "@kataria-syntex/shared/security-admin-core";
+import { managementActionSchema } from "@kataria-syntex/shared/security-admin";
 import type { Env } from "../env";
 import { getDb, type Database } from "../lib/db";
 import {

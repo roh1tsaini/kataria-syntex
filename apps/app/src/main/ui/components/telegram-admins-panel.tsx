@@ -1,15 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import {
-  ApiError,
-  api,
-  fmtDateTime,
-  friendlyError,
-} from "@kataria-syntex/app-core";
+import { ApiError, api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import {
   telegramAdminsPageSchema,
   telegramAdministratorSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/security-admin";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Field, FieldError, FieldLabel } from "./ui/field";

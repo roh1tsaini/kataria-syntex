@@ -12,7 +12,7 @@
  * transition smooths the gap between them, and unlike a rAF loop it keeps
  * advancing when a window is minimized or a WebView goes to the background.
  */
-import { formatUpdateProgress } from "@kataria-syntex/shared";
+import { formatUpdateProgress } from "@kataria-syntex/shared/format";
 import { Progress } from "@/ui/components/ui/progress";
 import { cn } from "@/ui/lib/cn";
 import "./progress-bar.css";

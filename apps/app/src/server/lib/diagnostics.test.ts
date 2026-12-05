@@ -50,6 +50,7 @@ function mockSession(role: "staff" | "super_admin") {
     "expires_at",
     "last_seen_at",
     ...Array(10).fill("role_field"),
+    "value",
   ];
   const response = Response.json(
     {
@@ -73,6 +74,9 @@ function mockSession(role: "staff" | "super_admin") {
           new Date(now.getTime() + 30 * 86_400_000).toISOString(),
           now.toISOString(),
           ...Array(10).fill(null),
+          // The session read joins the configured owner setting and compares the
+          // stored value with this user, character for character.
+          role === "super_admin" ? "owner" : null,
         ],
       ],
       types: names.map((name) => ({
@@ -84,17 +88,6 @@ function mockSession(role: "staff" | "super_admin") {
     { headers: { "TiDB-Session": "test-session" } },
   );
   const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(response);
-  if (role === "super_admin")
-    transport.mockResolvedValueOnce(
-      Response.json(
-        {
-          rows: [["owner"]],
-          types: [{ name: "value", type: "VARCHAR" }],
-          rowsAffected: 0,
-        },
-        { headers: { "TiDB-Session": "test-session" } },
-      ),
-    );
   return transport;
 }
 describe("private diagnostics", () => {

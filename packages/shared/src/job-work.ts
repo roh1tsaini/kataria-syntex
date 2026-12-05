@@ -1,17 +1,31 @@
 import { JOB_SEND_CREATE_SCOPE } from "./job-work-core";
 export * from "./job-work-core";
-import { z } from "zod";
+import {
+  array,
+  boolean,
+  discriminatedUnion,
+  iso,
+  literal,
+  number,
+  object,
+  strictObject,
+  string,
+  union,
+  uuid,
+  enum as zEnum,
+  null as zNull,
+} from "zod";
+import type { infer as ZodInfer, output as ZodOutput, ZodType } from "zod";
 import type { HistoryKind, OwnerType } from "./business";
 
-const id = z.string().trim().min(1).max(36);
-const text = (max: number) => z.string().trim().max(max).nullable();
-const kg = z.number().finite().min(0.001).max(100_000_000);
-const count = z.number().int().positive().max(10_000_000);
+const id = string().trim().min(1).max(36);
+const text = (max: number) => string().trim().max(max).nullable();
+const kg = number().finite().min(0.001).max(100_000_000);
+const count = number().int().positive().max(10_000_000);
 
-export const jobSendColorPlanInputSchema = z.object({
+export const jobSendColorPlanInputSchema = object({
   colorId: id.nullable(),
-  plannedKg: z
-    .number()
+  plannedKg: number()
     .finite()
     .min(0.001)
     .max(100_000_000)
@@ -20,69 +34,61 @@ export const jobSendColorPlanInputSchema = z.object({
   deliveryPartyId: id.nullable().default(null),
   brokerId: id.nullable().default(null),
 });
-export type JobSendColorPlanInput = z.output<
+export type JobSendColorPlanInput = ZodOutput<
   typeof jobSendColorPlanInputSchema
 >;
 
-export const jobSendSchema = z
-  .object({
-    id: z.uuid().toLowerCase(),
-    companyId: id,
-    date: z.iso.date(),
-    workerId: id,
-    sourceBatchId: id,
-    material: z.enum(["raw", "soft"]),
-    grossKg: kg,
-    manualLessKg: z.number().finite().min(0).max(100_000_000).nullable(),
-    allowanceKg: z
-      .number()
-      .finite()
-      .min(0)
-      .max(100_000_000)
-      .nullable()
-      .optional(),
-    cones: count.nullable(),
-    bags: z.number().int().min(0).max(1_000_000),
-    allMaterialMoved: z.boolean().default(false),
-    tubeTareId: id.nullable(),
-    bagTareId: id.nullable(),
-    colorIds: z.array(id.nullable()).min(1).max(200),
-    colorPlans: z.array(jobSendColorPlanInputSchema).min(1).max(200).optional(),
-    remarks: text(1000),
-  })
-  .superRefine((value, ctx) => {
-    if (value.material === "soft" && value.cones === null)
-      ctx.addIssue({
-        code: "custom",
-        path: ["cones"],
-        message: "Enter the soft-yarn cone count.",
-      });
-    if (value.material === "raw" && value.cones !== null)
-      ctx.addIssue({
-        code: "custom",
-        path: ["cones"],
-        message: "Raw yarn uses kg until soft cones are known.",
-      });
-    if (value.colorPlans && value.colorPlans.length !== value.colorIds.length)
-      ctx.addIssue({
-        code: "custom",
-        path: ["colorPlans"],
-        message: "Planned color entries must match planned color groups.",
-      });
-    if (
-      value.colorPlans &&
-      value.colorPlans.some(
-        (plan, index) => plan.colorId !== value.colorIds[index],
-      )
+export const jobSendSchema = object({
+  id: uuid().toLowerCase(),
+  companyId: id,
+  date: iso.date(),
+  workerId: id,
+  sourceBatchId: id,
+  material: zEnum(["raw", "soft"]),
+  grossKg: kg,
+  manualLessKg: number().finite().min(0).max(100_000_000).nullable(),
+  allowanceKg: number().finite().min(0).max(100_000_000).nullable().optional(),
+  cones: count.nullable(),
+  bags: number().int().min(0).max(1_000_000),
+  allMaterialMoved: boolean().default(false),
+  tubeTareId: id.nullable(),
+  bagTareId: id.nullable(),
+  colorIds: array(id.nullable()).min(1).max(200),
+  colorPlans: array(jobSendColorPlanInputSchema).min(1).max(200).optional(),
+  remarks: text(1000),
+}).superRefine((value, ctx) => {
+  if (value.material === "soft" && value.cones === null)
+    ctx.addIssue({
+      code: "custom",
+      path: ["cones"],
+      message: "Enter the soft-yarn cone count.",
+    });
+  if (value.material === "raw" && value.cones !== null)
+    ctx.addIssue({
+      code: "custom",
+      path: ["cones"],
+      message: "Raw yarn uses kg until soft cones are known.",
+    });
+  if (value.colorPlans && value.colorPlans.length !== value.colorIds.length)
+    ctx.addIssue({
+      code: "custom",
+      path: ["colorPlans"],
+      message: "Planned color entries must match planned color groups.",
+    });
+  if (
+    value.colorPlans &&
+    value.colorPlans.some(
+      (plan, index) => plan.colorId !== value.colorIds[index],
     )
-      ctx.addIssue({
-        code: "custom",
-        path: ["colorPlans"],
-        message: "Planned color entries must match the chosen colors.",
-      });
-  });
+  )
+    ctx.addIssue({
+      code: "custom",
+      path: ["colorPlans"],
+      message: "Planned color entries must match the chosen colors.",
+    });
+});
 
-export type JobSendInput = z.infer<typeof jobSendSchema>;
+export type JobSendInput = ZodInfer<typeof jobSendSchema>;
 
 export type JobSource = {
   id: string;
@@ -101,19 +107,19 @@ export type JobSource = {
   date: string;
 };
 export type JobStock = JobSource;
-export const jobSourceSchema = z.object({
+export const jobSourceSchema = object({
   id,
   receiptId: id,
-  lotNo: z.string().nullable(),
-  denier: z.string().nullable(),
+  lotNo: string().nullable(),
+  denier: string().nullable(),
   ownerId: id,
-  ownerType: z.enum(["company", "party"]),
-  ownerName: z.string(),
-  availableKg: z.number().finite().nonnegative().nullable(),
-  bags: z.number().int().nonnegative().nullable(),
-  cones: z.number().int().nonnegative().nullable(),
-  date: z.iso.date(),
-}) satisfies z.ZodType<JobSource>;
+  ownerType: zEnum(["company", "party"]),
+  ownerName: string(),
+  availableKg: number().finite().nonnegative().nullable(),
+  bags: number().int().nonnegative().nullable(),
+  cones: number().int().nonnegative().nullable(),
+  date: iso.date(),
+}) satisfies ZodType<JobSource>;
 
 type JobSendRow = {
   id: string;
@@ -191,131 +197,123 @@ export async function jobSendRequestHash(input: JobSendInput): Promise<string> {
   ).join("");
 }
 
-export const jobSendRecordSchema = z.object({
+export const jobSendRecordSchema = object({
   id,
   companyId: id,
-  number: z.string(),
-  date: z.iso.date(),
+  number: string(),
+  date: iso.date(),
   workerId: id,
-  workerName: z.string(),
-  workerAddress: z.string().nullable(),
-  workerGstin: z.string().nullable(),
-  companyName: z.string(),
-  companyAddress: z.string().nullable(),
-  companyGstin: z.string().nullable(),
-  companyPan: z.string().nullable(),
-  companyMobile: z.string().nullable(),
-  companyTerms: z.string().nullable(),
+  workerName: string(),
+  workerAddress: string().nullable(),
+  workerGstin: string().nullable(),
+  companyName: string(),
+  companyAddress: string().nullable(),
+  companyGstin: string().nullable(),
+  companyPan: string().nullable(),
+  companyMobile: string().nullable(),
+  companyTerms: string().nullable(),
   ownerId: id,
-  ownerType: z.enum(["company", "party"]),
-  ownerName: z.string(),
+  ownerType: zEnum(["company", "party"]),
+  ownerName: string(),
   sourceBatchId: id,
   lotNo: text(40),
   denier: text(60),
-  material: z.enum(["raw", "soft"]),
+  material: zEnum(["raw", "soft"]),
   grossKg: kg,
-  lessKg: z.number().nonnegative(),
+  lessKg: number().nonnegative(),
   netKg: kg,
-  allowanceKg: z.number().nonnegative().nullable().optional(),
-  allMaterialMoved: z.boolean(),
-  bags: z.number().int().nonnegative(),
+  allowanceKg: number().nonnegative().nullable().optional(),
+  allMaterialMoved: boolean(),
+  bags: number().int().nonnegative(),
   cones: count.nullable(),
   capacityCones: count.nullable(),
   alertDays: count.nullable(),
-  tubeTare: z
-    .object({ name: z.string(), grams: z.number().positive() })
-    .nullable(),
-  bagTare: z
-    .object({ name: z.string(), grams: z.number().positive() })
-    .nullable(),
-  manualLess: z.boolean(),
+  tubeTare: object({ name: string(), grams: number().positive() }).nullable(),
+  bagTare: object({ name: string(), grams: number().positive() }).nullable(),
+  manualLess: boolean(),
   remarks: text(1000),
-  byName: z.string(),
-  createdAt: z.string(),
-  rows: z.array(
-    z.object({
+  byName: string(),
+  createdAt: string(),
+  rows: array(
+    object({
       id,
       colorId: id.nullable(),
-      colorName: z.string().nullable(),
+      colorName: string().nullable(),
       cones: count.nullable(),
       plannedKg: kg.nullable().optional(),
       deliveryPartyId: id.nullable().optional(),
-      deliveryPartyName: z.string().nullable().optional(),
+      deliveryPartyName: string().nullable().optional(),
       brokerId: id.nullable().optional(),
-      brokerName: z.string().nullable().optional(),
+      brokerName: string().nullable().optional(),
     }),
   ),
-}) satisfies z.ZodType<JobSend>;
-export const jobWorkDataSchema = z.object({
-  stock: z.array(jobSourceSchema),
-  sends: z.array(jobSendRecordSchema),
-}) satisfies z.ZodType<JobWorkData>;
+}) satisfies ZodType<JobSend>;
+export const jobWorkDataSchema = object({
+  stock: array(jobSourceSchema),
+  sends: array(jobSendRecordSchema),
+}) satisfies ZodType<JobWorkData>;
 
-export const jobSendSortKeySchema = z.enum(["date", "workerName", "pendingKg"]);
-export type JobSendSortKey = z.output<typeof jobSendSortKeySchema>;
+export const jobSendSortKeySchema = zEnum(["date", "workerName", "pendingKg"]);
+export type JobSendSortKey = ZodOutput<typeof jobSendSortKeySchema>;
 
-export const jobSendStatusFilterSchema = z.enum([
-  "all",
-  "pending",
-  "completed",
-]);
-export type JobSendStatusFilter = z.output<typeof jobSendStatusFilterSchema>;
+export const jobSendStatusFilterSchema = zEnum(["all", "pending", "completed"]);
+export type JobSendStatusFilter = ZodOutput<typeof jobSendStatusFilterSchema>;
 
-export const jobSendCursorSchema = z.object({
-  scope: z.string().length(43),
+export const jobSendCursorSchema = object({
+  scope: string().length(43),
   id,
-  date: z.iso.date(),
-  createdAt: z.string().min(1).max(30),
-  value: z.union([z.string().max(200), z.number(), z.null()]).optional(),
-  edge: z.enum(["next", "prev"]).optional(),
+  date: iso.date(),
+  createdAt: string().min(1).max(30),
+  value: union([string().max(200), number(), zNull()]).optional(),
+  edge: zEnum(["next", "prev"]).optional(),
 });
-export type JobSendCursor = z.output<typeof jobSendCursorSchema>;
+export type JobSendCursor = ZodOutput<typeof jobSendCursorSchema>;
 
-export const jobSendListCriteriaSchema = z.object({
+export const jobSendListCriteriaSchema = object({
   company: id,
-  q: z.string().trim().max(1000).optional(),
+  q: string().trim().max(1000).optional(),
   workerId: id.optional(),
   status: jobSendStatusFilterSchema.default("all"),
   sort: jobSendSortKeySchema.default("date"),
-  direction: z.enum(["asc", "desc"]).default("desc"),
+  direction: zEnum(["asc", "desc"]).default("desc"),
 });
-export type JobSendListCriteria = z.output<typeof jobSendListCriteriaSchema>;
+export type JobSendListCriteria = ZodOutput<typeof jobSendListCriteriaSchema>;
 
-export const jobSendsSummarySchema = z.object({
-  count: z.number().int().nonnegative(),
-  total: z.number().int().nonnegative(),
-  openCount: z.number().int().nonnegative(),
-  closedCount: z.number().int().nonnegative(),
-  knownPendingKg: z.number().nonnegative(),
-  unweighedPending: z.number().int().nonnegative(),
-  openWorkers: z.number().int().nonnegative(),
-  hasAvailableStock: z.boolean(),
+export const jobSendsSummarySchema = object({
+  count: number().int().nonnegative(),
+  total: number().int().nonnegative(),
+  openCount: number().int().nonnegative(),
+  closedCount: number().int().nonnegative(),
+  knownPendingKg: number().nonnegative(),
+  unweighedPending: number().int().nonnegative(),
+  openWorkers: number().int().nonnegative(),
+  hasAvailableStock: boolean(),
 });
 
-export const jobSendsPageSchema = z.object({
-  sends: z.array(jobSendRecordSchema),
+export const jobSendsPageSchema = object({
+  sends: array(jobSendRecordSchema),
   summary: jobSendsSummarySchema,
-  workers: z.array(z.object({ id, name: z.string() })).optional(),
+  workers: array(object({ id, name: string() })).optional(),
   nextCursor: jobSendCursorSchema.nullable(),
   prevCursor: jobSendCursorSchema.nullable(),
 });
-export type JobSendsPage = z.output<typeof jobSendsPageSchema>;
+export type JobSendsPage = ZodOutput<typeof jobSendsPageSchema>;
 
-const jobSendRequestHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
-export const jobSendCreateQuerySchema = z.strictObject({
+const jobSendRequestHashSchema = string().regex(/^[a-f0-9]{64}$/);
+export const jobSendCreateQuerySchema = strictObject({
   company: id,
   hash: jobSendRequestHashSchema,
 });
-export const jobSendCreateProofSchema = z.strictObject({
-  status: z.literal("committed"),
-  scope: z.literal(JOB_SEND_CREATE_SCOPE),
+export const jobSendCreateProofSchema = strictObject({
+  status: literal("committed"),
+  scope: literal(JOB_SEND_CREATE_SCOPE),
   companyId: id,
-  userId: z.string().min(1).max(64),
+  userId: string().min(1).max(64),
   requestHash: jobSendRequestHashSchema,
   send: jobSendRecordSchema,
 });
-export const jobSendCreateLookupSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("unknown") }),
-  z.strictObject({ status: z.literal("conflict") }),
+export const jobSendCreateLookupSchema = discriminatedUnion("status", [
+  strictObject({ status: literal("unknown") }),
+  strictObject({ status: literal("conflict") }),
   jobSendCreateProofSchema,
 ]);

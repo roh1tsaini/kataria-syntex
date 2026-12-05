@@ -23,7 +23,9 @@ import { Drawer } from "@base-ui/react/drawer";
 import { prefetchRoute } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { Calculator, Search } from "lucide-react";
-import { useAuth, useNetworkState, toastError } from "@kataria-syntex/app-core";
+import { useNetworkState } from "@kataria-syntex/app-core/network";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import {
   desktopWindow,
@@ -68,6 +70,11 @@ import {
   subscribeWorkShortcuts,
   type WorkShortcut,
 } from "@/ui/lib/work-shortcuts";
+import {
+  useDocumentShellMounted,
+  useDocumentTabbed,
+} from "@/ui/lib/document-tabbed";
+import { hasOpenDialog, hasVisibleWorkPage } from "@/ui/lib/overlay-registry";
 import {
   blockWorkNavigation,
   hasPendingSave,
@@ -429,15 +436,11 @@ function NavigationSwipeArea({ modal }: { modal: boolean }) {
   );
 }
 
-/** A visible work page blocks shell-level navigation. */
-function visibleExternalWorkPage(): boolean {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>("[data-work-page]"),
-  ).some(
-    (element) =>
-      element.getClientRects().length > 0 &&
-      !element.closest('[inert], [aria-hidden="true"]'),
-  );
+/** True while a finger owns the navigation drawer's edge gesture. Base UI
+ *  flags the dragging element, and that attribute is the state the page card's
+ *  own clip follows — reading it costs an attribute check, not a layout. */
+function swipeInProgress(): boolean {
+  return document.querySelector(".shell-nav-swipe-area[data-swiping]") !== null;
 }
 
 function Shell({
@@ -473,7 +476,7 @@ function Shell({
       toastError(PENDING_SAVE_BLOCK_COPY);
       return;
     }
-    if (visibleExternalWorkPage()) {
+    if (hasVisibleWorkPage()) {
       toastError(OPEN_WORK_PAGE_BLOCK_COPY);
       return;
     }
@@ -503,7 +506,7 @@ function Shell({
           toastError(PENDING_SAVE_BLOCK_COPY);
           return;
         }
-        if (visibleExternalWorkPage()) {
+        if (hasVisibleWorkPage()) {
           toastError(OPEN_WORK_PAGE_BLOCK_COPY);
           return;
         }
@@ -586,6 +589,16 @@ function Shell({
     (settingsWide ||
       whatsAppRoute ||
       Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
+  // One flag answers both halves of the wide bar: the document attribute its
+  // tokens key off, and the bar's own tabbed modifier. Phone layouts have no
+  // work tabs, so this reads exactly the condition the `.shell-topbar-tabbed`
+  // header below mounts under — the attribute can never disagree with the
+  // class on screen, and neither needs a `:has()` on the root.
+  const tabbedBar = tabbed && !phone;
+  useDocumentTabbed(tabbedBar);
+  // The shell owns its drag surfaces through `data-shell-mounted`, which the
+  // document carries while either this shell or the boot frame is mounted.
+  useDocumentShellMounted();
   // A company switch remounts the workspace region on wide layouts, so the
   // work-tab workspace starts empty exactly like a fresh shell while this
   // chrome keeps its mount. Phone layouts have no work tabs: the region
@@ -755,19 +768,14 @@ function Shell({
    */
   const runWorkShortcut = useEffectEvent(
     (shortcut: WorkShortcut, event: KeyboardEvent | null) => {
-      const businessDialog = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '[role="dialog"], [role="alertdialog"]',
-        ),
-      ).some(
-        (dialog) =>
-          dialog.getClientRects().length > 0 &&
-          !dialog.matches(".shell-nav-drawer, .calculator-panel") &&
-          !(
-            shortcut === "search" &&
-            dialog.matches(".page-launcher, .phone-search-overlay")
-          ),
-      );
+      // An open dialog owns the keyboard. The registry holds every dialog the
+      // app primitives mount, so this walks the open ones instead of running a
+      // document query and a layout read per keystroke. The search launcher
+      // never blocks the search shortcut; the phone search page is a choice
+      // overlay rather than a registered dialog, so the open choice covers it.
+      const businessDialog =
+        hasOpenDialog(shortcut === "search") ||
+        (shortcut !== "search" && choice.current !== null);
       if (businessDialog) return false;
       if (shortcut === "sidebar") {
         if (phone) return false;
@@ -894,32 +902,38 @@ function Shell({
                   navigationActionsRef.current?.close();
                 }}
                 onTransitionStart={(event) => {
+                  // A transform transition on the page card means the card is
+                  // moving between the lifted and at-rest shapes, so it holds
+                  // the rounded clip: no geometry read stands between the
+                  // browser's own transition and this class.
                   if (
                     event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform" &&
-                    (event.currentTarget.hasAttribute("data-active") ||
-                      Math.abs(event.currentTarget.getBoundingClientRect().x) >
-                        1)
+                    event.nativeEvent.propertyName === "transform"
                   ) {
                     event.currentTarget.classList.add("drawer-moving");
                   }
                 }}
                 onTransitionEnd={(event) => {
+                  // `transitionend` reports a finished transition, so a card
+                  // that is no longer `data-active` has reached its resting
+                  // offset; the class can go without measuring it.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform" &&
-                    !event.currentTarget.hasAttribute("data-active") &&
-                    Math.abs(event.currentTarget.getBoundingClientRect().x) <= 1
+                    !event.currentTarget.hasAttribute("data-active")
                   ) {
                     event.currentTarget.classList.remove("drawer-moving");
                   }
                 }}
                 onTransitionCancel={(event) => {
+                  // A cancelled transition was interrupted by a new transform:
+                  // a swipe that took over the card keeps its clip, and every
+                  // other route to rest reports through `onOpenChangeComplete`.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform" &&
                     !event.currentTarget.hasAttribute("data-active") &&
-                    Math.abs(event.currentTarget.getBoundingClientRect().x) <= 1
+                    !swipeInProgress()
                   ) {
                     event.currentTarget.classList.remove("drawer-moving");
                   }
@@ -933,7 +947,7 @@ function Shell({
                           <header
                             className={cn(
                               "shell-topbar",
-                              tabbed && "shell-topbar-tabbed",
+                              tabbedBar && "shell-topbar-tabbed",
                             )}
                             style={dragStyle}
                           >
@@ -1122,8 +1136,14 @@ function Shell({
                   }
                   const page = pageRef.current;
                   if (open || !page) return;
-                  // Closing can remove data-active before transform's transitionstart;
-                  // retain the rounded clip during that frame and interrupted swipes.
+                  // Closing can remove data-active before transform's
+                  // transitionstart; retain the rounded clip during that frame
+                  // and interrupted swipes. This is the one place that has to
+                  // measure the card: its offset comes from the drawer's
+                  // runtime-registered swipe progress, so neither the open
+                  // state nor an attribute says whether the card is still
+                  // displaced. It runs once per drawer open or close, never on
+                  // a gesture frame or a keystroke.
                   const moving =
                     page.hasAttribute("data-active") ||
                     Math.abs(page.getBoundingClientRect().x) > 1;

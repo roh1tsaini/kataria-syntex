@@ -16,7 +16,7 @@ import {
   type CoreStorage,
   type Host,
   type PlatformAdapter,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/adapter";
 import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
@@ -858,6 +858,16 @@ const PREVIEW_PERMISSIONS_FLAG = "ks-preview-android-permissions";
 const PREVIEW_PERMISSIONS_STATUSES = "ks-preview-android-permissions-statuses";
 const previewPermissionBridges = new WeakMap<Window, DevicePermissionsBridge>();
 
+/** Demo-only: the sample-data demo serves this branch and a production bundle
+ *  never enables it. Vite bakes `DEV` and `MODE` as literals, so the build
+ *  folds this to `false` and drops the mock; Bun's test runner resolves `DEV`
+ *  to undefined, so its side is explicit. Read per call, not at module load —
+ *  the test harness sets `MODE` after importing this module. */
+function previewPermissionsEnabled(): boolean {
+  if (import.meta.env.MODE !== "demo") return false;
+  return import.meta.env.DEV === true || typeof Bun !== "undefined";
+}
+
 function previewPermissionStatus(
   value: unknown,
 ): DevicePermissionStatus | undefined {
@@ -872,7 +882,7 @@ function previewPermissionStatus(
 }
 
 function previewDevicePermissions(): DevicePermissionsBridge | null {
-  if (import.meta.env.MODE !== "demo" || typeof window === "undefined")
+  if (!previewPermissionsEnabled() || typeof window === "undefined")
     return null;
   const params = new URLSearchParams(window.location.search);
   const enabledByUrl = params.get("androidPermissions") === "1";
@@ -1139,15 +1149,16 @@ export function configureWebCore(appVersion: string): void {
       return { "X-Platform": "web" };
     },
     async readToken() {
-      const shell = detectHost();
-      if (shell === "electron") {
+      // The host is resolved once per adapter (see configureWebCore) instead
+      // of re-detecting it on every request.
+      if (host === "electron") {
         try {
           return (await window.desktop?.getToken()) ?? null;
         } catch {
           return null;
         }
       }
-      if (shell === "android") {
+      if (host === "android") {
         // Keystore-encrypted at rest, and read once per run: the decrypt is
         // slow enough to feel on every request, and writeToken below is the
         // only thing that changes the stored value. No plaintext fallback on
@@ -1159,8 +1170,7 @@ export function configureWebCore(appVersion: string): void {
       return null;
     },
     async writeToken(token) {
-      const shell = detectHost();
-      if (shell === "electron") {
+      if (host === "electron") {
         try {
           await window.desktop?.setToken(token);
         } catch {
@@ -1168,7 +1178,7 @@ export function configureWebCore(appVersion: string): void {
         }
         return;
       }
-      if (shell === "android") {
+      if (host === "android") {
         try {
           // An empty string is the plugin's clear signal — the session token
           // is never the empty string.
@@ -1188,7 +1198,7 @@ export function configureWebCore(appVersion: string): void {
       }
     },
     onNetworkChange(onChange) {
-      if (detectHost() !== "android") return windowNetworkListener(onChange);
+      if (host !== "android") return windowNetworkListener(onChange);
       return nativeListener(
         () =>
           capacitorNetwork().then(({ Network }) =>
@@ -1519,6 +1529,17 @@ function readAndroidToken(): Promise<string | null> {
     if (androidTokenRead === flight) androidTokenRead = null;
   });
   return flight;
+}
+
+/**
+ * Starts the keystore decrypt before the first API call needs it, so the
+ * native round-trip overlaps the offline-storage hydration instead of
+ * delaying the first request. Called once from main.tsx on Android; a no-op
+ * in every other shell (which reads no token here at all).
+ */
+export function prewarmAndroidToken(): void {
+  if (detectHost() !== "android") return;
+  void readAndroidToken();
 }
 
 function apkUrl(apiBase: string, manifest: ReleaseManifest): string {

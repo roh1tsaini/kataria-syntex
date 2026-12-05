@@ -1,5 +1,5 @@
 import { asc, desc, or, sql } from "drizzle-orm";
-import type { DyeSuggestion } from "@kataria-syntex/shared";
+import type { DyeSuggestion } from "@kataria-syntex/shared/dye-catalog";
 import { dyeCatalog } from "../db/dye-catalog";
 import type { Database, Db } from "../lib/db";
 import { dyeMatchKey, mergeDyeSuggestions } from "./dye-names";

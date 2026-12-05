@@ -6,6 +6,8 @@ import { purgeExpiredBin } from "./bin-maintenance";
 type Step = {
   query: RegExp;
   row?: Record<string, string>;
+  rows?: Record<string, string>[];
+  fail?: boolean;
   inspect?: (query: string) => void;
 };
 function database(steps: Step[]) {
@@ -28,12 +30,22 @@ function database(steps: Step[]) {
       if (!step) throw new Error(`Unexpected query: ${body.query}`);
       expect(body.query).toMatch(step.query);
       step.inspect?.(body.query);
+      const rows = step.rows ?? (step.row ? [step.row] : []);
+      if (step.fail)
+        return Response.json(
+          { code: "1105", message: "Simulated database error" },
+          {
+            status: 400,
+            headers: { "TiDB-Session": "bin-test-session" },
+          },
+        );
       return Response.json(
         {
-          rows: step.row ? [Object.values(step.row)] : [],
-          types: step.row
-            ? Object.keys(step.row).map((name) => ({ name, type: "VARCHAR" }))
-            : [],
+          rows: rows.map((row) => Object.values(row)),
+          types: (rows[0] ? Object.keys(rows[0]) : []).map((name) => ({
+            name,
+            type: "VARCHAR",
+          })),
           rowsAffected: 1,
         },
         { headers: { "TiDB-Session": "bin-test-session" } },
@@ -115,5 +127,34 @@ test("an issued send retains its receipt and source after bin expiry", async () 
     { query: /^COMMIT$/ },
   ]);
   expect(await purgeExpiredBin(db)).toBe(0);
+  done();
+});
+
+test("a failure on one row keeps the purge another row already committed", async () => {
+  const { db, done } = database([
+    {
+      query: /^select .* from `raw_entries`/,
+      rows: [{ id: "entry-1" }, { id: "entry-2" }],
+    },
+    // The first candidate fails inside its own transaction and rolls back alone.
+    { query: /^BEGIN$/ },
+    {
+      query: /^select .* from `raw_entries`.*for update$/,
+      fail: true,
+    },
+    { query: /^ROLLBACK$/ },
+    // The second one still purges and commits.
+    { query: /^BEGIN$/ },
+    {
+      query: /^select .* from `raw_entries`.*for update$/,
+      row: { batch_id: "batch-2" },
+    },
+    { query: /^select .* from `raw_stock_evidence`.*for update$/ },
+    { query: /^select .* from `job_sends`.*for update$/ },
+    { query: /^delete from `raw_entries`/ },
+    { query: /^delete from `batches`/ },
+    { query: /^COMMIT$/ },
+  ]);
+  expect(await purgeExpiredBin(db)).toBe(1);
   done();
 });

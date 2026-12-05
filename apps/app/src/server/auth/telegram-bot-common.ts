@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { string } from "zod";
-import type { StaffAccount } from "@kataria-syntex/shared";
+import type { StaffAccount } from "@kataria-syntex/shared/auth";
 import { users, workRoles } from "../db/schema";
 import {
   createTelegramPendingAction,

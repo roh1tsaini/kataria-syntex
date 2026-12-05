@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fmtKg } from "@kataria-syntex/shared";
+import { fmtKg } from "@kataria-syntex/shared/format";
 
 /**
  * A fact the record never recorded reads muted, so a fallback such as No lot

@@ -1,10 +1,9 @@
 import { type ReactNode } from "react";
 import { FileQuestionMark } from "lucide-react";
-import { ApiError, friendlyError } from "@kataria-syntex/app-core";
-import {
-  type OperationKind,
-  type OperationRecords,
-} from "@kataria-syntex/shared";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
+import type { OperationRecords } from "@kataria-syntex/shared/packing-challan";
 import { useOperationRecord } from "@/lib/operation-queries";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";

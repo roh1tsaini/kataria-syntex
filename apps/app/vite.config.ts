@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import tailwindcss from "@tailwindcss/vite";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -55,6 +56,64 @@ function fontPreload(): Plugin {
   };
 }
 
+// theme-init.js applies the saved theme before the first frame, so it has to
+// stay a synchronous script in <head>. From public/ it was fetched as an
+// unhashed URL, which the deploy serves with must-revalidate: one blocking
+// round trip on every cold load and every reload before anything paints.
+// Emitting the same bytes as a content-hashed asset under /assets/ inherits the
+// immutable year-long Cache-Control on Workers and Electron, and moving the tag
+// to the end of <head> lets the preload scanner reach the stylesheet, the
+// modulepreload links and the font first. It still runs before <body> parses.
+const THEME_INIT_FILE = "public/theme-init.js";
+const THEME_INIT_TAG = '<script src="/theme-init.js"></script>';
+const THEME_INIT_COMMENT =
+  "<!-- Color, skin and text size applied before paint. -->";
+
+/**
+ * The hashed asset path and bytes for public/theme-init.js. The hash is
+ * computed here rather than by the bundler: an emitted asset has no name to
+ * look up until the bundle is written, and the path has to be known while the
+ * HTML is transformed.
+ */
+function themeInitOutput(): { fileName: string; source: string } {
+  const source = readFileSync(
+    resolve(import.meta.dirname, THEME_INIT_FILE),
+    "utf8",
+  );
+  const hash = createHash("sha256").update(source).digest("hex").slice(0, 12);
+  return { fileName: `assets/theme-init-${hash}.js`, source };
+}
+
+function themeInitAsset(): Plugin {
+  return {
+    name: "kataria-theme-init-asset",
+    apply: "build",
+    buildStart() {
+      // One build, one asset; both HTML entries point at it.
+      const { fileName, source } = themeInitOutput();
+      this.emitFile({ type: "asset", fileName, source });
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        if (!html.includes(THEME_INIT_TAG)) return html;
+        const { fileName } = themeInitOutput();
+        const withoutEarlyTag = html
+          .split("\n")
+          .filter((line) => {
+            const trimmed = line.trim();
+            return trimmed !== THEME_INIT_TAG && trimmed !== THEME_INIT_COMMENT;
+          })
+          .join("\n");
+        return withoutEarlyTag.replace(
+          "</head>",
+          `  <script src="/${fileName}"></script>\n  </head>`,
+        );
+      },
+    },
+  };
+}
+
 // Web build — served same-origin by the Hono server in production.
 // Electron packages the same renderer output (see electron/build.ts for
 // main/preload).
@@ -80,6 +139,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       ...demoPlugins,
       appOrigin(),
       fontPreload(),
+      themeInitAsset(),
       react(),
       tailwindcss(),
     ],
@@ -106,6 +166,10 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       dedupe: ["react", "react-dom"],
     },
     clearScreen: false,
+    // The QR reader runs in a module worker whose jsqr import is dynamic, so an
+    // ES worker lets the worker share that emitted chunk with the page graph
+    // instead of inlining a second copy into the worker bundle.
+    worker: { format: "es" },
     server: {
       // A browser journey must not lose an open form to a development reload.
       hmr: uiTest ? false : undefined,
@@ -150,38 +214,88 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               {
                 name: "vendor-react",
                 test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 100,
               },
               {
                 name: "vendor-router",
                 test: /node_modules[\\/](react-router|react-router-dom)[\\/]/,
+                priority: 90,
               },
               {
-                name: "vendor-ui",
-                test: /node_modules[\\/]@base-ui[\\/]/,
+                // The base-ui and floating-ui modules the first paint actually
+                // reaches: button, merge-props, use-render and the helpers they
+                // share. `$initial` narrows the broad test to modules on an
+                // entry's static graph, so this chunk carries only what boot
+                // needs and no overlay code enters it.
+                name: "vendor-ui-core",
+                test: /node_modules[\\/](?:@base-ui|@floating-ui)[\\/]/,
+                tags: ["$initial"],
+                priority: 20,
               },
               {
+                // Every remaining base-ui and floating-ui module: dialog,
+                // alert-dialog, drawer, select, menu, combobox, popover,
+                // autocomplete and the positioning core they share. They used
+                // to be pulled into `ui-forms` by dependency capture, which
+                // made that chunk hold every overlay even for a page that
+                // opened none. `vendor-ui-core` has already claimed the eager
+                // modules, so this chunk is reachable only from lazy route and
+                // sheet chunks.
+                name: "vendor-ui-overlays",
+                test: /node_modules[\\/](?:@base-ui|@floating-ui)[\\/]/,
+                priority: 10,
+              },
+              {
+                // Query and store state only. Virtualizer code belongs to the
+                // register pages that render long lists, never to boot.
                 name: "vendor-data",
-                test: /node_modules[\\/](?:@tanstack[\\/](?:react-query|query-core|react-virtual|virtual-core)|zustand)[\\/]/,
-              },
-              {
-                name: "vendor-icons",
-                test: /node_modules[\\/]lucide-react[\\/]/,
+                test: /node_modules[\\/](?:@tanstack[\\/](?:react-query|query-core)|zustand)[\\/]/,
+                priority: 80,
               },
               {
                 name: "vendor-capacitor",
                 test: /node_modules[\\/]@capacitor[\\/]/,
+                priority: 70,
               },
               {
                 name: "vendor-zod",
                 test: /node_modules[\\/]zod[\\/]/,
+                priority: 60,
               },
               {
+                // The boot shell's own dependencies, shared by the shell chunk
+                // and every page chunk. keyboard-inset stays here because the
+                // first paint subscribes to it, and `shell-boot-skeleton` stays
+                // because that is the frame painted before the shell mounts.
+                // `page-skeletons`, `register-chrome` and `register-loading`
+                // arrive with the shell and its pages, so they are no longer
+                // pinned into this chunk. Appearance, the theme hook, the
+                // shortcut table, the shell's session and document helpers,
+                // the overlay registry, `cn`, the form-factor and loading-delay
+                // hooks, the work-route map and the nav config are all read
+                // before the first paint, so naming them here reaches the
+                // browser inside this one chunk instead of four more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset)|components[\\/](?:icon-button|page-layout|page-header|page-skeletons|public-skeletons|protected-route|error-boundary|register-chrome|register-loading|title-bar|loading-button|theme-select|toast|toast-store)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions|work-route)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
               },
               {
+                // Form primitives only. dye-suggestion-field asks business-api
+                // for suggestions, so it rides with the pages that use it and
+                // this chunk never reaches for zod.
                 name: "ui-forms",
-                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|dye-suggestion-field|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|history-comparison|history-version-card|job-work-fields|weight-input|ui[\\/](?:badge|checkbox|combobox|date-field|picker|textarea))))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|history-comparison|history-version-card|job-work-fields|weight-input|ui[\\/](?:badge|checkbox|combobox|date-field|picker|textarea))))\./,
+              },
+              {
+                // The register query modules a route prefetches as soon as it
+                // mounts. Left to automatic chunking each one became its own
+                // sliver chunk of a re-export, so a register paid ten requests
+                // for what is one module graph. `minSize: 0` keeps the group
+                // even when the captured modules minify below the global floor.
+                // Nothing here is reachable from boot: every entry in this list
+                // is imported by a lazy page or its loader.
+                name: "register-queries",
+                test: /src[\\/]main[\\/]lib[\\/](?:register-queries|raw-register-queries|master-register-queries|orders-queries|overview-queries|job-sends-queries|operation-queries|worker-arrivals-queries|recycle-bin-queries|pvc-tubes-api)\./,
+                minSize: 0,
               },
             ],
           },

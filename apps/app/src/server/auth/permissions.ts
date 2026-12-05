@@ -24,11 +24,18 @@ export const requireSuperAdmin = createMiddleware<{
   Bindings: Env;
   Variables: AuthVariables;
 }>(async (c, next) => {
-  if (
-    c.get("auth")?.role !== "super_admin" ||
-    (await configuredOwnerId(getDb(c.env))) !== c.get("auth").userId
-  )
-    return apiError(c, "forbidden", 403);
+  const auth = c.get("auth");
+  if (auth?.role !== "super_admin") return apiError(c, "forbidden", 403);
+  // requireAuth resolves the configured owner with the session row, so this
+  // check costs no extra query. A chain that reached this middleware without
+  // that read falls back to a direct lookup instead of 403-ing the owner on
+  // ordering alone.
+  const configuredOwner = c.get("configuredOwner");
+  const isOwner =
+    configuredOwner === undefined
+      ? (await configuredOwnerId(getDb(c.env))) === auth.userId
+      : configuredOwner;
+  if (!isOwner) return apiError(c, "forbidden", 403);
   await next();
 });
 

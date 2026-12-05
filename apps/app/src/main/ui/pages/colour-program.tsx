@@ -22,31 +22,28 @@ import {
   Trash,
   Truck,
 } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   colourProgramCreateSchema,
   colourProgramDeliveryCreateSchema,
   colourProgramUpdateSchema,
   computeColourProgramPendingKg,
-  fmtDay,
-  fmtKg,
-  IN_HOUSE_PARTY_ID,
-  roundJobKg,
   type ColourProgramCreateInput,
   type ColourProgramEntry,
   type ColourProgramListResponse,
   type ColourProgramQuery,
   type ColourProgramUpdateInput,
-} from "@kataria-syntex/shared";
-import {
-  ApiError,
-  friendlyError,
-  randomId,
-  toastSuccess,
-  useAuth,
-  type RawCreateSaveContext,
-  type RegisterSort,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/colour-program";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
+import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
+import type { RawCreateSaveContext } from "@kataria-syntex/app-core/raw-create-save";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { toast } from "@/ui/components/toast";
 import {
   createColourProgramEntry,
@@ -133,6 +130,17 @@ const SORT_OPTIONS: RegisterSortOption<ColourProgramSortKey>[] = [
   { label: "Newest first", sort: { key: "date", direction: "desc" } },
   { label: "Oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Most pending kg", sort: { key: "pendingKg", direction: "desc" } },
+];
+
+/** Module scope: the filter sheet re-maps its rows whenever the option array
+ *  identity changes, so a fresh literal per render rebuilt every row. */
+const STATUS_FILTER_OPTIONS: readonly {
+  value: ColourProgramQuery["status"];
+  label: string;
+}[] = [
+  { value: "all", label: "All entries" },
+  { value: "pending", label: "Pending" },
+  { value: "delivered", label: "Delivered" },
 ];
 
 /** The register's scope line, shared by its toolbar and its placeholder. */
@@ -2016,6 +2024,33 @@ export function ColourProgramPage() {
     };
   }, [parties, colorsQuery.data, qualities]);
 
+  // One list per filter, rebuilt only when the parties behind it change: the
+  // filter sheet re-maps its rows whenever an option array changes identity.
+  const workerFilterOptions = useMemo(
+    () => [
+      { value: "__all", label: "All workers" },
+      ...workerOptions.map((item) => ({ value: item.id, label: item.name })),
+    ],
+    [workerOptions],
+  );
+  const deliveryFilterOptions = useMemo(
+    () => [
+      { value: "__all", label: "All parties" },
+      ...deliveryPartyOptions.map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    ],
+    [deliveryPartyOptions],
+  );
+  const brokerFilterOptions = useMemo(
+    () => [
+      { value: "__all", label: "All brokers" },
+      ...brokerOptions.map((item) => ({ value: item.id, label: item.name })),
+    ],
+    [brokerOptions],
+  );
+
   const items = useMemo(() => {
     const list = [...(listQuery.data?.items ?? [])];
     const dir = sort.direction === "asc" ? 1 : -1;
@@ -2482,11 +2517,7 @@ export function ColourProgramPage() {
                     onChange={(value) =>
                       setStatusFilter(value as ColourProgramQuery["status"])
                     }
-                    options={[
-                      { value: "all", label: "All entries" },
-                      { value: "pending", label: "Pending" },
-                      { value: "delivered", label: "Delivered" },
-                    ]}
+                    options={STATUS_FILTER_OPTIONS}
                   />
                   <RegisterFilterField
                     label="Delivery party"
@@ -2494,13 +2525,7 @@ export function ColourProgramPage() {
                     onChange={(value) =>
                       setDeliveryFilter(value === "__all" ? "" : value)
                     }
-                    options={[
-                      { value: "__all", label: "All parties" },
-                      ...deliveryPartyOptions.map((item) => ({
-                        value: item.id,
-                        label: item.name,
-                      })),
-                    ]}
+                    options={deliveryFilterOptions}
                   />
                   <RegisterFilterField
                     label="Broker"
@@ -2508,13 +2533,7 @@ export function ColourProgramPage() {
                     onChange={(value) =>
                       setBrokerFilter(value === "__all" ? "" : value)
                     }
-                    options={[
-                      { value: "__all", label: "All brokers" },
-                      ...brokerOptions.map((item) => ({
-                        value: item.id,
-                        label: item.name,
-                      })),
-                    ]}
+                    options={brokerFilterOptions}
                   />
                   <RegisterFilterField
                     label="Worker"
@@ -2522,13 +2541,7 @@ export function ColourProgramPage() {
                     onChange={(value) =>
                       setWorkerFilter(value === "__all" ? "" : value)
                     }
-                    options={[
-                      { value: "__all", label: "All workers" },
-                      ...workerOptions.map((item) => ({
-                        value: item.id,
-                        label: item.name,
-                      })),
-                    ]}
+                    options={workerFilterOptions}
                   />
                 </RegisterToolbar>
                 <RegisterCard aria-busy={refreshing || undefined}>

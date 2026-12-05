@@ -4,7 +4,7 @@ import type {
   OverviewLane,
   OverviewLanePage,
   OverviewResponse,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/overview";
 import { fetchOverview, fetchOverviewLane } from "@/lib/business-api";
 import { appQueryClient } from "@/lib/query";
 

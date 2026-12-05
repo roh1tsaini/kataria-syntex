@@ -6,16 +6,19 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { appQueryClient } from "@/lib/query";
-import { configureToasts, useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { configureToasts } from "@kataria-syntex/app-core/toast";
 import { toast } from "@/ui/components/toast";
 import "@/ui/globals.css";
-// Part of the eager boot shell stylesheet set with globals.css: the shell
-// chunk that otherwise carries it loads after first paint, and the
-// ShellBootSkeleton and route skeletons draw from it. Both stay above the
-// App import so in dev mode the base styles evaluate before any component
-// CSS the app graph pulls in.
-import "@/ui/components/shell.css";
-import { App, prefetchRoute } from "@/ui/App";
+// Part of the eager boot stylesheet set with globals.css. This is the frame
+// CSS the boot frame, route skeletons and page headers draw from — the app
+// scroll host, the page column, the headers and the brand lockup. It is
+// imported here, above the App import, so its cascade sits ahead of
+// shell.css, which carries the chrome only a mounted shell wears (sidebar,
+// top bar, drawer, tab strip) and arrives with the boot frame and the lazy
+// shell chunk both.
+import "@/ui/components/shell-frame.css";
+import { App, prefetchRoute, prefetchRouteData } from "@/ui/App";
 import { initTheme } from "@/ui/hooks/use-theme";
 import { initKeyboardInset } from "@/ui/lib/keyboard-inset";
 import {
@@ -24,9 +27,12 @@ import {
   hydrateAndroidStorage,
   initAndroidDeepLinks,
   isAndroid,
+  prewarmAndroidToken,
 } from "@/lib/platform";
+import { prewarmDevicePermissions } from "@/lib/device-permissions";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
 import { installWorkShortcuts } from "@/ui/lib/work-shortcuts";
+import { onActiveCompanyReady, useMasters } from "@/store/masters";
 
 initTheme();
 // One soft-keyboard subscription for every shell: page scrollers, sheets and
@@ -51,12 +57,17 @@ if (location.pathname.endsWith("/index.html")) {
 }
 
 // Preload AppShell and the active route chunk before awaiting Android storage
-// hydration so chunk fetches overlap with LocalCache.readAll().
+// hydration so chunk fetches overlap with LocalCache.readAll(). No profile is
+// hydrated yet, so this pass can only start chunks; the landing route's first
+// query is seeded below, once bootstrap() has an account to scope it to.
 prefetchRoute(location.pathname);
 
 // Android's sync storage is a session map over async Preferences — hydrate it
 // before the first render so the offline engine never reads an empty store.
 if (isAndroid()) {
+  // The saved token comes out of the keystore in a separate bridge call. Start
+  // it before the storage read so both waits overlap instead of queueing.
+  prewarmAndroidToken();
   await hydrateAndroidStorage();
   // Deep links (kataria:// and the release origin's /login/scan/<id>) hand
   // the app a URL on launch or resume. Wired before first render so a
@@ -70,7 +81,35 @@ configureToasts({
   update: (title, description) => toast.update(title, { description }),
 });
 
+// These three start together rather than one after another:
+// - bootstrap() hydrates the cached user synchronously, then reconciles it
+//   with the server.
+// - Device permissions are read per platform and only feed the setup screen.
+// - The active route's chunk and data, then the master lists every form picks
+//   from. Masters need a signed-in account, not a confirmed one, so they load
+//   beside /auth/me instead of after it.
 void useAuth.getState().bootstrap();
+prewarmDevicePermissions();
+// Only the query is left to seed: the chunks above are already downloading,
+// and the profile bootstrap() just hydrated is what the landing route's first
+// query needs to run at all.
+prefetchRouteData(location.pathname);
+// That seed runs before companies arrive, so a company-scoped landing route
+// (the overview, orders, job work, packing, challans, raw material) stopped at
+// the missing company. The first company a load resolves is the earliest those
+// registers can read, so the landing route is seeded once more there. Nothing
+// is guessed from stored state: the callback carries the company the load
+// picked, and it is done after this one pass.
+const stopLandingSeed = onActiveCompanyReady(() => {
+  stopLandingSeed();
+  prefetchRouteData(location.pathname);
+});
+if (useAuth.getState().user) {
+  void useMasters
+    .getState()
+    .load()
+    .catch(() => undefined);
+}
 
 initializeDesktopChrome();
 

@@ -3,19 +3,19 @@
  * shade masters, map the record into its view model and hand the document to
  * the host print dialog. The same HTML prints on web, desktop and Android.
  */
+import { printDocument } from "@kataria-syntex/app-core/adapter";
 import {
   listOperationRegister,
-  printDocument,
-  useAuth,
   type OperationCursor,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type {
   ChallanRecord,
-  ChallanRegisterCriteria,
-  MasterKind,
-  MasterRecord,
   PackingRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/packing-challan-core";
 import { useMasters } from "@/store/masters";
 import { cartonStickersHtml } from "./carton-sticker-html";
 import { operationChallanQrSvg } from "./challan-qr";

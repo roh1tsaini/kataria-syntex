@@ -8,25 +8,25 @@ import {
   useState,
 } from "react";
 import { Plus, Trash } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   IN_HOUSE_PARTY_ID,
+  type MasterRecord,
+} from "@kataria-syntex/shared/masters";
+import {
   workerArrivalCreateSchema,
   workerArrivalUpdateSchema,
-  workerReturnMeasurementsSchema,
   type WorkerArrivalInput,
   type WorkerArrivalRecord,
-  type JobSend,
-  type MasterRecord,
-} from "@kataria-syntex/shared";
-import {
-  WorkerArrivalSaveController,
-  friendlyError,
-  randomId,
-  toastSuccess,
-  useAuth,
-  useJobWorkPicks,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/worker-arrival";
+import { workerReturnMeasurementsSchema } from "@kataria-syntex/shared/worker-return";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { useJobWorkPicks } from "@kataria-syntex/app-core/job-work";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess } from "@kataria-syntex/app-core/toast";
+import { WorkerArrivalSaveController } from "@kataria-syntex/app-core/worker-arrival-save";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";

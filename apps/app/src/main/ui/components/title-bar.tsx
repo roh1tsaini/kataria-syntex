@@ -6,7 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { desktopWindow } from "@/lib/platform";
-import { friendlyError, toastError } from "@kataria-syntex/app-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { cn } from "@/ui/lib/cn";
 
 /** Electron resolves overlapping drag regions in DOM order. Keep the root

@@ -1,6 +1,6 @@
 import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
-import { MANAGEMENT_ACTION_LABELS } from "@kataria-syntex/shared";
-import type { WorkRole } from "@kataria-syntex/shared";
+import { MANAGEMENT_ACTION_LABELS } from "@kataria-syntex/shared/security-admin-core";
+import type { WorkRole } from "@kataria-syntex/shared/work-role";
 import type { TelegramInlineButton } from "../lib/telegram";
 import { managementRead } from "./management";
 import { listStaff, staffDevices } from "./staff";

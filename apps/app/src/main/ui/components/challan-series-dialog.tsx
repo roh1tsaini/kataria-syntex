@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
-  friendlyError,
   listChallanSeriesSettings,
   saveChallanSeriesSettings,
-  useAuth,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
 import { LoadingButton } from "./loading-button";

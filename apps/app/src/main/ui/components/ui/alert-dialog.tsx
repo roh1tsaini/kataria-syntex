@@ -2,6 +2,7 @@ import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "@/ui/lib/utils";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useSheetResizeMotion } from "./sheet-morph";
 import "./primitives.css";
 
@@ -48,15 +49,19 @@ function AlertDialogContent({
   // open": a phone alert opened over an active keyboard joins the same
   // minimal-lift controller as the other islands.
   const sheetRef = useSheetResizeMotion(phone);
+  // The shell's shortcut guard reads this registry instead of querying the
+  // document for `role="alertdialog"` on every key press.
+  const registerDialog = useDialogRef();
   // The sheet controller and any caller-supplied ref share the node: a plain
   // ref={sheetRef} would let the props spread clobber it.
   const popupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       sheetRef(node);
+      registerDialog(node);
       if (typeof ref === "function") ref(node);
       else if (ref) ref.current = node;
     },
-    [sheetRef, ref],
+    [sheetRef, registerDialog, ref],
   );
   return (
     <AlertDialogPortal>

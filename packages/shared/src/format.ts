@@ -105,3 +105,17 @@ export const fmtDay = (iso: string): string => fmtDate(iso);
 const KG_FORMAT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 
 export const fmtKg = (kg: number): string => KG_FORMAT.format(kg);
+
+/** Whole counts (rows, pieces, bags) with en-IN grouping. Hoisted because
+ * register footers format several figures per row. */
+const INT_FORMAT = new Intl.NumberFormat("en-IN");
+
+export const fmtInt = (value: number): string => INT_FORMAT.format(value);
+
+/**
+ * The one case folding rule for typed search. `toLowerCase` and not
+ * `toLocaleLowerCase`: Turkish dotless i would stop a search for "iplik"
+ * matching "İplik" on a device that set a Turkish locale, and the registers
+ * compare strings that are always ASCII or Devanagari.
+ */
+export const foldSearch = (value: string): string => value.toLowerCase();

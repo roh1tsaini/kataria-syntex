@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { RAW_STOCK_CHECK_OPERATION_SCOPE } from "@kataria-syntex/shared";
+import { RAW_STOCK_CHECK_OPERATION_SCOPE } from "@kataria-syntex/shared/raw-stock-operation-core";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import {
   checkRawStock,
@@ -121,7 +121,7 @@ function history(): Step[] {
   return [
     {
       query: /^select .* from `history_version_counters`.*for update$/,
-      row: { last_version: 1 },
+      row: { last_version: 1, legacy_max: 1 },
     },
     { query: /^update `history_version_counters` set `last_version`/ },
     { query: /^insert into `history`/ },

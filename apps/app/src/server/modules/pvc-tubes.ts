@@ -5,22 +5,26 @@ import {
   PVC_TUBE_ITEM_OPERATION_SCOPE,
   pvcAllowanceKg,
   pvcLedgerRows,
+  pvcTubeTotals,
+} from "@kataria-syntex/shared/pvc-tubes-core";
+import {
   pvcTubeEntryInputSchema,
   pvcTubeEntrySaveSchema,
   pvcTubeItemInputSchema,
   pvcTubeItemSaveSchema,
-  pvcTubeTotals,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/pvc-tubes";
 import type {
   PvcLedgerDirection,
   PvcTubeEntry,
+  PvcTubeItem,
+  PvcTubeLedger,
+} from "@kataria-syntex/shared/pvc-tubes-core";
+import type {
   PvcTubeEntryInput,
   PvcTubeEntrySave,
-  PvcTubeItem,
   PvcTubeItemInput,
   PvcTubeItemSave,
-  PvcTubeLedger,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/pvc-tubes";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { parties, pvcTubeItems, pvcTubeLedger } from "../db/schema";

@@ -3,12 +3,14 @@ import { strictObject, string, uuid } from "zod";
 import {
   WORKER_ARRIVAL_CREATE_SCOPE,
   WORKER_ARRIVAL_UPDATE_SCOPE,
+} from "@kataria-syntex/shared/worker-arrival-core";
+import {
   workerArrivalCreateSchema,
   workerArrivalCursorSchema,
   workerArrivalRegisterQuerySchema,
   workerArrivalSaveResultSchema,
   workerArrivalUpdateSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-arrival";
 import type { AuthEnv } from "./auth-shared";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";

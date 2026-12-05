@@ -1,15 +1,17 @@
 import { create } from "zustand";
-import { registerDataCache } from "@kataria-syntex/app-core";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import type { MasterRecipe } from "@kataria-syntex/shared/masters";
 import type {
-  DoseUnit,
   ChallanFields,
   ChallanRecord,
-  MasterRecipe,
   PackingFields,
   PackingRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
+import type { DoseUnit } from "@kataria-syntex/shared/recipe-dose";
 
-export { roundKg3, type ChallanType } from "@kataria-syntex/shared";
+export { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+export type { ChallanType } from "@kataria-syntex/shared/packing-challan-core";
+
 export type PackingBoxDraft = PackingFields["boxes"][number];
 export type PackingDraft = PackingRecord;
 export type ChallanItemDraft = ChallanFields["rows"][number];
@@ -105,6 +107,16 @@ export function parseNumberField(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
+// One formatter per unit: a scaled dose renders on every recipe keystroke, and
+// building an Intl instance per call was the slowest part of that render.
+const KG_DOSE_FORMAT = new Intl.NumberFormat("en-IN", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+});
+const GRAM_DOSE_FORMAT = new Intl.NumberFormat("en-IN", {
+  maximumFractionDigits: 2,
+});
+
 /** Split a scaled batch dye or chemical weight into a value and its unit. */
 export function scaledWeightParts(
   grams: number,
@@ -112,20 +124,12 @@ export function scaledWeightParts(
   if (!Number.isFinite(grams) || grams <= 0) return null;
   if (grams >= 1000) {
     const kg = Math.round(grams) / 1000;
-    return {
-      value: kg.toLocaleString("en-IN", {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 3,
-      }),
-      unit: "kg",
-    };
+    return { value: KG_DOSE_FORMAT.format(kg), unit: "kg" };
   }
   // A real dose never reads as 0 g.
   if (grams < 0.005) return { value: "< 0.01", unit: "g" };
   return {
-    value: (Math.round(grams * 100) / 100).toLocaleString("en-IN", {
-      maximumFractionDigits: 2,
-    }),
+    value: GRAM_DOSE_FORMAT.format(Math.round(grams * 100) / 100),
     unit: "g",
   };
 }

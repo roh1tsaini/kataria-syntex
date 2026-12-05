@@ -1,4 +1,13 @@
-import { z } from "zod";
+import {
+  boolean,
+  discriminatedUnion,
+  literal,
+  number,
+  object,
+  string,
+  enum as zEnum,
+} from "zod";
+import type { output as ZodOutput } from "zod";
 import {
   checkRawMeasurements,
   deriveRawNet,
@@ -7,8 +16,8 @@ import {
   rawStockKg,
 } from "./raw-measurements";
 
-const databaseId = z.string().min(1).max(36);
-const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const databaseId = string().min(1).max(36);
+const revision = number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
 function hasGramPrecision(value: number): boolean {
   const grams = value * 1000;
@@ -23,8 +32,7 @@ const stockKg = rawStockKg.refine(
   "Use no more than three decimal places.",
 );
 // A source's lifetime movement counter can exceed one entered measurement.
-const cumulativeKg = z
-  .number()
+const cumulativeKg = number()
   .finite()
   .min(0)
   .max(Number.MAX_SAFE_INTEGER / 1000)
@@ -36,8 +44,7 @@ const stockMeasurementsFields = {
   tareKg: rawMeasurementKg.nullable(),
 };
 
-const stockMeasurementsSchema = z
-  .object(stockMeasurementsFields)
+const stockMeasurementsSchema = object(stockMeasurementsFields)
   .strict()
   .superRefine(checkRawMeasurements);
 
@@ -55,78 +62,68 @@ const correctedStockMeasurementsSchema = stockMeasurementsSchema.superRefine(
 export const rawStockMeasurementsSchema = correctedStockMeasurementsSchema;
 
 /** A physical observation uses the source revision shown when the form opened. */
-export const rawStockPhysicalCheckInputSchema = z
-  .object({
-    remainingKg: stockKg,
-    expectedRevision: revision,
-  })
-  .strict();
-export type RawStockPhysicalCheckInput = z.output<
+export const rawStockPhysicalCheckInputSchema = object({
+  remainingKg: stockKg,
+  expectedRevision: revision,
+}).strict();
+export type RawStockPhysicalCheckInput = ZodOutput<
   typeof rawStockPhysicalCheckInputSchema
 >;
 
 /** Correct receipt measurements without replacing the original evidence. */
-export const rawStockWeightCorrectionInputSchema = z
-  .object({
-    ...stockMeasurementsFields,
-    reason: z.string().trim().min(1).max(1000),
-    expectedRevision: revision,
-  })
+export const rawStockWeightCorrectionInputSchema = object({
+  ...stockMeasurementsFields,
+  reason: string().trim().min(1).max(1000),
+  expectedRevision: revision,
+})
   .strict()
   .superRefine(checkRawMeasurements)
   .transform(deriveRawNet);
-export type RawStockWeightCorrectionInput = z.output<
+export type RawStockWeightCorrectionInput = ZodOutput<
   typeof rawStockWeightCorrectionInputSchema
 >;
 
-const rawStockPhysicalCheckEvidenceSchema = z
-  .object({
-    kind: z.literal("physical_check"),
-    remainingKg: stockKg,
-    allocatedKgAtCheck: cumulativeKg,
-  })
-  .strict();
+const rawStockPhysicalCheckEvidenceSchema = object({
+  kind: literal("physical_check"),
+  remainingKg: stockKg,
+  allocatedKgAtCheck: cumulativeKg,
+}).strict();
 
-const rawStockWeightCorrectionEvidenceSchema = z
-  .object({
-    kind: z.literal("weight_correction"),
-    before: stockMeasurementsSchema,
-    after: correctedStockMeasurementsSchema,
-    reason: z.string().trim().min(1).max(1000),
-  })
-  .strict();
+const rawStockWeightCorrectionEvidenceSchema = object({
+  kind: literal("weight_correction"),
+  before: stockMeasurementsSchema,
+  after: correctedStockMeasurementsSchema,
+  reason: string().trim().min(1).max(1000),
+}).strict();
 
 /** Validated JSON stored in the append-only raw stock evidence table. */
-const rawStockEvidenceDataSchema = z.discriminatedUnion("kind", [
+const rawStockEvidenceDataSchema = discriminatedUnion("kind", [
   rawStockPhysicalCheckEvidenceSchema,
   rawStockWeightCorrectionEvidenceSchema,
 ]);
 
-const rawStockCheckSnapshotSchema = z
-  .object({
-    id: databaseId,
-    remainingKg: stockKg,
-    allocatedKgAtCheck: cumulativeKg,
-    stockRevision: revision,
-    userId: databaseId,
-    at: z.string().min(1).max(24),
-  })
-  .strict();
-export type RawStockCheckSnapshot = z.output<
+const rawStockCheckSnapshotSchema = object({
+  id: databaseId,
+  remainingKg: stockKg,
+  allocatedKgAtCheck: cumulativeKg,
+  stockRevision: revision,
+  userId: databaseId,
+  at: string().min(1).max(24),
+}).strict();
+export type RawStockCheckSnapshot = ZodOutput<
   typeof rawStockCheckSnapshotSchema
 >;
 
 /** One fully validated evidence record, including its separately stored metadata. */
-export const rawStockEvidenceRecordSchema = z
-  .object({
-    id: databaseId,
-    batchId: databaseId,
-    kind: z.enum(["physical_check", "weight_correction"]),
-    stockRevision: revision,
-    userId: databaseId,
-    at: z.string().min(1).max(24),
-    evidence: rawStockEvidenceDataSchema,
-  })
+export const rawStockEvidenceRecordSchema = object({
+  id: databaseId,
+  batchId: databaseId,
+  kind: zEnum(["physical_check", "weight_correction"]),
+  stockRevision: revision,
+  userId: databaseId,
+  at: string().min(1).max(24),
+  evidence: rawStockEvidenceDataSchema,
+})
   .strict()
   .superRefine((value, ctx) => {
     if (value.kind !== value.evidence.kind)
@@ -136,24 +133,22 @@ export const rawStockEvidenceRecordSchema = z
         message: "Evidence kind must match its record kind.",
       });
   });
-export type RawStockEvidenceRecord = z.output<
+export type RawStockEvidenceRecord = ZodOutput<
   typeof rawStockEvidenceRecordSchema
 >;
 
-export const rawStockSummarySchema = z
-  .object({
-    stockRevision: revision,
-    receiptKg: stockKg.nullable(),
-    allocatedKg: cumulativeKg,
-    receiptRemainingKg: z.number().finite().nullable(),
-    availableKg: stockKg.nullable(),
-    requiresCheck: z.boolean(),
-    allMaterialMoved: z.boolean(),
-    latestCheck: rawStockCheckSnapshotSchema.nullable(),
-    differenceKg: z.number().finite().nullable(),
-  })
-  .strict();
-export type RawStockSummary = z.output<typeof rawStockSummarySchema>;
+export const rawStockSummarySchema = object({
+  stockRevision: revision,
+  receiptKg: stockKg.nullable(),
+  allocatedKg: cumulativeKg,
+  receiptRemainingKg: number().finite().nullable(),
+  availableKg: stockKg.nullable(),
+  requiresCheck: boolean(),
+  allMaterialMoved: boolean(),
+  latestCheck: rawStockCheckSnapshotSchema.nullable(),
+  differenceKg: number().finite().nullable(),
+}).strict();
+export type RawStockSummary = ZodOutput<typeof rawStockSummarySchema>;
 
 export type ResolveRawStockSummaryInput = {
   stockRevision: number;

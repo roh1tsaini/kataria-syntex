@@ -5,7 +5,7 @@ import {
   challanSaveSchema,
   packingRecordSchema,
   packingSaveSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
 import { OperationError } from "../lib/stock-operation";
 import {
   deleteColorRecipe,
@@ -31,6 +31,38 @@ type Step = {
   fail?: boolean;
   inspect?: (query: string) => void;
 };
+
+/**
+ * Names the selected columns the way the driver reports them. A subquery in the
+ * select list carries its own `from` and commas, so the list ends at the first
+ * `from` outside any parentheses.
+ */
+function selectedFields(query: string): string[] {
+  const start = /^select /i.exec(query)?.[0].length ?? 0;
+  const fields: string[] = [];
+  let depth = 0;
+  let field = "";
+  for (let index = start; index < query.length; index++) {
+    const character = query[index] ?? "";
+    if (depth === 0 && query.slice(index, index + 6).toLowerCase() === " from ")
+      break;
+    if (character === "(") depth++;
+    if (character === ")") depth--;
+    if (depth === 0 && character === ",") {
+      fields.push(field.trim());
+      field = "";
+      continue;
+    }
+    field += character;
+  }
+  fields.push(field.trim());
+  return fields.map(
+    (text) =>
+      / as `([^`]+)`$/i.exec(text)?.[1] ??
+      [...text.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ??
+      text,
+  );
+}
 
 function database(steps: Step[]) {
   let cursor = 0;
@@ -61,15 +93,7 @@ function database(steps: Step[]) {
       }
       step.inspect?.(body.query);
       const resultRows = step.rows ?? (step.row ? [step.row] : []);
-      const fields =
-        /select (.+?) from /i
-          .exec(body.query)?.[1]
-          ?.split(", ")
-          .map((field) => {
-            const alias = / as `([^`]+)`$/i.exec(field)?.[1];
-            if (alias) return alias;
-            return [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field;
-          }) ?? [];
+      const fields = selectedFields(body.query);
       return Response.json(
         step.fail
           ? { code: "1105", message: "Simulated database error" }
@@ -108,7 +132,8 @@ function historySteps(version = 0): Step[] {
   return [
     {
       query: /^select .* from `history_version_counters`.*for update$/,
-      row: { last_version: version },
+      // The locked read answers the counter and the newest retained version.
+      row: { last_version: version, legacy_max: version },
     },
     { query: /^update `history_version_counters` set `last_version`/ },
     { query: /^insert into `history`/ },
@@ -348,7 +373,7 @@ describe("TiDB operation register transactions", () => {
       { query: /^insert into `operation_records`/ },
       {
         query: /^select .* from `history_version_counters`.*for update$/,
-        row: { last_version: 0 },
+        row: { last_version: 0, legacy_max: 0 },
       },
       { query: /^update `history_version_counters` set `last_version`/ },
       { query: /^insert into `history`/, fail: true },

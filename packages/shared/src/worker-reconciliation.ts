@@ -1,4 +1,14 @@
-import { z } from "zod";
+import {
+  array,
+  boolean,
+  discriminatedUnion,
+  literal,
+  number,
+  strictObject,
+  string,
+  enum as zEnum,
+} from "zod";
+import type { output as ZodOutput } from "zod";
 import { roundJobKg } from "./job-work-core";
 import {
   computeStatementClosingKg,
@@ -11,14 +21,12 @@ import {
 
 export * from "./worker-reconciliation-core";
 
-const id = z.string().trim().min(1).max(36).toLowerCase();
-const uuid = z
-  .string()
+const id = string().trim().min(1).max(36).toLowerCase();
+const uuid = string()
   .uuid()
   .transform((value) => value.toLowerCase());
-const safeInt = z.number().int().safe().min(0);
-const calendarDate = z
-  .string()
+const safeInt = number().int().safe().min(0);
+const calendarDate = string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected calendar date YYYY-MM-DD.")
   .refine((value) => {
     const [yearText, monthText, dayText] = value.split("-");
@@ -33,8 +41,7 @@ const calendarDate = z
     );
   }, "Expected a real calendar date.");
 
-const yearMonthSchema = z
-  .string()
+const yearMonthSchema = string()
   .trim()
   .refine(isYearMonth, "Use month format YYYY-MM.");
 
@@ -48,15 +55,13 @@ function hasSafeGramPrecision(value: number): boolean {
   );
 }
 
-const nonnegativeKg = z
-  .number()
+const nonnegativeKg = number()
   .finite()
   .min(0)
   .max(100_000_000)
   .refine(hasSafeGramPrecision, "Use safe weights to three decimal places.");
 const positiveKg = nonnegativeKg.min(0.001);
-const signedKg = z
-  .number()
+const signedKg = number()
   .finite()
   .min(-100_000_000)
   .max(100_000_000)
@@ -68,13 +73,13 @@ function isCanonicalTimestamp(value: string): boolean {
   return Number.isSafeInteger(time) && date.toISOString() === value;
 }
 
-const canonicalTimestamp = z
-  .string()
-  .refine(isCanonicalTimestamp, "Expected a canonical UTC ISO timestamp.");
+const canonicalTimestamp = string().refine(
+  isCanonicalTimestamp,
+  "Expected a canonical UTC ISO timestamp.",
+);
 
 function optionalText(maxLength: number) {
-  return z
-    .string()
+  return string()
     .trim()
     .max(maxLength)
     .nullable()
@@ -82,8 +87,8 @@ function optionalText(maxLength: number) {
     .transform((value) => (value && value.length > 0 ? value : null));
 }
 
-export const statementQualityRowSchema = z.strictObject({
-  quality: z.string().trim().min(1).max(60),
+export const statementQualityRowSchema = strictObject({
+  quality: string().trim().min(1).max(60),
   openingKg: signedKg,
   outKg: nonnegativeKg,
   allowanceKg: nonnegativeKg,
@@ -104,95 +109,95 @@ export const statementQualityRowSchema = z.strictObject({
   diffReturnedKg: signedKg.nullable(),
   diffClosingKg: signedKg.nullable(),
 });
-export type StatementQualityRow = z.output<typeof statementQualityRowSchema>;
+export type StatementQualityRow = ZodOutput<typeof statementQualityRowSchema>;
 
-export const statementSendRowSchema = z.strictObject({
+export const statementSendRowSchema = strictObject({
   id,
-  number: z.string().trim().min(1).max(40),
+  number: string().trim().min(1).max(40),
   date: calendarDate,
-  quality: z.string().trim().min(1).max(60),
-  denier: z.string().max(60).nullable(),
-  lotNo: z.string().max(40).nullable(),
-  material: z.enum(["raw", "soft"]),
+  quality: string().trim().min(1).max(60),
+  denier: string().max(60).nullable(),
+  lotNo: string().max(40).nullable(),
+  material: zEnum(["raw", "soft"]),
   netKg: positiveKg,
   allowanceKg: nonnegativeKg.nullable(),
   expectedReturnKg: positiveKg,
   pendingKg: nonnegativeKg,
-  closed: z.boolean(),
+  closed: boolean(),
 });
-export type StatementSendRow = z.output<typeof statementSendRowSchema>;
+export type StatementSendRow = ZodOutput<typeof statementSendRowSchema>;
 
-export const statementReturnRowSchema = z.strictObject({
+export const statementReturnRowSchema = strictObject({
   arrivalId: id,
   outputId: id,
   date: calendarDate,
-  challanNo: z.string().max(40).nullable(),
-  workerInvoiceNo: z.string().max(60).nullable(),
-  quality: z.string().trim().min(1).max(60),
-  denier: z.string().max(60).nullable(),
-  lotNo: z.string().max(40).nullable(),
+  challanNo: string().max(40).nullable(),
+  workerInvoiceNo: string().max(60).nullable(),
+  quality: string().trim().min(1).max(60),
+  denier: string().max(60).nullable(),
+  lotNo: string().max(40).nullable(),
   colorId: id.nullable(),
-  shadeLabel: z.string().max(120).nullable(),
+  shadeLabel: string().max(120).nullable(),
   netKg: positiveKg.nullable(),
   gainKg: positiveKg.nullable(),
-  qcStatus: z.enum(["unchecked", "good", "failed"]),
-  matchingStatus: z.enum(["needs_matching", "partly_matched", "matched"]),
-  recovered: z.boolean(),
-  sendNumbers: z.array(z.string()),
+  qcStatus: zEnum(["unchecked", "good", "failed"]),
+  matchingStatus: zEnum(["needs_matching", "partly_matched", "matched"]),
+  recovered: boolean(),
+  sendNumbers: array(string()),
 });
-export type StatementReturnRow = z.output<typeof statementReturnRowSchema>;
+export type StatementReturnRow = ZodOutput<typeof statementReturnRowSchema>;
 
-export const workerMonthlySettlementRecordSchema = z.strictObject({
+export const workerMonthlySettlementRecordSchema = strictObject({
   id,
   companyId: id,
   workerId: id,
   month: yearMonthSchema,
-  quality: z.string().trim().min(1).max(60),
+  quality: string().trim().min(1).max(60),
   colorId: id.nullable(),
-  shadeLabel: z.string().max(120).nullable(),
-  kind: z.enum(["shortage", "surplus"]),
+  shadeLabel: string().max(120).nullable(),
+  kind: zEnum(["shortage", "surplus"]),
   kg: positiveKg,
-  notes: z.string().max(1000).nullable(),
-  status: z.enum(["active", "reversed"]),
-  revision: z.number().int().safe().min(1),
+  notes: string().max(1000).nullable(),
+  status: zEnum(["active", "reversed"]),
+  revision: number().int().safe().min(1),
   createdBy: id,
   updatedBy: id,
   createdAt: canonicalTimestamp,
   updatedAt: canonicalTimestamp,
 });
-export type WorkerMonthlySettlementRecord = z.output<
+export type WorkerMonthlySettlementRecord = ZodOutput<
   typeof workerMonthlySettlementRecordSchema
 >;
 
-export const workerMonthlySettlementEventSchema = z.strictObject({
+export const workerMonthlySettlementEventSchema = strictObject({
   id,
   settlementId: id,
   month: yearMonthSchema,
-  quality: z.string().trim().min(1).max(60),
-  kind: z.enum(["settle", "reverse"]),
-  settlementKind: z.enum(["shortage", "surplus"]),
+  quality: string().trim().min(1).max(60),
+  kind: zEnum(["settle", "reverse"]),
+  settlementKind: zEnum(["shortage", "surplus"]),
   kg: positiveKg,
-  notes: z.string().max(1000).nullable(),
+  notes: string().max(1000).nullable(),
   userId: id,
-  userName: z.string().max(120),
+  userName: string().max(120),
   at: canonicalTimestamp,
 });
-export type WorkerMonthlySettlementEvent = z.output<
+export type WorkerMonthlySettlementEvent = ZodOutput<
   typeof workerMonthlySettlementEventSchema
 >;
 
-export const dyerQualityFigureSchema = z.strictObject({
-  quality: z.string().trim().min(1).max(60),
+export const dyerQualityFigureSchema = strictObject({
+  quality: string().trim().min(1).max(60),
   dyerOutKg: nonnegativeKg.nullable(),
   dyerReturnedKg: nonnegativeKg.nullable(),
   dyerGainKg: nonnegativeKg.nullable(),
   dyerClosingKg: signedKg.nullable(),
 });
-export type DyerQualityFigure = z.output<typeof dyerQualityFigureSchema>;
+export type DyerQualityFigure = ZodOutput<typeof dyerQualityFigureSchema>;
 
-export const dyerComparisonRecordSchema = z.strictObject({
-  dyerReportNo: z.string().max(80).nullable(),
-  dyerInvoiceNos: z.string().max(400).nullable(),
+export const dyerComparisonRecordSchema = strictObject({
+  dyerReportNo: string().max(80).nullable(),
+  dyerInvoiceNos: string().max(400).nullable(),
   dyerOpeningKg: signedKg.nullable(),
   dyerOutKg: nonnegativeKg.nullable(),
   dyerReturnedKg: nonnegativeKg.nullable(),
@@ -200,11 +205,11 @@ export const dyerComparisonRecordSchema = z.strictObject({
   dyerGainKg: nonnegativeKg.nullable(),
   dyerShortageKg: nonnegativeKg.nullable(),
   dyerClosingKg: signedKg.nullable(),
-  notes: z.string().max(1000).nullable(),
-  qualityFigures: z.array(dyerQualityFigureSchema),
+  notes: string().max(1000).nullable(),
+  qualityFigures: array(dyerQualityFigureSchema),
   updatedBy: id.nullable(),
   updatedAt: canonicalTimestamp.nullable(),
-  differences: z.strictObject({
+  differences: strictObject({
     openingKg: signedKg.nullable(),
     outKg: signedKg.nullable(),
     returnedKg: signedKg.nullable(),
@@ -213,9 +218,9 @@ export const dyerComparisonRecordSchema = z.strictObject({
     closingKg: signedKg.nullable(),
   }),
 });
-export type DyerComparisonRecord = z.output<typeof dyerComparisonRecordSchema>;
+export type DyerComparisonRecord = ZodOutput<typeof dyerComparisonRecordSchema>;
 
-export const workerMonthlyStatementTotalsSchema = z.strictObject({
+export const workerMonthlyStatementTotalsSchema = strictObject({
   openingKg: signedKg,
   outKg: nonnegativeKg,
   allowanceKg: nonnegativeKg,
@@ -230,34 +235,34 @@ export const workerMonthlyStatementTotalsSchema = z.strictObject({
   settlementCount: safeInt,
 });
 
-export const workerMonthlyStatementSchema = z.strictObject({
+export const workerMonthlyStatementSchema = strictObject({
   companyId: id,
   workerId: id,
-  workerName: z.string().trim().min(1).max(160),
-  workerShortCode: z.string().max(40),
-  workerCity: z.string().max(120),
-  workerGstin: z.string().max(32),
+  workerName: string().trim().min(1).max(160),
+  workerShortCode: string().max(40),
+  workerCity: string().max(120),
+  workerGstin: string().max(32),
   month: yearMonthSchema,
-  monthLabel: z.string().trim().min(1).max(40),
-  qualities: z.array(statementQualityRowSchema),
+  monthLabel: string().trim().min(1).max(40),
+  qualities: array(statementQualityRowSchema),
   totals: workerMonthlyStatementTotalsSchema,
-  sends: z.array(statementSendRowSchema),
-  returns: z.array(statementReturnRowSchema),
-  detectedInvoices: z.array(z.string()),
-  detectedChallans: z.array(z.string()),
-  settlements: z.array(workerMonthlySettlementRecordSchema),
-  settlementEvents: z.array(workerMonthlySettlementEventSchema),
+  sends: array(statementSendRowSchema),
+  returns: array(statementReturnRowSchema),
+  detectedInvoices: array(string()),
+  detectedChallans: array(string()),
+  settlements: array(workerMonthlySettlementRecordSchema),
+  settlementEvents: array(workerMonthlySettlementEventSchema),
   dyerComparison: dyerComparisonRecordSchema,
 });
-export type WorkerMonthlyStatement = z.output<
+export type WorkerMonthlyStatement = ZodOutput<
   typeof workerMonthlyStatementSchema
 >;
 
-export const statementWorkerSummarySchema = z.strictObject({
+export const statementWorkerSummarySchema = strictObject({
   workerId: id,
-  workerName: z.string().trim().min(1).max(160),
-  shortCode: z.string().max(40),
-  city: z.string().max(120),
+  workerName: string().trim().min(1).max(160),
+  shortCode: string().max(40),
+  city: string().max(120),
   openingKg: signedKg,
   outKg: nonnegativeKg,
   returnedKg: nonnegativeKg,
@@ -267,34 +272,34 @@ export const statementWorkerSummarySchema = z.strictObject({
   sendCount: safeInt,
   returnCount: safeInt,
   settlementCount: safeInt,
-  hasDyerFigures: z.boolean(),
+  hasDyerFigures: boolean(),
 });
-export type StatementWorkerSummary = z.output<
+export type StatementWorkerSummary = ZodOutput<
   typeof statementWorkerSummarySchema
 >;
 
-export const workerReconciliationResponseSchema = z.strictObject({
+export const workerReconciliationResponseSchema = strictObject({
   companyId: id,
   month: yearMonthSchema,
-  monthLabel: z.string().trim().min(1).max(40),
+  monthLabel: string().trim().min(1).max(40),
   selectedWorkerId: id.nullable(),
-  workers: z.array(statementWorkerSummarySchema),
+  workers: array(statementWorkerSummarySchema),
   statement: workerMonthlyStatementSchema.nullable(),
 });
-export type WorkerReconciliationResponse = z.output<
+export type WorkerReconciliationResponse = ZodOutput<
   typeof workerReconciliationResponseSchema
 >;
 
-export const workerReconciliationQuerySchema = z.strictObject({
+export const workerReconciliationQuerySchema = strictObject({
   company: id,
   month: yearMonthSchema,
   workerId: id.optional(),
 });
-export type WorkerReconciliationQuery = z.output<
+export type WorkerReconciliationQuery = ZodOutput<
   typeof workerReconciliationQuerySchema
 >;
 
-export const dyerComparisonUpsertSchema = z.strictObject({
+export const dyerComparisonUpsertSchema = strictObject({
   companyId: id,
   workerId: id,
   month: yearMonthSchema,
@@ -308,54 +313,51 @@ export const dyerComparisonUpsertSchema = z.strictObject({
   dyerShortageKg: nonnegativeKg.nullable(),
   dyerClosingKg: signedKg.nullable(),
   notes: optionalText(1000),
-  qualityFigures: z.array(dyerQualityFigureSchema).max(100).default([]),
+  qualityFigures: array(dyerQualityFigureSchema).max(100).default([]),
 });
-export type DyerComparisonUpsertInput = z.output<
+export type DyerComparisonUpsertInput = ZodOutput<
   typeof dyerComparisonUpsertSchema
 >;
 
-export const dyerComparisonSaveResultSchema = z.strictObject({
+export const dyerComparisonSaveResultSchema = strictObject({
   statement: workerMonthlyStatementSchema,
 });
-export type DyerComparisonSaveResult = z.output<
+export type DyerComparisonSaveResult = ZodOutput<
   typeof dyerComparisonSaveResultSchema
 >;
 
-export const workerMonthlySettlementActionSchema = z.discriminatedUnion(
-  "kind",
-  [
-    z.strictObject({
-      kind: z.literal("settle"),
-      id: uuid,
-      companyId: id,
-      workerId: id,
-      month: yearMonthSchema,
-      quality: z.string().trim().min(1).max(60),
-      colorId: id.nullable().default(null),
-      settlementKind: z.enum(["shortage", "surplus"]),
-      kg: positiveKg,
-      notes: optionalText(1000),
-    }),
-    z.strictObject({
-      kind: z.literal("reverse"),
-      companyId: id,
-      workerId: id,
-      settlementId: uuid,
-      expectedRevision: z.number().int().safe().min(1),
-      notes: z.string().trim().min(2).max(1000),
-    }),
-  ],
-);
-export type WorkerMonthlySettlementAction = z.output<
+export const workerMonthlySettlementActionSchema = discriminatedUnion("kind", [
+  strictObject({
+    kind: literal("settle"),
+    id: uuid,
+    companyId: id,
+    workerId: id,
+    month: yearMonthSchema,
+    quality: string().trim().min(1).max(60),
+    colorId: id.nullable().default(null),
+    settlementKind: zEnum(["shortage", "surplus"]),
+    kg: positiveKg,
+    notes: optionalText(1000),
+  }),
+  strictObject({
+    kind: literal("reverse"),
+    companyId: id,
+    workerId: id,
+    settlementId: uuid,
+    expectedRevision: number().int().safe().min(1),
+    notes: string().trim().min(2).max(1000),
+  }),
+]);
+export type WorkerMonthlySettlementAction = ZodOutput<
   typeof workerMonthlySettlementActionSchema
 >;
 
-export const workerMonthlySettlementResultSchema = z.strictObject({
+export const workerMonthlySettlementResultSchema = strictObject({
   operationId: uuid,
   settlement: workerMonthlySettlementRecordSchema,
   event: workerMonthlySettlementEventSchema,
 });
-export type WorkerMonthlySettlementResult = z.output<
+export type WorkerMonthlySettlementResult = ZodOutput<
   typeof workerMonthlySettlementResultSchema
 >;
 

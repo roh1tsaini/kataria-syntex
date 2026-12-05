@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
-import { enum as zEnum, object, string } from "zod";
+import { enum as zEnum, object, string, type z } from "zod";
 import { appSettings, colors, history } from "../db/schema";
 import { changedRows, type Database } from "./db";
 import { historyCutoff } from "./history";
@@ -16,6 +16,18 @@ const checkpointSchema = object({
   phase: zEnum(["history", "colors", "done"]),
   after: string().max(36),
 });
+
+/** A checkpoint row is trusted only after both its JSON and its shape parse. */
+function readCheckpoint(
+  text: string,
+): z.output<typeof checkpointSchema> | null {
+  try {
+    const parsed = checkpointSchema.safeParse(parseJson(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 function parseJson(text: string): unknown {
   if (new TextEncoder().encode(text).byteLength > 1024 * 1024) {
@@ -110,7 +122,17 @@ export async function backfillHistoryCounters(
       .limit(1)
       .for("update");
     if (!stored) throw new HistoryError("history_preparing", 503);
-    let state = checkpointSchema.parse(parseJson(stored.value));
+    const checkpoint = readCheckpoint(stored.value);
+    if (!checkpoint) {
+      // Remembering a floor twice is a no-op, so an unreadable checkpoint
+      // restarts the walk instead of failing every scheduled run with the
+      // same damaged value and never finishing.
+      console.error("history_backfill_checkpoint_reset");
+    }
+    let state: z.output<typeof checkpointSchema> = checkpoint ?? {
+      phase: "history",
+      after: "",
+    };
     let processed = 0;
     while (processed < limit && state.phase !== "done") {
       if (state.phase === "history") {

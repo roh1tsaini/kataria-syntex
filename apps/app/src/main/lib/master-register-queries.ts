@@ -1,11 +1,11 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import { api } from "@kataria-syntex/app-core";
+import { api } from "@kataria-syntex/app-core/api";
+import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type {
-  MasterKind,
-  MasterRecord,
   MasterRegisterCriteria,
   MasterRegisterCursor,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/register-page";
 
 export function masterRegisterPageQuery(
   account: string | null,

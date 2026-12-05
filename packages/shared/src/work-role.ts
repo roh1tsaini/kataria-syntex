@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { array, boolean, number, object, string, enum as zEnum } from "zod";
+import type { infer as ZodInfer, ZodType } from "zod";
 
 import {
   WORK_ROLE_PERMISSION_CATALOG,
@@ -13,18 +14,16 @@ export {
 } from "./work-role-core";
 export type { WorkPermission, WorkRoleAccess } from "./work-role-core";
 
-const workPermissionSchema = z.enum(WORK_ROLE_PERMISSION_CATALOG);
+const workPermissionSchema = zEnum(WORK_ROLE_PERMISSION_CATALOG);
 
-const workRoleNameInputSchema = z
-  .string()
+const workRoleNameInputSchema = string()
   .trim()
   .min(1)
   .max(60)
   .transform(normalizeWorkRoleName)
-  .pipe(z.string().min(1).max(60));
+  .pipe(string().min(1).max(60));
 
-const inputPermissionsSchema = z
-  .array(workPermissionSchema)
+const inputPermissionsSchema = array(workPermissionSchema)
   .max(100)
   .transform((permissions) => {
     const selected = new Set(permissions);
@@ -33,15 +32,13 @@ const inputPermissionsSchema = z
     );
   });
 
-const workRoleInputFieldsSchema = z
-  .object({
-    name: workRoleNameInputSchema,
-    permissions: inputPermissionsSchema,
-    allWorkPermissions: z.boolean(),
-  })
-  .strict();
+const workRoleInputFieldsSchema = object({
+  name: workRoleNameInputSchema,
+  permissions: inputPermissionsSchema,
+  allWorkPermissions: boolean(),
+}).strict();
 
-function canonicalInput(input: z.infer<typeof workRoleInputFieldsSchema>) {
+function canonicalInput(input: ZodInfer<typeof workRoleInputFieldsSchema>) {
   return {
     ...input,
     permissions: input.allWorkPermissions
@@ -52,9 +49,9 @@ function canonicalInput(input: z.infer<typeof workRoleInputFieldsSchema>) {
 
 export const workRoleInputSchema =
   workRoleInputFieldsSchema.transform(canonicalInput);
-export type WorkRoleInput = z.infer<typeof workRoleInputSchema>;
+export type WorkRoleInput = ZodInfer<typeof workRoleInputSchema>;
 
-const workRoleVersionSchema = z.number().int().min(1).max(2_147_483_647);
+const workRoleVersionSchema = number().int().min(1).max(2_147_483_647);
 
 export const workRoleUpdateInputSchema = workRoleInputFieldsSchema
   .extend({ version: workRoleVersionSchema })
@@ -63,10 +60,9 @@ export const workRoleUpdateInputSchema = workRoleInputFieldsSchema
     ...canonicalInput(input),
     version,
   }));
-export type WorkRoleUpdateInput = z.infer<typeof workRoleUpdateInputSchema>;
+export type WorkRoleUpdateInput = ZodInfer<typeof workRoleUpdateInputSchema>;
 
-const storedPermissionsSchema = z
-  .array(workPermissionSchema)
+const storedPermissionsSchema = array(workPermissionSchema)
   .max(WORK_ROLE_PERMISSION_CATALOG.length)
   .refine((permissions) => new Set(permissions).size === permissions.length)
   .refine((permissions) => {
@@ -78,8 +74,8 @@ const storedPermissionsSchema = z
     );
   }, "Permissions must use catalog order.");
 
-const actorReferenceSchema = z.string().refine((reference) => {
-  if (z.string().uuid().safeParse(reference).success) return true;
+const actorReferenceSchema = string().refine((reference) => {
+  if (string().uuid().safeParse(reference).success) return true;
   if (!reference.startsWith("telegram:")) return false;
   const telegramId = reference.slice("telegram:".length);
   if (!/^[1-9]\d{0,15}$/.test(telegramId)) return false;
@@ -87,18 +83,17 @@ const actorReferenceSchema = z.string().refine((reference) => {
   return Number.isSafeInteger(numericId) && numericId > 0;
 });
 
-export const workRoleSchema = z
-  .object({
-    id: z.string().uuid(),
-    name: z.string().min(1).max(60),
-    permissions: storedPermissionsSchema,
-    allWorkPermissions: z.boolean(),
-    version: workRoleVersionSchema,
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
-    createdBy: actorReferenceSchema,
-    updatedBy: actorReferenceSchema,
-  })
+export const workRoleSchema = object({
+  id: string().uuid(),
+  name: string().min(1).max(60),
+  permissions: storedPermissionsSchema,
+  allWorkPermissions: boolean(),
+  version: workRoleVersionSchema,
+  createdAt: string().datetime(),
+  updatedAt: string().datetime(),
+  createdBy: actorReferenceSchema,
+  updatedBy: actorReferenceSchema,
+})
   .strict()
   .superRefine((role, context) => {
     if (role.name !== normalizeWorkRoleName(role.name)) {
@@ -120,17 +115,16 @@ export const workRoleSchema = z
     }
   });
 
-export type WorkRole = z.infer<typeof workRoleSchema>;
+export type WorkRole = ZodInfer<typeof workRoleSchema>;
 
 /** The work access returned to a signed-in person; owner administration is separate. */
-export const workRoleAccessSchema: z.ZodType<WorkRoleAccess> = z
-  .object({
-    id: workRoleSchema.shape.id,
-    name: workRoleSchema.shape.name,
-    permissions: workRoleSchema.shape.permissions,
-    allWorkPermissions: workRoleSchema.shape.allWorkPermissions,
-    version: workRoleSchema.shape.version,
-  })
+export const workRoleAccessSchema: ZodType<WorkRoleAccess> = object({
+  id: workRoleSchema.shape.id,
+  name: workRoleSchema.shape.name,
+  permissions: workRoleSchema.shape.permissions,
+  allWorkPermissions: workRoleSchema.shape.allWorkPermissions,
+  version: workRoleSchema.shape.version,
+})
   .strict()
   .superRefine((role, context) => {
     if (

@@ -17,20 +17,16 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { LogOut } from "lucide-react";
-import {
-  ApiError,
-  api,
-  friendlyError,
-  toastError,
-  useAuth,
-} from "@kataria-syntex/app-core";
+import { ApiError, api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   workRoleSchema,
-  type StaffAccount,
-  type StaffDevice,
   type WorkRole,
   type WorkRoleInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role";
+import type { StaffAccount, StaffDevice } from "@kataria-syntex/shared/auth";
 import { LoadingButton } from "./loading-button";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";

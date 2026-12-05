@@ -10,26 +10,28 @@ import {
 import { Plus, Trash } from "lucide-react";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { colorPickerOption, qualityPickerOptions } from "@/lib/master-options";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
 import {
-  ApiError,
-  friendlyError,
   OrderCreateSaveController,
-  useAuth,
   type OrderCreateSaveState,
-  randomId,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/order-create-save";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   findDuplicateOrderMatches,
   formatOrderNumber,
   MAX_ORDER_LINES,
+  type OrderYarnType,
+} from "@kataria-syntex/shared/orders-core";
+import {
   orderInputSchema,
   orderLineInputSchema,
-  type MasterRecord,
   type OrderDuplicateMatch,
   type OrderRecord,
-  type OrderYarnType,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   checkDuplicateOrders,
   fetchOrder,

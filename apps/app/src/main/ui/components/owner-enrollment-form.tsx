@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
-import { type OwnerEnrollment } from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { OwnerEnrollment } from "@kataria-syntex/shared/auth";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";

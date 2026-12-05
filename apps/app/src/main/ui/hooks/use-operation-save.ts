@@ -1,16 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  friendlyError,
-  randomId,
-  readOperationSaveStatus,
-  useAuth,
-} from "@kataria-syntex/app-core";
-import {
-  operationRequestResultSchema,
-  type OperationKind,
-  type StockOperationReference,
-} from "@kataria-syntex/shared";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { readOperationSaveStatus } from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { operationRequestResultSchema } from "@kataria-syntex/shared/packing-challan";
+import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { registerAccountKey } from "@/lib/query";
 import { toast } from "@/ui/components/toast";
 import { usePendingSaveGuard } from "./use-pending-save-guard";

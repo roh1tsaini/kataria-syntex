@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
-import {
-  createMissingCaseState,
-  workerResponsibilityActionSchema,
-} from "@kataria-syntex/shared";
-import type { WorkerResponsibilityAction } from "@kataria-syntex/shared";
+import { createMissingCaseState } from "@kataria-syntex/shared/worker-missing";
+import { workerResponsibilityActionSchema } from "@kataria-syntex/shared/worker-responsibility";
+import type { WorkerResponsibilityAction } from "@kataria-syntex/shared/worker-responsibility";
 import { responsibilityFixture } from "../db/responsibility-fixture";
 import {
   changeWorkerResponsibility,

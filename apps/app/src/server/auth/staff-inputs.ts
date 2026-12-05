@@ -2,7 +2,7 @@ import { NEVER, ZodError, enum as zEnum, object, string } from "zod";
 import type {
   CreateStaffInput,
   UpdateStaffInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/auth";
 import { normalizeEmail, normalizeUsername } from "../lib/identifier";
 import { normalizePhone } from "../lib/phone";
 import { AuthFlowError } from "./errors";

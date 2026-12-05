@@ -11,31 +11,29 @@ import {
 import {
   PVC_DIRECTION_LABELS,
   PVC_LEDGER_DIRECTIONS,
-  canWork,
-  fmtDay,
-  fmtKg,
   formatPvcPieceWeight,
   gramsToKg,
   kgToGrams,
   pvcAllowanceKg,
-  pvcDefaultOpeningYear,
-  pvcTubeEntryInputSchema,
-  pvcTubeItemInputSchema,
   pvcWeightPerPieceKg,
   type PvcLedgerDirection,
   type PvcTubeEntry,
   type PvcTubeItem,
-  type PvcTubeItemInput,
-  type StockOperationReference,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/pvc-tubes-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  friendlyError,
-  randomId,
-  toastSuccess,
-  toastUpdate,
-  useAuth,
-  type RegisterSort,
-} from "@kataria-syntex/app-core";
+  pvcDefaultOpeningYear,
+  pvcTubeEntryInputSchema,
+  pvcTubeItemInputSchema,
+  type PvcTubeItemInput,
+} from "@kataria-syntex/shared/pvc-tubes";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import {
   createPvcTubeEntry,
   createPvcTubeItem,

@@ -1,5 +1,6 @@
 import { Monitor, Globe, Smartphone } from "lucide-react";
-import { fmtRelativeTime, type Device } from "@kataria-syntex/app-core";
+import { fmtRelativeTime } from "@kataria-syntex/app-core/format-date";
+import type { Device } from "@kataria-syntex/app-core/store/auth";
 
 export function platformIcon(platform: string, className = "size-5") {
   if (platform === "android")

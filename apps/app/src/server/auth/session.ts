@@ -7,9 +7,10 @@ import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import { toDate, toIso } from "../lib/datetime";
 import { changedRows, getDb, type Db } from "../lib/db";
 import type { Env } from "../env";
-import { devices, sessions, users } from "../db/schema";
+import { appSettings, devices, sessions, users } from "../db/schema";
 import { generateId, generateToken, sha256Hex } from "../lib/token";
 import { apiError } from "../lib/api-error";
+import { OWNER_SETTING_KEY } from "./owner-setting";
 import { workRoleAccessFromRow } from "./work-access";
 import { workRoles } from "../db/work-roles";
 import {
@@ -30,6 +31,8 @@ export type AuthContext = {
 };
 export type AuthVariables = {
   auth: AuthContext;
+  /** True when this account is the configured super admin, read with the session. */
+  configuredOwner?: boolean;
   requestId?: string;
   profile?: AuthUser;
   currentDevice?: { id: string; label: string; platform: string };
@@ -124,11 +127,17 @@ export const requireAuth = createMiddleware<{
       expiresAt: sessions.expiresAt,
       lastSeenAt: devices.lastSeenAt,
       workRole: workRoles,
+      ownerSettingValue: appSettings.value,
     })
     .from(sessions)
     .innerJoin(devices, eq(sessions.deviceId, devices.id))
     .innerJoin(users, eq(devices.userId, users.id))
     .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
+    // The configured owner resolves with the session: a super admin check must
+    // not cost another round trip. The join matches the setting key only, so the
+    // comparison below stays a byte-exact JavaScript match instead of a
+    // case-insensitive collation that a stored id could satisfy loosely.
+    .leftJoin(appSettings, eq(appSettings.key, OWNER_SETTING_KEY))
     .where(eq(sessions.tokenHash, await sha256Hex(token)))
     .limit(1);
   const row = rows[0];
@@ -201,6 +210,12 @@ export const requireAuth = createMiddleware<{
     await Promise.all(writes);
   }
   c.set("auth", auth);
+  // Exact byte comparison: a stored id is the owner only when it equals this
+  // user's id character for character.
+  c.set(
+    "configuredOwner",
+    Boolean(row.ownerSettingValue && row.ownerSettingValue === row.userId),
+  );
   c.set("profile", {
     id: auth.userId,
     name: row.name,

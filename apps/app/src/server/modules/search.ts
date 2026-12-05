@@ -28,8 +28,9 @@ import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
 import {
   challanRecordSchema,
   packingRecordSchema,
-} from "@kataria-syntex/shared";
-import type { ChallanRecord, OrderStatus } from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   batches,
   colors,
@@ -47,7 +48,7 @@ import {
   workerReturnOutputs,
   workerReturnSources,
 } from "../db/worker-returns";
-import type { Db } from "../lib/db";
+import type { Database } from "../lib/db";
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   open: "Open",
@@ -72,7 +73,7 @@ const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
 };
 
 export async function searchWorkspaceData(
-  db: Db,
+  db: Database,
   user: Person | undefined,
   query: Query,
 ) {

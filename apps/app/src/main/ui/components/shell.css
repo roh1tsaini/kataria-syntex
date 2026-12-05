@@ -286,7 +286,7 @@
   .app-shell-col {
     padding-top: var(--safe-area-inset-top);
   }
-  :root:has(.shell-topbar-tabbed) {
+  :root[data-tabbed] {
     --wc-btn-h: var(--work-tab-bar-h);
   }
 }

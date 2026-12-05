@@ -3,13 +3,13 @@
  * fused names ("300 LICHI", "COFFEE-1006", "1152 COFFEE") and their other
  * spellings read and search the same everywhere.
  */
+import type { Quality } from "@kataria-syntex/shared/business";
 import {
   colorDisplayName,
   colorSpellings,
   qualitySpellings,
-  type MasterRecord,
-  type Quality,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/master-normalize";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { PickerOption } from "@/ui/components/ui/picker";
 
 type ColorMaster = Extract<MasterRecord, { kind: "color" }>;

@@ -6,8 +6,8 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
-import { workRoleSchema } from "@kataria-syntex/shared";
-import type { WorkRole } from "@kataria-syntex/shared";
+import { workRoleSchema } from "@kataria-syntex/shared/work-role";
+import type { WorkRole } from "@kataria-syntex/shared/work-role";
 
 export const workRoles = mysqlTable(
   "work_roles",

@@ -1,17 +1,21 @@
 import {
   RAW_STOCK_CHECK_OPERATION_SCOPE,
   RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
+} from "@kataria-syntex/shared/raw-stock-operation-core";
+import {
   rawStockActionLookupSchema,
   rawStockActionResultSchema,
+  type RawStockActionResult,
+} from "@kataria-syntex/shared/raw-stock-operation";
+import {
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
-  stockOperationReferenceSchema,
-  parseUserRole,
-  type RawStockActionResult,
   type RawStockPhysicalCheckInput,
   type RawStockWeightCorrectionInput,
-  type StockOperationReference,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";

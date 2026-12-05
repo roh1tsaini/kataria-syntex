@@ -1,8 +1,8 @@
-import { resolveRawStockSummary } from "@kataria-syntex/shared";
+import { resolveRawStockSummary } from "@kataria-syntex/shared/raw-stock";
 import type {
   RawStockCheckSnapshot,
   RawStockSummary,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
 import { batches } from "../db/schema";
 
 export {
@@ -11,7 +11,7 @@ export {
   loadLockedRawStockCheck,
 } from "../db/raw-stock-evidence";
 
-type RawStockBatch = Pick<
+export type RawStockBatch = Pick<
   typeof batches.$inferSelect,
   | "stockRevision"
   | "kg"

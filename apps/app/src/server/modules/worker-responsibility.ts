@@ -3,19 +3,21 @@ import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
 import type { JobSend } from "@kataria-syntex/shared/job-work";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
+import { WORKER_RESPONSIBILITY_SCOPE } from "@kataria-syntex/shared/worker-responsibility-core";
 import {
-  WORKER_RESPONSIBILITY_SCOPE,
   createMissingCaseState,
   reopenMissingCase,
   settleMissingCase,
+} from "@kataria-syntex/shared/worker-missing";
+import {
   workerMissingCaseSchema,
   workerResponsibilityActionSchema,
   workerResponsibilityEventSchema,
   workerResponsibilityHistorySchema,
   workerResponsibilityPageSchema,
   workerResponsibilityResultSchema,
-} from "@kataria-syntex/shared";
-import type { WorkerMissingCase } from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-responsibility";
+import type { WorkerMissingCase } from "@kataria-syntex/shared/worker-responsibility";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { companies, jobSends } from "../db/schema";
@@ -33,7 +35,6 @@ import { JobWorkError } from "./job-work-calculations";
 import {
   readWorkerSendBalances,
   resolveSendBalance,
-  readWorkerSendBalancesInTransaction,
 } from "./worker-send-balance";
 
 type Projection = typeof workerSendBalances.$inferSelect;

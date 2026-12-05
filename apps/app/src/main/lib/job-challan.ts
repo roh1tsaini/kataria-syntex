@@ -1,5 +1,6 @@
-import { jobChallanHtml, type JobSend } from "@kataria-syntex/shared";
-import { printDocument } from "@kataria-syntex/app-core";
+import { jobChallanHtml } from "@kataria-syntex/shared/job-challan";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import { printDocument } from "@kataria-syntex/app-core/adapter";
 import type { WhatsAppShare, WhatsAppShareResult } from "@/lib/platform";
 import { jobChallanQrSvg } from "@/lib/challan-qr";
 

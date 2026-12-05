@@ -25,7 +25,7 @@ import {
   normalizeReconciliationQualityKey,
   reconciliationMonthBounds,
 } from "@kataria-syntex/shared/worker-reconciliation-core";
-import { resolveWorkerBalance } from "@kataria-syntex/shared";
+import { resolveWorkerBalance } from "@kataria-syntex/shared/worker-balance";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {

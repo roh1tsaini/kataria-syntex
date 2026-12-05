@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { registerDataCache } from "@kataria-syntex/app-core";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 
 /**
  * Notification store. It owns what is on screen, when each notice expires and

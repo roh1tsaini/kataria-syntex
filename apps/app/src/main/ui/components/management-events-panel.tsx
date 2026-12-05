@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
-import {
-  MANAGEMENT_ACTION_LABELS,
-  managementEventsPageSchema,
-} from "@kataria-syntex/shared";
+import { api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
+import { MANAGEMENT_ACTION_LABELS } from "@kataria-syntex/shared/security-admin-core";
+import { managementEventsPageSchema } from "@kataria-syntex/shared/security-admin";
 import { Button } from "./ui/button";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";

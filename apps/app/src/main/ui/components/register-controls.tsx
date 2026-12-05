@@ -30,7 +30,7 @@ import {
   type VirtualItem,
   type Virtualizer,
 } from "@tanstack/react-virtual";
-import type { RegisterSort } from "@kataria-syntex/app-core";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 
 import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";

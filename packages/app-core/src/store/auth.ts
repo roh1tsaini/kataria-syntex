@@ -12,8 +12,8 @@ import type {
   QrClaimResult,
   SignInRequest,
   StartSignIn,
-  StaffLoginRequest,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/auth";
+import type { StaffLoginRequest } from "@kataria-syntex/shared/staff-login";
 import { core } from "../adapter";
 import { cacheSession, clearSessionCache, readSession } from "../offline/core";
 import { invalidateDataCaches } from "../data-caches";
@@ -38,6 +38,8 @@ type AuthState = {
   user: AuthUser | null;
   devices: Device[];
   bootstrap: () => Promise<void>;
+  /** Foreground re-check of the session, skipped when one just succeeded. */
+  reconcileForeground: () => Promise<void>;
   loadAuthConfig: () => Promise<AuthConfig>;
   startStaffLogin: (input: {
     identifier: string;
@@ -83,6 +85,9 @@ async function applySession(
   // A fresh login supersedes any in-flight bootstrap reconciliation.
   const generation = ++bootstrapGeneration;
   ++sessionGeneration;
+  // A different account (or the same one signing in again) must be checked
+  // against the server on the next foreground return.
+  lastReconcileAt = 0;
   const user = parseAuthUser(payload.user);
   if (!user || !/^[A-Za-z0-9_-]{43}$/.test(payload.token))
     throw new ApiError(401, "unauthorized");
@@ -102,6 +107,11 @@ let bootstrapFlight: { generation: number; promise: Promise<void> } | null =
   null;
 // Own-device reads survive permission reconciliation, but never a session change.
 let sessionGeneration = 0;
+// When the last /auth/me reconcile succeeded. Foreground returns within the
+// window reuse that answer, because a tab switch is not new information about
+// the session and every page read it would race is already in flight.
+let lastReconcileAt = 0;
+const FOREGROUND_RECONCILE_INTERVAL_MS = 60_000;
 let tokenWrite: Promise<void> = Promise.resolve();
 function persistToken(token: string | null): Promise<void> {
   const adapter = core();
@@ -131,6 +141,9 @@ async function reconcileSession(generation: number): Promise<void> {
     if (generation !== bootstrapGeneration) return;
     const user = parseAuthUser(me.user);
     if (!user) throw new ApiError(401, "unauthorized");
+    // The server confirmed this session, so a foreground return right after
+    // this one has nothing new to ask.
+    lastReconcileAt = Date.now();
     const previous = useAuth.getState().user;
     if (previous && sameProfile(previous, user)) return;
     if (
@@ -149,6 +162,7 @@ async function reconcileSession(generation: number): Promise<void> {
     if (generation !== bootstrapGeneration) return;
     if (err instanceof ApiError && err.status === 401) {
       ++sessionGeneration;
+      lastReconcileAt = 0;
       clearSessionCache();
       invalidateDataCaches();
       useAuth.setState({ status: "guest", user: null, devices: [] });
@@ -205,6 +219,17 @@ export const useAuth = create<AuthState>()((set, get) => ({
     return promise;
   },
 
+  reconcileForeground: async () => {
+    // Coming back to the tab is the moment a revoked session or a changed
+    // work role should surface. bootstrap() performs that check and keeps the
+    // in-memory profile when the server cannot answer; a check that already
+    // succeeded a moment ago is reused so a quick tab switch never spends a
+    // round trip on the question it just answered.
+    if (get().status !== "authed") return;
+    if (Date.now() - lastReconcileAt < FOREGROUND_RECONCILE_INTERVAL_MS) return;
+    await get().bootstrap();
+  },
+
   loadAuthConfig: () => api<AuthConfig>("/auth/config"),
   beginOwnerEnrollment: (input) =>
     api<OwnerEnrollment>("/auth/owner/enrollment/start", {
@@ -238,6 +263,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
   logout: async () => {
     ++bootstrapGeneration;
     ++sessionGeneration;
+    lastReconcileAt = 0;
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {

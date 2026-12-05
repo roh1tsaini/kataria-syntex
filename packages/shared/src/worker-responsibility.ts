@@ -1,6 +1,19 @@
 import { WORKER_RESPONSIBILITY_SCOPE } from "./worker-responsibility-core";
 export * from "./worker-responsibility-core";
-import { z } from "zod";
+import {
+  array,
+  boolean,
+  discriminatedUnion,
+  iso,
+  literal,
+  number,
+  strictObject,
+  string,
+  union,
+  uuid,
+  enum as zEnum,
+} from "zod";
+import type { output as ZodOutput } from "zod";
 import {
   missingCaseStateSchema,
   missingQuantitySchema,
@@ -8,82 +21,82 @@ import {
 import { workerSendBalanceRecordSchema } from "./worker-send-balance";
 import { stockOperationReferenceSchema } from "./stock-operation";
 
-const id = z.string().trim().min(1).max(36).toLowerCase();
-const revision = z.number().int().safe().min(1);
-const notes = z.string().trim().max(1000).nullable();
+const id = string().trim().min(1).max(36).toLowerCase();
+const revision = number().int().safe().min(1);
+const notes = string().trim().max(1000).nullable();
 const base = {
   companyId: id,
   sendId: id,
-  expectedBalanceRevision: z.number().int().safe().min(0),
+  expectedBalanceRevision: number().int().safe().min(0),
   notes,
 };
 const change = {
   ...base,
-  caseId: z.uuid().toLowerCase(),
+  caseId: uuid().toLowerCase(),
   expectedCaseRevision: revision,
-  quantity: z.union([missingQuantitySchema, z.literal("all")]),
+  quantity: union([missingQuantitySchema, literal("all")]),
 };
-export const workerResponsibilityActionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
+export const workerResponsibilityActionSchema = discriminatedUnion("kind", [
+  strictObject({
     ...base,
-    kind: z.literal("declare"),
-    caseId: z.uuid().toLowerCase(),
-    date: z.iso.date(),
+    kind: literal("declare"),
+    caseId: uuid().toLowerCase(),
+    date: iso.date(),
     quantity: missingQuantitySchema,
-    coneRelation: z.enum(["same", "changed", "unknown"]),
+    coneRelation: zEnum(["same", "changed", "unknown"]),
   }),
-  z.strictObject({ ...change, kind: z.literal("settle") }),
-  z.strictObject({ ...change, kind: z.literal("reopen") }),
-  z.strictObject({ ...base, kind: z.literal("physical_complete") }),
-  z.strictObject({ ...base, kind: z.literal("reopen_send") }),
+  strictObject({ ...change, kind: literal("settle") }),
+  strictObject({ ...change, kind: literal("reopen") }),
+  strictObject({ ...base, kind: literal("physical_complete") }),
+  strictObject({ ...base, kind: literal("reopen_send") }),
 ]);
-export type WorkerResponsibilityAction = z.output<
+export type WorkerResponsibilityAction = ZodOutput<
   typeof workerResponsibilityActionSchema
 >;
-export const workerMissingCaseSchema = z.strictObject({
-  id: z.uuid().toLowerCase(),
+export const workerMissingCaseSchema = strictObject({
+  id: uuid().toLowerCase(),
   companyId: id,
   workerId: id,
   sendId: id,
-  date: z.iso.date(),
+  date: iso.date(),
   ownerId: id,
-  ownerType: z.enum(["company", "party"]),
-  coneRelation: z.enum(["same", "changed", "unknown"]),
+  ownerType: zEnum(["company", "party"]),
+  coneRelation: zEnum(["same", "changed", "unknown"]),
   state: missingCaseStateSchema,
   notes,
   revision,
   createdBy: id,
   updatedBy: id,
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
+  createdAt: iso.datetime(),
+  updatedAt: iso.datetime(),
 });
-export type WorkerMissingCase = z.output<typeof workerMissingCaseSchema>;
+export type WorkerMissingCase = ZodOutput<typeof workerMissingCaseSchema>;
 
-export const workerResponsibilityResultSchema = z.strictObject({
-  operationId: z.uuid().toLowerCase(),
-  eventId: z.uuid().toLowerCase(),
+export const workerResponsibilityResultSchema = strictObject({
+  operationId: uuid().toLowerCase(),
+  eventId: uuid().toLowerCase(),
   action: workerResponsibilityActionSchema,
   case: workerMissingCaseSchema.nullable(),
   balance: workerSendBalanceRecordSchema,
 });
-export type WorkerResponsibilityResult = z.output<
+export type WorkerResponsibilityResult = ZodOutput<
   typeof workerResponsibilityResultSchema
 >;
-export const workerResponsibilityPageSchema = z.strictObject({
-  cases: z.array(workerMissingCaseSchema).max(50),
-  nextId: z.uuid().nullable(),
-  hasOpenCases: z.boolean(),
+export const workerResponsibilityPageSchema = strictObject({
+  cases: array(workerMissingCaseSchema).max(50),
+  nextId: uuid().nullable(),
+  hasOpenCases: boolean(),
   balance: workerSendBalanceRecordSchema,
 });
-export const workerResponsibilityEventSchema = z.strictObject({
-  id: z.uuid().toLowerCase(),
+export const workerResponsibilityEventSchema = strictObject({
+  id: uuid().toLowerCase(),
   companyId: id,
   sendId: id,
-  caseId: z.uuid().nullable(),
+  caseId: uuid().nullable(),
   userId: id,
-  at: z.iso.datetime(),
-  data: z.strictObject({
-    kind: z.enum([
+  at: iso.datetime(),
+  data: strictObject({
+    kind: zEnum([
       "declare",
       "settle",
       "reopen",
@@ -92,7 +105,7 @@ export const workerResponsibilityEventSchema = z.strictObject({
     ]),
     reference: stockOperationReferenceSchema,
     action: workerResponsibilityActionSchema,
-    payloadHash: z.string().regex(/^[a-f0-9]{64}$/),
+    payloadHash: string().regex(/^[a-f0-9]{64}$/),
     notes,
     before: workerMissingCaseSchema.nullable(),
     after: workerMissingCaseSchema.nullable(),
@@ -100,12 +113,13 @@ export const workerResponsibilityEventSchema = z.strictObject({
     balance: workerSendBalanceRecordSchema,
   }),
 });
-export type WorkerResponsibilityEvent = z.output<
+export type WorkerResponsibilityEvent = ZodOutput<
   typeof workerResponsibilityEventSchema
 >;
-export const workerResponsibilityHistorySchema = z.strictObject({
-  events: z.array(workerResponsibilityEventSchema).max(50),
-  next: z
-    .strictObject({ at: z.iso.datetime(), id: z.uuid().toLowerCase() })
-    .nullable(),
+export const workerResponsibilityHistorySchema = strictObject({
+  events: array(workerResponsibilityEventSchema).max(50),
+  next: strictObject({
+    at: iso.datetime(),
+    id: uuid().toLowerCase(),
+  }).nullable(),
 });

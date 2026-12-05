@@ -9,13 +9,14 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calculator, FlaskConical, RotateCcwClock, Plus } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   colorDisplayName,
   colorSpellings,
-  type MasterRecord,
-} from "@kataria-syntex/shared";
-import { useAuth, type RegisterSort } from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/master-normalize";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
@@ -129,6 +130,26 @@ const SORT_OPTIONS: RegisterSortOption<RecipeSortKey>[] = [
   { label: "Name: Z to A", sort: { key: "name", direction: "desc" } },
   { label: "Most recipes", sort: { key: "recipes", direction: "desc" } },
   { label: "Fewest recipes", sort: { key: "recipes", direction: "asc" } },
+];
+
+/** Module scope so the filter sheet's option list keeps one identity: it
+ *  re-maps every row whenever the array changes. */
+const RECIPE_STATE_OPTIONS: readonly {
+  value: RecipeFilters["recipeState"];
+  label: string;
+}[] = [
+  { value: "", label: "All shades" },
+  { value: "saved", label: "Has saved recipes" },
+  { value: "none", label: "Needs recipe" },
+];
+
+const TONE_OPTIONS: readonly {
+  value: RecipeFilters["tone"];
+  label: string;
+}[] = [
+  { value: "", label: "All tones" },
+  { value: "dark", label: "Dark shades" },
+  { value: "standard", label: "Standard shades" },
 ];
 
 const nameOrder = new Intl.Collator("en-IN", {
@@ -393,11 +414,7 @@ export function ColorRecipesPage() {
               <RegisterFilterField
                 label="Recipes"
                 value={filters.recipeState}
-                options={[
-                  { value: "", label: "All shades" },
-                  { value: "saved", label: "Has saved recipes" },
-                  { value: "none", label: "Needs recipe" },
-                ]}
+                options={RECIPE_STATE_OPTIONS}
                 onChange={(value) =>
                   setFilters((current) => ({
                     ...current,
@@ -409,11 +426,7 @@ export function ColorRecipesPage() {
               <RegisterFilterField
                 label="Shade tone"
                 value={filters.tone}
-                options={[
-                  { value: "", label: "All tones" },
-                  { value: "dark", label: "Dark shades" },
-                  { value: "standard", label: "Standard shades" },
-                ]}
+                options={TONE_OPTIONS}
                 onChange={(value) =>
                   setFilters((current) => ({
                     ...current,

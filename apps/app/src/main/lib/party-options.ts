@@ -1,4 +1,4 @@
-import type { Party } from "@kataria-syntex/shared";
+import type { Party } from "@kataria-syntex/shared/business";
 import type { PickerOption } from "@/ui/components/ui/picker";
 
 function toPartyOption(party: Party): PickerOption {

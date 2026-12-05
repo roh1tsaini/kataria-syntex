@@ -28,11 +28,48 @@ const vite = spawn(
 
 let electron: ChildProcess | null = null;
 let exited = false;
-const shutdown = (code: number) => {
+/** How long shutdown waits for Vite to release :1420 before exiting. */
+const VITE_REAP_MS = 2_000;
+
+/**
+ * Stops the whole Vite tree. With `shell: true` on Windows the spawned pid is
+ * cmd.exe, not the bun process that binds :1420, so killing it alone orphans
+ * the server and the next `electron:dev` dies on --strictPort: `taskkill /T`
+ * walks the tree. A non-zero result (no such process) or a failed spawn falls
+ * back to the plain signal.
+ */
+function killViteTree(): void {
+  if (process.platform !== "win32" || vite.pid === undefined) {
+    vite.kill();
+    return;
+  }
+  const killer = spawn("taskkill", ["/pid", String(vite.pid), "/T", "/F"], {
+    stdio: "ignore",
+  });
+  killer.on("error", () => vite.kill());
+  killer.on("exit", (code) => {
+    if (code !== 0) vite.kill();
+  });
+}
+
+const shutdown = async (code: number): Promise<void> => {
   if (exited) return;
   exited = true;
-  vite.kill();
   electron?.kill();
+  // Vite holds port 1420. Killing it and exiting at once can leave the child
+  // running as an orphan that keeps the port, so the next `electron:dev` dies
+  // on --strictPort. Reap it and wait for its exit instead.
+  if (vite.exitCode === null && vite.signalCode === null) {
+    const reaped = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, VITE_REAP_MS);
+      vite.once("exit", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    killViteTree();
+    await reaped;
+  }
   process.exit(code);
 };
 
@@ -53,11 +90,11 @@ async function waitForVite(): Promise<boolean> {
 
 vite.stdout.on("data", (chunk) => process.stdout.write(`[vite] ${chunk}`));
 vite.stderr.on("data", (chunk) => process.stderr.write(`[vite] ${chunk}`));
-vite.on("exit", (code) => shutdown(code ?? 0));
+vite.on("exit", (code) => void shutdown(code ?? 0));
 
 if (!(await waitForVite())) {
   console.error("vite dev server did not come up on :1420");
-  shutdown(1);
+  await shutdown(1);
 }
 
 // Dev bundles for main/preload — deliberately without the KC_API_ORIGIN
@@ -66,7 +103,7 @@ if (!(await waitForVite())) {
 // production origin instead).
 const built = await bundleElectron();
 if (!built.success) {
-  shutdown(1);
+  await shutdown(1);
 }
 
 // Electron-hosted terminals (VS Code, T3 Code) export ELECTRON_RUN_AS_NODE=1,
@@ -83,6 +120,6 @@ electron = spawn("bunx", ["electron", "."], {
   shell: process.platform === "win32",
 });
 
-electron.on("exit", (code) => shutdown(code ?? 0));
+electron.on("exit", (code) => void shutdown(code ?? 0));
 
-process.on("SIGINT", () => shutdown(0));
+process.on("SIGINT", () => void shutdown(0));

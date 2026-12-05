@@ -9,7 +9,12 @@
  *   starts here. The renderer checks the shared release info and offers the
  *   manual DMG download (kc:open-external).
  */
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import {
+  app,
+  ipcMain,
+  type BrowserWindow,
+  type IpcMainInvokeEvent,
+} from "electron";
 import { compareSemver, releaseVersion } from "@kataria-syntex/shared/semver";
 
 // Baked at build time by electron/build.ts alongside KC_API_ORIGIN —
@@ -49,15 +54,18 @@ function nothingStaged(): UpdateRestartResult {
   return { ok: false, reason: "not_staged" };
 }
 
-function broadcast(status: UpdateStatus): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    win.webContents.send("kc:update:status", status);
-  }
-}
-
 export function initUpdater(
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
+  getWindow: () => BrowserWindow | null,
 ): void {
+  /** Only the shell window has a renderer listening for update status. The
+   *  hidden print and PDF windows must never be messaged. */
+  const broadcast = (status: UpdateStatus): void => {
+    const win = getWindow();
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+    win.webContents.send("kc:update:status", status);
+  };
+
   // macOS never self-installs (unsigned builds): the renderer's manifest
   // check owns updates and only the DMG download path is used.
   if (process.platform === "darwin") {
@@ -80,6 +88,8 @@ export function initUpdater(
   let updaterPromise: Promise<
     typeof import("electron-updater").autoUpdater
   > | null = null;
+  /** Guard for the one-time listener attachment (see getUpdater below). */
+  let listenersAttached = false;
   const getUpdater = () => {
     updaterPromise ??= import("electron-updater")
       .then(({ default: updaterModule }) => {
@@ -101,43 +111,48 @@ export function initUpdater(
           useMultipleRangeRequest: false,
         });
 
-        autoUpdater.on("checking-for-update", () =>
-          broadcast({ kind: "checking" }),
-        );
-        autoUpdater.on("update-available", (info) => {
-          const version = releaseVersion(info.version ?? "");
-          // The same release is already staged: keep its installer and report it
-          // ready. Only a newer release supersedes it, so a restart never applies
-          // the superseded download.
-          if (
-            stagedVersion !== null &&
-            compareSemver(version, stagedVersion) <= 0
-          ) {
+        // The listener set is attached once: a retried import after a failure
+        // must never double-register and broadcast every status twice.
+        if (!listenersAttached) {
+          listenersAttached = true;
+          autoUpdater.on("checking-for-update", () =>
+            broadcast({ kind: "checking" }),
+          );
+          autoUpdater.on("update-available", (info) => {
+            const version = releaseVersion(info.version ?? "");
+            // The same release is already staged: keep its installer and report it
+            // ready. Only a newer release supersedes it, so a restart never applies
+            // the superseded download.
+            if (
+              stagedVersion !== null &&
+              compareSemver(version, stagedVersion) <= 0
+            ) {
+              broadcast({ kind: "ready", version: stagedVersion });
+              return;
+            }
+            stagedVersion = null;
+            broadcast({ kind: "available", version });
+          });
+          autoUpdater.on("update-not-available", () =>
+            broadcast({ kind: "not-available" }),
+          );
+          autoUpdater.on("download-progress", (progress) =>
+            broadcast({
+              kind: "downloading",
+              percent: Math.round(progress.percent),
+              transferred: progress.transferred,
+              total: progress.total,
+              bytesPerSecond: progress.bytesPerSecond,
+            }),
+          );
+          autoUpdater.on("update-downloaded", (info) => {
+            stagedVersion = releaseVersion(info.version ?? "");
             broadcast({ kind: "ready", version: stagedVersion });
-            return;
-          }
-          stagedVersion = null;
-          broadcast({ kind: "available", version });
-        });
-        autoUpdater.on("update-not-available", () =>
-          broadcast({ kind: "not-available" }),
-        );
-        autoUpdater.on("download-progress", (progress) =>
-          broadcast({
-            kind: "downloading",
-            percent: Math.round(progress.percent),
-            transferred: progress.transferred,
-            total: progress.total,
-            bytesPerSecond: progress.bytesPerSecond,
-          }),
-        );
-        autoUpdater.on("update-downloaded", (info) => {
-          stagedVersion = releaseVersion(info.version ?? "");
-          broadcast({ kind: "ready", version: stagedVersion });
-        });
-        autoUpdater.on("error", () => {
-          broadcast({ kind: "error", message: "update_check_failed" });
-        });
+          });
+          autoUpdater.on("error", () => {
+            broadcast({ kind: "error", message: "update_check_failed" });
+          });
+        }
         return autoUpdater;
       })
       .catch((error: unknown) => {

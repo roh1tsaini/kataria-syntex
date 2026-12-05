@@ -1,4 +1,19 @@
-import { z } from "zod";
+import {
+  array,
+  coerce,
+  discriminatedUnion,
+  iso,
+  literal,
+  number,
+  object,
+  record,
+  strictObject,
+  string,
+  union,
+  enum as zEnum,
+  null as zNull,
+} from "zod";
+import type { RefinementCtx, output as ZodOutput } from "zod";
 import { positiveRawMeasurementKg } from "./raw-measurements";
 
 import {
@@ -9,21 +24,20 @@ import {
 } from "./orders-core";
 export * from "./orders-core";
 
-export const orderStatusSchema = z.enum(ORDER_STATUSES);
-export const orderYarnTypeSchema = z.enum(ORDER_YARN_TYPES);
-const id = z.string().trim().min(1).max(36);
+export const orderStatusSchema = zEnum(ORDER_STATUSES);
+export const orderYarnTypeSchema = zEnum(ORDER_YARN_TYPES);
+const id = string().trim().min(1).max(36);
 const optionalId = id.nullish().transform((value) => value ?? null);
 const note = (max: number) =>
-  z
-    .string()
+  string()
     .trim()
     .max(max)
     .nullish()
     .transform((value) => value || null);
-const positiveInt = z.number().int().safe().positive();
-export const orderLineInputSchema = z.strictObject({
+const positiveInt = number().int().safe().positive();
+export const orderLineInputSchema = strictObject({
   id: id.optional(),
-  denier: z.string().trim().min(1).max(60),
+  denier: string().trim().min(1).max(60),
   colorId: optionalId,
   targetKg: positiveRawMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
@@ -32,10 +46,10 @@ export const orderLineInputSchema = z.strictObject({
 export const orderCreateLineInputSchema = orderLineInputSchema.omit({
   id: true,
 });
-export type OrderLineInput = z.output<typeof orderLineInputSchema>;
-export const orderInputFieldsSchema = z.strictObject({
-  date: z.iso.date(),
-  dueDate: z.iso
+export type OrderLineInput = ZodOutput<typeof orderLineInputSchema>;
+export const orderInputFieldsSchema = strictObject({
+  date: iso.date(),
+  dueDate: iso
     .date()
     .nullish()
     .transform((value) => value ?? null),
@@ -44,11 +58,11 @@ export const orderInputFieldsSchema = z.strictObject({
   deliveryLocationId: optionalId,
   partyReference: note(60),
   notes: note(1000),
-  lines: z.array(orderLineInputSchema).min(1).max(MAX_ORDER_LINES),
+  lines: array(orderLineInputSchema).min(1).max(MAX_ORDER_LINES),
 });
 function checkInput(
-  value: z.output<typeof orderInputFieldsSchema>,
-  ctx: z.RefinementCtx,
+  value: ZodOutput<typeof orderInputFieldsSchema>,
+  ctx: RefinementCtx,
 ) {
   if (value.dueDate !== null && value.dueDate < value.date)
     ctx.addIssue({
@@ -65,11 +79,11 @@ function checkInput(
     });
 }
 export const orderInputSchema = orderInputFieldsSchema.superRefine(checkInput);
-export type OrderInput = z.output<typeof orderInputSchema>;
+export type OrderInput = ZodOutput<typeof orderInputSchema>;
 export const orderCreateInputSchema = orderInputFieldsSchema
   .extend({
     companyId: id,
-    lines: z.array(orderCreateLineInputSchema).min(1).max(MAX_ORDER_LINES),
+    lines: array(orderCreateLineInputSchema).min(1).max(MAX_ORDER_LINES),
   })
   .superRefine((value, ctx) => {
     if (value.dueDate !== null && value.dueDate < value.date)
@@ -79,34 +93,34 @@ export const orderCreateInputSchema = orderInputFieldsSchema
         message: "Delivery date cannot be earlier than the order date.",
       });
   });
-export type OrderCreateInput = z.output<typeof orderCreateInputSchema>;
+export type OrderCreateInput = ZodOutput<typeof orderCreateInputSchema>;
 export const orderUpdateInputSchema = orderInputFieldsSchema
   .extend({ revision: positiveInt })
   .superRefine(checkInput);
-export type OrderUpdateInput = z.output<typeof orderUpdateInputSchema>;
-export const orderStatusActionSchema = z.discriminatedUnion("target", [
-  z.strictObject({
-    target: z.literal("order"),
+export type OrderUpdateInput = ZodOutput<typeof orderUpdateInputSchema>;
+export const orderStatusActionSchema = discriminatedUnion("target", [
+  strictObject({
+    target: literal("order"),
     status: orderStatusSchema,
     reason: note(1000),
     revision: positiveInt,
-    cancelScope: z.enum(["remaining", "all"]).optional(),
+    cancelScope: zEnum(["remaining", "all"]).optional(),
   }),
-  z.strictObject({
-    target: z.literal("line"),
+  strictObject({
+    target: literal("line"),
     lineId: id,
     status: orderStatusSchema,
     reason: note(1000),
     revision: positiveInt,
   }),
 ]);
-export type OrderStatusAction = z.output<typeof orderStatusActionSchema>;
-export const orderDeleteInputSchema = z.strictObject({ revision: positiveInt });
-const nullableString = z.string().nullable();
-export const orderLineRecordSchema = z.strictObject({
+export type OrderStatusAction = ZodOutput<typeof orderStatusActionSchema>;
+export const orderDeleteInputSchema = strictObject({ revision: positiveInt });
+const nullableString = string().nullable();
+export const orderLineRecordSchema = strictObject({
   id,
-  position: z.number().int().nonnegative(),
-  denier: z.string(),
+  position: number().int().nonnegative(),
+  denier: string(),
   colorId: nullableString,
   colorName: nullableString,
   colorCode: nullableString,
@@ -119,15 +133,15 @@ export const orderLineRecordSchema = z.strictObject({
   statusReason: nullableString,
   statusChangedAt: nullableString,
 });
-export type OrderLineRecord = z.output<typeof orderLineRecordSchema>;
-export const orderRecordSchema = z.strictObject({
+export type OrderLineRecord = ZodOutput<typeof orderLineRecordSchema>;
+export const orderRecordSchema = strictObject({
   id,
   companyId: id,
-  number: z.number().int().positive(),
-  date: z.iso.date(),
-  dueDate: z.iso.date().nullable(),
+  number: number().int().positive(),
+  date: iso.date(),
+  dueDate: iso.date().nullable(),
   partyId: id,
-  partyName: z.string(),
+  partyName: string(),
   orderType: orderYarnTypeSchema.nullable(),
   deliveryLocationId: nullableString,
   deliveryLocationName: nullableString,
@@ -138,21 +152,21 @@ export const orderRecordSchema = z.strictObject({
   statusReason: nullableString,
   statusChangedAt: nullableString,
   revision: positiveInt,
-  lines: z.array(orderLineRecordSchema).max(MAX_ORDER_LINES),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  lines: array(orderLineRecordSchema).max(MAX_ORDER_LINES),
+  createdAt: string(),
+  updatedAt: string(),
 });
-export type OrderRecord = z.output<typeof orderRecordSchema>;
-export const orderSummarySchema = z.strictObject({
-  totalMatching: z.number().int().nonnegative(),
-  openCount: z.number().int().nonnegative(),
-  inProgressCount: z.number().int().nonnegative(),
-  completedCount: z.number().int().nonnegative(),
-  cancelledCount: z.number().int().nonnegative(),
+export type OrderRecord = ZodOutput<typeof orderRecordSchema>;
+export const orderSummarySchema = strictObject({
+  totalMatching: number().int().nonnegative(),
+  openCount: number().int().nonnegative(),
+  inProgressCount: number().int().nonnegative(),
+  completedCount: number().int().nonnegative(),
+  cancelledCount: number().int().nonnegative(),
 });
-export type OrderSummary = z.output<typeof orderSummarySchema>;
-export const orderSortKeySchema = z.enum(["date", "due", "party", "number"]);
-export type OrderSortKey = z.output<typeof orderSortKeySchema>;
+export type OrderSummary = ZodOutput<typeof orderSummarySchema>;
+export const orderSortKeySchema = zEnum(["date", "due", "party", "number"]);
+export type OrderSortKey = ZodOutput<typeof orderSortKeySchema>;
 
 /**
  * The cursor value follows the sort key, so one rule reads it for the API and
@@ -166,7 +180,7 @@ export function orderRegisterCursorValue(
   if (beforeValue === undefined) return undefined;
   if (sort === "date") return null;
   if (sort === "number") {
-    const value = z.coerce
+    const value = coerce
       .number()
       .int()
       .positive()
@@ -176,94 +190,92 @@ export function orderRegisterCursorValue(
   }
   if (sort === "due") {
     if (beforeValue === "") return { value: null };
-    const value = z.iso.date().safeParse(beforeValue);
+    const value = iso.date().safeParse(beforeValue);
     return value.success ? { value: value.data } : null;
   }
-  const value = z.string().min(1).max(250).safeParse(beforeValue);
+  const value = string().min(1).max(250).safeParse(beforeValue);
   return value.success ? { value: value.data } : null;
 }
 
-export const orderRegisterQuerySchema = z
-  .object({
-    company: id,
-    status: orderStatusSchema.optional(),
-    party: id.optional(),
-    denier: z.string().max(60).optional(),
-    q: z.string().trim().max(1000).optional(),
-    beforeDate: z.iso.date().optional(),
-    beforeId: id.optional(),
-    beforeValue: z.string().max(250).optional(),
-    edge: z.enum(["next", "prev"]).optional(),
-    sort: orderSortKeySchema.default("date"),
-    direction: z.enum(["asc", "desc"]).default("desc"),
-  })
-  .refine((query) => {
-    if ((query.beforeDate === undefined) !== (query.beforeId === undefined))
-      return false;
-    if (query.edge !== undefined && query.beforeId === undefined) return false;
-    if (query.sort === "date") return query.beforeValue === undefined;
-    if (query.beforeId === undefined) return query.beforeValue === undefined;
-    return (
-      query.beforeValue !== undefined &&
-      orderRegisterCursorValue(query.sort, query.beforeValue) !== null
-    );
-  });
-export type OrderRegisterQuery = z.output<typeof orderRegisterQuerySchema>;
-export const orderCursorSchema = z.strictObject({
-  date: z.iso.date(),
-  id,
-  value: z.union([z.string().max(250), z.number(), z.null()]).optional(),
-  edge: z.enum(["next", "prev"]).optional(),
+export const orderRegisterQuerySchema = object({
+  company: id,
+  status: orderStatusSchema.optional(),
+  party: id.optional(),
+  denier: string().max(60).optional(),
+  q: string().trim().max(1000).optional(),
+  beforeDate: iso.date().optional(),
+  beforeId: id.optional(),
+  beforeValue: string().max(250).optional(),
+  edge: zEnum(["next", "prev"]).optional(),
+  sort: orderSortKeySchema.default("date"),
+  direction: zEnum(["asc", "desc"]).default("desc"),
+}).refine((query) => {
+  if ((query.beforeDate === undefined) !== (query.beforeId === undefined))
+    return false;
+  if (query.edge !== undefined && query.beforeId === undefined) return false;
+  if (query.sort === "date") return query.beforeValue === undefined;
+  if (query.beforeId === undefined) return query.beforeValue === undefined;
+  return (
+    query.beforeValue !== undefined &&
+    orderRegisterCursorValue(query.sort, query.beforeValue) !== null
+  );
 });
-export type OrderCursor = z.output<typeof orderCursorSchema>;
-export const orderPageSchema = z.strictObject({
-  orders: z.array(orderRecordSchema),
+export type OrderRegisterQuery = ZodOutput<typeof orderRegisterQuerySchema>;
+export const orderCursorSchema = strictObject({
+  date: iso.date(),
+  id,
+  value: union([string().max(250), number(), zNull()]).optional(),
+  edge: zEnum(["next", "prev"]).optional(),
+});
+export type OrderCursor = ZodOutput<typeof orderCursorSchema>;
+export const orderPageSchema = strictObject({
+  orders: array(orderRecordSchema),
   nextCursor: orderCursorSchema.nullable(),
   prevCursor: orderCursorSchema.nullable().optional(),
   summary: orderSummarySchema,
 });
-export type OrderPage = z.output<typeof orderPageSchema>;
-export const orderEnvelopeSchema = z.strictObject({ order: orderRecordSchema });
+export type OrderPage = ZodOutput<typeof orderPageSchema>;
+export const orderEnvelopeSchema = strictObject({ order: orderRecordSchema });
 export const orderSaveResultSchema = orderEnvelopeSchema;
-export type OrderSaveResult = z.output<typeof orderSaveResultSchema>;
-export const orderCreateOperationLookupSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("unknown") }),
-  z.strictObject({
-    status: z.literal("committed"),
-    scope: z.literal(ORDER_CREATE_OPERATION_SCOPE),
-    createdAt: z.string(),
+export type OrderSaveResult = ZodOutput<typeof orderSaveResultSchema>;
+export const orderCreateOperationLookupSchema = discriminatedUnion("status", [
+  strictObject({ status: literal("unknown") }),
+  strictObject({
+    status: literal("committed"),
+    scope: literal(ORDER_CREATE_OPERATION_SCOPE),
+    createdAt: string(),
     result: orderSaveResultSchema,
   }),
 ]);
-export const orderDuplicateMatchSchema = z.strictObject({
+export const orderDuplicateMatchSchema = strictObject({
   orderId: id,
-  orderNumber: z.number().int().positive(),
-  date: z.iso.date(),
-  denier: z.string(),
+  orderNumber: number().int().positive(),
+  date: iso.date(),
+  denier: string(),
   colorId: nullableString,
   colorName: nullableString,
   status: orderStatusSchema,
 });
-export type OrderDuplicateMatch = z.output<typeof orderDuplicateMatchSchema>;
-export const orderDuplicateCheckResponseSchema = z.strictObject({
-  matches: z.array(orderDuplicateMatchSchema),
+export type OrderDuplicateMatch = ZodOutput<typeof orderDuplicateMatchSchema>;
+export const orderDuplicateCheckResponseSchema = strictObject({
+  matches: array(orderDuplicateMatchSchema),
 });
 export const orderLineSnapshotSchema = orderLineRecordSchema;
 export const orderSnapshotSchema = orderRecordSchema;
-export type OrderSnapshot = z.output<typeof orderSnapshotSchema>;
-export const orderHistoryVersionSchema = z.strictObject({
+export type OrderSnapshot = ZodOutput<typeof orderSnapshotSchema>;
+export const orderHistoryVersionSchema = strictObject({
   version: positiveInt,
-  kind: z.enum(["create", "edit", "delete", "restore"]),
-  byName: z.string(),
-  at: z.string(),
+  kind: zEnum(["create", "edit", "delete", "restore"]),
+  byName: string(),
+  at: string(),
   data: orderSnapshotSchema,
   before: orderSnapshotSchema.nullable().optional(),
 });
-export type OrderHistoryVersion = z.output<typeof orderHistoryVersionSchema>;
-export const orderHistoryPayloadSchema = z.strictObject({
-  versions: z.array(orderHistoryVersionSchema),
-  partyNames: z.record(z.string(), z.string()),
-  colorNames: z.record(z.string(), z.string()),
-  locationNames: z.record(z.string(), z.string()),
+export type OrderHistoryVersion = ZodOutput<typeof orderHistoryVersionSchema>;
+export const orderHistoryPayloadSchema = strictObject({
+  versions: array(orderHistoryVersionSchema),
+  partyNames: record(string(), string()),
+  colorNames: record(string(), string()),
+  locationNames: record(string(), string()),
 });
-export type OrderHistoryPayload = z.output<typeof orderHistoryPayloadSchema>;
+export type OrderHistoryPayload = ZodOutput<typeof orderHistoryPayloadSchema>;

@@ -3,22 +3,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash } from "lucide-react";
 import {
   DOSE_UNIT_LABEL,
-  canWork,
-  colorRecipeSaveSchema,
   convertDoseText,
   doseTextFromGramsPerKg,
   formatDoseText,
   gramsPerKgFromDoseText,
   type DoseUnit,
-  type MasterRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/recipe-dose";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { colorRecipeSaveSchema } from "@kataria-syntex/shared/color-recipe-save";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { randomId } from "@kataria-syntex/app-core/id";
 import {
-  useAuth,
-  randomId,
   saveColorRecipeEntry,
   deleteColorRecipeEntry,
-  friendlyError,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";

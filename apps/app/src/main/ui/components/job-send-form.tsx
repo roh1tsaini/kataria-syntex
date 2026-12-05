@@ -7,29 +7,32 @@ import {
   useRef,
   useState,
 } from "react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtDay,
-  fmtKg,
   IN_HOUSE_PARTY_ID,
-  jobSendExpectedReturnKg,
-  jobSendSchema,
   newMaster,
+  type MasterRecord,
+} from "@kataria-syntex/shared/masters";
+import {
+  jobSendExpectedReturnKg,
   roundJobKg,
+} from "@kataria-syntex/shared/job-work-core";
+import {
+  jobSendSchema,
   type JobSend,
   type JobSendColorPlanInput,
   type JobSendInput,
   type JobStock,
-  type MasterRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/job-work";
+import { randomId } from "@kataria-syntex/app-core/id";
 import {
   JobSendCreateSaveController,
-  toastSuccess,
-  useJobWorkPicks,
-  useAuth,
   type JobSendCreateSaveState,
-  randomId,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/job-send-create-save";
+import { useJobWorkPicks } from "@kataria-syntex/app-core/job-work";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { saveMasterRecord } from "@/lib/business-api";
 import { colorPickerOption } from "@/lib/master-options";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
@@ -57,6 +60,16 @@ import { Checkbox } from "@/ui/components/ui/checkbox";
 import "@/ui/styles/job-work.css";
 
 const SendPicker = memo(PickerField);
+
+/** Module scope: the field sheet re-maps its options whenever the array
+ *  identity changes, so a fresh literal per render rebuilt every row. */
+const SEND_MATERIAL_OPTIONS: readonly {
+  value: "raw" | "soft";
+  label: string;
+}[] = [
+  { value: "raw", label: "Raw yarn" },
+  { value: "soft", label: "Soft yarn (cones)" },
+];
 
 type BatchPlanDraft = {
   plannedKg: string;
@@ -871,10 +884,7 @@ export function JobSendForm({
                 label="Yarn being sent"
                 value={material}
                 onChange={changeMaterial}
-                options={[
-                  { value: "raw", label: "Raw yarn" },
-                  { value: "soft", label: "Soft yarn (cones)" },
-                ]}
+                options={SEND_MATERIAL_OPTIONS}
               />
               <section
                 className="receipt-weights-plain"
@@ -1153,6 +1163,10 @@ export function JobSendForm({
                       {individual &&
                         Array.from({ length: safeBatchCount }, (_, index) => (
                           <BatchColorPicker
+                            // A dye batch is its slot: the colours and plans
+                            // are stored by batch number, and the count only
+                            // ever grows at the end or trims from it, so the
+                            // position is the batch's stable identity.
                             key={index}
                             index={index}
                             value={colors[index] ?? colorId}

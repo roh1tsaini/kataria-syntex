@@ -1,13 +1,9 @@
 import { asc, inArray, sql } from "drizzle-orm";
 import type { JobSend } from "@kataria-syntex/shared/job-work";
-import {
-  introducesOrdinaryWorkerReturn,
-  resolveWorkerBalance,
-} from "@kataria-syntex/shared";
-import type {
-  WorkerArrivalInput,
-  WorkerReturnContribution,
-} from "@kataria-syntex/shared";
+import { introducesOrdinaryWorkerReturn } from "@kataria-syntex/shared/worker-arrival";
+import { resolveWorkerBalance } from "@kataria-syntex/shared/worker-balance";
+import type { WorkerArrivalInput } from "@kataria-syntex/shared/worker-arrival";
+import type { WorkerReturnContribution } from "@kataria-syntex/shared/worker-return";
 import { workerSendBalances } from "../db/worker-returns";
 import type { Transaction } from "../lib/db";
 import { JobWorkError } from "./job-work-calculations";

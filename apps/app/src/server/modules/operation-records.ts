@@ -22,26 +22,30 @@ import type { StockOperationReference } from "@kataria-syntex/shared/stock-opera
 import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
+  operationPermissions,
+} from "@kataria-syntex/shared/packing-challan-core";
+import {
   challanRecordSchema,
   challanSeriesSchema,
-  operationPermissions,
   operationRequestResultSchema,
   packingRecordSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
 import type {
   ChallanRecord,
-  ChallanRegisterCriteria,
   ChallanSave,
-  ChallanSeriesSetting,
   ChallanSeriesSettingsSave,
+  OperationRecords,
+  PackingRecord,
+  PackingSave,
+} from "@kataria-syntex/shared/packing-challan";
+import type {
+  ChallanRegisterCriteria,
+  ChallanSeriesSetting,
   ChallanType,
   OperationCursor,
   OperationKind,
-  OperationRecords,
-  PackingRecord,
   PackingRegisterCriteria,
-  PackingSave,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
@@ -84,9 +88,9 @@ type OperationRecord = PackingRecord | ChallanRecord;
 
 function decode<K extends OperationKind>(
   kind: K,
-  row: Row,
+  row: Pick<Row, "data">,
 ): OperationRecords[K];
-function decode(kind: OperationKind, row: Row): OperationRecord {
+function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
   const schema = kind === "packing" ? packingRecordSchema : challanRecordSchema;
   return schema.parse(JSON.parse(row.data));
 }
@@ -1121,7 +1125,9 @@ export async function listOperationBin(db: Db) {
 }
 
 export function operationBinItem(
-  row: Row & { companyName: string | null },
+  row: Pick<Row, "id" | "kind" | "data" | "deletedAt"> & {
+    companyName: string | null;
+  },
 ): RecycleItem | null {
   if (!row.deletedAt || (row.kind !== "packing" && row.kind !== "challan")) {
     return null;

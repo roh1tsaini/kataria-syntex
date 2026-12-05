@@ -3,14 +3,16 @@
  * party masters) into the typed view models the printed documents take.
  * Nothing here fetches or prints, so every rule is unit-testable.
  */
+import { shadeText } from "@kataria-syntex/shared/challan-view";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import type {
+  ChallanRecord,
+  PackingRecord,
+} from "@kataria-syntex/shared/packing-challan";
 import {
   challanRowWeights,
   packingBoxWeights,
-  shadeText,
-  type ChallanRecord,
-  type MasterRecord,
-  type PackingRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
 import type { CartonStickerView } from "./carton-sticker-html";
 import type { DispatchReportView } from "./dispatch-report-html";
 import { financialYearLabel, printBoxNo } from "./print-format";

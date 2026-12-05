@@ -1,4 +1,18 @@
-import { z } from "zod";
+import {
+  array,
+  boolean,
+  discriminatedUnion,
+  iso,
+  literal,
+  object,
+  strictObject,
+  string,
+  union,
+  enum as zEnum,
+  null as zNull,
+  number as zNumber,
+} from "zod";
+import type { infer as ZodInfer } from "zod";
 import {
   CHALLAN_SERIES,
   challanRowWeights,
@@ -7,9 +21,9 @@ import {
   type PackingSummary,
 } from "./packing-challan-core";
 
-export const operationIdSchema = z.string().trim().min(1).max(36).toLowerCase();
+export const operationIdSchema = string().trim().min(1).max(36).toLowerCase();
 const id = operationIdSchema;
-const text = (max: number) => z.string().trim().max(max);
+const text = (max: number) => string().trim().max(max);
 const quantity = (max: number, whole = false) =>
   text(24).refine((value) => {
     if (!value) return true;
@@ -25,22 +39,22 @@ const quantity = (max: number, whole = false) =>
 const count = quantity(1_000_000, true);
 const weight = quantity(100_000_000);
 
-const box = z.object({
+const box = object({
   key: id,
   boxNo: text(32),
-  unit: z.enum(["kg", "g"]),
+  unit: zEnum(["kg", "g"]),
   gross: weight,
   cones: count.refine((value) => value !== ""),
-  manualLess: z.boolean(),
+  manualLess: boolean(),
   less: weight,
-  isReject: z.boolean(),
+  isReject: boolean(),
   rejectNote: text(160),
 });
 
-const packing = z.object({
+const packing = object({
   companyId: id,
   sourceBatchId: id,
-  date: z.iso.date(),
+  date: iso.date(),
   lotNo: text(40),
   colorId: id.nullable(),
   colorLabel: text(120),
@@ -49,12 +63,12 @@ const packing = z.object({
   customerName: text(120).default(""),
   tubeTareId: id.nullable(),
   tubeTareLabel: text(120),
-  tubeGrams: z.number().nonnegative().max(1_000_000),
+  tubeGrams: zNumber().nonnegative().max(1_000_000),
   boxTareId: id.nullable(),
   boxTareLabel: text(120),
-  boxGrams: z.number().nonnegative().max(1_000_000),
+  boxGrams: zNumber().nonnegative().max(1_000_000),
   remarks: text(1000),
-  boxes: z.array(box).min(1).max(100),
+  boxes: array(box).min(1).max(100),
 });
 
 export const packingFieldsSchema = packing.refine(
@@ -66,9 +80,9 @@ export const packingFieldsSchema = packing.refine(
         packingBoxWeights(row, value.tubeGrams, value.boxGrams).netKg > 0,
     ),
 );
-export type PackingFields = z.infer<typeof packing>;
+export type PackingFields = ZodInfer<typeof packing>;
 
-const item = z.object({
+const item = object({
   key: id,
   sourceBatchId: id.nullable(),
   boxNo: text(32),
@@ -87,12 +101,12 @@ export const challanSeriesSchema = text(16)
   .regex(/^[A-Za-z0-9/-]+$/)
   .toUpperCase();
 
-const challan = z.object({
+const challan = object({
   companyId: id,
-  challanType: z.enum(["delivery", "job_send", "return", "custom"]),
+  challanType: zEnum(["delivery", "job_send", "return", "custom"]),
   seriesCode: challanSeriesSchema,
   customHeading: text(120),
-  date: z.iso.date(),
+  date: iso.date(),
   partyId: id,
   partyName: text(120).min(1),
   deliveryLocationId: id.nullable(),
@@ -113,7 +127,7 @@ const challan = z.object({
   invoiceNo: text(60).default(""),
   hsnCode: text(16),
   remarks: text(1000),
-  rows: z.array(item).min(1).max(100),
+  rows: array(item).min(1).max(100),
 });
 
 export const challanFieldsSchema = challan.refine((value) => {
@@ -141,48 +155,48 @@ export const challanFieldsSchema = challan.refine((value) => {
     )
   );
 });
-export type ChallanFields = z.infer<typeof challan>;
+export type ChallanFields = ZodInfer<typeof challan>;
 
-const revision = z.number().int().positive().max(2_147_483_647);
+const revision = zNumber().int().positive().max(2_147_483_647);
 const save = {
   revision: revision.nullable(),
   reason: text(1000).default(""),
 };
-export const packingSaveSchema = z.object({
+export const packingSaveSchema = object({
   ...save,
   fields: packingFieldsSchema,
 });
-export const challanSaveSchema = z.object({
+export const challanSaveSchema = object({
   ...save,
   fields: challanFieldsSchema,
 });
-export const operationDeleteSchema = z.object({ revision });
-export const operationRequestResultSchema = z.object({ id });
-export const operationSaveStatusSchema = z.discriminatedUnion("status", [
-  z.object({
-    status: z.literal("committed"),
+export const operationDeleteSchema = object({ revision });
+export const operationRequestResultSchema = object({ id });
+export const operationSaveStatusSchema = discriminatedUnion("status", [
+  object({
+    status: literal("committed"),
     result: operationRequestResultSchema,
   }),
-  z.object({ status: z.literal("not_saved") }),
-  z.object({ status: z.literal("unknown") }),
+  object({ status: literal("not_saved") }),
+  object({ status: literal("unknown") }),
 ]);
 
 const record = {
   id,
   revision,
-  updatedAt: z.iso.datetime(),
-  totalCones: z.number(),
-  totalGrossKg: z.number(),
-  totalLessKg: z.number(),
-  totalNetKg: z.number(),
+  updatedAt: iso.datetime(),
+  totalCones: zNumber(),
+  totalGrossKg: zNumber(),
+  totalLessKg: zNumber(),
+  totalNetKg: zNumber(),
 };
 
 export const packingRecordSchema = packing.extend({
   ...record,
   financialYear: text(16).default(""),
-  boxes: z.array(box.extend({ batchId: id })),
-  totalBoxes: z.number(),
-  rejectBoxes: z.number(),
+  boxes: array(box.extend({ batchId: id })),
+  totalBoxes: zNumber(),
+  rejectBoxes: zNumber(),
 });
 
 export const challanRecordSchema = challan.extend({
@@ -190,80 +204,78 @@ export const challanRecordSchema = challan.extend({
   challanNo: text(32).min(1),
   financialYear: text(16).default(""),
   reason: text(1000),
-  totalRows: z.number(),
-  totalBags: z.number(),
+  totalRows: zNumber(),
+  totalBags: zNumber(),
 });
 
-export const challanSeriesSettingInputSchema = z.object({
+export const challanSeriesSettingInputSchema = object({
   series: challanSeriesSchema.refine(
     (value) => value !== "JW1" && value !== "BOX",
   ),
-  resetOnFinancialYear: z.boolean(),
+  resetOnFinancialYear: boolean(),
 });
 
-export const challanSeriesSettingsSaveSchema = z.object({
+export const challanSeriesSettingsSaveSchema = object({
   companyId: id,
-  settings: z
-    .array(challanSeriesSettingInputSchema)
+  settings: array(challanSeriesSettingInputSchema)
     .max(50)
     .refine(
       (rows) => new Set(rows.map((row) => row.series)).size === rows.length,
     ),
 });
 
-export type ChallanSeriesSettingsSave = z.infer<
+export type ChallanSeriesSettingsSave = ZodInfer<
   typeof challanSeriesSettingsSaveSchema
 >;
 
-export const challanSeriesSettingSchema = z.object({
+export const challanSeriesSettingSchema = object({
   series: challanSeriesSchema,
-  challanType: z.enum(["delivery", "job_send", "return", "custom"]),
+  challanType: zEnum(["delivery", "job_send", "return", "custom"]),
   label: text(120),
-  resetOnFinancialYear: z.boolean(),
+  resetOnFinancialYear: boolean(),
   financialYear: text(16),
   nextNumber: text(32),
 });
 
-export const challanNextNumberSchema = z.object({
+export const challanNextNumberSchema = object({
   challanNo: text(32).min(1),
   financialYear: text(16),
-  resetOnFinancialYear: z.boolean(),
+  resetOnFinancialYear: boolean(),
 });
 
-export const operationCursorSchema = z.strictObject({
-  scope: z.string().min(1).max(128),
+export const operationCursorSchema = strictObject({
+  scope: string().min(1).max(128),
   id,
-  date: z.iso.date(),
-  value: z.union([z.string().max(250), z.number(), z.null()]).optional(),
+  date: iso.date(),
+  value: union([string().max(250), zNumber(), zNull()]).optional(),
 });
 
-export const packingRegisterCriteriaSchema = z.object({
+export const packingRegisterCriteriaSchema = object({
   company: id,
   q: text(1000).optional(),
-  first: z.iso.date().optional(),
-  last: z.iso.date().optional(),
-  rejectOnly: z
-    .enum(["1", "true", "0", "false"])
+  first: iso.date().optional(),
+  last: iso.date().optional(),
+  rejectOnly: zEnum(["1", "true", "0", "false"])
     .optional()
     .transform((v) => v === "1" || v === "true"),
-  sort: z.enum(["date", "lotNo", "netKg"]).default("date"),
-  direction: z.enum(["asc", "desc"]).default("desc"),
+  sort: zEnum(["date", "lotNo", "netKg"]).default("date"),
+  direction: zEnum(["asc", "desc"]).default("desc"),
 });
 
-export const challanRegisterCriteriaSchema = z.object({
+export const challanRegisterCriteriaSchema = object({
   company: id,
   q: text(1000).optional(),
-  first: z.iso.date().optional(),
-  last: z.iso.date().optional(),
-  challanType: z.enum(["delivery", "job_send", "return", "custom"]).optional(),
-  sort: z.enum(["date", "challanNo", "partyName", "netKg"]).default("date"),
-  direction: z.enum(["asc", "desc"]).default("desc"),
+  first: iso.date().optional(),
+  last: iso.date().optional(),
+  challanType: zEnum(["delivery", "job_send", "return", "custom"]).optional(),
+  sort: zEnum(["date", "challanNo", "partyName", "netKg"]).default("date"),
+  direction: zEnum(["asc", "desc"]).default("desc"),
 });
 
-export type PackingRecord = z.infer<typeof packingRecordSchema>;
-export type ChallanRecord = z.infer<typeof challanRecordSchema>;
-export type PackingSave = z.infer<typeof packingSaveSchema>;
-export type ChallanSave = z.infer<typeof challanSaveSchema>;
+export type PackingRecord = ZodInfer<typeof packingRecordSchema>;
+export type ChallanRecord = ZodInfer<typeof challanRecordSchema>;
+export type PackingSave = ZodInfer<typeof packingSaveSchema>;
+export type ChallanSave = ZodInfer<typeof challanSaveSchema>;
 export type OperationRecords = {
   packing: PackingRecord;
   challan: ChallanRecord;

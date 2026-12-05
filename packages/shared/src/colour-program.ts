@@ -1,13 +1,22 @@
-import { z } from "zod";
+import {
+  array,
+  iso,
+  number,
+  object,
+  strictObject,
+  string,
+  uuid,
+  enum as zEnum,
+} from "zod";
+import type { input as ZodInput, output as ZodOutput } from "zod";
 import { roundJobKg } from "./job-work-core";
 
-const id = z.string().trim().min(1).max(36);
-const kg = z.number().finite().min(0.001).max(100_000_000);
-const nonNegativeKg = z.number().finite().min(0).max(100_000_000);
-const positiveInt = z.number().int().safe().positive();
+const id = string().trim().min(1).max(36);
+const kg = number().finite().min(0.001).max(100_000_000);
+const nonNegativeKg = number().finite().min(0).max(100_000_000);
+const positiveInt = number().int().safe().positive();
 const text = (max: number) =>
-  z
-    .string()
+  string()
     .trim()
     .max(max)
     .nullable()
@@ -33,52 +42,52 @@ export function colourProgramStatus(
     : "delivered";
 }
 
-export const colourProgramDeliverySchema = z.object({
-  id: z.uuid().toLowerCase(),
-  date: z.iso.date(),
+export const colourProgramDeliverySchema = object({
+  id: uuid().toLowerCase(),
+  date: iso.date(),
   kg,
   challanNo: text(60),
   notes: text(500),
-  byName: z.string(),
-  createdAt: z.string(),
+  byName: string(),
+  createdAt: string(),
 });
-export type ColourProgramDelivery = z.output<
+export type ColourProgramDelivery = ZodOutput<
   typeof colourProgramDeliverySchema
 >;
 
-export const colourProgramEntrySchema = z.object({
-  id: z.uuid().toLowerCase(),
+export const colourProgramEntrySchema = object({
+  id: uuid().toLowerCase(),
   companyId: id,
-  date: z.iso.date(),
+  date: iso.date(),
   sendId: id.nullable(),
-  sendNumber: z.string().nullable(),
+  sendNumber: string().nullable(),
   sendRowId: id.nullable(),
   workerId: id.nullable(),
-  workerName: z.string().nullable(),
-  denier: z.string().trim().max(60).nullable(),
+  workerName: string().nullable(),
+  denier: string().trim().max(60).nullable(),
   colorId: id.nullable(),
-  colorCode: z.string().nullable(),
-  colorName: z.string().nullable(),
+  colorCode: string().nullable(),
+  colorName: string().nullable(),
   deliveryPartyId: id.nullable(),
-  deliveryPartyName: z.string().nullable(),
+  deliveryPartyName: string().nullable(),
   brokerId: id.nullable(),
-  brokerName: z.string().nullable(),
+  brokerName: string().nullable(),
   plannedKg: kg,
   deliveredKg: nonNegativeKg,
-  pendingKg: z.number().finite(),
-  status: z.enum(["pending", "partial", "delivered"]),
+  pendingKg: number().finite(),
+  status: zEnum(["pending", "partial", "delivered"]),
   notes: text(500),
-  deliveries: z.array(colourProgramDeliverySchema),
+  deliveries: array(colourProgramDeliverySchema),
   revision: positiveInt,
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  createdAt: string(),
+  updatedAt: string(),
 });
-export type ColourProgramEntry = z.output<typeof colourProgramEntrySchema>;
+export type ColourProgramEntry = ZodOutput<typeof colourProgramEntrySchema>;
 
-export const colourProgramCreateSchema = z.object({
-  id: z.uuid().toLowerCase(),
+export const colourProgramCreateSchema = object({
+  id: uuid().toLowerCase(),
   companyId: id,
-  date: z.iso.date(),
+  date: iso.date(),
   workerId: id.nullable().default(null),
   denier: text(60).default(null),
   colorId: id.nullable().default(null),
@@ -87,20 +96,20 @@ export const colourProgramCreateSchema = z.object({
   plannedKg: kg,
   notes: text(500).default(null),
 });
-export type ColourProgramCreateInput = z.input<
+export type ColourProgramCreateInput = ZodInput<
   typeof colourProgramCreateSchema
 >;
 
-export const colourProgramDeliveryCreateSchema = z.object({
-  id: z.uuid().toLowerCase(),
+export const colourProgramDeliveryCreateSchema = object({
+  id: uuid().toLowerCase(),
   companyId: id,
-  entryId: z.uuid().toLowerCase(),
-  date: z.iso.date(),
+  entryId: uuid().toLowerCase(),
+  date: iso.date(),
   kg,
   challanNo: text(60).default(null),
   notes: text(500).default(null),
 });
-export type ColourProgramDeliveryCreateInput = z.input<
+export type ColourProgramDeliveryCreateInput = ZodInput<
   typeof colourProgramDeliveryCreateSchema
 >;
 
@@ -108,11 +117,11 @@ export type ColourProgramDeliveryCreateInput = z.input<
  * The editable facts of one entry. `revision` is the entry version the page
  * loaded, so a save never overwrites a newer change, the same check orders use.
  */
-export const colourProgramUpdateSchema = z.object({
-  id: z.uuid().toLowerCase(),
+export const colourProgramUpdateSchema = object({
+  id: uuid().toLowerCase(),
   companyId: id,
   revision: positiveInt,
-  date: z.iso.date(),
+  date: iso.date(),
   workerId: id.nullable().default(null),
   denier: text(60).default(null),
   colorId: id.nullable().default(null),
@@ -121,33 +130,33 @@ export const colourProgramUpdateSchema = z.object({
   plannedKg: kg,
   notes: text(500).default(null),
 });
-export type ColourProgramUpdateInput = z.output<
+export type ColourProgramUpdateInput = ZodOutput<
   typeof colourProgramUpdateSchema
 >;
 
-export const colourProgramQuerySchema = z.object({
+export const colourProgramQuerySchema = object({
   company: id,
-  q: z.string().trim().max(200).optional(),
-  status: z.enum(["all", "pending", "delivered"]).default("all"),
+  q: string().trim().max(200).optional(),
+  status: zEnum(["all", "pending", "delivered"]).default("all"),
   workerId: id.optional(),
   deliveryPartyId: id.optional(),
   brokerId: id.optional(),
 });
-export type ColourProgramQuery = z.output<typeof colourProgramQuerySchema>;
+export type ColourProgramQuery = ZodOutput<typeof colourProgramQuerySchema>;
 
-export const colourProgramSummarySchema = z.object({
+export const colourProgramSummarySchema = object({
   plannedKg: nonNegativeKg,
   deliveredKg: nonNegativeKg,
-  pendingKg: z.number().finite(),
-  pendingCount: z.number().int().nonnegative(),
-  deliveredCount: z.number().int().nonnegative(),
+  pendingKg: number().finite(),
+  pendingCount: number().int().nonnegative(),
+  deliveredCount: number().int().nonnegative(),
 });
 
-export const colourProgramListResponseSchema = z.object({
-  items: z.array(colourProgramEntrySchema),
+export const colourProgramListResponseSchema = object({
+  items: array(colourProgramEntrySchema),
   summary: colourProgramSummarySchema,
 });
-export type ColourProgramListResponse = z.output<
+export type ColourProgramListResponse = ZodOutput<
   typeof colourProgramListResponseSchema
 >;
 
@@ -155,54 +164,54 @@ export type ColourProgramListResponse = z.output<
  * The entry facts saved in Change history. Only editable fields are kept, and
  * names resolve from the ids at read time so renamed parties stay current.
  */
-export const colourProgramSnapshotSchema = z.object({
-  date: z.iso.date(),
+export const colourProgramSnapshotSchema = object({
+  date: iso.date(),
   workerId: id.nullable(),
-  denier: z.string().trim().max(60).nullable(),
+  denier: string().trim().max(60).nullable(),
   colorId: id.nullable(),
   deliveryPartyId: id.nullable(),
   brokerId: id.nullable(),
   plannedKg: kg,
-  notes: z.string().trim().max(500).nullable(),
+  notes: string().trim().max(500).nullable(),
 });
-export type ColourProgramSnapshot = z.output<
+export type ColourProgramSnapshot = ZodOutput<
   typeof colourProgramSnapshotSchema
 >;
 
 /** One saved version with the party and shade names resolved for display. */
-export const colourProgramHistorySnapshotSchema = z.strictObject({
-  date: z.iso.date(),
+export const colourProgramHistorySnapshotSchema = strictObject({
+  date: iso.date(),
   workerId: id.nullable(),
-  workerName: z.string().nullable(),
-  denier: z.string().nullable(),
+  workerName: string().nullable(),
+  denier: string().nullable(),
   colorId: id.nullable(),
-  colorName: z.string().nullable(),
+  colorName: string().nullable(),
   deliveryPartyId: id.nullable(),
-  deliveryPartyName: z.string().nullable(),
+  deliveryPartyName: string().nullable(),
   brokerId: id.nullable(),
-  brokerName: z.string().nullable(),
+  brokerName: string().nullable(),
   plannedKg: kg,
-  notes: z.string().nullable(),
+  notes: string().nullable(),
 });
-export type ColourProgramHistorySnapshot = z.output<
+export type ColourProgramHistorySnapshot = ZodOutput<
   typeof colourProgramHistorySnapshotSchema
 >;
 
-export const colourProgramHistoryVersionSchema = z.strictObject({
-  version: z.number().int().positive().safe(),
-  kind: z.enum(["create", "edit", "delete"]),
-  byName: z.string(),
-  at: z.string(),
+export const colourProgramHistoryVersionSchema = strictObject({
+  version: number().int().positive().safe(),
+  kind: zEnum(["create", "edit", "delete"]),
+  byName: string(),
+  at: string(),
   data: colourProgramHistorySnapshotSchema,
   before: colourProgramHistorySnapshotSchema.nullable().optional(),
 });
-export type ColourProgramHistoryVersion = z.output<
+export type ColourProgramHistoryVersion = ZodOutput<
   typeof colourProgramHistoryVersionSchema
 >;
 
-export const colourProgramHistoryPayloadSchema = z.strictObject({
-  versions: z.array(colourProgramHistoryVersionSchema),
+export const colourProgramHistoryPayloadSchema = strictObject({
+  versions: array(colourProgramHistoryVersionSchema),
 });
-export type ColourProgramHistoryPayload = z.output<
+export type ColourProgramHistoryPayload = ZodOutput<
   typeof colourProgramHistoryPayloadSchema
 >;

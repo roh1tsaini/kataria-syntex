@@ -24,7 +24,7 @@ import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type {
   MasterRegisterCriteria,
   MasterRegisterCursor,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/register-page";
 import { parseTags } from "../lib/tags";
 import {
   colors,

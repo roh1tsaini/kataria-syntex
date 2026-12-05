@@ -9,17 +9,13 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
-import {
-  canWork,
-  financialYearLabel,
-  fmtKg,
-  packingFieldsSchema,
-} from "@kataria-syntex/shared";
-import {
-  useAuth,
-  randomId,
-  saveOperationEntry,
-} from "@kataria-syntex/app-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { fmtKg } from "@kataria-syntex/shared/format";
+import { packingFieldsSchema } from "@kataria-syntex/shared/packing-challan";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { saveOperationEntry } from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateOperations,
   useOperationStock,
@@ -785,11 +781,12 @@ export function PackingForm({
         !initialDraft.denier),
     ),
   );
-  // `autoOpenDetails` arriving is a one-shot: remember it in a ref so the
-  // reopen never costs a second render of the whole form.
-  const autoOpenSeen = useRef(autoOpenDetails);
-  if (autoOpenSeen.current !== autoOpenDetails) {
-    autoOpenSeen.current = autoOpenDetails;
+  // `autoOpenDetails` arriving is a one-shot: the value it last took is state,
+  // so a repeated render — Concurrent mode, StrictMode, or a hidden Activity —
+  // reaches the same answer without writing a ref during render.
+  const [wasAutoOpen, setWasAutoOpen] = useState(autoOpenDetails);
+  if (wasAutoOpen !== autoOpenDetails) {
+    setWasAutoOpen(autoOpenDetails);
     if (autoOpenDetails) setDetailsOpen(true);
   }
 
@@ -1412,7 +1409,7 @@ export function PackingForm({
                 });
                 const nextEmpty = !nextLot.trim() || !nextColor || !nextDenier;
                 setDetailsOpen(nextEmpty);
-                autoOpenSeen.current = nextEmpty;
+                setWasAutoOpen(nextEmpty);
               }}
             />
           )}

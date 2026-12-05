@@ -1,22 +1,23 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcwClock } from "lucide-react";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
-  friendlyError,
   readOperationHistory,
   restoreOperationVersionEntry,
-  toastError,
-  toastUpdate,
-  useAuth,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError, toastUpdate } from "@kataria-syntex/app-core/toast";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   challanRecordSchema,
-  operationPermissions,
   packingRecordSchema,
-  type HistoryKind,
+} from "@kataria-syntex/shared/packing-challan";
+import {
+  operationPermissions,
   type OperationKind,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
+import type { HistoryKind } from "@kataria-syntex/shared/business";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
 import { useConfirm } from "@/ui/components/confirm-dialog";

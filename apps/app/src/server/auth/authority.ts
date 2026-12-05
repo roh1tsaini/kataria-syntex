@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { appSettings, devices, sessions, users } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import { AuthorizationError } from "./errors";
+import { OWNER_SETTING_KEY } from "./owner-setting";
 import { authenticatedIdentity, type AuthContext } from "./session";
 
 export type LockedUser = Pick<
@@ -16,7 +17,6 @@ export type LockedUser = Pick<
   | "approvedBy"
   | "approvedAt"
 >;
-export const OWNER_SETTING_KEY = "super_admin_user_id";
 
 export async function configuredOwnerId(db: Db): Promise<string | null> {
   const row = (
@@ -29,7 +29,11 @@ export async function configuredOwnerId(db: Db): Promise<string | null> {
   return row?.value && row.value.length <= 36 ? row.value : null;
 }
 
-/** All involved users precede devices/sessions. Sorting also serializes cross-user approvals. */
+/**
+ * All involved users precede devices/sessions. One ascending id order both
+ * serializes cross-user approvals and keeps the lock order the same for every
+ * caller, in a single round trip.
+ */
 export async function lockUsers(
   tx: Transaction,
   userIds: readonly string[],
@@ -37,29 +41,23 @@ export async function lockUsers(
   const ids = [...new Set(userIds)].sort();
   if (!ids.length || ids.length > 2 || ids.some((id) => !id || id.length > 36))
     throw new AuthorizationError();
-  const result = new Map<string, LockedUser>();
-  for (const id of ids) {
-    const row = (
-      await tx
-        .select({
-          id: users.id,
-          name: users.name,
-          phone: users.phone,
-          email: users.email,
-          role: users.role,
-          status: users.status,
-          permissionVersion: users.permissionVersion,
-          approvedBy: users.approvedBy,
-          approvedAt: users.approvedAt,
-        })
-        .from(users)
-        .where(eq(users.id, id))
-        .limit(1)
-        .for("update")
-    )[0];
-    if (row) result.set(id, row);
-  }
-  return result;
+  const rows = await tx
+    .select({
+      id: users.id,
+      name: users.name,
+      phone: users.phone,
+      email: users.email,
+      role: users.role,
+      status: users.status,
+      permissionVersion: users.permissionVersion,
+      approvedBy: users.approvedBy,
+      approvedAt: users.approvedAt,
+    })
+    .from(users)
+    .where(inArray(users.id, ids))
+    .orderBy(asc(users.id))
+    .for("update");
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
 export async function lockDevices(

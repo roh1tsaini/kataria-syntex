@@ -110,7 +110,16 @@ class PermissionsPlugin : Plugin() {
         ) return GRANTED
 
         // Android's live answer takes priority over Capacitor's saved denial.
-        if (ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)) {
+        // The bridge calls this on a worker, and the activity may already be
+        // gone (torn down, or cleared while the call was queued). The
+        // framework's call is @NonNull, so it is only made while the activity
+        // can still answer; anything else falls through to Capacitor's memory.
+        val currentActivity = activity
+        if (currentActivity != null &&
+            !currentActivity.isFinishing &&
+            !currentActivity.isDestroyed &&
+            ActivityCompat.shouldShowRequestPermissionRationale(currentActivity, Manifest.permission.CAMERA)
+        ) {
             return PROMPT
         }
         return if (getPermissionState(CAMERA) == PermissionState.DENIED) DENIED else PROMPT
@@ -126,12 +135,22 @@ class PermissionsPlugin : Plugin() {
         JSObject().put("permission", permission).put("status", permissionStatus(permission))
 
     private fun launchPermissionAction(call: PluginCall, action: () -> Unit) {
-        activity.runOnUiThread {
+        // Captured once: the plugin can be torn down while the call is queued,
+        // and posting to a destroyed activity throws instead of rejecting.
+        val currentActivity = activity ?: run {
+            call.reject("permission_action_failed")
+            return
+        }
+        if (currentActivity.isFinishing || currentActivity.isDestroyed) {
+            call.reject("permission_action_failed")
+            return
+        }
+        currentActivity.runOnUiThread {
             if (activeCall != null) {
                 call.reject("permission_in_progress")
                 return@runOnUiThread
             }
-            if (activity.isFinishing || activity.isDestroyed) {
+            if (currentActivity.isFinishing || currentActivity.isDestroyed) {
                 call.reject("permission_action_failed")
                 return@runOnUiThread
             }

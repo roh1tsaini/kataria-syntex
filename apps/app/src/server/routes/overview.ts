@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import {
   overviewCriteriaSchema,
   overviewCursorSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/overview";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";

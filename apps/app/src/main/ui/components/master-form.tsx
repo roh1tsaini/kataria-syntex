@@ -1,19 +1,18 @@
 import { useMemo, useId, useRef, useState } from "react";
-import {
-  ApiError,
-  friendlyError,
-  toastSuccess,
-  toastUpdate,
-  useAuth,
-} from "@kataria-syntex/app-core";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import {
   MASTER_LISTS,
-  canWork,
+  type MasterKind,
+} from "@kataria-syntex/shared/master-kinds";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import {
   masterInputSchema,
   newMaster,
-  type MasterKind,
   type MasterRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/masters";
 import { saveMasterRecord } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
 import {

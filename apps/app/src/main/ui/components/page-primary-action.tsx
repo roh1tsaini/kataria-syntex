@@ -10,7 +10,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/ui/components/ui/button";
-import { hasOpenOverlay, hasOpenWorkDialog } from "@/ui/components/work-tabs";
+import { hasOpenOverlay } from "@/ui/components/work-tabs";
+import {
+  hasOpenWorkDialog,
+  hasVisibleWorkPage,
+} from "@/ui/lib/overlay-registry";
 import {
   isAnchorVisible,
   useAnchorVisible,
@@ -149,14 +153,9 @@ export function PagePrimaryAction({
       }
       // The floating calculator and other overlays keep N for themselves.
       if (hasOpenWorkDialog() || hasOpenOverlay()) return;
-      const workPageOpen = Array.from(
-        document.querySelectorAll<HTMLElement>("[data-work-page]"),
-      ).some(
-        (element) =>
-          element.getClientRects().length > 0 &&
-          !element.closest("[hidden], [inert], .shell-page-exit"),
-      );
-      if (workPageOpen) return;
+      // A work page on screen owns the key through its own action; the
+      // registry answers from the mounted pages instead of a document sweep.
+      if (hasVisibleWorkPage()) return;
       const buttonEl = buttonRef.current;
       if (
         !buttonEl ||

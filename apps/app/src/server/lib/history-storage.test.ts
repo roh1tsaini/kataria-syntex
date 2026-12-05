@@ -22,7 +22,7 @@ type Step = {
   types?: { name: string; type: string }[];
   changed?: number;
   error?: { code: string; message: string };
-  inspect?: (body: object) => void;
+  inspect?: (body: { query: string }) => void;
 };
 
 function database(steps: Step[]): { db: Database; done: () => void } {
@@ -45,7 +45,7 @@ function database(steps: Step[]): { db: Database; done: () => void } {
       const step = steps[cursor++];
       if (!step) throw new Error("unexpected_test_query");
       expect(body.query).toMatch(step.query);
-      step.inspect?.(body);
+      step.inspect?.({ query: body.query });
       if (cursor > 1 && steps[0]?.query.test("BEGIN")) {
         expect(init?.headers["TiDB-Session"]).toBe("history-session");
       }
@@ -75,24 +75,46 @@ const floor: Step = {
   query: /^insert into .history_version_counters.*GREATEST/,
   changed: 1,
 };
-const legacy = (version?: number): Step => ({
-  query: /^select .*history.*order by .*version.*limit/,
-  rows: version === undefined ? [] : [[String(version)]],
-  types: [{ name: "version", type: "INT" }],
+/**
+ * The one locked read answers both numbers: the counter and the newest version
+ * the record still retains. The plain `last_version` column with `limit 1` on
+ * the primary key is what keeps TiDB on `PointGet` + `SelectLock`, so the row it
+ * locks is the counter itself; an aggregate over that row would lock nothing.
+ */
+const counterRead =
+  /^select `last_version`, COALESCE\(.*\) as `legacy_max` from `history_version_counters` where `history_version_counters`\.`key` = .* limit .* for update$/;
+const counter = (lastVersion: number, legacyMax: number): Step => ({
+  query: counterRead,
+  inspect: (body) => {
+    expect(body.query).toContain("MAX(`history`.`version`)");
+    expect(body.query).not.toMatch(/max\(`last_version`\)/i);
+  },
+  rows: [[String(lastVersion), String(legacyMax)]],
+  types: [
+    { name: "last_version", type: "INT" },
+    { name: "legacy_max", type: "INT" },
+  ],
 });
-const counterMiss: Step = {
-  query: /^select .*history_version_counters.*for update$/,
-  types: [{ name: "last_version", type: "INT" }],
+/** The locked read of a counter row that does not exist yet answers no rows. */
+const noCounter: Step = {
+  query: counterRead,
+  types: [
+    { name: "last_version", type: "INT" },
+    { name: "legacy_max", type: "INT" },
+  ],
 };
-const counter = (version: number): Step => ({
-  query: /^select .*history_version_counters.*for update$/,
-  rows: [[String(version)]],
-  types: [{ name: "last_version", type: "INT" }],
-});
-const bump: Step = {
-  query: /^update .history_version_counters.*last_version/,
+/** An idempotent seed at zero: a competing seed can only keep its own number. */
+const seedCounter: Step = {
+  query:
+    /^insert into `history_version_counters` \(`key`, `last_version`\) values \(.*, 0\) on duplicate key update `key` = `history_version_counters`\.`key`$/,
   changed: 1,
 };
+/** Bumping a live counter can never lower it, whatever the batch did. */
+const bump = (next: number): Step => ({
+  query: /^update .history_version_counters. set .last_version. = GREATEST/,
+  changed: 1,
+  inspect: (body) => expect(body.query).toContain(`, ${next})`),
+});
 const checkpoint = (phase: string, after = "", locked = false): Step => ({
   query: locked
     ? /^select .*app_settings.*for update$/
@@ -102,8 +124,8 @@ const checkpoint = (phase: string, after = "", locked = false): Step => ({
 });
 
 describe("history storage contracts through the TiDB driver", () => {
-  test("an empty retained history does not reset a durable counter", async () => {
-    const { db, done } = database([begin, counter(7), bump, commit]);
+  test("a durable counter ahead of purged history keeps allocating past it", async () => {
+    const { db, done } = database([begin, counter(7, 0), bump(8), commit]);
     expect(
       await db.transaction((tx) =>
         allocateRecordVersion(tx, "raw_entry", "record-a"),
@@ -112,14 +134,27 @@ describe("history storage contracts through the TiDB driver", () => {
     done();
   });
 
-  test("the first revision of a record seeds its counter from retained history", async () => {
+  test("a counter behind retained history repairs itself instead of colliding", async () => {
+    // Backfill seeds floors in random id order, so a counter row can sit behind
+    // the versions its record already carries. Allocating must clear that floor.
+    const { db, done } = database([begin, counter(4, 12), bump(13), commit]);
+    expect(
+      await db.transaction((tx) =>
+        allocateRecordVersion(tx, "raw_entry", "record-a"),
+      ),
+    ).toBe(13);
+    done();
+  });
+
+  test("the first revision of an unseeded record allocates past its history", async () => {
+    // The seed runs at zero and the re-read locks the row that now exists, so
+    // the newest retained version still lifts the first allocation past it.
     const { db, done } = database([
       begin,
-      counterMiss,
-      legacy(12),
-      floor,
-      counter(12),
-      bump,
+      noCounter,
+      seedCounter,
+      counter(0, 12),
+      bump(13),
       commit,
     ]);
     expect(
@@ -130,8 +165,50 @@ describe("history storage contracts through the TiDB driver", () => {
     done();
   });
 
+  test("a counter seeded by a competing edit between the read and the seed still allocates past it", async () => {
+    const { db, done } = database([
+      begin,
+      noCounter,
+      seedCounter,
+      counter(5, 0),
+      bump(6),
+      commit,
+    ]);
+    expect(
+      await db.transaction((tx) =>
+        allocateRecordVersion(tx, "company", "record-a"),
+      ),
+    ).toBe(6);
+    done();
+  });
+
+  test("the first version of a record without history starts at one", async () => {
+    const { db, done } = database([
+      begin,
+      noCounter,
+      seedCounter,
+      counter(0, 0),
+      bump(1),
+      commit,
+    ]);
+    expect(
+      await db.transaction((tx) =>
+        allocateRecordVersion(tx, "company", "record-a"),
+      ),
+    ).toBe(1);
+    done();
+  });
+
   test("integer exhaustion rolls back instead of wrapping or reusing a version", async () => {
-    const { db, done } = database([begin, counter(2_147_483_647), rollback]);
+    const { db, done } = database([begin, counter(2_147_483_647, 0), rollback]);
+    await expect(
+      db.transaction((tx) => allocateRecordVersion(tx, "company", "record-a")),
+    ).rejects.toMatchObject({ code: "history_version_exhausted" });
+    done();
+  });
+
+  test("history that outran an exhausted counter also rolls back", async () => {
+    const { db, done } = database([begin, counter(0, 2_147_483_647), rollback]);
     await expect(
       db.transaction((tx) => allocateRecordVersion(tx, "company", "record-a")),
     ).rejects.toMatchObject({ code: "history_version_exhausted" });
@@ -141,8 +218,8 @@ describe("history storage contracts through the TiDB driver", () => {
   test("the audit snapshot and its before evidence share the counter transaction", async () => {
     const { db, done } = database([
       begin,
-      counter(4),
-      bump,
+      counter(4, 0),
+      bump(5),
       {
         query: /^insert into .history.*before_data/,
         changed: 1,
@@ -169,8 +246,8 @@ describe("history storage contracts through the TiDB driver", () => {
   test("a failed audit insert rolls back its counter update", async () => {
     const { db, done } = database([
       begin,
-      counter(4),
-      bump,
+      counter(4, 0),
+      bump(5),
       {
         query: /^insert into .history/,
         error: { code: "1062", message: "conflict" },

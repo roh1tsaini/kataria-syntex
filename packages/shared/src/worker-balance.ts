@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { boolean, number, strictObject, enum as zEnum } from "zod";
+import type { output as ZodOutput } from "zod";
 
 function hasSafeGramPrecision(value: number): boolean {
   const grams = value * 1000;
@@ -11,41 +12,39 @@ function hasSafeGramPrecision(value: number): boolean {
   );
 }
 
-const nonnegativeKg = z
-  .number()
+const nonnegativeKg = number()
   .finite()
   .min(0)
   .refine(hasSafeGramPrecision, "Use safe weights to three decimal places.");
 const positiveKg = nonnegativeKg.min(0.001);
-const signedKg = z
-  .number()
+const signedKg = number()
   .finite()
   .refine(hasSafeGramPrecision, "Use safe weights to three decimal places.");
 
 /** Aggregate measurements for one sent worker balance. */
-export const workerBalanceInputSchema = z.strictObject({
+export const workerBalanceInputSchema = strictObject({
   sentNetKg: positiveKg,
   receivedKnownNetKg: nonnegativeKg,
-  unknownReturnCount: z.number().int().safe().min(0),
+  unknownReturnCount: number().int().safe().min(0),
   settledMissingKnownNetKg: nonnegativeKg,
-  unknownMissingSettlementCount: z.number().int().safe().min(0),
-  closed: z.boolean(),
+  unknownMissingSettlementCount: number().int().safe().min(0),
+  closed: boolean(),
 });
-export type WorkerBalanceInput = z.output<typeof workerBalanceInputSchema>;
+export type WorkerBalanceInput = ZodOutput<typeof workerBalanceInputSchema>;
 
 /** Resolved worker quantities, with null for totals that cannot be known. */
-export const workerBalanceResultSchema = z.strictObject({
+export const workerBalanceResultSchema = strictObject({
   sentNetKg: positiveKg,
   receivedKnownNetKg: nonnegativeKg,
-  unknownReturnCount: z.number().int().safe().min(0),
+  unknownReturnCount: number().int().safe().min(0),
   settledMissingKnownNetKg: nonnegativeKg,
-  unknownMissingSettlementCount: z.number().int().safe().min(0),
-  closed: z.boolean(),
+  unknownMissingSettlementCount: number().int().safe().min(0),
+  closed: boolean(),
   receivedKg: nonnegativeKg.nullable(),
   pendingKg: nonnegativeKg.nullable(),
   varianceKg: signedKg.nullable(),
 });
-type WorkerBalanceResult = z.output<typeof workerBalanceResultSchema>;
+type WorkerBalanceResult = ZodOutput<typeof workerBalanceResultSchema>;
 
 function toGrams(kg: number): number {
   return Math.round(kg * 1000);
@@ -93,16 +92,16 @@ export function resolveWorkerBalance(
   });
 }
 
-const coneCount = z.number().int().safe().min(0);
+const coneCount = number().int().safe().min(0);
 
-export const workerConeBalanceInputSchema = z.strictObject({
+export const workerConeBalanceInputSchema = strictObject({
   sentCones: coneCount.nullable(),
   returnedCones: coneCount.nullable(),
   settledMissingCones: coneCount.nullable(),
-  relation: z.enum(["same", "changed", "unknown"]),
-  closed: z.boolean(),
+  relation: zEnum(["same", "changed", "unknown"]),
+  closed: boolean(),
 });
-type WorkerConeBalanceInput = z.output<typeof workerConeBalanceInputSchema>;
+type WorkerConeBalanceInput = ZodOutput<typeof workerConeBalanceInputSchema>;
 
 /** Count comparisons require the same physical cones and complete counts. */
 export function resolveWorkerConeBalance(input: WorkerConeBalanceInput): {

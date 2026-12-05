@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Download } from "lucide-react";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
-import {
-  safeNextPath,
-  type AuthConfig,
-  type SignInRequest,
-} from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { safeNextPath } from "@kataria-syntex/shared/next-path";
+import type { AuthConfig, SignInRequest } from "@kataria-syntex/shared/auth";
 import { openDemoSession } from "@/lib/business-api";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { overviewCriteriaSchema } from "@kataria-syntex/shared";
+import { overviewCriteriaSchema } from "@kataria-syntex/shared/overview";
 import { AuthorizationError } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { readOverview } from "./overview";

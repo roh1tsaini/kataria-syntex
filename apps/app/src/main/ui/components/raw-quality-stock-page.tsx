@@ -1,8 +1,9 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Scale, Search, X } from "lucide-react";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { registerAccountKey } from "@/lib/query";
 import { rawQualityStockQuery } from "@/lib/raw-register-queries";
 import { useMasters } from "@/store/masters";

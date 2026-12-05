@@ -2,9 +2,8 @@ import { useMemo, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   WORK_ROLE_PERMISSION_CATALOG,
   type WorkPermission,
-  type WorkRole,
-  type WorkRoleInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role-core";
+import type { WorkRole, WorkRoleInput } from "@kataria-syntex/shared/work-role";
 import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { LoadingButton } from "./loading-button";

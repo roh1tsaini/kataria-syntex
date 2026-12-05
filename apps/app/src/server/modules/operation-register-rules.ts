@@ -4,19 +4,21 @@ import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRecordSchema,
+  packingRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
+import {
   challanRowWeights,
   packingBoxWeights,
-  packingRecordSchema,
   roundKg3,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
 import type {
   ChallanRecord,
   ChallanSave,
-  ColorRecipeSave,
-  OperationKind,
   PackingRecord,
   PackingSave,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
+import type { ColorRecipeSave } from "@kataria-syntex/shared/color-recipe-save";
+import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
 import { REGISTER_BATCH } from "../lib/register-read.ts";
 
 type Color = Extract<MasterRecord, { kind: "color" }>;

@@ -3,7 +3,7 @@ import { uuid } from "zod";
 import {
   workRoleInputSchema,
   workRoleUpdateInputSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role";
 import { requireSuperAdmin } from "../auth/permissions";
 import { requireAuth } from "../auth/session";
 import {

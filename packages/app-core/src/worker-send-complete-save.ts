@@ -1,13 +1,13 @@
+import { WORKER_SEND_COMPLETE_SCOPE } from "@kataria-syntex/shared/worker-send-balance-core";
 import {
-  WORKER_SEND_COMPLETE_SCOPE,
-  stockOperationReferenceSchema,
   workerSendCompleteResultSchema,
   workerSendCompleteSchema,
-  parseUserRole,
-  type StockOperationReference,
   type WorkerSendCompleteInput,
   type WorkerSendCompleteResult,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-send-balance";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";

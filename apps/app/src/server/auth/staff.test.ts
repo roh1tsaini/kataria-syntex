@@ -25,11 +25,21 @@ type Row = Record<string, string | number | null | undefined>;
 type Step = {
   query: RegExp;
   row?: Row;
+  /** A statement that locks several rows at once, such as the user lock. */
+  rows?: Row[];
   changed?: number;
   fail?: boolean;
   error?: { code: string; message: string };
   inspect?: (query: string) => void;
 };
+/** A lock statement answers exactly the ids it names. */
+function fixtureRows(step: Step, query: string): Row[] {
+  const rows = step.rows ?? (step.row ? [step.row] : []);
+  const named = /`users`\.`id` in \(([^)]*)\)/.exec(query)?.[1];
+  if (!named) return rows;
+  const ids = named.split(", ").map((value) => value.replaceAll("'", ""));
+  return rows.filter((row) => ids.includes(String(row.id)));
+}
 function database(steps: Step[]) {
   let cursor = 0;
   const queries: string[] = [];
@@ -52,6 +62,7 @@ function database(steps: Step[]) {
       if (!step) throw new Error("unexpected_fixture_statement");
       expect(body.query).toMatch(step.query);
       step.inspect?.(body.query);
+      const fixture = fixtureRows(step, body.query);
       const fields =
         /^select (.+?) from /i
           .exec(body.query)?.[1]
@@ -64,18 +75,16 @@ function database(steps: Step[]) {
         (step.fail ? { code: "1105", message: "fixture failure" } : null);
       return Response.json(
         error ?? {
-          rows: step.row
-            ? [
-                fields.map((name) =>
-                  step.row?.[name] === null || step.row?.[name] === undefined
-                    ? null
-                    : String(step.row[name]),
-                ),
-              ]
-            : [],
+          rows: fixture.map((row) =>
+            fields.map((name) =>
+              row[name] === null || row[name] === undefined
+                ? null
+                : String(row[name]),
+            ),
+          ),
           types: fields.map((name) => ({
             name,
-            type: typeof step.row?.[name] === "number" ? "INT" : "VARCHAR",
+            type: typeof fixture[0]?.[name] === "number" ? "INT" : "VARCHAR",
           })),
           rowsAffected: step.changed ?? 0,
         },
@@ -198,6 +207,8 @@ const ownerSetting: Step = {
   query: /^select .* from `app_settings`/,
   row: { value: ownerId },
 };
+/** The multi-row user lock: one statement names every id it locks. */
+const usersLock = /^select .* from `users`.*for update$/;
 const ownerUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${ownerId}'.*for update$`),
   row: owner,
@@ -239,8 +250,8 @@ function authority(
 ): Step[] {
   return [
     begin,
-    { ...ownerUser, row: actor },
-    { ...targetUser, row: target },
+    // One statement locks the owner and the target together, in id order.
+    { query: usersLock, rows: [actor, target] },
     ownerDeviceLock,
     { ...ownerSessionLock, row: session },
     ownerSetting,
@@ -337,10 +348,8 @@ function aclLock(enabled = 1): Step {
   };
 }
 const telegramOwnerSetting: Step = ownerSetting;
-const telegramOwnerUser: Step = {
-  ...ownerUser,
-  query: new RegExp(`^select .* from \`users\`.*'${ownerId}'.*for update$`),
-};
+/** The Telegram paths lock the configured owner and the target together. */
+const telegramUsersLock: Step = { query: usersLock, rows: [owner, staff] };
 
 describe("staff management authority", () => {
   test("assigning a work role advances permissions and records the app actor", async () => {
@@ -654,7 +663,7 @@ describe("Telegram staff management", () => {
     const f = database([
       begin,
       telegramOwnerSetting,
-      telegramOwnerUser,
+      telegramUsersLock,
       ...pendingAction(nonce, action),
       {
         query: /^select .* from `work_roles`.*for update$/,
@@ -686,8 +695,7 @@ describe("Telegram staff management", () => {
     const f = database([
       begin,
       telegramOwnerSetting,
-      telegramOwnerUser,
-      targetUser,
+      telegramUsersLock,
       aclLock(),
       aclLock(),
       ...pendingAction(nonce, action, "67890"),
@@ -711,8 +719,7 @@ describe("Telegram staff management", () => {
     const f = database([
       begin,
       telegramOwnerSetting,
-      telegramOwnerUser,
-      targetUser,
+      telegramUsersLock,
       aclLock(0),
       rollback,
     ]);
@@ -731,8 +738,7 @@ describe("Telegram staff management", () => {
     const f = database([
       begin,
       telegramOwnerSetting,
-      telegramOwnerUser,
-      targetUser,
+      telegramUsersLock,
       rollback,
     ]);
     await expect(
@@ -769,8 +775,7 @@ describe("Telegram staff management", () => {
     const f = database([
       begin,
       telegramOwnerSetting,
-      telegramOwnerUser,
-      targetUser,
+      telegramUsersLock,
       ...pendingAction(nonce, action),
       {
         query: new RegExp(

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
-import { friendlyError, toastUpdate } from "@kataria-syntex/app-core";
-import {
-  formatOrderNumber,
-  type OrderHistoryPayload,
-  type OrderRecord,
-} from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { toastUpdate } from "@kataria-syntex/app-core/toast";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
+import type {
+  OrderHistoryPayload,
+  OrderRecord,
+} from "@kataria-syntex/shared/orders";
 import { fetchOrderHistory, restoreOrderVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { orderFields } from "@/ui/components/history-diff";

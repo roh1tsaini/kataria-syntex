@@ -22,20 +22,17 @@ import {
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import type { VirtualItem } from "@tanstack/react-virtual";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtDay,
   formatOrderNumber,
-  type OrderRecord,
   type OrderStatus,
-} from "@kataria-syntex/shared";
-import {
-  friendlyError,
-  toastError,
-  toastSuccess,
-  useAuth,
-  type RegisterSort,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/orders-core";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
@@ -162,6 +159,16 @@ const columns = [
   { id: "completed", label: "Completed" },
   { id: "cancelled", label: "Cancelled" },
 ] as const;
+
+/** One immutable status filter list: the filter sheet re-maps its rows
+ *  whenever the option array changes identity. */
+const STATUS_OPTIONS: readonly {
+  value: OrderStatus | "";
+  label: string;
+}[] = [
+  { value: "", label: "All" },
+  ...columns.map((column) => ({ value: column.id, label: column.label })),
+];
 
 const orderColumn = (row: OrderRecord) => row.status;
 const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
@@ -1029,10 +1036,7 @@ export function OrdersPage() {
                   <RegisterFilterField
                     label="Status"
                     value={status}
-                    options={[
-                      { value: "", label: "All" },
-                      ...columns.map((x) => ({ value: x.id, label: x.label })),
-                    ]}
+                    options={STATUS_OPTIONS}
                     onChange={setStatus}
                   />
                   <RegisterFilterField

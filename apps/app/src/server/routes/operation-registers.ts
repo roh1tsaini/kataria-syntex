@@ -5,23 +5,25 @@ import {
   challanSaveSchema,
   challanSeriesSchema,
   challanSeriesSettingsSaveSchema,
-  colorRecipeDeleteSchema,
-  colorRecipeSaveSchema,
   operationCursorSchema,
   operationDeleteSchema,
   operationIdSchema,
-  operationPermissions,
   operationRequestResultSchema,
   packingRegisterCriteriaSchema,
   packingSaveSchema,
-  sharedChallanUrl,
-  stockOperationReferenceSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan";
+import {
+  colorRecipeDeleteSchema,
+  colorRecipeSaveSchema,
+} from "@kataria-syntex/shared/color-recipe-save";
+import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
+import { sharedChallanUrl } from "@kataria-syntex/shared/shared-documents";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type {
   ChallanRegisterCriteria,
   OperationKind,
   PackingRegisterCriteria,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
 import {
   businessTransaction,
   requireWorkPermission,

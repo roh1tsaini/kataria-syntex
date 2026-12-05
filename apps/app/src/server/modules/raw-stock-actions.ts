@@ -4,17 +4,19 @@ import type { StockOperationReference } from "@kataria-syntex/shared/stock-opera
 import {
   RAW_STOCK_CHECK_OPERATION_SCOPE,
   RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
-  rawStockActionResultSchema,
+} from "@kataria-syntex/shared/raw-stock-operation-core";
+import { rawStockActionResultSchema } from "@kataria-syntex/shared/raw-stock-operation";
+import {
   rawStockEvidenceRecordSchema,
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
+import type { RawStockEvidencePage } from "@kataria-syntex/shared/raw-stock-operation";
 import type {
-  RawStockEvidencePage,
   RawStockPhysicalCheckInput,
   RawStockSummary,
   RawStockWeightCorrectionInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { batches, rawEntries, rawStockEvidence, users } from "../db/schema";

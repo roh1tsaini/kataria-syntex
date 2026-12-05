@@ -29,8 +29,9 @@ import { updateAction } from "@/lib/platform";
 import {
   DEVICE_PERMISSIONS,
   useDevicePermissions,
+  useDevicePermissionsSupported,
 } from "@/lib/device-permissions";
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
 import {
   UPDATE_ACTION_COPY,
@@ -103,7 +104,9 @@ const ANDROID_SECTION_ORDER: SectionId[] = [
 
 /** Permissions exists only where the shell reports Android permissions. */
 function useSectionOrder(): SectionId[] {
-  return useDevicePermissions().supported
+  // One field only: the section list must not re-render on every permission
+  // status, busy or error update the store publishes.
+  return useDevicePermissionsSupported()
     ? ANDROID_SECTION_ORDER
     : SECTION_ORDER;
 }

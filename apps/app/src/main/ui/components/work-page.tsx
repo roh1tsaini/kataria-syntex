@@ -13,6 +13,7 @@ import {
 import { INVALID_CONTROL } from "@/ui/components/ui/row-sheet";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
+import { useWorkPageRef } from "@/ui/lib/overlay-registry";
 import "./shell.css";
 
 /** The shell's scroll container for the current presentation. */
@@ -87,6 +88,17 @@ export function WorkPage({
     [headingRef],
   );
 
+  // The page itself is registered once for the shell's "is a page open?"
+  // checks, which used to query and measure every work page on each tap.
+  const registerPage = useWorkPageRef();
+  const pageRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      rowMotionRef.current = element;
+      registerPage(element);
+    },
+    [registerPage, rowMotionRef],
+  );
+
   // A fresh page starts at its heading, like every route in the shell.
   useEffect(() => {
     nearestScrollContainer(localRef.current)?.scrollTo({
@@ -102,7 +114,7 @@ export function WorkPage({
 
   return (
     <PageLayout
-      ref={rowMotionRef}
+      ref={pageRef}
       width={width}
       className="work-page"
       data-work-page={id}

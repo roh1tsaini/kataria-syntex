@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
   PVC_TUBE_ENTRY_OPERATION_SCOPE,
   PVC_TUBE_ITEM_OPERATION_SCOPE,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/pvc-tubes-core";
 import {
   listPvcTubeItems,
   saveNewPvcTubeEntry,

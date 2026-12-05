@@ -182,6 +182,7 @@ function sessionReply() {
           ...Object.values(workRole).map((value) =>
             value === null ? null : String(value),
           ),
+          null,
         ],
       ],
       types: [
@@ -203,6 +204,7 @@ function sessionReply() {
         "expires_at",
         "last_seen_at",
         ...Object.keys(fixtureWorkRoleRow),
+        "key",
       ].map((name) => ({
         name,
         type:

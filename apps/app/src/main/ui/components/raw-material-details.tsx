@@ -1,11 +1,8 @@
 import type { ReactNode } from "react";
 import { RotateCcwClock, PencilLine, Scale, Trash } from "lucide-react";
-import {
-  fmtDay,
-  fmtKg,
-  type RawEntry,
-  type RawStockSummary,
-} from "@kataria-syntex/shared";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import type { RawStockSummary } from "@kataria-syntex/shared/raw-stock";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 import { KgValue } from "./detail-values";

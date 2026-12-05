@@ -1,6 +1,6 @@
 import { and, desc, eq, lt, or } from "drizzle-orm";
-import { managementEventSchema } from "@kataria-syntex/shared";
-import type { ManagementEvent } from "@kataria-syntex/shared";
+import { managementEventSchema } from "@kataria-syntex/shared/security-admin";
+import type { ManagementEvent } from "@kataria-syntex/shared/security-admin";
 import { managementEvents } from "../db/management-events";
 import type { Database } from "../lib/db";
 import { AuthFlowError } from "./errors";

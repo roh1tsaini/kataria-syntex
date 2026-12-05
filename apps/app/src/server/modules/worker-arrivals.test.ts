@@ -3,13 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
-import {
-  WORKER_ARRIVAL_CREATE_SCOPE,
-  workerArrivalCreateSchema,
-} from "@kataria-syntex/shared";
-import type { WorkerArrivalInput } from "@kataria-syntex/shared";
+import { WORKER_ARRIVAL_CREATE_SCOPE } from "@kataria-syntex/shared/worker-arrival-core";
+import { workerArrivalCreateSchema } from "@kataria-syntex/shared/worker-arrival";
+import type { WorkerArrivalInput } from "@kataria-syntex/shared/worker-arrival";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
-import { listWorkerArrivals } from "./worker-arrival-data";
+import { listWorkerArrivals, readWorkerArrival } from "./worker-arrival-data";
 import { recordWorkerArrival } from "./worker-arrivals";
 
 type Row = Record<string, string | number | null>;
@@ -82,22 +80,36 @@ function database(steps: Step[]) {
         }
         fieldList.push(rawSelect.slice(start));
       }
-      const fields = fieldList.map(
-        (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-      );
+      // A join repeats column names across tables, so a fixture row may spell a
+      // value as `table.column`; a bare column name still answers on its own.
+      const fields = fieldList.map((field) => {
+        const path = [...field.matchAll(/`([^`]+)`/g)].map(
+          (match) => match[1]!,
+        );
+        const column = path.at(-1) ?? field;
+        return {
+          column,
+          key: path.length > 1 ? `${path.at(-2)}.${column}` : column,
+        };
+      });
       return Response.json(
         {
           rows: resultRows.map((row) =>
-            fields.map((field) =>
-              row[field] === undefined || row[field] === null
+            fields.map((field) => {
+              const value = row[field.key] ?? row[field.column];
+              return value === undefined || value === null
                 ? null
-                : String(row[field]),
-            ),
+                : String(value);
+            }),
           ),
-          types: fields.map((name) => ({
-            name,
+          types: fields.map((field) => ({
+            name: field.column,
             type:
-              typeof resultRows[0]?.[name] === "number" ? "DOUBLE" : "VARCHAR",
+              typeof (
+                resultRows[0]?.[field.key] ?? resultRows[0]?.[field.column]
+              ) === "number"
+                ? "DOUBLE"
+                : "VARCHAR",
           })),
           rowsAffected: step.changed ?? 1,
         },
@@ -466,6 +478,161 @@ async function savedOperationRow(
     result: JSON.stringify(result),
   };
 }
+
+describe("worker arrival reads", () => {
+  const portion = (
+    arrivalId: string,
+    options: {
+      id: string;
+      position: number;
+      matchingStatus: string;
+      netKg: number | null;
+      batchId: string | null;
+    },
+  ): Row => ({
+    "worker_return_outputs.id": options.id,
+    "worker_return_outputs.arrival_id": arrivalId,
+    "worker_return_outputs.position": options.position,
+    "worker_return_outputs.batch_id": options.batchId,
+    "worker_return_outputs.matching_status": options.matchingStatus,
+    "worker_return_outputs.recovered": 0,
+    "worker_return_outputs.qc_status": "unchecked",
+    "worker_return_outputs.lot_no": null,
+    "worker_return_outputs.color_id": null,
+    "worker_return_outputs.denier": null,
+    "worker_return_outputs.cones": null,
+    "worker_return_outputs.bags": null,
+    "worker_return_outputs.gross_kg": null,
+    "worker_return_outputs.tare_kg": null,
+    "worker_return_outputs.net_kg": options.netKg,
+    "worker_return_outputs.gain_kg": null,
+  });
+  const link = (outputId: string, sendId: string): Row => ({
+    "worker_return_sources.output_id": outputId,
+    "worker_return_sources.send_id": sendId,
+    "worker_return_sources.source_batch_id": `batch-${sendId}`,
+    "worker_return_sources.net_kg": null,
+    "worker_return_sources.cone_relation": "unknown",
+    "worker_return_sources.cones": null,
+  });
+  const header = (arrivalId: string, revision = 3): Row => ({
+    "worker_arrivals.id": arrivalId,
+    "worker_arrivals.company_id": "company",
+    "worker_arrivals.worker_id": "worker",
+    "worker_arrivals.date": "2026-11-02",
+    "worker_arrivals.challan_no": null,
+    "worker_arrivals.worker_invoice_no": null,
+    "worker_arrivals.notes": null,
+    "worker_arrivals.gross_kg": 100,
+    "worker_arrivals.tare_kg": 0,
+    "worker_arrivals.net_kg": 100,
+    "worker_arrivals.revision": revision,
+    "worker_arrivals.created_by": "user",
+    "worker_arrivals.updated_by": "user",
+    "worker_arrivals.created_at": "2026-11-02T00:00:00.000Z",
+    "worker_arrivals.updated_at": "2026-11-02T00:00:00.000Z",
+  });
+  const joinedRead =
+    /^select .* from `worker_arrivals` left join `worker_return_outputs`.*left join `worker_return_sources`.*where /;
+
+  test("one joined read keeps every portion and source in order from one snapshot", async () => {
+    const arrivalId = crypto.randomUUID();
+    const first = crypto.randomUUID();
+    const second = crypto.randomUUID();
+    const unlinked = crypto.randomUUID();
+    const row = header(arrivalId);
+    const firstPortion = portion(arrivalId, {
+      id: first,
+      position: 0,
+      matchingStatus: "matched",
+      netKg: 40,
+      batchId: "batch-portions",
+    });
+    const secondPortion = portion(arrivalId, {
+      id: second,
+      position: 1,
+      matchingStatus: "matched",
+      netKg: 30,
+      batchId: "batch-second",
+    });
+    const unlinkedPortion = portion(arrivalId, {
+      id: unlinked,
+      position: 2,
+      matchingStatus: "needs_matching",
+      netKg: null,
+      batchId: null,
+    });
+    const fixture = database([
+      {
+        query: joinedRead,
+        rows: [
+          { ...row, ...firstPortion, ...link(first, "send-a") },
+          { ...row, ...firstPortion, ...link(first, "send-b") },
+          { ...row, ...secondPortion, ...link(second, "send-a") },
+          { ...row, ...unlinkedPortion },
+        ],
+        inspect: ({ query }) => {
+          expect(query).toMatch(
+            /left join `worker_return_outputs` on `worker_return_outputs`.`arrival_id` = `worker_arrivals`.`id`/,
+          );
+          expect(query).toMatch(
+            /left join `worker_return_sources` on `worker_return_sources`.`output_id` = `worker_return_outputs`.`id`/,
+          );
+          // One snapshot read: no lock, and no separate portion or link read.
+          expect(query).not.toContain("for update");
+        },
+      },
+      {
+        query:
+          /^select .* from `job_sends` where .*order by .*`job_sends`.`id` asc$/,
+        rows: [
+          sendRow({ id: "send-a", ownerId: "owner-a", ownerType: "party" }),
+          sendRow({ id: "send-b", ownerId: "owner-a", ownerType: "party" }),
+        ],
+      },
+    ]);
+
+    const record = await readWorkerArrival(fixture.db, arrivalId, "company");
+
+    expect(record.arrival.outputs.map((output) => output.id)).toEqual([
+      first,
+      second,
+      unlinked,
+    ]);
+    expect(
+      record.arrival.outputs.map((output) =>
+        output.sourceLinks.map((source) => source.sendId),
+      ),
+    ).toEqual([["send-a", "send-b"], ["send-a"], []]);
+    expect(record.sources.map((source) => source.sendId)).toEqual([
+      "send-a",
+      "send-b",
+    ]);
+    expect(record.batches[unlinked]).toBeNull();
+    expect(record.revision).toBe(3);
+    // Two round trips: the joined snapshot, then the referenced sends.
+    expect(fixture.queries).toHaveLength(2);
+    fixture.done();
+  });
+
+  test("a joined read still distinguishes a missing arrival from a broken one", async () => {
+    const missing = database([{ query: joinedRead }]);
+    await expect(
+      readWorkerArrival(missing.db, crypto.randomUUID(), "company"),
+    ).rejects.toMatchObject({ code: "not_found" });
+    missing.done();
+
+    // A header without portions is a damaged record, not a missing one.
+    const arrivalId = crypto.randomUUID();
+    const incomplete = database([
+      { query: joinedRead, rows: [header(arrivalId)] },
+    ]);
+    await expect(
+      readWorkerArrival(incomplete.db, arrivalId, "company"),
+    ).rejects.toMatchObject({ code: "job_work_conflict" });
+    incomplete.done();
+  });
+});
 
 test("arrival list counts only recorded unchecked portions for each arrival", async () => {
   const mixedId = crypto.randomUUID();

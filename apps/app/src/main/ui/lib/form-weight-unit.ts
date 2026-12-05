@@ -1,4 +1,4 @@
-import { registerDataCache } from "@kataria-syntex/app-core";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import type { WeightUnit } from "@/ui/lib/weight-scan";
 
 /** Forms whose weights share one remembered kg/g choice per company. */

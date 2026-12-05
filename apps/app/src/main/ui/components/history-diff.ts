@@ -1,26 +1,31 @@
 import {
   CHALLAN_SERIES,
   challanRowWeights,
-  doseTextFromGramsPerKg,
-  fmtDay,
-  fmtKg,
   packingBoxWeights,
+} from "@kataria-syntex/shared/packing-challan-core";
+import { doseTextFromGramsPerKg } from "@kataria-syntex/shared/recipe-dose";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import {
   QUALITY_FAMILY_LABELS,
   SHADE_DEPTH_LABELS,
   SHADE_SYSTEM_LABELS,
   TARE_TYPE_LABELS,
   TUBE_MATERIAL_LABELS,
-  type ChallanRecord,
-  type ColourProgramHistorySnapshot,
-  type HistoryPayload,
-  type JobSend,
-  type MasterInput,
-  type OrderRecord,
-  type OrderStatus,
-  type PackingRecord,
-  type RawSnapshot,
-} from "@kataria-syntex/shared";
-import { formatReceiptWeight } from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/master-normalize";
+import type {
+  ChallanRecord,
+  PackingRecord,
+} from "@kataria-syntex/shared/packing-challan";
+import type { ColourProgramHistorySnapshot } from "@kataria-syntex/shared/colour-program";
+import type {
+  HistoryPayload,
+  RawSnapshot,
+} from "@kataria-syntex/shared/business";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import type { MasterInput } from "@kataria-syntex/shared/masters";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
+import { formatReceiptWeight } from "@kataria-syntex/app-core/receipt-weights";
 
 export const BLANK_FIELD_VALUE = "Not recorded";
 

@@ -1,9 +1,9 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import type { ColourProgramQuery } from "@kataria-syntex/shared/colour-program";
 import type {
-  ColourProgramQuery,
   JobSendCursor,
   JobSendListCriteria,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/job-work";
 import {
   fetchColourProgram,
   fetchJobSend,

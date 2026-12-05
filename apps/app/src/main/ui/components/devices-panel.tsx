@@ -32,13 +32,9 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useLoadingDelay } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
-import {
-  useAuth,
-  type Device,
-  toastError,
-  toastSuccess,
-  friendlyError,
-} from "@kataria-syntex/app-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
+import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { lastActive, platformIcon } from "./device-session-shared";
 
 const loadDeviceInfoDialog = () =>

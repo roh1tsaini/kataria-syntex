@@ -1,5 +1,6 @@
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -34,7 +35,7 @@ import {
   Plus,
   type LucideIcon,
 } from "lucide-react";
-import { fmtDay } from "@kataria-syntex/shared/format";
+import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
 import {
   SEARCH_CATEGORIES,
   SERVER_SEARCH_CATEGORIES,
@@ -44,12 +45,15 @@ import {
   type ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
-import { useAuth, randomId } from "@kataria-syntex/app-core";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
+import { searchWorkspace } from "@/lib/business-api";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
-import { toastError } from "@kataria-syntex/app-core";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
+import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
 import { Button } from "@/ui/components/ui/button";
@@ -430,7 +434,7 @@ function formatSearchSubtitle(subtitle: string): string {
 }
 
 function formatSearchBadge(badge: string): string {
-  return SEARCH_STATUS_LABELS[badge.trim().toLowerCase()] ?? badge;
+  return SEARCH_STATUS_LABELS[foldSearch(badge.trim())] ?? badge;
 }
 
 const groups: {
@@ -658,6 +662,66 @@ export function PageLauncher() {
   );
 }
 
+type SearchRowProps = {
+  /** The listbox contract the results map owns; the row only wears it. */
+  role: "option";
+  id: string;
+  hit: SearchHit;
+  position: number;
+  selected: boolean;
+  icon: LucideIcon;
+  onChoose: (hit: SearchHit) => void;
+  onHover: (position: number, x: number, y: number) => void;
+};
+
+/** One result row. Crossing the list only flips `selected` on two rows, so the
+    memo repaints those two instead of all twenty to forty. */
+const SearchRow = memo(function SearchRow({
+  role,
+  id,
+  hit,
+  position,
+  selected,
+  icon: Icon,
+  onChoose,
+  onHover,
+}: SearchRowProps) {
+  return (
+    <button
+      type="button"
+      role={role}
+      tabIndex={-1}
+      aria-selected={selected}
+      id={id}
+      className="choice-option"
+      data-highlighted={selected || undefined}
+      onPointerMove={(event) => onHover(position, event.clientX, event.clientY)}
+      onClick={() => onChoose(hit)}
+    >
+      <span className="choice-row-icon">
+        <Icon className="size-(--icon-size)" aria-hidden />
+      </span>
+      <span className="choice-option-main">
+        <span className="choice-option-text">
+          <span className="block font-medium">{hit.title}</span>
+          {hit.subtitle && (
+            <span className="block text-(length:--text-meta) text-muted-foreground">
+              {formatSearchSubtitle(hit.subtitle)}
+            </span>
+          )}
+        </span>
+        {hit.badge && (
+          <span className="search-badge">{formatSearchBadge(hit.badge)}</span>
+        )}
+      </span>
+      <ArrowRight
+        className="choice-option-arrow size-(--icon-size) shrink-0 text-muted-foreground"
+        aria-hidden
+      />
+    </button>
+  );
+});
+
 function RouteSearchList({
   request,
   close,
@@ -716,6 +780,9 @@ function RouteSearchList({
   const closeCompleteRef = useRef(onCloseComplete);
   closeCompleteRef.current = onCloseComplete;
   const pillRef = useRef<HTMLDivElement>(null);
+  // The phone search page is a dialog the shell's shortcut and tab guards have
+  // to see; the wide launcher registers through its own `DialogContent`.
+  const dialogRef = useDialogRef();
   useLayoutEffect(() => {
     if (!phone) return;
     const reduced = window.matchMedia(
@@ -802,13 +869,26 @@ function RouteSearchList({
     ],
     [user?.id, companyId, serverCategory, trimmed],
   );
-  const cached = appQueryClient.getQueryData<SearchResponse>(queryKey);
-  const fresh =
-    cached &&
-    Date.now() - (appQueryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) <
-      30_000
-      ? cached
-      : undefined;
+  /** The response the cache holds for these words, kept with the key it was
+      read for. The cache stamp and the clock are read in a layout effect:
+      render stays pure, and a layout pass still lands before the browser
+      paints, so a warm cache shows its rows on the first frame instead of
+      flashing the searching status. */
+  const [warmCache, setWarmCache] = useState<{
+    key: readonly unknown[];
+    data: SearchResponse;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const cached = appQueryClient.getQueryData<SearchResponse>(queryKey);
+    const updatedAt =
+      appQueryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+    setWarmCache(
+      cached && Date.now() - updatedAt < 30_000
+        ? { key: queryKey, data: cached }
+        : null,
+    );
+  }, [queryKey]);
+  const fresh = warmCache?.key === queryKey ? warmCache.data : undefined;
   useEffect(() => {
     if (!phone || closing) return;
     const handleKey = (event: KeyboardEvent) => {
@@ -869,15 +949,13 @@ function RouteSearchList({
         .fetchQuery({
           queryKey,
           staleTime: 30_000,
-          queryFn: async () => {
-            const { searchWorkspace } = await import("@/lib/business-api");
-            return searchWorkspace({
+          queryFn: () =>
+            searchWorkspace({
               companyId: companyId ?? undefined,
               q: trimmed,
               category: serverCategory,
               signal: controller.signal,
-            });
-          },
+            }),
         })
         .then((response) => {
           if (!controller.signal.aborted)
@@ -956,13 +1034,30 @@ function RouteSearchList({
     highlighted === NO_HIGHLIGHT && phone
       ? NO_HIGHLIGHT
       : Math.min(Math.max(highlighted, 0), Math.max(0, rows.length - 1));
-  const choose = (hit: SearchHit | undefined) => {
-    if (!hit || committed.current) return;
-    request.onChoose(hit, (destination) => {
-      committed.current = true;
-      close(destination);
-    });
-  };
+  const choose = useCallback(
+    (hit: SearchHit | undefined) => {
+      if (!hit || committed.current) return;
+      request.onChoose(hit, (destination) => {
+        committed.current = true;
+        close(destination);
+      });
+    },
+    [request, close],
+  );
+  // Rows keep a stable handler identity so the memo can skip them; the refs
+  // carry the highlight that handler reads without being a dependency of it.
+  const selectedIndexRef = useRef(index);
+  const highlightRef = useRef(setHighlighted);
+  selectedIndexRef.current = index;
+  highlightRef.current = setHighlighted;
+  const hoverRow = useCallback((position: number, x: number, y: number) => {
+    // Ignore moves at the same screen point, sent when the list scrolls under
+    // a still pointer, so arrow keys keep the highlight.
+    const last = lastPointer.current;
+    if (last?.x === x && last.y === y) return;
+    lastPointer.current = { x, y };
+    if (position !== selectedIndexRef.current) highlightRef.current(position);
+  }, []);
   const clearQuery = () => {
     setQuery("");
     setHits([]);
@@ -992,7 +1087,7 @@ function RouteSearchList({
       }}
       placeholder={
         phone && filter.id !== "all"
-          ? `Search ${filter.label.toLowerCase()}`
+          ? `Search ${foldSearch(filter.label)}`
           : "Search"
       }
       aria-label="Search"
@@ -1096,53 +1191,17 @@ function RouteSearchList({
                   ? ACTION_ICONS[hit.id]
                   : undefined) ?? GroupIcon;
               return (
-                <button
-                  type="button"
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={position === index}
-                  id={`${inputId}-${position}`}
+                <SearchRow
                   key={`${hit.category}-${hit.id}`}
-                  className="choice-option"
-                  data-highlighted={position === index || undefined}
-                  onPointerMove={(event) => {
-                    // Ignore moves at the same screen point, sent when the
-                    // list scrolls under a still pointer, so arrow keys keep
-                    // the highlight.
-                    const last = lastPointer.current;
-                    if (last?.x === event.clientX && last.y === event.clientY)
-                      return;
-                    lastPointer.current = {
-                      x: event.clientX,
-                      y: event.clientY,
-                    };
-                    if (position !== index) setHighlighted(position);
-                  }}
-                  onClick={() => choose(hit)}
-                >
-                  <span className="choice-row-icon">
-                    <Icon className="size-(--icon-size)" aria-hidden />
-                  </span>
-                  <span className="choice-option-main">
-                    <span className="choice-option-text">
-                      <span className="block font-medium">{hit.title}</span>
-                      {hit.subtitle && (
-                        <span className="block text-(length:--text-meta) text-muted-foreground">
-                          {formatSearchSubtitle(hit.subtitle)}
-                        </span>
-                      )}
-                    </span>
-                    {hit.badge && (
-                      <span className="search-badge">
-                        {formatSearchBadge(hit.badge)}
-                      </span>
-                    )}
-                  </span>
-                  <ArrowRight
-                    className="choice-option-arrow size-(--icon-size) shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                </button>
+                  role="option"
+                  id={`${inputId}-${position}`}
+                  hit={hit}
+                  position={position}
+                  selected={position === index}
+                  icon={Icon}
+                  onChoose={choose}
+                  onHover={hoverRow}
+                />
               );
             })}
           </div>
@@ -1164,7 +1223,7 @@ function RouteSearchList({
         <p className="search-status">
           {filter.id === "all"
             ? ALL_SEARCH_HINT
-            : `Type to search ${filter.label.toLowerCase()}.`}
+            : `Type to search ${foldSearch(filter.label)}.`}
         </p>
       )}
       {trimmed && (loading || pending) && (
@@ -1200,6 +1259,7 @@ function RouteSearchList({
   if (phone) {
     return (
       <div
+        ref={dialogRef}
         className="phone-search-overlay"
         role="dialog"
         aria-modal="true"

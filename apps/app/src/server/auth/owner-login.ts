@@ -22,7 +22,6 @@ import {
   configuredOwnerId,
   lockUsers,
   lockSuperAdmin,
-  OWNER_SETTING_KEY,
   recentTotp,
 } from "./authority";
 import {
@@ -30,6 +29,7 @@ import {
   confirmOwnerEnrollment,
   consumeOwnerTotp,
 } from "./owner-totp";
+import { OWNER_SETTING_KEY } from "./owner-setting";
 import { AuthFlowError, AuthorizationError } from "./errors";
 import { recordManagementEvent } from "./management";
 import { loginOtpHash, normalizeQrCode } from "./qr-login";

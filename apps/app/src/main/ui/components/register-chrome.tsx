@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useLayoutEffect,
   useRef,
   type HTMLAttributes,
@@ -44,21 +43,33 @@ export function RegisterCardFacts({
 }: {
   facts: readonly (string | null | undefined)[];
 }) {
-  const items = facts.filter((fact): fact is string => Boolean(fact));
-  if (!items.length) return null;
-  const text = items.join(" · ");
+  // One pass builds both the rendered spans and the title's text: filtering,
+  // joining and mapping separately read and allocated three arrays per card,
+  // and a register renders one of these per row.
+  const parts: ReactNode[] = [];
+  let text = "";
+  let shown = 0;
+  for (const fact of facts) {
+    if (!fact) continue;
+    if (shown > 0) {
+      parts.push(" · ");
+      text += " · ";
+    }
+    parts.push(
+      <span
+        key={shown}
+        className={fact.length <= 24 ? "receipt-fact-nowrap" : undefined}
+      >
+        {fact}
+      </span>,
+    );
+    text += fact;
+    shown += 1;
+  }
+  if (shown === 0) return null;
   return (
     <p className="receipt-details tabular-nums" title={text}>
-      {items.map((fact, index) => (
-        <Fragment key={`${index}-${fact}`}>
-          {index > 0 && " · "}
-          <span
-            className={fact.length <= 24 ? "receipt-fact-nowrap" : undefined}
-          >
-            {fact}
-          </span>
-        </Fragment>
-      ))}
+      {parts}
     </p>
   );
 }
@@ -101,17 +112,22 @@ export function RegisterCard({
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
-    const domChildren = Array.from(root.children);
+    // The children are compared in place: a card re-runs this on every data
+    // change, and only a changed structure is worth a copy or a DOM scan.
+    const domChildren = root.children;
+    const previous = lastChildren.current;
+    let sameChildren = previous.length === domChildren.length;
+    for (let index = 0; sameChildren && index < domChildren.length; index += 1)
+      sameChildren = previous[index] === domChildren[index];
     // .ui-view-switch stays mounted across loading, rows and empty states, so
     // it cannot take the unchanged-children shortcut.
-    const hasViewSwitch = domChildren.some((child) =>
-      child.classList.contains("ui-view-switch"),
-    );
-    const sameChildren =
-      domChildren.length === lastChildren.current.length &&
-      lastChildren.current.every(
-        (child, index) => domChildren[index] === child,
-      );
+    let hasViewSwitch = false;
+    for (let index = 0; index < domChildren.length; index += 1) {
+      if (domChildren[index]?.classList.contains("ui-view-switch")) {
+        hasViewSwitch = true;
+        break;
+      }
+    }
     if (
       sameChildren &&
       !hasViewSwitch &&
@@ -121,7 +137,7 @@ export function RegisterCard({
     ) {
       return;
     }
-    lastChildren.current = domChildren;
+    lastChildren.current = Array.from(domChildren);
     // Every register skeleton renders `.register-loading`, and the delays keep
     // it out of the DOM until it is actually on screen.
     if (root.querySelector(".register-loading")) {

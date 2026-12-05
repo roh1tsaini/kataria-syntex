@@ -1,14 +1,16 @@
 import {
   JOB_SEND_CREATE_SCOPE,
+  roundJobKg,
+} from "@kataria-syntex/shared/job-work-core";
+import {
   jobSendCreateLookupSchema,
   jobSendCreateProofSchema,
   jobSendRequestHash,
   jobSendSchema,
-  parseUserRole,
-  roundJobKg,
   type JobSend,
   type JobSendInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/job-work";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";

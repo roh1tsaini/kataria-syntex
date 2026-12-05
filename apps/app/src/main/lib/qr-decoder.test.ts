@@ -429,6 +429,43 @@ describe("jsqr worker", () => {
     decoder.dispose();
   });
 
+  test("scans on this thread when the worker reports a failed decoder load", async () => {
+    Reflect.deleteProperty(globalThis, "BarcodeDetector");
+    let scanned = 0;
+    setGlobal("document", {
+      createElement: () => {
+        const canvas = fakeCanvas();
+        const context = canvas.getContext();
+        context.drawImage = () => {
+          scanned += 1;
+        };
+        return canvas;
+      },
+    });
+    // The worker loaded no jsqr chunk, so it answers with an error instead of
+    // values; the session falls back to the main thread for this and later
+    // frames rather than waiting on a worker that can never decode.
+    FakeWorker.reply = (worker, request) =>
+      worker.onmessage?.({
+        data: { id: request.id, error: true },
+      } as unknown as MessageEvent<QrWorkerResponse>);
+
+    const decoder = createQrDecoder();
+    decoder.preload();
+    const controller = new AbortController();
+    const values = await decoder.decode(video, region, controller.signal);
+
+    expect(values).toEqual([]);
+    expect(scanned).toBeGreaterThan(0);
+    const worker = onlyWorker();
+    expect(worker.terminated).toBe(true);
+    expect(worker.requests).toHaveLength(1);
+    expect(await decoder.decode(video, region, controller.signal)).toEqual([]);
+    expect(worker.requests).toHaveLength(1);
+    expect(FakeWorker.instances).toHaveLength(1);
+    decoder.dispose();
+  });
+
   test("falls back to main-thread jsqr when the worker crashes", async () => {
     Reflect.deleteProperty(globalThis, "BarcodeDetector");
     FakeWorker.reply = (worker) => worker.crash();

@@ -1,4 +1,4 @@
-import { parseQrScanId } from "@kataria-syntex/shared";
+import { parseQrScanId } from "@kataria-syntex/shared/next-path";
 import type {
   QrCrop,
   QrRaster,
@@ -202,6 +202,12 @@ export function createQrDecoder(
     const data = event.data;
     if ("ready" in data) return;
     if (data.id !== pending?.id) return;
+    if ("error" in data) {
+      // The worker could not load its decoder at all, so it is no use for
+      // this session: scan here (or surface the retry copy) instead.
+      failWorker();
+      return;
+    }
     finish(data.values);
   }
 

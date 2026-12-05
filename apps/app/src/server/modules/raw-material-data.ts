@@ -7,7 +7,7 @@ import type {
   RawSnapshot,
 } from "@kataria-syntex/shared/business";
 import { batches, companies, parties, rawEntries } from "../db/schema";
-import type { Db, Transaction } from "../lib/db";
+import type { Database, Db, Transaction } from "../lib/db";
 import { HistoryError } from "../lib/history";
 
 function normalizeEntryKind(value: string | null | undefined): RawEntryKind {
@@ -188,10 +188,12 @@ export async function resolveOwner(
 
 /**
  * Same precedence outside a transaction: both lookups start together and the
- * company still wins, so a caller reading a receipt pays one round trip.
+ * company still wins, so a caller reading a receipt pays one round trip. The
+ * typed `Database` keeps a transaction, which cannot run two HTTP statements at
+ * once, out of this helper at compile time.
  */
 export async function resolveOwnerConcurrently(
-  db: Db,
+  db: Database,
   ownerId: string,
 ): Promise<{ type: OwnerType; name: string } | null> {
   const [companyRows, partyRows] = await Promise.all([

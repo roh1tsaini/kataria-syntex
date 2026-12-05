@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RotateCcwClock } from "lucide-react";
-import {
-  canWork,
-  type HistoryPayload,
-  type RawEntry,
-} from "@kataria-syntex/shared";
-import {
-  friendlyError,
-  formatReceiptWeight,
-  toastError,
-  toastUpdate,
-  useAuth,
-} from "@kataria-syntex/app-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type { HistoryPayload, RawEntry } from "@kataria-syntex/shared/business";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { formatReceiptWeight } from "@kataria-syntex/app-core/receipt-weights";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError, toastUpdate } from "@kataria-syntex/app-core/toast";
 
 import { rawFields } from "./history-diff";
 import { HistoryVersionCard } from "./history-version-card";

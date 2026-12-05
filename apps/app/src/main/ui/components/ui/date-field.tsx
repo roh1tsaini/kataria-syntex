@@ -9,7 +9,7 @@ import {
 
 import { Calendar as CalendarGlyph, X } from "lucide-react";
 
-import { fmtDay } from "@kataria-syntex/shared";
+import { fmtDay } from "@kataria-syntex/shared/format";
 
 import { Button } from "@/ui/components/ui/button";
 import {

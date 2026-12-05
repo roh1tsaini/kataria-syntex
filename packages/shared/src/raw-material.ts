@@ -1,6 +1,16 @@
 import { RAW_CREATE_OPERATION_SCOPE } from "./raw-material-core";
 export * from "./raw-material-core";
-import { z } from "zod";
+import {
+  boolean,
+  discriminatedUnion,
+  iso,
+  literal,
+  number,
+  object,
+  string,
+  enum as zEnum,
+} from "zod";
+import type { RefinementCtx, output as ZodOutput, ZodType } from "zod";
 import type { RawEntry, RawEntryKind } from "./business";
 import {
   checkRawMeasurements,
@@ -10,13 +20,12 @@ import {
   type RawMeasurements,
 } from "./raw-measurements";
 
-const identifier = z.string().trim().min(1).max(64);
+const identifier = string().trim().min(1).max(64);
 const optionalIdentifier = identifier
   .nullish()
   .transform((value) => value ?? null);
 const text = (max: number) =>
-  z
-    .string()
+  string()
     .trim()
     .max(max)
     .nullish()
@@ -25,9 +34,9 @@ const optionalWeight = weight.nullish().transform((value) => value ?? null);
 const optionalTareWeight = tareWeight
   .nullish()
   .transform((value) => value ?? null);
-const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const count = number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const optionalCount = count.nullish().transform((value) => value ?? null);
-export const rawEntryKindSchema = z.enum(["receipt", "opening_stock"]);
+export const rawEntryKindSchema = zEnum(["receipt", "opening_stock"]);
 
 /** Filling missing evidence differs from replacing an already known measurement. */
 export function replacesKnownRawMeasurements(
@@ -43,7 +52,7 @@ const rawEntryInputFields = {
   entryKind: rawEntryKindSchema
     .optional()
     .transform((value): RawEntryKind => value ?? "receipt"),
-  date: z.iso.date(),
+  date: iso.date(),
   supplierId: optionalIdentifier,
   ownerId: identifier,
   lotNo: text(40),
@@ -59,8 +68,7 @@ const rawEntryInputFields = {
   doNo: text(60),
   challanNo: text(60),
   invoiceNo: text(60),
-  creditNoteWithStock: z
-    .boolean()
+  creditNoteWithStock: boolean()
     .nullish()
     .transform((value) => Boolean(value)),
 };
@@ -70,7 +78,7 @@ function refineRawEntryInput(
     bags: number | null;
     eachBagKg: number | null;
   },
-  ctx: z.RefinementCtx,
+  ctx: RefinementCtx,
 ) {
   checkRawMeasurements(value, ctx);
   if (value.eachBagKg !== null && (value.bags === null || value.bags < 1)) {
@@ -137,58 +145,57 @@ function normalizeRawEntryInput<
 }
 
 /** Receipt writes and local fixtures share the API's calendar and stock precision. */
-export const rawEntryInputSchema = z
-  .object(rawEntryInputFields)
+export const rawEntryInputSchema = object(rawEntryInputFields)
   .superRefine(refineRawEntryInput)
   .transform(normalizeRawEntryInput);
 
-export const rawEntryCreateSchema = z
-  .object({ ...rawEntryInputFields, companyId: identifier })
+export const rawEntryCreateSchema = object({
+  ...rawEntryInputFields,
+  companyId: identifier,
+})
   .superRefine(refineRawEntryInput)
   .transform(normalizeRawEntryInput);
-export type RawEntryInput = z.output<typeof rawEntryInputSchema>;
+export type RawEntryInput = ZodOutput<typeof rawEntryInputSchema>;
 
 /** One stored raw receipt, exactly as the create route and receipt lookup return it. */
-export const rawEntrySchema = z
-  .object({
-    id: z.string().min(1).max(64),
-    entryKind: rawEntryKindSchema,
-    date: z.iso.date(),
-    supplierId: z.string().min(1).max(64).nullable(),
-    supplierName: z.string().min(1).max(200).nullable(),
-    ownerId: z.string().min(1).max(64),
-    ownerType: z.enum(["company", "party"]),
-    ownerName: z.string().min(1).max(200),
-    lotNo: z.string().max(40).nullable(),
-    netKg: weight.nullable(),
-    grossKg: weight.nullable(),
-    tareKg: tareWeight.nullable(),
-    bags: count.nullable(),
-    eachBagKg: weight.nullable(),
-    cones: count.nullable(),
-    boxes: count.nullable(),
-    notes: z.string().max(1000).nullable(),
-    denier: z.string().max(60).nullable(),
-    doNo: z.string().max(60).nullable(),
-    challanNo: z.string().max(60).nullable(),
-    invoiceNo: z.string().max(60).nullable(),
-    creditNoteWithStock: z.boolean(),
-    createdAt: z.string().max(24),
-  })
-  .superRefine((value, ctx) => {
-    checkRawMeasurements(value, ctx);
-    if (value.netKg === null && value.grossKg !== null && value.tareKg !== null)
-      ctx.addIssue({
-        code: "custom",
-        path: ["netKg"],
-        message: "The saved net must record gross minus tare.",
-      });
-  }) satisfies z.ZodType<RawEntry>;
+export const rawEntrySchema = object({
+  id: string().min(1).max(64),
+  entryKind: rawEntryKindSchema,
+  date: iso.date(),
+  supplierId: string().min(1).max(64).nullable(),
+  supplierName: string().min(1).max(200).nullable(),
+  ownerId: string().min(1).max(64),
+  ownerType: zEnum(["company", "party"]),
+  ownerName: string().min(1).max(200),
+  lotNo: string().max(40).nullable(),
+  netKg: weight.nullable(),
+  grossKg: weight.nullable(),
+  tareKg: tareWeight.nullable(),
+  bags: count.nullable(),
+  eachBagKg: weight.nullable(),
+  cones: count.nullable(),
+  boxes: count.nullable(),
+  notes: string().max(1000).nullable(),
+  denier: string().max(60).nullable(),
+  doNo: string().max(60).nullable(),
+  challanNo: string().max(60).nullable(),
+  invoiceNo: string().max(60).nullable(),
+  creditNoteWithStock: boolean(),
+  createdAt: string().max(24),
+}).superRefine((value, ctx) => {
+  checkRawMeasurements(value, ctx);
+  if (value.netKg === null && value.grossKg !== null && value.tareKg !== null)
+    ctx.addIssue({
+      code: "custom",
+      path: ["netKg"],
+      message: "The saved net must record gross minus tare.",
+    });
+}) satisfies ZodType<RawEntry>;
 
 /** The body of a successful raw-material create and its stored receipt result. */
-export const rawEntrySaveResultSchema = z.object({
+export const rawEntrySaveResultSchema = object({
   entry: rawEntrySchema,
-}) satisfies z.ZodType<{ entry: RawEntry }>;
+}) satisfies ZodType<{ entry: RawEntry }>;
 
 /** Receipt scope for raw-material create; another scope is not proof for this save. */
 
@@ -196,20 +203,20 @@ export const rawEntrySaveResultSchema = z.object({
  * Receipt lookup answer. `unknown` covers a missing, pending or other-scope
  * receipt and is not proof that a write failed.
  */
-export const rawCreateOperationLookupSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("unknown") }),
-  z.object({
-    status: z.literal("committed"),
-    scope: z.literal(RAW_CREATE_OPERATION_SCOPE),
-    createdAt: z.string().min(1).max(64),
+export const rawCreateOperationLookupSchema = discriminatedUnion("status", [
+  object({ status: literal("unknown") }),
+  object({
+    status: literal("committed"),
+    scope: literal(RAW_CREATE_OPERATION_SCOPE),
+    createdAt: string().min(1).max(64),
     result: rawEntrySaveResultSchema,
   }),
-  z.object({
-    status: z.literal("not_saved"),
-    scope: z.literal(RAW_CREATE_OPERATION_SCOPE),
-    id: z
-      .string()
-      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
-    createdAt: z.string().min(1).max(64),
+  object({
+    status: literal("not_saved"),
+    scope: literal(RAW_CREATE_OPERATION_SCOPE),
+    id: string().regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    ),
+    createdAt: string().min(1).max(64),
   }),
 ]);

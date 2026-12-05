@@ -8,23 +8,23 @@ import {
   useRef,
   useState,
 } from "react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtKg,
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
-  type RawEntry,
-  type RawStockEvidencePage,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import type { RawStockEvidencePage } from "@kataria-syntex/shared/raw-stock-operation";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import {
   RawStockSaveController,
-  fmtDateTime,
-  friendlyError,
-  formatReceiptWeight,
-  toastSuccess,
-  useAuth,
   type RawStockSaveState,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/raw-stock-save";
+import { formatReceiptWeight } from "@kataria-syntex/app-core/receipt-weights";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { fetchRawStockEvidence } from "@/lib/business-api";
 import { readReceiptSaveContext } from "@/lib/receipt-save-context";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";

@@ -15,7 +15,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { ChevronDown, Plus } from "lucide-react";
 
-import { friendlyError } from "@kataria-syntex/app-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Badge } from "@/ui/components/ui/badge";

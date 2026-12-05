@@ -77,6 +77,12 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // The app is English-only. Without this, AGP packages ~80 androidx locale
+    // resources and their string tables into every APK. AGP 8.1 replaced the
+    // deprecated `defaultConfig.resourceConfigurations` with this block.
+    androidResources {
+        localeFilters += ["en"]
+    }
     // Required by AGP 8 for the generated BuildConfig class the installer
     // plugin reads (APP_HOST).
     buildFeatures {
@@ -96,7 +102,7 @@ android {
         release {
             if (propsFile.exists()) {
                 def props = new Properties()
-                props.load(new FileInputStream(propsFile))
+                propsFile.withInputStream { props.load(it) }
                 storeFile rootProject.file(props['storeFile'])
                 storePassword props['storePassword']
                 keyAlias props['keyAlias']

@@ -5,7 +5,7 @@ import {
   pvcTubeItemInputSchema,
   pvcTubeItemsSchema,
   pvcTubeLedgerSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/pvc-tubes";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
 import { getDb } from "../lib/db";

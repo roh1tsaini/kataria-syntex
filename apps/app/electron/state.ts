@@ -7,7 +7,7 @@
  * write must never keep the window from opening.
  */
 import { app, screen, type BaseWindow, type Rectangle } from "electron";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export type DesktopState = {
@@ -39,9 +39,47 @@ export async function loadDesktopState(): Promise<DesktopState> {
   return cache;
 }
 
+/** Writes land one at a time: two could otherwise race for the same .tmp file
+ *  and leave a half-written rename or a lost update. */
+let pendingWrite: Promise<void> = Promise.resolve();
+
+/** How long a failed replace waits before its one retry. */
+const RENAME_RETRY_MS = 50;
+
+/** Replaces the file atomically: a crash mid-write leaves the previous state
+ *  file intact instead of a truncated one that reads as "first launch". */
+async function writeState(json: string): Promise<void> {
+  const file = FILE();
+  const temp = `${file}.tmp`;
+  await writeFile(temp, json, "utf8");
+  try {
+    await rename(temp, file);
+  } catch (first) {
+    // Windows can hold the target for a moment — antivirus, an indexer, or a
+    // reader of the old file all make the replace fail transiently. One short
+    // retry wins those; anything else still fails, and the temp file is
+    // cleared so it never outlives the write that made it.
+    await new Promise((resolve) => setTimeout(resolve, RENAME_RETRY_MS));
+    try {
+      await rename(temp, file);
+    } catch {
+      await rm(temp, { force: true }).catch(() => {});
+      throw first;
+    }
+  }
+}
+
 export function saveDesktopState(patch: Partial<DesktopState>): void {
   cache = { ...(cache ?? {}), ...patch };
-  void writeFile(FILE(), JSON.stringify(cache), "utf8").catch(() => {});
+  const next = pendingWrite.then(() => writeState(JSON.stringify(cache)));
+  // A failed write must not poison the queue for the next one.
+  pendingWrite = next.catch(() => {});
+}
+
+/** Waits for the queued writes to land. Quit calls this so the last window
+ *  bounds and theme are never lost to a write still in flight. */
+export function flushDesktopState(): Promise<void> {
+  return pendingWrite;
 }
 
 /**

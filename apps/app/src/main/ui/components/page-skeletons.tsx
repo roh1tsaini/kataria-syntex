@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { currentYearMonth } from "@kataria-syntex/shared/worker-reconciliation-core";
 import {

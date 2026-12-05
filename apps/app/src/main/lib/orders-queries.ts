@@ -1,9 +1,6 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import type {
-  OrderCursor,
-  OrderSortKey,
-  OrderStatus,
-} from "@kataria-syntex/shared";
+import type { OrderCursor, OrderSortKey } from "@kataria-syntex/shared/orders";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import { fetchOrder, listOrders } from "./business-api";
 
 export type OrdersRegisterCriteria = {

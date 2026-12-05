@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "bun:test";
 
@@ -6,7 +6,8 @@ import { expect, test } from "bun:test";
  * Permanent performance-guardrail contracts checked directly against source
  * files so bundle splits, scroll hot paths, hoisted Intl formatters, CSS
  * containment/GPU-lift rules and native IPC/IME deduplication cannot silently
- * regress.
+ * regress. The same file guards the boot chunks, the Worker cold start, TiDB
+ * transaction rules, Zustand selector shape and the desktop/native limits.
  */
 
 const here = import.meta.dirname;
@@ -547,4 +548,264 @@ test("view cache and native theme, IME and IPC writes are deduplicated", () => {
   expect(
     themeHandler.indexOf("if (background === lastThemeBackground) return"),
   ).toBeLessThan(themeHandler.indexOf("saveDesktopState("));
+});
+
+/** Every non-test TypeScript source under `dir`, with JS comments stripped. */
+function appSources(dir: string): Array<{ file: string; source: string }> {
+  const sources: Array<{ file: string; source: string }> = [];
+  const visit = (relative: string) => {
+    for (const entry of readdirSync(resolve(APP_DIR, relative), {
+      withFileTypes: true,
+    })) {
+      const next = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) visit(next);
+      else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
+        sources.push({ file: next, source: stripJsComments(readApp(next)) });
+    }
+  };
+  visit(dir);
+  return sources;
+}
+
+/** Exported `list*`, `read*` and `get*` functions, each with its own text. */
+function exportedReaders(source: string): string[] {
+  const starts = [...source.matchAll(/export (?:async )?function [\w$]+/g)];
+  const readers: string[] = [];
+  for (const [index, match] of starts.entries()) {
+    if (
+      !/^export (?:async )?function (?:list|read|get)[A-Z0-9_]/.test(match[0])
+    )
+      continue;
+    readers.push(source.slice(match.index, starts[index + 1]?.index));
+  }
+  return readers;
+}
+
+test("vite splits boot from overlays and hashes the theme script", () => {
+  const viteConfig = readApp("vite.config.ts");
+
+  const uiCore = enclosingBlock(viteConfig, 'name: "vendor-ui-core"');
+  expect(uiCore).toContain("@base-ui");
+  expect(uiCore).toContain('tags: ["$initial"]');
+  const uiOverlays = enclosingBlock(viteConfig, 'name: "vendor-ui-overlays"');
+  expect(uiOverlays).toContain("@base-ui");
+  expect(uiOverlays).not.toContain('tags: ["$initial"]');
+
+  const vendorData = enclosingBlock(viteConfig, 'name: "vendor-data"');
+  expect(vendorData).toContain("zustand");
+  expect(vendorData).not.toContain("react-virtual");
+  expect(vendorData).not.toContain("virtual-core");
+
+  expect(viteConfig).toContain("`assets/theme-init-${hash}.js`");
+  const themeInit = blockAfter(viteConfig, "function themeInitAsset(): Plugin");
+  expect(themeInit).toContain(
+    'this.emitFile({ type: "asset", fileName, source })',
+  );
+  expect(themeInit).toContain('"</head>"');
+  expect(themeInit).toContain('`  <script src="/${fileName}"></script>');
+
+  expect(viteConfig).toContain('worker: { format: "es" }');
+  const qrReader = stripJsComments(readApp("src/main/lib/qr-reader-worker.ts"));
+  expect(qrReader).toContain('import("jsqr")');
+  expect(qrReader).not.toMatch(/^import [^;]*from "jsqr"/m);
+
+  const registerQueries = enclosingBlock(
+    viteConfig,
+    'name: "register-queries"',
+  );
+  expect(registerQueries).toContain("minSize: 0");
+  for (const module of [
+    "register-queries",
+    "raw-register-queries",
+    "orders-queries",
+  ])
+    expect(registerQueries).toContain(module);
+});
+
+test("the Worker bundle keeps minified config without node or Drizzle SQLite", () => {
+  const wrangler = readApp("wrangler.jsonc");
+  expect(wrangler).toContain('"minify": true');
+  expect(wrangler).toContain('"keep_names": false');
+  expect(wrangler).not.toContain("nodejs_compat");
+
+  const diagnostics = stripJsComments(readApp("src/server/lib/diagnostics.ts"));
+  expect(diagnostics).not.toContain("drizzle-orm/d1");
+  expect(diagnostics).not.toContain("drizzle-orm/sqlite-core");
+
+  const token = stripJsComments(readApp("src/server/lib/token.ts"));
+  expect(token).not.toContain("Buffer.from");
+
+  const db = stripJsComments(readApp("src/server/lib/db.ts"));
+  const getDb = blockAfter(db, "export function getDb(");
+  expect(getDb).toContain("for (const entry of clients)");
+  expect(getDb).toContain("clients.push({ url, fetch: currentFetch, db })");
+
+  const worker = stripJsComments(readApp("src/server/worker.ts"));
+  expect(worker).not.toContain("new URL(request.url)");
+  expect(worker).toContain("function requestPath(url: string): string");
+});
+
+test("TiDB reads skip transactions and hydration stays typed per caller", () => {
+  for (const { file, source } of appSources("src/server/modules")) {
+    for (const reader of exportedReaders(source)) {
+      expect(reader, `${file} opens a read-only transaction`).not.toContain(
+        ".transaction(",
+      );
+    }
+  }
+
+  const blockTransaction =
+    /\.transaction\(\s*(?:async\s+)?\(?\s*[\w$]+\s*\)?\s*=>\s*\{/g;
+  for (const { file, source } of appSources("src/server")) {
+    for (const match of source.matchAll(blockTransaction)) {
+      const open = match.index + match[0].length - 1;
+      const body = source.slice(open, endOfBalanced(source, open));
+      expect(
+        body,
+        `${file} must await every query inside its transaction`,
+      ).not.toContain("Promise.all(");
+    }
+  }
+
+  const overview = stripJsComments(readApp("src/server/modules/overview.ts"));
+  expect(overview).not.toMatch(/for\s*\(\s*;\s*;\s*\)/);
+
+  const authority = stripJsComments(readApp("src/server/auth/authority.ts"));
+  const lockUsers = blockAfter(authority, "export async function lockUsers(");
+  expect(lockUsers).toContain("inArray(users.id, ids)");
+  expect(lockUsers).toContain('.for("update")');
+
+  const orders = stripJsComments(readApp("src/server/modules/orders.ts"));
+  const sequential = blockAfter(orders, "export function hydrateOrders(");
+  expect(sequential).toContain("db: Db,");
+  expect(sequential).toContain("await lines,");
+  expect(sequential).not.toContain("Promise.all(");
+  const concurrent = blockAfter(
+    orders,
+    "export function hydrateOrdersConcurrent(",
+  );
+  expect(concurrent).toContain("db: Database,");
+  expect(concurrent).toContain("Promise.all(");
+});
+
+test("UI state, root selectors and picker options stay allocation-free", () => {
+  for (const file of [
+    "src/main/ui/globals.css",
+    "src/main/ui/components/shell.css",
+  ]) {
+    const css = readApp(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(
+      css,
+      `${file} answers root state with :root[data-tabbed], never :root:has()`,
+    ).not.toContain(":root:has(");
+  }
+
+  const iconButton = stripJsComments(
+    readApp("src/main/ui/components/icon-button.tsx"),
+  );
+  expect(iconButton).not.toContain("@base-ui/react/dialog");
+  expect(
+    stripJsComments(readApp("src/main/ui/components/dialog-icon-button.tsx")),
+  ).toContain("export function DialogIconButton");
+
+  const motion = stripJsComments(readApp("src/main/ui/lib/motion.ts"));
+  expect(motion).toContain("let cachedReducedMotionList");
+  const reducedMotion = blockAfter(
+    motion,
+    "export function reducedMotionList(",
+  );
+  expect(reducedMotion).toContain("if (matchMedia !== cachedMatchMediaFn)");
+  expect(reducedMotion).toContain("return cachedReducedMotionList");
+
+  const permissions = stripJsComments(
+    readApp("src/main/lib/device-permissions.ts"),
+  );
+  expect(permissions).toContain(
+    "useStore(permissionsStore(), (state) => state.supported)",
+  );
+  expect(permissions).toContain("useShallow((current) => current)");
+  expect(permissions).not.toMatch(/useStore\(store\)/);
+
+  for (const { file, source } of appSources("src/main/ui/pages")) {
+    expect(source, `${file} hoists its option arrays`).not.toMatch(
+      /options=\{\s*\[/,
+    );
+  }
+  expect(
+    stripJsComments(readApp("src/main/ui/components/job-send-form.tsx")),
+  ).not.toMatch(/options=\{\s*\[/);
+
+  expect(
+    stripJsComments(readApp("src/main/ui/components/choice-page.tsx")),
+  ).toContain("const SearchRow = memo(");
+
+  const registers = stripJsComments(
+    readRepo("packages/app-core/src/registers.ts"),
+  );
+  const matchesSearch = blockAfter(registers, "function matchesSearch(");
+  expect(matchesSearch).toContain("foldSearch(value)");
+  expect(matchesSearch).toContain(
+    'if (typeof value !== "string" || value.length === 0) continue;',
+  );
+  expect(matchesSearch).not.toContain(".join(");
+});
+
+test("desktop and Android keep lazy overlays, atomic state and null-safe teardown", () => {
+  const electronMain = stripJsComments(readApp("electron/main.ts"));
+  expect(electronMain).not.toMatch(/^import [^;]*from "\.\/whatsapp\/window"/m);
+  expect(electronMain).toContain('waLoading ??= import("./whatsapp/window")');
+
+  const handleApi = blockAfter(electronMain, "async function handleApi(");
+  expect(handleApi).toContain("target.origin !== origin.origin");
+  expect(handleApi).toContain('target.pathname.startsWith("/api/")');
+
+  expect(electronMain).toContain('rel.startsWith("assets/")');
+  expect(electronMain).toContain("assetCache.get(file)");
+
+  const desktopState = stripJsComments(readApp("electron/state.ts"));
+  expect(desktopState).toContain("const temp = `${file}.tmp`");
+  expect(desktopState).toContain("await rename(temp, file)");
+
+  const whatsapp = stripJsComments(readApp("electron/whatsapp/window.ts"));
+  const createSurfaces = blockAfter(whatsapp, "function createSurfaces(");
+  expect(createSurfaces).toContain("overlay: null,");
+  expect(createSurfaces).not.toContain("createOverlay(");
+
+  const syncOverlay = blockAfter(whatsapp, "function syncOverlay(s: Surfaces)");
+  expect(syncOverlay).toContain("sameOverlayState(");
+  expect(syncOverlay).not.toContain("JSON.stringify");
+  const pushState = blockAfter(whatsapp, "function pushState(): void");
+  expect(pushState).toContain("sameRendererState(");
+  expect(pushState).not.toContain("JSON.stringify");
+
+  expect(readRepo("apps/android/capacitor.config.ts")).toContain(
+    "launchShowDuration: 0",
+  );
+
+  const proguard = readRepo("apps/android/android/app/proguard-rules.pro");
+  expect(proguard).not.toMatch(
+    /^\s*-keep\s+class\s+com\.(?:get)?capacitor(?:js)?\.\*\*/m,
+  );
+  expect(proguard).toContain(
+    "-keep class com.katariasyntex.bizapp.*Plugin { *; }",
+  );
+
+  const kotlinDir =
+    "apps/android/android/app/src/main/kotlin/com/katariasyntex/bizapp";
+  const documentPrint = stripJsComments(
+    readRepo(`${kotlinDir}/DocumentPrintPlugin.kt`),
+  );
+  const onDestroy = blockAfter(documentPrint, "override fun handleOnDestroy()");
+  expect(onDestroy).toContain("val view = printingView");
+  expect(onDestroy).toContain("activity?.runOnUiThread { view.destroy() }");
+
+  const permissionsPlugin = stripJsComments(
+    readRepo(`${kotlinDir}/PermissionsPlugin.kt`),
+  );
+  const launchAction = blockAfter(
+    permissionsPlugin,
+    "private fun launchPermissionAction(",
+  );
+  expect(launchAction).toContain("val currentActivity = activity ?: run {");
+  expect(launchAction).toContain("return@runOnUiThread");
 });

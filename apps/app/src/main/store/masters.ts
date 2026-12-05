@@ -6,14 +6,11 @@
  */
 import { create } from "zustand";
 
-import { registerDataCache, useAuth } from "@kataria-syntex/app-core";
-import type {
-  Company,
-  MasterKind,
-  MasterRecord,
-  Party,
-  Quality,
-} from "@kataria-syntex/shared";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { Company, Party, Quality } from "@kataria-syntex/shared/business";
+import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 
 import {
   createCompany,
@@ -103,6 +100,23 @@ const byName = <T extends { name: string }>(a: T, b: T) =>
 let flight: Promise<void> | null = null;
 let generation = 0;
 
+const activeCompanyListeners = new Set<(companyId: string) => void>();
+
+/**
+ * Runs `listener` with the active company each time a load resolves one over
+ * no company at all. Boot seeds the landing route before companies arrive, so
+ * a company-scoped register answers nothing there; this is that second pass,
+ * and it never guesses a company from stored state. Returns the unsubscribe.
+ */
+export function onActiveCompanyReady(
+  listener: (companyId: string) => void,
+): () => void {
+  activeCompanyListeners.add(listener);
+  return () => {
+    activeCompanyListeners.delete(listener);
+  };
+}
+
 function refreshMasterList(kind: MasterKind, record?: MasterRecord) {
   const account = registerAccountKey(useAuth.getState().user);
   if (!account) return;
@@ -148,7 +162,8 @@ export const useMasters = create<MastersState>()((set, get) => ({
     flight = (async () => {
       const companyFlight = listCompanies().then((companies) => {
         if (started !== generation || accountId() !== uid) return;
-        let active = get().activeCompanyId ?? (uid ? readActive(uid) : null);
+        const earlier = get().activeCompanyId;
+        let active = earlier ?? (uid ? readActive(uid) : null);
         if (!active || !companies.companies.some((row) => row.id === active)) {
           active = companies.companies[0]?.id ?? null;
           if (uid && active) writeActive(uid, active);
@@ -158,6 +173,11 @@ export const useMasters = create<MastersState>()((set, get) => ({
           companies: companies.companies,
           activeCompanyId: active,
         });
+        // The first company to arrive is the earliest moment a company-scoped
+        // register can read, so that is when the waiting callbacks run.
+        if (!earlier && active) {
+          for (const listener of [...activeCompanyListeners]) listener(active);
+        }
       });
       const [, parties, qualities] = await Promise.all([
         companyFlight,

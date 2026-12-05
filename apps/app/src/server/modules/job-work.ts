@@ -170,7 +170,7 @@ export async function findJobSendCreate(
   | { status: "committed"; requestHash: string; send: JobSend }
 > {
   const [row] = await db
-    .select()
+    .select({ requestHash: jobSends.requestHash, data: jobSends.data })
     .from(jobSends)
     .where(
       and(
@@ -442,7 +442,12 @@ async function tareSnapshots(
   const ids = [...new Set([tubeId, bagId].filter((id) => id !== null))];
   if (!ids.length) return { tube: null, bag: null };
   const rows = await tx
-    .select()
+    .select({
+      id: tareItems.id,
+      name: tareItems.name,
+      type: tareItems.type,
+      grams: tareItems.grams,
+    })
     .from(tareItems)
     .where(
       and(
@@ -490,7 +495,15 @@ export async function issueJobSend(
   return businessTransaction(db, auth, "job_work.manage", async (tx) => {
     // Serialize number allocation and retries, including the first number for a company.
     const [company] = await tx
-      .select()
+      .select({
+        id: companies.id,
+        name: companies.name,
+        address: companies.address,
+        gstin: companies.gstin,
+        pan: companies.pan,
+        mobile: companies.mobile,
+        terms: companies.terms,
+      })
       .from(companies)
       .where(
         and(eq(companies.id, input.companyId), isNull(companies.deletedAt)),
@@ -498,7 +511,13 @@ export async function issueJobSend(
       .for("update");
     if (!company) throw new JobWorkError("not_found");
     const [existing] = await tx
-      .select()
+      .select({
+        id: jobSends.id,
+        companyId: jobSends.companyId,
+        userId: jobSends.userId,
+        requestHash: jobSends.requestHash,
+        data: jobSends.data,
+      })
       .from(jobSends)
       .where(eq(jobSends.id, input.id))
       .for("update");
@@ -514,16 +533,35 @@ export async function issueJobSend(
     if (input.workerId === IN_HOUSE_PARTY_ID)
       throw new JobWorkError("invalid_job_work");
     const [worker] = await tx
-      .select()
+      .select({
+        id: parties.id,
+        name: parties.name,
+        address: parties.address,
+        gstin: parties.gstin,
+      })
       .from(parties)
       .where(and(eq(parties.id, input.workerId), isNull(parties.deletedAt)))
       .for("update");
     const [settings] = await tx
-      .select()
+      .select({
+        capacityCones: jobWorkers.capacityCones,
+        alertDays: jobWorkers.alertDays,
+      })
       .from(jobWorkers)
       .where(eq(jobWorkers.partyId, input.workerId));
     const [source] = await tx
-      .select()
+      .select({
+        id: batches.id,
+        ownerId: batches.ownerId,
+        ownerType: batches.ownerType,
+        lotNo: batches.lotNo,
+        denier: batches.denier,
+        kg: batches.kg,
+        allocatedKg: batches.allocatedKg,
+        allMaterialMoved: batches.allMaterialMoved,
+        quantityReviewRequired: batches.quantityReviewRequired,
+        stockRevision: batches.stockRevision,
+      })
       .from(batches)
       .where(
         and(

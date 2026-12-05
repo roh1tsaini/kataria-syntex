@@ -9,8 +9,10 @@ import {
   ScanLine,
   ShieldCheck,
 } from "lucide-react";
-import { api, friendlyError, useAuth } from "@kataria-syntex/app-core";
-import type { QrLoginInfo } from "@kataria-syntex/shared";
+import { api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
 const loadQrScannerDialog = () =>
   import("@/ui/components/qr-scanner-dialog").then((m) => ({
     default: m.QrScannerDialog,

@@ -1,4 +1,6 @@
-import type { JobSend, WorkerSendBalanceRecord } from "@kataria-syntex/shared";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
+import { foldSearch } from "@kataria-syntex/shared/format";
 import type { RegisterSort } from "./registers";
 import { create } from "zustand";
 import { registerDataCache } from "./data-caches";
@@ -46,6 +48,23 @@ export type JobWorkFilters = {
 export type JobWorkSortKey = "date" | "workerName" | "pendingKg";
 const jobSendSortCollator = new Intl.Collator("en", { numeric: true });
 
+/** True when one of a send's own fields or colour rows holds the query. Fields
+ *  are tested one by one so a keystroke allocates nothing per row. */
+function sendMatchesSearch(send: JobSend, query: string): boolean {
+  if (foldSearch(send.workerName).includes(query)) return true;
+  if (foldSearch(send.number).includes(query)) return true;
+  if (send.lotNo !== null && foldSearch(send.lotNo).includes(query))
+    return true;
+  if (foldSearch(send.ownerName).includes(query)) return true;
+  if (send.denier !== null && foldSearch(send.denier).includes(query))
+    return true;
+  for (const row of send.rows) {
+    if (row.colorName !== null && foldSearch(row.colorName).includes(query))
+      return true;
+  }
+  return false;
+}
+
 export function selectJobSends(
   sends: JobSend[],
   search: string,
@@ -53,7 +72,7 @@ export function selectJobSends(
   sort: RegisterSort<JobWorkSortKey>,
   balances: Record<string, WorkerSendBalanceRecord>,
 ): JobSend[] {
-  const query = search.trim().toLocaleLowerCase();
+  const query = foldSearch(search.trim());
   return sends
     .filter((send) => {
       return (
@@ -62,17 +81,7 @@ export function selectJobSends(
           (filters.status === "pending"
             ? !balances[send.id]?.quantities.closed
             : balances[send.id]?.quantities.closed)) &&
-        (!query ||
-          [
-            send.workerName,
-            send.number,
-            send.lotNo,
-            send.ownerName,
-            send.denier,
-          ].some((value) => value?.toLocaleLowerCase().includes(query)) ||
-          send.rows.some((row) =>
-            row.colorName?.toLocaleLowerCase().includes(query),
-          ))
+        (!query || sendMatchesSearch(send, query))
       );
     })
     .sort((a, b) => {

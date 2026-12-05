@@ -15,22 +15,23 @@ import {
   RotateCcwClock,
   Trash,
 } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  financialYearLabel,
-  fmtDay,
-  fmtKg,
   operationPermissions,
   type PackingSortKey,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/packing-challan-core";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   deleteOperationEntry,
-  friendlyError,
   readOperationRecord,
+} from "@kataria-syntex/app-core/operation-registers";
+import {
   registerPeriodBounds,
-  useAuth,
   type RegisterSort,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtInt } from "@kataria-syntex/shared/format";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
@@ -148,6 +149,16 @@ const SORT_OPTIONS: RegisterSortOption<PackingSortKey>[] = [
   { label: "Lot: Z to A", sort: { key: "lotNo", direction: "desc" } },
   { label: "Net kg: high to low", sort: { key: "netKg", direction: "desc" } },
   { label: "Net kg: low to high", sort: { key: "netKg", direction: "asc" } },
+];
+
+/** Module scope: the filter sheet re-maps its options whenever the array
+ *  identity changes, so a fresh literal per render rebuilt every row. */
+const REJECT_OPTIONS: readonly {
+  value: PackingFilters["rejectOnly"];
+  label: string;
+}[] = [
+  { value: "", label: "All batches" },
+  { value: "yes", label: "Has reject boxes" },
 ];
 
 export function PackingPage() {
@@ -468,10 +479,7 @@ export function PackingPage() {
               <RegisterFilterField
                 label="Packing status"
                 value={filters.rejectOnly}
-                options={[
-                  { value: "", label: "All batches" },
-                  { value: "yes", label: "Has reject boxes" },
-                ]}
+                options={REJECT_OPTIONS}
                 onChange={(rejectOnly) =>
                   setFilters((current) => ({
                     ...current,

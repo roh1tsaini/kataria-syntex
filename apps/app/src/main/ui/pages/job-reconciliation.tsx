@@ -13,14 +13,15 @@ import {
   Scale,
   Users,
 } from "lucide-react";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   currentYearMonth,
   dyerWeightDifferenceKg,
-  fmtDay,
-  fmtKg,
   isYearMonth,
-  roundJobKg,
+} from "@kataria-syntex/shared/worker-reconciliation-core";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
+import {
   workerMonthlyStatementCsv,
   type DyerQualityFigure,
   type StatementQualityRow,
@@ -29,17 +30,16 @@ import {
   type WorkerMonthlyStatement,
   type WorkerMonthlySettlementAction,
   type WorkerMonthlySettlementRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-reconciliation";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
+import { randomId } from "@kataria-syntex/app-core/id";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import {
-  fmtDateTime,
-  friendlyError,
-  randomId,
-  toastError,
-  toastSuccess,
-  useAuth,
   WorkerSettlementSaveController,
   type WorkerSettlementSaveState,
-} from "@kataria-syntex/app-core";
+} from "@kataria-syntex/app-core/worker-settlement-save";
 import {
   listMasterRecords,
   saveDyerStatementComparison,

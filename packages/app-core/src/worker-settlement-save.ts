@@ -1,13 +1,13 @@
+import { WORKER_SHORTAGE_SETTLEMENT_SCOPE } from "@kataria-syntex/shared/worker-reconciliation-core";
 import {
-  WORKER_SHORTAGE_SETTLEMENT_SCOPE,
-  parseUserRole,
-  stockOperationReferenceSchema,
   workerMonthlySettlementActionSchema,
   workerMonthlySettlementResultSchema,
-  type StockOperationReference,
   type WorkerMonthlySettlementAction,
   type WorkerMonthlySettlementResult,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-reconciliation";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";

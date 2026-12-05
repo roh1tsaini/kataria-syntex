@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ApiError, friendlyError } from "@kataria-syntex/app-core";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   formatOrderNumber,
-  type OrderRecord,
   type OrderStatus,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders-core";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";

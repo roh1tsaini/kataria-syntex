@@ -1,7 +1,19 @@
-import { z } from "zod";
+import {
+  array,
+  boolean,
+  number,
+  strictObject,
+  string,
+  enum as zEnum,
+} from "zod";
+import type {
+  RefinementCtx,
+  input as ZodInput,
+  output as ZodOutput,
+} from "zod";
 
 const MAX_RETURN_KG = 100_000_000;
-const id = z.string().trim().min(1).max(36).toLowerCase();
+const id = string().trim().min(1).max(36).toLowerCase();
 
 function hasSafeGramPrecision(value: number): boolean {
   const grams = value * 1000;
@@ -14,20 +26,17 @@ function hasSafeGramPrecision(value: number): boolean {
   );
 }
 
-const positiveKg = z
-  .number()
+const positiveKg = number()
   .finite()
   .min(0.001)
   .max(MAX_RETURN_KG)
   .refine(hasSafeGramPrecision, "Use no more than three decimal places.");
-const tareKg = z
-  .number()
+const tareKg = number()
   .finite()
   .min(0)
   .max(MAX_RETURN_KG)
   .refine(hasSafeGramPrecision, "Use no more than three decimal places.");
-const nonnegativeAggregateKg = z
-  .number()
+const nonnegativeAggregateKg = number()
   .finite()
   .min(0)
   .refine(hasSafeGramPrecision, "Use safe weights to three decimal places.");
@@ -68,12 +77,11 @@ function measurementIssue(value: MeasurementValues) {
 }
 
 /** Actual arrival or output measurements; net is derived only from gross and tare. */
-export const workerReturnMeasurementsSchema = z
-  .strictObject({
-    grossKg: positiveKg.nullable(),
-    tareKg: tareKg.nullable(),
-    netKg: positiveKg.nullable(),
-  })
+export const workerReturnMeasurementsSchema = strictObject({
+  grossKg: positiveKg.nullable(),
+  tareKg: tareKg.nullable(),
+  netKg: positiveKg.nullable(),
+})
   .superRefine((value, ctx) => {
     const issue = measurementIssue(value);
     if (issue)
@@ -92,32 +100,32 @@ export const workerReturnMeasurementsSchema = z
         : null),
   }));
 
-const workerReturnSourceSchema = z.strictObject({
+const workerReturnSourceSchema = strictObject({
   sendId: id,
   ownerId: id,
-  ownerType: z.enum(["company", "party"]),
+  ownerType: zEnum(["company", "party"]),
 });
 
-const workerReturnSourceLinkSchema = z.strictObject({
+const workerReturnSourceLinkSchema = strictObject({
   sendId: id,
   netKg: positiveKg.nullable(),
 });
 
-const workerReturnOutputSchema = z.strictObject({
+const workerReturnOutputSchema = strictObject({
   id,
-  matchingStatus: z.enum(["needs_matching", "matched"]),
+  matchingStatus: zEnum(["needs_matching", "matched"]),
   measurements: workerReturnMeasurementsSchema,
-  sourceLinks: z.array(workerReturnSourceLinkSchema).max(200),
+  sourceLinks: array(workerReturnSourceLinkSchema).max(200),
 });
 
-const workerReturnBaseSchema = z.strictObject({
+const workerReturnBaseSchema = strictObject({
   measurements: workerReturnMeasurementsSchema,
-  sources: z.array(workerReturnSourceSchema).max(200),
-  outputs: z.array(workerReturnOutputSchema).min(1).max(200),
+  sources: array(workerReturnSourceSchema).max(200),
+  outputs: array(workerReturnOutputSchema).min(1).max(200),
 });
 
 function addIssue(
-  ctx: z.RefinementCtx,
+  ctx: RefinementCtx,
   path: PropertyKey[],
   message: string,
 ): void {
@@ -125,7 +133,7 @@ function addIssue(
 }
 
 function effectiveLinkWeights(
-  output: z.output<typeof workerReturnOutputSchema>,
+  output: ZodOutput<typeof workerReturnOutputSchema>,
 ): Array<{ sendId: string; netGrams: number | null }> {
   return output.sourceLinks.map((link) => ({
     sendId: link.sendId,
@@ -317,15 +325,15 @@ export const workerReturnInputSchema = workerReturnBaseSchema.superRefine(
   },
 );
 
-export type WorkerReturnInput = z.input<typeof workerReturnInputSchema>;
-type WorkerReturn = z.output<typeof workerReturnInputSchema>;
+export type WorkerReturnInput = ZodInput<typeof workerReturnInputSchema>;
+type WorkerReturn = ZodOutput<typeof workerReturnInputSchema>;
 
-export const workerReturnContributionSchema = z.strictObject({
+export const workerReturnContributionSchema = strictObject({
   sendId: id,
   knownNetKg: nonnegativeAggregateKg,
-  hasUnknownWeight: z.boolean(),
+  hasUnknownWeight: boolean(),
 });
-export type WorkerReturnContribution = z.output<
+export type WorkerReturnContribution = ZodOutput<
   typeof workerReturnContributionSchema
 >;
 

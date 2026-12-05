@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { boundedJson } from "./bounded-json";
-import { protectCookieMutation } from "./csrf";
+import { protectCookieMutation, requestOrigin } from "./csrf";
 
 function fixture() {
   let calls = 0;
@@ -151,5 +151,16 @@ describe("cookie mutation origin protection", () => {
         )
       ).status,
     ).toBe(403);
+  });
+  test("origin matching lowercases the request host like URL.origin does", () => {
+    // A mixed-case Host header reaches the Worker with its case intact, while
+    // `new URL(...).origin` would have lowercased it.
+    expect(requestOrigin("https://APP.Example/api/auth")).toBe(
+      "https://app.example",
+    );
+    expect(requestOrigin("https://app.example:8443/x")).toBe(
+      "https://app.example:8443",
+    );
+    expect(requestOrigin("https://app.example")).toBe("https://app.example");
   });
 });

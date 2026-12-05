@@ -4,14 +4,12 @@ import {
   deliveryChallanView,
 } from "@kataria-syntex/shared/challan-view";
 import type { JobSend } from "@kataria-syntex/shared/job-work";
-import {
-  SHARED_LINK_CODE_PATTERN,
-  challanRecordSchema,
-} from "@kataria-syntex/shared";
+import { SHARED_LINK_CODE_PATTERN } from "@kataria-syntex/shared/shared-documents";
+import { challanRecordSchema } from "@kataria-syntex/shared/packing-challan";
 import type {
   SharedChallan,
   SharedDeliveryChallan,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/shared-documents";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { jobSends, operationRecords, sharedDocumentLinks } from "../db/schema";

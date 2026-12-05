@@ -86,8 +86,12 @@ function historyAllocation(version = 0): Step[] {
   return [
     {
       query: /^select .*history_version_counters.*for update$/,
-      rows: [[String(version)]],
-      types: [{ name: "last_version", type: "INT" }],
+      // The locked read answers the counter and the newest retained version.
+      rows: [[String(version), String(version)]],
+      types: [
+        { name: "last_version", type: "INT" },
+        { name: "legacy_max", type: "INT" },
+      ],
     },
     { query: /^update .history_version_counters.*last_version/, changed: 1 },
   ];

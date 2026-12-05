@@ -1,12 +1,11 @@
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  fmtDay,
-  fmtKg,
   workerArrivalDisplayNetKg,
   type WorkerArrivalRecord,
   type WorkerArrivalPage,
-  type JobSend,
-} from "@kataria-syntex/shared";
-import { fmtRelativeTime } from "@kataria-syntex/app-core";
+} from "@kataria-syntex/shared/worker-arrival";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import { fmtRelativeTime } from "@kataria-syntex/app-core/format-date";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";

@@ -15,7 +15,10 @@ import { create } from "zustand";
 import type { UpdateProgress } from "@kataria-syntex/shared/format";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import { compareSemver, floorAppliesTo } from "@kataria-syntex/shared/semver";
-import { apiOrigin, setUpdateRequiredHandler } from "@kataria-syntex/app-core";
+import {
+  apiOrigin,
+  setUpdateRequiredHandler,
+} from "@kataria-syntex/app-core/api";
 import {
   androidResumeVersion,
   clearStagedApkVersion,
@@ -173,6 +176,32 @@ function artifactFor(manifest: ReleaseManifest): string | null {
 /** Foreground check cadence: browser tabs poll often, native shells rarely. */
 const WEB_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const NATIVE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+
+/** The launch check waits for an idle frame, or this long where there is none. */
+const BOOT_CHECK_IDLE_TIMEOUT_MS = 4000;
+const BOOT_CHECK_DELAY_MS = 2500;
+
+/**
+ * Runs the first release check off the startup path. Nothing on screen waits
+ * for its answer, and holding it back keeps the manifest request from racing
+ * the auth and master reads that the first paint does need.
+ *
+ * Returns the cancel for that one wait, so a caller that runs again can drop
+ * the pending check instead of queueing a second one.
+ */
+function scheduleBootCheck(run: () => void): () => void {
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(() => run(), {
+      timeout: BOOT_CHECK_IDLE_TIMEOUT_MS,
+    });
+    return () => cancelIdleCallback(id);
+  }
+  const timer = setTimeout(run, BOOT_CHECK_DELAY_MS);
+  return () => clearTimeout(timer);
+}
+
+/** The launch check still waiting for its idle frame or timer, if any. */
+let cancelBootCheck: (() => void) | null = null;
 
 let checkInFlight: Promise<"up-to-date" | "available" | "error"> | null = null;
 let deferredCheck = false;
@@ -785,6 +814,12 @@ export function initUpdateChecks(): void {
     isPlainBrowser() ? WEB_CHECK_INTERVAL_MS : NATIVE_CHECK_INTERVAL_MS,
   );
   if (document.visibilityState === "visible") {
-    void useUpdates.getState().checkNow(true);
+    // One launch check: a second pass over a remounted app drops the pending
+    // wait instead of stacking another manifest read behind it.
+    cancelBootCheck?.();
+    cancelBootCheck = scheduleBootCheck(() => {
+      cancelBootCheck = null;
+      void useUpdates.getState().checkNow(true);
+    });
   }
 }

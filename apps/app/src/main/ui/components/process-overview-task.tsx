@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, friendlyError, useAuth } from "@kataria-syntex/app-core";
-import {
-  canWork,
-  type JobSource,
-  type JobSend,
-  type MasterRecord,
-  type RawEntry,
-  type WorkerArrivalRecord,
-  type WorkerSendBalanceRecord,
-} from "@kataria-syntex/shared";
+import { ApiError } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type { JobSource, JobSend } from "@kataria-syntex/shared/job-work";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import type { RawEntry } from "@kataria-syntex/shared/business";
+import type { WorkerArrivalRecord } from "@kataria-syntex/shared/worker-arrival";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
 import {
   fetchJobSend,
   fetchJobStock,

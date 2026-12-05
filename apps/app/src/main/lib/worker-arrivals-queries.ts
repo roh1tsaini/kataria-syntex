@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type {
   WorkerArrivalListCriteria,
   WorkerArrivalPage,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-arrival";
 import {
   fetchJobSend,
   fetchWorkerArrival,

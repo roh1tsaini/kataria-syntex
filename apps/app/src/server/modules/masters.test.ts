@@ -323,8 +323,11 @@ describe("saveMaster no-change guard", () => {
       { query: /^update `companies`/, changed: 1 },
       {
         query: /^select .*history_version_counters.*for update$/,
-        rows: [["1"]],
-        types: [{ name: "last_version", type: "INT" }],
+        rows: [["1", "0"]],
+        types: [
+          { name: "last_version", type: "INT" },
+          { name: "legacy_max", type: "INT" },
+        ],
       },
       {
         query: /^update .history_version_counters.*last_version/,
@@ -616,8 +619,11 @@ describe("WP-2 structured master equality, normalization and search", () => {
         if (/history_version_counters.*for update/i.test(q)) {
           return Response.json(
             {
-              rows: [["0"]],
-              types: [{ name: "last_version", type: "INT" }],
+              rows: [["0", "0"]],
+              types: [
+                { name: "last_version", type: "INT" },
+                { name: "legacy_max", type: "INT" },
+              ],
               rowsAffected: 0,
             },
             { status: 200, headers: { "TiDB-Session": "test-session" } },

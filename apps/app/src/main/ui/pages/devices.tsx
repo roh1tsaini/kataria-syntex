@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { ScanLine } from "lucide-react";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";

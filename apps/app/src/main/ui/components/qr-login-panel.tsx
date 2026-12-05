@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
-import { safeNextPath, type SignInRequest } from "@kataria-syntex/shared";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { safeNextPath } from "@kataria-syntex/shared/next-path";
+import type { SignInRequest } from "@kataria-syntex/shared/auth";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";

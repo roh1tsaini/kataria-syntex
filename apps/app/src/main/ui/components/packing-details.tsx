@@ -1,11 +1,8 @@
 import { PencilLine, Printer, RotateCcwClock, Trash } from "lucide-react";
-import {
-  financialYearLabel,
-  fmtDay,
-  fmtKg,
-  packingBoxWeights,
-  type PackingRecord,
-} from "@kataria-syntex/shared";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
+import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";

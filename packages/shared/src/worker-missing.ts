@@ -1,7 +1,7 @@
-import { z } from "zod";
+import { boolean, number, strictObject, enum as zEnum } from "zod";
+import type { output as ZodOutput } from "zod";
 
-const weight = z
-  .number()
+const weight = number()
   .finite()
   .min(0)
   .refine((value) => {
@@ -12,50 +12,48 @@ const weight = z
         Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
     );
   }, "Use safe weights to three decimal places.");
-export const missingQuantitySchema = z.strictObject({
+export const missingQuantitySchema = strictObject({
   netKg: weight.nullable(),
-  cones: z.number().int().safe().min(0).nullable(),
+  cones: number().int().safe().min(0).nullable(),
 });
-export type MissingQuantity = z.output<typeof missingQuantitySchema>;
+export type MissingQuantity = ZodOutput<typeof missingQuantitySchema>;
 const bucketSchema = missingQuantitySchema
-  .extend({ empty: z.boolean() })
+  .extend({ empty: boolean() })
   .refine(
     (bucket) => !bucket.empty || (bucket.netKg === 0 && bucket.cones === 0),
     "An empty responsibility portion must contain zero quantities.",
   );
-type Bucket = z.output<typeof bucketSchema>;
-export const missingCaseStateSchema = z
-  .strictObject({
-    reported: missingQuantitySchema,
-    open: bucketSchema,
-    settled: bucketSchema,
-    recovered: bucketSchema,
-    actualRecovered: missingQuantitySchema,
-  })
-  .superRefine((state, context) => {
-    for (const key of ["netKg", "cones"] as const) {
-      const reported = state.reported[key];
-      const parts = [state.open[key], state.settled[key], state.recovered[key]];
-      if (reported === null || parts.some((value) => value === null)) continue;
-      const total = parts.reduce<number>(
-        (sum, value) =>
-          sum +
-          (key === "netKg" ? Math.round((value ?? 0) * 1000) : (value ?? 0)),
-        0,
-      );
-      if (
-        !Number.isSafeInteger(total) ||
-        total !== (key === "netKg" ? Math.round(reported * 1000) : reported)
-      ) {
-        context.addIssue({
-          code: "custom",
-          path: [key],
-          message: "Case quantities must preserve the reported total.",
-        });
-      }
+type Bucket = ZodOutput<typeof bucketSchema>;
+export const missingCaseStateSchema = strictObject({
+  reported: missingQuantitySchema,
+  open: bucketSchema,
+  settled: bucketSchema,
+  recovered: bucketSchema,
+  actualRecovered: missingQuantitySchema,
+}).superRefine((state, context) => {
+  for (const key of ["netKg", "cones"] as const) {
+    const reported = state.reported[key];
+    const parts = [state.open[key], state.settled[key], state.recovered[key]];
+    if (reported === null || parts.some((value) => value === null)) continue;
+    const total = parts.reduce<number>(
+      (sum, value) =>
+        sum +
+        (key === "netKg" ? Math.round((value ?? 0) * 1000) : (value ?? 0)),
+      0,
+    );
+    if (
+      !Number.isSafeInteger(total) ||
+      total !== (key === "netKg" ? Math.round(reported * 1000) : reported)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: [key],
+        message: "Case quantities must preserve the reported total.",
+      });
     }
-  });
-type MissingCaseState = z.output<typeof missingCaseStateSchema>;
+  }
+});
+type MissingCaseState = ZodOutput<typeof missingCaseStateSchema>;
 const zero = (): Bucket => ({ netKg: 0, cones: 0, empty: true });
 
 export class MissingCaseError extends Error {
@@ -208,12 +206,12 @@ export function reopenMissingCase(
   });
 }
 
-const missingRecoveryOptionsSchema = z.strictObject({
-  priority: z.enum(["open_first", "settled_first"]).optional(),
+const missingRecoveryOptionsSchema = strictObject({
+  priority: zEnum(["open_first", "settled_first"]).optional(),
   fromOpen: missingQuantitySchema.optional(),
-  allRemaining: z.boolean().optional(),
+  allRemaining: boolean().optional(),
 });
-type MissingRecoveryOptions = z.output<typeof missingRecoveryOptionsSchema>;
+type MissingRecoveryOptions = ZodOutput<typeof missingRecoveryOptionsSchema>;
 function wholePart(part: MissingQuantity, total: MissingQuantity): boolean {
   if (total.netKg !== null && part.netKg !== null)
     return total.netKg > 0 && total.netKg === part.netKg;

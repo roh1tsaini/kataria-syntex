@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   WORK_ROLE_PERMISSION_CATALOG,
   canWork,
@@ -23,6 +23,7 @@ import { initUpdateChecks, useUpdates } from "@/store/updates";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { hasCachedSession } from "@/ui/lib/session-hint";
 import { isNative, supportsWhatsAppTab } from "@/lib/platform";
 import {
   PERMISSIONS_SETUP_PATH,
@@ -65,7 +66,7 @@ import {
   ScanApproveSkeleton,
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
-import type { ShellRoute } from "@/ui/components/page-skeletons";
+import { routeSkeleton, type ShellRoute } from "@/ui/components/page-skeletons";
 import "@/ui/styles/screens.css";
 
 const HomePage = lazyRoute(() =>
@@ -166,50 +167,126 @@ const NAV_ITEMS_BY_PATH = new Map(
   SECTIONS.flatMap((section) => section.items).map((item) => [item.to, item]),
 );
 
-export function prefetchRoute(pathname: string) {
-  const key = pathname.startsWith("/login/scan/")
-    ? "/login/scan/"
-    : (legacyJobPath(pathname) ?? pathname);
-  const user = useAuth.getState().user;
-  // Only a signed-in route mounts the workspace shell. A guest landing on
-  // /downloads or /auth would otherwise download the whole shell chunk for a
-  // screen it can never render.
-  if (
-    key !== "/auth" &&
-    key !== "/downloads" &&
-    key !== "/login/scan/" &&
-    user !== null
-  ) {
-    void AppShell.preload().catch(() => {});
-  }
-  void routePreloaders[key]?.().catch(() => {});
-  const account = registerAccountKey(user);
-  if (!account) return;
-  if (key !== "/" && key !== "/masters" && key !== "/raw-material") return;
-  const item = NAV_ITEMS_BY_PATH.get(key);
-  if (!item || !canOpenNavItem(user, item)) return;
+/**
+ * The data every workspace register opens with, fetched straight into the
+ * query cache so the page's own `useQuery` joins it instead of starting a
+ * second request. Each entry mirrors its page's default criteria exactly; a
+ * key that drifted from the page would buy a wasted request, never a wrong
+ * one. Query modules are imported per route so none of them enters the eager
+ * `App` chunk.
+ */
+function seedRouteQuery(key: string, account: string) {
   const company = useMasters.getState().activeCompanyId;
-  if (key === "/") {
-    // The overview's first query needs nothing but the account and company;
-    // its lanes seed themselves from the same response.
-    if (!company) return;
-    void import("@/lib/overview-queries")
-      .then(({ overviewInitialQuery }) =>
-        appQueryClient.prefetchQuery(
-          overviewInitialQuery(account, company, ""),
-        ),
-      )
-      .catch(() => {});
-  } else if (key === "/masters") {
-    void import("@/lib/master-register-queries")
-      .then(({ masterRegisterPageQuery }) =>
-        appQueryClient.prefetchInfiniteQuery(
-          masterRegisterPageQuery(account, "company"),
-        ),
-      )
-      .catch(() => {});
-  } else {
-    if (company)
+  switch (key) {
+    case "/":
+      // The overview's first query needs nothing but the account and company;
+      // its lanes seed themselves from the same response.
+      if (!company) return;
+      void import("@/lib/overview-queries")
+        .then(({ overviewInitialQuery }) =>
+          appQueryClient.prefetchQuery(
+            overviewInitialQuery(account, company, ""),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/orders":
+      if (!company) return;
+      void import("@/lib/orders-queries")
+        .then(({ ordersPageQuery }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            ordersPageQuery(account, {
+              companyId: company,
+              sort: "date",
+              direction: "desc",
+            }),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/job-work":
+      if (!company) return;
+      void import("@/lib/job-sends-queries")
+        .then(({ jobSendsPageQuery }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            jobSendsPageQuery(account, {
+              company,
+              status: "all",
+              sort: "date",
+              direction: "desc",
+            }),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/job-work/received":
+      if (!company) return;
+      void import("@/lib/worker-arrivals-queries")
+        .then(({ workerArrivalsPageQuery }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            workerArrivalsPageQuery(account, company, {
+              sort: "date",
+              direction: "desc",
+            }),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/packing":
+    case "/challans":
+      if (!company) return;
+      void import("@/lib/operation-queries")
+        .then(({ operationRegisterQueryOptions }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            operationRegisterQueryOptions(
+              account,
+              key === "/packing" ? "packing" : "challan",
+              { company, sort: "date", direction: "desc" },
+            ),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/color-recipes":
+      // The register's own rows are shades; the rest of its filters read the
+      // master list the boot already started.
+      void import("@/lib/register-queries")
+        .then(({ masterListQuery }) =>
+          appQueryClient.prefetchQuery(masterListQuery(account, "color")),
+        )
+        .catch(() => {});
+      return;
+    case "/pvc-tubes":
+      void import("@/lib/pvc-tubes-api")
+        .then(({ pvcTubeItemsQuery }) =>
+          appQueryClient.prefetchQuery(pvcTubeItemsQuery(account)),
+        )
+        .catch(() => {});
+      return;
+    case "/recycle-bin":
+      void import("@/lib/recycle-bin-queries")
+        .then(({ recycleBinPageQuery }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            recycleBinPageQuery(account, {
+              deadline: "all",
+              sort: "deletedAt",
+              direction: "desc",
+            }),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/masters":
+      void import("@/lib/master-register-queries")
+        .then(({ masterRegisterPageQuery }) =>
+          appQueryClient.prefetchInfiniteQuery(
+            masterRegisterPageQuery(account, "company"),
+          ),
+        )
+        .catch(() => {});
+      return;
+    case "/raw-material":
+      if (!company) return;
       void import("@/lib/raw-register-queries")
         .then(({ rawRegisterPageQuery }) =>
           appQueryClient.prefetchInfiniteQuery(
@@ -217,7 +294,55 @@ export function prefetchRoute(pathname: string) {
           ),
         )
         .catch(() => {});
+      return;
+    default:
+      return;
   }
+}
+
+/** The key a pathname prefetches as: a scan approval shares one chunk, and a
+ *  legacy job link folds into the address that replaced it. */
+function routeKey(pathname: string): string {
+  return pathname.startsWith("/login/scan/")
+    ? "/login/scan/"
+    : (legacyJobPath(pathname) ?? pathname);
+}
+
+export function prefetchRoute(pathname: string): void {
+  const key = routeKey(pathname);
+  const { status } = useAuth.getState();
+  // Only a signed-in route mounts the workspace shell. A guest landing on
+  // /downloads or /auth would otherwise download the whole shell chunk for a
+  // screen it can never render, and a boot still resolving auth earns the
+  // preload only when a cached session promises one — that is the cold-boot
+  // call from main.tsx, which runs before bootstrap() hydrates the store.
+  if (
+    key !== "/auth" &&
+    key !== "/downloads" &&
+    key !== "/login/scan/" &&
+    (status === "authed" || (status === "loading" && hasCachedSession()))
+  ) {
+    void AppShell.preload().catch(() => {});
+  }
+  void routePreloaders[key]?.().catch(() => {});
+  prefetchRouteData(pathname);
+}
+
+/**
+ * Seeds the first query of the route a pathname lands on. Boot calls this once
+ * `bootstrap()` has hydrated the cached profile: `prefetchRoute`'s own call ran
+ * before that, when no account existed yet, and repeating it for the landing
+ * route would only re-ask for chunks already downloading.
+ */
+export function prefetchRouteData(pathname: string): void {
+  const { user } = useAuth.getState();
+  const account = registerAccountKey(user);
+  if (!account) return;
+  const key = routeKey(pathname);
+  // Job work's own registers share one nav entry and one permission.
+  const item = NAV_ITEMS_BY_PATH.get(workTabPath(key));
+  if (!item || !canOpenNavItem(user, item)) return;
+  seedRouteQuery(key, account);
 }
 
 /** The shell's screens, keyed by the same union as the skeleton map
@@ -372,7 +497,7 @@ function ShellAccess() {
             <AccountAccess />
           </Suspense>
           {location.pathname === "/settings" && (
-            <Suspense fallback={<ShellBootSkeleton />}>
+            <Suspense fallback={routeSkeleton("/settings")}>
               <SettingsRoute />
             </Suspense>
           )}
@@ -381,7 +506,11 @@ function ShellAccess() {
     }
     return location.pathname === "/devices" ||
       location.pathname === "/settings" ? (
-      <Suspense fallback={<ShellBootSkeleton />}>
+      <Suspense
+        fallback={routeSkeleton(
+          location.pathname === "/devices" ? "/devices" : "/settings",
+        )}
+      >
         {location.pathname === "/devices" ? <DevicesPage /> : <SettingsRoute />}
       </Suspense>
     ) : (
@@ -446,6 +575,17 @@ export function App() {
         .getState()
         .load()
         .catch(() => undefined);
+  }, [status]);
+
+  // Signing in on a device with no cached session is the first moment the
+  // workspace shell can mount. Start its chunk and the landing route's data
+  // here, so the shell's own suspense does not wait for a download that could
+  // have started one render earlier.
+  const signedInPrefetch = useRef(false);
+  useEffect(() => {
+    if (status !== "authed" || signedInPrefetch.current) return;
+    signedInPrefetch.current = true;
+    prefetchRoute(window.location.pathname);
   }, [status]);
 
   // An unknown URL lands on the lazy NotFoundPage inside the shell. Its

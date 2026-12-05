@@ -1,7 +1,6 @@
 import { agree, matchSegments, parseReading } from "./digits";
 import {
   locateDisplays,
-  signal,
   strokeContrast,
   type Proposal,
   type Tone,
@@ -29,6 +28,13 @@ type DigitRescue = (cell: {
   evidence: number[];
 }) => { digit: number; weakest: number } | undefined;
 
+/**
+ * Column half of the source offset for the patch being built. A patch is at
+ * most 400 pixels wide and `makePatch` fills then reads it in one synchronous
+ * pass, so one buffer serves every patch.
+ */
+let columnOffsets = new Int32Array(400);
+
 function makePatch(
   frame: ScalePixels,
   box: Proposal,
@@ -43,47 +49,68 @@ function makePatch(
       ? new Uint8Array(values.length)
       : undefined;
   const source = frame.pixels;
+  // The tone's dominant channel and the two it must exceed, resolved once per
+  // patch. One decode then feeds both the core and the halo signal, which is
+  // what halves the per-pixel work of this loop.
+  const toned =
+    box.tone === "green" || box.tone === "red" || box.tone === "blue";
+  const mainIndex = box.tone === "green" ? 1 : box.tone === "red" ? 0 : 2;
+  const otherIndex = box.tone === "green" ? 0 : 1;
+  const thirdIndex = box.tone === "blue" ? 0 : 2;
+  // The column half of the source offset is the same on every row, so it is
+  // resolved once per patch instead of twice per pixel.
+  if (columnOffsets.length < width) {
+    columnOffsets = new Int32Array(Math.max(width, 640));
+  }
+  for (let x = 0; x < width; x++) {
+    columnOffsets[x] = 4 * (box.x + Math.floor(x / scale));
+  }
+  const darkest = box.tone === "dark";
   for (let y = 0; y < height; y++) {
+    const rowOffset = 4 * (box.y + Math.floor(y / scale)) * frame.width;
+    const row = y * width;
     for (let x = 0; x < width; x++) {
-      const offset =
-        4 *
-        ((box.y + Math.floor(y / scale)) * frame.width +
-          box.x +
-          Math.floor(x / scale));
-      const i = y * width + x;
-      values[i] = signal(
-        box.tone,
-        source[offset],
-        source[offset + 1],
-        source[offset + 2],
-        true,
-      );
-      if (chroma)
-        chroma[i] = Math.max(
-          0,
-          signal(
-            box.tone,
-            source[offset],
-            source[offset + 1],
-            source[offset + 2],
-            false,
-          ),
-        );
+      const offset = rowOffset + columnOffsets[x];
+      const i = row + x;
+      if (toned) {
+        const main = source[offset + mainIndex];
+        const other = source[offset + otherIndex];
+        const third = source[offset + thirdIndex];
+        const high = other > third ? other : third;
+        const low = other < third ? other : third;
+        const excess = main - high;
+        // Core signal: a dark halo around a lit core still reads as lit.
+        // Halving the byte sum is a shift: both are whole and non-negative.
+        values[i] = excess < -9 ? 0 : (main + low) >> 1;
+        // Halo signal: only a bright dominant channel carries colour.
+        if (chroma) chroma[i] = main > 80 ? (excess > 0 ? excess : 0) : 0;
+      } else {
+        const luma =
+          (54 * source[offset] +
+            183 * source[offset + 1] +
+            19 * source[offset + 2]) >>
+          8;
+        values[i] = darkest ? 255 - luma : luma;
+      }
     }
   }
   if (chroma) {
     for (let y = 0; y < height; y++) {
+      const row = y * width;
+      // The two rows the halo test reads, clamped once per row.
+      const above = Math.max(0, y - 3) * width;
+      const below = Math.min(height - 1, y + 3) * width;
       for (let x = 0; x < width; x++) {
-        const i = y * width + x;
+        const i = row + x;
         if (chroma[i] >= 20) continue;
         // A nearly white LED core can lose its color while its halo remains visible.
         if (
           values[i] >= 170 &&
           Math.max(
-            chroma[y * width + Math.max(0, x - 3)],
-            chroma[y * width + Math.min(width - 1, x + 3)],
-            chroma[Math.max(0, y - 3) * width + x],
-            chroma[Math.min(height - 1, y + 3) * width + x],
+            chroma[row + Math.max(0, x - 3)],
+            chroma[row + Math.min(width - 1, x + 3)],
+            chroma[above + x],
+            chroma[below + x],
           ) >= 35
         )
           continue;
@@ -108,12 +135,15 @@ function makePatch(
 
 function thresholdLevels(patch: Raster, toned: boolean, profile: Profile) {
   const histogram = new Uint32Array(256);
-  for (const value of patch.values) histogram[value]++;
+  // An indexed walk keeps the loop free of the typed-array iterator.
+  const values = patch.values;
+  for (let i = 0; i < values.length; i++) histogram[values[i]]++;
+  const total = values.length;
   const quantile = (fraction: number) => {
     let count = 0;
     for (let i = 255; i >= 0; i--) {
       count += histogram[i];
-      if (count >= patch.values.length * fraction) return i;
+      if (count >= total * fraction) return i;
     }
     return 0;
   };
@@ -144,14 +174,17 @@ function estimateTilt(
   const margin = Math.ceil(width * 0.13);
   const histogram = new Uint16Array(Math.ceil(height / 2) + margin * 2);
   const points: number[] = [];
+  const halfWidth = width / 2;
   for (let y = 0; y < height; y += 2) {
+    const row = y * width;
     for (let x = 0; x < width; x += 2) {
-      if (values[y * width + x] >= threshold) points.push(x - width / 2, y);
+      if (values[row + x] >= threshold) points.push(x - halfWidth, y);
     }
   }
   let tilt = 0;
   let best = 0;
   const steps = Math.floor(0.25 / increment);
+  const buckets = histogram.length;
   for (let step = -steps; step <= steps; step++) {
     const angle = step * increment;
     histogram.fill(0);
@@ -159,7 +192,10 @@ function estimateTilt(
       histogram[Math.round((points[i + 1] - angle * points[i]) / 2) + margin]++;
     }
     let score = 0;
-    for (const count of histogram) score += count * count;
+    for (let i = 0; i < buckets; i++) {
+      const count = histogram[i];
+      score += count * count;
+    }
     if (score > best) {
       best = score;
       tilt = angle;
@@ -176,14 +212,18 @@ function estimateSlant(
   const padding = Math.ceil(height * 0.16) + 1;
   const histogram = new Uint16Array(width + 2 * padding);
   const points: number[] = [];
+  const halfHeight = height / 2;
+  const halfWidth = width / 2;
   for (let y = 0; y < height; y += 2) {
+    const row = y * width;
     for (let x = 0; x < width; x += 2) {
-      if (values[y * width + x] >= threshold)
-        points.push(x + padding, y - height / 2 - tilt * (x - width / 2));
+      if (values[row + x] >= threshold)
+        points.push(x + padding, y - halfHeight - tilt * (x - halfWidth));
     }
   }
   let best = 0;
   let slant = 0;
+  const buckets = histogram.length;
   for (let step = -12; step <= 12; step++) {
     const slope = step * 0.025;
     histogram.fill(0);
@@ -191,7 +231,10 @@ function estimateSlant(
       histogram[Math.round(points[i] + slope * points[i + 1])]++;
     }
     let score = 0;
-    for (const count of histogram) score += count * count;
+    for (let i = 0; i < buckets; i++) {
+      const count = histogram[i];
+      score += count * count;
+    }
     if (score > best) {
       best = score;
       slant = slope;
@@ -206,30 +249,62 @@ function align(patch: Raster, tilt: number, slant: number): AlignedRaster {
   const width = patch.width + 2 * paddingX;
   const height = patch.height + 2 * paddingY;
   const values = new Uint8Array(width * height);
+  const source = patch.values;
+  const patchWidth = patch.width;
+  const halfWidth = patchWidth / 2;
+  const halfHeight = patch.height / 2;
+  const bounds = { paddingX, paddingY, tilt, slant };
+  // A square-on reading needs no resampling at all: both paddings are zero and
+  // every source index already equals its destination index.
+  if (slant === 0 && tilt === 0) {
+    values.set(source);
+    return { width, height, values, bounds };
+  }
+  // A level reading still carries the column skew, but its source row is the
+  // destination row, so the vertical multiply and round drop out.
+  if (tilt === 0) {
+    for (let y = 0; y < height; y++) {
+      const skew = slant * (y - halfHeight);
+      const row = y * width;
+      const sourceRow = y * patchWidth;
+      for (let x = 0; x < width; x++) {
+        const sourceX = Math.round(x - paddingX - skew);
+        if (sourceX >= 0 && sourceX < patchWidth) {
+          values[row + x] = source[sourceRow + sourceX];
+        }
+      }
+    }
+    return { width, height, values, bounds };
+  }
   for (let y = 0; y < height; y++) {
+    const y0 = y - paddingY;
+    // The row's skew is the same for every column, so the multiply and the
+    // half-height subtraction move out of the inner loop. Each pixel still
+    // subtracts in the same order, so every rounded index is unchanged.
+    const skew = slant * (y0 - halfHeight);
+    const row = y * width;
     for (let x = 0; x < width; x++) {
       const x0 = x - paddingX;
-      const y0 = y - paddingY;
-      const sourceX = Math.round(x0 - slant * (y0 - patch.height / 2));
-      const sourceY = Math.round(y0 + tilt * (sourceX - patch.width / 2));
+      const sourceX = Math.round(x0 - skew);
+      const sourceY = Math.round(y0 + tilt * (sourceX - halfWidth));
       if (
         sourceX >= 0 &&
-        sourceX < patch.width &&
+        sourceX < patchWidth &&
         sourceY >= 0 &&
         sourceY < patch.height
       ) {
-        values[y * width + x] = patch.values[sourceY * patch.width + sourceX];
+        values[row + x] = source[sourceY * patchWidth + sourceX];
       }
     }
   }
-  return { width, height, values, bounds: { paddingX, paddingY, tilt, slant } };
+  return { width, height, values, bounds };
 }
 
 function spans(counts: Uint16Array, cutoff: number, gap = 0) {
   const result: Span[] = [];
   for (let i = 0; i < counts.length; i++) {
     if (counts[i] < cutoff) continue;
-    const last = result.at(-1);
+    const last = result[result.length - 1];
     if (last && i - last.end <= gap + 1) last.end = i;
     else result.push({ start: i, end: i });
   }
@@ -243,10 +318,15 @@ function projectRows(
   threshold: number,
 ) {
   const counts = new Uint16Array(raster.height);
+  const values = raster.values;
+  const width = raster.width;
   for (let y = 0; y < raster.height; y++) {
-    for (let x = from; x <= to; x++) {
-      if (raster.values[y * raster.width + x] >= threshold) counts[y]++;
+    const row = y * width;
+    let count = 0;
+    for (let i = row + from, end = row + to; i <= end; i++) {
+      if (values[i] >= threshold) count += 1;
     }
+    counts[y] = count;
   }
   return counts;
 }
@@ -258,12 +338,24 @@ function projectColumns(
   threshold: number,
 ) {
   const counts = new Uint16Array(raster.width);
+  const values = raster.values;
+  const width = raster.width;
   for (let y = from; y <= to; y++) {
-    for (let x = 0; x < raster.width; x++) {
-      if (raster.values[y * raster.width + x] >= threshold) counts[x]++;
+    let i = y * width;
+    for (let x = 0; x < width; x++, i++) {
+      if (values[i] >= threshold) counts[x] += 1;
     }
   }
   return counts;
+}
+
+/** Largest count in a projection, without spreading the whole array. */
+function largest(counts: Uint16Array): number {
+  let max = 0;
+  for (let i = 0; i < counts.length; i++) {
+    if (counts[i] > max) max = counts[i];
+  }
+  return max;
 }
 
 function segmentEvidence(raster: Raster, threshold: number, x: Span, y: Span) {
@@ -384,7 +476,7 @@ function decode(
   const histogram = projectRows(raster, 0, raster.width - 1, geometryThreshold);
   const band = spans(
     histogram,
-    Math.max(4, Math.max(...histogram) * 0.22),
+    Math.max(4, largest(histogram) * 0.22),
     local ? Math.max(1, Math.round(raster.height * 0.035)) : 1,
   ).sort((a, b) => b.end - b.start - (a.end - a.start))[0];
   if (!band) return;
@@ -634,12 +726,16 @@ const hintTtlMs = 1500;
  * display is checked first on this reading's tone, box and pass. Every accepted
  * read passes the same strict checks as a full scan, and only the remembered
  * digits take the short path: a changed number is always scanned in full.
+ *
+ * This module owns it, which means one scanner per JavaScript context: the
+ * reader worker keeps its own across frames, and a main-thread scan keeps the
+ * page's. `resetScaleHint` is the only way to drop it from outside.
  */
-let hint: ScaleHint | undefined;
+let rememberedHint: ScaleHint | undefined;
 
 /** Forgets the remembered reading, so the next frame is scanned from scratch. */
 export function resetScaleHint(): void {
-  hint = undefined;
+  rememberedHint = undefined;
 }
 
 function found(box: Proposal | undefined, profile: Profile) {
@@ -762,24 +858,26 @@ function warmRead(
   };
 }
 
+/** Colour displays first, then the neutral tones an LCD panel reads through. */
+const COLOR_TONES: Tone[] = ["green", "red", "blue"];
+const NEUTRAL_TONES: Tone[] = ["light", "dark"];
+
 /** Reads a frame from scratch: every display tone, then contrast and glow passes. */
 function coldRead(
   frame: ScalePixels,
   rescue?: DigitRescue,
 ): { result: ScaleReadResult; found?: ReturnType<typeof found> } {
-  const colors: Tone[] = ["green", "red", "blue"];
-  const neutral: Tone[] = ["light", "dark"];
-  let proposals = locateDisplays(frame, colors);
-  if (!proposals.length) proposals = locateDisplays(frame, neutral);
+  let proposals = locateDisplays(frame, COLOR_TONES);
+  if (!proposals.length) proposals = locateDisplays(frame, NEUTRAL_TONES);
   const standard = readProposals(frame, proposals, "standard");
   if (standard.status === "read")
     return { result: standard, found: found(proposals[0], "standard") };
   if (standard.candidates.length > 1) return { result: standard };
-  const colorProposals = locateDisplays(frame, colors, true);
+  const colorProposals = locateDisplays(frame, COLOR_TONES, true);
   let localProposals = colorProposals;
   let fallback = readProposals(frame, localProposals, "contrast", rescue);
   if (fallback.status === "no_display") {
-    localProposals = locateDisplays(frame, neutral, true);
+    localProposals = locateDisplays(frame, NEUTRAL_TONES, true);
     fallback = readProposals(frame, localProposals, "contrast", rescue);
   }
   let candidates = agree([
@@ -861,8 +959,8 @@ export function scanRemembered(
   now = Date.now(),
   rescue?: DigitRescue,
 ): ScaleScan {
-  const scan = scaleScan(frame, hint, now, rescue);
-  hint = scan.hint;
+  const scan = scaleScan(frame, rememberedHint, now, rescue);
+  rememberedHint = scan.hint;
   return scan;
 }
 

@@ -1,13 +1,13 @@
+import { WORKER_RESPONSIBILITY_SCOPE } from "@kataria-syntex/shared/worker-responsibility-core";
 import {
-  WORKER_RESPONSIBILITY_SCOPE,
-  stockOperationReferenceSchema,
   workerResponsibilityResultSchema,
   workerResponsibilityActionSchema,
-  parseUserRole,
-  type StockOperationReference,
   type WorkerResponsibilityAction,
   type WorkerResponsibilityResult,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-responsibility";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";

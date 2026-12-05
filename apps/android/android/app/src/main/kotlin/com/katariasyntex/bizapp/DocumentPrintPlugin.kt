@@ -3,6 +3,8 @@ package com.katariasyntex.bizapp
 import android.content.Context
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.print.PageRange
 import android.print.PrintAttributes
@@ -36,12 +38,20 @@ class DocumentPrintPlugin : Plugin() {
             call.reject("Invalid print document")
             return
         }
-        activity.runOnUiThread {
+        // Captured once: the bridge calls this on a worker, and posting to an
+        // activity that is finishing or already destroyed throws instead of
+        // rejecting the call.
+        val currentActivity = activity
+        if (currentActivity == null || currentActivity.isFinishing || currentActivity.isDestroyed) {
+            call.reject("Could not open printing. Try again.")
+            return
+        }
+        currentActivity.runOnUiThread {
             if (printingView != null) {
                 call.reject("Finish the current print dialog before printing again.")
                 return@runOnUiThread
             }
-            val view = WebView(activity)
+            val view = WebView(currentActivity)
             printingView = view
             view.settings.javaScriptEnabled = false
             view.settings.blockNetworkLoads = true
@@ -53,7 +63,7 @@ class DocumentPrintPlugin : Plugin() {
                     if (started) return
                     started = true
                     try {
-                        val manager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                        val manager = currentActivity.getSystemService(Context.PRINT_SERVICE) as PrintManager
                         val delegate = webView.createPrintDocumentAdapter(title)
                         val adapter = object : PrintDocumentAdapter() {
                             override fun onStart() = delegate.onStart()
@@ -90,9 +100,21 @@ class DocumentPrintPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
-        activity.runOnUiThread {
-            printingView?.destroy()
-            printingView = null
+        // Take the reference here instead of inside the UI-thread runnable: the
+        // activity may already be gone while the bridge tears plugins down, and
+        // a runnable that never runs would leave the WebView (and its renderer
+        // process) reachable for the life of the app.
+        val view = printingView
+        printingView = null
+        if (view == null) return
+        if (activity != null) {
+            // Read again on purpose: the bridge can clear the activity between
+            // the check and the call, so the call itself stays null-safe.
+            activity?.runOnUiThread { view.destroy() }
+            return
         }
+        // No activity to post through, but the view still belongs to the main
+        // thread: hand the destruction to the main looper so it always runs.
+        Handler(Looper.getMainLooper()).post { view.destroy() }
     }
 }

@@ -60,22 +60,30 @@ interface MotionTiming {
   easing: string;
 }
 
-let reducedMotionQuery: MediaQueryList | null | undefined;
+let cachedMatchMediaFn: typeof window.matchMedia | null = null;
+let cachedReducedMotionList: MediaQueryList | null = null;
 
 /**
  * The one `prefers-reduced-motion` MediaQueryList for the session.
  * `matchMedia` allocates a fresh list per call, and animation, scroll and
- * keydown paths ask this question many times per interaction. `null` means
- * the host has no `matchMedia` at all.
+ * keydown paths ask this question many times per interaction. The cache is
+ * keyed on the `matchMedia` function itself: in production that reference
+ * never changes, so a lookup is one comparison and no allocation, while a
+ * host that swaps `matchMedia` gets a fresh list. `null` means the host has no
+ * `matchMedia` at all.
  */
 export function reducedMotionList(): MediaQueryList | null {
-  if (reducedMotionQuery === undefined) {
-    reducedMotionQuery =
-      typeof window === "undefined" || typeof window.matchMedia !== "function"
-        ? null
-        : window.matchMedia("(prefers-reduced-motion: reduce)");
+  const matchMedia =
+    typeof window === "undefined" || typeof window.matchMedia !== "function"
+      ? null
+      : window.matchMedia;
+  if (matchMedia !== cachedMatchMediaFn) {
+    cachedMatchMediaFn = matchMedia;
+    cachedReducedMotionList = matchMedia
+      ? matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
   }
-  return reducedMotionQuery;
+  return cachedReducedMotionList;
 }
 
 function prefersReducedMotion(): boolean {

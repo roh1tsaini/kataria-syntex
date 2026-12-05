@@ -3,11 +3,13 @@ import type { StockOperationReference } from "@kataria-syntex/shared/stock-opera
 import {
   ORDER_CREATE_OPERATION_SCOPE,
   deriveOrderStatus,
+} from "@kataria-syntex/shared/orders-core";
+import {
   orderHistoryPayloadSchema,
   orderSaveResultSchema,
   orderSnapshotSchema,
   orderStatusSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders";
 import type {
   OrderCreateInput,
   OrderHistoryPayload,
@@ -15,7 +17,7 @@ import type {
   OrderSaveResult,
   OrderStatusAction,
   OrderUpdateInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/orders";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {

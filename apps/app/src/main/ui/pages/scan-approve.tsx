@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { CircleCheck, RefreshCw, ShieldCheck } from "lucide-react";
-import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
-import type { QrLoginInfo } from "@kataria-syntex/shared";
+import { api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
 import { BrandLockup } from "@/ui/components/brand";
 import { BackButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";

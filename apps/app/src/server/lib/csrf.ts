@@ -3,15 +3,17 @@ import { createMiddleware } from "hono/factory";
 
 /**
  * Origin of an absolute request URL without building a `URL`: everything before
- * the path. Browsers send a lowercased Origin and a Worker URL never carries a
- * default port, so this matches `new URL(...).origin`; any difference denies the
- * mutation instead of allowing it.
+ * the path, with the host lowercased the way `new URL(...).origin` lowercases
+ * it, so a mixed-case `Host` header still matches a browser's lowercased
+ * `Origin`. A Worker URL never carries a default port, and any remaining
+ * difference denies the mutation instead of allowing it.
  */
-function requestOrigin(url: string): string {
+export function requestOrigin(url: string): string {
   const scheme = url.indexOf("://");
   const hostStart = scheme < 0 ? 0 : scheme + 3;
   const slash = url.indexOf("/", hostStart);
-  return slash < 0 ? url : url.slice(0, slash);
+  const origin = slash < 0 ? url : url.slice(0, slash);
+  return origin.slice(0, hostStart) + origin.slice(hostStart).toLowerCase();
 }
 
 /** Browser cookies are ambient credentials; mutations must originate from this app. */

@@ -328,7 +328,10 @@
 }
 
 @media (width >= 768px) {
-  :root:has(.shell-topbar-tabbed) {
+  /* The tabbed content bar raises the bar tokens. The shell writes this flag
+     in a layout effect (ui/lib/document-tabbed.ts): a `:has()` here would
+     re-check the whole document on every DOM change. */
+  :root[data-tabbed] {
     --app-bar-h: var(--work-tab-bar-h);
   }
 }
@@ -1086,7 +1089,7 @@
     overflow-y: auto;
   }
   /* The shell owns its drag surfaces; the global strip would cover them. */
-  :root:has(.app-shell-root) .chrome-drag-strip {
+  :root[data-shell-mounted] .chrome-drag-strip {
     display: none;
   }
   /* A click on a scrim near the top dismisses it; it never drags the

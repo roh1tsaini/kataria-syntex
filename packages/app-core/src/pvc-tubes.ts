@@ -5,8 +5,8 @@ import type {
   PvcTubeItemSave,
   PvcTubeItemsResponse,
   PvcTubeLedgerResponse,
-  StockOperationReference,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/pvc-tubes";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { api } from "./api";
 
 export function listPvcTubeItems(signal?: AbortSignal) {

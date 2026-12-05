@@ -8,9 +8,15 @@ import {
 import { Check, Plus, X } from "lucide-react";
 import {
   IN_HOUSE_PARTY_ID,
+  masterInputSchema,
+  type MasterInput,
+  type MasterRecipe,
+} from "@kataria-syntex/shared/masters";
+import {
   doseTextFromGramsPerKg,
   gramsPerKgFromDoseText,
-  masterInputSchema,
+} from "@kataria-syntex/shared/recipe-dose";
+import {
   colorDisplayName,
   PARTY_ROLE_TAGS,
   QUALITY_FAMILIES,
@@ -26,9 +32,7 @@ import {
   TARE_TYPES,
   TUBE_MATERIAL_LABELS,
   TUBE_MATERIALS,
-  type MasterInput,
-  type MasterRecipe,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/master-normalize";
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -54,7 +58,7 @@ import {
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { randomId } from "@kataria-syntex/app-core";
+import { randomId } from "@kataria-syntex/app-core/id";
 
 type Errors = Record<string, string>;
 type Location = Extract<MasterInput, { kind: "party" }>["locations"][number];

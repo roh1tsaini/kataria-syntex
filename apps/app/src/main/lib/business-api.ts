@@ -3,77 +3,116 @@
  * pages and components import from, so request shapes and response shapes
  * stay in step with @kataria-syntex/shared on both sides.
  */
-import { api } from "@kataria-syntex/app-core";
+import { api } from "@kataria-syntex/app-core/api";
+import type {
+  HistoryPayload,
+  RawEntry,
+  RecycleItem,
+} from "@kataria-syntex/shared/business";
 import {
-  SHARED_DOCS_ORIGIN,
-  SHARED_LINK_CODE_PATTERN,
-  searchResponseSchema,
-  type ServerSearchCategory,
-  orderPageSchema,
-  orderEnvelopeSchema,
-  orderDuplicateCheckResponseSchema,
-  orderHistoryPayloadSchema,
-  rawStockEvidencePageSchema,
-  rawQualityStockReportSchema,
-  rawRegisterPageSchema,
-  rawReceiptDetailSchema,
-  workerArrivalEnvelopeSchema,
-  workerArrivalPageSchema,
-  type WorkerArrivalPage,
-  type WorkerArrivalListCriteria,
-  workerSendBalanceRecordSchema,
-  workerResponsibilityPageSchema,
-  workerResponsibilityHistorySchema,
-  jobSendRecordSchema,
-  jobSendsPageSchema,
-  jobSourceSchema,
   colourProgramListResponseSchema,
   colourProgramEntrySchema,
   colourProgramHistoryPayloadSchema,
-  workerQualityLedgerResponseSchema,
-  workerReconciliationResponseSchema,
-  dyerComparisonSaveResultSchema,
   type ColourProgramCreateInput,
   type ColourProgramDeliveryCreateInput,
   type ColourProgramQuery,
   type ColourProgramUpdateInput,
-  type DyerComparisonUpsertInput,
-  type WorkerQualityOpeningUpsertInput,
-  recycleBinPageSchema,
+} from "@kataria-syntex/shared/colour-program";
+import type { DyeSuggestion } from "@kataria-syntex/shared/dye-catalog";
+import {
+  jobSendRecordSchema,
+  jobSendsPageSchema,
+  jobSourceSchema,
+  type JobVersion,
+  type JobSendCursor,
+  type JobSendListCriteria,
+} from "@kataria-syntex/shared/job-work";
+import {
+  orderPageSchema,
+  orderEnvelopeSchema,
+  orderDuplicateCheckResponseSchema,
+  orderHistoryPayloadSchema,
+  type OrderSortKey,
+  type OrderCursor,
+  type OrderPage,
+  type OrderRecord,
+  type OrderDuplicateMatch,
+  type OrderUpdateInput,
+  type OrderStatusAction,
+  type OrderHistoryPayload,
+} from "@kataria-syntex/shared/orders";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
+import {
   overviewResponseSchema,
   overviewLanePageSchema,
   type OverviewCursor,
   type OverviewLane,
   type OverviewLanePage,
   type OverviewResponse,
+} from "@kataria-syntex/shared/overview";
+import type { RawEntryInput } from "@kataria-syntex/shared/raw-material";
+import {
+  rawStockEvidencePageSchema,
+  rawQualityStockReportSchema,
+} from "@kataria-syntex/shared/raw-stock-operation";
+import {
+  recycleBinPageSchema,
+  type RecycleBinCriteria,
+  type RecycleBinCursor,
+  type RecycleBinPage,
+} from "@kataria-syntex/shared/recycle-bin";
+import {
+  rawRegisterPageSchema,
+  rawReceiptDetailSchema,
+  type RawRegisterCriteria,
+  type RegisterCursor,
+} from "@kataria-syntex/shared/register-page";
+import { searchResponseSchema } from "@kataria-syntex/shared/search";
+import type { ServerSearchCategory } from "@kataria-syntex/shared/search-core";
+import {
+  SHARED_DOCS_ORIGIN,
+  SHARED_LINK_CODE_PATTERN,
+} from "@kataria-syntex/shared/shared-documents";
+import {
+  workerArrivalEnvelopeSchema,
+  workerArrivalPageSchema,
+  type WorkerArrivalPage,
+  type WorkerArrivalListCriteria,
+} from "@kataria-syntex/shared/worker-arrival";
+import {
+  workerQualityLedgerResponseSchema,
+  type WorkerQualityOpeningUpsertInput,
+} from "@kataria-syntex/shared/worker-quality-ledger";
+import {
+  workerReconciliationResponseSchema,
+  dyerComparisonSaveResultSchema,
+  type DyerComparisonUpsertInput,
+} from "@kataria-syntex/shared/worker-reconciliation";
+import {
+  workerResponsibilityPageSchema,
+  workerResponsibilityHistorySchema,
   type WorkerResponsibilityEvent,
+} from "@kataria-syntex/shared/worker-responsibility";
+import {
+  workerSendBalanceRecordSchema,
   type WorkerSendBalanceRecord,
-} from "@kataria-syntex/shared";
-import { z } from "zod";
-import type {
-  RawRegisterCriteria,
-  RegisterCursor,
-  OrderStatus,
-  OrderSortKey,
-  OrderCursor,
-  OrderPage,
-  OrderRecord,
-  OrderDuplicateMatch,
-  OrderUpdateInput,
-  OrderStatusAction,
-  OrderHistoryPayload,
-  HistoryPayload,
-  DyeSuggestion,
-  RawEntry,
-  RecycleItem,
-  RecycleBinCriteria,
-  RecycleBinCursor,
-  RecycleBinPage,
-  JobVersion,
-  RawEntryInput,
-  JobSendCursor,
-  JobSendListCriteria,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-send-balance";
+import { array, literal, record, strictObject, string } from "zod";
+
+// One schema per response envelope. Building the same Zod object inside each
+// call allocated and re-validated the shape on every request.
+const jobStockEnvelopeSchema = strictObject({
+  stock: array(jobSourceSchema),
+});
+const jobSendEnvelopeSchema = strictObject({ send: jobSendRecordSchema });
+const workerSendBalancesEnvelopeSchema = strictObject({
+  balances: record(string(), workerSendBalanceRecordSchema),
+});
+const colourProgramEntryEnvelopeSchema = strictObject({
+  entry: colourProgramEntrySchema,
+});
+const okEnvelopeSchema = strictObject({ ok: literal(true) });
+const urlEnvelopeSchema = strictObject({ url: string() });
 
 export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
   const search = new URLSearchParams({ q: query });
@@ -85,14 +124,12 @@ export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
 }
 
 export async function fetchJobStock(companyId: string, signal?: AbortSignal) {
-  return z
-    .strictObject({ stock: z.array(jobSourceSchema) })
-    .parse(
-      await api<unknown>(
-        `/job-work/stock?company=${encodeURIComponent(companyId)}`,
-        { signal },
-      ),
-    ).stock;
+  return jobStockEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/stock?company=${encodeURIComponent(companyId)}`,
+      { signal },
+    ),
+  ).stock;
 }
 export async function listJobSendsPage(
   criteria: JobSendListCriteria,
@@ -115,14 +152,12 @@ export async function fetchJobSend(
   id: string,
   signal?: AbortSignal,
 ) {
-  return z
-    .strictObject({ send: jobSendRecordSchema })
-    .parse(
-      await api<unknown>(
-        `/job-work/sends/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
-        { signal },
-      ),
-    ).send;
+  return jobSendEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/sends/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+      { signal },
+    ),
+  ).send;
 }
 export async function listWorkerResponsibility(
   companyId: string,
@@ -160,11 +195,9 @@ export async function listWorkerSendBalances(
     const query = new URLSearchParams({ company: companyId });
     const part = unique.slice(offset, offset + 200);
     for (const id of part) query.append("sendId", id);
-    const result = z
-      .strictObject({
-        balances: z.record(z.string(), workerSendBalanceRecordSchema),
-      })
-      .parse(await api<unknown>(`/job-work/balances?${query}`, { signal }));
+    const result = workerSendBalancesEnvelopeSchema.parse(
+      await api<unknown>(`/job-work/balances?${query}`, { signal }),
+    );
     if (
       Object.entries(result.balances).some(
         ([id, balance]) => !part.includes(id) || balance.sendId !== id,
@@ -237,7 +270,7 @@ export async function fetchColourProgram(
 export async function createColourProgramEntry(
   input: ColourProgramCreateInput,
 ) {
-  return z.strictObject({ entry: colourProgramEntrySchema }).parse(
+  return colourProgramEntryEnvelopeSchema.parse(
     await api<unknown>("/job-work/colour-program", {
       method: "POST",
       body: input,
@@ -248,7 +281,7 @@ export async function createColourProgramEntry(
 export async function updateColourProgramEntry(
   input: ColourProgramUpdateInput,
 ) {
-  return z.strictObject({ entry: colourProgramEntrySchema }).parse(
+  return colourProgramEntryEnvelopeSchema.parse(
     await api<unknown>(
       `/job-work/colour-program/${encodeURIComponent(input.id)}`,
       {
@@ -270,7 +303,7 @@ export async function fetchColourProgramHistory(id: string) {
 export async function recordColourProgramDelivery(
   input: ColourProgramDeliveryCreateInput,
 ) {
-  return z.strictObject({ entry: colourProgramEntrySchema }).parse(
+  return colourProgramEntryEnvelopeSchema.parse(
     await api<unknown>(
       `/job-work/colour-program/${encodeURIComponent(input.entryId)}/deliveries`,
       {
@@ -285,14 +318,12 @@ export async function deleteColourProgramEntry(
   companyId: string,
   entryId: string,
 ) {
-  return z
-    .strictObject({ ok: z.literal(true) })
-    .parse(
-      await api<unknown>(
-        `/job-work/colour-program/${encodeURIComponent(entryId)}?company=${encodeURIComponent(companyId)}`,
-        { method: "DELETE" },
-      ),
-    );
+  return okEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/colour-program/${encodeURIComponent(entryId)}?company=${encodeURIComponent(companyId)}`,
+      { method: "DELETE" },
+    ),
+  );
 }
 
 export async function fetchWorkerQualityLedger(
@@ -357,20 +388,18 @@ export function verifyChallanLink(url: string): string {
 
 /** The one active challan link: made on first use, then reused as it is. */
 export async function createJobChallanLink(sendId: string): Promise<string> {
-  const { url } = z
-    .strictObject({ url: z.string() })
-    .parse(
-      await api<unknown>(
-        `/job-work/sends/${encodeURIComponent(sendId)}/share-link`,
-        { method: "POST" },
-      ),
-    );
+  const { url } = urlEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/sends/${encodeURIComponent(sendId)}/share-link`,
+      { method: "POST" },
+    ),
+  );
   return verifyChallanLink(url);
 }
 
 /** Turns the link off: the old link and every printed QR code stop working. */
 export async function revokeJobChallanLink(sendId: string): Promise<void> {
-  z.strictObject({ ok: z.literal(true) }).parse(
+  okEnvelopeSchema.parse(
     await api<unknown>(
       `/job-work/sends/${encodeURIComponent(sendId)}/share-link`,
       { method: "DELETE" },
@@ -382,14 +411,12 @@ export async function revokeJobChallanLink(sendId: string): Promise<void> {
 export async function createOperationChallanLink(
   challanId: string,
 ): Promise<string> {
-  const { url } = z
-    .strictObject({ url: z.string() })
-    .parse(
-      await api<unknown>(
-        `/challans/${encodeURIComponent(challanId)}/share-link`,
-        { method: "POST" },
-      ),
-    );
+  const { url } = urlEnvelopeSchema.parse(
+    await api<unknown>(
+      `/challans/${encodeURIComponent(challanId)}/share-link`,
+      { method: "POST" },
+    ),
+  );
   return verifyChallanLink(url);
 }
 
@@ -397,7 +424,7 @@ export async function createOperationChallanLink(
 export async function revokeOperationChallanLink(
   challanId: string,
 ): Promise<void> {
-  z.strictObject({ ok: z.literal(true) }).parse(
+  okEnvelopeSchema.parse(
     await api<unknown>(
       `/challans/${encodeURIComponent(challanId)}/share-link`,
       { method: "DELETE" },
@@ -418,8 +445,10 @@ export {
   createQuality,
 } from "./masters-api";
 
+// The raw entry input shape travels with this module so forms import one name.
+export type { RawEntryInput } from "@kataria-syntex/shared/raw-material";
+
 /** Everything a create or edit sends; the company rides on create only. */
-export type { RawEntryInput } from "@kataria-syntex/shared";
 
 export async function listRawRegister(
   criteria: RawRegisterCriteria,

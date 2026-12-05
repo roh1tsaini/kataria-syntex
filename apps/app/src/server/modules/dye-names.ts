@@ -1,4 +1,7 @@
-import type { DyeForm, DyeSuggestion } from "@kataria-syntex/shared";
+import type {
+  DyeForm,
+  DyeSuggestion,
+} from "@kataria-syntex/shared/dye-catalog";
 import { DYE_REFERENCE } from "./dye-reference.ts";
 
 /**

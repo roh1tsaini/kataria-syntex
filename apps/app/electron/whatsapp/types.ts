@@ -1,6 +1,29 @@
 /** Messages between the WhatsApp tab's app-owned surfaces (the business
  *  renderer's toolbar and the floating attach card) and the main process. */
 
+/** Every IPC channel whatsapp/window.ts answers. The shell registers them at
+ *  launch and forwards to the module, so a launch that never opens the tab
+ *  never loads it. */
+export const WHATSAPP_IPC_CHANNELS = [
+  "kc:wa:share",
+  "kc:wa:tab",
+  "kc:wa:reset-workspace",
+  "kc:wa:tab-focus",
+  "kc:wa:state",
+  "kc:wa:reload",
+  "kc:wa:account:select",
+  "kc:wa:account:add",
+  "kc:wa:account:rename",
+  "kc:wa:account:remove",
+  "kc:wa:account:forget",
+  "kc:wa-overlay:state",
+  "kc:wa-overlay:attach",
+  "kc:wa-overlay:dismiss",
+  "kc:wa-overlay:reveal",
+  "kc:wa-overlay:height",
+  "kc:wa-overlay:move-focus",
+] as const;
+
 export type OverlayStatus =
   "ready" | "attaching" | "no-chat" | "preview-open" | "failed";
 

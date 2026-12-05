@@ -1,6 +1,6 @@
 import { and, eq, gt, lt, lte, or, sql } from "drizzle-orm";
 import { rateLimits } from "../db/schema";
-import { changedRows, type Db } from "./db";
+import { changedRows, type Database } from "./db";
 
 type StrictBudget = {
   key: string;
@@ -13,9 +13,13 @@ type StrictBudgetReservation = {
   reserved: StrictBudget[];
 };
 
-/** Atomic conditional updates enforce each budget across Worker isolates. */
+/**
+ * Atomic conditional updates enforce each budget across Worker isolates. The
+ * budgets run together, so the typed `Database` keeps a transaction, which
+ * cannot stream two HTTP statements at once, out of this helper.
+ */
 export async function reserveBudgetsStrict(
-  d: Db,
+  d: Database,
   budgets: readonly StrictBudget[],
   at = new Date(),
 ): Promise<StrictBudgetReservation> {
@@ -81,7 +85,7 @@ export async function reserveBudgetsStrict(
 
 /** Release a reservation after work failed before it took effect. */
 async function releaseBudgetsStrict(
-  d: Db,
+  d: Database,
   budgets: readonly StrictBudget[],
   reservedAt: Date,
 ): Promise<void> {
@@ -113,7 +117,7 @@ async function releaseBudgetsStrict(
 
 /** Strict budgets for expensive auth operations. Storage errors fail closed. */
 export async function consumeBudgetsStrict(
-  d: Db,
+  d: Database,
   budgets: readonly StrictBudget[],
 ): Promise<boolean> {
   const at = new Date();

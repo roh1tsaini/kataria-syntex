@@ -48,7 +48,15 @@ function database(steps: Step[]) {
           .map(
             (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
           ) ?? [];
-      const rows = step.rows ?? (step.row ? [step.row] : []);
+      const declared = step.rows ?? (step.row ? [step.row] : []);
+      // A lock statement answers exactly the ids it names.
+      const named = /`users`\.`id` in \(([^)]*)\)/.exec(body.query)?.[1];
+      const ids = named
+        ? named.split(", ").map((value) => value.replaceAll("'", ""))
+        : [];
+      const rows = ids.length
+        ? declared.filter((row) => ids.includes(String(row.id)))
+        : declared;
       return Response.json(
         {
           rows: rows.map((row) =>
@@ -144,6 +152,11 @@ const ownerUser: Step = {
 const targetUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${staffId}'.*for update$`),
   row: staff,
+};
+/** One statement locks the owner and the target together, in id order. */
+const usersLock: Step = {
+  query: /^select .* from `users`.*for update$/,
+  rows: [owner, staff],
 };
 const ownerDeviceLock: Step = {
   query: /^select .* from `devices`.*for update$/,
@@ -319,8 +332,7 @@ describe("staff access management", () => {
   test("owner reset revokes devices, sessions and codes with audit", async () => {
     const f = database([
       begin,
-      ownerUser,
-      targetUser,
+      usersLock,
       ownerDeviceLock,
       ownerSessionLock,
       ownerSetting,
@@ -344,8 +356,7 @@ describe("staff access management", () => {
     const f = database([
       begin,
       ownerSetting,
-      ownerUser,
-      targetUser,
+      usersLock,
       aclLock(),
       aclLock(),
       ...pendingAction(nonce, "67890"),
@@ -384,8 +395,7 @@ describe("staff access management", () => {
   test("owner reset still requires recent TOTP proof", async () => {
     const f = database([
       begin,
-      ownerUser,
-      targetUser,
+      usersLock,
       ownerDeviceLock,
       {
         ...ownerSessionLock,

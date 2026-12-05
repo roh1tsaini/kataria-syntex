@@ -7,11 +7,11 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
-import { rawStockEvidenceRecordSchema } from "@kataria-syntex/shared";
+import { rawStockEvidenceRecordSchema } from "@kataria-syntex/shared/raw-stock";
 import type {
   RawStockCheckSnapshot,
   RawStockEvidenceRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/raw-stock";
 import type { Db, Transaction } from "../lib/db";
 
 /** Evidence revisions are unique per source and never enter history cleanup. */
@@ -40,6 +40,30 @@ export const rawStockEvidence = mysqlTable(
 );
 
 const MAX_BATCH_IDS_PER_QUERY = 200;
+
+/** One stored evidence row as the driver returns it. */
+export type RawStockEvidenceRow = {
+  id: string;
+  batchId: string;
+  kind: string;
+  stockRevision: number;
+  userId: string;
+  at: string;
+  evidence: string;
+};
+
+/** Validate one stored row: its JSON, its record shape and its check payload. */
+export function parseRawStockEvidenceRow(
+  row: RawStockEvidenceRow,
+): RawStockEvidenceRecord {
+  let evidenceJson: unknown;
+  try {
+    evidenceJson = JSON.parse(row.evidence) as unknown;
+  } catch {
+    throw new Error("invalid_raw_stock_evidence");
+  }
+  return rawStockEvidenceRecordSchema.parse({ ...row, evidence: evidenceJson });
+}
 
 /**
  * Read one latest-check row per source using a grouped max + join, not one
@@ -96,25 +120,11 @@ export async function loadLatestRawStockChecks(
       .orderBy(desc(rawStockEvidence.stockRevision));
 
     for (const row of rows) {
-      let evidenceJson: unknown;
-      try {
-        evidenceJson = JSON.parse(row.evidence) as unknown;
-      } catch {
+      const record = parseRawStockEvidenceRow(row);
+      if (record.kind !== "physical_check" || !ids.includes(record.batchId))
         throw new Error("invalid_raw_stock_evidence");
-      }
-      const parsed = rawStockEvidenceRecordSchema.parse({
-        id: row.id,
-        batchId: row.batchId,
-        kind: row.kind,
-        stockRevision: row.stockRevision,
-        userId: row.userId,
-        at: row.at,
-        evidence: evidenceJson,
-      });
-      if (parsed.kind !== "physical_check" || !ids.includes(parsed.batchId))
-        throw new Error("invalid_raw_stock_evidence");
-      const snapshot = checkSnapshot(parsed);
-      latestChecks.set(parsed.batchId, snapshot);
+      const snapshot = rawStockCheckSnapshot(record);
+      latestChecks.set(record.batchId, snapshot);
     }
   }
 
@@ -142,10 +152,7 @@ export async function loadLockedRawStockCheck(
     .limit(1)
     .for("update");
   if (!row) return null;
-  const evidence: unknown = JSON.parse(row.evidence);
-  return checkSnapshot(
-    rawStockEvidenceRecordSchema.parse({ ...row, evidence }),
-  );
+  return rawStockCheckSnapshot(parseRawStockEvidenceRow(row));
 }
 
 /** Called after locking the batches. A snapshot could miss a newly committed check. */
@@ -168,16 +175,18 @@ export async function loadLockedRawStockChecks(
     .for("update");
   for (const row of rows) {
     if (latest.has(row.batchId)) continue;
-    const evidence: unknown = JSON.parse(row.evidence);
     latest.set(
       row.batchId,
-      checkSnapshot(rawStockEvidenceRecordSchema.parse({ ...row, evidence })),
+      rawStockCheckSnapshot(parseRawStockEvidenceRow(row)),
     );
   }
   return latest;
 }
 
-function checkSnapshot(record: RawStockEvidenceRecord): RawStockCheckSnapshot {
+/** The check values a summary needs, once the record itself is validated. */
+export function rawStockCheckSnapshot(
+  record: RawStockEvidenceRecord,
+): RawStockCheckSnapshot {
   if (record.evidence.kind !== "physical_check")
     throw new Error("invalid_raw_stock_evidence");
   return {

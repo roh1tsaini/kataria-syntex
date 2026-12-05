@@ -1,4 +1,4 @@
-import type { ManagementAction } from "@kataria-syntex/shared";
+import type { ManagementAction } from "@kataria-syntex/shared/security-admin-core";
 import type { Database, Transaction } from "../lib/db";
 import { managementEvents } from "../db/management-events";
 import {

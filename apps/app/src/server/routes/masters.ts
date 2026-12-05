@@ -8,7 +8,7 @@ import {
 import {
   masterRegisterCriteriaSchema,
   masterRegisterCursorSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/register-page";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
 import { HistoryError } from "../lib/history";
