@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
+import { ZodError, json } from "zod";
 import {
-  managementActionSchema,
   MANAGEMENT_ACTION_LABELS,
+  managementActionSchema,
 } from "@kataria-syntex/shared";
 import type { Env } from "../env";
 import { getDb, type Database } from "../lib/db";
@@ -106,7 +106,7 @@ async function confirmAction(
     throw new AuthorizationError();
   const action: TelegramActionInput = {
     kind: managementActionSchema.parse(row.actionKind),
-    payload: z.json().parse(JSON.parse(row.payloadJson)),
+    payload: json().parse(JSON.parse(row.payloadJson)),
   };
   const expected = { ...action, nonce };
   await readTelegramPendingAction(
@@ -438,7 +438,7 @@ export async function handleTelegramGroupUpdate(
         );
       return;
     }
-    if (error instanceof z.ZodError || error instanceof AuthFlowError) {
+    if (error instanceof ZodError || error instanceof AuthFlowError) {
       const explanation =
         error instanceof AuthFlowError && error.code === "operation_conflict"
           ? "The record changed. Reload its current details and prepare the action again."

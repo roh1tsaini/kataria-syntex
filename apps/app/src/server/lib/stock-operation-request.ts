@@ -1,7 +1,5 @@
-import {
-  stockOperationReferenceSchema,
-  type StockOperationReference,
-} from "@kataria-syntex/shared";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { stockOperationReferenceSchema } from "@kataria-syntex/shared";
 import { OperationError } from "./stock-operation";
 
 /** New stock actions require a caller-owned reference before any business SQL. */

@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { and, eq, gt, isNotNull, exists, or } from "drizzle-orm";
+import type { RawSnapshot } from "@kataria-syntex/shared/business";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   operationPermissions,
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
-  type RawSnapshot,
 } from "@kataria-syntex/shared";
 import {
   batches,

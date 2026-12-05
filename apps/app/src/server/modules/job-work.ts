@@ -15,18 +15,20 @@ import {
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
-  IN_HOUSE_PARTY_ID,
   jobSendRecordSchema,
   jobSendRequestHash,
-  roundJobKg,
-  type JobSend,
-  type JobSendCursor,
-  type JobSendInput,
-  type JobSendListCriteria,
-  type JobSendsPage,
-  type JobStock,
-  type JobVersion,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/job-work";
+import type {
+  JobSend,
+  JobSendCursor,
+  JobSendInput,
+  JobSendListCriteria,
+  JobSendsPage,
+  JobStock,
+  JobVersion,
+} from "@kataria-syntex/shared/job-work";
+import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
 import {
   batches,
   colourProgramEntries,
@@ -422,26 +424,42 @@ export async function jobHistory(
   }));
 }
 
-async function tareSnapshot(
+/** Signed-in name for the audit line when the caller did not carry it. */
+async function readAuthor(tx: Transaction, userId: string) {
+  const [author] = await tx
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, userId));
+  return author ?? null;
+}
+
+/** Both tare weights in one statement; each id is still checked against its own type. */
+async function tareSnapshots(
   tx: Transaction,
-  id: string | null,
-  type: "tube" | "bag",
+  tubeId: string | null,
+  bagId: string | null,
 ) {
-  if (id === null) return null;
-  const [row] = await tx
+  const ids = [...new Set([tubeId, bagId].filter((id) => id !== null))];
+  if (!ids.length) return { tube: null, bag: null };
+  const rows = await tx
     .select()
     .from(tareItems)
     .where(
       and(
-        eq(tareItems.id, id),
-        eq(tareItems.type, type),
+        inArray(tareItems.id, ids),
         eq(tareItems.active, 1),
         isNull(tareItems.deletedAt),
       ),
     );
-  if (!row || row.grams === null || row.grams <= 0)
-    throw new JobWorkError("invalid_job_work");
-  return { name: row.name, grams: row.grams };
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const pick = (id: string | null, type: "tube" | "bag") => {
+    if (id === null) return null;
+    const row = byId.get(id);
+    if (!row || row.type !== type || row.grams === null || row.grams <= 0)
+      throw new JobWorkError("invalid_job_work");
+    return { name: row.name, grams: row.grams };
+  };
+  return { tube: pick(tubeId, "tube"), bag: pick(bagId, "bag") };
 }
 
 async function colorNames(tx: Transaction, ids: (string | null)[]) {
@@ -465,6 +483,7 @@ export async function issueJobSend(
   db: Database,
   input: JobSendInput,
   auth: AuthContext,
+  authorName?: string,
 ): Promise<JobSend> {
   const hash = await jobSendRequestHash(input);
   const userId = auth.userId;
@@ -534,8 +553,11 @@ export async function issueJobSend(
     );
     if (stock.requiresCheck) throw new RawStockError("stock_check_required");
     if (stock.allMaterialMoved) throw new JobWorkError("stock_unavailable");
-    const tubeTare = await tareSnapshot(tx, input.tubeTareId, "tube");
-    const bagTare = await tareSnapshot(tx, input.bagTareId, "bag");
+    const { tube: tubeTare, bag: bagTare } = await tareSnapshots(
+      tx,
+      input.tubeTareId,
+      input.bagTareId,
+    );
     const lessKg = roundJobKg(
       input.manualLessKg ??
         ((input.cones ?? 0) * (tubeTare?.grams ?? 0) +
@@ -592,10 +614,10 @@ export async function issueJobSend(
       await tx
         .insert(jobSequences)
         .values({ companyId: company.id, nextNumber: serial + 1 });
-    const [author] = await tx
-      .select({ name: users.name })
-      .from(users)
-      .where(eq(users.id, userId));
+    // The route already holds the signed-in name; only a caller without it
+    // (the demo shell and the transaction tests) reads the row again.
+    const author =
+      authorName === undefined ? await readAuthor(tx, userId) : null;
     const [owner] =
       source.ownerType === "party"
         ? await tx
@@ -642,7 +664,7 @@ export async function issueJobSend(
       bagTare,
       manualLess: input.manualLessKg !== null,
       remarks: input.remarks,
-      byName: author?.name ?? "Unknown",
+      byName: authorName ?? author?.name ?? "Unknown",
       createdAt: now,
       rows: [],
     };

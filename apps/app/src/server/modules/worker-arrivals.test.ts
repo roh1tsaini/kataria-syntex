@@ -2,12 +2,12 @@ import { insertedRows } from "../db/sql-fixture";
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
 import {
   WORKER_ARRIVAL_CREATE_SCOPE,
-  jobSendRecordSchema,
   workerArrivalCreateSchema,
-  type WorkerArrivalInput,
 } from "@kataria-syntex/shared";
+import type { WorkerArrivalInput } from "@kataria-syntex/shared";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import { listWorkerArrivals } from "./worker-arrival-data";
 import { recordWorkerArrival } from "./worker-arrivals";
@@ -48,7 +48,9 @@ function database(steps: Step[]) {
       const step = steps[cursor++];
       if (!step) throw new Error(`Unexpected query: ${query}`);
       expect(query).toMatch(step.query);
-      if (cursor > 1)
+      // Independent reads run concurrently instead of on one transaction
+      // session, so only a transaction fixture must carry the session id.
+      if (cursor > 1 && steps[0]?.query.test("BEGIN"))
         expect(init?.headers["TiDB-Session"]).toBe(
           "worker-arrival-test-session",
         );
@@ -486,7 +488,6 @@ test("arrival list counts only recorded unchecked portions for each arrival", as
     net_kg: null,
   });
   const fixture = database([
-    begin,
     {
       query: /^select .* from `worker_arrivals`/,
       rows: [header(mixedId, "2026-11-03"), header(checkedId, "2026-11-02")],
@@ -502,7 +503,6 @@ test("arrival list counts only recorded unchecked portions for each arrival", as
         portion(checkedId, "good"),
       ],
     },
-    commit,
   ]);
 
   const page = await listWorkerArrivals(fixture.db, "company");
@@ -933,7 +933,6 @@ test("arrival list computes company total vs matching count and paginates backwa
     net_kg: null,
   });
   const fixture = database([
-    begin,
     {
       query: /^select .* from `worker_arrivals`/,
       rows: [
@@ -974,7 +973,6 @@ test("arrival list computes company total vs matching count and paginates backwa
       query: /^select .* from `worker_return_outputs`/,
       rows: [portion(firstId), portion(secondId)],
     },
-    commit,
   ]);
 
   const page = await listWorkerArrivals(

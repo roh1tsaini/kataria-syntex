@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { is } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
-import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared";
+import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
 import * as dbSchema from "./schema";
 
 const DRIZZLE_FOLDER = fileURLToPath(

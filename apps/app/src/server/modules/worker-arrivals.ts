@@ -1,12 +1,12 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
   WORKER_ARRIVAL_CREATE_SCOPE,
   workerArrivalCreateSchema,
   workerArrivalRecordSchema,
   workerArrivalSaveResultSchema,
-  type WorkerArrivalInput,
-  type StockOperationReference,
 } from "@kataria-syntex/shared";
+import type { WorkerArrivalInput } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { batches, colors, companies, parties } from "../db/schema";

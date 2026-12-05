@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared";
+import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
 import { AuthorizationError } from "./errors";
 import {
   createTelegramActor,

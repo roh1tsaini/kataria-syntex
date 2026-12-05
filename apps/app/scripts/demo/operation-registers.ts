@@ -39,7 +39,7 @@ import {
   readScopedCursor,
   registerScope,
   registerWords,
-} from "../../src/server/lib/register-read";
+} from "../../src/server/lib/register-read.ts";
 import {
   buildChallanRecord,
   buildPackingRecord,
@@ -48,9 +48,9 @@ import {
   restoreOperationSnapshot,
   stockAllocation,
   stockNeeds,
-} from "../../src/server/modules/operation-register-rules";
-import type { createDemoRecords } from "./content/records";
-import type { demoJobWorkApi } from "./job-work";
+} from "../../src/server/modules/operation-register-rules.ts";
+import type { createDemoRecords } from "./content/records.ts";
+import type { demoJobWorkApi } from "./job-work.ts";
 
 const historyCutoff = () =>
   new Date(Date.now() - 30 * 86_400_000).toISOString();

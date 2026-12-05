@@ -1,13 +1,13 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { strictObject, string, uuid } from "zod";
 import {
-  workerArrivalCreateSchema,
-  workerArrivalUpdateSchema,
-  workerArrivalSaveResultSchema,
-  workerArrivalCursorSchema,
-  workerArrivalRegisterQuerySchema,
   WORKER_ARRIVAL_CREATE_SCOPE,
   WORKER_ARRIVAL_UPDATE_SCOPE,
+  workerArrivalCreateSchema,
+  workerArrivalCursorSchema,
+  workerArrivalRegisterQuerySchema,
+  workerArrivalSaveResultSchema,
+  workerArrivalUpdateSchema,
 } from "@kataria-syntex/shared";
 import type { AuthEnv } from "./auth-shared";
 import { getDb } from "../lib/db";
@@ -23,10 +23,10 @@ import {
 } from "../modules/worker-arrival-data";
 import { JobWorkError } from "../modules/job-work-calculations";
 
-const querySchema = z.strictObject({
-  company: z.string().trim().min(1).max(36),
+const querySchema = strictObject({
+  company: string().trim().min(1).max(36),
 });
-const idSchema = z.uuid();
+const idSchema = uuid();
 // Mounted under jobWorkRoute, which checks authentication and current work access.
 export const workerArrivalsRoute = new Hono<AuthEnv>();
 workerArrivalsRoute.onError((error, c) => {

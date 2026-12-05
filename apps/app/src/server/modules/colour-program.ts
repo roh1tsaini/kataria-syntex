@@ -7,18 +7,20 @@ import {
   colourProgramSnapshotSchema,
   colourProgramStatus,
   computeColourProgramPendingKg,
-  IN_HOUSE_PARTY_ID,
-  roundJobKg,
-  type ColourProgramCreateInput,
-  type ColourProgramDeliveryCreateInput,
-  type ColourProgramEntry,
-  type ColourProgramHistoryPayload,
-  type ColourProgramHistorySnapshot,
-  type ColourProgramListResponse,
-  type ColourProgramQuery,
-  type ColourProgramSnapshot,
-  type ColourProgramUpdateInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/colour-program";
+import type {
+  ColourProgramCreateInput,
+  ColourProgramDeliveryCreateInput,
+  ColourProgramEntry,
+  ColourProgramHistoryPayload,
+  ColourProgramHistorySnapshot,
+  ColourProgramListResponse,
+  ColourProgramQuery,
+  ColourProgramSnapshot,
+  ColourProgramUpdateInput,
+} from "@kataria-syntex/shared/colour-program";
+import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {

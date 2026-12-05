@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { array } from "zod";
 import {
   and,
   asc,
@@ -11,22 +11,25 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  challanRecordSchema,
-  colorDisplayName,
-  fmtDay,
-  masterRecipeSchema,
-  packingRecordSchema,
-  qualityQueryWords,
-  searchResponseSchema,
   SHADE_SYSTEMS,
-  type ChallanRecord,
-  type OrderStatus,
-  type SearchHit,
-  type ServerSearchCategory,
-  type WorkRoleAccess,
+  colorDisplayName,
+  qualityQueryWords,
+} from "@kataria-syntex/shared/master-normalize";
+import { masterRecipeSchema } from "@kataria-syntex/shared/masters";
+import { searchResponseSchema } from "@kataria-syntex/shared/search";
+import type {
+  SearchHit,
+  ServerSearchCategory,
+} from "@kataria-syntex/shared/search-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
+import {
+  challanRecordSchema,
+  packingRecordSchema,
 } from "@kataria-syntex/shared";
+import type { ChallanRecord, OrderStatus } from "@kataria-syntex/shared";
 import {
   batches,
   colors,
@@ -524,9 +527,9 @@ export async function searchWorkspaceData(
           const hits: SearchHit[] = [];
           for (const row of rows) {
             // One unreadable recipe list must not take the search down.
-            const recipes = z
-              .array(masterRecipeSchema)
-              .safeParse(JSON.parse(row.recipes));
+            const recipes = array(masterRecipeSchema).safeParse(
+              JSON.parse(row.recipes),
+            );
             if (!recipes.success) continue;
             const shadeMatches = includesQuery(
               row.name,

@@ -1,5 +1,5 @@
 import type { DyeForm, DyeSuggestion } from "@kataria-syntex/shared";
-import { DYE_REFERENCE } from "./dye-reference";
+import { DYE_REFERENCE } from "./dye-reference.ts";
 
 /**
  * Shop short forms and common misspellings, mapped to the supplier's word.

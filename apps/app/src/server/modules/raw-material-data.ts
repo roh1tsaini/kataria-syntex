@@ -5,7 +5,7 @@ import type {
   RawEntry,
   RawEntryKind,
   RawSnapshot,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/business";
 import { batches, companies, parties, rawEntries } from "../db/schema";
 import type { Db, Transaction } from "../lib/db";
 import { HistoryError } from "../lib/history";
@@ -181,6 +181,31 @@ export async function resolveOwner(
     .select({ name: parties.name })
     .from(parties)
     .where(eq(parties.id, ownerId));
+  const party = partyRows[0];
+  if (party) return { type: "party", name: party.name };
+  return null;
+}
+
+/**
+ * Same precedence outside a transaction: both lookups start together and the
+ * company still wins, so a caller reading a receipt pays one round trip.
+ */
+export async function resolveOwnerConcurrently(
+  db: Db,
+  ownerId: string,
+): Promise<{ type: OwnerType; name: string } | null> {
+  const [companyRows, partyRows] = await Promise.all([
+    db
+      .select({ name: companies.name })
+      .from(companies)
+      .where(eq(companies.id, ownerId)),
+    db
+      .select({ name: parties.name })
+      .from(parties)
+      .where(eq(parties.id, ownerId)),
+  ]);
+  const company = companyRows[0];
+  if (company) return { type: "company", name: company.name };
   const party = partyRows[0];
   if (party) return { type: "party", name: party.name };
   return null;

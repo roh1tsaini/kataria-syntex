@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { jobSendRecordSchema } from "@kataria-syntex/shared";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import {
   completeWorkerSend,
@@ -44,7 +44,8 @@ function database(steps: Step[]) {
       const step = steps[cursor++];
       if (!step) throw new Error(`Unexpected query: ${query}`);
       expect(query).toMatch(step.query);
-      if (cursor > 1)
+      // Transaction fixtures keep one session; independent reads run concurrently.
+      if (cursor > 1 && steps[0]?.query.test("BEGIN"))
         expect(init?.headers["TiDB-Session"]).toBe(
           "worker-send-balance-test-session",
         );
@@ -186,7 +187,6 @@ function projectionRow(overrides: Partial<Row> = {}): Row {
 
 function readSteps(send: Row, projection?: Row): Step[] {
   return [
-    begin,
     {
       query: /^select .* from `job_sends`/,
       rows: [send],
@@ -195,7 +195,6 @@ function readSteps(send: Row, projection?: Row): Step[] {
       query: /^select .* from `worker_send_balances`/,
       rows: projection ? [projection] : [],
     },
-    commit,
   ];
 }
 

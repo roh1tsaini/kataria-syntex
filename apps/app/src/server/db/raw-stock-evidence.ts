@@ -7,10 +7,10 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
-import {
-  rawStockEvidenceRecordSchema,
-  type RawStockCheckSnapshot,
-  type RawStockEvidenceRecord,
+import { rawStockEvidenceRecordSchema } from "@kataria-syntex/shared";
+import type {
+  RawStockCheckSnapshot,
+  RawStockEvidenceRecord,
 } from "@kataria-syntex/shared";
 import type { Db, Transaction } from "../lib/db";
 

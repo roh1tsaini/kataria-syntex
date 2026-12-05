@@ -1,13 +1,15 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
 import {
   computeWorkerQualityLedger,
-  IN_HOUSE_PARTY_ID,
   normalizeQualityKey,
-  roundJobKg,
   workerQualityLedgerResponseSchema,
-  type WorkerQualityLedgerResponse,
-  type WorkerQualityOpeningUpsertInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-quality-ledger";
+import type {
+  WorkerQualityLedgerResponse,
+  WorkerQualityOpeningUpsertInput,
+} from "@kataria-syntex/shared/worker-quality-ledger";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {

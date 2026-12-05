@@ -86,26 +86,29 @@ async function releaseBudgetsStrict(
   reservedAt: Date,
 ): Promise<void> {
   const reservedAtIso = reservedAt.toISOString();
-  for (const budget of budgets) {
-    const cutoff = new Date(
-      reservedAt.getTime() - budget.windowMs,
-    ).toISOString();
-    await d
-      .update(rateLimits)
-      .set({
-        // The next reservation resets a zero count to a new window. Updating
-        // only count avoids depending on MySQL assignment evaluation order.
-        count: sql`CASE WHEN ${rateLimits.count} > 1 THEN ${rateLimits.count} - 1 ELSE 0 END`,
-      })
-      .where(
-        and(
-          eq(rateLimits.key, budget.key),
-          lte(rateLimits.windowStart, reservedAtIso),
-          gt(rateLimits.windowStart, cutoff),
-          gt(rateLimits.count, 0),
-        ),
-      );
-  }
+  // Each refund is independent and conditional, so they run together.
+  await Promise.all(
+    budgets.map((budget) => {
+      const cutoff = new Date(
+        reservedAt.getTime() - budget.windowMs,
+      ).toISOString();
+      return d
+        .update(rateLimits)
+        .set({
+          // The next reservation resets a zero count to a new window. Updating
+          // only count avoids depending on MySQL assignment evaluation order.
+          count: sql`CASE WHEN ${rateLimits.count} > 1 THEN ${rateLimits.count} - 1 ELSE 0 END`,
+        })
+        .where(
+          and(
+            eq(rateLimits.key, budget.key),
+            lte(rateLimits.windowStart, reservedAtIso),
+            gt(rateLimits.windowStart, cutoff),
+            gt(rateLimits.count, 0),
+          ),
+        );
+    }),
+  );
 }
 
 /** Strict budgets for expensive auth operations. Storage errors fail closed. */

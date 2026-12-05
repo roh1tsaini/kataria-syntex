@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import {
-  SHARED_LINK_CODE_PATTERN,
-  jobSendRecordSchema,
-  type SharedChallan,
-} from "@kataria-syntex/shared";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
+import { SHARED_LINK_CODE_PATTERN } from "@kataria-syntex/shared";
+import type { SharedChallan } from "@kataria-syntex/shared";
 import { AuthorizationError } from "../auth/errors";
 import {
   fixtureAuth,

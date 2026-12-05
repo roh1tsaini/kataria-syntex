@@ -19,7 +19,7 @@
  * streams the bytes.
  */
 import type { Env } from "../env";
-import { releaseContentType } from "@kataria-syntex/shared";
+import { releaseContentType } from "@kataria-syntex/shared/releases";
 
 const MANIFEST_SUFFIX =
   /\/latest(\.json|\.yml|-linux\.yml|-linux-arm64\.yml|-mac\.yml)$/i;

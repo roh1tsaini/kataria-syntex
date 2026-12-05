@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { masterInputSchema } from "@kataria-syntex/shared";
+import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { recipeContentEqual } from "./master-recipes";
 
 const color = masterInputSchema.parse({

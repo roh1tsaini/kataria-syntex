@@ -17,19 +17,21 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
 import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
-  canWork,
   workerArrivalDisplayNetKg,
-  type OverviewCriteria,
-  type OverviewCursor,
-  type OverviewLane,
-  type OverviewLanePage,
-  type OverviewResponse,
-  type RawStockSummary,
-  type WorkerArrivalListItem,
-  type WorkRoleAccess,
+} from "@kataria-syntex/shared";
+import type {
+  OverviewCriteria,
+  OverviewCursor,
+  OverviewLane,
+  OverviewLanePage,
+  OverviewResponse,
+  RawStockSummary,
+  WorkerArrivalListItem,
 } from "@kataria-syntex/shared";
 import { AuthorizationError } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
@@ -359,7 +361,8 @@ async function scanRawLane(
       }
     }
     if (rows.length < RAW_LANE_SCAN_BATCH) break;
-    const last = rows[rows.length - 1]!;
+    const last = rows[rows.length - 1];
+    if (!last) break;
     after = { date: last.date, createdAt: last.createdAt, id: last.id };
   }
   const kept = reverse

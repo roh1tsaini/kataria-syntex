@@ -35,8 +35,11 @@ export async function purgeExpiredBin(
     .orderBy(rawEntries.deletedAt, rawEntries.id)
     .limit(limit);
   let removed = 0;
-  for (const item of expired) {
-    const deleted = await db.transaction(async (tx) => {
+  if (!expired.length) return removed;
+  // One transaction for the whole batch: each candidate is still re-locked and
+  // re-checked on its own, but the run opens one connection instead of one per row.
+  return db.transaction(async (tx) => {
+    for (const item of expired) {
       const [row] = await tx
         .select({ batchId: rawEntries.batchId })
         .from(rawEntries)
@@ -45,30 +48,29 @@ export async function purgeExpiredBin(
         )
         .limit(1)
         .for("update");
-      if (!row) return false;
+      if (!row) continue;
       const [evidence] = await tx
         .select({ id: rawStockEvidence.id })
         .from(rawStockEvidence)
         .where(eq(rawStockEvidence.batchId, row.batchId))
         .limit(1)
         .for("update");
-      if (evidence) return false;
+      if (evidence) continue;
       const sends = await tx
         .select({ id: jobSends.id })
         .from(jobSends)
         .where(eq(jobSends.sourceBatchId, row.batchId))
         .limit(1)
         .for("update");
-      if (sends.length > 0) return false;
+      if (sends.length > 0) continue;
       await tx
         .delete(rawEntries)
         .where(
           and(eq(rawEntries.id, item.id), lte(rawEntries.deletedAt, cutoff)),
         );
       await tx.delete(batches).where(eq(batches.id, row.batchId));
-      return true;
-    });
-    if (deleted) removed++;
-  }
-  return removed;
+      removed++;
+    }
+    return removed;
+  });
 }

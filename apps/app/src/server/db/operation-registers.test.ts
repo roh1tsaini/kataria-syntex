@@ -107,15 +107,10 @@ function database(steps: Step[]) {
 function historySteps(version = 0): Step[] {
   return [
     {
-      query: /^select `version` from `history`/,
-      ...(version > 0 ? { row: { version } } : {}),
-    },
-    { query: /^insert into `history_version_counters`/ },
-    {
       query: /^select .* from `history_version_counters`.*for update$/,
       row: { last_version: version },
     },
-    { query: /^insert into `history_version_counters`/ },
+    { query: /^update `history_version_counters` set `last_version`/ },
     { query: /^insert into `history`/ },
   ];
 }
@@ -351,13 +346,11 @@ describe("TiDB operation register transactions", () => {
       { query: /^delete from `packing_box_links`/ },
       { query: /^insert into `packing_box_links`/ },
       { query: /^insert into `operation_records`/ },
-      { query: /^select `version` from `history`/ },
-      { query: /^insert into `history_version_counters`/ },
       {
         query: /^select .* from `history_version_counters`.*for update$/,
         row: { last_version: 0 },
       },
-      { query: /^insert into `history_version_counters`/ },
+      { query: /^update `history_version_counters` set `last_version`/ },
       { query: /^insert into `history`/, fail: true },
       rollback,
     ]);

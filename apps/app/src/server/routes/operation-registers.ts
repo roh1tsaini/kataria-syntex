@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { coerce, iso, object } from "zod";
 import {
   challanRegisterCriteriaSchema,
   challanSaveSchema,
@@ -16,9 +16,11 @@ import {
   packingSaveSchema,
   sharedChallanUrl,
   stockOperationReferenceSchema,
-  type ChallanRegisterCriteria,
-  type OperationKind,
-  type PackingRegisterCriteria,
+} from "@kataria-syntex/shared";
+import type {
+  ChallanRegisterCriteria,
+  OperationKind,
+  PackingRegisterCriteria,
 } from "@kataria-syntex/shared";
 import {
   businessTransaction,
@@ -57,9 +59,9 @@ import { RegisterError } from "../modules/operation-register-rules";
 import { operationStock } from "../modules/operation-stock";
 import type { AuthEnv } from "./auth-shared";
 
-const companyQuery = z.object({ company: operationIdSchema });
+const companyQuery = object({ company: operationIdSchema });
 const datedCompanyQuery = companyQuery.extend({
-  date: z.iso.date().optional(),
+  date: iso.date().optional(),
 });
 const numberQuery = datedCompanyQuery.extend({ series: challanSeriesSchema });
 
@@ -249,7 +251,7 @@ export function operationRegisterRoute(kind: OperationKind) {
   route.post("/:id/versions/:version/restore", async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));
     const query = companyQuery.safeParse(c.req.query());
-    const version = z.coerce
+    const version = coerce
       .number()
       .int()
       .positive()

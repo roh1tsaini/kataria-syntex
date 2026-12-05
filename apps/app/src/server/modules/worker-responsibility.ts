@@ -1,21 +1,21 @@
 import { and, asc, desc, eq, gt, lt, or, isNull } from "drizzle-orm";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import {
   WORKER_RESPONSIBILITY_SCOPE,
   createMissingCaseState,
-  jobSendRecordSchema,
   reopenMissingCase,
   settleMissingCase,
   workerMissingCaseSchema,
   workerResponsibilityActionSchema,
-  workerResponsibilityPageSchema,
-  workerResponsibilityResultSchema,
   workerResponsibilityEventSchema,
   workerResponsibilityHistorySchema,
-  type JobSend,
-  type StockOperationReference,
-  type WorkerMissingCase,
-  type WorkPermission,
+  workerResponsibilityPageSchema,
+  workerResponsibilityResultSchema,
 } from "@kataria-syntex/shared";
+import type { WorkerMissingCase } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { companies, jobSends } from "../db/schema";
@@ -31,6 +31,7 @@ import { executeStockOperation, OperationError } from "../lib/stock-operation";
 import { generateId, sha256Hex } from "../lib/token";
 import { JobWorkError } from "./job-work-calculations";
 import {
+  readWorkerSendBalances,
   resolveSendBalance,
   readWorkerSendBalancesInTransaction,
 } from "./worker-send-balance";
@@ -350,15 +351,16 @@ export function changeWorkerResponsibility(
   });
 }
 
-export function listWorkerResponsibilityHistory(
+/** Read-only: the source check and the retained events start together. */
+export async function listWorkerResponsibilityHistory(
   db: Database,
   companyId: string,
   sendId: string,
   before?: { at: string; id: string },
 ) {
-  return db.transaction(async (tx) => {
-    await sourceSend(tx, companyId, sendId);
-    const rows = await tx
+  const [, rows] = await Promise.all([
+    sourceSend(db, companyId, sendId),
+    db
       .select()
       .from(workerResponsibilityEvents)
       .where(
@@ -380,40 +382,38 @@ export function listWorkerResponsibilityHistory(
         desc(workerResponsibilityEvents.at),
         desc(workerResponsibilityEvents.id),
       )
-      .limit(51);
-    const events = rows.slice(0, 50).map(({ data, operationId, ...row }) => {
-      const event = workerResponsibilityEventSchema.parse({
-        ...row,
-        data: JSON.parse(data),
-      });
-      if (
-        event.data.reference.id !== operationId ||
-        event.data.action.companyId !== companyId ||
-        event.data.action.sendId !== sendId
-      )
-        throw new JobWorkError("job_work_conflict");
-      return event;
+      .limit(51),
+  ]);
+  const events = rows.slice(0, 50).map(({ data, operationId, ...row }) => {
+    const event = workerResponsibilityEventSchema.parse({
+      ...row,
+      data: JSON.parse(data),
     });
-    const last = events.at(-1);
-    return workerResponsibilityHistorySchema.parse({
-      events,
-      next: rows.length > 50 && last ? { at: last.at, id: last.id } : null,
-    });
+    if (
+      event.data.reference.id !== operationId ||
+      event.data.action.companyId !== companyId ||
+      event.data.action.sendId !== sendId
+    )
+      throw new JobWorkError("job_work_conflict");
+    return event;
+  });
+  const last = events.at(-1);
+  return workerResponsibilityHistorySchema.parse({
+    events,
+    next: rows.length > 50 && last ? { at: last.at, id: last.id } : null,
   });
 }
 
-export function listWorkerResponsibility(
+/** Read-only: cases, the open-case flag and the balance need no shared snapshot. */
+export async function listWorkerResponsibility(
   db: Database,
   companyId: string,
   sendId: string,
   beforeId?: string,
 ) {
-  return db.transaction(async (tx) => {
-    const balance = (
-      await readWorkerSendBalancesInTransaction(tx, companyId, [sendId])
-    )[sendId];
-    if (!balance) throw new JobWorkError("not_found");
-    const rows = await tx
+  const [balances, rows, hasOpenCases] = await Promise.all([
+    readWorkerSendBalances(db, companyId, [sendId]),
+    db
       .select()
       .from(workerMissingCases)
       .where(
@@ -424,13 +424,16 @@ export function listWorkerResponsibility(
         ),
       )
       .orderBy(asc(workerMissingCases.id))
-      .limit(51);
-    const cases = rows.slice(0, 50).map(responsibilityCase);
-    return workerResponsibilityPageSchema.parse({
-      cases,
-      nextId: rows.length > 50 ? (cases.at(-1)?.id ?? null) : null,
-      hasOpenCases: await hasOpenMissingCases(tx, companyId, sendId),
-      balance,
-    });
+      .limit(51),
+    hasOpenMissingCases(db, companyId, sendId),
+  ]);
+  const balance = balances[sendId];
+  if (!balance) throw new JobWorkError("not_found");
+  const cases = rows.slice(0, 50).map(responsibilityCase);
+  return workerResponsibilityPageSchema.parse({
+    cases,
+    nextId: rows.length > 50 ? (cases.at(-1)?.id ?? null) : null,
+    hasOpenCases,
+    balance,
   });
 }

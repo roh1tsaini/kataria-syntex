@@ -1,17 +1,19 @@
 import { and, asc, eq, inArray, isNull, type SQLWrapper } from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
+import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
+import { qualityNameKey } from "@kataria-syntex/shared/master-normalize";
 import {
   IN_HOUSE_PARTY_ID,
-  colorMasterInputSchema,
   IN_HOUSE_PARTY_NAME,
+  colorMasterInputSchema,
   masterInputSchema,
-  qualityNameKey,
-  type MasterInput,
-  type MasterKind,
-  type MasterRecord,
-  type MasterVersion,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/masters";
+import type {
+  MasterInput,
+  MasterRecord,
+  MasterVersion,
+} from "@kataria-syntex/shared/masters";
 import {
   colors,
   companies,

@@ -4,7 +4,7 @@ import {
   normalizeEmail,
   normalizeUsername,
 } from "./identifier";
-import { parseAuthUser } from "@kataria-syntex/shared";
+import { parseAuthUser } from "@kataria-syntex/shared/auth-core";
 
 describe("staff identifier normalization", () => {
   test("autodetects and canonicalizes a mobile number", () => {

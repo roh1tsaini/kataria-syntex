@@ -7,7 +7,7 @@ import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
 import { type Database } from "../lib/db";
 import { companies, qrLogins } from "./schema";
-import { masterInputSchema } from "@kataria-syntex/shared";
+import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { saveMaster } from "../modules/masters";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
 
@@ -85,17 +85,11 @@ function writeSteps(): Step[] {
 function historyAllocation(version = 0): Step[] {
   return [
     {
-      query: /^select .*history.*order by.*limit/,
-      rows: version ? [[String(version)]] : [],
-      types: [{ name: "version", type: "INT" }],
-    },
-    { query: /^insert into .history_version_counters/, changed: 1 },
-    {
       query: /^select .*history_version_counters.*for update$/,
       rows: [[String(version)]],
       types: [{ name: "last_version", type: "INT" }],
     },
-    { query: /^insert into .history_version_counters/, changed: 1 },
+    { query: /^update .history_version_counters.*last_version/, changed: 1 },
   ];
 }
 

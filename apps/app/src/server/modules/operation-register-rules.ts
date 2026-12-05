@@ -1,22 +1,23 @@
+import type { ApiCode } from "@kataria-syntex/shared/errors";
+import { colorMasterInputSchema } from "@kataria-syntex/shared/masters";
+import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRecordSchema,
   challanRowWeights,
-  colorMasterInputSchema,
-  financialYearLabel,
   packingBoxWeights,
   packingRecordSchema,
   roundKg3,
-  type ApiCode,
-  type ChallanRecord,
-  type ChallanSave,
-  type ColorRecipeSave,
-  type MasterInput,
-  type MasterRecord,
-  type OperationKind,
-  type PackingRecord,
-  type PackingSave,
 } from "@kataria-syntex/shared";
-import { REGISTER_BATCH } from "../lib/register-read";
+import type {
+  ChallanRecord,
+  ChallanSave,
+  ColorRecipeSave,
+  OperationKind,
+  PackingRecord,
+  PackingSave,
+} from "@kataria-syntex/shared";
+import { REGISTER_BATCH } from "../lib/register-read.ts";
 
 type Color = Extract<MasterRecord, { kind: "color" }>;
 type ColorFields = Extract<MasterInput, { kind: "color" }>;

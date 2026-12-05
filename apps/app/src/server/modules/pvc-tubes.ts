@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
   PVC_TUBE_ENTRY_OPERATION_SCOPE,
   PVC_TUBE_ITEM_OPERATION_SCOPE,
@@ -9,15 +10,16 @@ import {
   pvcTubeItemInputSchema,
   pvcTubeItemSaveSchema,
   pvcTubeTotals,
-  type PvcLedgerDirection,
-  type PvcTubeEntry,
-  type PvcTubeEntryInput,
-  type PvcTubeEntrySave,
-  type PvcTubeItem,
-  type PvcTubeItemInput,
-  type PvcTubeItemSave,
-  type PvcTubeLedger,
-  type StockOperationReference,
+} from "@kataria-syntex/shared";
+import type {
+  PvcLedgerDirection,
+  PvcTubeEntry,
+  PvcTubeEntryInput,
+  PvcTubeEntrySave,
+  PvcTubeItem,
+  PvcTubeItemInput,
+  PvcTubeItemSave,
+  PvcTubeLedger,
 } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";

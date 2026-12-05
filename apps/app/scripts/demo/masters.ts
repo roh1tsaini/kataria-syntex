@@ -33,7 +33,7 @@ import {
   readScopedCursor,
   registerScope,
   registerWords,
-} from "../../src/server/lib/register-read";
+} from "../../src/server/lib/register-read.ts";
 
 const demoDyeSuggestions: DyeSuggestion[] = [
   { name: "Coralite Blue R-HL", shade: "#658eb4" },

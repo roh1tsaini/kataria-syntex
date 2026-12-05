@@ -12,16 +12,18 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import {
-  colorMasterInputSchema,
-  qualityQueryWords,
   SHADE_SYSTEM_LABELS,
   TARE_TYPE_LABELS,
   TUBE_MATERIAL_LABELS,
-  type MasterKind,
-  type MasterRecord,
-  type MasterRegisterCriteria,
-  type MasterRegisterCursor,
+  qualityQueryWords,
+} from "@kataria-syntex/shared/master-normalize";
+import { colorMasterInputSchema } from "@kataria-syntex/shared/masters";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import type {
+  MasterRegisterCriteria,
+  MasterRegisterCursor,
 } from "@kataria-syntex/shared";
 import { parseTags } from "../lib/tags";
 import {

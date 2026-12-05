@@ -1,9 +1,11 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { coerce, object, strictObject, string } from "zod";
 import {
   masterInputSchema,
   masterKindSchema,
   newMaster,
+} from "@kataria-syntex/shared/masters";
+import {
   masterRegisterCriteriaSchema,
   masterRegisterCursorSchema,
 } from "@kataria-syntex/shared";
@@ -25,12 +27,12 @@ import {
 } from "../modules/masters";
 import type { AuthEnv } from "./auth-shared";
 
-const paramsSchema = z.object({
+const paramsSchema = object({
   kind: masterKindSchema,
-  id: z.string().trim().min(1).max(36),
+  id: string().trim().min(1).max(36),
 });
-const dyeQuerySchema = z.strictObject({
-  q: z.string().trim().max(120).default(""),
+const dyeQuerySchema = strictObject({
+  q: string().trim().max(120).default(""),
 });
 export const mastersRoute = new Hono<AuthEnv>();
 mastersRoute.use("*", requireAuth);
@@ -125,7 +127,7 @@ mastersRoute.get("/:kind/:id/history", async (c) => {
 });
 mastersRoute.post("/:kind/:id/versions/:version/restore", async (c) => {
   const params = paramsSchema
-    .extend({ version: z.coerce.number().int().positive() })
+    .extend({ version: coerce.number().int().positive() })
     .safeParse(c.req.param());
   if (!params.success) return apiError(c, "invalid_request");
   return c.json({

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { object, string, uuid } from "zod";
 import {
   activeStaffCodes,
   claimStaffLogin,
@@ -28,18 +28,18 @@ import {
   type AuthEnv,
 } from "./auth-shared";
 
-const proof = z.object({
-  requestId: z.uuid().toLowerCase(),
-  claimSecret: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+const proof = object({
+  requestId: uuid().toLowerCase(),
+  claimSecret: string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const startBody = proof
   .extend({
-    identifier: z.string().trim().min(1).max(200),
-    turnstileToken: z.string().max(2048).optional(),
+    identifier: string().trim().min(1).max(200),
+    turnstileToken: string().max(2048).optional(),
   })
   .strict();
 const claimBody = proof
-  .extend({ ticket: z.string().max(1400), otp: z.string().regex(/^\d{8}$/) })
+  .extend({ ticket: string().max(1400), otp: string().regex(/^\d{8}$/) })
   .strict();
 export const authStaffLoginRoute = new Hono<AuthEnv>();
 
@@ -143,8 +143,7 @@ authStaffLoginRoute.get(
   requireSuperAdmin,
   async (c) => {
     c.header("Cache-Control", "no-store");
-    const query = z
-      .object({ cursor: z.uuid().toLowerCase().optional() })
+    const query = object({ cursor: uuid().toLowerCase().optional() })
       .strict()
       .safeParse(c.req.query());
     if (!query.success) return badRequest(c, "invalid_request");
@@ -164,7 +163,7 @@ authStaffLoginRoute.post(
   requireAuth,
   requireSuperAdmin,
   async (c) => {
-    const target = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+    const target = uuid().toLowerCase().safeParse(c.req.param("id"));
     if (!target.success) return badRequest(c, "invalid_request");
     return c.json(
       await resetStaffAccess(getDb(c.env), c.get("auth"), target.data),

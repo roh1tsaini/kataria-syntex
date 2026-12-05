@@ -1,27 +1,31 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
+import { colorDisplayName } from "@kataria-syntex/shared/master-normalize";
+import type { ShadeSystem } from "@kataria-syntex/shared/master-normalize";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import {
   buildWorkerMonthlyStatement,
-  colorDisplayName,
+  workerMonthlySettlementResultSchema,
+} from "@kataria-syntex/shared/worker-reconciliation";
+import type {
+  DyerComparisonUpsertInput,
+  DyerQualityFigure,
+  StatementReturnRow,
+  StatementSendRow,
+  StatementWorkerSummary,
+  WorkerMonthlySettlementAction,
+  WorkerMonthlySettlementEvent,
+  WorkerMonthlySettlementRecord,
+  WorkerMonthlySettlementResult,
+  WorkerReconciliationResponse,
+} from "@kataria-syntex/shared/worker-reconciliation";
+import {
+  WORKER_SHORTAGE_SETTLEMENT_SCOPE,
   currentYearMonth,
   normalizeReconciliationQualityKey,
   reconciliationMonthBounds,
-  resolveWorkerBalance,
-  roundJobKg,
-  WORKER_SHORTAGE_SETTLEMENT_SCOPE,
-  workerMonthlySettlementResultSchema,
-  type DyerComparisonUpsertInput,
-  type DyerQualityFigure,
-  type StatementReturnRow,
-  type StatementSendRow,
-  type StatementWorkerSummary,
-  type ShadeSystem,
-  type WorkerMonthlySettlementAction,
-  type WorkerMonthlySettlementEvent,
-  type WorkerMonthlySettlementRecord,
-  type WorkerMonthlySettlementResult,
-  type WorkerReconciliationResponse,
-  type WorkPermission,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-reconciliation-core";
+import { resolveWorkerBalance } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
@@ -42,7 +46,7 @@ import {
 } from "../db/schema";
 import type { Database, Transaction } from "../lib/db";
 import { executeStockOperation } from "../lib/stock-operation";
-import type { StockOperationReference } from "@kataria-syntex/shared";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { JobWorkError } from "./job-work-calculations";
 
 type ParsedSend = {

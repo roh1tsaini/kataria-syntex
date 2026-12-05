@@ -1,4 +1,5 @@
-import { masterInputSchema, type MasterInput } from "@kataria-syntex/shared";
+import { masterInputSchema } from "@kataria-syntex/shared/masters";
+import type { MasterInput } from "@kataria-syntex/shared/masters";
 
 /**
  * The stored form of a master payload, shared by the server save path, the

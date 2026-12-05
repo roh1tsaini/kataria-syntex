@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { jobSendRecordSchema, type JobSend } from "@kataria-syntex/shared";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
 import { historyCutoff } from "../lib/history";
 import { jobHistory } from "./job-work";
 import { createDemoApi } from "../../../scripts/demo/api";

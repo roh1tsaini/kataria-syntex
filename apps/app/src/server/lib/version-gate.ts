@@ -10,7 +10,7 @@
  * locked out — and the login screen itself offers the update path).
  */
 import type { MiddlewareHandler } from "hono";
-import { compareSemver } from "@kataria-syntex/shared";
+import { compareSemver } from "@kataria-syntex/shared/semver";
 import type { Env } from "../env";
 import { MIN_APP_VERSION, VERSION_GATE_ENABLED } from "./app-version";
 import { apiError } from "./api-error";
@@ -21,7 +21,7 @@ export const versionGate: MiddlewareHandler<{ Bindings: Env }> = async (
 ) => {
   if (!VERSION_GATE_ENABLED) return next();
 
-  const path = new URL(c.req.raw.url).pathname;
+  const path = c.req.path;
   const exempt =
     path === "/api/health" ||
     path === "/api/auth" ||

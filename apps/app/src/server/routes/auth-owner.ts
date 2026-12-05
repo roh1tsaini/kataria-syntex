@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { enum as zEnum, object, string, uuid } from "zod";
 import { requireAuth } from "../auth/session";
 import { requireSuperAdmin } from "../auth/permissions";
 import {
@@ -29,11 +29,10 @@ import {
   setSessionCookie,
 } from "./auth-shared";
 
-const sixDigits = z.string().regex(/^\d{6}$/);
-const claimSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const enrollmentProof = z.object({
-  identifier: z
-    .string()
+const sixDigits = string().regex(/^\d{6}$/);
+const claimSecret = string().regex(/^[A-Za-z0-9_-]{43}$/);
+const enrollmentProof = object({
+  identifier: string()
     .min(10)
     .max(24)
     .regex(/^[+()\d\s.-]+$/),
@@ -41,25 +40,23 @@ const enrollmentProof = z.object({
   claimSecret,
 });
 const enrollmentStart = enrollmentProof
-  .extend({ turnstileToken: z.string().max(2048).optional() })
+  .extend({ turnstileToken: string().max(2048).optional() })
   .strict();
 const enrollmentFinish = enrollmentProof
   .extend({
-    requestId: z.uuid().toLowerCase(),
+    requestId: uuid().toLowerCase(),
     totp: sixDigits,
-    ticket: z.string().max(1400),
+    ticket: string().max(1400),
   })
   .strict();
-const ownerLoginProof = z
-  .object({
-    code: z.string().min(16).max(32),
-    claimSecret,
-    totp: sixDigits,
-    method: z.enum(["telegram", "device"]),
-    ticket: z.string().max(1400),
-  })
-  .strict();
-const recentProof = z.object({ code: sixDigits }).strict();
+const ownerLoginProof = object({
+  code: string().min(16).max(32),
+  claimSecret,
+  totp: sixDigits,
+  method: zEnum(["telegram", "device"]),
+  ticket: string().max(1400),
+}).strict();
+const recentProof = object({ code: sixDigits }).strict();
 export const authOwnerRoute = new Hono<AuthEnv>();
 
 async function ownerBudget(

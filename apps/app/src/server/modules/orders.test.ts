@@ -548,13 +548,11 @@ test("deleting an order increments its revision and records deletion history", a
         expect(query).toContain("`revision` = 2");
       },
     },
-    { query: /^select .* from `history`/ },
-    { query: /^insert into `history_version_counters`/ },
     {
-      query: /^select .* from `history_version_counters`/,
+      query: /^select .* from `history_version_counters`.*for update$/,
       rows: [{ last_version: 1 }],
     },
-    { query: /^insert into `history_version_counters`/ },
+    { query: /^update `history_version_counters` set `last_version`/ },
     {
       query: /^insert into `history`/,
       inspect: (query) => expect(query).toContain("'delete'"),
@@ -568,13 +566,11 @@ import { getOrderHistory, restoreOrderVersion } from "./orders-actions";
 import { orderSnapshotSchema } from "@kataria-syntex/shared";
 
 const historyWrite = (kind: string): Step[] => [
-  { query: /^select .* from `history`/ },
-  { query: /^insert into `history_version_counters`/ },
   {
-    query: /^select .* from `history_version_counters`/,
+    query: /^select .* from `history_version_counters`.*for update$/,
     rows: [{ last_version: 1 }],
   },
-  { query: /^insert into `history_version_counters`/ },
+  { query: /^update `history_version_counters` set `last_version`/ },
   {
     query: /^insert into `history`/,
     inspect: (query) => expect(query).toContain(`'${kind}'`),

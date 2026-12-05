@@ -1,21 +1,54 @@
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import type { Env } from "../env";
 
+/**
+ * One HTTP client per isolate instead of one per request. The entry is keyed by
+ * the connection URL and by the `fetch` implementation in force when it was
+ * built: a test that spies on `globalThis.fetch` therefore gets a fresh client
+ * for its own stub, while production reuses a single client for the isolate's
+ * lifetime. Transactions are unaffected — Drizzle opens them on their own
+ * connection, so no request ever shares a transaction.
+ */
+const CLIENT_CACHE_LIMIT = 8;
+type Client = ReturnType<typeof drizzle>;
+type CachedClient = { url: string; fetch: typeof fetch; db: Client };
+const clients: CachedClient[] = [];
+const validatedUrls = new Set<string>();
+
 /** Build a stateless HTTP client from this request's private Worker binding. */
-export function getDb(env: Pick<Env, "DATABASE_URL">) {
+export function getDb(env: Pick<Env, "DATABASE_URL">): Client {
   if (!env.DATABASE_URL) throw new Error("database_not_configured");
-  try {
-    const url = new URL(env.DATABASE_URL);
-    if (url.protocol !== "mysql:" || !url.hostname || url.pathname.length <= 1)
+  const url = env.DATABASE_URL;
+  const currentFetch = globalThis.fetch;
+  for (const entry of clients)
+    if (entry.url === url && entry.fetch === currentFetch) return entry.db;
+  if (!validatedUrls.has(url)) {
+    try {
+      const parsed = new URL(url);
+      if (
+        parsed.protocol !== "mysql:" ||
+        !parsed.hostname ||
+        parsed.pathname.length <= 1
+      )
+        throw new Error("invalid_database_url");
+    } catch {
+      // URL errors must never log the private input URL.
       throw new Error("invalid_database_url");
-    return drizzle({ connection: { url: env.DATABASE_URL } });
+    }
+    if (validatedUrls.size >= CLIENT_CACHE_LIMIT) validatedUrls.clear();
+    validatedUrls.add(url);
+  }
+  try {
+    const db = drizzle({ connection: { url } });
+    if (clients.length >= CLIENT_CACHE_LIMIT) clients.shift();
+    clients.push({ url, fetch: currentFetch, db });
+    return db;
   } catch {
-    // URL/driver configuration errors must never log the private input URL.
     throw new Error("invalid_database_url");
   }
 }
 
-export type Database = ReturnType<typeof getDb>;
+export type Database = Client;
 /** Shared query surface accepted by both the database and its transactions. */
 export type Db = Pick<Database, "select" | "insert" | "update" | "delete">;
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];

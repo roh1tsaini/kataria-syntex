@@ -20,10 +20,10 @@ import { generateId } from "../lib/token";
 import { normalizePhone } from "../lib/phone";
 import { workRoleFromRow, workRoles } from "../db/work-roles";
 import type { TelegramActionInput } from "../db/telegram-admin";
-import {
-  type CreateStaffInput,
-  type StaffAccount,
-  type UpdateStaffInput,
+import type {
+  CreateStaffInput,
+  StaffAccount,
+  UpdateStaffInput,
 } from "@kataria-syntex/shared";
 import type { AuthContext } from "./session";
 import {

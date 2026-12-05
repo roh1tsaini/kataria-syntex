@@ -1,8 +1,6 @@
 import { eq } from "drizzle-orm";
-import {
-  workRoleAccessSchema,
-  type WorkRoleAccess,
-} from "@kataria-syntex/shared";
+import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
+import { workRoleAccessSchema } from "@kataria-syntex/shared";
 import { workRoleFromRow, workRoles } from "../db/work-roles";
 import type { Db } from "../lib/db";
 

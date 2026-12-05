@@ -1,11 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
+import { workRoleNameKey } from "@kataria-syntex/shared/work-role-core";
 import {
   workRoleInputSchema,
   workRoleUpdateInputSchema,
-  workRoleNameKey,
-  type WorkRole,
-  type WorkRoleInput,
-  type WorkRoleUpdateInput,
+} from "@kataria-syntex/shared";
+import type {
+  WorkRole,
+  WorkRoleInput,
+  WorkRoleUpdateInput,
 } from "@kataria-syntex/shared";
 import { workRoleFromRow, workRoles } from "../db/work-roles";
 import type { TelegramActionInput } from "../db/telegram-admin";

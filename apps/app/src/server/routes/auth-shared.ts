@@ -5,12 +5,10 @@ import { eq } from "drizzle-orm";
 import { type Db } from "../lib/db";
 import type { Env } from "../env";
 import { users } from "../db/schema";
-import {
-  type ApiCode,
-  type UserRole,
-  DEVICE_LABELS,
-  parseUserRole,
-} from "@kataria-syntex/shared";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
+import type { UserRole } from "@kataria-syntex/shared/auth-core";
+import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
+import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { apiError } from "../lib/api-error";
 import { readWorkRoleAccess } from "../auth/work-access";
 

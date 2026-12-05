@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { searchQuerySchema } from "@kataria-syntex/shared";
+import { searchQuerySchema } from "@kataria-syntex/shared/search";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";

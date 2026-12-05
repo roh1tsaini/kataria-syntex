@@ -2,7 +2,7 @@ import type {
   MasterInput,
   MasterRecipe,
   MasterRecord,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/masters";
 
 /** Versions are assigned by the allocator, never accepted from the client. */
 export function recipeContentEqual(a: MasterRecipe, b: MasterRecipe): boolean {

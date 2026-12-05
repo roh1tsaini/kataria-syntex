@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
-import { z } from "zod";
+import { enum as zEnum, object, string } from "zod";
 import { appSettings, colors, history } from "../db/schema";
 import { changedRows, type Database } from "./db";
 import { historyCutoff } from "./history";
@@ -12,9 +12,9 @@ import {
   type VersionFloor,
 } from "./history-counters";
 
-const checkpointSchema = z.object({
-  phase: z.enum(["history", "colors", "done"]),
-  after: z.string().max(36),
+const checkpointSchema = object({
+  phase: zEnum(["history", "colors", "done"]),
+  after: string().max(36),
 });
 
 function parseJson(text: string): unknown {

@@ -1,4 +1,4 @@
-import type { ApiCode } from "@kataria-syntex/shared";
+import type { ApiCode } from "@kataria-syntex/shared/errors";
 
 /** Minimal structural type so every Hono env variant can use the helper. */
 interface JsonEmitter {

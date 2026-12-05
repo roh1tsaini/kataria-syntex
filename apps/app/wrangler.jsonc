@@ -3,7 +3,13 @@
   "name": "app",
   "main": "src/server/worker.ts",
   "compatibility_date": "2026-08-30",
-  "compatibility_flags": ["nodejs_compat"],
+  // The Worker imports no Node built-ins: auth hashing uses Web Crypto, the
+  // TiDB driver and Drizzle read `Buffer` only behind `typeof` guards, and the
+  // one remaining `Buffer` use in lib/token.ts moved to TextEncoder.
+  "minify": true,
+  // Minification may shorten function and class names; nothing in the Worker
+  // resolves behaviour from Function.name.
+  "keep_names": false,
   "triggers": {
     "crons": ["*/5 * * * *", "17 20 * * *"],
   },

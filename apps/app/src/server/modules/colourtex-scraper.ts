@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { array, literal, number, object, string, url as zodUrl } from "zod";
 import type { DyeCatalogEntry } from "./dye-catalog";
 import { readBoundedJson } from "../lib/http-json";
 
@@ -12,13 +12,13 @@ const RESPONSE_BYTES = 640 * 1024;
 const TIMEOUT_MS = 12_000;
 const USER_AGENT = "CatalogReader/1.0";
 
-const categorySchema = z.object({
-  id: z.number().int().positive(),
-  count: z.number().int().nonnegative(),
-  link: z.url({ protocol: /^https$/ }),
-  slug: z.string(),
+const categorySchema = object({
+  id: number().int().positive(),
+  count: number().int().nonnegative(),
+  link: zodUrl({ protocol: /^https$/ }),
+  slug: string(),
 });
-const productsSchema = z.object({ success: z.literal(true), data: z.string() });
+const productsSchema = object({ success: literal(true), data: string() });
 const namedEntities: Readonly<Record<string, string>> = Object.freeze({
   amp: "&",
   apos: "'",
@@ -104,8 +104,7 @@ async function request(path: string, body?: URLSearchParams) {
 export async function readColourtexCatalog(): Promise<DyeCatalogEntry[]> {
   const response = await request(CATEGORIES);
   const totalPages = response.headers.get("X-WP-TotalPages");
-  const roots = z
-    .array(categorySchema)
+  const roots = array(categorySchema)
     .max(MAX_CATEGORIES + 1)
     .parse(await readBoundedJson(response));
   if (

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { enum as zEnum, literal, object, string, union, uuid } from "zod";
 import { getDb } from "../lib/db";
 import { generateQrClaimSecret, sha256Hex } from "../lib/token";
 import { normalizePhone } from "../lib/phone";
@@ -33,45 +33,37 @@ import {
 import { apiError } from "../lib/api-error";
 
 export const authQrRoute = new Hono<AuthEnv>();
-const id = z.uuid().toLowerCase();
-const startBody = z
-  .object({
-    identifier: z
-      .string()
-      .min(10)
-      .max(24)
-      .regex(/^[+()\d\s.-]+$/)
-      .optional(),
-    purpose: z.literal("owner"),
-    turnstileToken: z.string().max(2048).optional(),
-  })
-  .strict();
-const approveBody = z.union([
-  z
-    .object({
-      id,
-      suffix: z.string().min(1).max(8),
-      targetUserId: id,
-      claimMethod: z.enum(["qr", "otp"]).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      code: z.string().min(16).max(32),
-      targetUserId: id,
-      claimMethod: z.enum(["qr", "otp"]).optional(),
-    })
-    .strict(),
+const id = uuid().toLowerCase();
+const startBody = object({
+  identifier: string()
+    .min(10)
+    .max(24)
+    .regex(/^[+()\d\s.-]+$/)
+    .optional(),
+  purpose: literal("owner"),
+  turnstileToken: string().max(2048).optional(),
+}).strict();
+const approveBody = union([
+  object({
+    id,
+    suffix: string().min(1).max(8),
+    targetUserId: id,
+    claimMethod: zEnum(["qr", "otp"]).optional(),
+  }).strict(),
+  object({
+    code: string().min(16).max(32),
+    targetUserId: id,
+    claimMethod: zEnum(["qr", "otp"]).optional(),
+  }).strict(),
 ]);
-const requestProof = z.object({
-  code: z.string().min(16).max(32),
-  claimSecret: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  ticket: z.string().max(1400),
+const requestProof = object({
+  code: string().min(16).max(32),
+  claimSecret: string().regex(/^[A-Za-z0-9_-]{43}$/),
+  ticket: string().max(1400),
 });
 const statusBody = requestProof
   .extend({
-    otp: z
-      .string()
+    otp: string()
       .regex(/^\d{6}$/)
       .optional(),
   })
@@ -122,20 +114,15 @@ authQrRoute.post("/qr/start", async (c) => {
 });
 
 authQrRoute.get("/qr/info", requireAuth, requireSuperAdmin, async (c) => {
-  const request = z
-    .union([
-      z.object({ id }).strict(),
-      z
-        .object({
-          code: z
-            .string()
-            .min(16)
-            .max(32)
-            .refine((value) => !!normalizeQrCode(value)),
-        })
-        .strict(),
-    ])
-    .safeParse(c.req.query());
+  const request = union([
+    object({ id }).strict(),
+    object({
+      code: string()
+        .min(16)
+        .max(32)
+        .refine((value) => !!normalizeQrCode(value)),
+    }).strict(),
+  ]).safeParse(c.req.query());
   if (!request.success) return badRequest(c, "invalid_request");
   return c.json(
     await superAdminTransaction(getDb(c.env), c.get("auth"), undefined, (tx) =>

@@ -3,24 +3,29 @@ import { createMiddleware } from "hono/factory";
 const AUTH_BYTES = 16 * 1024;
 const BUSINESS_BYTES = 128 * 1024;
 const DIAGNOSTICS_BYTES = 1024;
+const MAX_DEPTH = 32;
+const READ_TIMEOUT_MS = 10_000;
 
-function reasonableDepth(text: string): boolean {
-  let depth = 0;
-  let quoted = false;
-  let escaped = false;
-  for (const character of text) {
-    if (quoted) {
-      if (escaped) escaped = false;
-      else if (character === "\\") escaped = true;
-      else if (character === '"') quoted = false;
-    } else if (character === '"') quoted = true;
-    else if (character === "{" || character === "[") {
-      if (++depth > 32) return false;
-    } else if (character === "}" || character === "]") {
-      if (--depth < 0) return false;
-    }
+/**
+ * Depth is measured on the parsed value, not on the raw text: `JSON.parse` has
+ * already proved the brackets balance, so one iterative walk replaces a
+ * character-by-character scan and cannot overflow the stack on deep input.
+ */
+function tooDeep(value: unknown): boolean {
+  const pending: { value: unknown; depth: number }[] = [{ value, depth: 0 }];
+  while (pending.length) {
+    const item = pending.pop();
+    if (!item) break;
+    const current = item.value;
+    if (typeof current !== "object" || current === null) continue;
+    const depth = item.depth + 1;
+    if (depth > MAX_DEPTH) return true;
+    for (const entry of Array.isArray(current)
+      ? current
+      : Object.values(current))
+      pending.push({ value: entry, depth });
   }
-  return depth === 0 && !quoted;
+  return false;
 }
 
 /** Enforce the actual stream length even when a client supplies a smaller length header. */
@@ -45,13 +50,16 @@ export const boundedJson = createMiddleware(async (c, next) => {
   }
   if (!c.req.raw.body) return next();
   const reader = c.req.raw.body.getReader();
-  const chunks: Uint8Array[] = [];
+  // One decoder for the whole body: each chunk is decoded in place, so the
+  // bytes are never copied into a second buffer.
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let text = "";
   let size = 0;
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     void reader.cancel().catch(() => undefined);
-  }, 10_000);
+  }, READ_TIMEOUT_MS);
   try {
     while (true) {
       const item = await reader.read();
@@ -62,19 +70,12 @@ export const boundedJson = createMiddleware(async (c, next) => {
         void reader.cancel().catch(() => undefined);
         return c.json({ error: "invalid_request" }, oversizeStatus);
       }
-      chunks.push(item.value);
+      text += decoder.decode(item.value, { stream: true });
     }
     if (size) {
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      if (!reasonableDepth(text))
-        return c.json({ error: "invalid_request" }, 400);
+      text += decoder.decode();
       const value: unknown = JSON.parse(text);
+      if (tooDeep(value)) return c.json({ error: "invalid_request" }, 400);
       // Hono exposes this cache; every route sees the same validated, bounded parse.
       c.req.bodyCache.json = Promise.resolve(value);
       c.req.json = <T>() => Promise.resolve(value as T);

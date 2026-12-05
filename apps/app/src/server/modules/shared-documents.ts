@@ -1,12 +1,16 @@
 import { and, eq, isNull } from "drizzle-orm";
 import {
-  challanRecordSchema,
   colorMap,
   deliveryChallanView,
+} from "@kataria-syntex/shared/challan-view";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
+import {
   SHARED_LINK_CODE_PATTERN,
-  type JobSend,
-  type SharedChallan,
-  type SharedDeliveryChallan,
+  challanRecordSchema,
+} from "@kataria-syntex/shared";
+import type {
+  SharedChallan,
+  SharedDeliveryChallan,
 } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";

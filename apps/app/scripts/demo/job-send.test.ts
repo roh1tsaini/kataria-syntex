@@ -9,7 +9,7 @@ import {
   workerSendBalanceRecordSchema,
   workerSendCompleteResultSchema,
 } from "@kataria-syntex/shared";
-import { createDemoApi } from "./api";
+import { createDemoApi } from "./api.ts";
 
 type Demo = ReturnType<typeof createDemoApi>;
 const jsonHeaders = { "Content-Type": "application/json" };

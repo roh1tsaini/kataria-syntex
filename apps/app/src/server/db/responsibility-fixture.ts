@@ -1,9 +1,7 @@
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import {
-  jobSendRecordSchema,
-  type WorkPermission,
-} from "@kataria-syntex/shared";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import {
   fixtureAuth,
   fixtureWorkRoleRow,

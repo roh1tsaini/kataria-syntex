@@ -1,8 +1,8 @@
-import { newMaster } from "@kataria-syntex/shared";
+import { newMaster } from "@kataria-syntex/shared/masters";
 import { saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
-import { z } from "zod";
+import { object, string } from "zod";
 
 import { companies } from "../db/schema";
 import { requireAuth } from "../auth/session";
@@ -12,8 +12,8 @@ import { getDb } from "../lib/db";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
 
-const createSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+const createSchema = object({
+  name: string().trim().min(1).max(120),
 });
 
 export const companiesRoute = new Hono<AuthEnv>();

@@ -3,7 +3,7 @@ import {
   overviewLanePageSchema,
   overviewResponseSchema,
 } from "@kataria-syntex/shared";
-import { createDemoApi } from "./api";
+import { createDemoApi } from "./api.ts";
 
 describe("demo overview endpoint", () => {
   test("returns full-dataset aggregates, actionable counts, bounded initial batches, and bidirectional lane pagination with server search", async () => {

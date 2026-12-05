@@ -1,5 +1,6 @@
 import { and, asc, eq, lte, or } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
+import { string, uuid as zodUuid } from "zod";
 import { stockOperations as receipts } from "../db/stock-operations";
 import { changedRows, type Db, type Transaction } from "./db";
 
@@ -7,14 +8,12 @@ const MAX_BYTES = 128 * 1024;
 const DAY = 86_400_000;
 const EXPIRED_INTENT_MIN_AGE_MS = DAY + 60_000;
 const EXPIRED_INTENT_MAX_AGE_MS = 29 * DAY;
-const uuid = z.uuid();
-const scopeSchema = z
-  .string()
+const uuid = zodUuid();
+const scopeSchema = string()
   .min(1)
   .max(64)
   .regex(/^[a-z0-9][a-z0-9._:/-]*$/);
-const userSchema = z
-  .string()
+const userSchema = string()
   .min(1)
   .max(36)
   .regex(/^[a-zA-Z0-9_-]+$/);

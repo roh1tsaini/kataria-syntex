@@ -17,7 +17,7 @@ import {
   registerScope,
   registerWords,
   REGISTER_BATCH,
-} from "../../src/server/lib/register-read";
+} from "../../src/server/lib/register-read.ts";
 import { z } from "zod";
 import {
   RAW_CREATE_OPERATION_SCOPE,

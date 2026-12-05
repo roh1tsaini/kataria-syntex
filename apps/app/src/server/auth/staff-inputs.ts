@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { NEVER, ZodError, enum as zEnum, object, string } from "zod";
 import type {
   CreateStaffInput,
   UpdateStaffInput,
@@ -12,14 +12,12 @@ const invalidIdentifier = {
   message: "invalid_identifier",
 };
 
-export const staffIdSchema = z
-  .string()
+export const staffIdSchema = string()
   .uuid()
   .transform((value) => value.toLowerCase());
 
-const name = z.string().trim().min(1).max(60);
-const username = z
-  .string()
+const name = string().trim().min(1).max(60);
+const username = string()
   .trim()
   .min(3)
   .max(32)
@@ -28,12 +26,11 @@ const username = z
     const normalized = normalizeUsername(value);
     if (!normalized) {
       ctx.addIssue(invalidIdentifier);
-      return z.NEVER;
+      return NEVER;
     }
     return normalized;
   });
-const phone = z
-  .string()
+const phone = string()
   .trim()
   .min(10)
   .max(24)
@@ -42,12 +39,11 @@ const phone = z
     const normalized = normalizePhone(value);
     if (!normalized) {
       ctx.addIssue(invalidIdentifier);
-      return z.NEVER;
+      return NEVER;
     }
     return normalized;
   });
-const email = z
-  .string()
+const email = string()
   .trim()
   .max(200)
   .email()
@@ -55,39 +51,41 @@ const email = z
     const normalized = normalizeEmail(value);
     if (!normalized) {
       ctx.addIssue(invalidIdentifier);
-      return z.NEVER;
+      return NEVER;
     }
     return normalized;
   })
   .nullable()
   .optional();
-const workRoleId = z
-  .string()
+const workRoleId = string()
   .uuid()
   .transform((value) => value.toLowerCase());
-const status = z.enum(["active", "disabled"]);
+const status = zEnum(["active", "disabled"]);
 
-export const staffCreateInputSchema = z
-  .object({ name, username, phone, email, workRoleId })
-  .strict();
+export const staffCreateInputSchema = object({
+  name,
+  username,
+  phone,
+  email,
+  workRoleId,
+}).strict();
 
-export const staffUpdateInputSchema = z
-  .object({
-    name: name.optional(),
-    username: username.optional(),
-    phone: phone.optional(),
-    email,
-    workRoleId: workRoleId.optional(),
-    status: status.optional(),
-  })
+export const staffUpdateInputSchema = object({
+  name: name.optional(),
+  username: username.optional(),
+  phone: phone.optional(),
+  email,
+  workRoleId: workRoleId.optional(),
+  status: status.optional(),
+})
   .strict()
   .refine((value) => Object.values(value).some((item) => item !== undefined));
 
-export const staffCursorSchema = z
-  .object({ cursor: staffIdSchema.optional() })
-  .strict();
+export const staffCursorSchema = object({
+  cursor: staffIdSchema.optional(),
+}).strict();
 
-function inputError(error: z.ZodError): AuthFlowError {
+function inputError(error: ZodError): AuthFlowError {
   const identifier = error.issues.some(
     (issue) => issue.message === invalidIdentifier.message,
   );

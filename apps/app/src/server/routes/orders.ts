@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { coerce, iso, object, string, uuid } from "zod";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   ORDER_CREATE_OPERATION_SCOPE,
   orderCreateInputSchema,
   orderDeleteInputSchema,
@@ -35,14 +35,14 @@ import {
 } from "../modules/orders-actions";
 import type { AuthEnv } from "./auth-shared";
 
-const idSchema = z.string().trim().min(1).max(36);
-const duplicateQuerySchema = z.object({
+const idSchema = string().trim().min(1).max(36);
+const duplicateQuerySchema = object({
   company: idSchema,
   partyId: idSchema,
-  date: z.iso.date(),
+  date: iso.date(),
   exclude: idSchema.optional(),
 });
-const revisionSchema = z.coerce.number().int().positive().safe();
+const revisionSchema = coerce.number().int().positive().safe();
 
 export const ordersRoute = new Hono<AuthEnv>();
 ordersRoute.use("*", requireAuth);
@@ -114,7 +114,7 @@ ordersRoute.get("/operations/:id", async (c) => {
   if (!canWork(c.get("profile"), "orders.manage"))
     return apiError(c, "forbidden", 403);
   const id = c.req.param("id");
-  if (!z.uuid().safeParse(id).success || id !== id.toLowerCase())
+  if (!uuid().safeParse(id).success || id !== id.toLowerCase())
     return apiError(c, "invalid_request", 400);
   const found = await getStockOperation(getDb(c.env), c.get("auth").userId, id);
   if (
@@ -185,9 +185,9 @@ ordersRoute.get("/:id/history", async (c) => {
   return c.json(await getOrderHistory(getDb(c.env), id.data));
 });
 ordersRoute.post("/:id/versions/:version/restore", async (c) => {
-  const params = z
-    .object({ id: idSchema, version: revisionSchema })
-    .safeParse(c.req.param());
+  const params = object({ id: idSchema, version: revisionSchema }).safeParse(
+    c.req.param(),
+  );
   if (!params.success) return apiError(c, "invalid_request", 400);
   return c.json(
     await restoreOrderVersion(

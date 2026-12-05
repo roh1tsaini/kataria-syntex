@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { MasterInput, MasterRecord } from "@kataria-syntex/shared";
+import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import { history, versionCounters, appSettings } from "../db/schema";
 import type { Db, Transaction } from "./db";
 import { versionRecipes } from "../modules/master-recipes";
@@ -69,12 +69,34 @@ export async function rememberVersionFloors(
     });
 }
 
-/** The counter row stays locked until the surrounding business transaction ends. */
+/**
+ * The counter row stays locked until the surrounding business transaction ends.
+ * A live counter answers in two round trips: lock it, then bump it. Only the
+ * first revision of a record still seeds the counter from its retained history,
+ * because a counter is never deleted and every later revision keeps it ahead.
+ */
 export async function allocateRecordVersion(
   tx: Transaction,
   entity: string,
   recordId: string,
 ): Promise<number> {
+  const key = counterKey(entity, recordId);
+  const locked = (
+    await tx
+      .select({ version: versionCounters.lastVersion })
+      .from(versionCounters)
+      .where(eq(versionCounters.key, key))
+      .limit(1)
+      .for("update")
+  )[0];
+  if (locked) {
+    const next = checkedVersion(Number(locked.version) + 1);
+    await tx
+      .update(versionCounters)
+      .set({ lastVersion: next })
+      .where(eq(versionCounters.key, key));
+    return next;
+  }
   const [legacy] = await tx
     .select({ version: history.version })
     .from(history)
@@ -84,17 +106,21 @@ export async function allocateRecordVersion(
   await rememberVersionFloors(tx, [
     { entity, recordId, version: Number(legacy?.version ?? 0) },
   ]);
-  const key = counterKey(entity, recordId);
-  const [counter] = await tx
-    .select({ version: versionCounters.lastVersion })
-    .from(versionCounters)
-    .where(eq(versionCounters.key, key))
-    .limit(1)
-    .for("update");
-  if (!counter) throw new HistoryError("history_preparing", 503);
-  const next = checkedVersion(Number(counter.version) + 1);
-  await rememberVersionFloors(tx, [{ entity, recordId, version: next }]);
-  return next;
+  const seeded = (
+    await tx
+      .select({ version: versionCounters.lastVersion })
+      .from(versionCounters)
+      .where(eq(versionCounters.key, key))
+      .limit(1)
+      .for("update")
+  )[0];
+  if (!seeded) throw new HistoryError("history_preparing", 503);
+  const first = checkedVersion(Number(seeded.version) + 1);
+  await tx
+    .update(versionCounters)
+    .set({ lastVersion: first })
+    .where(eq(versionCounters.key, key));
+  return first;
 }
 
 export async function historyBackfillComplete(db: Db): Promise<boolean> {
@@ -108,6 +134,9 @@ export async function historyBackfillComplete(db: Db): Promise<boolean> {
   try {
     state = JSON.parse(row.value);
   } catch {
+    // An unreadable checkpoint would otherwise read as "never backfilled" and
+    // block every later write with no trace: name the problem, never the value.
+    console.error("history_backfill_state_unreadable");
     return false;
   }
   return (
@@ -193,6 +222,9 @@ export async function versionColorRecipes(
   try {
     revised = versionRecipes(input, current, maximums);
   } catch {
+    // Same answer as before; the trace says which recipe revision failed so a
+    // malformed recipe array is not mistaken for an exhausted counter.
+    console.error("history_recipe_revision_failed");
     throw new HistoryError("history_version_exhausted", 409);
   }
   if (revised.kind !== "color")

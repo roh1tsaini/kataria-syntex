@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { strictObject, string } from "zod";
 import { requireAuth } from "../auth/session";
 import { requireSuperAdmin } from "../auth/permissions";
 import {
@@ -43,14 +43,11 @@ diagnosticsRoute.post("/", async (c) => {
   }
 });
 diagnosticsRoute.get("/", requireSuperAdmin, async (c) => {
-  const parsed = z
-    .strictObject({
-      cursor: z
-        .string()
-        .regex(/^[a-f0-9]{64}$/)
-        .optional(),
-    })
-    .safeParse(c.req.query());
+  const parsed = strictObject({
+    cursor: string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+  }).safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
   c.header("Cache-Control", "no-store");
   return c.json(

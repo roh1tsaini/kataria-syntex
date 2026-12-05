@@ -1,8 +1,8 @@
-import { newMaster } from "@kataria-syntex/shared";
+import { newMaster } from "@kataria-syntex/shared/masters";
 import { MasterError, saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
-import { z } from "zod";
+import { object, string } from "zod";
 
 import { parties } from "../db/schema";
 import { requireAuth } from "../auth/session";
@@ -13,11 +13,11 @@ import { parseTags } from "../lib/tags";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
 
-const createSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+const createSchema = object({
+  name: string().trim().min(1).max(120),
   // The form-context tag ("supplier" when added from the raw form's supplier
   // picker); the system adds more by use. Never set from the owner picker.
-  tag: z.string().trim().min(1).max(24).optional(),
+  tag: string().trim().min(1).max(24).optional(),
 });
 
 export const partiesRoute = new Hono<AuthEnv>();

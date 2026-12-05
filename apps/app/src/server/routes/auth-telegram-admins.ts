@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { number, object, string, union } from "zod";
 import { requireSuperAdmin } from "../auth/permissions";
 import { requireAuth } from "../auth/session";
 import {
@@ -11,31 +11,26 @@ import { listManagementEvents } from "../auth/management-events";
 import { getDb } from "../lib/db";
 import { badRequest, type AuthEnv } from "./auth-shared";
 
-const numericTelegramId = z
-  .string()
+const numericTelegramId = string()
   .regex(/^\d{1,16}$/)
   .refine((value) => Number.isSafeInteger(Number(value)) && Number(value) > 0);
-const telegramIdInput = z.union([
+const telegramIdInput = union([
   numericTelegramId,
-  z.number().int().positive().safe(),
+  number().int().positive().safe(),
 ]);
-const telegramAdminCursor = z
-  .string()
+const telegramAdminCursor = string()
   .regex(/^\d{1,16}$/)
   .refine((value) => Number.isSafeInteger(Number(value)));
-const adminListQuery = z
-  .object({ cursor: telegramAdminCursor.optional() })
-  .strict();
-const addBody = z.object({ telegramId: telegramIdInput }).strict();
-const eventQuery = z
-  .object({
-    cursor: z.string().max(128).optional(),
-    limit: z
-      .string()
-      .regex(/^(?:[1-9]|[1-4]\d|50)$/)
-      .optional(),
-  })
-  .strict();
+const adminListQuery = object({
+  cursor: telegramAdminCursor.optional(),
+}).strict();
+const addBody = object({ telegramId: telegramIdInput }).strict();
+const eventQuery = object({
+  cursor: string().max(128).optional(),
+  limit: string()
+    .regex(/^(?:[1-9]|[1-4]\d|50)$/)
+    .optional(),
+}).strict();
 
 export const authTelegramAdminsRoute = new Hono<AuthEnv>();
 

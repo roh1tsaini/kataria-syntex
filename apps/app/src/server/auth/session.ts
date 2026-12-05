@@ -1,12 +1,9 @@
 import { createMiddleware } from "hono/factory";
 import { getCookie, setCookie } from "hono/cookie";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import {
-  parseUserRole,
-  type AuthUser,
-  type UserRole,
-  type WorkPermission,
-} from "@kataria-syntex/shared";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
+import type { AuthUser, UserRole } from "@kataria-syntex/shared/auth-core";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import { toDate, toIso } from "../lib/datetime";
 import { changedRows, getDb, type Db } from "../lib/db";
 import type { Env } from "../env";
@@ -187,7 +184,7 @@ export const requireAuth = createMiddleware<{
     if (getCookie(c, "kc_session") === token) {
       setCookie(c, "kc_session", token, {
         httpOnly: true,
-        secure: new URL(c.req.url).protocol === "https:",
+        secure: c.req.url.startsWith("https:"),
         sameSite: "Lax",
         path: "/",
         maxAge: sessionCookieMaxAgeSeconds(auth.role),

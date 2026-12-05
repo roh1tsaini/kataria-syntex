@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { iso, strictObject, string, uuid } from "zod";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   WORKER_RESPONSIBILITY_SCOPE,
-  canWork,
   workerResponsibilityActionSchema,
   workerResponsibilityResultSchema,
 } from "@kataria-syntex/shared";
@@ -24,13 +24,12 @@ const readAccess = requireWorkPermission("job_work.manage", {
   readPermissions: ["job_work.settle"],
 });
 workerResponsibilityRoute.get("/history", readAccess, async (c) => {
-  const parsed = z
-    .strictObject({
-      company: z.string().trim().min(1).max(36).toLowerCase(),
-      sendId: z.string().trim().min(1).max(36).toLowerCase(),
-      beforeAt: z.iso.datetime().optional(),
-      beforeId: z.uuid().toLowerCase().optional(),
-    })
+  const parsed = strictObject({
+    company: string().trim().min(1).max(36).toLowerCase(),
+    sendId: string().trim().min(1).max(36).toLowerCase(),
+    beforeAt: iso.datetime().optional(),
+    beforeId: uuid().toLowerCase().optional(),
+  })
     .refine((value) => Boolean(value.beforeAt) === Boolean(value.beforeId))
     .safeParse(c.req.query());
   if (!parsed.success) return apiError(c, "invalid_request");
@@ -45,13 +44,11 @@ workerResponsibilityRoute.get("/history", readAccess, async (c) => {
   );
 });
 workerResponsibilityRoute.get("/", readAccess, async (c) => {
-  const input = z
-    .strictObject({
-      company: z.string().trim().min(1).max(36).toLowerCase(),
-      sendId: z.string().trim().min(1).max(36).toLowerCase(),
-      afterId: z.uuid().toLowerCase().optional(),
-    })
-    .safeParse(c.req.query());
+  const input = strictObject({
+    company: string().trim().min(1).max(36).toLowerCase(),
+    sendId: string().trim().min(1).max(36).toLowerCase(),
+    afterId: uuid().toLowerCase().optional(),
+  }).safeParse(c.req.query());
   if (!input.success) return apiError(c, "invalid_request");
   return c.json(
     await listWorkerResponsibility(
@@ -88,7 +85,7 @@ workerResponsibilityRoute.post("/", async (c) => {
   );
 });
 workerResponsibilityRoute.get("/operations/:id", readAccess, async (c) => {
-  const id = z.uuid().safeParse(c.req.param("id"));
+  const id = uuid().safeParse(c.req.param("id"));
   if (!id.success || id.data !== id.data.toLowerCase())
     return apiError(c, "invalid_request");
   const found = await getStockOperation(

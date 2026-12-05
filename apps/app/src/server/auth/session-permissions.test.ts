@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  parseUserRole,
-  WORK_ROLE_PERMISSION_CATALOG,
-} from "@kataria-syntex/shared";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
+import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
 import { getTableName } from "drizzle-orm";
 import { devices, sessions, users } from "../db/schema";
 import type { Db, Transaction } from "../lib/db";

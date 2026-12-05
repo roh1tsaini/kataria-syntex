@@ -1,21 +1,24 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { array, object, string, uuid } from "zod";
 import {
   colourProgramCreateSchema,
   colourProgramDeliveryCreateSchema,
   colourProgramQuerySchema,
   colourProgramUpdateSchema,
-  JOB_SEND_CREATE_SCOPE,
+} from "@kataria-syntex/shared/colour-program";
+import {
   jobSendCreateQuerySchema,
   jobSendCursorSchema,
   jobSendListCriteriaSchema,
   jobSendRequestHash,
   jobSendSchema,
-  MissingCaseError,
-  sharedChallanUrl,
+} from "@kataria-syntex/shared/job-work";
+import { JOB_SEND_CREATE_SCOPE } from "@kataria-syntex/shared/job-work-core";
+import {
   workerQualityLedgerQuerySchema,
   workerQualityOpeningUpsertSchema,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-quality-ledger";
+import { MissingCaseError, sharedChallanUrl } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
@@ -42,9 +45,9 @@ import {
   completeWorkerSend,
 } from "../modules/worker-send-balance";
 import {
-  workerSendCompleteSchema,
-  workerSendCompleteResultSchema,
   WORKER_SEND_COMPLETE_SCOPE,
+  workerSendCompleteResultSchema,
+  workerSendCompleteSchema,
 } from "@kataria-syntex/shared";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { getStockOperation, OperationError } from "../lib/stock-operation";
@@ -65,7 +68,7 @@ import {
   upsertWorkerQualityOpening,
 } from "../modules/worker-quality-ledger";
 
-const querySchema = z.object({ company: z.string().trim().min(1).max(36) });
+const querySchema = object({ company: string().trim().min(1).max(36) });
 export const jobWorkRoute = new Hono<AuthEnv>();
 jobWorkRoute.use("*", requireAuth);
 jobWorkRoute.route("/responsibility", workerResponsibilityRoute);
@@ -142,15 +145,13 @@ jobWorkRoute.get("/sends", async (c) => {
   );
 });
 jobWorkRoute.get("/balances", async (c) => {
-  const parsed = z
-    .object({
-      company: z.string().trim().min(1).max(36),
-      sendIds: z.array(z.string().trim().min(1).max(36)).max(200),
-    })
-    .safeParse({
-      company: c.req.query("company"),
-      sendIds: c.req.queries("sendId") ?? [],
-    });
+  const parsed = object({
+    company: string().trim().min(1).max(36),
+    sendIds: array(string().trim().min(1).max(36)).max(200),
+  }).safeParse({
+    company: c.req.query("company"),
+    sendIds: c.req.queries("sendId") ?? [],
+  });
   if (!parsed.success) return apiError(c, "invalid_request");
   return c.json({
     balances: await readWorkerSendBalances(
@@ -174,7 +175,7 @@ jobWorkRoute.post("/complete", async (c) => {
 });
 jobWorkRoute.get("/operations/:id", async (c) => {
   const id = c.req.param("id");
-  if (!z.uuid().safeParse(id).success || id !== id.toLowerCase())
+  if (!uuid().safeParse(id).success || id !== id.toLowerCase())
     return apiError(c, "invalid_request");
   const found = await getStockOperation(getDb(c.env), c.get("auth").userId, id);
   if (found.status === "unknown" || found.scope !== WORKER_SEND_COMPLETE_SCOPE)
@@ -200,7 +201,12 @@ jobWorkRoute.post("/send", async (c) => {
       companyId: input.companyId,
       userId: auth.userId,
       requestHash: await jobSendRequestHash(input),
-      send: await issueJobSend(getDb(c.env), input, auth),
+      send: await issueJobSend(
+        getDb(c.env),
+        input,
+        auth,
+        c.get("profile")?.name,
+      ),
     },
     201,
   );
@@ -210,7 +216,7 @@ jobWorkRoute.get("/send/:id/create", async (c) => {
   const query = jobSendCreateQuerySchema.safeParse(c.req.query());
   if (
     !query.success ||
-    !z.uuid().safeParse(id).success ||
+    !uuid().safeParse(id).success ||
     id !== id.toLowerCase()
   )
     return apiError(c, "invalid_request");
@@ -235,7 +241,7 @@ jobWorkRoute.get("/send/:id/create", async (c) => {
 });
 jobWorkRoute.get("/:id/history", async (c) => {
   const parsed = querySchema
-    .extend({ id: z.string().trim().min(1).max(36) })
+    .extend({ id: string().trim().min(1).max(36) })
     .safeParse({ ...c.req.query(), id: c.req.param("id") });
   if (!parsed.success) return apiError(c, "invalid_request");
   return c.json({
@@ -247,11 +253,11 @@ jobWorkRoute.get("/:id/history", async (c) => {
   });
 });
 
-const sendIdSchema = z.uuid().toLowerCase();
+const sendIdSchema = uuid().toLowerCase();
 
 jobWorkRoute.get("/sends/:id", async (c) => {
   const parsed = querySchema
-    .extend({ id: z.string().trim().min(1).max(36) })
+    .extend({ id: string().trim().min(1).max(36) })
     .safeParse({ ...c.req.query(), id: c.req.param("id") });
   if (!parsed.success) return apiError(c, "invalid_request");
   const send = await readJobSend(

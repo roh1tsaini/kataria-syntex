@@ -12,13 +12,13 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import {
-  orderRecordSchema,
-  type ApiCode,
-  type OrderRecord,
-  type OrderStatus,
-  type OrderSortKey,
-  type OrderCursor,
+import type { ApiCode } from "@kataria-syntex/shared/errors";
+import { orderRecordSchema } from "@kataria-syntex/shared";
+import type {
+  OrderCursor,
+  OrderRecord,
+  OrderSortKey,
+  OrderStatus,
 } from "@kataria-syntex/shared";
 import { alias } from "drizzle-orm/mysql-core";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -50,40 +50,43 @@ export async function hydrateOrders(
 ): Promise<OrderRecord[]> {
   if (!rows.length) return [];
   const colorParty = alias(parties, "color_party");
-  const lines = await db
-    .select({
-      line: getTableColumns(orderLines),
-      colorId: sql<string | null>`${colors.id}`.as("joined_color_id"),
-      colorName: sql<string | null>`${colors.name}`.as("joined_color_name"),
-      colorCode: sql<string | null>`${colors.code}`.as("joined_color_code"),
-      colorPartyId: sql<string | null>`${colors.partyId}`.as(
-        "joined_color_party_id",
-      ),
-      colorPartyName: sql<string | null>`${colorParty.name}`.as(
-        "joined_color_party_name",
-      ),
-    })
-    .from(orderLines)
-    .leftJoin(colors, eq(colors.id, orderLines.colorId))
-    .leftJoin(colorParty, eq(colorParty.id, colors.partyId))
-    .where(
-      inArray(
-        orderLines.orderId,
-        rows.map((row) => row.id),
-      ),
-    )
-    .orderBy(asc(orderLines.position));
   const missingPartyIds = [
     ...new Set(
       rows.filter((row) => !("partyName" in row)).map((row) => row.partyId),
     ),
   ];
-  const partyRows = missingPartyIds.length
-    ? await db
-        .select()
-        .from(parties)
-        .where(inArray(parties.id, missingPartyIds))
-    : [];
+  // Lines and party names are independent reads of the same ids: together.
+  const [lines, partyRows] = await Promise.all([
+    db
+      .select({
+        line: getTableColumns(orderLines),
+        colorId: sql<string | null>`${colors.id}`.as("joined_color_id"),
+        colorName: sql<string | null>`${colors.name}`.as("joined_color_name"),
+        colorCode: sql<string | null>`${colors.code}`.as("joined_color_code"),
+        colorPartyId: sql<string | null>`${colors.partyId}`.as(
+          "joined_color_party_id",
+        ),
+        colorPartyName: sql<string | null>`${colorParty.name}`.as(
+          "joined_color_party_name",
+        ),
+      })
+      .from(orderLines)
+      .leftJoin(colors, eq(colors.id, orderLines.colorId))
+      .leftJoin(colorParty, eq(colorParty.id, colors.partyId))
+      .where(
+        inArray(
+          orderLines.orderId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .orderBy(asc(orderLines.position)),
+    missingPartyIds.length
+      ? db
+          .select({ id: parties.id, name: parties.name })
+          .from(parties)
+          .where(inArray(parties.id, missingPartyIds))
+      : Promise.resolve([]),
+  ]);
   const partyMap = new Map(partyRows.map((party) => [party.id, party.name]));
   const linesByOrder = new Map<string, typeof lines>();
   for (const item of lines) {

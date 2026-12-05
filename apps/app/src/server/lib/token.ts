@@ -3,6 +3,9 @@
  * Only the hash is stored in SQL; the raw token is shown to the client once.
  */
 
+/** One encoder per isolate: `Buffer` would drag `nodejs_compat` into the Worker. */
+const TEXT_ENCODER = new TextEncoder();
+
 function toBase64Url(bytes: Uint8Array): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -16,7 +19,7 @@ export function generateToken(): string {
 export async function sha256Hex(input: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(input),
+    TEXT_ENCODER.encode(input),
   );
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -25,8 +28,8 @@ export async function sha256Hex(input: string): Promise<string> {
 
 /** Constant-time compare of two equal-length ASCII secrets (hex digests). */
 export function timingSafeEqual(a: string, b: string): boolean {
-  const ab = Buffer.from(a, "utf8");
-  const bb = Buffer.from(b, "utf8");
+  const ab = TEXT_ENCODER.encode(a);
+  const bb = TEXT_ENCODER.encode(b);
   if (ab.length !== bb.length) return false;
   let diff = 0;
   for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];

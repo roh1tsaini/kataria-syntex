@@ -1,12 +1,11 @@
-import { z } from "zod";
+import { array, boolean, number, object, string } from "zod";
+import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import {
-  WORK_ROLE_PERMISSION_CATALOG,
   workRoleInputSchema,
   workRoleUpdateInputSchema,
-  type WorkPermission,
-  type WorkRole,
-  type UpdateStaffInput,
 } from "@kataria-syntex/shared";
+import type { UpdateStaffInput, WorkRole } from "@kataria-syntex/shared";
 import type { TelegramActionInput } from "../db/telegram-admin";
 import {
   createStaff,
@@ -383,32 +382,31 @@ export async function botExecuteAction(
   const actor = botManagementActor(context, nonce);
   switch (action.kind) {
     case "staff.create": {
-      const value = z
-        .object({ input: staffCreateInputSchema })
+      const value = object({ input: staffCreateInputSchema })
         .strict()
         .parse(action.payload);
       await createStaff(context.db, actor, value.input);
       return;
     }
     case "staff.update": {
-      const value = z
-        .object({ staffId: staffIdSchema, input: staffUpdateInputSchema })
+      const value = object({
+        staffId: staffIdSchema,
+        input: staffUpdateInputSchema,
+      })
         .strict()
         .parse(action.payload);
       await updateStaff(context.db, actor, value.staffId, value.input);
       return;
     }
     case "staff.reset": {
-      const value = z
-        .object({ staffId: staffIdSchema })
+      const value = object({ staffId: staffIdSchema })
         .strict()
         .parse(action.payload);
       await resetStaffAccess(context.db, actor, value.staffId);
       return;
     }
     case "device.revoke": {
-      const value = z
-        .object({ staffId: staffIdSchema, deviceId: staffIdSchema })
+      const value = object({ staffId: staffIdSchema, deviceId: staffIdSchema })
         .strict()
         .parse(action.payload);
       await revokeDevice(
@@ -426,14 +424,13 @@ export async function botExecuteAction(
       return;
     }
     case "role.update": {
-      const value = z
-        .object({
-          roleId: staffIdSchema,
-          name: z.string(),
-          permissions: z.array(z.string()),
-          allWorkPermissions: z.boolean(),
-          version: z.number(),
-        })
+      const value = object({
+        roleId: staffIdSchema,
+        name: string(),
+        permissions: array(string()),
+        allWorkPermissions: boolean(),
+        version: number(),
+      })
         .strict()
         .parse(action.payload);
       const { roleId, ...raw } = value;
@@ -447,8 +444,7 @@ export async function botExecuteAction(
     }
     case "admin.add":
     case "admin.remove": {
-      const value = z
-        .object({ telegramId: z.string() })
+      const value = object({ telegramId: string() })
         .strict()
         .parse(action.payload);
       if (action.kind === "admin.add")

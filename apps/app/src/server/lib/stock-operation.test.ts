@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { z } from "zod";
+import { object, string } from "zod";
 import {
   cleanupStockOperations,
   executeStockOperation,
@@ -82,7 +82,7 @@ const intent = () => ({
   scope: "raw.create",
   payload: { a: 1, b: 2 },
 });
-const schema = z.object({ id: z.string() });
+const schema = object({ id: string() });
 async function receipt(i: ReturnType<typeof intent>): Promise<Row> {
   const bytes = await crypto.subtle.digest(
     "SHA-256",

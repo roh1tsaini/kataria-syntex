@@ -1,5 +1,5 @@
 import { and, eq, isNull, gt } from "drizzle-orm";
-import type { QrLoginInfo } from "@kataria-syntex/shared";
+import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
 import { changedRows, type Db, type Database } from "../lib/db";
 import { devices, qrLogins, users } from "../db/schema";
 import {

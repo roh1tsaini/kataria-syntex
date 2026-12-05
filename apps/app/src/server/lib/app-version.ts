@@ -5,7 +5,7 @@
  * bump it when a deploy breaks older clients and every API call from a
  * client below it answers 426 update_required.
  */
-import { hasUpdateFloor } from "@kataria-syntex/shared";
+import { hasUpdateFloor } from "@kataria-syntex/shared/semver";
 import pkg from "../../../package.json";
 
 const pkgVersion = (pkg as { version?: unknown }).version;

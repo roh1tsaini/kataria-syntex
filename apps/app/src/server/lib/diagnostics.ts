@@ -1,38 +1,23 @@
-import { and, gt, lte, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { z } from "zod";
+import { array, enum as zEnum, strictObject, string, uuid } from "zod";
+import type { z } from "zod";
 import { APP_VERSION } from "./app-version";
 
 // Each row groups one fixed error context for its retention period. Limits are enforced by migration triggers.
 const DIAGNOSTIC_RETENTION_MS = 30 * 86400000;
 const DIAGNOSTIC_CLEANUP_BATCH = 100;
-const reports = sqliteTable("diagnostics", {
-  id: text("id").primaryKey(),
-  code: text("code").notNull(),
-  category: text("category").notNull(),
-  platform: text("platform").notNull(),
-  route: text("route").notNull(),
-  version: text("version").notNull(),
-  correlationId: text("correlation_id").notNull(),
-  firstSeen: integer("first_seen").notNull(),
-  lastSeen: integer("last_seen").notNull(),
-  occurrences: integer("occurrences").notNull(),
-  alertAt: integer("alert_at").notNull(),
-  alertToken: text("alert_token").notNull(),
-  frames: text("frames").notNull(),
-});
-const diagnosticInputSchema = z.strictObject({
-  code: z.enum([
+const ALERT_INTERVAL_MS = 3_600_000;
+
+const diagnosticInputSchema = strictObject({
+  code: zEnum([
     "client_error",
     "request_failed",
     "save_failed",
     "server_error",
     "database_error",
   ]),
-  category: z.enum(["client", "network", "save", "server", "database"]),
-  platform: z.enum(["web", "desktop", "android", "server"]),
-  route: z.enum([
+  category: zEnum(["client", "network", "save", "server", "database"]),
+  platform: zEnum(["web", "desktop", "android", "server"]),
+  route: zEnum([
     "unknown",
     "/raw-material",
     "/job-work",
@@ -44,9 +29,9 @@ const diagnosticInputSchema = z.strictObject({
   ]),
 });
 export const clientDiagnosticSchema = diagnosticInputSchema.extend({
-  code: z.enum(["client_error", "request_failed", "save_failed"]),
-  category: z.enum(["client", "network", "save"]),
-  platform: z.enum(["web", "desktop", "android"]),
+  code: zEnum(["client_error", "request_failed", "save_failed"]),
+  category: zEnum(["client", "network", "save"]),
+  platform: zEnum(["web", "desktop", "android"]),
 });
 export type DiagnosticInput = z.infer<typeof diagnosticInputSchema>;
 type DiagnosticSummary = Pick<
@@ -55,9 +40,39 @@ type DiagnosticSummary = Pick<
 > & { correlationId: string; version: string; frames: string[] };
 type DiagnosticResult = { recorded: boolean; alert?: DiagnosticSummary };
 
+type DiagnosticRow = {
+  id: string;
+  code: string;
+  category: string;
+  platform: string;
+  route: string;
+  version: string;
+  correlationId: string;
+  firstSeen: number;
+  lastSeen: number;
+  occurrences: number;
+  frames: string;
+};
+
+// The three parameterised D1 statements this Worker sends. Keeping them as
+// plain SQL leaves Drizzle's SQLite and D1 modules out of the Worker bundle.
+const UPSERT_SQL = `insert into diagnostics (id, code, category, platform, route, version, correlation_id, first_seen, last_seen, occurrences, alert_at, alert_token, frames)
+values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+on conflict (id) do update set
+  last_seen = excluded.last_seen,
+  occurrences = diagnostics.occurrences + 1,
+  alert_at = case when diagnostics.alert_at <= ? then excluded.alert_at else diagnostics.alert_at end,
+  alert_token = case when diagnostics.alert_at <= ? then excluded.alert_token else diagnostics.alert_token end
+where diagnostics.first_seen > ?
+returning alert_token, correlation_id`;
+const LIST_COLUMNS = `id, code, category, platform, route, version, correlation_id as correlationId, first_seen as firstSeen, last_seen as lastSeen, occurrences, frames`;
+const LIST_SQL = `select ${LIST_COLUMNS} from diagnostics where first_seen > ? order by id limit 51`;
+const LIST_AFTER_CURSOR_SQL = `select ${LIST_COLUMNS} from diagnostics where first_seen > ? and id > ? order by id limit 51`;
+const DELETE_EXPIRED_SQL = `delete from diagnostics where id in (select id from diagnostics where first_seen <= ? order by first_seen, id limit ${DIAGNOSTIC_CLEANUP_BATCH})`;
+
 const framePattern =
   /^(?:auth|authority|owner-login|owner-totp|staff|staff-login|qr-login|session|auth-session|auth-qr|auth-owner|auth-staff-login|masters|raw-material|job-work|history|history-counters|history-maintenance|db|index|worker)\.(?:ts|tsx|js|mjs):[0-9]{1,7}:[0-9]{1,7}$/;
-const framesSchema = z.array(z.string().regex(framePattern)).max(5);
+const framesSchema = array(string().regex(framePattern)).max(5);
 
 /** Only known module names and line/column numbers survive; exception text and paths never do. */
 export function diagnosticFrames(error: unknown): string[] {
@@ -114,47 +129,39 @@ export async function recordDiagnostic(
       b.toString(16).padStart(2, "0"),
     ).join("");
     const token = crypto.randomUUID();
-    const correlationId = z.uuid().safeParse(context.correlationId).success
+    const correlationId = uuid().safeParse(context.correlationId).success
       ? (context.correlationId ?? crypto.randomUUID())
       : crypto.randomUUID();
-    const db = drizzle(binding);
-    const rows = await db
-      .insert(reports)
-      .values({
+    const result = await binding
+      .prepare(UPSERT_SQL)
+      .bind(
         id,
-        ...data,
-        version: APP_VERSION,
+        data.code,
+        data.category,
+        data.platform,
+        data.route,
+        APP_VERSION,
         correlationId,
-        firstSeen: now,
-        lastSeen: now,
-        occurrences: 1,
-        alertAt: now,
-        alertToken: token,
-        frames: JSON.stringify(frames.data),
-      })
-      .onConflictDoUpdate({
-        target: reports.id,
-        setWhere: gt(reports.firstSeen, now - DIAGNOSTIC_RETENTION_MS),
-        set: {
-          lastSeen: now,
-          occurrences: sql`${reports.occurrences} + 1`,
-          alertAt: sql`case when ${reports.alertAt} <= ${now - 3600000} then ${now} else ${reports.alertAt} end`,
-          alertToken: sql`case when ${reports.alertAt} <= ${now - 3600000} then ${token} else ${reports.alertToken} end`,
-        },
-      })
-      .returning({
-        alertToken: reports.alertToken,
-        correlationId: reports.correlationId,
-      });
-    const row = rows[0];
+        now,
+        now,
+        1,
+        now,
+        token,
+        JSON.stringify(frames.data),
+        now - ALERT_INTERVAL_MS,
+        now - ALERT_INTERVAL_MS,
+        now - DIAGNOSTIC_RETENTION_MS,
+      )
+      .all<{ alert_token: string; correlation_id: string }>();
+    const row = result.results?.[0];
     if (!row) return { recorded: false };
-    return row.alertToken === token
+    return row.alert_token === token
       ? {
           recorded: true,
           alert: {
             ...data,
             version: APP_VERSION,
-            correlationId: row.correlationId,
+            correlationId: row.correlation_id,
             frames: frames.data,
           },
         }
@@ -172,30 +179,15 @@ export async function listDiagnostics(
   if (!binding)
     return { available: false as const, items: [], nextCursor: null };
   try {
-    const db = drizzle(binding);
-    const rows = await db
-      .select({
-        id: reports.id,
-        code: reports.code,
-        category: reports.category,
-        platform: reports.platform,
-        route: reports.route,
-        version: reports.version,
-        correlationId: reports.correlationId,
-        firstSeen: reports.firstSeen,
-        lastSeen: reports.lastSeen,
-        occurrences: reports.occurrences,
-        frames: reports.frames,
-      })
-      .from(reports)
-      .where(
-        and(
-          gt(reports.firstSeen, now - DIAGNOSTIC_RETENTION_MS),
-          cursor ? gt(reports.id, cursor) : undefined,
-        ),
-      )
-      .orderBy(reports.id)
-      .limit(51);
+    const statement = binding
+      .prepare(cursor ? LIST_AFTER_CURSOR_SQL : LIST_SQL)
+      .bind(
+        ...(cursor
+          ? [now - DIAGNOSTIC_RETENTION_MS, cursor]
+          : [now - DIAGNOSTIC_RETENTION_MS]),
+      );
+    const { results } = await statement.all<DiagnosticRow>();
+    const rows = results ?? [];
     const items = rows
       .slice(0, 50)
       .filter(
@@ -237,14 +229,10 @@ export async function maintainDiagnostics(
 ): Promise<void> {
   if (!binding) return;
   try {
-    const db = drizzle(binding);
-    const expired = db
-      .select({ id: reports.id })
-      .from(reports)
-      .where(lte(reports.firstSeen, now - DIAGNOSTIC_RETENTION_MS))
-      .orderBy(reports.firstSeen, reports.id)
-      .limit(DIAGNOSTIC_CLEANUP_BATCH);
-    await db.delete(reports).where(sql`${reports.id} in (${expired})`);
+    await binding
+      .prepare(DELETE_EXPIRED_SQL)
+      .bind(now - DIAGNOSTIC_RETENTION_MS)
+      .run();
   } catch {
     /* Maintenance is optional and retried by a later scheduled run. */
   }

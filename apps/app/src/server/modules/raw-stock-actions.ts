@@ -1,4 +1,6 @@
 import { and, desc, eq, lt } from "drizzle-orm";
+import { replacesKnownRawMeasurements } from "@kataria-syntex/shared/raw-material";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
   RAW_STOCK_CHECK_OPERATION_SCOPE,
   RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
@@ -6,12 +8,12 @@ import {
   rawStockEvidenceRecordSchema,
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
-  replacesKnownRawMeasurements,
-  type RawStockEvidencePage,
-  type RawStockSummary,
-  type RawStockPhysicalCheckInput,
-  type RawStockWeightCorrectionInput,
-  type StockOperationReference,
+} from "@kataria-syntex/shared";
+import type {
+  RawStockEvidencePage,
+  RawStockPhysicalCheckInput,
+  RawStockSummary,
+  RawStockWeightCorrectionInput,
 } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";

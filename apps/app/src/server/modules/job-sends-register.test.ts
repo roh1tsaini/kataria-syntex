@@ -4,8 +4,8 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
   jobSendListCriteriaSchema,
   jobSendRecordSchema,
-  type JobSend,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/job-work";
+import type { JobSend } from "@kataria-syntex/shared/job-work";
 import { listJobSendsRegister } from "./job-work";
 
 type SqlRecord = Record<string, string | number | null>;

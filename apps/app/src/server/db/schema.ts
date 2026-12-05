@@ -201,18 +201,22 @@ export const appSettings = mysqlTable("app_settings", {
 
 // ── Business: companies, parties, qualities ────────────────────────────────
 
-export const companies = mysqlTable("companies", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  name: varchar("name", { length: 120 }).notNull(),
-  address: text("address"),
-  gstin: varchar("gstin", { length: 15 }),
-  pan: varchar("pan", { length: 10 }),
-  mobile: varchar("mobile", { length: 24 }),
-  terms: text("terms"),
-  createdAt: varchar("created_at", { length: 24 }).notNull(),
-  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-  deletedAt: varchar("deleted_at", { length: 24 }),
-});
+export const companies = mysqlTable(
+  "companies",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    address: text("address"),
+    gstin: varchar("gstin", { length: 15 }),
+    pan: varchar("pan", { length: 10 }),
+    mobile: varchar("mobile", { length: 24 }),
+    terms: text("terms"),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
+  },
+  (t) => [index("idx_companies_active_name").on(t.deletedAt, t.name)],
+);
 
 export const parties = mysqlTable(
   "parties",
@@ -246,22 +250,26 @@ export const parties = mysqlTable(
 );
 
 /** The denier/quality list raw material picks from. */
-export const qualities = mysqlTable("qualities", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  // The fused name staff pick ("300 LICHI"); the parts below are optional.
-  name: varchar("name", { length: 60 }).notNull(),
-  family: varchar("family", { length: 16 }),
-  denierOrCount: double("denier_or_count"),
-  ply: int("ply"),
-  qualityName: varchar("quality_name", { length: 40 }),
-  hsnCode: varchar("hsn_code", { length: 8 }),
-  tubeColor: varchar("tube_color", { length: 30 }),
-  // JSON array of other spellings ("2-40", Hindi names); null reads as none.
-  aliases: text("aliases"),
-  createdAt: varchar("created_at", { length: 24 }).notNull(),
-  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-  deletedAt: varchar("deleted_at", { length: 24 }),
-});
+export const qualities = mysqlTable(
+  "qualities",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    // The fused name staff pick ("300 LICHI"); the parts below are optional.
+    name: varchar("name", { length: 60 }).notNull(),
+    family: varchar("family", { length: 16 }),
+    denierOrCount: double("denier_or_count"),
+    ply: int("ply"),
+    qualityName: varchar("quality_name", { length: 40 }),
+    hsnCode: varchar("hsn_code", { length: 8 }),
+    tubeColor: varchar("tube_color", { length: 30 }),
+    // JSON array of other spellings ("2-40", Hindi names); null reads as none.
+    aliases: text("aliases"),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
+  },
+  (t) => [index("idx_qualities_active_name").on(t.deletedAt, t.name)],
+);
 
 export const locations = mysqlTable(
   "locations",
@@ -315,18 +323,22 @@ export const colors = mysqlTable(
   ],
 );
 
-export const tareItems = mysqlTable("tare_items", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  name: varchar("name", { length: 120 }).notNull(),
-  type: varchar("type", { length: 8 }).notNull(),
-  // Tubes only: paper or pvc.
-  material: varchar("material", { length: 8 }),
-  grams: double("grams"),
-  active: int("active").notNull().default(1),
-  createdAt: varchar("created_at", { length: 24 }).notNull(),
-  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-  deletedAt: varchar("deleted_at", { length: 24 }),
-});
+export const tareItems = mysqlTable(
+  "tare_items",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    type: varchar("type", { length: 8 }).notNull(),
+    // Tubes only: paper or pvc.
+    material: varchar("material", { length: 8 }),
+    grams: double("grams"),
+    active: int("active").notNull().default(1),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
+  },
+  (t) => [index("idx_tare_items_active_name").on(t.deletedAt, t.name)],
+);
 
 // ── Business: stock ────────────────────────────────────────────────────────
 
@@ -478,6 +490,14 @@ export const rawEntries = mysqlTable(
     index("idx_raw_entries_batch").on(t.batchId),
     index("idx_raw_entries_supplier").on(t.supplierId),
     index("idx_raw_entries_date").on(t.date),
+    // The receipt register lists live rows newest-first; the index covers the
+    // filter and the date/created_at/id ordering without a filesort.
+    index("idx_raw_entries_active_order").on(
+      t.deletedAt,
+      t.date,
+      t.createdAt,
+      t.id,
+    ),
   ],
 );
 

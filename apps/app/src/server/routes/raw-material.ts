@@ -1,15 +1,18 @@
 import { Hono } from "hono";
+import type { z } from "zod";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { z } from "zod";
+import { coerce, object, string, uuid } from "zod";
 import { alias } from "drizzle-orm/mysql-core";
 import {
-  isCanonicalUtcTimestamp,
   RAW_CREATE_OPERATION_SCOPE,
-  RAW_STOCK_CHECK_OPERATION_SCOPE,
-  RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
   rawEntryCreateSchema,
   rawEntryInputSchema,
   rawEntrySaveResultSchema,
+} from "@kataria-syntex/shared/raw-material";
+import { isCanonicalUtcTimestamp } from "@kataria-syntex/shared/stock-operation-core";
+import {
+  RAW_STOCK_CHECK_OPERATION_SCOPE,
+  RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
   rawRegisterCriteriaSchema,
   rawStockActionResultSchema,
   rawStockPhysicalCheckInputSchema,
@@ -21,7 +24,7 @@ import type {
   HistoryPayload,
   RawEntry,
   RawSnapshot,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/business";
 
 import {
   batches,
@@ -68,6 +71,7 @@ import {
   lockRawSnapshot,
   readEntry,
   resolveOwner,
+  resolveOwnerConcurrently,
   toEntry,
 } from "../modules/raw-material-data";
 import { readJson } from "../lib/validate";
@@ -80,25 +84,19 @@ import {
 } from "../lib/stock-operation";
 import type { AuthEnv } from "./auth-shared";
 
-const idSchema = z.string().trim().min(1).max(64);
-const operationIdSchema = z.uuid();
-const operationLookupQuerySchema = z
-  .object({
-    createdAt: z
-      .string()
-      .refine(
-        isCanonicalUtcTimestamp,
-        "Expected a canonical UTC ISO timestamp.",
-      )
-      .optional(),
-  })
-  .strict();
-const listQuerySchema = z.object({ company: idSchema });
-const checkQuerySchema = z.object({
+const idSchema = string().trim().min(1).max(64);
+const operationIdSchema = uuid();
+const operationLookupQuerySchema = object({
+  createdAt: string()
+    .refine(isCanonicalUtcTimestamp, "Expected a canonical UTC ISO timestamp.")
+    .optional(),
+}).strict();
+const listQuerySchema = object({ company: idSchema });
+const checkQuerySchema = object({
   company: idSchema,
   supplier: idSchema,
-  challan: z.string().trim().min(1).max(60),
-  exclude: z.string().max(64).optional(),
+  challan: string().trim().min(1).max(60),
+  exclude: string().max(64).optional(),
 });
 
 /** A master reference that disappeared between load and save: same 400 shape
@@ -471,16 +469,14 @@ rawMaterialRoute.get("/:id", async (c) => {
 
 rawMaterialRoute.get("/:id/stock", async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
-  const query = z
-    .object({
-      beforeRevision: z.coerce
-        .number()
-        .int()
-        .positive()
-        .max(Number.MAX_SAFE_INTEGER)
-        .optional(),
-    })
-    .safeParse(c.req.query());
+  const query = object({
+    beforeRevision: coerce
+      .number()
+      .int()
+      .positive()
+      .max(Number.MAX_SAFE_INTEGER)
+      .optional(),
+  }).safeParse(c.req.query());
   if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
   c.header("Cache-Control", "no-store");
   return c.json(
@@ -551,7 +547,7 @@ rawMaterialRoute.put("/:id", async (c) => {
             and(eq(parties.id, body.supplierId), isNull(parties.deletedAt)),
           )
       : [],
-    resolveOwner(db, body.ownerId),
+    resolveOwnerConcurrently(db, body.ownerId),
   ]);
   const current = currentRows[0];
   if (!current) return apiError(c, "not_found", 404);

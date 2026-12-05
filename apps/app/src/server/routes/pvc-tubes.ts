@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { object, string } from "zod";
 import {
   pvcTubeEntryInputSchema,
   pvcTubeItemInputSchema,
@@ -24,8 +24,8 @@ import {
 } from "../modules/pvc-tubes";
 import type { AuthEnv } from "./auth-shared";
 
-const itemIdSchema = z.string().trim().min(1).max(36).toLowerCase();
-const paramsSchema = z.object({ id: itemIdSchema });
+const itemIdSchema = string().trim().min(1).max(36).toLowerCase();
+const paramsSchema = object({ id: itemIdSchema });
 
 export const pvcTubesRoute = new Hono<AuthEnv>();
 pvcTubesRoute.use("*", requireAuth);

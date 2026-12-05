@@ -1,14 +1,14 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { uuid } from "zod";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import {
-  canWork,
   dyerComparisonUpsertSchema,
-  WORKER_SHORTAGE_SETTLEMENT_SCOPE,
   workerMonthlySettlementActionSchema,
   workerMonthlySettlementResultSchema,
   workerReconciliationQuerySchema,
-  type WorkPermission,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/worker-reconciliation";
+import { WORKER_SHORTAGE_SETTLEMENT_SCOPE } from "@kataria-syntex/shared/worker-reconciliation-core";
 import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
@@ -122,7 +122,7 @@ workerReconciliationRoute.get(
   "/settlements/operations/:id",
   readAccess,
   async (c) => {
-    const id = z.uuid().safeParse(c.req.param("id"));
+    const id = uuid().safeParse(c.req.param("id"));
     if (!id.success || id.data !== id.data.toLowerCase())
       return apiError(c, "invalid_request");
     const found = await getStockOperation(

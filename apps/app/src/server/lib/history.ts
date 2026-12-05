@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, lt } from "drizzle-orm";
 
-import type { HistoryKind } from "@kataria-syntex/shared";
+import type { HistoryKind } from "@kataria-syntex/shared/business";
 
 import { history, users } from "../db/schema";
 import type { Db, Transaction } from "./db";

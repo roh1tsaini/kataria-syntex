@@ -16,8 +16,9 @@ export async function runScheduledMaintenance(env: Env): Promise<void> {
   await maintainDiagnostics(env.DIAGNOSTICS_DB);
   try {
     const db = getDb(env);
-    await cleanupAuthState(db);
-    await cleanupStockOperations(db);
+    // Independent cleanups start together instead of queuing two round trips;
+    // either failure still reaches this run's handler below.
+    await Promise.all([cleanupAuthState(db), cleanupStockOperations(db)]);
     if (!(await historyBackfillComplete(db))) {
       await backfillHistoryCounters(db, 5);
       return;

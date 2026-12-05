@@ -17,7 +17,7 @@ import {
   readScopedCursor,
   registerScope,
   registerWords,
-} from "../../src/server/lib/register-read";
+} from "../../src/server/lib/register-read.ts";
 import type { createDemoRecords } from "./content/records.ts";
 import type { demoJobWorkApi } from "./job-work.ts";
 import type { demoOrdersApi } from "./orders.ts";

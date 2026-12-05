@@ -11,11 +11,11 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import {
-  buildRawQualityStockGroups,
-  type RawQualityStockSourceInput,
-  type RawRegisterCriteria,
-  type RegisterCursor,
+import { buildRawQualityStockGroups } from "@kataria-syntex/shared";
+import type {
+  RawQualityStockSourceInput,
+  RawRegisterCriteria,
+  RegisterCursor,
 } from "@kataria-syntex/shared";
 import { batches, parties, rawEntries } from "../db/schema";
 import type { Database } from "../lib/db";

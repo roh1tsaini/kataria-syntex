@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { z } from "zod";
+import { uuid } from "zod";
 import { getDb } from "../lib/db";
 import { devices, sessions } from "../db/schema";
 
@@ -54,7 +54,7 @@ authSessionRoute.get("/devices", requireAuth, async (c) => {
 
 authSessionRoute.delete("/devices/:id", requireAuth, async (c) => {
   const auth = c.get("auth");
-  const parsed = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+  const parsed = uuid().toLowerCase().safeParse(c.req.param("id"));
   if (!parsed.success) return apiError(c, "invalid_request", 400);
   const deviceId = parsed.data;
   await revokeDevice(getDb(c.env), auth, auth.userId, deviceId);

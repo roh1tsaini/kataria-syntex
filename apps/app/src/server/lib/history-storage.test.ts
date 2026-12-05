@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { masterInputSchema } from "@kataria-syntex/shared";
+import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { type Database } from "./db";
 import { appendVersion, listVersions, retainedVersion } from "./history";
 import {
@@ -80,11 +80,19 @@ const legacy = (version?: number): Step => ({
   rows: version === undefined ? [] : [[String(version)]],
   types: [{ name: "version", type: "INT" }],
 });
+const counterMiss: Step = {
+  query: /^select .*history_version_counters.*for update$/,
+  types: [{ name: "last_version", type: "INT" }],
+};
 const counter = (version: number): Step => ({
   query: /^select .*history_version_counters.*for update$/,
   rows: [[String(version)]],
   types: [{ name: "last_version", type: "INT" }],
 });
+const bump: Step = {
+  query: /^update .history_version_counters.*last_version/,
+  changed: 1,
+};
 const checkpoint = (phase: string, after = "", locked = false): Step => ({
   query: locked
     ? /^select .*app_settings.*for update$/
@@ -95,14 +103,7 @@ const checkpoint = (phase: string, after = "", locked = false): Step => ({
 
 describe("history storage contracts through the TiDB driver", () => {
   test("an empty retained history does not reset a durable counter", async () => {
-    const { db, done } = database([
-      begin,
-      legacy(),
-      floor,
-      counter(7),
-      floor,
-      commit,
-    ]);
+    const { db, done } = database([begin, counter(7), bump, commit]);
     expect(
       await db.transaction((tx) =>
         allocateRecordVersion(tx, "raw_entry", "record-a"),
@@ -111,31 +112,26 @@ describe("history storage contracts through the TiDB driver", () => {
     done();
   });
 
-  test("a counter ahead of a stale legacy snapshot remains authoritative", async () => {
+  test("the first revision of a record seeds its counter from retained history", async () => {
     const { db, done } = database([
       begin,
+      counterMiss,
       legacy(12),
       floor,
-      counter(15),
-      floor,
+      counter(12),
+      bump,
       commit,
     ]);
     expect(
       await db.transaction((tx) =>
         allocateRecordVersion(tx, "company", "record-a"),
       ),
-    ).toBe(16);
+    ).toBe(13);
     done();
   });
 
   test("integer exhaustion rolls back instead of wrapping or reusing a version", async () => {
-    const { db, done } = database([
-      begin,
-      legacy(),
-      floor,
-      counter(2_147_483_647),
-      rollback,
-    ]);
+    const { db, done } = database([begin, counter(2_147_483_647), rollback]);
     await expect(
       db.transaction((tx) => allocateRecordVersion(tx, "company", "record-a")),
     ).rejects.toMatchObject({ code: "history_version_exhausted" });
@@ -145,10 +141,8 @@ describe("history storage contracts through the TiDB driver", () => {
   test("the audit snapshot and its before evidence share the counter transaction", async () => {
     const { db, done } = database([
       begin,
-      legacy(),
-      floor,
       counter(4),
-      floor,
+      bump,
       {
         query: /^insert into .history.*before_data/,
         changed: 1,
@@ -175,10 +169,8 @@ describe("history storage contracts through the TiDB driver", () => {
   test("a failed audit insert rolls back its counter update", async () => {
     const { db, done } = database([
       begin,
-      legacy(),
-      floor,
       counter(4),
-      floor,
+      bump,
       {
         query: /^insert into .history/,
         error: { code: "1062", message: "conflict" },

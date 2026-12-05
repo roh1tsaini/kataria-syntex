@@ -1,43 +1,39 @@
-import { z } from "zod";
+import { boolean, number, object, string, unknown } from "zod";
+import type { z } from "zod";
 
-const numericId = z.number().int().positive().safe();
-const sender = z.object({ id: numericId, is_bot: z.boolean().optional() });
-const chat = z.object({
-  id: z.number().int().safe(),
-  type: z.string().max(32),
+const numericId = number().int().positive().safe();
+const sender = object({ id: numericId, is_bot: boolean().optional() });
+const chat = object({
+  id: number().int().safe(),
+  type: string().max(32),
 });
-const messageReference = z.object({
+const messageReference = object({
   message_id: numericId,
-  date: z.number().int().nonnegative().safe(),
+  date: number().int().nonnegative().safe(),
   chat,
 });
 const message = messageReference.extend({
   from: sender.optional(),
-  sender_chat: z.unknown().optional(),
-  text: z.string().max(4096).optional(),
-  reply_to_message: z.object({ from: sender.optional() }).optional(),
+  sender_chat: unknown().optional(),
+  text: string().max(4096).optional(),
+  reply_to_message: object({ from: sender.optional() }).optional(),
 });
 
 /** Only the message and callback fields the app uses survive parsing. */
-export const telegramUpdateSchema = z
-  .object({
-    update_id: z.number().int().nonnegative().safe(),
-    message: message.optional(),
-    callback_query: z
-      .object({
-        id: z.string().min(1).max(256),
-        from: sender,
-        data: z
-          .string()
-          .min(1)
-          .max(64)
-          .refine((value) => new TextEncoder().encode(value).byteLength <= 64)
-          .optional(),
-        message: messageReference.optional(),
-      })
+export const telegramUpdateSchema = object({
+  update_id: number().int().nonnegative().safe(),
+  message: message.optional(),
+  callback_query: object({
+    id: string().min(1).max(256),
+    from: sender,
+    data: string()
+      .min(1)
+      .max(64)
+      .refine((value) => new TextEncoder().encode(value).byteLength <= 64)
       .optional(),
-  })
-  .refine((value) => !(value.message && value.callback_query));
+    message: messageReference.optional(),
+  }).optional(),
+}).refine((value) => !(value.message && value.callback_query));
 export type TelegramUpdate = z.infer<typeof telegramUpdateSchema>;
 
 const commandNames = [
@@ -106,7 +102,7 @@ export function telegramFields(argument: string): string[] {
 
 /** Two UUIDs fit inside a Telegram button's 64-byte callback limit. */
 export function telegramCompactId(id: string): string {
-  if (!z.string().uuid().safeParse(id).success)
+  if (!string().uuid().safeParse(id).success)
     throw new Error("invalid_callback_id");
   const bytes = id
     .replaceAll("-", "")
@@ -129,7 +125,7 @@ export function telegramExpandId(value: string): string | null {
       .map((char) => char.charCodeAt(0).toString(16).padStart(2, "0"))
       .join("");
     const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-    return z.string().uuid().safeParse(id).success &&
+    return string().uuid().safeParse(id).success &&
       telegramCompactId(id) === value
       ? id
       : null;

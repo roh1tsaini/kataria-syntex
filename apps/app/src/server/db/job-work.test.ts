@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
-  jobSendSchema,
   jobSendRecordSchema,
   jobSendRequestHash,
-} from "@kataria-syntex/shared";
+  jobSendSchema,
+} from "@kataria-syntex/shared/job-work";
 import {
   findJobSendCreate,
   issueJobSend,
@@ -87,13 +87,11 @@ function database(steps: Step[]) {
 
 function historyAllocation(version = 0): Step[] {
   return [
-    { query: /^select .*history.*order by.*limit/ },
-    { query: /^insert into .history_version_counters/ },
     {
       query: /^select .*history_version_counters.*for update$/,
       row: { last_version: version },
     },
-    { query: /^insert into .history_version_counters/ },
+    { query: /^update .history_version_counters.*last_version/ },
   ];
 }
 

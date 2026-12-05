@@ -3,9 +3,11 @@ import {
   challanRowWeights,
   packingBoxWeights,
   roundKg3,
-  type ChallanRecord,
-  type PackingRecord,
-  type StockChoice,
+} from "@kataria-syntex/shared";
+import type {
+  ChallanRecord,
+  PackingRecord,
+  StockChoice,
 } from "@kataria-syntex/shared";
 import {
   batches,

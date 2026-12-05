@@ -1,10 +1,10 @@
 import { createMiddleware } from "hono/factory";
 import { and, eq } from "drizzle-orm";
 import {
-  canWork,
   WORK_ROLE_PERMISSION_CATALOG,
-  type WorkPermission,
-} from "@kataria-syntex/shared";
+  canWork,
+} from "@kataria-syntex/shared/work-role-core";
+import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
 import type { Env } from "../env";
 import { getDb, type Database, type Transaction } from "../lib/db";
 import { configuredOwnerId } from "./authority";

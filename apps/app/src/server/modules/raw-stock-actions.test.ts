@@ -119,13 +119,11 @@ function start(row?: Row): Step[] {
 }
 function history(): Step[] {
   return [
-    { query: /^select .* from `history`.*limit/ },
-    { query: /^insert into `history_version_counters`/ },
     {
       query: /^select .* from `history_version_counters`.*for update$/,
       row: { last_version: 1 },
     },
-    { query: /^insert into `history_version_counters`/ },
+    { query: /^update `history_version_counters` set `last_version`/ },
     { query: /^insert into `history`/ },
   ];
 }

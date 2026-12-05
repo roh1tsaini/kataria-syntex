@@ -1,7 +1,7 @@
-import {
-  resolveRawStockSummary,
-  type RawStockCheckSnapshot,
-  type RawStockSummary,
+import { resolveRawStockSummary } from "@kataria-syntex/shared";
+import type {
+  RawStockCheckSnapshot,
+  RawStockSummary,
 } from "@kataria-syntex/shared";
 import { batches } from "../db/schema";
 

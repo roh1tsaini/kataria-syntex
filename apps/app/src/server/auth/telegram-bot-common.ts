@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
+import { string } from "zod";
 import type { StaffAccount } from "@kataria-syntex/shared";
 import { users, workRoles } from "../db/schema";
 import {
@@ -65,7 +65,7 @@ export async function botStaff(
   context: BotContext,
   reference: string,
 ): Promise<StaffAccount> {
-  const id = z.string().uuid().safeParse(reference);
+  const id = string().uuid().safeParse(reference);
   const identifier = id.success ? null : detectIdentifier(reference);
   if (!id.success && !identifier) throw new AuthFlowError("invalid_identifier");
   return managementRead(context.db, botManagementActor(context), async (tx) => {

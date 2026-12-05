@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { jobSendRecordSchema, jobSendSchema } from "@kataria-syntex/shared";
+import {
+  jobSendRecordSchema,
+  jobSendSchema,
+} from "@kataria-syntex/shared/job-work";
 import { jobConeBatches } from "./job-work-calculations";
 
 describe("job-work cone planning", () => {

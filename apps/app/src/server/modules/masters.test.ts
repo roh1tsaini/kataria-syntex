@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { masterInputSchema } from "@kataria-syntex/shared";
+import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { type Database } from "../lib/db";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import { masterInputsEqual, saveMaster } from "./masters";
@@ -322,17 +322,14 @@ describe("saveMaster no-change guard", () => {
       rowStep(/^select .*`companies`/, companyRow),
       { query: /^update `companies`/, changed: 1 },
       {
-        query: /^select .*history.*order by.*limit/,
-        rows: [["1"]],
-        types: [{ name: "version", type: "INT" }],
-      },
-      { query: /^insert into .history_version_counters/, changed: 1 },
-      {
         query: /^select .*history_version_counters.*for update$/,
         rows: [["1"]],
         types: [{ name: "last_version", type: "INT" }],
       },
-      { query: /^insert into .history_version_counters/, changed: 1 },
+      {
+        query: /^update .history_version_counters.*last_version/,
+        changed: 1,
+      },
       { query: /^insert into `history`/, changed: 1 },
       commit,
     ]);

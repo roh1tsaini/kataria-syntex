@@ -1,5 +1,5 @@
 import type { AuthContext } from "../auth/session";
-import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared";
+import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
 
 export const fixtureWorkRoleId = "00000000-0000-4000-8000-000000000010";
 export const fixtureWorkRoleRow = {

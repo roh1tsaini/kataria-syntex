@@ -1,4 +1,4 @@
-import type { ApiCode } from "@kataria-syntex/shared";
+import type { ApiCode } from "@kataria-syntex/shared/errors";
 
 export class AuthorizationError extends Error {
   readonly code = "forbidden";

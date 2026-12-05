@@ -1,18 +1,19 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import type { z } from "zod";
+import { jobSendRecordSchema } from "@kataria-syntex/shared/job-work";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
-  WORKER_SEND_COMPLETE_SCOPE,
   MissingCaseError,
-  jobSendRecordSchema,
+  WORKER_SEND_COMPLETE_SCOPE,
   resolveWorkerBalance,
   resolveWorkerConeBalance,
   workerBalanceInputSchema,
   workerSendBalanceRecordSchema,
   workerSendCompleteResultSchema,
   workerSendCompleteSchema,
-  type StockOperationReference,
-  type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
-import { z } from "zod";
+import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared";
+import { array, number, string } from "zod";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { companies, jobSends } from "../db/schema";
@@ -23,8 +24,8 @@ import { changedRows } from "../lib/db";
 import { executeStockOperation } from "../lib/stock-operation";
 import { JobWorkError } from "./job-work-calculations";
 
-const idSchema = z.string().trim().min(1).max(36).toLowerCase();
-const safeCount = z.number().int().safe().min(0);
+const idSchema = string().trim().min(1).max(36).toLowerCase();
+const safeCount = number().int().safe().min(0);
 type WorkerSendBalanceRow = typeof workerSendBalances.$inferSelect;
 // Issued send facts remain separate from current return and responsibility totals.
 const canonicalSendDataSchema = jobSendRecordSchema.pick({
@@ -170,7 +171,7 @@ export function resolveSendBalance(
 }
 
 function normalizeSendIds(sendIds: string[]): string[] {
-  const parsed = z.array(idSchema).safeParse(sendIds);
+  const parsed = array(idSchema).safeParse(sendIds);
   if (!parsed.success) throw new JobWorkError("invalid_job_work");
   const ids = [...new Set(parsed.data)].sort();
   if (ids.length > 200) throw new JobWorkError("invalid_job_work");
@@ -211,8 +212,8 @@ export async function readWorkerSendBalancesInTransaction(
   );
 }
 
-/** Read canonical sends and their current projection on one transaction snapshot. */
-export function readWorkerSendBalances(
+/** Read-only: canonical sends and their projection start together, no transaction. */
+export async function readWorkerSendBalances(
   db: Database,
   companyId: string,
   sendIds: string[],
@@ -220,9 +221,37 @@ export function readWorkerSendBalances(
   const parsedCompanyId = idSchema.safeParse(companyId);
   if (!parsedCompanyId.success) throw new JobWorkError("invalid_job_work");
   const ids = normalizeSendIds(sendIds);
-  if (ids.length === 0) return Promise.resolve({});
-  return db.transaction((tx) =>
-    readWorkerSendBalancesInTransaction(tx, parsedCompanyId.data, ids),
+  if (ids.length === 0) return {};
+  const [sendRows, projections] = await Promise.all([
+    db
+      .select()
+      .from(jobSends)
+      .where(
+        and(
+          eq(jobSends.companyId, parsedCompanyId.data),
+          inArray(jobSends.id, ids),
+        ),
+      )
+      .orderBy(asc(jobSends.id)),
+    db
+      .select()
+      .from(workerSendBalances)
+      .where(inArray(workerSendBalances.sendId, ids))
+      .orderBy(asc(workerSendBalances.sendId)),
+  ]);
+  if (sendRows.length !== ids.length)
+    throw new JobWorkError("invalid_job_work");
+  const projectionById = new Map(
+    projections.map((projection) => [projection.sendId, projection]),
+  );
+  return Object.fromEntries(
+    sendRows.map((row) => {
+      const send = canonicalSend(row, parsedCompanyId.data);
+      return [
+        send.id,
+        resolveSendBalance(send, projectionById.get(send.id) ?? null),
+      ];
+    }),
   );
 }
 

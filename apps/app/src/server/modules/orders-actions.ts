@@ -1,18 +1,20 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
+  ORDER_CREATE_OPERATION_SCOPE,
   deriveOrderStatus,
-  orderStatusSchema,
-  orderSnapshotSchema,
   orderHistoryPayloadSchema,
   orderSaveResultSchema,
-  ORDER_CREATE_OPERATION_SCOPE,
-  type OrderCreateInput,
-  type OrderUpdateInput,
-  type OrderStatusAction,
-  type OrderRecord,
-  type OrderSaveResult,
-  type OrderHistoryPayload,
-  type StockOperationReference,
+  orderSnapshotSchema,
+  orderStatusSchema,
+} from "@kataria-syntex/shared";
+import type {
+  OrderCreateInput,
+  OrderHistoryPayload,
+  OrderRecord,
+  OrderSaveResult,
+  OrderStatusAction,
+  OrderUpdateInput,
 } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";

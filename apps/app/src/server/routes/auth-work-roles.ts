@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { uuid } from "zod";
 import {
   workRoleInputSchema,
   workRoleUpdateInputSchema,
@@ -14,7 +14,7 @@ import {
 import { getDb } from "../lib/db";
 import { badRequest, type AuthEnv } from "./auth-shared";
 
-const id = z.uuid().toLowerCase();
+const id = uuid().toLowerCase();
 
 export const authWorkRolesRoute = new Hono<AuthEnv>();
 

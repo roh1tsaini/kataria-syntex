@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { literal, number, object, string } from "zod";
 import type { Context } from "hono";
 import type { AuthEnv } from "../routes/auth-shared";
 import { readBoundedJson } from "../lib/http-json";
@@ -8,15 +8,13 @@ import { AuthFlowError } from "./errors";
 const TICKET_MS = 10 * 60_000;
 const encoder = new TextEncoder();
 let signingCache: { source: string; key: CryptoKey } | undefined;
-const ticketSchema = z
-  .object({
-    v: z.literal(1),
-    context: z.string().min(1).max(128),
-    hash: z.string().regex(/^[a-f0-9]{64}$/),
-    installation: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
-    expires: z.number().int().positive(),
-  })
-  .strict();
+const ticketSchema = object({
+  v: literal(1),
+  context: string().min(1).max(128),
+  hash: string().regex(/^[a-f0-9]{64}$/),
+  installation: string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+  expires: number().int().positive(),
+}).strict();
 function encode(value: Uint8Array) {
   return btoa(String.fromCharCode(...value))
     .replace(/\+/g, "-")
