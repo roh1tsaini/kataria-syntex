@@ -358,15 +358,25 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
   expect(scanScrollEffect).toContain("capture: true");
   expect(scanScrollEffect).toContain("passive: true");
   expect(scanScrollEffect).toContain("scrollFrame.cancel()");
+
+  // The heading morph measures on the commit that flips the pill, never on a
+  // scroll event of its own: the page scroller samples geometry through
+  // `createLayoutFrame` and this component only reads the result.
+  const pageHeading = stripJsComments(
+    readApp("src/main/ui/components/page-heading.tsx"),
+  );
+  expect(pageHeading).not.toMatch(/addEventListener\(\s*["']scroll["']/);
 });
 
 test("CSS keyboard lift uses GPU translate and never transitions bottom", () => {
   const shellCss = readApp("src/main/ui/components/shell.css");
   const primitivesCss = readApp("src/main/ui/components/ui/primitives.css");
+  const weightInputCss = readApp("src/main/ui/components/weight-input.css");
 
   const animatedFalseRules = [
     ...rulesMatching(shellCss, '[data-keyboard-animated="false"]'),
     ...rulesMatching(primitivesCss, '[data-keyboard-animated="false"]'),
+    ...rulesMatching(weightInputCss, '[data-keyboard-animated="false"]'),
   ];
   expect(animatedFalseRules.length).toBeGreaterThanOrEqual(4);
   for (const rule of animatedFalseRules) {
@@ -378,6 +388,37 @@ test("CSS keyboard lift uses GPU translate and never transitions bottom", () => 
 
   const searchBarRules = rulesMatching(shellCss, ".phone-search-bar");
   expect(searchBarRules.some((r) => r.body.includes("translate:"))).toBe(true);
+
+  // The floating Scan weight pill is the one pinned control that keeps
+  // `bottom: 0` and lifts the whole way on the compositor, so every keyboard
+  // frame is a recomposite. The page's save bar stays in flow and lifts on
+  // `bottom`, which is the only offset a sticky bar can ride.
+  {
+    const matching = rulesMatching(weightInputCss, ".weight-scan-pill");
+    expect(
+      matching.some(
+        (rule) =>
+          rule.body.includes("bottom: 0") &&
+          /(?:^|[;{\s])translate:/.test(rule.body),
+      ),
+      ".weight-scan-pill pins at bottom 0 and lifts via GPU translate",
+    ).toBe(true);
+  }
+
+  // `.work-page-actions` is a sticky bar in document flow, so it rides the
+  // keyboard inset on `bottom`. A `translate` there would drag the bar over the
+  // form fields of a short page and over the ledger's own footer actions.
+  const saveBar = rulesMatching(shellCss, ".work-page-actions");
+  expect(
+    saveBar.some((rule) =>
+      rule.body.includes("bottom: var(--keyboard-inset, 0px)"),
+    ),
+    ".work-page-actions rides the keyboard inset on `bottom`",
+  ).toBe(true);
+  expect(
+    saveBar.some((rule) => /(?:^|[;{\s])translate:/.test(rule.body)),
+    ".work-page-actions never shifts a bar that sits in flow on `translate`",
+  ).toBe(false);
 
   for (const selector of [
     ".ui-field-sheet",

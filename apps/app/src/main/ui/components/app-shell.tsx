@@ -42,6 +42,7 @@ import { OfflineBanner } from "@/ui/components/offline-banner";
 import {
   PageHeadingProvider,
   ScrolledPageTitle,
+  cancelScrolledPageTitleMorph,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
 import { PhoneBottomSearch } from "@/ui/components/phone-bottom-search";
@@ -57,7 +58,7 @@ import { Button } from "@/ui/components/ui/button";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { reducedMotionList } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -446,10 +447,16 @@ function PhoneNavigationTriggerHost({
  * the three-column row keeps the title centred on the header's own line while
  * `PhoneNavigationTriggerHost` owns the navigation circle from the shell layer.
  */
-function PhoneHeaderStartSlot() {
+function PhoneHeaderStartSlot({
+  backRef,
+}: {
+  /** The Back circle that owns the corner the navigation circle leaves. */
+  backRef: RefObject<HTMLButtonElement | null>;
+}) {
   const backAction = useShellBack();
   return backAction ? (
     <BackButton
+      ref={backRef}
       label={backAction.label}
       className="mobile-shell-circle"
       disabled={backAction.disabled}
@@ -458,6 +465,76 @@ function PhoneHeaderStartSlot() {
   ) : (
     <span aria-hidden="true" />
   );
+}
+
+/**
+ * The phone's top-left corner wears one circle at a time: the navigation
+ * button on the register and the top-level pages, and a work page's Back
+ * button inside a page or a Settings section. Both real buttons keep their
+ * name, their `aria-expanded` and their focus treatment, and exactly one of
+ * them is ever mounted; this only cross-morphs the incoming glyph, so the swap
+ * reads as one control changing shape instead of two swapping places. It lives
+ * in its own component so the Back action never re-renders the shell for it.
+ */
+function PhoneStartGlyphMorph({
+  phone,
+  menuRef,
+  backRef,
+}: {
+  phone: boolean;
+  menuRef: RefObject<HTMLButtonElement | null>;
+  backRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const backAction = useShellBack();
+  const kind: "menu" | "back" | null = !phone
+    ? null
+    : backAction
+      ? "back"
+      : "menu";
+  const shown = useRef<"menu" | "back" | null>(null);
+  const glyphRef = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const previous = shown.current;
+    shown.current = kind;
+    // A first mount, a page that arrives with no corner to hand over and a
+    // crossing of the 768px breakpoint all start from `null`: none of them is
+    // a swap between the two circles, so none of them animates a glyph.
+    if (previous === null || kind === null || previous === kind) return;
+    const incoming = (
+      kind === "back" ? backRef : menuRef
+    ).current?.querySelector("svg");
+    const timing = getMotionTiming("enter");
+    // Reduced motion reports a zero duration, which leaves a straight cut.
+    if (!incoming || timing.duration === 0) return;
+    if (typeof incoming.animate !== "function") return;
+    glyphRef.current?.cancel();
+    // The glyph arrives from the side it came from: a Back circle slides in
+    // from the end of the row, the navigation circle from the start of it.
+    const travel = kind === "back" ? 4 : -4;
+    const motion = incoming.animate(
+      [
+        { opacity: 0, transform: `translate3d(${travel}px, 0, 0) scale(0.76)` },
+        { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+      ],
+      timing,
+    );
+    glyphRef.current = motion;
+    const clear = () => {
+      if (glyphRef.current === motion) glyphRef.current = null;
+    };
+    void motion.finished.then(clear, clear);
+  }, [kind, backRef, menuRef]);
+  // No `fill: forwards` anywhere: the glyph settles on its own resting
+  // transform and the circle's frame never carries one, while the chevron's
+  // optical shift rides `translate` rather than `transform` and stays intact.
+  useLayoutEffect(
+    () => () => {
+      glyphRef.current?.cancel();
+      glyphRef.current = null;
+    },
+    [],
+  );
+  return null;
 }
 
 function NavigationSwipeArea({
@@ -492,6 +569,139 @@ function swipeInProgress(): boolean {
  *  width is not measurable yet" rather than as a landed page. */
 function drawerWidth(): number {
   return document.getElementById("mobile-navigation")?.offsetWidth ?? 0;
+}
+
+/** One wide sidebar toggle's before-paint state: the page column's live left
+ *  edge and the outgoing toggle glyph's own box, both measured on the frame
+ *  before the state flips. */
+type WideToggleSnapshot = { left: number; icon: DOMRect | null };
+
+/** The decorative glyph one wide toggle flies between the two real buttons. */
+type ToggleGlyphFlight = {
+  ghost: HTMLDivElement;
+  button: HTMLButtonElement;
+  motion: Animation;
+  band: Animation | null;
+};
+
+/**
+ * Where an incoming toggle glyph comes to rest, in viewport pixels. The
+ * sidebar's Close button rides the panel's own `translateX(-100%) -> 0` slide,
+ * so its live box is a frame behind the panel's resting edge: the glyph's
+ * offset inside the panel, added to the edge the panel rests on - the shell
+ * body's own start edge, which keeps RTL and a non-zero body inset exact - is
+ * the settled spot without waiting for the transition to finish. The top bar's
+ * Open button never travels, so its own box is already settled.
+ */
+function settledToggleGlyph(glyph: SVGSVGElement, opening: boolean): DOMRect {
+  const rect = glyph.getBoundingClientRect();
+  if (!opening) return rect;
+  const panel = glyph.closest(".shell-sidebar-panel");
+  const body = glyph.closest(".shell-body");
+  if (!panel || !body) return rect;
+  const panelRect = panel.getBoundingClientRect();
+  const bodyRect = body.getBoundingClientRect();
+  return new DOMRect(
+    bodyRect.left + (rect.left - panelRect.left),
+    rect.top,
+    rect.width,
+    rect.height,
+  );
+}
+
+/** The wide sidebar's two real toggle buttons: the top bar's Open control and
+ *  the panel's own Close control, the only pair a glyph flight reads. */
+type ToggleButtonRefs = {
+  open: RefObject<HTMLButtonElement | null>;
+  close: RefObject<HTMLButtonElement | null>;
+};
+
+/**
+ * Tears a toggle ghost down at once, removing it from the document and
+ * handing the real glyph back. Every exit - the flight's own finish, a
+ * reversal, an unmount, a breakpoint switch, reduced motion turning on -
+ * runs through here, so no copy ever outlives its toggle.
+ */
+function endToggleGlyph(toggleGlyphRef: RefObject<ToggleGlyphFlight | null>) {
+  const flight = toggleGlyphRef.current;
+  if (!flight) return;
+  toggleGlyphRef.current = null;
+  flight.motion.cancel();
+  flight.band?.cancel();
+  flight.ghost.remove();
+  delete flight.button.dataset.iconMorphing;
+}
+
+/**
+ * Flies a decorative copy of the sidebar glyph from the outgoing toggle
+ * button to the incoming one, so the one control reads as a single glyph
+ * gliding across the header instead of a teleport. Both real buttons keep
+ * their own name, state and focus ring; only the incoming glyph steps behind
+ * the copy, and it keeps the button's pointer target and focus treatment
+ * untouched for the length of the flight.
+ */
+function flyToggleGlyph(
+  toggleGlyphRef: RefObject<ToggleGlyphFlight | null>,
+  buttons: ToggleButtonRefs,
+  from: DOMRect | null,
+  opening: boolean,
+  timing: { duration: number; easing: string },
+) {
+  const incoming = opening ? buttons.close.current : buttons.open.current;
+  const glyph = incoming?.querySelector("svg");
+  if (!from || !incoming || !glyph) return;
+  // Measured before the column's own FLIP can transform the button, so an
+  // opening Close glyph still reports the panel's resting edge.
+  const to = settledToggleGlyph(glyph, opening);
+  const clone = glyph.cloneNode(true) as SVGSVGElement;
+  const ghost = document.createElement("div");
+  ghost.className = "shell-sidebar-toggle-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.inlineSize = `${from.width}px`;
+  ghost.style.blockSize = `${from.height}px`;
+  ghost.append(clone);
+  document.body.append(ghost);
+  const run = (frames: Keyframe[], target: Element | null) =>
+    target && typeof target.animate === "function"
+      ? target.animate(frames, timing)
+      : null;
+  const motion = run(
+    [
+      { transform: `translate3d(${from.left}px, ${from.top}px, 0)` },
+      { transform: `translate3d(${to.left}px, ${to.top}px, 0)` },
+    ],
+    ghost,
+  );
+  if (!motion) {
+    ghost.remove();
+    return;
+  }
+  // The band fills or empties in lockstep with the travel, so the copied
+  // glyph morphs exactly like the two real ones it stands between.
+  const band = run(
+    opening
+      ? [
+          { opacity: 0, transform: "scaleX(0)" },
+          { opacity: 1, transform: "scaleX(1)" },
+        ]
+      : [
+          { opacity: 1, transform: "scaleX(1)" },
+          { opacity: 0, transform: "scaleX(0)" },
+        ],
+    clone.querySelector(".sidebar-icon-fill"),
+  );
+  incoming.dataset.iconMorphing = "true";
+  const flight: ToggleGlyphFlight = {
+    ghost,
+    button: incoming,
+    motion,
+    band,
+  };
+  toggleGlyphRef.current = flight;
+  const land = () => {
+    if (toggleGlyphRef.current === flight) endToggleGlyph(toggleGlyphRef);
+  };
+  void motion.finished.then(land, land);
 }
 
 function Shell({
@@ -531,6 +741,10 @@ function Shell({
       toastError(OPEN_WORK_PAGE_BLOCK_COPY);
       return;
     }
+    // Search takes the phone's header over, and its surface fades in above the
+    // page: a heading copy still in the air would paint over that fade, so a
+    // Search opened within the flight's first frames ends it right here.
+    if (phone) cancelScrolledPageTitleMorph();
     const fallbackTrigger = () => {
       if (trigger) return trigger;
       // The phone's own bottom-left circle sits at the bottom edge, where a
@@ -668,6 +882,14 @@ function Shell({
   const sidebarRef = useRef<HTMLElement>(null);
   const sidebarCloseRef = useRef<HTMLButtonElement>(null);
   const sidebarOpenRef = useRef<HTMLButtonElement>(null);
+  /** The phone Back circle that takes the pinned corner inside a work page. */
+  const backCircleRef = useRef<HTMLButtonElement>(null);
+  /** The wide toggle a click or shortcut has decided, read on the next commit. */
+  const wideToggleRef = useRef<WideToggleSnapshot | null>(null);
+  /** The page column's running FLIP, so the next toggle reads its live edge. */
+  const wideSlideRef = useRef<Animation | null>(null);
+  /** The toggle glyph in flight, with the real button it stands in for. */
+  const toggleGlyphRef = useRef<ToggleGlyphFlight | null>(null);
   const closeCalculatorPanel = useCallback(() => {
     setCalculatorOpen(false);
     const trigger = sidebarOpenRef.current ?? calculatorTriggerRef.current;
@@ -775,6 +997,37 @@ function Shell({
     // listeners must re-attach to the fresh scroll container.
   }, [phone, deferredHref, companySwitches]);
 
+  /**
+   * Reads the state a wide toggle is about to destroy, on the frame before it
+   * destroys it: the page column's live left edge - a toggle that interrupts a
+   * running FLIP has to reverse from where the column really is, not from an
+   * inset it never reached - and the outgoing toggle glyph's box, which a
+   * second toggle takes from the copy still in the air. Only a real toggle
+   * calls this, so the first mount, a breakpoint crossing and the phone
+   * drawer's own open and close never animate the column.
+   */
+  function snapshotWideToggle() {
+    const column = pageRef.current;
+    if (!column) {
+      wideToggleRef.current = null;
+      return;
+    }
+    const left = column.getBoundingClientRect().left;
+    // Read the live edge above, and only then drop the old slide: cancelling
+    // first would snap the column to its settled inset and hand the next FLIP
+    // a distance of zero.
+    wideSlideRef.current?.cancel();
+    wideSlideRef.current = null;
+    const flight = toggleGlyphRef.current;
+    const icon = flight
+      ? flight.ghost.getBoundingClientRect()
+      : ((sidebarOpen ? sidebarCloseRef : sidebarOpenRef).current
+          ?.querySelector("svg")
+          ?.getBoundingClientRect() ?? null);
+    if (flight) endToggleGlyph(toggleGlyphRef);
+    wideToggleRef.current = { left, icon };
+  }
+
   function toggleWideSidebar(moveFocus: boolean) {
     // A closing sidebar becomes inert and an opening one removes the Open
     // sidebar button; never leave focus stranded in either.
@@ -784,8 +1037,80 @@ function Shell({
       (sidebarOpen
         ? Boolean(sidebarRef.current?.contains(active))
         : active === sidebarOpenRef.current);
+    // The snapshot has to be taken before the state flips: after it the column
+    // has already jumped to its other inset and both buttons have moved.
+    if (!phone) snapshotWideToggle();
     toggleSidebar(sidebarOpen);
   }
+  /**
+   * The wide sidebar's two relocating motions, run once on the commit that
+   * flips the sidebar: the column's GPU FLIP glide and the toggle glyph's
+   * flight between the two real buttons. Both read the snapshot `toggleWideSidebar`
+   * took, so a mount, a breakpoint crossing and the phone drawer never start
+   * them, and the pair always starts from the frame the user actually saw.
+   */
+  useLayoutEffect(() => {
+    const snapshot = wideToggleRef.current;
+    wideToggleRef.current = null;
+    const column = pageRef.current;
+    const reducedQuery = reducedMotionList();
+    /** Ends both motions at once, handing the glyph and the column back. */
+    const stop = () => {
+      const slide = wideSlideRef.current;
+      if (!slide) return endToggleGlyph(toggleGlyphRef);
+      wideSlideRef.current = null;
+      slide.cancel();
+      endToggleGlyph(toggleGlyphRef);
+    };
+    // Phone has no wide column inset and hands its own corner over instead;
+    // reduced motion reports a zero duration, which means a straight cut.
+    const timing = !phone && snapshot ? getMotionTiming("navigation") : null;
+    if (!column || !snapshot || !timing || timing.duration === 0) {
+      stop();
+      return;
+    }
+    // The glyph first: the incoming button has to be measured at its settled
+    // spot, before the column's own transform can skew the box it reports.
+    flyToggleGlyph(
+      toggleGlyphRef,
+      { open: sidebarOpenRef, close: sidebarCloseRef },
+      snapshot.icon,
+      sidebarOpen,
+      timing,
+    );
+    // Electron paints the native WhatsApp canvas above every DOM layer, so a
+    // translated column would slide out from under it. `work-tabs.tsx` holds
+    // its own edge through that tab's transitions; the DOM-only glyph above
+    // still flies, and every other page glides.
+    const nativePane =
+      desktopWindow() &&
+      column.querySelector(".shell-tab-pane:not([hidden]) .whatsapp-stage");
+    const dx = snapshot.left - column.getBoundingClientRect().left;
+    if (!nativePane && Math.abs(dx) >= 1) {
+      // No `fill: forwards`: the column always settles on `transform: none`, so
+      // it never becomes a containing block for its own fixed and sticky
+      // content at rest.
+      const slide = column.animate(
+        [
+          { transform: `translate3d(${dx}px, 0, 0)` },
+          { transform: "translate3d(0, 0, 0)" },
+        ],
+        timing,
+      );
+      wideSlideRef.current = slide;
+      const clear = () => {
+        if (wideSlideRef.current === slide) wideSlideRef.current = null;
+      };
+      void slide.finished.then(clear, clear);
+    }
+    // A live change of mind ends the motion mid-air rather than leaving a
+    // travelling copy over a still page.
+    reducedQuery?.addEventListener("change", stop);
+    return () => {
+      reducedQuery?.removeEventListener("change", stop);
+      stop();
+    };
+  }, [sidebarOpen, phone]);
   useLayoutEffect(() => {
     if (!sidebarFocusRef.current) return;
     sidebarFocusRef.current = false;
@@ -869,6 +1194,17 @@ function Shell({
       for (const type of ends) area.removeEventListener(type, release);
       cancelAnimationFrame(frame);
     };
+  }, [phone]);
+  // The pinned circle sits above the swipe area, so a Menu tap arrives as
+  // `onOpenChange` instead; a left-edge swipe starts right here, and it has to
+  // clear a heading copy in flight on the finger's first contact rather than
+  // once the drawer reports the open its gesture is still finishing.
+  useEffect(() => {
+    const area = swipeAreaRef.current;
+    if (!phone || !area) return;
+    const arm = () => cancelScrolledPageTitleMorph();
+    area.addEventListener("pointerdown", arm, { passive: true });
+    return () => area.removeEventListener("pointerdown", arm);
   }, [phone]);
   /**
    * Runs one shell shortcut and reports whether it acted. Open dialogs, a
@@ -1010,6 +1346,13 @@ function Shell({
                 menuRef={menuRef}
                 searchOpen={phone && Boolean(choice.current)}
               />
+              {/* Renders nothing: it only hears which circle owns the corner
+                  and cross-morphs the glyph that just arrived there. */}
+              <PhoneStartGlyphMorph
+                phone={phone}
+                menuRef={menuRef}
+                backRef={backCircleRef}
+              />
               <Drawer.Indent
                 ref={pageRef}
                 className="app-shell-col"
@@ -1136,7 +1479,7 @@ function Shell({
                               : undefined
                           }
                         >
-                          <PhoneHeaderStartSlot />
+                          <PhoneHeaderStartSlot backRef={backCircleRef} />
                           <ScrolledPageTitle active={phone} />
                           {/* The top-right slot mirrors the top-left circle on
                               phone, so Calculator opens over the page from
@@ -1311,6 +1654,10 @@ function Shell({
                   drawerOpenRef.current = open;
                   if (open) {
                     choiceOpeningRef.current = false;
+                    // A heading copy in flight paints above this drawer's own
+                    // layer, so a Menu tap inside the flight's few frames ends
+                    // it here, before the menu paints under a stray title.
+                    cancelScrolledPageTitleMorph();
                   }
                   const page = pageRef.current;
                   if (!page) return;

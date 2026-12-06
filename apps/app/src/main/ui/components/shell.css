@@ -96,6 +96,31 @@
   opacity: 1;
   transform: scaleX(1);
 }
+/* A decorative copy of the toggle glyph, flown by `app-shell.tsx` between the
+   sidebar's Close control and the top bar's Open control so the one glyph
+   glides across the header instead of teleporting. Both real buttons stay
+   mounted, named and focusable; only this copy travels, and its size comes
+   from the box the flight measured so it lands exactly on the real glyph. */
+.shell-sidebar-toggle-ghost {
+  position: fixed;
+  z-index: 35;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+}
+.shell-sidebar-toggle-ghost > svg {
+  width: 100%;
+  height: 100%;
+}
+/* The incoming glyph waits behind the flying copy for the length of the
+   flight: the button itself keeps its fill, its focus ring and its full
+   pointer target, so a second click still lands on a real control. */
+.shell-sidebar-toggle[data-icon-morphing="true"] > svg {
+  opacity: 0;
+}
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
 @media (hover: hover) {
@@ -337,7 +362,7 @@
   line-height: var(--leading-body);
   visibility: hidden;
   opacity: 0;
-  transform: translateY(var(--space-unit)) scale(0.98);
+  transform: translateY(var(--space-2)) scale(0.92);
   transform-origin: left center;
   transition:
     opacity var(--duration-morph-exit) var(--ease-morph),
@@ -356,6 +381,24 @@
   transform: none;
   transition-duration: var(--duration-morph-open);
   transition-delay: 0s;
+}
+/* The decorative copy of the page heading that carries the phone's title
+   between its own line and the floating pill. `page-heading.tsx` measures it
+   and flies it with the Web Animations API; this rule only fixes it above the
+   page, out of the way of every pointer and of text selection. */
+.shell-page-topic-morph-ghost {
+  position: fixed;
+  z-index: 34;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  color: var(--foreground);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform-origin: center center;
+  will-change: transform, opacity;
 }
 .shell-scroll {
   min-height: 0;
@@ -1965,6 +2008,17 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* While the copy is in the air the pill's own label waits for it, so the
+     title never paints twice. The pill keeps its fill, its glass and its
+     bloom: only the words step aside. */
+  .shell-page-topic[data-morphing="true"] .shell-page-topic-label {
+    opacity: 0;
+  }
+  /* The real heading hides while the pill stands in for it, so the title never
+     appears twice behind the frosted Menu circle. */
+  .page-title[data-heading-docked="true"] {
+    opacity: 0;
+  }
   .shell-scroll {
     overflow-x: clip;
     padding-top: calc(
@@ -2312,6 +2366,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-drawer-close[data-slot="button"] {
     transition: none;
   }
+  /* The pill takes the title over in place, so the copy never appears at all. */
+  .shell-page-topic-morph-ghost {
+    display: none;
+  }
   .app-shell-col,
   .shell-drawer-scrim {
     will-change: auto;
@@ -2322,6 +2380,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-topbar,
   .mobile-shell-header,
   .mobile-nav-host {
+    display: none;
+  }
+  /* A printed sheet carries the page's own heading, never a live copy of it. */
+  .shell-page-topic-morph-ghost {
+    display: none;
+  }
+  /* Neither does it carry a glyph that happens to be in the air. */
+  .shell-sidebar-toggle-ghost {
     display: none;
   }
   .app-shell-root,

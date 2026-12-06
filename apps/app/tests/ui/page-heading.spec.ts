@@ -120,6 +120,9 @@ for (const mode of ["light", "dark"] as const) {
     }, cutoff + 2);
     await expect(topic).toHaveAttribute("data-visible", "true");
     await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+    // The pill stands in for the heading, so the real one steps behind it
+    // instead of painting a second copy under the frosted rows.
+    await expect(title).toHaveAttribute("data-heading-docked", "true");
     // One 6px pass and nothing else: the phone header runs no saturate
     // color-matrix pass on top of its live blur.
     await expect(topic).toHaveCSS("backdrop-filter", "blur(6px)");
@@ -201,6 +204,7 @@ for (const mode of ["light", "dark"] as const) {
     });
     await expect(topic).toBeHidden();
     await expect(topic).toHaveCSS("backdrop-filter", "none");
+    await expect(title).not.toHaveAttribute("data-heading-docked");
     await expect(title).toBeInViewport();
 
     await scroll.evaluate((element) => {
@@ -376,6 +380,8 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
       ),
     ).toBe(true);
   }
+  // The copy is only airborne for the flight; it never outlives the landing.
+  await expect(page.locator(".shell-page-topic-morph-ghost")).toHaveCount(0);
 });
 
 test("long phone titles stay a compact single-line pill at 320px and 150% text", async ({

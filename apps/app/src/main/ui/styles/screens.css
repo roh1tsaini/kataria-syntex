@@ -826,6 +826,10 @@
   border-top: var(--border-w) solid var(--border);
 }
 
+/* The chip row mounts and unmounts as a whole. `register-controls.tsx` FLIPs
+   the rows below it on the compositor, so this stays a plain flex wrap: no
+   ancestor holds a resting transform, and the table's sticky header and scroll
+   timeline keep working. */
 .register-filter-chips {
   display: flex;
   min-width: 0;

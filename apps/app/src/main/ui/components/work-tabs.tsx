@@ -539,11 +539,35 @@ export function WorkTabBar({
   const sourceIndex = tabs.findIndex((tab) => tab.id === draggingId);
   const targetIndex = tabs.findIndex((tab) => tab.id === hoveredDropTarget);
 
+  // The first placement of the selected tab is instant, so the strip never
+  // animates while it opens; once a switch actually moves the strip, it glides
+  // sideways to follow the tab instead of jumping. Only a switch that lands
+  // outside the strip's own window has anywhere to glide to, so a lone tab -
+  // including the replacement a lone-tab close puts in its slot - stays put.
+  const stripScrollKey = useRef<string | null>(null);
   useLayoutEffect(() => {
-    stripRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId, tabs.length]);
+    const strip = stripRef.current;
+    const selected = strip?.querySelector<HTMLElement>(
+      '[aria-selected="true"]',
+    );
+    const key = `${activeId ?? ""}|${tabs.length}`;
+    const settle =
+      stripScrollKey.current !== null && stripScrollKey.current !== key;
+    stripScrollKey.current = key;
+    if (!strip || !selected) return;
+    const stripBox = strip.getBoundingClientRect();
+    const selectedBox = selected.getBoundingClientRect();
+    const outside =
+      selectedBox.left < stripBox.left || selectedBox.right > stripBox.right;
+    selected.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior:
+        settle && outside && tabs.length > 1 && !reducedMotion
+          ? "smooth"
+          : "instant",
+    });
+  }, [activeId, tabs.length, reducedMotion]);
 
   useLayoutEffect(() => {
     if (!focusAfterClose.current) return;
@@ -1210,11 +1234,17 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     };
     const onTransitionEnd = (event: TransitionEvent) => {
       if (
-        event.propertyName === "transform" &&
-        event.target instanceof Element &&
-        event.target.matches(".shell-sidebar")
-      )
-        releaseHold();
+        event.propertyName !== "transform" ||
+        !(event.target instanceof Element) ||
+        !event.target.matches(".shell-sidebar")
+      ) {
+        return;
+      }
+      // The sidebar has finished sliding open or shut. `releaseHold` widens a
+      // closing pane once it is out of the way, and the fresh measure settles
+      // the native view on the final bounds even when no edge was held.
+      releaseHold();
+      schedule();
     };
     // Checked on the next animation frame before paint: coalesces rapid DOM
     // mutations while still hiding WhatsApp before a menu, popup, or dialog

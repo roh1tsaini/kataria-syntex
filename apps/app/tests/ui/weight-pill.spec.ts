@@ -429,34 +429,42 @@ test("the full-page pill anchors above the pinned actions and the keyboard", asy
   });
   expect(docked.pillBottom).toBeLessThanOrEqual(docked.barTop + 1);
 
-  // The keyboard opens: the pill rides its top edge.
+  // The keyboard opens: the pill rides its top edge. The lift is a composited
+  // `translate` on the shared morph curve, so the settled seat arrives a few
+  // frames after the inset does: poll the geometry instead of reading the
+  // transition's first frame.
   await openSoftKeyboard(page, 300);
   await expect.poll(() => keyboardInset(page)).toBe("300px");
-  const lifted = await page.evaluate(() => {
-    const pillBox = document
-      .querySelector(".weight-scan-pill")
-      ?.getBoundingClientRect();
-    if (!pillBox) throw new Error("Missing pill geometry");
-    return { pillBottom: pillBox.bottom };
-  });
-  expect(lifted.pillBottom).toBeLessThanOrEqual(
-    (await visibleBottom(page)) + 1,
-  );
+  await expect
+    .poll(async () => {
+      const floor = await visibleBottom(page);
+      return page.evaluate((bottom) => {
+        const pillBox = document
+          .querySelector(".weight-scan-pill")
+          ?.getBoundingClientRect();
+        if (!pillBox) throw new Error("Missing pill geometry");
+        return Math.round(pillBox.bottom - bottom);
+      }, floor);
+    })
+    .toBeLessThanOrEqual(1);
 
   // Closing the keyboard drops the pill back above the action bar.
   await closeSoftKeyboard(page);
   await expect.poll(() => keyboardInset(page)).toBe("0px");
-  const back = await page.evaluate(() => {
-    const pillBox = document
-      .querySelector(".weight-scan-pill")
-      ?.getBoundingClientRect();
-    const barBox = document
-      .querySelector(".work-page-actions")
-      ?.getBoundingClientRect();
-    if (!pillBox || !barBox) throw new Error("Missing pill geometry");
-    return { pillBottom: pillBox.bottom, barTop: barBox.top };
-  });
-  expect(back.pillBottom).toBeLessThanOrEqual(back.barTop + 1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const pillBox = document
+          .querySelector(".weight-scan-pill")
+          ?.getBoundingClientRect();
+        const barBox = document
+          .querySelector(".work-page-actions")
+          ?.getBoundingClientRect();
+        if (!pillBox || !barBox) throw new Error("Missing pill geometry");
+        return Math.round(pillBox.bottom - barBox.top);
+      }),
+    )
+    .toBeLessThanOrEqual(1);
 });
 
 test("moving to the next weight field keeps the pill on screen", async ({

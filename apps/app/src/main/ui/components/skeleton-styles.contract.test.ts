@@ -2097,3 +2097,148 @@ test("register end anchors draw nothing and only a load or error shows", () => {
     }
   }
 });
+
+test("whole-app morphs glide on the compositor and settle on no resting transform", () => {
+  const shell = readSource("..", "components", "shell.css");
+  const heading = readSource("page-heading.tsx");
+  const appShell = readSource("app-shell.tsx");
+  const registerControls = readSource("register-controls.tsx");
+  /** Whitespace away: the formatter wraps these declarations. */
+  const tight = (css: string) => css.replace(/\s+/g, "");
+  const phoneBlocks = mediaBlocks(shell, "@media (width < 768px)");
+  const print = mediaBlocks(shell, "@media print").join("\n");
+
+  /* Phone heading hands the title to the pill and takes it back. */
+  const headingGhost = tight(ruleBlock(shell, ".shell-page-topic-morph-ghost"));
+  expect(headingGhost, "the heading copy rides a fixed layer").toContain(
+    "position:fixed;",
+  );
+  expect(headingGhost, "the heading copy never catches a pointer").toContain(
+    "pointer-events:none;",
+  );
+  expect(
+    print,
+    "a printed sheet carries the page's own heading, never a live copy",
+  ).toMatch(/\.shell-page-topic-morph-ghost\s*\{\s*display:\s*none;/);
+  // The pill's own label waits for the copy, so the title never paints twice.
+  expect(
+    tight(
+      ruleBlock(
+        shell,
+        '.shell-page-topic[data-morphing="true"] .shell-page-topic-label',
+      ),
+    ),
+    "the pill's label steps aside mid-flight",
+  ).toContain("opacity:0;");
+  // The docked heading hides on phone only: a wide heading owns its page.
+  const docked = '.page-title[data-heading-docked="true"]';
+  const dockedTotal = shell.split(docked).length - 1;
+  const dockedOnPhone = phoneBlocks.reduce(
+    (sum, block) => sum + (block.split(docked).length - 1),
+    0,
+  );
+  expect(dockedTotal, "the docked heading rule exists").toBeGreaterThan(0);
+  expect(
+    dockedOnPhone,
+    "the docked heading is scoped to layouts below 768px",
+  ).toBe(dockedTotal);
+  expect(
+    tight(ruleBlock(shell, docked)),
+    "the docked heading hides behind the pill",
+  ).toContain("opacity:0;");
+  // Both guards the flight must read: the shared timing and reduced motion.
+  expect(
+    heading,
+    "the heading copy flies on the shared enter and exit timing",
+  ).toContain('getMotionTiming(visible ? "enter" : "exit")');
+  expect(heading, "the flight follows live reduced motion").toContain(
+    "useLiveReducedMotion()",
+  );
+  expect(heading, "reduced motion skips the flight").toContain("reduced ||");
+  expect(heading, "an open Search owns the header morph").toContain(
+    'bar.dataset.searchOpen === "true"',
+  );
+  expect(heading, "a heading or route change places the pill").toContain(
+    "previous.heading !== heading",
+  );
+  expect(
+    mediaBlocks(shell, "@media (prefers-reduced-motion: reduce)")
+      .filter((block) => block.includes(".shell-page-topic-morph-ghost"))
+      .join("\n"),
+    "reduced motion never flies the heading copy",
+  ).toMatch(/\.shell-page-topic-morph-ghost\s*\{\s*display:\s*none;/);
+
+  /* Wide sidebar: one glyph gliding, one column sliding on the GPU. */
+  const toggleGhost = tight(ruleBlock(shell, ".shell-sidebar-toggle-ghost"));
+  expect(toggleGhost, "the toggle copy rides a fixed layer").toContain(
+    "position:fixed;",
+  );
+  expect(toggleGhost, "the toggle copy never catches a pointer").toContain(
+    "pointer-events:none;",
+  );
+  expect(
+    print,
+    "a printed sheet never carries a glyph that is in the air",
+  ).toMatch(/\.shell-sidebar-toggle-ghost\s*\{\s*display:\s*none;/);
+  expect(
+    tight(
+      ruleBlock(
+        shell,
+        '.shell-sidebar-toggle[data-icon-morphing="true"] > svg',
+      ),
+    ),
+    "the incoming glyph waits behind the flying copy",
+  ).toContain("opacity:0;");
+  // The page column glides on `translate3d` and ends on no transform at all.
+  expect(
+    appShell,
+    "the column is flown from the edge it measured before the flip",
+  ).toContain("translate3d(${dx}px, 0, 0)");
+  expect(appShell, "the flight settles on no resting transform").toContain(
+    '{ transform: "translate3d(0, 0, 0)" }',
+  );
+  expect(
+    appShell,
+    "no `fill: forwards` keeps a containing block off the column",
+  ).not.toMatch(/fill:\s*["']forwards["']/);
+  expect(appShell, "the column's inset is never transitioned").not.toMatch(
+    /margin(?:InlineStart|-inline-start)/,
+  );
+  expect(appShell, "the glide reads the navigation timing").toContain(
+    'getMotionTiming("navigation")',
+  );
+  // The floating Scan weight pill is genuinely `position: fixed; bottom: 0`, so
+  // it lifts on the compositor and follows a stepped keyboard on `translate`.
+  const weightInput = readSource("weight-input.css");
+  const scanPill = tight(ruleBlock(weightInput, ".weight-scan-pill"));
+  expect(scanPill, "the Scan pill pins at bottom 0").toContain("bottom:0;");
+  expect(
+    scanPill,
+    "the Scan pill lifts on the compositor, with the offset its row measured",
+  ).toContain("translate:-50%calc(-1*max(");
+  expect(
+    weightInput,
+    "a stepped keyboard moves the pill's translate, never its bottom",
+  ).toMatch(
+    /:root\[data-keyboard-animated="false"\] \.weight-scan-pill\s*\{[^}]*translate var\(--duration-morph-open\) var\(--ease-morph\)/,
+  );
+
+  /* Register filter chips: one GPU FLIP, never a resting transform. */
+  expect(
+    registerControls,
+    "the chip row FLIP reads the shared timing",
+  ).toContain('getMotionTiming(deltaY < 0 ? "enter" : "exit")');
+  const flipAt = registerControls.indexOf("function animateFlip(");
+  expect(flipAt, "the toolbar owns one FLIP helper").toBeGreaterThan(0);
+  const flip = registerControls.slice(
+    flipAt,
+    registerControls.indexOf("\nexport function RegisterToolbar", flipAt),
+  );
+  expect(flip, "the FLIP ends on no resting transform").toContain(
+    '{ transform: "translate3d(0, 0, 0)" }',
+  );
+  expect(
+    flip,
+    "no `fill` survives the FLIP, so sticky table headers keep working",
+  ).not.toContain("fill");
+});

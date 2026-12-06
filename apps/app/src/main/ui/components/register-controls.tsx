@@ -189,6 +189,83 @@ export function RegisterHeading({
   );
 }
 
+/** Where one filter chip or the Clear all button rested in the last snapshot. */
+type RegisterFlipSpot = { left: number; top: number };
+
+/**
+ * The toolbar's last settled geometry, recorded only when the filter chips
+ * change. `height` is the toolbar's own height rather than the chip row's,
+ * because it carries the row and the gap above it: that total is exactly how
+ * far the rows below have to travel.
+ */
+type RegisterFlipSnapshot = {
+  signature: string;
+  width: number;
+  height: number;
+  chips: Map<string, RegisterFlipSpot>;
+};
+
+/** The translate a computed transform still paints, `0` when it paints none. */
+function paintedShift(element: HTMLElement): { x: number; y: number } {
+  const transform = getComputedStyle(element).transform;
+  if (!transform || transform === "none") return { x: 0, y: 0 };
+  const values = transform
+    .slice(transform.indexOf("(") + 1, transform.lastIndexOf(")"))
+    .split(",");
+  // `matrix()` reaches the translate at its fifth and sixth numbers,
+  // `matrix3d()` at the thirteenth and fourteenth of its sixteen.
+  const translate = transform.startsWith("matrix3d") ? 12 : 4;
+  const x = Number(values[translate]);
+  const y = Number(values[translate + 1]);
+  return {
+    x: Number.isFinite(x) ? x : 0,
+    y: Number.isFinite(y) ? y : 0,
+  };
+}
+
+/**
+ * Stops a FLIP that is still in flight and reports the shift it was painting,
+ * so a rapid toggle starts the next one from where the element is drawn.
+ */
+function takePaintedShift(
+  element: HTMLElement,
+  motions: Map<HTMLElement, Animation>,
+): { x: number; y: number } {
+  const motion = motions.get(element);
+  if (!motion) return { x: 0, y: 0 };
+  const painted = paintedShift(element);
+  motion.cancel();
+  motions.delete(element);
+  return painted;
+}
+
+/**
+ * One GPU-only FLIP: the element starts at the shift it lost and glides to its
+ * new place on the compositor. The keyframes end on a zero translate and carry
+ * no fill, so nothing keeps a resting transform once the travel ends and the
+ * sticky register header, its scroll timeline and hit testing stay unbroken.
+ */
+function animateFlip(
+  element: HTMLElement,
+  from: { x: number; y: number },
+  timing: { duration: number; easing: string },
+  motions: Map<HTMLElement, Animation>,
+) {
+  if (typeof element.animate !== "function") return;
+  const motion = element.animate(
+    [
+      { transform: `translate3d(${from.x}px, ${from.y}px, 0)` },
+      { transform: "translate3d(0, 0, 0)" },
+    ],
+    { duration: timing.duration, easing: timing.easing },
+  );
+  motions.set(element, motion);
+  const forget = () => {
+    if (motions.get(element) === motion) motions.delete(element);
+  };
+  void motion.finished.then(forget, forget);
+}
+
 export function RegisterToolbar<Key extends string>({
   title,
   description,
@@ -239,6 +316,21 @@ export function RegisterToolbar<Key extends string>({
 }) {
   const phone = useFormFactor();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // The filter chip row mounts, unmounts and re-wraps in one frame, which
+  // moves every row below it by a row height. These hold the resting geometry
+  // and the motions in flight, so that travel becomes a GPU FLIP.
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const flipMotions = useRef<Map<HTMLElement, Animation>>(new Map());
+  const flipSnapshot = useRef<RegisterFlipSnapshot | null>(null);
+  // Keyed on the filter composition - each key with the label it shows, so
+  // swapping a filter's value for one whose label wraps refreshes the snapshot
+  // - plus whether `Clear all` is mounted (`count !== 0`): the things that
+  // change the toolbar's height. Scrolling, resizing and routine data refreshes
+  // must never start a FLIP.
+  const filterSignature = `${filters
+    .map((filter) => `${filter.key}=${filter.label}`)
+    .join("\u0000")}|${String(count !== 0)}`;
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
   const pending = loading || (total === undefined && count === undefined);
@@ -339,8 +431,70 @@ export function RegisterToolbar<Key extends string>({
       )}
     </div>
   );
+  useLayoutEffect(() => {
+    const tools = toolsRef.current;
+    if (!tools) return;
+    const chips = chipsRef.current;
+    const bounds = tools.getBoundingClientRect();
+    const chipElements = chips
+      ? Array.from(chips.querySelectorAll<HTMLElement>("[data-filter-chip]"))
+      : [];
+    const measured = chipElements.map((element) => ({
+      element,
+      key: element.dataset.filterChip ?? "",
+      // Layout offsets rather than painted rects: a chip still gliding from the
+      // last FLIP reports where it belongs, and its own shift is read apart.
+      spot: { left: element.offsetLeft, top: element.offsetTop },
+    }));
+    const prev = flipSnapshot.current;
+    flipSnapshot.current = {
+      signature: filterSignature,
+      width: bounds.width,
+      height: bounds.height,
+      chips: new Map(measured.map(({ key, spot }) => [key, spot])),
+    };
+    // The first snapshot is simply the resting layout.
+    if (!prev || prev.signature === filterSignature) return;
+    // A width change is a window or breakpoint resize: the new layout stands.
+    if (Math.abs(bounds.width - prev.width) > 1) return;
+    const deltaY = prev.height - bounds.height;
+    if (Math.abs(deltaY) >= 1) {
+      // Growing content enters, shrinking content leaves. Reduced motion
+      // resolves both to a zero duration, so neither starts.
+      const timing = getMotionTiming(deltaY < 0 ? "enter" : "exit");
+      // Everything after the toolbar in the same column travels with the row.
+      const below: HTMLElement[] = [];
+      let passed = false;
+      for (const sibling of tools.parentElement?.children ?? []) {
+        if (sibling === tools) passed = true;
+        else if (passed && sibling instanceof HTMLElement) below.push(sibling);
+      }
+      for (const sibling of below) {
+        const painted = takePaintedShift(sibling, flipMotions.current);
+        if (timing.duration === 0) continue;
+        animateFlip(
+          sibling,
+          { x: 0, y: deltaY + painted.y },
+          timing,
+          flipMotions.current,
+        );
+      }
+    }
+    // Chips that survive move when a neighbour arrives or leaves.
+    const chipTiming = getMotionTiming("enter");
+    for (const { element, key, spot } of measured) {
+      const before = prev.chips.get(key);
+      if (!before) continue;
+      const painted = takePaintedShift(element, flipMotions.current);
+      if (chipTiming.duration === 0) continue;
+      const dx = before.left - spot.left + painted.x;
+      const dy = before.top - spot.top + painted.y;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      animateFlip(element, { x: dx, y: dy }, chipTiming, flipMotions.current);
+    }
+  }, [filterSignature]);
   return (
-    <div className="register-tools">
+    <div className="register-tools" ref={toolsRef}>
       <RegisterHeading
         title={title}
         count={count}
@@ -450,18 +604,25 @@ export function RegisterToolbar<Key extends string>({
           {filters.length > 0 && (
             <div
               className="register-filter-chips"
+              ref={chipsRef}
               role="group"
               aria-label="Active filters"
             >
               {filters.map((filter) => (
                 <RegisterFilterChip
                   key={filter.key}
+                  chipKey={filter.key}
                   label={filter.label}
                   onRemove={filter.onRemove}
                 />
               ))}
               {count !== 0 && (
-                <Button variant="ghost" size="sm" onClick={onClearAll}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-filter-chip="__clear_all__"
+                  onClick={onClearAll}
+                >
                   Clear all
                 </Button>
               )}
@@ -480,17 +641,21 @@ export function RegisterToolbar<Key extends string>({
  */
 async function animateFilterChipExit(element: HTMLElement): Promise<void> {
   if (typeof element.animate !== "function") return;
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  if (reduced?.matches) return;
+  // Reduced motion resolves this to a zero duration, so no motion starts.
   const { duration, easing } = getMotionTiming("exit");
   if (duration === 0) return;
-  // The chip's enter animation owns the same properties; drop it so the exit
-  // is the one on screen.
+  // A FLIP may still be gliding this chip. The chip's enter animation and that
+  // FLIP both own `transform`, so both are dropped, and the exit starts from
+  // the shift the chip was painting instead of snapping it sideways first.
+  const painted = paintedShift(element);
   for (const running of element.getAnimations()) running.cancel();
   try {
     await element.animate(
       [
-        { opacity: 1, transform: "none" },
+        {
+          opacity: 1,
+          transform: `translate3d(${painted.x}px, ${painted.y}px, 0) scale(1)`,
+        },
         { opacity: 0, transform: "scale(0.95)" },
       ],
       // Hold the faded chip until the state update removes it.
@@ -507,9 +672,11 @@ async function animateFilterChipExit(element: HTMLElement): Promise<void> {
  * it today, and a second click during the exit is ignored.
  */
 function RegisterFilterChip({
+  chipKey,
   label,
   onRemove,
 }: {
+  chipKey: string;
   label: string;
   onRemove: () => void;
 }) {
@@ -520,7 +687,10 @@ function RegisterFilterChip({
     const element = event.currentTarget;
     void (async () => {
       await animateFilterChipExit(element);
-      onRemove();
+      // `Clear all` can unmount this chip during its own exit, and a removed
+      // chip must never fire the filter state change after the row it belonged
+      // to is already gone.
+      if (element.isConnected) onRemove();
     })();
   };
   return (
@@ -529,6 +699,7 @@ function RegisterFilterChip({
       size="sm"
       shape="capsule"
       className="register-filter-chip"
+      data-filter-chip={chipKey}
       aria-label={`Remove ${label} filter`}
       onClick={handleRemove}
     >

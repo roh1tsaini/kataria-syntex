@@ -6,14 +6,14 @@
 /* Phone full pages: the Scan action floats centered just above the soft
    keyboard, or above the page's bottom action bar, while a weight field has
    focus. Solid surface, so no backdrop blur to pay for. Sheets dock their own
-   in-card Scan button instead of floating one. */
+   in-card Scan button instead of floating one. The pill keeps `bottom: 0` and
+   lifts on the GPU `translate` with the offset its scan row measured, so every
+   keyboard frame only recomposes; the `weight-scan-pill-in` keyframe keeps its
+   own `transform` and composes with that standalone `translate`. */
 .weight-scan-pill {
   position: fixed;
   z-index: 60;
-  bottom: max(
-    calc(var(--weight-scan-pill-offset, 0px) + var(--space-3)),
-    var(--safe-area-inset-bottom)
-  );
+  bottom: 0;
   left: 50%;
   display: inline-flex;
   min-height: max(var(--control-h), var(--touch-min));
@@ -29,13 +29,31 @@
   font-size: var(--text-body);
   font-weight: 500;
   white-space: nowrap;
-  translate: -50% 0;
+  translate: -50%
+    calc(
+      -1 *
+        max(
+          calc(var(--weight-scan-pill-offset, 0px) + var(--space-3)),
+          var(--safe-area-inset-bottom)
+        )
+    );
   animation: weight-scan-pill-in var(--duration-morph-open) var(--ease-morph);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Where the platform reports the keyboard in one step, the pill glides to the
+   seat its scan row measured on the same morph curve the page's action bar
+   takes, so the two never separate; a platform that animates the inset itself
+   moves `translate` frame by frame already. */
+:root[data-keyboard-animated="false"] .weight-scan-pill {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    translate var(--duration-morph-open) var(--ease-morph);
 }
 
 .weight-scan-pill > svg {
