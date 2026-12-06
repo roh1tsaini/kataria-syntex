@@ -3,7 +3,6 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { nearestScrollContainer } from "@/ui/components/work-page";
-import { fmtInt } from "@kataria-syntex/shared/format";
 
 function useEdgeAutoLoad(
   nodeRef: RefObject<HTMLDivElement | null>,
@@ -128,32 +127,27 @@ export function RegisterServerEnd({
     version: shown,
   });
 
-  // Everything is loaded: a list of five records or fewer still states its
-  // count, but the footer band would be taller than the records it closes.
-  const compact = !active && total > 0 && shown >= total && total <= 5;
-
+  // The list never states a total at its end: the heading count pill owns it,
+  // and this row is a loading or error band at most. The bare sentinel holds
+  // the virtual window's scroll anchor and the scroll-to-load trigger, so it
+  // stays mounted as a zero-height, empty box that draws nothing.
   return (
-    <div className="register-reveal-end" data-compact={compact || undefined}>
+    <div className="register-server-end" data-shown={shown} data-total={total}>
       <div ref={sentinelRef} aria-hidden="true" />
-      <p
-        role="status"
-        data-state={loading ? "loading" : error ? "error" : "count"}
-      >
-        {loading && <Spinner aria-hidden />}
-        {loading
-          ? "Loading more records…"
-          : error
-            ? friendlyError(error, "Could not load more records.")
-            : !active && total > 0 && shown >= total
-              ? total === 1
-                ? "Showing 1 record"
-                : `Showing all ${fmtInt(total)} records`
-              : `Showing ${fmtInt(shown)} of ${fmtInt(total)} records`}
-      </p>
-      {error && (
-        <Button variant="outline" size="sm" onClick={() => void load()}>
-          Try again
-        </Button>
+      {(loading || error) && (
+        <div className="register-reveal-end">
+          <p role="status" data-state={loading ? "loading" : "error"}>
+            {loading && <Spinner aria-hidden />}
+            {loading
+              ? "Loading more records…"
+              : friendlyError(error, "Could not load more records.")}
+          </p>
+          {error && (
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              Try again
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

@@ -597,7 +597,7 @@
 
   .perm-medallion,
   .perm-row-tile {
-    border: 1px solid CanvasText;
+    border: var(--border-w) solid CanvasText;
   }
 
   .perm-reasons-dot {

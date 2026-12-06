@@ -210,18 +210,13 @@
   --work-tab-bar-h: 52px;
   --sidebar-w: 248px;
   --sidebar-icon-size: var(--icon-size);
-  --phone-nav-max-w: 312px;
+  --phone-nav-max-w: 320px;
   --phone-nav-peek: 56px;
   --phone-nav-swipe-w: 20px;
   --phone-nav-w: min(
     var(--phone-nav-max-w),
     calc(100vw - var(--phone-nav-peek))
   );
-  /* How far the lifted phone page card shrinks while the drawer is open. The
-     card scales by minus this amount around its left edge, so it detaches from
-     the top and bottom edges by the same margin and reads as a floating
-     screen above the sidebar. */
-  --phone-nav-page-shrink: 0.07;
   --sheet-top-gap: 16px;
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
@@ -435,22 +430,38 @@
   --surface-hover: color-mix(in srgb, var(--card), var(--foreground) 4%);
   --surface-active: color-mix(in srgb, var(--card), var(--foreground) 9%);
   --input-hover: color-mix(in srgb, var(--input), var(--foreground) 18%);
+  /* A crisp hairline for rounded chrome — pills, chips, work tabs, the
+     segmented choice indicator and the floating navigation circles: an alpha
+     step of the foreground instead of a fixed tone, so one recipe reads the
+     same on every skin in both modes, and hover only deepens the alpha. Form
+     fields keep their own opaque --input and --input-hover. The step itself is
+     a token, so a weaker contrast setting only lowers the alpha, while every
+     promoting step below, including reduced transparency, high contrast and
+     forced colors, still wins with an opaque edge. */
+  --control-border-alpha: 10%;
+  --control-border-hover-alpha: 20%;
+  --control-border: color-mix(
+    in srgb,
+    var(--foreground) var(--control-border-alpha),
+    transparent
+  );
+  --control-border-hover: color-mix(
+    in srgb,
+    var(--foreground) var(--control-border-hover-alpha),
+    transparent
+  );
+  --chip-active-border: color-mix(in srgb, var(--primary) 26%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--card) 50%,
+    var(--card) 72%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--border) 78%,
+    var(--foreground) 11%,
     transparent
   );
-  --navigation-control-highlight: color-mix(
-    in srgb,
-    var(--card) 92%,
-    transparent
-  );
-  --navigation-control-hover: color-mix(in srgb, var(--card) 86%, transparent);
+  --navigation-control-hover: color-mix(in srgb, var(--card) 90%, transparent);
   --navigation-control-active: color-mix(
     in srgb,
     var(--card),
@@ -505,10 +516,6 @@
   --sliding-thumb: var(--card);
   --phone-bar-surface: color-mix(in srgb, var(--background) 80%, transparent);
   --scrim: rgb(15 17 28 / 42%);
-  /* The paused phone page under an open drawer only steps back a little: the
-     lifted card keeps its own brightness so it reads as a floating screen, not
-     a sheet behind a heavy scrim. */
-  --drawer-page-veil: rgb(15 17 28 / 6%);
   --overlay-scrim: rgb(15 17 28 / 22%);
   /* Plain scrim once overlays drop their backdrop blur. */
   --overlay-scrim-solid: rgb(15 17 28 / 38%);
@@ -519,7 +526,8 @@
   --surface-edge: none;
   /* Layered elevation: a tight contact shadow plus a soft ambient spread. */
   --shadow-surface: 0 1px 2px rgb(20 24 44 / 4%);
-  --shadow-control: 0 1px 2px rgb(20 24 44 / 6%), 0 1px 1px rgb(20 24 44 / 2%);
+  --shadow-control:
+    0 1px 2px rgb(20 24 44 / 5%), 0 2px 6px -1px rgb(20 24 44 / 4%);
   /* A neutral contact shadow; a primary-tinted glow reads as decoration. */
   --shadow-primary:
     0 1px 2px rgb(20 24 44 / 16%), 0 1px 1px rgb(20 24 44 / 6%),
@@ -527,12 +535,11 @@
   --shadow-popover:
     0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
     0 18px 36px -10px rgb(20 24 44 / 16%);
-  /* The lifted phone page card floats above the sidebar: a hairline ring, a
-     tight contact layer, a wide ambient spread and a low drop under the card,
-     so the whole perimeter reads as an edge against both modes. */
+  /* The sliding page casts one clean edge across the sidebar it covers: a
+     tight contact layer and a soft left spread, so the seam reads as a lifted
+     page without drawing a ring around the screen. */
   --shadow-drawer:
-    0 0 0 var(--border-w) var(--border), -4px 0 20px -4px rgb(20 24 44 / 10%),
-    -16px 0 48px -8px rgb(20 24 44 / 16%), 0 16px 40px -12px rgb(20 24 44 / 12%);
+    -2px 0 12px rgb(20 24 44 / 10%), -1px 0 3px rgb(20 24 44 / 6%);
   --shadow-float:
     0 2px 4px rgb(20 24 44 / 4%), 0 12px 28px -6px rgb(20 24 44 / 12%),
     0 36px 80px -16px rgb(20 24 44 / 24%);
@@ -571,37 +578,36 @@
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   --phone-bar-surface: color-mix(in srgb, var(--background) 92%, transparent);
   --scrim: rgb(4 6 12 / 65%);
-  --drawer-page-veil: rgb(0 0 0 / 12%);
   --overlay-scrim: rgb(4 6 12 / 46%);
   --overlay-scrim-solid: rgb(4 6 12 / 62%);
+  --control-border-alpha: 9%;
+  --control-border-hover-alpha: 18%;
+  --chip-active-border: color-mix(in srgb, var(--primary) 24%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--card) 48%,
+    var(--popover) 72%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--foreground) 12%,
-    var(--border)
-  );
-  --navigation-control-highlight: color-mix(
-    in srgb,
-    var(--foreground) 10%,
+    var(--foreground) 11%,
     transparent
   );
-  --navigation-control-hover: color-mix(in srgb, var(--card) 84%, transparent);
-  /* Dark elevation relies on surface lightness; a faint top highlight keeps
-     floating edges crisp against the darker page. */
+  --navigation-control-hover: color-mix(
+    in srgb,
+    var(--popover) 88%,
+    transparent
+  );
+  /* Dark elevation relies on surface lightness; the calibrated hairline on
+     each control carries the floating edge. */
   --shadow-surface: 0 1px 2px rgb(0 0 0 / 18%);
-  --shadow-control: 0 1px 2px rgb(0 0 0 / 26%), 0 1px 1px rgb(0 0 0 / 12%);
+  --shadow-control: 0 2px 8px -2px rgb(0 0 0 / 36%), 0 1px 2px rgb(0 0 0 / 20%);
   --shadow-primary:
     0 1px 2px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 16%);
   --shadow-popover:
     inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
     0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
-  --shadow-drawer:
-    0 0 0 var(--border-w) var(--border), -4px 0 24px -4px rgb(0 0 0 / 40%),
-    -18px 0 52px -8px rgb(0 0 0 / 55%), 0 18px 44px -12px rgb(0 0 0 / 45%);
+  --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
   --shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
     0 16px 36px -8px rgb(0 0 0 / 40%), 0 44px 88px -18px rgb(0 0 0 / 52%);
@@ -652,8 +658,8 @@
   --muted-foreground: #a5a7b0;
   --accent: #222841;
   --accent-foreground: #baceff;
-  --border: #36383d;
-  --input: #5c5e63;
+  --border: #2d2f34;
+  --input: #4e4f54;
   --sidebar: #0c0d11;
 }
 
@@ -689,8 +695,8 @@
   --muted-foreground: #a2a8b0;
   --accent: #172c40;
   --accent-foreground: #a4d6ff;
-  --border: #35393c;
-  --input: #5b5f62;
+  --border: #2c3033;
+  --input: #4c5053;
   --sidebar: #0b0e11;
 }
 
@@ -726,8 +732,8 @@
   --muted-foreground: #a2aaa3;
   --accent: #1c301f;
   --accent-foreground: #b0dfb6;
-  --border: #353936;
-  --input: #5b5f5c;
+  --border: #2c302d;
+  --input: #4d504d;
   --sidebar: #0b0e0b;
 }
 
@@ -763,8 +769,8 @@
   --muted-foreground: #9eaab1;
   --accent: #1a2d38;
   --accent-foreground: #b6d6eb;
-  --border: #33393d;
-  --input: #595f63;
+  --border: #2a3034;
+  --input: #4b5054;
   --sidebar: #090e11;
 }
 
@@ -800,8 +806,8 @@
   --muted-foreground: #a6a8aa;
   --accent: #323438;
   --accent-foreground: #f0f1f3;
-  --border: #37383a;
-  --input: #5d5e60;
+  --border: #2e2f31;
+  --input: #4e4f51;
   --sidebar: #0d0d0e;
 }
 
@@ -1161,6 +1167,7 @@
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-surface);
     background: var(--card);
+    background-clip: padding-box;
     box-shadow: var(--surface-edge);
   }
 }
@@ -1211,6 +1218,7 @@
       var(--popover) var(--overlay-popover-tint),
       transparent
     );
+    background-clip: padding-box;
   }
 }
 
@@ -1366,12 +1374,16 @@
   :root,
   [data-skin],
   .dark,
-  .dark [data-skin] {
+  .dark [data-skin],
+  :root[data-border-contrast="subtle"],
+  :root[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
     --navigation-control-backdrop-filter: none;
     --navigation-control-surface: var(--card);
     --navigation-control-border: var(--border);
-    --navigation-control-highlight: var(--card);
     --navigation-control-hover: var(--surface-hover);
+    --control-border: var(--border);
+    --control-border-hover: var(--input-hover);
+    --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
     --phone-bar-surface: var(--background);
   }
 }
@@ -1432,8 +1444,8 @@
   --contrast-swatch-green: #79d3a0;
   --contrast-swatch-amber: #efb55a;
   --contrast-swatch-rose: #f491ad;
-  --contrast-border-mix: 14%;
-  --contrast-input-mix: 32%;
+  --contrast-border-mix: 10%;
+  --contrast-input-mix: 25%;
   --contrast-muted-mix: 8%;
 }
 
@@ -1471,8 +1483,8 @@
   --contrast-input-mix: 30%;
 }
 :root.dark[data-border-contrast="subtle"] {
-  --contrast-border-mix: 12%;
-  --contrast-input-mix: 28%;
+  --contrast-border-mix: 6%;
+  --contrast-input-mix: 18%;
 }
 :root[data-border-contrast="strong"] {
   --contrast-border-mix: 30%;
@@ -1552,19 +1564,48 @@
     color-mix(in srgb, var(--foreground) var(--contrast-input-mix), var(--card))
   );
 }
+/* Subtle is the one Border contrast step that weakens instead of strengthens,
+   so it lands before the promoting steps: it lowers the hairline alphas and
+   pins navigation circles to the control edge once, at (0,2,0). Both modes
+   then resolve that single sentence against their own alpha, and every later
+   opaque step below beats it in both modes while keeping Subtle's own weaker
+   --border mix, including any Contrast color tint. */
+:root[data-border-contrast="subtle"],
+:root[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
+  --control-border-alpha: 7%;
+  --control-border-hover-alpha: 15%;
+  --navigation-control-border: var(--control-border);
+}
+/* Dark only lowers the alphas, never the navigation rule: restating it at
+   (0,3,0) would outrank every later (0,2,0) opaque step. */
+:root.dark[data-border-contrast="subtle"],
+:root.dark[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
+  --control-border-alpha: 6%;
+  --control-border-hover-alpha: 13%;
+}
+/* Every later opaque step — Strong or Bold border contrast, any Contrast
+   color, Solid surfaces, High and Maximum — swaps the hairline for --border
+   and lifts the selected chip's edge with it. */
 :root:is(
   [data-contrast="high"],
   [data-contrast="max"],
   [data-border-contrast="strong"],
-  [data-border-contrast="bold"]
+  [data-border-contrast="bold"],
+  [data-contrast-color],
+  [data-solid-surfaces="true"]
 ),
 :root:is(
     [data-contrast="high"],
     [data-contrast="max"],
     [data-border-contrast="strong"],
-    [data-border-contrast="bold"]
+    [data-border-contrast="bold"],
+    [data-contrast-color],
+    [data-solid-surfaces="true"]
   )
   [data-skin]:not([data-mode-preview]) {
+  --control-border: var(--border);
+  --control-border-hover: var(--input-hover);
+  --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
   --navigation-control-border: var(--border);
 }
 /* High and Maximum separate canvas, cards and muted fills, and keep
@@ -1604,13 +1645,16 @@
     var(--background)
   );
   --ring: var(--foreground);
+  --chip-active-border: var(--primary);
 }
 /* A chosen contrast color also draws the keyboard focus ring. */
 :root[data-contrast-color],
 :root[data-contrast-color] [data-skin]:not([data-mode-preview]) {
   --ring: var(--contrast-ink, var(--primary));
 }
-/* Solid surfaces, also part of High and Maximum: no frosted glass. */
+/* Solid surfaces, also part of High and Maximum: no frosted glass. Its edges
+   close with every other promoting step above, so circles, chips and fields
+   share one opaque outline instead of a translucent one over a flat fill. */
 :root:is(
   [data-solid-surfaces="true"],
   [data-contrast="high"],
@@ -1624,8 +1668,6 @@
   [data-skin]:not([data-mode-preview]) {
   --navigation-control-backdrop-filter: none;
   --navigation-control-surface: var(--card);
-  --navigation-control-border: var(--border);
-  --navigation-control-highlight: var(--card);
   --navigation-control-hover: var(--surface-hover);
   --phone-bar-surface: var(--background);
   --overlay-backdrop-filter: none;
@@ -1637,22 +1679,51 @@
   --surface-edge: none;
 }
 /* OS high contrast is a floor above every skin palette and app contrast
-   setting, in both light and dark modes. */
+   setting, in both light and dark modes. Doubling :root lifts the floor to
+   (0,2,0) and above, so it outranks the (0,2,0) promoting, Solid, Maximum and
+   Subtle steps instead of losing --chip-active-border to them on the light
+   root, which alone carries no class or attribute. */
 @media (prefers-contrast: more) {
-  :root,
-  :root.dark,
-  :root[data-skin],
-  :root.dark[data-skin],
-  :root:is([data-contrast], [data-border-contrast], [data-contrast-color]),
-  :root.dark:is([data-contrast], [data-border-contrast], [data-contrast-color]),
+  :root:root,
+  :root:root.dark,
+  :root:root[data-skin],
+  :root:root.dark[data-skin],
+  :root:root:is(
+      [data-contrast],
+      [data-border-contrast],
+      [data-contrast-color],
+      [data-solid-surfaces="true"]
+    ),
+  :root:root.dark:is(
+      [data-contrast],
+      [data-border-contrast],
+      [data-contrast-color],
+      [data-solid-surfaces="true"]
+    ),
   [data-skin],
   .dark [data-skin],
   [data-mode-preview][data-skin],
   :root.dark [data-mode-preview][data-skin],
-  :root:is([data-contrast], [data-border-contrast], [data-contrast-color])
+  :root:is(
+      [data-contrast],
+      [data-border-contrast],
+      [data-contrast-color],
+      [data-solid-surfaces="true"]
+    )
+    [data-skin]:not([data-mode-preview]),
+  :root.dark:is(
+      [data-contrast],
+      [data-border-contrast],
+      [data-contrast-color],
+      [data-solid-surfaces="true"]
+    )
     [data-skin]:not([data-mode-preview]) {
     --border: var(--foreground);
     --input: var(--foreground);
+    --control-border: var(--foreground);
+    --control-border-hover: var(--foreground);
+    --chip-active-border: var(--foreground);
+    --navigation-control-border: var(--foreground);
   }
   :root,
   :root:is([data-contrast], [data-border-contrast], [data-contrast-color]) {

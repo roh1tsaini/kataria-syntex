@@ -106,9 +106,11 @@ for (const theme of ["light", "dark"] as const) {
       page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(page.getByLabel("Order summary")).toBeVisible();
-    await expect(page.locator(".register-reveal-end")).toContainText(
-      /Showing all \d+ records|1 record/,
-    );
+    // The register states no total at its end: the heading pill owns the count.
+    await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+    await expect(page.locator(".register-server-end")).toHaveText("");
+    await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
+    await expect(page.locator(".register-result-count")).toBeVisible();
     if (!isMobile) {
       // Narrowing the list in place is the wide register's own field; phone
       // searches the Search page, so its list never narrows while typing.
@@ -1008,9 +1010,13 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
     expect(response.status).toBe(201);
   }
   await page.goto("/orders");
-  await expect(page.locator(".register-reveal-end")).toContainText(
-    /Showing 50 of 264 records/,
-  );
+  const scroller = page.locator(".register-server-end");
+  await expect(scroller).toHaveAttribute("data-shown", "50");
+  await expect(scroller).toHaveAttribute("data-total", "264");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(scroller).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   // Server-side sort works on the full dataset without a partial-sort disclaimer.
   if (isMobile) {
     await page
@@ -1039,15 +1045,22 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
     0,
   );
 
+  // The end anchor is a zero-height box, so scroll the nearest scrolling
+  // ancestor to its bottom instead of the anchor itself.
+  const scrollToBottom = () =>
+    scroller.evaluate((node) => {
+      let cur: HTMLElement | null = node.parentElement;
+      while (cur && cur.scrollHeight <= cur.clientHeight + 1)
+        cur = cur.parentElement;
+      if (cur) cur.scrollTop = cur.scrollHeight;
+    });
+
   // Scroll through 6 batches (264 orders) so maxPages caps retained pages at 5 (<= 250).
-  const scroller = page.locator(".register-reveal-end");
-  for (let step = 0; step < 12; step++) {
-    const text = await scroller.textContent();
-    if (text?.includes("214 of 264")) break;
-    await scroller.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(150);
+  for (const shown of ["100", "150", "200", "250", "214"]) {
+    await scrollToBottom();
+    await expect(scroller).toHaveAttribute("data-shown", shown);
+    await expect(scroller).toHaveAttribute("data-total", "264");
   }
-  await expect(scroller).toContainText(/Showing 214 of 264 records/);
 
   // Scroll back up to trigger RegisterServerStart (edge=prev), then scroll to row 0.
   const scrollTopToZero = async () => {

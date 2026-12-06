@@ -169,6 +169,7 @@
   touch-action: pan-x pan-y;
   border-radius: var(--radius-full);
   background: transparent;
+  background-clip: padding-box;
   color: var(--muted-foreground);
   transition:
     translate var(--tab-slide-duration, var(--duration-tab-reorder))
@@ -200,7 +201,7 @@
 }
 .work-tab[data-active="true"] {
   background: var(--card);
-  border-color: var(--border);
+  border-color: var(--control-border);
   color: var(--foreground);
   font-weight: 500;
   box-shadow: var(--shadow-control);
@@ -259,6 +260,7 @@
   /* A transparent edge that forced colors still draws. */
   border: var(--border-w) solid transparent;
   border-radius: var(--radius-full);
+  background-clip: padding-box;
   color: var(--muted-foreground);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -288,7 +290,7 @@
   height: calc(var(--icon-size) * 0.875);
 }
 .work-tab-add {
-  border-color: var(--border);
+  border-color: var(--control-border);
   background: var(--card);
   box-shadow: var(--shadow-control);
 }
@@ -299,7 +301,7 @@
 }
 @media (hover: hover) {
   .work-tab-add:not(:disabled):hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
   }
@@ -457,20 +459,15 @@
 }
 .whatsapp-account-pill,
 .whatsapp-toolbar-icon {
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--foreground);
   box-shadow: var(--shadow-control);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
-}
-/* Dark mode: the stronger input edge keeps both controls crisp on the
-   near-black canvas. */
-.dark .whatsapp-account-pill,
-.dark .whatsapp-toolbar-icon {
-  border-color: var(--input);
 }
 .whatsapp-account-pill {
   display: inline-flex;
@@ -533,14 +530,9 @@
 @media (hover: hover) {
   .whatsapp-account-pill:not(:disabled):hover,
   .whatsapp-toolbar-icon:not(:disabled):hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
-  }
-
-  .dark .whatsapp-account-pill:not(:disabled):hover,
-  .dark .whatsapp-toolbar-icon:not(:disabled):hover {
-    border-color: var(--input-hover);
   }
 }
 .whatsapp-account-pill:not(:disabled):active,
@@ -596,9 +588,10 @@
   min-height: var(--touch-min);
   flex: none;
   padding: var(--space-0-5) var(--space-3);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--foreground);
   font-weight: 500;
   transition:
@@ -607,7 +600,7 @@
 }
 @media (hover: hover) {
   .whatsapp-waiting-switch:not(:disabled):hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
     background: var(--surface-hover);
   }
 }

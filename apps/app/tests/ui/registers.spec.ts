@@ -217,7 +217,7 @@ async function choose(page: Page, field: string, option: string) {
 async function expectNoOverflow(page: Page) {
   const issues = await page
     .locator(
-      ".ui-register, .ui-register td, .register-toolbar, .register-filter-chip, .register-reveal-end, .register-filter-panel [data-slot=select-trigger]",
+      ".ui-register, .ui-register td, .register-toolbar, .register-filter-chip, .register-server-end, .register-filter-panel [data-slot=select-trigger]",
     )
     .evaluateAll((elements) =>
       elements.flatMap((element) => {
@@ -605,11 +605,16 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
     fulfillRawRegisterPage(route, entries, stock),
   );
   await page.goto("/raw-material");
-  const end = page.locator(".register-reveal-end p");
+  const end = page.locator(".register-server-end");
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
   // The page scrolls the register on every layout.
   const scrollRegion = page.locator(".shell-scroll:visible").first();
-  await expect(end).toHaveText("Showing 50 of 115 records");
+  await expect(end).toHaveAttribute("data-shown", "50");
+  await expect(end).toHaveAttribute("data-total", "115");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(end).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   await expect(
     page.locator(
       ".ui-register .register-summary, .ui-register .register-toolbar",
@@ -639,7 +644,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
     0,
     await scrollRegion.evaluate((element) => element.scrollHeight),
   );
-  await expect(end).toHaveText("Showing 100 of 115 records");
+  await expect(end).toHaveAttribute("data-shown", "100");
   if (wide) {
     // The table header sticks to the top of the scrolling page.
     const heading = page
@@ -664,7 +669,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing 100 of 115 records");
+  await expect(end).toHaveAttribute("data-shown", "100");
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -675,7 +680,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing all 115 records");
+  await expect(end).toHaveAttribute("data-shown", "115");
   await expect(page.locator(".metric-strip")).toHaveText(totals, {
     useInnerText: true,
   });
@@ -704,7 +709,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
     element.scrollTop = 0;
   });
   await chooseSort(page, "Received net kg: low to high");
-  await expect(end).toHaveText("Showing 50 of 115 records");
+  await expect(end).toHaveAttribute("data-shown", "50");
   await expect(visibleRows(page).first()).toContainText("LOT-1");
 
   // Only the wide register narrows in place. Phone searches from a page of its
@@ -713,20 +718,21 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
     const search = page.getByRole("searchbox");
     await search.fill("LOT-115");
     await expect(visibleRows(page)).toHaveCount(1);
-    await expect(end).toHaveText("Showing 1 record");
+    await expect(end).toHaveAttribute("data-shown", "1");
+    await expect(end).toHaveAttribute("data-total", "1");
     await page
       .getByRole("button", { name: "Clear search", exact: true })
       .click();
-    await expect(end).toHaveText("Showing 50 of 115 records");
+    await expect(end).toHaveAttribute("data-shown", "50");
   }
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing 100 of 115 records");
+  await expect(end).toHaveAttribute("data-shown", "100");
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing all 115 records");
+  await expect(end).toHaveAttribute("data-shown", "115");
 });
 
 test("raw material bounds cache to five pages and restores evicted top batches on upward scroll", async ({
@@ -774,20 +780,20 @@ test("raw material bounds cache to five pages and restores evicted top batches o
     fulfillRawRegisterPage(route, entries, stock),
   );
   await page.goto("/raw-material");
-  const end = page.locator(".register-reveal-end p");
-  await expect(end).toHaveText("Showing 50 of 264 records");
+  const end = page.locator(".register-server-end");
+  await expect(end).toHaveAttribute("data-shown", "50");
+  await expect(end).toHaveAttribute("data-total", "264");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(end).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   const scrollRegion = page.locator(".shell-scroll:visible").first();
-  for (const text of [
-    "Showing 100 of 264 records",
-    "Showing 150 of 264 records",
-    "Showing 200 of 264 records",
-    "Showing 250 of 264 records",
-    "Showing 214 of 264 records",
-  ]) {
+  for (const shown of ["100", "150", "200", "250", "214"]) {
     await scrollRegion.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
-    await expect(end).toHaveText(text);
+    await expect(end).toHaveAttribute("data-shown", shown);
+    await expect(end).toHaveAttribute("data-total", "264");
   }
   const previousResponse = page.waitForResponse(
     (response) =>
@@ -799,7 +805,7 @@ test("raw material bounds cache to five pages and restores evicted top batches o
     element.scrollTop = 0;
   });
   await previousResponse;
-  await expect(end).toHaveText("Showing 250 of 264 records");
+  await expect(end).toHaveAttribute("data-shown", "250");
 });
 
 test("company switching clears criteria and restores the default order", async ({
@@ -1027,20 +1033,20 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
   });
 
   await page.goto("/recycle-bin");
-  const end = page.locator(".register-reveal-end p");
-  await expect(end).toHaveText("Showing 50 of 264 records");
+  const end = page.locator(".register-server-end");
+  await expect(end).toHaveAttribute("data-shown", "50");
+  await expect(end).toHaveAttribute("data-total", "264");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(end).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   const scrollRegion = page.locator(".shell-scroll:visible").first();
-  for (const text of [
-    "Showing 100 of 264 records",
-    "Showing 150 of 264 records",
-    "Showing 200 of 264 records",
-    "Showing 250 of 264 records",
-    "Showing 214 of 264 records",
-  ]) {
+  for (const shown of ["100", "150", "200", "250", "214"]) {
     await scrollRegion.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
-    await expect(end).toHaveText(text);
+    await expect(end).toHaveAttribute("data-shown", shown);
+    await expect(end).toHaveAttribute("data-total", "264");
   }
   const prevResponse = page.waitForResponse(
     (res) =>
@@ -1052,7 +1058,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
     node.scrollTop = 0;
   });
   await prevResponse;
-  await expect(end).toHaveText("Showing 250 of 264 records");
+  await expect(end).toHaveAttribute("data-shown", "250");
 });
 
 test("a register without filter fields names its phone toolbar button Sort", async ({

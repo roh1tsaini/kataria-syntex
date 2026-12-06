@@ -205,6 +205,28 @@ test("every heading level takes weight 600 and the heading tracking", () => {
   expect(headings).toContain("text-wrap: balance;");
 });
 
+test("heading figures take the heading line-height", () => {
+  // A large figure reads as a heading, so it takes the one heading
+  // line-height instead of a raw ratio: text size changes then never crop the
+  // number inside its own box.
+  const styles = [
+    ["the weight scan reading", "camera-scanner.css", "\n.weight-scan-value {"],
+    ["the draft totals", "draft-forms.css", "\n.draft-total-value {"],
+  ] as const;
+
+  for (const [label, file, selector] of styles) {
+    const rule = ruleBlock(readSource("styles", file), selector);
+    expect(rule.length, `${label} rule is still there`).toBeGreaterThan(0);
+    expect(rule, `${label} uses the shared heading line-height`).toContain(
+      "line-height: var(--leading-heading);",
+    );
+  }
+
+  expect(globals, "the token keeps its one value").toMatch(
+    /--leading-heading: 1\.2;/,
+  );
+});
+
 test("codes and identifiers keep the system monospace face", () => {
   const code = ruleBlock(globals, ":is(code, kbd, samp, pre, .font-mono)");
   expect(code).toContain("font-family: var(--font-code);");

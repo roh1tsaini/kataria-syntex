@@ -16,7 +16,10 @@
   background: var(--background);
 }
 
-/* Match the app's frosted centered phone header when fullscreen on phone. */
+/* Match the app's frosted centered phone header when fullscreen on phone.
+   `--phone-bar-surface` owns the tint and goes fully opaque under reduced
+   transparency, High or Maximum contrast, solid surfaces and forced colors,
+   so this file keeps no fallback of its own. */
 .weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
   display: grid;
   min-height: calc(
@@ -31,7 +34,7 @@
     )
     max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
     max(var(--gutter), var(--safe-area-inset-left));
-  background: color-mix(in srgb, var(--background) 78%, transparent);
+  background: var(--phone-bar-surface);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -39,24 +42,6 @@
     -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
     backdrop-filter: var(--navigation-control-backdrop-filter);
   }
-}
-
-@media (prefers-reduced-transparency: reduce),
-  (prefers-contrast: more),
-  (forced-colors: active) {
-  .weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
-    background: var(--background);
-  }
-}
-/* Solid surfaces and High or Maximum contrast drop the frosted glass too. */
-:root:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  )
-  .weight-scan[data-presentation="fullscreen"]
-  .camera-scanner-header {
-  background: var(--background);
 }
 
 .weight-scan[data-presentation="fullscreen"] .weight-scan-heading {
@@ -296,7 +281,7 @@
   font-size: var(--text-page);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: var(--leading-heading);
 }
 
 .weight-scan-reading[data-locked="true"] .weight-scan-value {
@@ -329,7 +314,10 @@
   color: var(--warning);
 }
 
-/* Overlay tips on the camera stage so the footer never shifts height. */
+/* Overlay tips on the camera stage so the footer never shifts height.
+   `--overlay-popover-tint` owns the frosted tint and goes fully opaque under
+   reduced transparency, High or Maximum contrast, solid surfaces and forced
+   colors, so this file keeps no fallback of its own. */
 .weight-scan-help {
   position: absolute;
   top: var(--space-grid);
@@ -342,7 +330,12 @@
   padding: var(--control-px);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
-  background: color-mix(in srgb, var(--popover) 92%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--popover) var(--overlay-popover-tint),
+    transparent
+  );
+  background-clip: padding-box;
   color: var(--popover-foreground);
   box-shadow: var(--shadow-popover);
   text-align: start;
@@ -359,23 +352,6 @@
     -webkit-backdrop-filter: var(--popover-backdrop-filter);
     backdrop-filter: var(--popover-backdrop-filter);
   }
-}
-
-@media (prefers-reduced-transparency: reduce),
-  (prefers-contrast: more),
-  (forced-colors: active) {
-  .weight-scan-help {
-    background: var(--popover);
-  }
-}
-/* Solid surfaces and High or Maximum contrast drop the frosted glass too. */
-:root:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  )
-  .weight-scan-help {
-  background: var(--popover);
 }
 
 .weight-scan-help h2 {

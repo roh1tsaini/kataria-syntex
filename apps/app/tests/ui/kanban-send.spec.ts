@@ -462,23 +462,23 @@ test("job sends bounds cache to five pages, skips send-form dependencies on init
   );
 
   await page.goto("/send-to-job-worker");
-  const end = page.locator(".register-reveal-end p");
-  await expect(end).toHaveText("Showing 50 of 264 records");
+  const end = page.locator(".register-server-end");
+  await expect(end).toHaveAttribute("data-shown", "50");
+  await expect(end).toHaveAttribute("data-total", "264");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(end).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   expect(stockFetches).toBe(0);
   expect(masterFetches).toBe(0);
 
   const scrollRegion = page.locator(".shell-scroll:visible").first();
-  for (const text of [
-    "Showing 100 of 264 records",
-    "Showing 150 of 264 records",
-    "Showing 200 of 264 records",
-    "Showing 250 of 264 records",
-    "Showing 214 of 264 records",
-  ]) {
+  for (const shown of ["100", "150", "200", "250", "214"]) {
     await scrollRegion.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
-    await expect(end).toHaveText(text);
+    await expect(end).toHaveAttribute("data-shown", shown);
+    await expect(end).toHaveAttribute("data-total", "264");
   }
 
   const prevResponse = page.waitForResponse(
@@ -491,5 +491,5 @@ test("job sends bounds cache to five pages, skips send-form dependencies on init
     node.scrollTop = 0;
   });
   await prevResponse;
-  await expect(end).toHaveText("Showing 250 of 264 records");
+  await expect(end).toHaveAttribute("data-shown", "250");
 });

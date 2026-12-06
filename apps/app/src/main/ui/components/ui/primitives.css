@@ -454,7 +454,7 @@
 }
 
 .ui-field-sheet {
-  --menu-padding: calc(var(--space-unit) * 4);
+  --menu-padding: var(--space-grid);
   --radius-menu-item: max(
     0px,
     calc(var(--radius-overlay) - var(--menu-padding))

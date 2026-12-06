@@ -125,6 +125,7 @@
 - Tokens: `apps/app/src/main/ui/globals.css`; components consume them.
 - No component hex, `rgb()`, `oklch()` or Tailwind palette colors.
 - Prefer shared design tokens and reusable components; promote repeated values into shared tokens.
+- Registers, tables, lists and board columns print no bottom total line: the heading count pill owns the total, and `apps/app/design.md` Section 4 **Register loading** owns the end band and scroll anchor rules.
 - Allow screen-specific values when needed for usability, responsiveness or visual quality. Keep the design doc aligned.
 - Website identity: `apps/web/design.md`.
 - Requested comparisons: `design-compare/<topic>-compare.html`.

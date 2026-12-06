@@ -340,6 +340,37 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("the active tab names the page while its heading stays for screen readers", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await startWork(page);
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  await expect(
+    strip.getByRole("tab", { name: "Raw material", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+
+  // The page keeps its one level-one heading for assistive technology and focus
+  // return, clipped to a 1px label because the active tab already names it.
+  const title = page.getByRole("heading", { level: 1, name: "Raw material" });
+  const clipped = await title.boundingBox();
+  if (!clipped) throw new Error("The tabbed heading is missing.");
+  expect(clipped.width).toBeLessThanOrEqual(1);
+  expect(clipped.height).toBeLessThanOrEqual(1);
+
+  // A dedicated work page opened in the tab paints its own full heading.
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  const heading = page.locator(
+    '[data-work-page="receipt"] .work-page-heading .page-title',
+  );
+  await expect(heading).toBeVisible();
+  const full = await heading.boundingBox();
+  if (!full) throw new Error("The work page heading is missing.");
+  expect(full.width).toBeGreaterThan(10);
+  expect(full.height).toBeGreaterThan(10);
+});
+
 test("page picker, keyboard selection, reordering and closing tabs", async ({
   page,
   isMobile,
@@ -966,15 +997,6 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
       await expect(page.locator('.work-tab[data-active="true"]')).toBeVisible();
-    }
-    for (const heading of [
-      page.getByRole("heading", { name: "Raw material", exact: true }),
-    ]) {
-      expect(
-        await heading.evaluate(
-          (element) => element.scrollWidth <= element.clientWidth,
-        ),
-      ).toBe(true);
     }
   }
   await page.setViewportSize({ width: 1440, height: 700 });

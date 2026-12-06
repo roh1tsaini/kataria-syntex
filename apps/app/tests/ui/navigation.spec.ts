@@ -35,6 +35,153 @@ async function nextFrames(page: Page) {
   );
 }
 
+/** One sampled frame of a close: the navigation circles on screen and the page's
+ *  resting shape. */
+type NavFrame = {
+  circles: number;
+  triggerOpacity: number;
+  moving: boolean;
+  radius: number;
+  shadow: string;
+  transform: string;
+};
+
+/** Starts a per-frame recorder of the navigation circles and the page's
+ *  shape. It samples every frame until `stopNavLog`, so a close is logged from
+ *  the action itself instead of from after it has already settled. */
+async function startNavLog(page: Page) {
+  await page.evaluate(() => {
+    const host = window as unknown as {
+      navLog?: NavFrame[];
+      navStop?: () => void;
+    };
+    const frames: NavFrame[] = [];
+    let running = true;
+    const sample = () => {
+      const trigger = document.querySelector(".mobile-nav-trigger");
+      const column = document.querySelector(".app-shell-col");
+      if (!trigger || !column) throw new Error("Missing shell");
+      const style = getComputedStyle(column);
+      frames.push({
+        circles: Array.from(
+          document.querySelectorAll(".mobile-nav-trigger, .shell-drawer-close"),
+        ).filter((element) => {
+          const style = getComputedStyle(element);
+          return (
+            element.getClientRects().length > 0 &&
+            style.visibility === "visible" &&
+            style.opacity !== "0"
+          );
+        }).length,
+        triggerOpacity: Number(getComputedStyle(trigger).opacity),
+        moving: column.classList.contains("drawer-moving"),
+        radius: parseFloat(style.borderTopLeftRadius),
+        shadow: style.boxShadow,
+        transform: style.transform,
+      });
+    };
+    sample();
+    const tick = () => {
+      if (!running) return;
+      sample();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    host.navLog = frames;
+    host.navStop = () => {
+      running = false;
+    };
+  });
+}
+
+/** How many frames the recorder has logged so far, without stopping it. */
+async function navFrameCount(page: Page) {
+  return page.evaluate(
+    () => (window as unknown as { navLog?: unknown[] }).navLog?.length ?? 0,
+  );
+}
+
+/** Stops the recorder and returns every frame it saw. */
+async function stopNavLog(page: Page) {
+  return page.evaluate(() => {
+    const host = window as unknown as {
+      navLog?: NavFrame[];
+      navStop?: () => void;
+    };
+    host.navStop?.();
+    return host.navLog ?? [];
+  });
+}
+
+/** Waits for `count` more logged frames, so the settled page is sampled by
+ *  frames instead of by a wall clock. */
+async function waitNavFrames(page: Page, count: number) {
+  const target = (await navFrameCount(page)) + count;
+  await page.waitForFunction(
+    (want) =>
+      ((window as unknown as { navLog?: unknown[] }).navLog?.length ?? 0) >=
+      want,
+    target,
+  );
+}
+
+/** One close route, asserted on every frame it was logged for: never a second
+ *  navigation circle, then a plain landed page that keeps the trigger back for
+ *  the 60+ frames it was held for. */
+function expectSettledClose(frames: NavFrame[]) {
+  expect(frames.length, "the log holds the whole close").toBeGreaterThan(65);
+  expect(frames[0].circles, "the open drawer owns the one circle").toBe(1);
+  for (const [index, frame] of frames.entries()) {
+    expect(
+      frame.circles,
+      `frame ${index} paints more than one navigation circle`,
+    ).toBeLessThanOrEqual(1);
+  }
+  const atRest = (frame: NavFrame) =>
+    !frame.moving &&
+    frame.radius === 0 &&
+    frame.shadow === "none" &&
+    frame.transform === "none";
+  let landed = -1;
+  for (const [index, frame] of frames.entries()) {
+    if (!atRest(frame)) landed = index;
+  }
+  expect(landed, "the page lands inside the log").toBeGreaterThan(-1);
+  const settled = frames.slice(landed + 1);
+  expect(
+    settled.length,
+    "the landed page holds its shape across 60+ frames",
+  ).toBeGreaterThanOrEqual(60);
+  let returned = -1;
+  for (const [index, frame] of settled.entries()) {
+    if (frame.triggerOpacity === 1) {
+      returned = index;
+      break;
+    }
+  }
+  expect(returned, "the page's own trigger comes back").toBeGreaterThan(-1);
+  // The trigger's return is one ramp that only ever rises. A phantom
+  // `drawer-moving` that hid it again, or a second fade out of the drawer's
+  // exit, shows up here as a dip.
+  for (const [index, frame] of settled.slice(1, returned).entries()) {
+    expect(
+      frame.triggerOpacity,
+      "the trigger never fades back out while it returns",
+    ).toBeGreaterThanOrEqual(settled[index].triggerOpacity);
+  }
+  expect(
+    settled.length - returned,
+    "the trigger stays back across 60+ frames",
+  ).toBeGreaterThanOrEqual(60);
+  for (const frame of settled.slice(returned)) {
+    expect(frame.triggerOpacity).toBe(1);
+    expect(frame.moving).toBe(false);
+    expect(frame.radius).toBe(0);
+    expect(frame.shadow).toBe("none");
+    expect(frame.transform).toBe("none");
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   const api = createDemoApi();
   await page.route("**/api/**", async (route) => {
@@ -273,7 +420,7 @@ test("a delayed destination keeps the shell visible while loading", async ({
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`${mode} phone navigation slides without animating its clip and retains dismissal and focus`, async ({
+  test(`${mode} phone navigation blends its corners and shadow with the slide and retains dismissal and focus`, async ({
     page,
     isMobile,
   }) => {
@@ -283,9 +430,10 @@ for (const mode of ["light", "dark"] as const) {
     const topic = header.locator(".shell-page-topic");
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
-    // One circle: the top-right Search circle moved to the drawer and the
-    // bottom-left circle.
-    await expect(header.getByRole("button")).toHaveCount(1);
+    // Two circles: the navigation toggle at the start edge and Calculator at
+    // the end edge, mirroring it. Search lives in the drawer and on the
+    // bottom-left circle instead.
+    await expect(header.getByRole("button")).toHaveCount(2);
     const title = page.getByRole("heading", {
       name: "Raw material",
       exact: true,
@@ -349,49 +497,58 @@ for (const mode of ["light", "dark"] as const) {
           .filter((animation) => animation instanceof CSSTransition)
           .map((animation) => animation.transitionProperty);
       }
-      return {
-        properties,
-        radiusBefore: radius,
-        radiusAfter: getComputedStyle(content).borderTopLeftRadius,
-      };
+      return { properties, radiusBefore: radius };
     });
+    // The slide, the corners and the shadow animate together: one timing mixes
+    // the page back to its plain shape instead of snapping its corners shut.
     expect(motion.properties).toContain("transform");
-    expect(motion.properties).not.toContain("border-radius");
-    expect(motion.properties).not.toContain("box-shadow");
+    expect(motion.properties).toContain("border-radius");
+    expect(motion.properties).toContain("box-shadow");
     expect(motion.radiusBefore).toBe("0px");
-    expect(parseFloat(motion.radiusAfter)).toBeGreaterThan(0);
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-    // The lifted page is a floating card: it shrinks around its own left edge,
-    // so it detaches from the top and bottom of the screen by the same margin
-    // while `pageOffset` above stays the exact translate distance, and all four
-    // corners round to the navigation radius at once.
-    const card = await page.locator(".app-shell-col").evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const root = (element.parentElement ?? element).getBoundingClientRect();
-      const style = getComputedStyle(element);
-      return {
-        top: rect.top,
-        bottom: rect.bottom,
-        viewportHeight: window.innerHeight,
-        topGap: rect.top - root.top,
-        bottomGap: root.bottom - rect.bottom,
-        radiusTopLeft: parseFloat(style.borderTopLeftRadius),
-        radiusTopRight: parseFloat(style.borderTopRightRadius),
-        radiusBottomLeft: parseFloat(style.borderBottomLeftRadius),
-        radiusBottomRight: parseFloat(style.borderBottomRightRadius),
-      };
-    });
-    expect(card.top).toBeGreaterThan(0);
-    expect(card.top).toBeLessThan(100);
-    expect(card.bottom).toBeLessThan(card.viewportHeight);
-    expect(card.topGap).toBeGreaterThan(0);
-    expect(Math.abs(card.bottomGap - card.topGap)).toBeLessThanOrEqual(2);
-    expect(card.radiusTopLeft).toBeGreaterThan(0);
-    expect(card.radiusTopRight).toBeGreaterThan(0);
-    expect(card.radiusBottomLeft).toBeGreaterThan(0);
-    expect(card.radiusBottomRight).toBeGreaterThan(0);
+    // The corners glide in with the slide instead of snapping on, so they only
+    // just left zero on the first frame and reach the navigation radius as the
+    // page settles.
+    await expect
+      .poll(() =>
+        page
+          .locator(".app-shell-col")
+          .evaluate((element) =>
+            parseFloat(getComputedStyle(element).borderTopLeftRadius),
+          ),
+      )
+      .toBeGreaterThan(30);
+    // The page slides right as one full-height sheet: it keeps the viewport's own
+    // height, so nothing detaches from the top or bottom edge, while
+    // `pageOffset` above stays the exact translate distance. Only its left
+    // corners round; the right edge stays square against the window.
+    const pageRect = await page
+      .locator(".app-shell-col")
+      .evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          viewportHeight: window.innerHeight,
+          radiusTopLeft: parseFloat(style.borderTopLeftRadius),
+          radiusTopRight: parseFloat(style.borderTopRightRadius),
+          radiusBottomLeft: parseFloat(style.borderBottomLeftRadius),
+          radiusBottomRight: parseFloat(style.borderBottomRightRadius),
+        };
+      });
+    // Subpixel-safe like the `bottom` check below: a device pixel ratio that
+    // leaves the sheet a fraction off must not fail the full-height contract.
+    expect(Math.abs(pageRect.top)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(pageRect.bottom - pageRect.viewportHeight),
+    ).toBeLessThanOrEqual(1);
+    expect(pageRect.radiusTopLeft).toBeGreaterThan(0);
+    expect(pageRect.radiusBottomLeft).toBeGreaterThan(0);
+    expect(pageRect.radiusTopRight).toBe(0);
+    expect(pageRect.radiusBottomRight).toBe(0);
     await expect(menu).toHaveAttribute("aria-expanded", "true");
 
     for (let index = 0; index < 12; index++) {
@@ -410,18 +567,31 @@ for (const mode of ["light", "dark"] as const) {
     await expect(drawer).toBeHidden();
     await expect(menu).toBeFocused();
     await expect.poll(() => pageOffset(page)).toBe(0);
-    // The closed page is the plain page again: no offset, no top gap, no radius.
-    await expect
-      .poll(() =>
-        page
-          .locator(".app-shell-col")
-          .evaluate((element) => element.getBoundingClientRect().top),
-      )
-      .toBe(0);
-    await expect(page.locator(".app-shell-col")).toHaveCSS(
-      "border-radius",
-      "0px",
-    );
+    // The closed page is the plain page again: full height, no radius, no shadow
+    // and no transform, so nothing inside it gains a containing block, and the
+    // one navigation circle is back on the page.
+    const closedPage = await page
+      .locator(".app-shell-col")
+      .evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          viewportHeight: window.innerHeight,
+          radius: style.borderRadius,
+          shadow: style.boxShadow,
+          transform: style.transform,
+        };
+      });
+    expect(Math.abs(closedPage.top)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(closedPage.bottom - closedPage.viewportHeight),
+    ).toBeLessThanOrEqual(1);
+    expect(closedPage.radius).toBe("0px");
+    expect(closedPage.shadow).toBe("none");
+    expect(closedPage.transform).toBe("none");
+    await expect(menu).toHaveCSS("opacity", "1");
 
     await menu.click();
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
@@ -530,11 +700,14 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
           document.querySelectorAll<HTMLElement>(
             ".mobile-nav-trigger, .shell-drawer-close",
           ),
-        ).filter(
-          (element) =>
+        ).filter((element) => {
+          const style = getComputedStyle(element);
+          return (
             element.getClientRects().length > 0 &&
-            getComputedStyle(element).opacity !== "0",
-        ).length,
+            style.visibility === "visible" &&
+            style.opacity !== "0"
+          );
+        }).length,
     ),
   ).toBe(1);
   await close.click();
@@ -594,6 +767,73 @@ test("phone drawer clears its page effects with the slide", async ({
     expect(frame.radius).toBe(0);
     expect(frame.shadow).toBe("none");
   }
+});
+
+test("every phone close keeps one navigation circle and lands on the plain page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.locator(".mobile-nav-trigger");
+  const pageColumn = page.locator(".app-shell-col");
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const cdp = await page.context().newCDPSession(page);
+  const open = async () => {
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    const width = await drawer.evaluate((element) => element.clientWidth);
+    await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    return width;
+  };
+  // The close is over only once the page has landed and the trigger is back;
+  // the recorder then keeps sampling that settled page.
+  const settle = async () => {
+    await expect(drawer).toBeHidden();
+    await expect(pageColumn).toHaveCSS("transform", "none");
+    await expect(menu).toHaveCSS("opacity", "1");
+    await waitNavFrames(page, 68);
+  };
+
+  await open();
+  await startNavLog(page);
+  await page.keyboard.press("Escape");
+  await settle();
+  expectSettledClose(await stopNavLog(page));
+
+  await open();
+  await startNavLog(page);
+  await drawer.getByRole("button", { name: "Close navigation" }).click();
+  await settle();
+  expectSettledClose(await stopNavLog(page));
+
+  // A dismiss swipe dragged the whole way home: the page reaches its closed edge
+  // while the drawer's own Close is still on screen for its exit, so the trigger
+  // has to stay aside until the drawer itself is gone.
+  const width = await open();
+  await startNavLog(page);
+  await touch(cdp, width - 2, "touchStart");
+  // The first move has to clear Base UI's 6px `AXIS_LOCK_SLOP` from the touch
+  // origin to attribute the drawer axis, even though `.shell-nav-drawer` can
+  // overflow vertically at this size: an 8px nudge does that on the very first
+  // move, and `trackDrag` then resets its origin there, so the travel counts
+  // from the open edge instead of from the first jump, which left the page
+  // short of its closed edge.
+  await touch(cdp, width - 10);
+  await nextFrames(page);
+  for (const part of [0.75, 0.5, 0.25, 0]) {
+    await touch(cdp, width * part);
+    await nextFrames(page);
+  }
+  await touch(cdp, -10);
+  await nextFrames(page);
+  // The page is home before the finger lifts, so this route is the swipe-dismiss
+  // branch rather than a drag released short of the closed edge.
+  expect(await pageOffset(page)).toBeLessThanOrEqual(1);
+  await touch(cdp, -10, "touchEnd");
+  await settle();
+  expectSettledClose(await stopNavLog(page));
+  await cdp.detach();
 });
 
 test("tapping the page during opening dismisses navigation without activating the page", async ({
@@ -753,16 +993,18 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".app-shell-col")
       .evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  // The whole phone sidebar is one scroll container: the footer items scroll
-  // with the page and the drawer itself takes the scroll, never the list inside
-  // it, so Settings and Calculator reach the viewport instead of being pinned.
-  const settingsLink = drawer
-    .locator(".shell-sidebar-footer")
-    .getByRole("link", { name: "Settings", exact: true });
-  const calculator = drawer.getByRole("button", { name: "Calculator" });
+  // The whole phone sidebar is one scroll container: Search, the groups and
+  // the Settings footer scroll with the drawer itself, never with the list
+  // inside it, so Settings reaches the viewport instead of being pinned. The
+  // drawer's top header stays pinned above them, and Calculator is not in the
+  // drawer at all: it left for the phone header's own top-right circle.
+  const footer = drawer.locator(".shell-sidebar-footer");
+  const settingsLink = footer.getByRole("link", {
+    name: "Settings",
+    exact: true,
+  });
   await settingsLink.scrollIntoViewIfNeeded();
   await expect(settingsLink).toBeInViewport();
-  await expect(calculator).toBeInViewport();
   await expect
     .poll(() => drawer.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
@@ -771,12 +1013,57 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".shell-navigation")
       .evaluate((element) => element.scrollTop),
   ).toBe(0);
-  const close = drawer.getByRole("button", { name: "Close navigation" });
-  await close.scrollIntoViewIfNeeded();
+  await expect(
+    footer.getByRole("button", { name: "Calculator", exact: true }),
+  ).toHaveCount(0);
+
+  // The pinned header: scrolled all the way down to Settings, the Close circle
+  // and the company pill still sit at the drawer's top edge, level with it.
+  const header = drawer.locator(".shell-drawer-header");
+  const close = header.getByRole("button", {
+    name: "Close navigation",
+    exact: true,
+  });
+  const company = header.getByRole("combobox", { name: /^Company: / });
   await expect(close).toBeInViewport();
+  await expect(company).toBeInViewport();
+  const pinned = await header.evaluate((element) => {
+    const scroller = element.closest(".shell-nav-drawer");
+    if (!scroller) throw new Error("Missing drawer");
+    return {
+      position: getComputedStyle(element).position,
+      top: element.getBoundingClientRect().top,
+      drawerTop: scroller.getBoundingClientRect().top,
+      height: element.getBoundingClientRect().height,
+      scrollTop: scroller.scrollTop,
+    };
+  });
+  expect(pinned.position).toBe("sticky");
+  expect(pinned.scrollTop).toBeGreaterThan(0);
+  expect(Math.abs(pinned.top - pinned.drawerTop)).toBeLessThanOrEqual(1);
+  // A focused row or a scroll into view stops below the header instead of
+  // tucking under it: the drawer's scroll padding is that header's own height.
+  expect(
+    await drawer.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).scrollPaddingTop),
+    ),
+  ).toBeCloseTo(pinned.height, 0);
+
+  // Scrolling back up to Search lands at the very top of the list again. The
+  // trigger's wrapper is the first child below the sticky header, so it starts
+  // exactly one header height down, which is the drawer's own scroll padding:
+  // scrolling that wrapper to `start` is the one call that lands at 0 exactly.
+  const search = drawer.getByRole("button", { name: "Search", exact: true });
+  await expect(search).toBeVisible();
+  const searchWrap = drawer.locator(".shell-search-trigger-wrap");
+  await expect(searchWrap).toHaveCount(1);
+  await searchWrap.evaluate((element) =>
+    element.scrollIntoView({ block: "start" }),
+  );
   await expect
-    .poll(() => drawer.evaluate((element) => element.scrollTop))
+    .poll(() => drawer.evaluate((element) => Math.round(element.scrollTop)))
     .toBe(0);
+  await expect(close).toBeInViewport();
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(drawer).toBeHidden();
   await expect(page.locator(".shell-sidebar")).toBeVisible();
@@ -823,11 +1110,27 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   });
   const open = page.getByRole("button", { name: "Open sidebar", exact: true });
   await expect(sidebar).toBeVisible();
-  expect(
-    await page
-      .getByRole("heading", { name: "Raw material", exact: true })
-      .evaluate((element) => element.getBoundingClientRect().width),
-  ).toBeGreaterThan(1);
+  // A wide tabbed page carries the visible title on the active work tab and
+  // clips the top-level `.page-title` to a 1px screen-reader label, so the tab
+  // is what a reader names the page by and the `h1` must stay reachable.
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  const activeTab = strip.getByRole("tab", {
+    name: "Raw material",
+    exact: true,
+  });
+  await expect(activeTab).toBeVisible();
+  await expect(activeTab).toHaveAttribute("aria-selected", "true");
+  const heading = page.getByRole("heading", {
+    name: "Raw material",
+    exact: true,
+  });
+  await expect(heading).toHaveCount(1);
+  const headingBox = await heading.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
+  });
+  expect(headingBox.width).toBeLessThanOrEqual(1);
+  expect(headingBox.height).toBeLessThanOrEqual(1);
   await expect(page.getByRole("button", menuName)).toBeHidden();
   await expect(open).toHaveCount(0);
   const brandBox = await page.locator(".shell-brand-row").boundingBox();

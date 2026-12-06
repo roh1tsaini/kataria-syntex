@@ -137,6 +137,37 @@ async function placement(page: Page): Promise<Placement> {
   });
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * The mounted action, its own `.page-header` and the header's `h1` in one pass.
+ * A wide tabbed page paints `.page-title` as a 1px screen-reader label anchored
+ * to the header's start corner, so the header's box is what the action lines up
+ * with, not the clipped heading's.
+ */
+async function headerBoxes(
+  page: Page,
+): Promise<{ action: Box; header: Box; title: Box } | null> {
+  return page.evaluate(() => {
+    const button = Array.from(
+      document.querySelectorAll<HTMLElement>(".page-primary-action"),
+    ).find((node) => node.getClientRects().length > 0);
+    const header = button?.closest<HTMLElement>(".page-header") ?? null;
+    const title = header?.querySelector<HTMLElement>(".page-title") ?? null;
+    if (!button || !header || !title) return null;
+    const box = (node: Element) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      };
+    };
+    return { action: box(button), header: box(header), title: box(title) };
+  });
+}
+
 /**
  * Samples the action on every animation frame. The handle stays usable across
  * client-side route changes, and stops itself after the cap.
@@ -705,7 +736,7 @@ test.describe("phone floating primary action", () => {
     });
   });
 
-  test("wide layouts keep the action inline beside the heading and support N", async ({
+  test("wide layouts keep the action in the page header and support N", async ({
     page,
   }) => {
     test.skip(phoneLayout(page), "Wide layout only");
@@ -722,18 +753,22 @@ test.describe("phone floating primary action", () => {
     expect(["fixed", "absolute", "sticky"]).not.toContain(placed?.position);
     await expect(visiblePrimaryAction(page)).toHaveCount(1);
 
-    const heading = page.getByRole("heading", {
-      name: "Packing",
-      exact: true,
-    });
-    const [action, title] = await Promise.all([
-      create.boundingBox(),
-      heading.boundingBox(),
-    ]);
-    if (!action || !title) throw new Error("Both controls must be visible");
+    // The active work tab already names the page, so the wide top-level title
+    // is a 1px screen-reader label on the header's start corner. The action
+    // keeps the header's inline end and centre line instead of the heading's.
+    const boxes = await headerBoxes(page);
+    if (!boxes) throw new Error("The header, its action and its title mount");
+    const { action, header, title } = boxes;
+    expect(title.width).toBeLessThanOrEqual(1);
+    expect(title.height).toBeLessThanOrEqual(1);
     expect(
-      Math.abs(action.y + action.height / 2 - title.y - title.height / 2),
-    ).toBeLessThan(2);
+      Math.abs(action.x + action.width - (header.x + header.width)),
+      "the action keeps the header's inline end",
+    ).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(action.y + action.height / 2 - (header.y + header.height / 2)),
+      "the action keeps the header's centre line",
+    ).toBeLessThanOrEqual(2);
     expect(action.x).toBeGreaterThan(title.x + title.width);
 
     // N is ignored while an input has focus or modifiers are held. An empty

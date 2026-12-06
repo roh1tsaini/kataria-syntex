@@ -70,7 +70,7 @@ function AlertDialogContent({
         ref={popupRef}
         data-slot="alert-dialog-content"
         className={cn(
-          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-50 grid gap-5 overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
+          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-50 grid gap-(--overlay-padding) overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
           className,
         )}
         {...props}

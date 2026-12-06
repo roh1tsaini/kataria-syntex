@@ -265,7 +265,7 @@ export function SlidingChoiceIndicator({
       data-slot="sliding-choice-indicator"
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-border bg-(--sliding-thumb) shadow-(--shadow-control)",
+        "pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-(--control-border) bg-clip-padding bg-(--sliding-thumb) shadow-(--shadow-control)",
         className,
       )}
     />

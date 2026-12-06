@@ -311,6 +311,123 @@ for (const mode of MODES) {
     expect(await rootToken(page, "--divider-mix")).toBe("65%");
   });
 
+  test(`${mode}: control hairlines step up with the contrast settings`, async ({
+    page,
+  }) => {
+    await openAppearance(page, mode);
+    const edges = () =>
+      colors(page, [
+        "--control-border",
+        "--navigation-control-border",
+        "--chip-active-border",
+        "--border",
+        "--primary",
+        "--foreground",
+      ]);
+
+    // Resting controls draw an alpha step of the foreground, never an opaque
+    // edge, and the selected chip's edge is a light primary tint.
+    const resting = await edges();
+    expect(resting["--control-border"][3]).toBeLessThan(60);
+    expect(resting["--navigation-control-border"][3]).toBeLessThan(60);
+    expect(resting["--chip-active-border"][3]).toBeLessThan(120);
+
+    // High and Maximum swap that hairline for the calibrated edge, and
+    // Maximum takes the selected chip all the way to the primary ink.
+    for (const level of ["High", "Maximum"] as const) {
+      await choose(page, "App contrast", level);
+      const stepped = await edges();
+      expect(stepped["--control-border"], level).toEqual(stepped["--border"]);
+      expect(stepped["--navigation-control-border"], level).toEqual(
+        stepped["--border"],
+      );
+      if (level === "Maximum") {
+        expect(stepped["--chip-active-border"]).toEqual(stepped["--primary"]);
+      } else {
+        expect(stepped["--chip-active-border"][3]).toBeGreaterThan(
+          resting["--chip-active-border"][3],
+        );
+      }
+    }
+    await choose(page, "App contrast", "Standard");
+
+    // Bold border contrast lifts the same edges on its own.
+    await choose(page, "Border contrast", "Bold");
+    const bold = await edges();
+    expect(bold["--control-border"]).toEqual(bold["--border"]);
+    expect(bold["--navigation-control-border"]).toEqual(bold["--border"]);
+    await choose(page, "Border contrast", "Standard");
+
+    // Subtle only lowers the alpha step and keeps the navigation circles on
+    // the control edge.
+    await choose(page, "Border contrast", "Subtle");
+    const subtle = await edges();
+    expect(subtle["--control-border"][3]).toBeLessThan(
+      resting["--control-border"][3],
+    );
+    expect(subtle["--navigation-control-border"]).toEqual(
+      subtle["--control-border"],
+    );
+
+    // A Contrast color still wins over Subtle and routes both control edges
+    // through the tinted opaque --border, so a weaker edge never falls back to
+    // a neutral alpha.
+    await choose(page, "Contrast color", "Blue");
+    const subtleBlue = await edges();
+    for (const name of [
+      "--control-border",
+      "--navigation-control-border",
+    ] as const) {
+      expect(subtleBlue[name], name).toEqual(subtleBlue["--border"]);
+      expect(subtleBlue[name][3], name).toBe(255);
+      expect(subtleBlue[name][2] - subtleBlue[name][0], name).toBeGreaterThan(
+        20,
+      );
+    }
+
+    // High and Maximum outrank Subtle in both modes and keep the opaque edge.
+    await choose(page, "App contrast", "High");
+    const highSubtle = await edges();
+    for (const name of [
+      "--control-border",
+      "--navigation-control-border",
+    ] as const) {
+      expect(highSubtle[name], name).toEqual(highSubtle["--border"]);
+      expect(highSubtle[name][3], name).toBe(255);
+    }
+    await choose(page, "App contrast", "Standard");
+    await choose(page, "Contrast color", "Default");
+    await choose(page, "Border contrast", "Standard");
+
+    // OS high contrast is a foreground floor above every app setting.
+    await page.emulateMedia({ colorScheme: mode, contrast: "more" });
+    const osContrast = await edges();
+    for (const name of [
+      "--control-border",
+      "--navigation-control-border",
+      "--chip-active-border",
+    ]) {
+      expect(osContrast[name], name).toEqual(osContrast["--foreground"]);
+    }
+    // The floor also outranks app contrast, which states its chip edge on a
+    // (0,2,0) selector that the light root alone could never beat.
+    for (const level of ["High", "Maximum"] as const) {
+      await choose(page, "App contrast", level);
+      const floor = await edges();
+      for (const name of [
+        "--control-border",
+        "--navigation-control-border",
+        "--chip-active-border",
+      ] as const) {
+        expect(floor[name], `${name} at ${level}`).toEqual(
+          floor["--foreground"],
+        );
+      }
+    }
+    await choose(page, "App contrast", "Standard");
+    await page.emulateMedia({ colorScheme: mode, contrast: null });
+  });
+
   test(`${mode}: Contrast color tints edges and the focus ring`, async ({
     page,
   }) => {
@@ -382,6 +499,17 @@ test("Solid surfaces turns off frosted glass on its own", async ({ page }) => {
   expect(await rootToken(page, "--overlay-popover-tint")).toBe("100%");
   // Edges and text stay at the theme's own contrast.
   await expect(root(page)).not.toHaveAttribute("data-contrast", /.*/);
+  // Solid surfaces closes the control edges too: circles, chips and fields
+  // draw one opaque outline instead of a translucent hairline over a flat fill.
+  const edgeTokens = [
+    "--control-border",
+    "--navigation-control-border",
+    "--chip-active-border",
+  ] as const;
+  const solidEdges = await colors(page, edgeTokens);
+  for (const name of edgeTokens) {
+    expect(solidEdges[name][3], name).toBe(255);
+  }
 
   await solid.click();
   await expect(solid).toHaveAttribute("aria-checked", "false");

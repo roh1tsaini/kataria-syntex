@@ -239,13 +239,15 @@ test("phone search morphs from the bottom-left circle and fits 390px and 320px",
     ).toBe(true);
     await exit.click();
     await expect(pill).toBeHidden();
-    // Focus returns to the shell's circle row, never to the page body.
+    // Focus returns to the bottom-left search circle itself, never to the page
+    // body and never to the header's neighbouring circles.
     await expect
       .poll(() =>
         page.evaluate(
           () =>
-            document.activeElement?.className.includes("mobile-shell-circle") ??
-            false,
+            document.activeElement?.className.includes(
+              "mobile-search-circle",
+            ) ?? false,
         ),
       )
       .toBe(true);
@@ -479,7 +481,7 @@ test("phone search clears its words without leaving the page", async ({
   await expect(searchPage).toBeHidden();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
-    .toContain("mobile-shell-circle");
+    .toContain("mobile-search-circle");
 });
 
 test("Escape closes search from a category chip", async ({
@@ -578,11 +580,11 @@ test("phone search takes the screen, traps Tab and hands focus back", async ({
   }
   await exit.click();
   await expect(searchPage).toBeHidden();
-  // Focus lands back on the shell's circle, never on the page body, once the
-  // page has finished handing it back.
+  // Focus lands back on the bottom-left search circle, never on the page body,
+  // once the page has finished handing it back.
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.className ?? ""))
-    .toContain("mobile-shell-circle");
+    .toContain("mobile-search-circle");
 
   // A result opens its record and leaves search behind.
   await circle.click();

@@ -50,7 +50,9 @@ export const CompanySwitcher = memo(function CompanySwitcher({
     <Button
       variant={drawer ? "outline" : "ghost"}
       shape={drawer ? "capsule" : "control"}
-      title={drawer ? "Switch company" : `Company: ${label}`}
+      // The pill truncates a long name, so the tooltip always carries the full
+      // one, matching the accessible label in both the sidebar and the drawer.
+      title={`Company: ${label}`}
       aria-label={`Company: ${label}`}
       className={cn(
         "company-switcher",

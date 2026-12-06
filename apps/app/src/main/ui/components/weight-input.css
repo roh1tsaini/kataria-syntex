@@ -23,6 +23,7 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   box-shadow: var(--shadow-float);
   color: var(--foreground);
   font-size: var(--text-body);
@@ -96,6 +97,7 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-full);
   background: var(--secondary);
+  background-clip: padding-box;
   color: var(--foreground);
   font-size: var(--text-body);
   font-weight: 500;

@@ -4,25 +4,42 @@ import { test, expect } from "./fixtures/app";
 test.use({ reducedMotion: "no-preference" });
 
 /**
- * The phone header holds one circle at its start edge and an empty spacer, one
- * circle wide, where the top-right Search circle used to sit. The title pill
- * fills the column between them, so its right gap is the gutter, that spacer
- * and one inline gap.
+ * The phone header holds two circles, one at each end of the same row: the
+ * navigation toggle (or Back) at the start edge and Calculator at the end edge,
+ * with the title pill filling the column between them. Their gaps mirror each
+ * other, so the pill stays on the header's own centre line.
  */
 async function expectPhoneHeaderRow(page: Page, topic: Locator) {
   const bar = page.locator(".mobile-shell-header");
   const circles = bar.locator(".mobile-shell-circle");
-  await expect(circles).toHaveCount(1);
+  await expect(circles).toHaveCount(2);
   const barBox = await bar.boundingBox();
   const circle = await circles.first().boundingBox();
+  const calculator = await circles.nth(1).boundingBox();
   const pill = await topic.boundingBox();
-  if (!barBox || !circle || !pill) throw new Error("Missing header geometry");
-  expect(circle.width).toBeCloseTo(44, 0);
-  expect(circle.height).toBeCloseTo(44, 0);
-  expect(Math.abs(pill.y - circle.y)).toBeLessThanOrEqual(1);
+  if (!barBox || !circle || !calculator || !pill)
+    throw new Error("Missing header geometry");
+  for (const control of [circle, calculator]) {
+    expect(control.width).toBeCloseTo(44, 0);
+    expect(control.height).toBeCloseTo(44, 0);
+    expect(Math.abs(pill.y - control.y)).toBeLessThanOrEqual(1);
+  }
   expect(Math.abs(pill.x - (circle.x + circle.width + 10))).toBeLessThanOrEqual(
     1,
   );
+  // The end circle mirrors the start circle: one inline gap from the pill and
+  // the header's own gutter from its end edge.
+  expect(
+    Math.abs(calculator.x - (pill.x + pill.width + 10)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(
+      barBox.x +
+        barBox.width -
+        (calculator.x + calculator.width) -
+        (circle.x - barBox.x),
+    ),
+  ).toBeLessThanOrEqual(1);
   expect(
     Math.abs(
       barBox.x +
@@ -62,7 +79,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
     await expect(topic).toHaveCSS("backdrop-filter", "none");
-    await expect(bar.locator(".mobile-shell-circle")).toHaveCount(1);
+    await expect(bar.locator(".mobile-shell-circle")).toHaveCount(2);
     for (const control of await bar.locator(".mobile-shell-circle").all()) {
       await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
@@ -426,7 +443,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   await expect(topic).toHaveAttribute("data-visible", "true");
   // Hidden header chrome leaves no blurred layer behind open Search. The
   // register's Search moved to the drawer and the bottom-left circle, so the
-  // header holds only its navigation circle.
+  // header holds only its navigation and Calculator circles.
   await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");

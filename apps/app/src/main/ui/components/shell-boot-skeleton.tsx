@@ -223,9 +223,22 @@ export function ShellBootSkeleton() {
                   >
                     <SidebarIcon />
                   </Button>
-                  {/* The search trigger sits in the drawer and on the bottom
-                      edge now; the spacer keeps the title on the centre line. */}
+                  {/* The title slot the loaded header fills once the heading
+                      scrolls away. */}
                   <span aria-hidden="true" />
+                  {/* The loaded header's top-right Calculator circle, disabled
+                      until the live shell takes over, so the three-column row
+                      paints at its final width from the first frame. */}
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    shape="circle"
+                    className="mobile-shell-circle"
+                    aria-label="Calculator"
+                    disabled
+                  >
+                    <Calculator aria-hidden />
+                  </Button>
                 </div>
               </header>
               {/* The bottom-left search circle holds its place from the first

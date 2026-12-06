@@ -169,7 +169,7 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 
 /** Field-shaped choice trigger; shared with pickers that open a phone sheet. */
 export const SELECT_TRIGGER_CLASS =
-  "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-clip-padding bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 function SelectTrigger({
   className,
@@ -336,7 +336,7 @@ function SelectContent({
           data-align-trigger={alignItemWithTrigger}
           data-searchable={count > 8 ? "" : undefined}
           className={cn(
-            "ui-menu ui-select-menu isolate z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-popover) outline-none",
+            "ui-menu ui-select-menu isolate z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
             className,
           )}
           {...props}

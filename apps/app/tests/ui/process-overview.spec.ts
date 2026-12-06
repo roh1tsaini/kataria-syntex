@@ -736,16 +736,38 @@ test("arrival batches retain loaded rows on failure and retry without a false to
   await expect(page.getByText(/more items load as you scroll/)).toBeVisible();
   await page.keyboard.press("Escape");
   expect(await lane.locator("[data-record-id]").count()).toBeLessThan(50);
-  await page
-    .locator(".shell-scroll:visible")
-    .first()
-    .evaluate((node) => {
+  const scrollRegion = page.locator(".shell-scroll:visible").first();
+  const scrollToBottom = () =>
+    scrollRegion.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
+  await scrollToBottom();
   const end = page.locator(".register-reveal-end");
+  const serverEnd = page.locator(".register-server-end");
   await expect(end.getByRole("button", { name: "Try again" })).toBeVisible();
+  // The failed page kept the rows it already had, so the count is unchanged.
+  const shownBefore = Number(await serverEnd.getAttribute("data-shown"));
+  const totalBefore = (await serverEnd.getAttribute("data-total")) ?? "";
   await end.getByRole("button", { name: "Try again" }).click();
-  await expect(end).toContainText("Showing all");
+  // The retry loaded the last page: the end band is gone, the appended arrival
+  // is in the list, and the overview states no total of its own at the bottom.
+  await expect(end).toHaveCount(0);
+  await expect(serverEnd).toHaveAttribute(
+    "data-shown",
+    String(shownBefore + 1),
+  );
+  await expect(serverEnd).toHaveAttribute("data-total", totalBefore);
+  await expect(serverEnd).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
+  await scrollToBottom();
+  // Scoped to the Returns lane's own list and scrolled into view first, so a
+  // neighbouring column that grows taller cannot decide whether the appended
+  // card is on screen.
+  const appended = lane
+    .locator(".register-board-list")
+    .getByText("RETRY-ARRIVAL");
+  await appended.scrollIntoViewIfNeeded();
+  await expect(appended).toBeVisible();
   expect(nextRequests).toBe(2);
 });
 
@@ -861,32 +883,33 @@ test("overview search runs server-side across all company items and List view bo
   });
 
   await page.goto("/?view=list");
-  const end = page.locator(".register-reveal-end p");
-  await expect(end).toHaveText("Showing 20 of 264 records");
+  const end = page.locator(".register-server-end");
+  await expect(end).toHaveAttribute("data-shown", "20");
+  await expect(end).toHaveAttribute("data-total", "264");
+  // The list states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(end).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
 
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
   await search.fill("OV-REF-260");
-  await expect(end).toContainText("1 record");
+  await expect(end).toHaveAttribute("data-shown", "1");
+  await expect(end).toHaveAttribute("data-total", "1");
   await expect(
     page.getByRole("region", { name: "Company process list" }),
   ).toContainText("OV-REF-260");
   await search.fill("");
-  await expect(end).toHaveText("Showing 20 of 264 records");
+  await expect(end).toHaveAttribute("data-shown", "20");
 
   const scrollRegion = page.locator(".shell-scroll:visible").first();
-  for (const text of [
-    "Showing 70 of 264 records",
-    "Showing 120 of 264 records",
-    "Showing 170 of 264 records",
-    "Showing 220 of 264 records",
-    "Showing 244 of 264 records",
-  ]) {
+  for (const shown of ["70", "120", "170", "220", "244"]) {
     await scrollRegion.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
-    await expect(end).toHaveText(text);
+    await expect(end).toHaveAttribute("data-shown", shown);
+    await expect(end).toHaveAttribute("data-total", "264");
   }
   const prevResponse = page.waitForResponse(
     (res) =>
@@ -898,5 +921,5 @@ test("overview search runs server-side across all company items and List view bo
     node.scrollTop = 0;
   });
   await prevResponse;
-  await expect(end).toHaveText("Showing 220 of 264 records");
+  await expect(end).toHaveAttribute("data-shown", "220");
 });

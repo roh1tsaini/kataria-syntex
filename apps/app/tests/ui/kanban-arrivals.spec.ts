@@ -634,9 +634,13 @@ test("receives register avoids eager whole-list job-work/master loads and pagina
       eagerCalls.push(path);
   });
   await page.goto("/receive-from-job-worker");
-  await expect(page.locator(".register-reveal-end")).toContainText(
-    /Showing 50 of 55 records/,
-  );
+  const end = page.locator(".register-server-end");
+  await expect(end).toHaveAttribute("data-shown", "50");
+  await expect(end).toHaveAttribute("data-total", "55");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(end).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   expect(eagerCalls).toEqual([]);
   // Phone has no register field any more, so its rows stay whole. Only wide
   // can show the field narrowing 55 rows to one.
@@ -647,8 +651,10 @@ test("receives register avoids eager whole-list job-work/master loads and pagina
     await expect(page.locator(".register-result-count")).toContainText(
       /1 of 55/,
     );
-    await expect(page.locator(".register-reveal-end")).toContainText(
-      /1 record/,
-    );
+    await expect(end).toHaveAttribute("data-shown", "1");
+    await expect(end).toHaveAttribute("data-total", "1");
+    await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+    await expect(end).toHaveText("");
+    await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   }
 });

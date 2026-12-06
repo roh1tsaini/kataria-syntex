@@ -221,6 +221,7 @@ function details(
 const MasterRegisterRow = memo(function MasterRegisterRow({
   record,
   index,
+  isLast,
   start,
   measure,
   canManage,
@@ -230,6 +231,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
 }: {
   record: MasterRecord;
   index: number;
+  isLast: boolean;
   start?: number;
   measure: (element: HTMLElement | null) => void;
   canManage: boolean;
@@ -241,6 +243,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
     return (
       <li
         data-index={index}
+        data-last={isLast ? "" : undefined}
         ref={measure}
         className="receipt-card"
         style={{
@@ -797,6 +800,9 @@ export function MastersPage() {
                                     key={record.id}
                                     record={record}
                                     index={virtualRow.index}
+                                    isLast={
+                                      virtualRow.index === filtered.length - 1
+                                    }
                                     measure={tableWindow.measureElement}
                                     canManage={canManage}
                                     info={detailsById.get(record.id)}
@@ -825,6 +831,7 @@ export function MastersPage() {
                               key={record.id}
                               record={record}
                               index={virtualRow.index}
+                              isLast={virtualRow.index === filtered.length - 1}
                               start={virtualRow.start}
                               measure={cardsWindow.measureElement}
                               canManage={canManage}

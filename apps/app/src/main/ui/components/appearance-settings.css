@@ -243,9 +243,10 @@
   min-width: 0;
   min-height: max(var(--control-h-sm), var(--touch-min));
   padding: var(--space-1) var(--space-1-5);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--secondary-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -258,13 +259,13 @@
 }
 @media (hover: hover) {
   .text-size-preset:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
   }
 }
 .text-size-preset:active {
-  border-color: var(--input-hover);
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
@@ -353,7 +354,7 @@
   margin-top: var(--space-1);
   padding: var(--space-1) var(--control-px);
   border: var(--border-w) solid var(--input);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-inner);
   background: var(--card);
 }
 .appearance-preview-field-label {
@@ -376,9 +377,10 @@
 }
 .appearance-preview-chip {
   padding: var(--space-0-5) var(--space-2-5);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--muted);
+  background-clip: padding-box;
   color: var(--secondary-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -408,6 +410,7 @@
   border: var(--border-w) solid var(--navigation-control-border);
   border-radius: var(--radius-full);
   background: var(--navigation-control-surface);
+  background-clip: padding-box;
   box-shadow: var(--shadow-popover);
   color: var(--foreground);
   font-size: var(--text-meta);
@@ -485,9 +488,10 @@ legend.contrast-group-title + * {
   align-items: center;
   gap: var(--space-1-5);
   padding: var(--space-1-5) var(--space-1-5) var(--space-2);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-control);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--secondary-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -501,7 +505,7 @@ legend.contrast-group-title + * {
 }
 @media (hover: hover) {
   .contrast-choice:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
     color: var(--foreground);
   }
 }
@@ -612,9 +616,10 @@ legend.contrast-group-title + * {
   align-items: center;
   gap: var(--space-1-5);
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1-5);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--secondary-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -626,7 +631,7 @@ legend.contrast-group-title + * {
 }
 @media (hover: hover) {
   .contrast-color-option:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
     color: var(--foreground);
   }
 }
@@ -634,7 +639,7 @@ legend.contrast-group-title + * {
    strengthens and the fill darkens while the radio is held. The radio takes the
    press, so follow it as well as the label. */
 .contrast-color-option:is(:active, :has(input:active)) {
-  border-color: var(--input-hover);
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
@@ -737,6 +742,7 @@ legend.contrast-group-title + * {
   border: var(--border-w) solid transparent;
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   box-shadow: var(--shadow-control);
   translate: 0 -50%;
   transition: transform var(--duration-fast) var(--ease-out);

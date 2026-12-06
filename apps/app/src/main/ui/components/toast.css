@@ -96,6 +96,7 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--popover);
+  background-clip: padding-box;
   color: var(--popover-foreground);
   box-shadow: var(--shadow-popover);
   pointer-events: auto;

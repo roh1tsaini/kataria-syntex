@@ -302,6 +302,7 @@
     color-mix(in srgb, currentColor 16%, transparent);
   border-radius: var(--shape-sm);
   padding: 2px var(--space-1-5);
+  background-clip: padding-box;
   font-size: var(--text-meta);
   font-weight: 500;
   line-height: 1.3;
@@ -559,7 +560,7 @@
   align-items: stretch;
   padding-inline: var(--space-unit);
   border-radius: var(--radius-full);
-  outline: var(--border-w) solid var(--border);
+  outline: var(--border-w) solid var(--control-border);
   outline-offset: calc(-1 * var(--border-w));
   background: var(--muted);
 }
@@ -607,9 +608,10 @@
   justify-content: center;
   gap: var(--space-1-5);
   padding: var(--space-unit) var(--space-grid);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--muted-foreground);
   font-size: var(--text-body);
   line-height: var(--leading-body);
@@ -623,14 +625,14 @@
 
 @media (hover: hover) {
   .section-chip:hover {
-    border-color: var(--input-hover);
+    border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
   }
 }
 
 .section-chip:active {
-  border-color: var(--input-hover);
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
@@ -645,7 +647,7 @@
   [aria-selected="true"],
   [aria-pressed="true"]
 ) {
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  border-color: var(--chip-active-border);
   background: var(--accent);
   color: var(--accent-foreground);
   font-weight: 500;
@@ -671,14 +673,16 @@
   color: var(--accent-foreground);
 }
 
+/* A chip's count wears the same muted pill as `CountPill` (register-chrome),
+ * so one count reads the same in a heading, a chip and a board column. */
 .section-chip-count {
   display: inline-flex;
   min-width: calc(1.25rem * var(--text-scale));
   align-items: center;
   justify-content: center;
-  padding: 1px var(--space-1-5);
+  padding: var(--space-0-5) var(--space-inline);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  background: var(--muted);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -710,6 +714,20 @@
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
+  }
+
+  /* The count pill rides the selected chip's own Highlight fill, so it states
+     the same HighlightText ink on a transparent fill under a system hairline
+     instead of the muted pill that vanishes into the Highlight background. */
+  .section-chip:is(
+      [aria-current="page"],
+      [aria-selected="true"],
+      [aria-pressed="true"]
+    )
+    .section-chip-count {
+    border: var(--border-w) solid HighlightText;
+    background: transparent;
+    color: HighlightText;
   }
 }
 
@@ -862,17 +880,12 @@
   border-bottom: var(--border-w) solid var(--register-divider);
 }
 
-/* A completed list of five records or fewer keeps its count as one quiet row:
-   the footer band would be taller than the records it closes. */
-.register-reveal-end[data-compact] {
-  padding-block: var(--space-unit);
-  border-top: 0;
-}
-
-/* The last row or card divider already closes the list above its footer line. */
+/* The end sentinel sits outside this band, inside `.register-server-end`, so a
+   register at rest draws no footer row at all. The last row or card divider
+   already closes the list above a loading or error band. */
 .register-table-scroll .register-reveal-end,
-.receipt-cards ~ .register-reveal-end,
-.process-list ~ .register-reveal-end {
+.receipt-cards ~ .register-server-end .register-reveal-end,
+.process-list ~ .register-server-end .register-reveal-end {
   border-top: 0;
 }
 
@@ -902,9 +915,9 @@
   border-bottom: 0;
 }
 
-/* With a count row beneath, the last card's divider is the line that closes the
- * list, so it takes the light divider a wide table closes on instead of the
- * stronger edge that separates two records. */
+/* With a loading or error band beneath, the last card's divider is the line
+ * that closes the list, so it takes the light divider a wide table closes on
+ * instead of the stronger edge that separates two records. */
 .ui-register:has(.register-reveal-end)
   .register-virtual-list
   > :is(li, article).receipt-card[data-last] {
@@ -918,6 +931,18 @@
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+/* A virtualized table drops its trailing spacer once the window reaches the
+ * list's end, so only then is `tr:last-child` the final record. At rest its
+ * divider would double the register frame's own bottom hairline, so it drops
+ * the same way the final phone card does. */
+.ui-register:not(:has(.register-reveal-end))
+  .data-table
+  tbody
+  > tr:last-child
+  > td {
+  border-bottom: 0;
 }
 
 .data-table {
@@ -2233,17 +2258,17 @@ button.receipt-title {
   .register-reveal-end {
     padding: var(--space-grid);
     /* The floating action pill rides the viewport's bottom corner, where a
-       short register can place this row right beside it. The reserve matches
-       the pill's expanded labelled width (not just the folded circle), so
-       the count reads from the start edge and wraps, staying completely
-       clear of the capsule on 360px phones. */
+       short register can place this loading or error band right beside it. The
+       reserve matches the pill's expanded labelled width (not just the folded
+       circle), so the message reads from the start edge and wraps, staying
+       completely clear of the capsule on 360px phones. */
     justify-content: flex-start;
     text-align: start;
     padding-inline-end: calc(var(--control-h-lg) + var(--space-6) + 6.5rem);
   }
   /* The phone cards sit inside the view panel wrapper, so the sibling rule
      above never reaches them. A virtual card list keeps the divider under its
-     last card, so the footer line closes the list with one hairline only. */
+     last card, so the band closes the list with one hairline only. */
   .ui-register:has(.register-virtual-list) .register-reveal-end {
     border-top: 0;
   }

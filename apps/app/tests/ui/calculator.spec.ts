@@ -127,40 +127,61 @@ function expectCapsuleKeys(
   }
 }
 
+/** The phone header's own top-right Calculator circle. It is read by class and
+ *  label rather than by role, because the open dialog marks the chrome around
+ *  it hidden from the accessibility tree. */
+function phoneCalculatorCircle(page: Page) {
+  return page.locator(
+    '.mobile-shell-header .mobile-calculator-trigger[aria-label="Calculator"]',
+  );
+}
+
+/** Opens Calculator the way each layout offers it: the header's top-right
+ *  circle on phone, the sidebar row directly above Settings on wide layouts. */
 async function openCalculator(page: Page, phone: boolean) {
   if (phone) {
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
+    const trigger = phoneCalculatorCircle(page);
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+  } else {
+    const sidebar = page.getByRole("complementary", {
+      name: "Sidebar",
+      exact: true,
+    });
+    const settings = sidebar.getByRole("link", {
+      name: "Settings",
+      exact: true,
+    });
+    const trigger = sidebar.getByRole("button", {
+      name: "Calculator",
+      exact: true,
+    });
+    await expect(settings).toBeVisible();
+    await expect(trigger).toBeVisible();
+    expect(
+      await settings.evaluate((link) =>
+        link.previousElementSibling?.textContent?.trim(),
+      ),
+    ).toBe("Calculator");
+    await trigger.click();
   }
-  const sidebar = phone
-    ? page.getByRole("dialog", { name: "Main navigation" })
-    : page.getByRole("complementary", { name: "Sidebar", exact: true });
-  const settings = sidebar.getByRole("link", { name: "Settings", exact: true });
-  const trigger = sidebar.getByRole("button", {
-    name: "Calculator",
-    exact: true,
-  });
-  await expect(settings).toBeVisible();
-  await expect(trigger).toBeVisible();
-  expect(
-    await settings.evaluate((link) =>
-      link.previousElementSibling?.textContent?.trim(),
-    ),
-  ).toBe("Calculator");
-  await trigger.click();
   const dialog = calculator(page);
   await expect(dialog).toBeVisible();
   return dialog;
 }
 
-test("calculator opens from the sidebar over the current page", async ({
+test("calculator opens from the shell chrome over the current page", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/raw-material");
   const url = page.url();
   const dialog = await openCalculator(page, isMobile);
+  // Phone reaches Calculator from the header's own top-right circle, so the
+  // navigation drawer never opens on the way in.
+  await expect(
+    page.getByRole("dialog", { name: "Main navigation" }),
+  ).toBeHidden();
   await expect(dialog.getByLabel("Result", { exact: true })).toHaveText("0");
   await expect(page).toHaveURL(url);
   if (!isMobile) {
@@ -179,9 +200,9 @@ test("calculator opens from the sidebar over the current page", async ({
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(url);
   if (isMobile) {
-    await expect(
-      page.getByRole("button", { name: "Open navigation", exact: true }),
-    ).toBeFocused();
+    // Focus comes back to the circle that opened it, never to the drawer's
+    // navigation toggle.
+    await expect(phoneCalculatorCircle(page)).toBeFocused();
   }
 });
 
@@ -189,15 +210,13 @@ test("calculator leaves an unsaved receipt draft intact", async ({
   page,
   isMobile,
 }) => {
-  test.skip(
-    isMobile,
-    "The phone work page shows Back and reserves the drawer for register pages.",
-  );
   const form = await newReceipt(page, "CALCULATOR-DRAFT");
   const url = page.url();
-  const dialog = await openCalculator(page, false);
+  // The header's Calculator circle is on screen over a work page too, so phone
+  // opens the dialog over the draft instead of closing it.
+  const dialog = await openCalculator(page, isMobile);
   await dialog.getByRole("button", { name: "9", exact: true }).click();
-  await closeButton(dialog, false).click();
+  await closeButton(dialog, isMobile).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(url);
   await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
@@ -206,6 +225,38 @@ test("calculator leaves an unsaved receipt draft intact", async ({
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12.345",
   );
+});
+
+test("the phone drawer holds Settings alone, with no Calculator row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone drawer");
+  await page.goto("/raw-material");
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+  const footer = drawer.locator(".shell-sidebar-footer");
+  await expect(
+    footer.getByRole("link", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(
+    footer.getByRole("button", { name: "Calculator", exact: true }),
+  ).toHaveCount(0);
+
+  // Calculator is the header's own top-right circle, so it is already one tap
+  // away once the drawer closes, and it reports its own open state.
+  await drawer.getByRole("button", { name: "Close navigation" }).click();
+  await expect(drawer).toBeHidden();
+  const trigger = phoneCalculatorCircle(page);
+  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  const dialog = calculator(page);
+  await expect(dialog).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
 });
 
 test("keypad, keyboard, and tape keep exact values across reopening", async ({

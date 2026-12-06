@@ -63,12 +63,6 @@
   --board-column-edge: color-mix(in srgb, var(--border) 55%, transparent);
 }
 
-/* Phone column tabs use the shared scrolling section chips (screens.css);
- * keep the visual gap below the tabs after focus-room padding. */
-.register-board-tabs {
-  margin-bottom: var(--surface-padding);
-}
-
 .register-board-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -147,7 +141,10 @@
   justify-content: space-between;
   gap: var(--space-inline);
   min-height: var(--space-8);
-  padding: var(--space-inline) var(--space-3) var(--space-unit);
+  /* The heading's text starts where the cards' own text does: the item inset
+   * plus the card's inner padding. */
+  padding: var(--space-inline)
+    calc(var(--board-column-padding) + var(--surface-padding)) var(--space-unit);
   color: var(--muted-foreground);
   font-size: var(--text-body);
   font-weight: 600;
@@ -167,15 +164,17 @@
   color: var(--foreground);
 }
 
+/* The column count wears `CountPill`'s muted fill and padding, so a heading
+ * count and a chip count are the same pill. */
 .register-board-count {
   display: inline-flex;
   min-width: calc(1.25rem * var(--text-scale));
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 1px var(--space-inline);
+  padding: var(--space-0-5) var(--space-inline);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  background: var(--muted);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -212,10 +211,13 @@
   outline-offset: var(--focus-outline-offset);
 }
 
-/* An empty column is one calm centred line; dashes belong to the drag source. */
+/* An empty column is one calm centred line; dashes belong to the drag source.
+ * Its inline inset matches the column heading's, so the copy sits on the same
+ * edge a card does. */
 .register-board-empty {
   margin: 0;
-  padding: var(--space-3) var(--space-3) var(--space-4);
+  padding: var(--space-3)
+    calc(var(--board-column-padding) + var(--surface-padding)) var(--space-4);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   text-align: center;
@@ -234,6 +236,7 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--board-card-radius);
   background: var(--card);
+  background-clip: padding-box;
   box-shadow: var(--surface-edge);
   overflow-wrap: anywhere;
   transition:
@@ -526,7 +529,13 @@
 }
 
 @media (width < 768px) {
-  .register-board-tabs {
+  /* The shared `.section-chips` rule in screens.css loads after this file and
+   * sets the phone `margin-block` shorthand, which would cancel this rule at
+   * equal specificity and let the tabs sit flush against the board card. The
+   * second class keeps this margin winning: the row's own 6px focus-room
+   * padding plus this 6px margin restore the 12px gap the board skeleton also
+   * reserves. */
+  .section-chips.register-board-tabs {
     margin-block-end: calc(var(--surface-padding) - var(--focus-room));
   }
 

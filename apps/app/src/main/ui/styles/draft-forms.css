@@ -43,7 +43,7 @@
   font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: var(--tracking-heading);
-  line-height: 1.2;
+  line-height: var(--leading-heading);
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
   overflow-wrap: anywhere;

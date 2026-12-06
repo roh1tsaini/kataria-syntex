@@ -1306,7 +1306,7 @@ function RouteSearchList({
             variant="outline"
             size="icon"
             shape="circle"
-            className="phone-search-exit"
+            className="mobile-shell-circle phone-search-exit"
             aria-label="Exit search"
             onClick={() => close()}
           >

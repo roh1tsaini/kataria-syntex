@@ -127,6 +127,7 @@
   border: var(--border-w) solid var(--sidebar-border);
   border-radius: var(--radius-control);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
   transition:
@@ -513,23 +514,12 @@
 .shell-sidebar .company-switcher-sidebar[data-slot="button"]:active {
   background: var(--sidebar-pressed);
 }
-/* The phone drawer pill keeps one height, set on the header, beside the Close
-   circle. It never drops below the touch size and grows with enlarged text so
-   the name's one line always fits: height = one label line + 2 x (inset +
-   border). The radius is half that height, so the pill is an exact capsule. The
-   mark is a circle inset equally on top, bottom and start, concentric with the
-   pill's end. A long name ends in an ellipsis, and the mark, label and chevron
-   sit on one horizontal axis. */
-.shell-drawer-header {
-  --company-pill-line-h: 1.3;
-  --company-pill-h: max(
-    var(--control-h),
-    var(--touch-min),
-    calc(
-      var(--text-body) * var(--company-pill-line-h) + 2 * var(--space-inline)
-    )
-  );
-}
+/* The phone drawer pill is an exact capsule: its height (`--company-pill-h`,
+   declared on `.shell-nav-drawer`) is one label line plus 2 x (inset + border),
+   so it grows with enlarged text instead of squeezing the name, and its radius
+   is half that height. The mark is a circle inset equally on top, bottom and
+   start, concentric with the pill's end. A long name ends in an ellipsis, and
+   the mark, label and chevron sit on one horizontal axis. */
 .company-switcher-drawer[data-slot="button"] {
   --company-pill-inset: calc(var(--space-inline) - var(--border-w));
   --company-mark-size: calc(var(--company-pill-h) - 2 * var(--space-inline));
@@ -597,11 +587,26 @@
   inset: 0 0 0 var(--phone-nav-w);
   z-index: 32;
 }
-/* The drawer is the single scroll container for the whole phone sidebar: the
-   header, Search, the navigation groups, Calculator and Settings scroll
-   together as one list. Its scrollbar chrome is hidden so no line is drawn
-   down the drawer's edge; touch, wheel and keyboard scrolling keep working. */
+/* The drawer is the single scroll container for the whole phone sidebar:
+   Search, the navigation groups and the Settings footer scroll together under
+   the pinned top header. Its scrollbar chrome is hidden so no line is drawn
+   down the drawer's edge; touch, wheel and keyboard scrolling keep working.
+   `scroll-padding-top` is the pinned header's own height (its top and bottom
+   padding plus one row, which is the taller of the Close circle and the
+   company pill), so a scroll into view or a focused row lands below the header
+   instead of tucking under it. */
 .shell-nav-drawer {
+  /* The pill's one height, read here by the header that holds it and by the
+     scroll padding above: one label line plus 2 x (inset + border), never
+     below the touch size. */
+  --company-pill-line-h: 1.3;
+  --company-pill-h: max(
+    var(--control-h),
+    var(--touch-min),
+    calc(
+      var(--text-body) * var(--company-pill-line-h) + 2 * var(--space-inline)
+    )
+  );
   container: phone-drawer / inline-size;
   position: fixed;
   z-index: 30;
@@ -615,12 +620,21 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  scroll-padding-top: calc(
+    var(--surface-padding) +
+      max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
+      max(var(--control-h), var(--company-pill-h)) + var(--space-group)
+  );
+  /* Base UI's `useSwipeDismiss` writes the drag transform on the popup inline,
+     imperatively, before `[data-swiping]` even flushes. Pinning the drawer at
+     no transform keeps the sidebar still behind the sliding page through the
+     whole dismiss gesture and leaves no release snap; the popup's `offsetWidth`
+     and the page's `--drawer-swipe-progress` are untouched. */
+  transform: none !important;
   background: var(--sidebar);
   color: var(--foreground);
   outline: none;
-  transition:
-    transform var(--duration-navigation) var(--ease-drawer),
-    visibility var(--duration-navigation);
+  transition: visibility var(--duration-navigation);
 }
 .shell-nav-drawer::-webkit-scrollbar,
 .shell-nav-drawer .shell-navigation::-webkit-scrollbar {
@@ -637,63 +651,22 @@
 .shell-nav-drawer .shell-sidebar-footer {
   background: var(--sidebar);
 }
-/* The drawer's own contents carry the entrance and exit: they step in from the
-   left a little and brighten while the floating page card slides away, so the
-   sidebar reads as a layer behind that card. The popup keeps no starting
-   transform, so the swipe area always measures its full width as the closed
-   offset, and at rest the wrapper is untransformed. A minimum height of the
-   drawer's own keeps the footer at the bottom edge when the items fit, while
-   taller content pushes the wrapper past that height, and the wrapper never
-   shrinks back to the drawer's height, so the drawer's scroll range always
-   covers every row and it scrolls the whole sidebar in one movement. */
+/* The wrapper holds the sticky header, the navigation and the Settings footer.
+   A minimum height of the drawer's own keeps the footer at the bottom edge when
+   the items fit, while taller content pushes the wrapper past that height, and
+   the wrapper never shrinks back to the drawer's height, so the drawer's scroll
+   range always covers every row and it scrolls the whole sidebar in one
+   movement. It carries no transform of its own, so the header can stick to the
+   drawer's own scroll edge and the popup's width is always the closed offset the
+   swipe area measures. */
 .shell-drawer-content {
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
   min-height: 100%;
-  opacity: 1;
-  transform: none;
-  transform-origin: left center;
-  transition:
-    transform var(--duration-navigation) var(--ease-drawer),
-    opacity var(--duration-navigation) var(--ease-drawer);
 }
-.shell-nav-drawer:is([data-starting-style], [data-ending-style])
-  .shell-drawer-content {
-  opacity: 0.45;
-  transform: translate3d(-16px, 0, 0) scale(0.97);
-}
-/* An opening edge swipe drifts the revealed sidebar a step behind the page card
-   instead of leaving it pinned. The movement token is registered at runtime
-   without inheritance by Base UI (`CSS.registerProperty`), so the drift reads it
-   on the drawer itself and never through the content wrapper; it only exists
-   once the swipe has started, so the closed offset is measured before it can
-   apply. Releasing the swipe drops the rule and the drawer's own transition
-   glides those last pixels away instead of snapping them. */
-body:has(.shell-nav-swipe-area[data-swiping]) .shell-nav-drawer[data-swiping] {
-  transform: translate3d(
-    calc(var(--drawer-swipe-movement-x, 0px) * 0.08),
-    0,
-    0
-  );
-}
-.shell-nav-drawer[data-swiping] .shell-drawer-content {
-  transition: none;
-}
-/* The exit only hides the drawer; it never animates the transform. A released
-   opening swipe therefore keeps its last drift pixels on the glide the drawer's
-   own transition owns, a cancelled swipe leaves no residual offset behind, and a
-   swipe that dismissed the drawer is parked where the finger let go (Base UI
-   keeps `--drawer-swipe-movement-x` at the drag delta while `data-swipe-dismiss`
-   is set) under the closing page card until the drawer hides. Scoping the park
-   to the ending style puts `transform` back to `none` once the drawer is closed
-   or reopened. */
 .shell-nav-drawer[data-ending-style] {
   visibility: hidden;
-  transition: visibility var(--duration-navigation);
-}
-.shell-nav-drawer[data-swipe-dismiss][data-ending-style] {
-  transform: translate3d(var(--drawer-swipe-movement-x, 0px), 0, 0);
 }
 .shell-drawer-scrim[data-swiping],
 .shell-nav-drawer[data-swiping],
@@ -701,6 +674,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   transition: none;
 }
 .shell-drawer-header {
+  /* The header stays pinned while Search, the groups and Settings scroll under
+     it, so the Close circle and the company pill are always one tap away. The
+     drawer paints it on its own `--sidebar` fill, and its padding is the page
+     header's own, so the circle never moves off that spot. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--sidebar);
   display: flex;
   flex-shrink: 0;
   /* The Close circle sits at the header's start edge, level with the page
@@ -717,7 +698,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     max(var(--gutter), var(--safe-area-inset-left));
 }
 .shell-drawer-header .shell-company-control {
-  height: var(--control-h);
+  /* Exactly the pill's height, so enlarged text grows the row the sticky header
+     and the drawer's scroll padding both measure, and the circle keeps its own
+     top edge. */
+  height: max(var(--control-h), var(--company-pill-h));
   align-items: center;
 }
 @container phone-drawer (inline-size < 290px) {
@@ -750,7 +734,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   border: var(--border-w) solid var(--sidebar-border);
   border-radius: var(--radius-full);
   background: var(--sidebar-hover);
-  background-clip: border-box;
+  background-clip: padding-box;
   color: var(--foreground);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -1173,16 +1157,17 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   flex-direction: column;
   gap: var(--space-inline);
   padding: var(--mode-option-padding);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-surface);
   color: var(--secondary-foreground);
   background: var(--card);
+  background-clip: padding-box;
   font-size: var(--text-meta);
   cursor: pointer;
 }
 @media (hover: hover) {
   .mode-option:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
   }
 }
 .mode-option:has(input:checked) {
@@ -1365,15 +1350,16 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   min-width: 0;
   flex-direction: column;
   padding: var(--skin-padding);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-surface);
   color: var(--secondary-foreground);
   background: var(--card);
+  background-clip: padding-box;
   cursor: pointer;
 }
 @media (hover: hover) {
   .skin-option:hover {
-    border-color: var(--input);
+    border-color: var(--control-border-hover);
   }
 }
 .skin-option:has(input:checked) {
@@ -1700,11 +1686,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .app-shell-root {
     background: var(--sidebar);
   }
-  /* The page floats above the sidebar as a rounded screen card: it tracks the
-     finger 1:1 from its left edge and shrinks around that same edge, so it
-     detaches from the top and bottom of the viewport while the left edge never
-     drifts from the drawer's width. At rest it is the plain page again, with no
-     transform to give `position: fixed` descendants a containing block. */
+  /* The whole page slides right as one full-height sheet to reveal the sidebar
+     beneath it: it keeps the full viewport height, so nothing detaches from the
+     top or bottom edge, and its left edge lands exactly on the drawer's width so
+     the peeking strip is the sidebar itself. At rest it is the plain page again,
+     with no transform to give `position: fixed` descendants a containing block,
+     and no radius or shadow either. Transform, corners and shadow share one
+     transition, so a closing page mixes all three back to rest at the same rate
+     and lands on one frame. */
   .app-shell-col {
     position: relative;
     z-index: 31;
@@ -1713,27 +1702,51 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     background: var(--background);
     box-shadow: none;
     transform: none;
-    transform-origin: left center;
-    transition: transform var(--duration-navigation) var(--ease-drawer);
+    transition:
+      transform var(--duration-navigation) var(--ease-drawer),
+      border-radius var(--duration-navigation) var(--ease-drawer),
+      box-shadow var(--duration-navigation) var(--ease-drawer);
   }
   .app-shell-col::after {
     position: absolute;
     z-index: 32;
     inset: 0;
-    background: var(--drawer-page-veil);
+    background: var(--scrim);
     content: "";
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--duration-navigation) var(--ease-drawer);
   }
-  .app-shell-col[data-active],
-  .app-shell-col.drawer-moving,
-  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
-    border-radius: var(--radius-navigation);
-    box-shadow: var(--shadow-drawer);
+  /* The dimming layer fades in and out on the page's own transition. It cannot
+     track a swipe: Base UI registers `--drawer-swipe-progress` at runtime
+     without inheritance (`CSS.registerProperty`), so a pseudo-element never
+     receives it and would sit at `0` for the whole gesture. */
+  .app-shell-col[data-active]::after {
+    opacity: 1;
   }
-  /* Forced colors drops box-shadow, so the floating card keeps an edge of its
-     own while it is lifted, moving or swiping. */
+  /* Only the sliding page's left corners round, and only as far as the gesture
+     has opened it: fully open they are `--radius-navigation` and the page wears
+     the drawer's own elevation, and a dismissing swipe hands the corners back to
+     the finger through the same progress the slide reads, so a half-closed page
+     is a half-rounded page and nothing is left behind on a closed page. Corners
+     and shadow ride the page's own transition, so a tap close mixes them back to
+     rest with the slide. */
+  .app-shell-col[data-active] {
+    border-radius: calc(
+        var(--radius-navigation) * (1 - var(--drawer-swipe-progress))
+      )
+      0 0 calc(var(--radius-navigation) * (1 - var(--drawer-swipe-progress)));
+    box-shadow: var(--shadow-drawer);
+    transform: translate3d(
+      calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress))),
+      0,
+      0
+    );
+  }
+  /* Forced colors drops box-shadow, so the sliding page keeps an edge of its
+     own while it is open, swiping, or sliding shut on the `drawer-moving` flag;
+     the flag goes with the drawer's exit, so the landed page drops the outline
+     with its corners. */
   @media (forced-colors: active) {
     .app-shell-col[data-active],
     .app-shell-col.drawer-moving,
@@ -1741,38 +1754,22 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       outline: var(--border-w) solid CanvasText;
     }
   }
-  /* The veil fades in and out on the card's own transition. It cannot track a
-     swipe: Base UI registers `--drawer-swipe-progress` at runtime without
-     inheritance (`CSS.registerProperty`), so a pseudo-element never receives
-     it and would sit at `0` for the whole gesture. */
-  .app-shell-col[data-active]::after {
-    opacity: 1;
-  }
-  .app-shell-col.drawer-moving {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  .app-shell-col[data-active] {
-    transform: translate3d(
-        calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress))),
-        0,
-        0
-      )
-      scale(
-        calc(
-          1 - var(--phone-nav-page-shrink) * (1 - var(--drawer-swipe-progress))
-        )
-      );
-  }
+  /* The opening edge swipe mixes the page's left corners 1:1 with the finger
+     too: at the first pixel the page is still the plain full-screen page with
+     square corners, and the radius only grows as the finger pulls the drawer
+     out. The shadow needs no progress token of its own, because the shell root
+     clips overflow: at zero progress the page fills the root, so its shadow is
+     painted outside the clip and only appears as the page slides inward. */
   .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
     /* Opening reports distance revealed; dismissing reports distance closed. */
+    border-radius: calc(var(--radius-navigation) * var(--drawer-swipe-progress))
+      0 0 calc(var(--radius-navigation) * var(--drawer-swipe-progress));
+    box-shadow: var(--shadow-drawer);
     transform: translate3d(
-        calc(var(--phone-nav-w) * var(--drawer-swipe-progress)),
-        0,
-        0
-      )
-      scale(
-        calc(1 - var(--phone-nav-page-shrink) * var(--drawer-swipe-progress))
-      );
+      calc(var(--phone-nav-w) * var(--drawer-swipe-progress)),
+      0,
+      0
+    );
     transition: none;
   }
   .settings-back-wide {
@@ -1811,14 +1808,13 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     border: var(--border-w) solid var(--navigation-control-border);
     border-radius: var(--radius-full);
     background: var(--card);
+    background-clip: padding-box;
     color: var(--foreground);
-    box-shadow:
-      inset 0 var(--border-w) 0 var(--navigation-control-highlight),
-      var(--shadow-control);
+    box-shadow: var(--shadow-control);
   }
   @media (hover: hover) {
     .mobile-shell-circle[data-slot="button"]:hover {
-      border-color: var(--input);
+      border-color: var(--control-border-hover);
       background: var(--surface-hover);
     }
   }
@@ -1851,9 +1847,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     border: var(--border-w) solid var(--navigation-control-border);
     border-radius: calc(var(--control-h) / 2);
     background: var(--card);
-    box-shadow:
-      inset 0 var(--border-w) 0 var(--navigation-control-highlight),
-      var(--shadow-control);
+    background-clip: padding-box;
+    box-shadow: var(--shadow-control);
     font-family: var(--font-heading);
     font-size: var(--text-body);
     font-weight: 600;
@@ -1985,6 +1980,13 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   .page-title {
     font-size: var(--text-page);
+  }
+  /* Search aligns with the navigation rows and the footer, not with the wide
+     sidebar's tighter `--surface-padding`, so the trigger's box shares one
+     start and end edge with every row beneath it. */
+  .shell-nav-drawer .shell-search-trigger-wrap {
+    padding-inline: max(var(--space-grid), var(--safe-area-inset-left))
+      var(--space-grid);
   }
   .shell-nav-drawer .shell-navigation {
     gap: var(--space-group);
@@ -2212,7 +2214,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-sidebar-panel,
   .shell-page-topic,
   .shell-nav-drawer,
-  .shell-drawer-content,
   .shell-drawer-scrim,
   .app-shell-col,
   .app-shell-col::after,
@@ -2223,21 +2224,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .app-shell-col,
   .shell-drawer-scrim {
     will-change: auto;
-  }
-  /* Reduced motion keeps the sidebar fully painted: no drift, no dimming. */
-  .shell-nav-drawer:is([data-starting-style], [data-ending-style])
-    .shell-drawer-content {
-    opacity: 1;
-    transform: none;
-  }
-  /* The exit hides the drawer at once instead of holding it on screen for the
-     length of its visibility delay. */
-  .shell-nav-drawer[data-ending-style] {
-    transition: none;
-  }
-  body:has(.shell-nav-swipe-area[data-swiping])
-    .shell-nav-drawer[data-swiping] {
-    transform: none;
   }
 }
 @media print {
@@ -2358,7 +2344,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
      the drawer's Close. An opening edge swipe starts that fade on the gesture's
      first pixel: Base UI registers the swipe progress token at runtime without
      inheritance (`CSS.registerProperty`) on the shell column, so the trigger
-     cannot read it and reads a flat hide instead. */
+     cannot read it and reads a flat hide instead. `drawer-moving` is only ever
+     this flag: it rides along while the page slides shut so the trigger stays
+     stepped aside under the drawer's Close, and it never sets a transform,
+     border-radius or box-shadow of its own, so adding or dropping it can never
+     change the page's shape and start a second, phantom transition. */
   .app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,
   body:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger,
   .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {
@@ -2458,9 +2448,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     border: var(--border-w) solid var(--navigation-control-border);
     border-radius: var(--radius-full);
     background: var(--card);
-    box-shadow:
-      inset 0 var(--border-w) 0 var(--navigation-control-highlight),
-      var(--shadow-control);
+    background-clip: padding-box;
+    box-shadow: var(--shadow-control);
   }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .phone-search-pill {
@@ -2576,10 +2565,20 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     min-height: auto;
     overflow: visible;
   }
+  /* The Exit circles the bar beside the pill, so it is a `.mobile-shell-circle`
+     too and keeps that family's fast colour feedback while its own open and
+     close ride the morph curve with the pill. */
   .phone-search-exit[data-slot="button"] {
     width: var(--control-h);
     height: var(--control-h);
     pointer-events: auto;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      opacity var(--duration-morph-open) var(--ease-morph),
+      transform var(--duration-morph-open) var(--ease-morph);
   }
   .phone-search-pill {
     clip-path: inset(0 0 0 0 round var(--radius-full));
@@ -2589,7 +2588,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       clip-path var(--duration-morph-open) var(--ease-morph);
   }
   .phone-search-surface,
-  .phone-search-exit[data-slot="button"],
   .phone-search-results {
     transition:
       opacity var(--duration-morph-open) var(--ease-morph),
@@ -2650,6 +2648,15 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       .phone-search-results
     ) {
     transition-duration: var(--duration-morph-exit);
+  }
+  /* The closing bar hands the exit its own exit curve while the circle's colour
+     feedback stays in the fast category, so a hover or press released mid-close
+     never drags behind the fade. */
+  [data-state="closing"] > .phone-search-exit[data-slot="button"] {
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-fast), var(--duration-morph-exit),
+      var(--duration-morph-exit);
   }
   .mobile-shell-header[data-search-handoff="true"]
     .mobile-header-controls

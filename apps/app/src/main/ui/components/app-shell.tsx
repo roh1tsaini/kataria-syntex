@@ -437,8 +437,9 @@ function NavigationSwipeArea({ modal }: { modal: boolean }) {
 }
 
 /** True while a finger owns the navigation drawer's edge gesture. Base UI
- *  flags the dragging element, and that attribute is the state the page card's
- *  own clip follows — reading it costs an attribute check, not a layout. */
+ *  flags the dragging element, and that attribute is the state the sliding
+ *  page's own offset follows — reading it costs an attribute check, not a
+ *  layout. */
 function swipeInProgress(): boolean {
   return document.querySelector(".shell-nav-swipe-area[data-swiping]") !== null;
 }
@@ -529,13 +530,8 @@ function Shell({
   );
   const drawerOpenRef = useRef(false);
   const choiceOpeningRef = useRef(false);
-  const calculatorOpeningRef = useRef(false);
   const openCalculator = useCallback((trigger: HTMLButtonElement) => {
     calculatorTriggerRef.current = trigger;
-    if (drawerOpenRef.current) {
-      calculatorOpeningRef.current = true;
-      navigationActionsRef.current?.close();
-    }
     calculatorPanelRef.current?.focus({ preventScroll: true });
     setCalculatorMounted(true);
     setCalculatorOpen(true);
@@ -758,7 +754,23 @@ function Shell({
     navigationActionsRef.current?.close();
   }, [location.pathname]);
   useEffect(() => {
-    if (!phone) pageRef.current?.classList.remove("drawer-moving");
+    if (!phone) {
+      pageRef.current?.classList.remove("drawer-moving");
+      return;
+    }
+    // Reduced motion removes the page's transition, so a close that turns it on
+    // mid-slide lands at rest without a `transitionend` to hear, and the stepped
+    // aside trigger would stay hidden on a page that is already the plain page.
+    // Clearing on the change itself hands the one circle back the moment the
+    // page lands.
+    const reducedQuery = reducedMotionList();
+    if (!reducedQuery) return;
+    const clearMoving = () => {
+      if (reducedQuery.matches)
+        pageRef.current?.classList.remove("drawer-moving");
+    };
+    reducedQuery.addEventListener("change", clearMoving);
+    return () => reducedQuery.removeEventListener("change", clearMoving);
   }, [phone]);
   /**
    * Runs one shell shortcut and reports whether it acted. Open dialogs, a
@@ -902,19 +914,24 @@ function Shell({
                   navigationActionsRef.current?.close();
                 }}
                 onTransitionStart={(event) => {
-                  // A transform transition on the page card means the card is
-                  // moving between the lifted and at-rest shapes, so it holds
-                  // the rounded clip: no geometry read stands between the
-                  // browser's own transition and this class.
+                  // The class only steps the page's own trigger aside, so it
+                  // marks a page that is genuinely travelling between its open
+                  // and at-rest positions: a page that is opening, or one still
+                  // standing off its closed edge. A transition that starts on an
+                  // already resting page matches neither, so it never gets the
+                  // class and no second transition can follow it.
                   if (
                     event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform"
+                    event.nativeEvent.propertyName === "transform" &&
+                    (event.currentTarget.hasAttribute("data-active") ||
+                      Math.abs(event.currentTarget.getBoundingClientRect().x) >
+                        1)
                   ) {
                     event.currentTarget.classList.add("drawer-moving");
                   }
                 }}
                 onTransitionEnd={(event) => {
-                  // `transitionend` reports a finished transition, so a card
+                  // `transitionend` reports a finished transition, so a page
                   // that is no longer `data-active` has reached its resting
                   // offset; the class can go without measuring it.
                   if (
@@ -927,13 +944,18 @@ function Shell({
                 }}
                 onTransitionCancel={(event) => {
                   // A cancelled transition was interrupted by a new transform:
-                  // a swipe that took over the card keeps its clip, and every
-                  // other route to rest reports through `onOpenChangeComplete`.
+                  // a swipe that took over the page keeps its slide, a page
+                  // still standing off its closed edge is a frame away from its
+                  // own closing slide, and every other route to rest reports
+                  // through `onOpenChangeComplete`. Dropping the class for that
+                  // one frame would paint the page's trigger under the drawer's
+                  // Close.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform" &&
                     !event.currentTarget.hasAttribute("data-active") &&
-                    !swipeInProgress()
+                    !swipeInProgress() &&
+                    Math.abs(event.currentTarget.getBoundingClientRect().x) <= 1
                   ) {
                     event.currentTarget.classList.remove("drawer-moving");
                   }
@@ -999,10 +1021,32 @@ function Shell({
                             menuRef={menuRef}
                           />
                           <ScrolledPageTitle active={phone} />
-                          {/* The search trigger moved to the drawer and the
-                              bottom-left circle; the spacer keeps the page
-                              title on the header's own centre line. */}
-                          <span aria-hidden="true" />
+                          {/* The top-right slot mirrors the top-left circle on
+                              phone, so Calculator opens over the page from
+                              here. Wide layouts keep the empty spacer and
+                              reach Calculator from the sidebar. */}
+                          {phone ? (
+                            <Button
+                              ref={calculatorTriggerRef}
+                              variant="outline"
+                              size="icon"
+                              shape="circle"
+                              className="mobile-shell-circle mobile-calculator-trigger"
+                              aria-label="Calculator"
+                              title="Calculator"
+                              aria-haspopup="dialog"
+                              aria-expanded={calculatorOpen}
+                              onPointerEnter={() => prefetchCalculator(false)}
+                              onFocus={() => prefetchCalculator(false)}
+                              onClick={(event) =>
+                                openCalculator(event.currentTarget)
+                              }
+                            >
+                              <Calculator aria-hidden />
+                            </Button>
+                          ) : (
+                            <span aria-hidden="true" />
+                          )}
                         </div>
                       </header>
                       {/* The floating phone action lives outside the scroll
@@ -1132,18 +1176,24 @@ function Shell({
                   drawerOpenRef.current = open;
                   if (open) {
                     choiceOpeningRef.current = false;
-                    calculatorOpeningRef.current = false;
                   }
                   const page = pageRef.current;
                   if (open || !page) return;
                   // Closing can remove data-active before transform's
-                  // transitionstart; retain the rounded clip during that frame
-                  // and interrupted swipes. This is the one place that has to
-                  // measure the card: its offset comes from the drawer's
-                  // runtime-registered swipe progress, so neither the open
-                  // state nor an attribute says whether the card is still
-                  // displaced. It runs once per drawer open or close, never on
-                  // a gesture frame or a keystroke.
+                  // transitionstart; keep the trigger stepped aside while the
+                  // page still stands off its closed edge. Its offset comes from
+                  // the drawer's runtime-registered swipe progress, so neither
+                  // the open state nor an attribute alone says whether the page
+                  // is still travelling - but a dismiss swipe dragged all the way
+                  // home leaves the page at rest with the drawer's own Close
+                  // still on screen for its exit, so data-active holds the class
+                  // until `onOpenChangeComplete` clears it. The class carries no
+                  // geometry, so keeping it through that exit cannot start a
+                  // phantom transition. A page already at rest with no drawer
+                  // left to finish - a close before the first frame - drops the
+                  // class instead of taking one it would never hear the end of.
+                  // It runs once per drawer open or close, never on a gesture
+                  // frame or a keystroke.
                   const moving =
                     page.hasAttribute("data-active") ||
                     Math.abs(page.getBoundingClientRect().x) > 1;
@@ -1160,12 +1210,8 @@ function Shell({
                       id="mobile-navigation"
                       className="shell-nav-drawer"
                       finalFocus={() => {
-                        if (
-                          choiceOpeningRef.current ||
-                          calculatorOpeningRef.current
-                        ) {
+                        if (choiceOpeningRef.current) {
                           choiceOpeningRef.current = false;
-                          calculatorOpeningRef.current = false;
                           return false;
                         }
                         if (
@@ -1191,8 +1237,10 @@ function Shell({
                       aria-describedby={undefined}
                       style={noDragStyle}
                     >
-                      {/* The drawer's contents step in and brighten behind the
-                          floating page card. The popup itself stays free of
+                      {/* The whole sidebar scrolls as one column: the sticky
+                          header, the Search row, the navigation and the
+                          Settings footer all live here while the page slides
+                          right over them. The popup itself stays free of
                           transforms so its own width is always the closed
                           offset the swipe area measures. */}
                       <div className="shell-drawer-content">
@@ -1241,10 +1289,6 @@ function Shell({
                           onNavigate={closeNavigation}
                         />
                         <div className="shell-sidebar-footer">
-                          <CalculatorSidebarButton
-                            open={calculatorOpen}
-                            onOpen={openCalculator}
-                          />
                           <RouteLinks
                             routes={settingsLinks}
                             onNavigate={closeNavigation}
@@ -1268,7 +1312,7 @@ function Shell({
                   <CalculatorDialog
                     open={calculatorOpen}
                     onOpenChange={setCalculatorOpen}
-                    returnFocus={phone ? menuRef : undefined}
+                    returnFocus={phone ? calculatorTriggerRef : undefined}
                   />
                 )}
               </Suspense>

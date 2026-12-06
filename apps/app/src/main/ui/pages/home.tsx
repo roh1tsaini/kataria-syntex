@@ -542,9 +542,14 @@ export function HomePage() {
           <PageHeader
             title="Overview"
             action={
-              loaded &&
+              /* The action mounts from the first frame: a wide tabbed header
+                 holds nothing but the clipped heading without it, so waiting
+                 for the masters load collapsed the header and then jumped it
+                 back. `HomeSkeleton` draws this same action while booting, and
+                 the button waits for the masters instead. */
               canCreate && (
                 <PagePrimaryAction
+                  disabled={!loaded}
                   onClick={createEntry}
                   icon={<Plus aria-hidden />}
                   label={noCompany ? "Add company" : "New receipt"}

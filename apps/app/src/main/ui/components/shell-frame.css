@@ -71,6 +71,71 @@
   margin-inline-start: auto;
 }
 
+/* A wide tabbed workspace already names the page on its active work tab, so
+   the heading below it would repeat the same words in `--text-page`. It stays
+   the page's real `h1` — a screen reader still reads it and focus return still
+   lands on it — but paints as a clipped 1px label anchored to the header's own
+   corner. `.shell-tab-page` wraps every wide tabbed page, so phone pages,
+   untabbed wide pages and Settings keep their full heading, and
+   `.work-page-heading` keeps the heading of a form, details or history page
+   that opens inside a tab. */
+@media (width >= 768px) {
+  .shell-tab-page .page-header:not(.work-page-heading .page-header) {
+    position: relative;
+  }
+  .shell-tab-page
+    .page-header:not(.work-page-heading .page-header)
+    .page-title {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A top-level header holding nothing but that clipped label — no action and
+     no description, where an empty action cell counts as nothing — leaves the
+     page column entirely, so a read-only view such as `Recycle bin` opens
+     straight into its content with no empty band above it. */
+  .shell-tab-page
+    .page-header:not(
+      .work-page-heading .page-header,
+      :has(.page-header-action:not(:empty), .page-description)
+    ) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* A printed sheet carries no work tab strip, so the heading is the page's only
+   name there and paints in full. */
+@media print {
+  .shell-tab-page .page-header:not(.work-page-heading .page-header) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .shell-tab-page
+    .page-header:not(.work-page-heading .page-header)
+    .page-title {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
+
 .brand-mark {
   display: grid;
   width: 44px;

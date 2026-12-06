@@ -473,7 +473,10 @@ function RenameAccountDialog({
         initialFocus={inputRef}
         className="ui-compact-dialog ui-compact-dialog-sm"
       >
-        <form className="grid gap-5" onSubmit={(event) => void submit(event)}>
+        <form
+          className="grid gap-(--overlay-padding)"
+          onSubmit={(event) => void submit(event)}
+        >
           <DialogHeader>
             <DialogTitle className="wrap-anywhere">Rename {label}</DialogTitle>
             <DialogDescription>

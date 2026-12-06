@@ -1148,30 +1148,28 @@ export function RegisterVirtualSpacer({
   );
 }
 
-/** Quiet end-of-list marker for register lists; revealing is synchronous, so
- * there is no spinner, only the accurate shown/matching counts. */
+/**
+ * End-of-list anchor for register lists. Revealing is synchronous, so the
+ * register states no total here: the heading count pill owns it. The empty box
+ * keeps the virtual window's scroll anchor and this list's reveal trigger, and
+ * draws nothing.
+ */
 export function RegisterRevealEnd({
   shown,
   total,
-  allShown,
   sentinelRef,
 }: {
   shown: number;
   total: number;
-  allShown: boolean;
   sentinelRef: RefObject<HTMLDivElement | null>;
 }) {
-  const formatCount = INDIAN_NUMBER_FORMAT.format;
   return (
-    <div className="register-reveal-end">
-      <div ref={sentinelRef} aria-hidden="true" />
-      <p role="status" aria-atomic="true" aria-live="polite">
-        {allShown
-          ? total === 1
-            ? "Showing 1 record"
-            : `Showing all ${formatCount(total)} records`
-          : `Showing ${formatCount(shown)} of ${formatCount(total)} records`}
-      </p>
-    </div>
+    <div
+      ref={sentinelRef}
+      aria-hidden="true"
+      className="register-server-end"
+      data-shown={shown}
+      data-total={total}
+    />
   );
 }

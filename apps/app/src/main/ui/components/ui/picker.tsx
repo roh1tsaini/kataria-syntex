@@ -170,7 +170,7 @@ export function ThinCreateDialog({
             void submit();
           }}
           noValidate
-          className="flex flex-col gap-5"
+          className="flex flex-col gap-(--overlay-padding)"
         >
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor={fieldId}>Name</FieldLabel>

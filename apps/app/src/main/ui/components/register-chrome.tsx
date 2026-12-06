@@ -176,7 +176,7 @@ export function RegisterCard({
     <div
       ref={ref}
       className={cn(
-        "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-card",
+        "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-clip-padding bg-card",
         className,
       )}
       {...props}
@@ -235,7 +235,7 @@ export function RegisterBar({
 
 /** `SelectTrigger`'s classes (ui/select), for the static sort trigger. */
 const SORT_TRIGGER_CLASS =
-  "flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size)";
+  "flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-clip-padding bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size)";
 
 /**
  * The register toolbar's loading state: the route's real toolbar chrome with

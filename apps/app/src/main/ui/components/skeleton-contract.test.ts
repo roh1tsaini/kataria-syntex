@@ -42,6 +42,14 @@ function mediaBlock(css: string, query: string): string {
   return css.slice(start);
 }
 
+/** The last balanced `@media` block for a query, for a file that states the
+ * same query more than once. */
+function lastMediaBlock(css: string, query: string): string {
+  const at = css.lastIndexOf(query);
+  if (at < 0) return "";
+  return mediaBlock(css.slice(at), query);
+}
+
 /** The element type behind a route skeleton, or undefined for raw nodes. */
 function elementType(node: ReactNode): unknown {
   return typeof node === "object" && node !== null && "type" in node
@@ -324,19 +332,28 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
   );
 });
 
-test("the boot shell spends its phone header on one circle and one bottom search", () => {
+test("the boot shell spends its phone header on two circles and one bottom search", () => {
   const skeletons = readSource("shell-boot-skeleton.tsx");
   const boot = componentSource(skeletons, "export function ShellBootSkeleton");
   expect(boot.length).toBeGreaterThan(0);
 
-  // The header keeps the navigation toggle and the title slot's own spacer; a
-  // second top-right circle would shift the scrolled title off centre.
+  // The header keeps the navigation toggle in its start column, the title
+  // slot's own spacer in the middle and the loaded shell's Calculator circle in
+  // its end column, so first paint already paints the loaded three-column row
+  // and a second circle never shifts the scrolled title off centre.
   const header = boot.slice(
     boot.indexOf('className="mobile-header-controls"'),
     boot.indexOf("</header>"),
   );
   expect(header).toContain('aria-label="Open navigation"');
   expect(header).toContain('<span aria-hidden="true" />');
+  expect(header, "the boot header holds Calculator").toContain(
+    'aria-label="Calculator"',
+  );
+  expect(
+    header,
+    "boot Calculator is disabled like every other boot control",
+  ).toMatch(/aria-label="Calculator"\s+disabled/);
   expect(
     header,
     "no top-right search circle is left in the phone header",
@@ -373,6 +390,44 @@ test("the boot shell spends its phone header on one circle and one bottom search
     shell.slice(drawerSearch, drawerNavigation),
     "a touch drawer never shows the desktop Ctrl K cap",
   ).not.toContain("<kbd>");
+});
+
+test("boot and the loaded shell paint the same three-column phone header row", () => {
+  const boot = componentSource(
+    readSource("shell-boot-skeleton.tsx"),
+    "export function ShellBootSkeleton",
+  );
+  const shell = readSource("app-shell.tsx");
+  const headerOf = (source: string) => {
+    const start = source.indexOf('className="mobile-header-controls"');
+    return source.slice(start, source.indexOf("</header>", start));
+  };
+  const bootHeader = headerOf(boot);
+  const shellHeader = headerOf(shell);
+
+  // Column one is the Menu (or Back) circle, column two the title slot and
+  // column three the Calculator circle, in the same order in both frames, so
+  // the boot row and the loaded row share one geometry.
+  expect(bootHeader.indexOf('aria-label="Open navigation"')).toBeGreaterThan(
+    -1,
+  );
+  expect(
+    bootHeader.indexOf('<span aria-hidden="true" />'),
+    "the boot title slot stays between the two circles",
+  ).toBeGreaterThan(bootHeader.indexOf('aria-label="Open navigation"'));
+  expect(
+    bootHeader.indexOf('aria-label="Calculator"'),
+    "boot Calculator closes the row after the title slot",
+  ).toBeGreaterThan(bootHeader.indexOf('<span aria-hidden="true" />'));
+
+  expect(shellHeader.indexOf("<ScrolledPageTitle")).toBeGreaterThan(-1);
+  expect(
+    shellHeader.indexOf('aria-label="Calculator"'),
+    "the loaded Calculator circle closes the row after the title",
+  ).toBeGreaterThan(shellHeader.indexOf("<ScrolledPageTitle"));
+  expect(shellHeader, "the wide header keeps its empty end slot").toContain(
+    '<span aria-hidden="true" />',
+  );
 });
 
 test("phone registers carry no field of their own and keep the wide inline search", () => {
@@ -507,6 +562,86 @@ test("phone registers hold the List/Board switch on the page, never in the filte
     "the pending frame mirrors the loaded phone row exactly",
   ).toMatch(
     /\{phone && showViewControl && \([\s\S]*className="register-toolbar"[\s\S]*\{viewControl\}[\s\S]*\{phoneFilter\}/,
+  );
+});
+
+test("a wide work tab names the page, so the tabbed heading only stays for screen readers", () => {
+  const css = readSource("shell-frame.css");
+  // A selector wrapped across lines reads back as one string for `ruleBlock`.
+  const wide = lastMediaBlock(css, "@media (width >= 768px)").replace(
+    /\s+/g,
+    " ",
+  );
+  expect(wide, "shell-frame.css holds its wide header block").not.toBe("");
+  const topLevel =
+    ".shell-tab-page .page-header:not(.work-page-heading .page-header)";
+
+  // The label's 1px box is anchored inside its own header, so it keeps the spot
+  // the visible title had: focus return and the boot frame's own title land on
+  // the same coordinates.
+  expect(
+    ruleBlock(wide, `${topLevel} {`),
+    "the top-level header anchors the clipped label",
+  ).toContain("position: relative");
+
+  // The heading stays in the accessibility tree and out of sight: clipped to a
+  // 1px box, never removed, so the page keeps its one `h1`.
+  const title = ruleBlock(wide, `${topLevel} .page-title {`);
+  for (const declaration of [
+    "position: absolute",
+    "inset-block-start: 0",
+    "inset-inline-start: 0",
+    "width: 1px",
+    "height: 1px",
+    "overflow: hidden",
+    "clip-path: inset(50%)",
+    "white-space: nowrap",
+  ]) {
+    expect(title, `the hidden tabbed title paints ${declaration}`).toContain(
+      declaration,
+    );
+  }
+  expect(title, "the hidden title is never removed").not.toContain(
+    "display: none",
+  );
+
+  // Those two rules are the only hiding in the file: phone pages, untabbed
+  // wide pages, Settings and a work page's own heading paint theirs in full.
+  expect(
+    countOf(css, "clip-path: inset(50%)"),
+    "no heading is hidden outside the wide tabbed block",
+  ).toBe(2);
+
+  // An empty top-level header — no action and no description, where an empty
+  // action cell counts as nothing — leaves the page column, so a read-only view
+  // such as `Recycle bin` opens with no empty band above its content.
+  const emptyAt = wide.indexOf(
+    ":has(.page-header-action:not(:empty), .page-description)",
+  );
+  expect(emptyAt, "an empty-header rule is stated").toBeGreaterThan(0);
+  const emptyRule = wide.slice(
+    wide.lastIndexOf(".shell-tab-page", emptyAt),
+    wide.indexOf("}", emptyAt),
+  );
+  expect(
+    emptyRule,
+    "an empty header takes no space in the page column",
+  ).toContain("position: absolute");
+  expect(emptyRule, "the collapsed header is clipped away").toContain(
+    "clip-path: inset(50%)",
+  );
+  expect(emptyRule, "a work page's own heading is never collapsed").toContain(
+    ".work-page-heading",
+  );
+
+  // A printed sheet holds no tab strip, so the heading is the page's only name
+  // there and paints in full.
+  const print = lastMediaBlock(css, "@media print").replace(/\s+/g, " ");
+  expect(print, "print restores the tabbed heading").toContain(
+    "white-space: normal",
+  );
+  expect(print, "print hides no heading").not.toContain(
+    "clip-path: inset(50%)",
   );
 });
 

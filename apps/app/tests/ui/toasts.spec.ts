@@ -529,13 +529,14 @@ test.describe("notification stack", () => {
     const viewport = page.viewportSize();
     if (!box || !viewport) throw new Error("Missing geometry");
     if (isMobile) {
-      // The header holds one circle now that Search moved to the bottom edge.
+      // The header holds two circles: navigation at the start edge and
+      // Calculator at the end edge, on one line under the toast.
       const buttons = await page
         .locator(".mobile-shell-header .mobile-shell-circle")
         .evaluateAll((elements) =>
           elements.map((element) => element.getBoundingClientRect().bottom),
         );
-      expect(buttons).toHaveLength(1);
+      expect(buttons).toHaveLength(2);
       expect(box.y).toBeGreaterThanOrEqual(Math.max(...buttons));
       expect(box.x).toBeCloseTo(18, 0);
       expect(viewport.width - (box.x + box.width)).toBeCloseTo(18, 0);

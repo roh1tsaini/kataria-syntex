@@ -94,9 +94,10 @@
   justify-content: center;
   min-height: max(var(--control-h-sm), var(--touch-min));
   padding: var(--space-unit) var(--space-3);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--radius-full);
   background: var(--card);
+  background-clip: padding-box;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
   text-align: center;
@@ -108,18 +109,18 @@
 }
 @media (hover: hover) {
   .search-chips button:hover {
-    border-color: var(--input-hover);
+    border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
   }
 }
 .search-chips button:active {
-  border-color: var(--input-hover);
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
 .search-chips button[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  border-color: var(--chip-active-border);
   background: var(--accent);
   color: var(--accent-foreground);
   font-weight: 500;
@@ -335,9 +336,10 @@
 :is(.page-launcher, .phone-search-results) .choice-row-icon {
   width: var(--space-8);
   height: var(--space-8);
-  border: var(--border-w) solid var(--border);
+  border: var(--border-w) solid var(--control-border);
   border-radius: var(--shape-md);
   background: var(--card);
+  background-clip: padding-box;
   transition:
     color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out);
@@ -346,7 +348,7 @@
 :is(.page-launcher, .phone-search-results)
   .choice-option[data-highlighted="true"]
   .choice-row-icon {
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  border-color: var(--chip-active-border);
   color: var(--primary);
 }
 

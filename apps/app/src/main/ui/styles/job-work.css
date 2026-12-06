@@ -525,7 +525,7 @@
   align-items: stretch;
   padding: 0;
   border-radius: var(--radius-full);
-  outline: var(--border-w) solid var(--border);
+  outline: var(--border-w) solid var(--control-border);
   outline-offset: calc(-1 * var(--border-w));
   background: var(--muted);
 }

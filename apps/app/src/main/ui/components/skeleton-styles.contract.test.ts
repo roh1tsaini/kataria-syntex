@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { expect, test } from "bun:test";
 import { compile } from "tailwindcss";
@@ -334,6 +334,33 @@ function anchoredRuleBlock(css: string, selector: RegExp): string {
   const open = css.indexOf("{", match.index);
   if (open < 0) return "";
   return css.slice(match.index, endOfBalanced(css, open));
+}
+
+/** Every `.tsx` file under `root`, so a rule can be checked across screens. */
+function walkSources(
+  root: string,
+  matches: (path: string) => boolean,
+): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...walkSources(path, matches));
+      continue;
+    }
+    if (entry.name.endsWith(".tsx") && matches(path)) {
+      found.push(relative(MAIN_DIR, path));
+    }
+  }
+  return found;
+}
+
+/** The declared body of one component, trimmed of the file around it. */
+function functionBody(source: string, name: string): string {
+  const start = source.indexOf(`export function ${name}(`);
+  if (start < 0) return "";
+  const next = source.indexOf("\nexport function ", start + 1);
+  return source.slice(start, next < 0 ? undefined : next);
 }
 
 /* ------------------------------------------------------------------ */
@@ -850,12 +877,41 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   );
 
   // The pill centres on the circle's axis without ever moving it: their shared
-  // row is exactly one circle tall.
+  // row is exactly the pill's height (one circle, or the taller pill at
+  // enlarged text), so the sticky header and the drawer's scroll padding both
+  // measure the same box the pill paints in.
   const pillRow = flat(
     ruleBlock(shell, ".shell-drawer-header .shell-company-control {"),
   );
-  expect(pillRow).toContain("height: var(--control-h)");
+  expect(pillRow).toContain(
+    "height: max(var(--control-h), var(--company-pill-h))",
+  );
   expect(pillRow).toContain("align-items: center");
+
+  // The header is the drawer's one pinned part: everything below it scrolls,
+  // and the drawer scrolls a focused row out from under it rather than into it.
+  const sticky = flat(ruleBlock(shell, ".shell-drawer-header {"));
+  expect(sticky, "the drawer header stays pinned").toContain(
+    "position: sticky",
+  );
+  expect(sticky, "the drawer header pins to the top edge").toContain("top: 0");
+  expect(sticky, "the header covers the rows scrolling under it").toContain(
+    "z-index: 2",
+  );
+  expect(sticky, "the header paints the drawer's own fill").toContain(
+    "background: var(--sidebar)",
+  );
+  const drawerRule = flat(
+    ruleBlocks(shell, ".shell-nav-drawer {").find((block) =>
+      block.includes("scroll-padding-top:"),
+    ) ?? "",
+  );
+  expect(
+    drawerRule,
+    "the drawer keeps its scroll padding for the pinned header",
+  ).toContain(
+    "scroll-padding-top: calc( var(--surface-padding) + max(var(--safe-area-inset-top), var(--chrome-top-inset)) + max(var(--control-h), var(--company-pill-h)) + var(--space-group) )",
+  );
 
   // The `panel-left` band morphs instead of snapping on and off.
   const band = ruleBlock(shell, ".sidebar-icon-fill {");
@@ -875,156 +931,408 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   expect(drawerBand).toContain("transform: scaleX(1)");
 });
 
-test("the phone drawer lifts the page into a floating rounded card", () => {
+test("the phone header owns Calculator as one more circle of its own family", () => {
   const shell = readSource("..", "components", "shell.css");
+  const source = readSource("app-shell.tsx");
+  /** Whitespace away: the formatter wraps these rules at its own width. */
+  const tight = (css: string) => css.replace(/\s+/g, "");
+
+  // The top-right trigger is a plain `.mobile-shell-circle` in the header's own
+  // controls, so the frosted fill, the hairline edge, the fast press feedback,
+  // the open state and the Search hide and handoff fallbacks all come from that
+  // one family. It never names itself in CSS, so it cannot drift from them.
+  const headerStart = source.indexOf('className="mobile-header-controls"');
+  const header = source.slice(
+    headerStart,
+    source.indexOf("</header>", headerStart),
+  );
+  expect(header, "the phone header holds Calculator").toContain(
+    'className="mobile-shell-circle mobile-calculator-trigger"',
+  );
+  expect(header, "Calculator is the header's own circle").toContain(
+    'variant="outline"',
+  );
+  expect(header).toContain('size="icon"');
+  expect(header).toContain('shape="circle"');
+  expect(header).toContain('aria-label="Calculator"');
+  expect(header).toContain('title="Calculator"');
+  expect(header).toContain('aria-haspopup="dialog"');
+  expect(header, "the circle reads its own open state").toContain(
+    "aria-expanded={calculatorOpen}",
+  );
+  expect(header, "the circle warms the dialog it opens").toContain(
+    "prefetchCalculator(false)",
+  );
+  // Wide layouts keep the empty end slot and reach Calculator from the sidebar,
+  // so no second hidden copy of the trigger is ever mounted.
+  expect(header, "wide layouts mount no hidden second trigger").toContain(
+    "{phone ? (",
+  );
+  expect(header, "the wide header keeps the empty slot").toContain(
+    '<span aria-hidden="true" />',
+  );
+  expect(
+    shell,
+    "no rule restyles the Calculator circle on its own",
+  ).not.toContain(".mobile-calculator-trigger");
+
+  // The open state is the family's own, keyed off the trigger's `aria-expanded`.
+  const open = tight(
+    ruleBlock(
+      shell,
+      '.mobile-shell-circle[data-slot="button"]:is(:active, [aria-expanded="true"]) {',
+    ),
+  );
+  expect(open).toContain("border-color:var(--ring);");
+  expect(open).toContain("background:var(--navigation-control-active);");
+  // The header's quick press feedback, Search's hide and handoff fallback and
+  // the reduced-motion opt-out all target every direct-child circle, Calculator
+  // included, so the circle needs no rule of its own.
+  expect(tight(shell)).toContain(
+    '.mobile-header-controls>.mobile-shell-circle[data-slot="button"]{transition:',
+  );
+  expect(tight(shell)).toContain(
+    '.mobile-shell-header[data-search-open="true"].mobile-header-controls>*{opacity:0;',
+  );
+  expect(tight(shell)).toContain(
+    '.mobile-shell-header[data-search-handoff="true"]:not([data-search-open="true"]).mobile-header-controls>.mobile-shell-circle[data-slot="button"]{',
+  );
+  expect(tight(shell)).toContain(
+    '.mobile-header-controls>.mobile-shell-circle[data-slot="button"],.mobile-search-circle[data-slot="button"]',
+  );
+
+  // The phone drawer footer keeps only Settings; the wide sidebar keeps its
+  // Calculator row directly above Settings, as it always has.
+  const drawerStart = source.indexOf('className="shell-drawer-header"');
+  const drawerFooterAt = source.indexOf(
+    'className="shell-sidebar-footer"',
+    drawerStart,
+  );
+  expect(drawerFooterAt, "the drawer still holds a footer").toBeGreaterThan(
+    drawerStart,
+  );
+  expect(
+    source.slice(
+      drawerFooterAt,
+      source.indexOf("</Drawer.Popup>", drawerFooterAt),
+    ),
+    "the phone drawer footer drops its Calculator row",
+  ).not.toContain("CalculatorSidebarButton");
+  const desktopFooterAt = source.indexOf('className="shell-sidebar-footer"');
+  expect(
+    desktopFooterAt,
+    "the wide sidebar's footer comes before the drawer's",
+  ).toBeLessThan(drawerFooterAt);
+  expect(
+    source.slice(desktopFooterAt, drawerStart),
+    "the wide sidebar keeps Calculator above Settings",
+  ).toContain("<CalculatorSidebarButton");
+  expect(
+    source.slice(desktopFooterAt, drawerStart),
+    "the wide footer keeps Settings under Calculator",
+  ).toContain("<RouteLinks routes={settingsLinks} />");
+
+  // Closing the phone dialog hands focus back to the circle that opened it.
+  expect(source).toContain(
+    "returnFocus={phone ? calculatorTriggerRef : undefined}",
+  );
+  expect(
+    source,
+    "the drawer no longer hosts a Calculator trigger to hand focus to",
+  ).not.toContain("calculatorOpeningRef");
+});
+
+test("the phone drawer slides the full-height page over a pinned sidebar", () => {
+  const shell = readSource("..", "components", "shell.css");
+  const globals = readSource("..", "globals.css");
+  const source = readSource("app-shell.tsx");
   const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
   /** Whitespace away: the formatter wraps these rules at its own width. */
   const tight = (css: string) => css.replace(/\s+/g, "");
 
-  // The card tracks the finger from its own left edge and shrinks around that
-  // same edge, so the left edge never drifts off the drawer's width and the
-  // page's `rect.x` stays the exact translate distance the UI tests measure. At
-  // rest it carries no transform at all, so `position: fixed` descendants keep
-  // the viewport as their containing block.
-  const card =
-    ruleBlocks(phone, ".app-shell-col {").find((block) =>
-      block.includes("transform-origin"),
-    ) ?? "";
-  expect(card.length, "the phone page keeps its own card rule").toBeGreaterThan(
-    0,
+  // The page slides right as one full-height sheet and never shrinks: the shrink
+  // token is gone and no page rule scales the column, so the page keeps the
+  // viewport's own height from top to bottom while the sidebar is revealed
+  // underneath it.
+  expect(globals, "the drawer keeps its own 320px width").toContain(
+    "--phone-nav-max-w: 320px;",
   );
-  expect(tight(card)).toContain("overflow:hidden");
-  expect(tight(card)).toContain("transform:none;transform-origin:leftcenter;");
-  // Only the lift animates: the corners and the shadow swap in one frame, so no
-  // sliver of a half-rounded card is ever painted.
+  expect(globals, "no page-shrink token is left in the tokens").not.toContain(
+    "--phone-nav-page-shrink",
+  );
+  expect(shell, "no page-shrink token is left in the shell").not.toContain(
+    "--phone-nav-page-shrink",
+  );
+
+  // At rest the page is the plain full-screen page: no transform to give
+  // `position: fixed` descendants a containing block, no radius and no shadow.
+  // Its left edge lands exactly on the drawer's width, so `rect.x` stays the
+  // exact translate distance the UI tests measure.
+  const page = ruleBlock(phone, ".app-shell-col {");
+  expect(page.length, "the phone page keeps its own rule").toBeGreaterThan(0);
+  expect(tight(page), "the page clips what slides past its corners").toContain(
+    "overflow:hidden;",
+  );
   expect(
-    /transition:\s*([^;]+);/.exec(card)?.[1].replace(/\s+/g, ""),
-    "the card never transitions its corners or its shadow",
-  ).toBe("transformvar(--duration-navigation)var(--ease-drawer)");
-
-  // Every state that lifts the card rounds all four corners at once to the
-  // navigation radius and hands it the drawer's own elevation.
-  const lifted = ruleBlock(phone, ".app-shell-col[data-active],");
-  expect(tight(lifted), "an open, moving or swiped page is the card").toContain(
-    ".app-shell-col[data-active],.app-shell-col.drawer-moving,.app-shell-root:has(.shell-nav-swipe-area[data-swiping]).app-shell-col{border-radius:var(--radius-navigation);box-shadow:var(--shadow-drawer);",
+    tight(page),
+    "a closed page is square, unshadowed and untransformed",
+  ).toContain(
+    "border-radius:var(--radius-none);background:var(--background);box-shadow:none;transform:none;",
+  );
+  expect(tight(page), "the page never re-aims its own origin").not.toContain(
+    "transform-origin",
+  );
+  // The slide, the corners and the shadow share one timing, so a closing page
+  // mixes all three back to rest at the same rate and lands on one frame
+  // instead of snapping its corners while the slide finishes.
+  expect(
+    /transition:\s*([^;]+);/.exec(page)?.[1].replace(/\s+/g, ""),
+    "the page transitions its slide, its corners and its shadow together",
+  ).toBe(
+    "transformvar(--duration-navigation)var(--ease-drawer),border-radiusvar(--duration-navigation)var(--ease-drawer),box-shadowvar(--duration-navigation)var(--ease-drawer)",
   );
 
-  // The paused page rests under a light veil instead of a heavy scrim, so it
-  // stays crisp above the sidebar.
-  const veil = ruleBlock(phone, ".app-shell-col::after {");
-  expect(tight(veil), "the card carries the page veil").toContain(
-    "background:var(--drawer-page-veil)",
+  // The open page reads its corners and its elevation off the same progress the
+  // slide reads: fully open its left corners are the navigation radius, its
+  // right edge stays square against the window, and a dismissing swipe hands the
+  // corners back to the finger, so a half-closed page is a half-rounded page and
+  // a closed page is left with no radius at all.
+  const open = ruleBlock(phone, ".app-shell-col[data-active] {");
+  expect(open.length, "the open page keeps its own rule").toBeGreaterThan(0);
+  expect(tight(open), "only the page's left corners round").toContain(
+    "border-radius:calc(var(--radius-navigation)*(1-var(--drawer-swipe-progress)))00calc(var(--radius-navigation)*(1-var(--drawer-swipe-progress)));",
   );
-  expect(tight(veil)).toContain("opacity:0");
-  expect(tight(veil)).toContain(
+  expect(tight(open), "the open page wears the drawer's elevation").toContain(
+    "box-shadow:var(--shadow-drawer);",
+  );
+  expect(
+    tight(open),
+    "the open page tracks the finger by translation alone",
+  ).toContain(
+    "transform:translate3d(calc(var(--phone-nav-w)*(1-var(--drawer-swipe-progress))),0,0);",
+  );
+
+  // The paused page rests under the shell scrim, dimmed on the page's own
+  // timing.
+  const scrim = ruleBlock(phone, ".app-shell-col::after {");
+  expect(tight(scrim), "the page carries the shell scrim").toContain(
+    "background:var(--scrim)",
+  );
+  expect(tight(scrim)).toContain("opacity:0");
+  expect(tight(scrim)).toContain(
     "transition:opacityvar(--duration-navigation)var(--ease-drawer)",
   );
-  // The veil cannot read the swipe token: Base UI registers
+  // The dimming layer cannot read the swipe token: Base UI registers
   // `--drawer-swipe-progress` at runtime without inheritance
   // (`CSS.registerProperty`), so its pseudo-element always saw `0` and a
-  // progress-tied opacity left the veil dead for the whole gesture. The lifted
-  // card paints the veil plain and the opacity transition carries it in and out.
-  const veilState = ruleBlock(phone, ".app-shell-col[data-active]::after {");
-  expect(tight(veilState), "the lifted card paints the veil").toContain(
+  // progress-tied opacity left the layer dead for the whole gesture. The page
+  // paints it plain and the opacity transition carries it in and out.
+  const scrimState = ruleBlock(phone, ".app-shell-col[data-active]::after {");
+  expect(tight(scrimState), "the open page paints the scrim").toContain(
     "opacity:1;",
   );
   expect(
-    tight(veilState) + tight(veil),
-    "the veil never reads a token its pseudo-element cannot inherit",
+    tight(scrimState) + tight(scrim),
+    "the scrim never reads a token its pseudo-element cannot inherit",
   ).not.toContain("--drawer-swipe-progress");
-  expect(
-    tight(
-      ruleBlock(
-        phone,
-        ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {",
-      ),
-    ),
-    "the swipe never re-aims the veil",
-  ).not.toContain("::after");
+  expect(globals, "no page veil token is left in the tokens").not.toContain(
+    "--drawer-page-veil",
+  );
+  expect(shell, "no page veil token is left in the shell").not.toContain(
+    "--drawer-page-veil",
+  );
 
-  // Forced colors drops shadows, so the floating card keeps an edge of its own.
-  expect(phone, "the card keeps a forced-colors edge").toContain(
+  // The opening-swipe rule shares its selector with the forced-colors outline,
+  // so read the one that owns the gesture.
+  const swipe =
+    ruleBlocks(
+      phone,
+      ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {",
+    ).find((block) => block.includes("transition: none;")) ?? "";
+  expect(swipe.length, "the opening swipe keeps its own rule").toBeGreaterThan(
+    0,
+  );
+  expect(tight(swipe), "the swipe never re-aims the scrim").not.toContain(
+    "::after",
+  );
+  expect(
+    tight(swipe),
+    "the opening swipe grows the left corners from square at the first pixel",
+  ).toContain(
+    "border-radius:calc(var(--radius-navigation)*var(--drawer-swipe-progress))00calc(var(--radius-navigation)*var(--drawer-swipe-progress));",
+  );
+  expect(
+    tight(swipe),
+    "the opening swipe lifts the page into the drawer's elevation",
+  ).toContain("box-shadow:var(--shadow-drawer);");
+  expect(
+    tight(swipe),
+    "the opening swipe slides the full-height page by translation alone",
+  ).toContain(
+    "transform:translate3d(calc(var(--phone-nav-w)*var(--drawer-swipe-progress)),0,0);",
+  );
+  expect(tight(swipe), "the swing follows the finger with no easing").toContain(
+    "transition:none;",
+  );
+  expect(
+    tight(page) + tight(open) + tight(swipe),
+    "no page rule scales the column",
+  ).not.toContain("scale(");
+
+  // `drawer-moving` steps the page's own trigger aside, and in forced colors it
+  // also keeps the page's edge while that page slides shut. It must never style
+  // the page's geometry: with a transform of its own, dropping the class moved
+  // the page back to `transform: none`, which started a fresh transform
+  // transition that re-added the class for ever, so the resting page kept its
+  // 40px corners, its shadow and a menu button stuck at `opacity: 0`.
+  const forcedColors = ruleBlock(phone, "@media (forced-colors: active)");
+  expect(forcedColors, "forced colors keeps its own block").not.toBe("");
+  expect(
+    phone.replace(forcedColors, ""),
+    "outside forced colors the flag only steps the trigger aside",
+  ).not.toContain(".app-shell-col.drawer-moving");
+  const flagRules = ruleBlocks(shell, ".drawer-moving");
+  expect(
+    flagRules.length,
+    "the flag still steps the page's own trigger aside",
+  ).toBeGreaterThan(0);
+  for (const rule of flagRules) {
+    expect(
+      tight(rule),
+      "the flag carries no geometry to re-trigger",
+    ).not.toMatch(/transform:|border-radius:|box-shadow:/);
+  }
+  // The class is only added while the page is genuinely travelling. A resting
+  // page - one a swipe already dismissed, or a close before the first frame -
+  // must never take it, because its own `transitionend` would never come.
+  const startHandler = source.slice(source.indexOf("onTransitionStart={"));
+  const startBody = tight(
+    startHandler.slice(0, startHandler.indexOf("onTransitionEnd={")),
+  );
+  expect(
+    startBody,
+    "a starting transition only counts on the page itself",
+  ).toContain("event.target===event.currentTarget");
+  expect(startBody).toContain('event.nativeEvent.propertyName==="transform"');
+  expect(
+    startBody,
+    "an opening page and a displaced page both keep the flag",
+  ).toContain('event.currentTarget.hasAttribute("data-active")||');
+  expect(startBody, "a resting page never takes the flag").toContain(
+    "Math.abs(event.currentTarget.getBoundingClientRect().x)>1",
+  );
+  // The cancelled transition is the reversal case: a page that still stands off
+  // its closed edge is a frame away from the closing slide that replaces the one
+  // that died, so the flag stays for that frame too.
+  const cancelHandler = source.slice(
+    source.indexOf("onTransitionCancel={"),
+    source.indexOf("<WorkspaceRegion key={workspaceKey}"),
+  );
+  const cancelBody = tight(cancelHandler);
+  expect(
+    cancelBody,
+    "an interrupted slide only drops the flag on a page already at rest",
+  ).toContain(
+    '!event.currentTarget.hasAttribute("data-active")&&!swipeInProgress()&&Math.abs(event.currentTarget.getBoundingClientRect().x)<=1',
+  );
+  const closeHandler = source.slice(
+    source.indexOf("onOpenChange={(open) => {"),
+  );
+  expect(
+    /const moving =([^;]+);/.exec(closeHandler)?.[1].replace(/\s+/g, ""),
+    "a close keeps the flag while the page travels or the drawer finishes",
+  ).toBe(
+    'page.hasAttribute("data-active")||Math.abs(page.getBoundingClientRect().x)>1',
+  );
+  // Turning reduced motion on mid-slide drops the transition, so no
+  // `transitionend` arrives to hand the trigger back; the change listener clears
+  // the flag on the spot.
+  expect(
+    source,
+    "a live reduced-motion change clears the flag at once",
+  ).toContain('reducedQuery.addEventListener("change", clearMoving)');
+
+  // Forced colors drops shadows, so the sliding page keeps an edge of its own:
+  // while it is open, while a swipe owns it, and through the closing slide,
+  // where the flag holds that edge until the drawer's exit clears it.
+  expect(phone, "the page keeps a forced-colors edge").toContain(
     "@media (forced-colors: active)",
   );
-  const forced = ruleBlock(
-    phone.slice(phone.indexOf("@media (forced-colors: active)")),
-    ".app-shell-col[data-active],",
-  );
+  const forced = ruleBlock(forcedColors, ".app-shell-col[data-active],");
   expect(tight(forced)).toContain("outline:var(--border-w)solidCanvasText");
+  expect(
+    tight(forced),
+    "an open, a swiping and a closing page all keep the edge",
+  ).toContain(
+    ".app-shell-col[data-active],.app-shell-col.drawer-moving,.app-shell-root:has(.shell-nav-swipe-area[data-swiping]).app-shell-col{",
+  );
 
-  // The drawer's contents own the tap entrance and exit. The popup itself never
-  // starts transformed, so the swipe area always measures its full width as the
-  // closed offset, and its own transition glides a released swipe's last
-  // parallax pixels away instead of snapping them.
+  // The sidebar sits pinned and fully painted behind the page, and the page
+  // slides over it. The popup never starts transformed, so the swipe area always
+  // measures its full width as the closed offset, and its only transition is the
+  // visibility it exits on: nothing zooms, drifts or dims the drawer.
   const drawer = ruleBlock(shell, ".shell-nav-drawer {");
   expect(drawer, "the drawer keeps its own rule").toContain(
     "container: phone-drawer / inline-size",
   );
+  // Base UI's `useSwipeDismiss` writes the drag transform on the popup inline,
+  // imperatively, before `[data-swiping]` even flushes. Only the `!important`
+  // pin keeps the sidebar still behind the sliding page and off a release snap.
   expect(
     tight(drawer),
-    "the popup itself never starts transformed",
-  ).not.toContain("transform:");
-  expect(tight(drawer)).toContain(
-    "transition:transformvar(--duration-navigation)var(--ease-drawer),visibilityvar(--duration-navigation)",
+    "the drawer is pinned against the inline swipe transform",
+  ).toContain("transform:none!important;");
+  expect(tight(drawer), "the drawer only transitions its visibility").toContain(
+    "transition:visibilityvar(--duration-navigation);",
+  );
+  // The pinned header's own height is the drawer's scroll padding, so a row
+  // scrolled into view lands below the Close circle and the company pill.
+  expect(
+    tight(drawer),
+    "the drawer scrolls clear of its pinned header",
+  ).toContain(
+    "scroll-padding-top:calc(var(--surface-padding)+max(var(--safe-area-inset-top),var(--chrome-top-inset))+max(var(--control-h),var(--company-pill-h))+var(--space-group));",
+  );
+  const header = ruleBlock(shell, ".shell-drawer-header {");
+  expect(tight(header), "the drawer header stays pinned").toContain(
+    "position:sticky;top:0;",
   );
 
-  // The exit only hides the drawer: no transform transition, so a released
-  // opening swipe keeps its last drift pixels on the drawer's own transition, a
-  // cancelled swipe leaves no residual offset, and a swipe that dismissed the
-  // drawer stays parked where the finger let go until the drawer hides.
+  // The exit only hides the drawer: a released swipe never glides back and a
+  // cancelled swipe leaves no residual offset, because the drawer's transform is
+  // pinned at none and never animates.
   const exit = ruleBlock(shell, ".shell-nav-drawer[data-ending-style] {");
-  expect(tight(exit), "the exit only hides the drawer").toContain(
-    "visibility:hidden;transition:visibilityvar(--duration-navigation);",
+  expect(tight(exit), "the exit only hides the drawer").toBe(
+    ".shell-nav-drawer[data-ending-style]{visibility:hidden;}",
   );
   expect(
-    tight(exit),
-    "the exit never transitions the drawer's transform",
-  ).not.toContain("transform");
-  expect(
-    tight(
-      ruleBlock(
-        shell,
-        ".shell-nav-drawer[data-swipe-dismiss][data-ending-style] {",
-      ),
-    ),
-    "a dismissed swipe stays parked at its release offset",
-  ).toContain("transform:translate3d(var(--drawer-swipe-movement-x,0px),0,0);");
+    shell,
+    "the drawer never dims its contents on the way in",
+  ).not.toContain("opacity: 0.45;");
+  expect(shell, "the drawer never zooms its contents").not.toContain(
+    "scale(0.97)",
+  );
+  expect(shell, "the drawer never drifts behind the finger").not.toContain(
+    ".shell-nav-drawer[data-swiping] {",
+  );
+  expect(shell, "no swipe offset is ever read on the drawer").not.toContain(
+    "--drawer-swipe-movement-x",
+  );
+  expect(shell, "a dismissed swipe is never parked mid-drag").not.toContain(
+    "[data-swipe-dismiss]",
+  );
 
+  // The wrapper holds the whole sidebar in one column: the sticky header, the
+  // Search row, the navigation and the Settings footer. It carries no transform
+  // of its own, so the header sticks to the drawer's own scroll edge and the
+  // drawer scrolls every row in one movement.
   const content = ruleBlock(shell, ".shell-drawer-content {");
-  expect(tight(content), "the wrapper rests untransformed").toContain(
-    "opacity:1;transform:none;transform-origin:leftcenter;",
-  );
-  expect(tight(content)).toContain(
-    "transition:transformvar(--duration-navigation)var(--ease-drawer),opacityvar(--duration-navigation)var(--ease-drawer)",
+  expect(tight(content), "the wrapper is one full-height column").toBe(
+    ".shell-drawer-content{display:flex;flex-shrink:0;flex-direction:column;min-height:100%;}",
   );
 
-  const entrance = ruleBlock(
-    shell,
-    ".shell-nav-drawer:is([data-starting-style], [data-ending-style])",
-  );
-  expect(tight(entrance), "the contents step in and brighten").toContain(
-    "opacity:0.45;transform:translate3d(-16px,0,0)scale(0.97);",
-  );
-
-  // An opening edge swipe drifts the drawer itself a step behind the card. Base
-  // UI registers the movement token at runtime without inheritance
-  // (`CSS.registerProperty`) on the drawer, so reading it on the content
-  // wrapper would always yield `0px`.
-  const drift = ruleBlock(
-    shell,
-    "body:has(.shell-nav-swipe-area[data-swiping])",
-  );
-  expect(tight(drift)).toContain(".shell-nav-drawer[data-swiping]{");
-  expect(tight(drift), "the drift reads the token on the drawer").toContain(
-    "calc(var(--drawer-swipe-movement-x,0px)*0.08)",
-  );
-  expect(
-    tight(drift),
-    "the drift never reaches for the content wrapper",
-  ).not.toContain(".shell-drawer-content");
-
-  // Reduced motion drops every fade and every parallax, and keeps the sidebar
-  // fully painted behind a card that no longer moves.
+  // Reduced motion drops every fade and every slide, leaving the sidebar fully
+  // painted behind a page that lands at rest in one frame.
   const reduced = mediaBlocks(
     shell,
     "@media (prefers-reduced-motion: reduce)",
@@ -1033,20 +1341,18 @@ test("the phone drawer lifts the page into a floating rounded card", () => {
   const reducedTight = tight(reduced);
   expect(
     reducedTight,
-    "reduced motion stops the drawer, the card and the veil",
+    "reduced motion stops the drawer, the page and the scrim",
   ).toContain(
-    '.shell-nav-drawer,.shell-drawer-content,.shell-drawer-scrim,.app-shell-col,.app-shell-col::after,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
-  );
-  expect(reducedTight, "reduced motion drops the swipe parallax").toContain(
-    "body:has(.shell-nav-swipe-area[data-swiping]).shell-nav-drawer[data-swiping]{transform:none;",
-  );
-  expect(reducedTight, "reduced motion keeps the sidebar painted").toContain(
-    ".shell-nav-drawer:is([data-starting-style],[data-ending-style]).shell-drawer-content{opacity:1;transform:none;",
+    '.shell-nav-drawer,.shell-drawer-scrim,.app-shell-col,.app-shell-col::after,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
   );
   expect(
     reducedTight,
-    "reduced motion hides the drawer without holding it for the exit delay",
-  ).toContain(".shell-nav-drawer[data-ending-style]{transition:none;");
+    "reduced motion leaves no dead drawer drift or dimming behind",
+  ).not.toContain("shell-drawer-content");
+  expect(
+    reducedTight,
+    "reduced motion leaves no dead swipe park behind",
+  ).not.toContain("[data-swipe-dismiss]");
 });
 
 test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => {
@@ -1096,8 +1402,9 @@ test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => 
     "scrollbar-width:thin;",
   );
 
-  // Settings and Calculator ride in normal flow at the end of the drawer, so
-  // the whole sidebar scrolls together instead of pinning a footer.
+  // Settings rides in normal flow at the end of the drawer, so the whole
+  // sidebar scrolls together under the one pinned header instead of pinning a
+  // footer.
   const footer = ruleBlock(shell, ".shell-nav-drawer .shell-sidebar-footer {");
   expect(footer, "the drawer keeps its footer rule").toContain(
     "background: var(--sidebar)",
@@ -1107,7 +1414,9 @@ test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => 
   );
 
   // The wrapper fills the drawer when the items fit and grows past it when they
-  // do not, so the drawer's scroll range always covers the footer.
+  // do not, so the drawer's scroll range always covers the footer. It carries no
+  // transform of its own at rest, so the header inside it can stick to the
+  // drawer's own scroll edge.
   const content = ruleBlock(shell, ".shell-drawer-content {");
   expect(tight(content), "the wrapper fills the drawer when it fits").toContain(
     "min-height:100%;",
@@ -1116,6 +1425,10 @@ test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => 
     tight(content),
     "the wrapper grows past the drawer when the rows need more room",
   ).not.toContain("min-height:min-content;");
+  expect(
+    tight(content),
+    "the wrapper never transforms, so the header can stick to the drawer",
+  ).not.toContain("transform:");
 });
 
 test("MetricStrip keeps its phone geometry fixed between loading and loaded figures", () => {
@@ -1181,4 +1494,140 @@ test("MetricStrip keeps its phone geometry fixed between loading and loaded figu
     anchoredRuleBlock(screens, /^\.metric-strip-notes-empty\s*\{/m),
     "the base rule keeps the empty notes line out of every other summary shape",
   ).toContain("display: none");
+});
+
+test("phone board column tabs keep their gap above the board card", () => {
+  const board = readSource("register-board.css");
+  const screens = readSource("..", "styles", "screens.css");
+
+  // The tabs only render on phone — the loaded board and its skeleton both
+  // mount them behind `phone` — so no wide rule may carry their margin and
+  // silently fight the phone one.
+  expect(
+    anchoredRuleBlock(board, /^[ \t]*\.register-board-tabs\s*\{/m),
+    "the tabs have no unqualified rule left to fight the phone margin",
+  ).toBe("");
+
+  const phoneBoard = mediaBlocks(board, "@media (width < 768px)").find(
+    (block) => block.includes(".section-chips.register-board-tabs"),
+  );
+  expect(phoneBoard, "the phone block styles the board tabs").toBeDefined();
+
+  // screens.css loads after register-board.css and sets the phone
+  // `margin-block` shorthand on the bare `.section-chips`, which wins at equal
+  // specificity and collapses the gap to 0px. The second class lifts this rule
+  // to (0,2,0), so the row's own 6px focus-room padding plus this 6px margin
+  // keep the 12px rhythm the skeleton reserves, at any stylesheet order.
+  expect(
+    phoneBoard,
+    "the tabs rule is qualified by the shared section-chips class",
+  ).toMatch(/^[ \t]*\.section-chips\.register-board-tabs\s*\{/m);
+  expect(
+    phoneBoard,
+    "no bare tabs rule can lose to the screens.css shorthand",
+  ).not.toMatch(/^[ \t]*\.register-board-tabs\s*\{/m);
+  expect(
+    ruleBlock(phoneBoard ?? "", ".section-chips.register-board-tabs"),
+    "the tabs restore the surface-padding rhythm minus the focus room",
+  ).toContain(
+    "margin-block-end: calc(var(--surface-padding) - var(--focus-room))",
+  );
+});
+
+test("a register end never states a total or count line", () => {
+  const screens = readSource("..", "styles", "screens.css");
+  expect(
+    ruleBlock(screens, ".register-reveal-end,"),
+    "the end band is still the gapped row that carries loading and errors",
+  ).toContain("gap: var(--space-inline)");
+
+  // Rows that closed a list with "Showing all 12 records" are gone for good:
+  // the heading count pill owns the total. Both rules that served that line are
+  // dead, and a stale copy of either would style a line nobody may draw.
+  expect(
+    screens.includes(".register-reveal-end[data-compact]"),
+    "the compact count row stays deleted",
+  ).toBe(false);
+  expect(
+    screens.includes('.register-reveal-end > div[aria-hidden="true"]:empty'),
+    "the count-centring sentinel rule stays deleted",
+  ).toBe(false);
+
+  // No business-app screen may print a bottom total. The copy below is the
+  // shape that shipped in cards, tables, lists and board columns.
+  const bottomTotal = /Showing\s+(?:all\b|1\s+record|\$\{)/i;
+  const offenders = walkSources(join(MAIN_DIR, "ui"), (path) =>
+    bottomTotal.test(readFileSync(path, "utf8")),
+  );
+  expect(
+    offenders,
+    `no ui source renders a bottom total line (${bottomTotal.source})`,
+  ).toEqual([]);
+});
+
+test("register end anchors draw nothing and only a load or error shows", () => {
+  const serverEnd = functionBody(
+    readSource("register-server-end.tsx"),
+    "RegisterServerEnd",
+  );
+  // The band exists only while loading or after a failed page, and it never
+  // names a count or a total.
+  expect(
+    serverEnd.includes(
+      '{(loading || error) && (\n        <div className="register-reveal-end">',
+    ),
+    "the end band renders only while loading or after an error",
+  ).toBe(true);
+  expect(
+    /Showing/i.test(serverEnd),
+    "the end band never prints a count or total",
+  ).toBe(false);
+  expect(
+    serverEnd.includes("fmtInt"),
+    "the end band formats no count or total",
+  ).toBe(false);
+
+  // The sentinel is the register's scroll anchor and the virtual window's
+  // scroll origin, so it stays mounted at rest as a zero-height empty box.
+  expect(
+    serverEnd.includes('<div ref={sentinelRef} aria-hidden="true" />'),
+    "the end sentinel stays mounted unconditionally",
+  ).toBe(true);
+  expect(
+    serverEnd.includes("return null"),
+    "the end anchor never unmounts the virtual window's scroll origin",
+  ).toBe(false);
+  expect(serverEnd).toContain("data-shown={shown}");
+  expect(serverEnd).toContain("data-total={total}");
+
+  // The client-reveal anchor is the empty box alone, with no text at all.
+  const revealEnd = functionBody(
+    readSource("register-controls.tsx"),
+    "RegisterRevealEnd",
+  );
+  expect(revealEnd.includes("<p"), "the reveal end renders no text").toBe(
+    false,
+  );
+  expect(revealEnd.includes("<span"), "the reveal end renders no text").toBe(
+    false,
+  );
+  expect(revealEnd).toContain('className="register-server-end"');
+  expect(revealEnd).toContain("data-shown={shown}");
+  expect(revealEnd).toContain("data-total={total}");
+
+  // A hidden or collapsed anchor stops the scroll-to-load trigger and empties
+  // the virtual window, so no stylesheet may hide either anchor.
+  for (const file of [
+    join("..", "styles", "screens.css"),
+    join("..", "components", "process-overview.css"),
+  ]) {
+    const css = readSource(file);
+    for (const block of ruleBlocks(css, ".register-server-end")) {
+      const selector = block.slice(0, block.indexOf("{"));
+      expect(
+        /display:\s*(?:none|contents)/.test(block),
+        `${file} keeps .register-server-end in flow for ${selector.trim()}`,
+      ).toBe(false);
+    }
+  }
 });

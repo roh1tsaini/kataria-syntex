@@ -8,7 +8,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "ui-card flex flex-col gap-(--card-spacing) overflow-visible rounded-(--radius-surface) border border-border bg-card py-(--card-spacing) text-(length:--text-body) text-card-foreground [--card-spacing:var(--space-grid)] has-[>img:first-child]:pt-0 *:[img:first-child]:rounded-t-[inherit] *:[img:last-child]:rounded-b-[inherit]",
+        "ui-card flex flex-col gap-(--card-spacing) overflow-visible rounded-(--radius-surface) border border-border bg-clip-padding bg-card py-(--card-spacing) text-(length:--text-body) text-card-foreground [--card-spacing:var(--space-grid)] has-[>img:first-child]:pt-0 *:[img:first-child]:rounded-t-[inherit] *:[img:last-child]:rounded-b-[inherit]",
         className,
       )}
       {...props}

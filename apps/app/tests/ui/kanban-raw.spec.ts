@@ -639,17 +639,21 @@ test("large boards keep mounted cards bounded and retain a focused card", async 
   const scroll = page
     .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")
     .first();
-  const reveal = page.locator(".register-reveal-end");
-  await expect(reveal).toContainText("Showing 50 of 600 records");
+  const reveal = page.locator(".register-server-end");
+  await expect(reveal).toHaveAttribute("data-shown", "50");
+  await expect(reveal).toHaveAttribute("data-total", "600");
+  // The register states no total at its end: the heading pill owns the count.
+  await expect(page.locator(".register-reveal-end")).toHaveCount(0);
+  await expect(reveal).toHaveText("");
+  await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
   for (const target of [100, 150]) {
     await scroll.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
     await expect
-      .poll(async () =>
-        Number((await reveal.textContent())?.match(/Showing (\d+)/)?.[1]),
-      )
+      .poll(async () => Number(await reveal.getAttribute("data-shown")))
       .toBeGreaterThanOrEqual(target);
+    await expect(reveal).toHaveAttribute("data-total", "600");
   }
   await expect(focused).toBeFocused();
   expect(await page.locator(".register-board-item").count()).toBeLessThan(40);
