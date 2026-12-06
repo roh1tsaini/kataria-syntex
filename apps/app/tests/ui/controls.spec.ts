@@ -37,7 +37,7 @@ async function expectCompanyName(page: Page, name: string) {
   return trigger;
 }
 
-test("the phone company picker blurs the open drawer behind its panel", async ({
+test("the phone company picker dims the open drawer without full-screen blur", async ({
   page,
   isMobile,
 }) => {
@@ -49,13 +49,18 @@ test("the phone company picker blurs the open drawer behind its panel", async ({
     '[data-slot="field-action-sheet-overlay"]:visible',
   );
   await expect(picker).toBeVisible();
-  await expect(backdrop).toHaveCSS("backdrop-filter", /^blur\(/);
+  // A full-viewport backdrop filter re-samples the whole screen on every frame
+  // of the open and close animation, so phone sheets dim behind a clean scrim
+  // instead. The panel and the drawer behind it stay sharp either way.
+  await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   await expect(picker).toHaveCSS("filter", "none");
   await expect(page.locator(".shell-nav-drawer")).toHaveCSS("filter", "none");
 
   await page.emulateMedia({ contrast: "more" });
   await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   await expect(picker).toBeVisible();
+  await expect(picker).toHaveCSS("filter", "none");
+  await expect(page.locator(".shell-nav-drawer")).toHaveCSS("filter", "none");
   await picker.getByRole("button", { name: "Close", exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(backdrop).toBeHidden();

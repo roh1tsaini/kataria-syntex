@@ -1355,6 +1355,173 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).not.toContain("[data-swipe-dismiss]");
 });
 
+test("phone glass blurs once at 6px, dims sheets and stops sampling under motion", () => {
+  const globals = readSource("..", "globals.css");
+  const shell = readSource("..", "components", "shell.css");
+  const screens = readSource("..", "styles", "screens.css");
+  const hook = readSource("..", "hooks", "use-section-chips-scroll.ts");
+  /** Whitespace away: the formatter wraps these declarations. */
+  const tight = (css: string) => css.replace(/\s+/g, "");
+
+  // Sheets, dialogs, alert dialogs and action sheets dim behind a clean scrim
+  // on phone: a backdrop filter that covers the whole viewport re-samples the
+  // entire screen on every frame of an open or close animation.
+  const phoneGlass = mediaBlocks(globals, "@media (width < 768px)").find(
+    (block) => block.includes("--overlay-backdrop-filter"),
+  );
+  expect(phoneGlass, "globals.css owns the phone glass block").toBeDefined();
+  const phone = tight(phoneGlass ?? "");
+  expect(phone, "phone sheets carry no full-screen blur").toContain(
+    "--overlay-backdrop-filter:none;",
+  );
+  expect(phone, "phone sheets keep a clean dimmed scrim").toContain(
+    "--overlay-scrim:var(--overlay-scrim-solid);",
+  );
+  expect(phone, "the phone navigation glass is one 6px pass").toContain(
+    "--navigation-control-backdrop-filter:blur(6px);",
+  );
+  expect(phone, "phone popovers blur once at 6px").toContain(
+    "--popover-backdrop-filter:blur(6px);",
+  );
+  expect(phone, "no saturate pass rides the phone blur").not.toContain(
+    "saturate(",
+  );
+  // A single 6px pass scatters less of the page, so the tint carries more card
+  // tone than the wide recipe in both modes.
+  expect(phone, "the light phone tint is richer").toContain(
+    "--navigation-control-surface:color-mix(insrgb,var(--card)82%,transparent);",
+  );
+  expect(phone, "the dark phone tint is richer").toContain(
+    "--navigation-control-surface:color-mix(insrgb,var(--popover)78%,transparent);",
+  );
+
+  // Every promoting step loads after the phone block, so each one still
+  // replaces these tokens with an opaque surface and no blur. The search starts
+  // at the block's own closing brace: the block sets several of these tokens
+  // itself, so a match above its first line would prove nothing.
+  const phoneAt = globals.indexOf(phoneGlass ?? "");
+  expect(phoneAt, "the phone block sits in globals.css").toBeGreaterThan(0);
+  const phoneEnd = phoneAt + (phoneGlass ?? "").length;
+  const offsets = (needle: string) => {
+    const found: number[] = [];
+    for (
+      let at = globals.indexOf(needle);
+      at >= 0;
+      at = globals.indexOf(needle, at + 1)
+    ) {
+      found.push(at);
+    }
+    return found;
+  };
+  expect(
+    offsets("--overlay-backdrop-filter: none")[0],
+    "the phone block matches the token itself, the trap this check guards",
+  ).toBeLessThan(phoneEnd);
+  for (const override of [
+    "--overlay-backdrop-filter: none",
+    "--popover-backdrop-filter: none",
+    "--navigation-control-backdrop-filter: none",
+    "--navigation-control-surface: var(--card)",
+  ]) {
+    const found = offsets(override);
+    expect(
+      found.length,
+      `${override} keeps a later override block`,
+    ).toBeGreaterThan(0);
+    expect(
+      found.filter((at) => at >= phoneEnd).length,
+      `${override} changes again after the phone block closes`,
+    ).toBeGreaterThan(0);
+  }
+
+  // A moving circle or pill stops sampling the page while the drawer measures
+  // and while a phone page push or pop animates, keeping its translucent fill
+  // so nothing snaps in colour.
+  const phoneShell =
+    mediaBlocks(shell, "@media (width < 768px)").find((block) =>
+      block.includes(".shell-page-push-in"),
+    ) ?? "";
+  const pause = tight(phoneShell);
+  expect(pause, "the paused glass keeps one translucent fill").toContain(
+    "-webkit-backdrop-filter:none;backdrop-filter:none;",
+  );
+  for (const state of [
+    ".app-shell-col:is([data-active],.drawer-moving)",
+    ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]).app-shell-col",
+    "body:has(.shell-nav-drawer[data-swiping]).app-shell-col",
+    ".app-shell-col:has(.shell-page-exit)",
+    ".app-shell-col:has(.shell-page-push-in)",
+    '.app-shell-col:has(.shell-page-transition[data-transitioning="true"])',
+  ]) {
+    expect(pause, `${state} pauses the header glass`).toContain(state);
+  }
+  expect(
+    pause,
+    "the pause covers the header circles and the title pill",
+  ).toContain(
+    ':is(.mobile-shell-circle[data-slot="button"],.shell-page-topic)',
+  );
+
+  // The transition marks its own stage, so a heavy board or settings page above
+  // the clone cap leaves no ghost yet still pauses the glass, and the mark
+  // clears with the slide, its cancel and the unmount.
+  const motion = readSource("..", "components", "ui", "motion-helpers.tsx");
+  const marks = motion.match(/stage\.dataset\.transitioning = "true";/g) ?? [];
+  expect(marks.length, "push and pop both pause the header glass").toBe(2);
+  const clearAt = motion.indexOf("private clearTransition() {");
+  expect(clearAt, "the transition stage clears itself").toBeGreaterThan(0);
+  const clear = motion.slice(clearAt, motion.indexOf("override", clearAt));
+  expect(
+    clear,
+    "the pause clears with the slide, its cancel and the unmount",
+  ).toContain("delete this.stageRef.current?.dataset.transitioning;");
+  const noClone = motion.slice(
+    motion.indexOf("if (!snapshot.clone) {"),
+    motion.indexOf("if (!ghostHost) return;"),
+  );
+  expect(
+    noClone,
+    "a page above the clone cap pauses the header glass while it slides",
+  ).toContain('stage.dataset.transitioning = "true";');
+  // `drawer-moving` only ever steps controls aside: a transform, radius or
+  // shadow added to the page column would start a second, phantom transition.
+  for (const block of ruleBlocks(shell, ".drawer-moving")) {
+    expect(
+      block.includes("transform:"),
+      `\`drawer-moving\` never transforms the page (${block.slice(0, 40)})`,
+    ).toBe(false);
+    expect(
+      block.includes("border-radius:"),
+      "`drawer-moving` never rounds the page",
+    ).toBe(false);
+    expect(
+      block.includes("box-shadow:"),
+      "`drawer-moving` never shadows the page",
+    ).toBe(false);
+  }
+
+  // The chips row clips its own overflow. A mask on the scroller forces a
+  // composited layer and re-rasterises the mask under the finger, and an
+  // absolutely positioned overlay would have to scroll with the row.
+  expect(screens.includes("mask-image"), "the chips row draws no mask").toBe(
+    false,
+  );
+  expect(hook.includes("data-fade"), "the hook marks no edge fades").toBe(
+    false,
+  );
+  const chipsRow =
+    mediaBlocks(screens, "@media (width < 768px)").find((block) =>
+      block.includes("scroll-snap-type: x proximity"),
+    ) ?? "";
+  expect(chipsRow, "the chips row keeps its phone scroll block").toContain(
+    ".section-chips {",
+  );
+  expect(
+    tight(ruleBlock(chipsRow, ".section-chips {")),
+    "the chips row keeps its snapped horizontal scroll",
+  ).toContain("scroll-snap-type:xproximity;");
+});
+
 test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => {
   const shell = readSource("..", "components", "shell.css");
   /** Whitespace away: the formatter wraps these rules at its own width. */

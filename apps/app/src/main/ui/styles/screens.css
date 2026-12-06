@@ -2166,63 +2166,13 @@ button.receipt-title {
   .section-chips > .section-chip {
     scroll-snap-align: start;
   }
-  :where(.section-chips[data-fade-end]:not([data-fade-start])) {
-    -webkit-mask-image: linear-gradient(
-      to right,
-      var(--foreground) calc(100% - var(--space-8)),
-      transparent
-    );
-    mask-image: linear-gradient(
-      to right,
-      var(--foreground) calc(100% - var(--space-8)),
-      transparent
-    );
-  }
-  :where(.section-chips[data-fade-start]:not([data-fade-end])) {
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--foreground) var(--space-8)
-    );
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--foreground) var(--space-8)
-    );
-  }
-  :where(.section-chips[data-fade-start][data-fade-end]) {
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--foreground) var(--space-8),
-      var(--foreground) calc(100% - var(--space-8)),
-      transparent
-    );
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--foreground) var(--space-8),
-      var(--foreground) calc(100% - var(--space-8)),
-      transparent
-    );
-  }
-  @media (prefers-reduced-transparency: reduce),
-    (prefers-contrast: more),
-    (forced-colors: active) {
-    .section-chips {
-      -webkit-mask-image: none;
-      mask-image: none;
-    }
-  }
-  :root:is(
-      [data-solid-surfaces="true"],
-      [data-contrast="high"],
-      [data-contrast="max"]
-    )
-    .section-chips {
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
+  /* The row ends in a crisp clip: `overflow-x` alone cuts the chips that stand
+     off screen, and snapping plus `useSectionChipsScroll` keep the selected
+     chip fully in view, so the row never needs an edge fade to say that it
+     scrolls. A CSS mask on the scroller forces its own composited layer and
+     re-rasterises that mask under the finger, so a fade is paid for on every
+     scroll frame; a `::before` or `::after` overlay would instead join the flex
+     row and add a second `--space-inline` gap. */
   .register-toolbar {
     flex: 1 1 auto;
   }

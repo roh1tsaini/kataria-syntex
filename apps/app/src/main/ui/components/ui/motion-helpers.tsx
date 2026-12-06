@@ -98,6 +98,8 @@ type PageTransitionStageProps = {
  *   opacity.
  * - A page at or above the element cap (`SMALL_VIEW_NODES_PHONE`) is not
  *   copied: the incoming page slides in at full opacity with no underlay.
+ * - Both slides mark the stage with `data-transitioning`, which pauses the
+ *   phone header glass while the page moves.
  * - Reduced motion: instant swap.
  */
 export class PageTransitionStage extends Component<PageTransitionStageProps> {
@@ -131,6 +133,7 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     this.animations = [];
     this.activeGhost?.remove();
     this.activeGhost = null;
+    delete this.stageRef.current?.dataset.transitioning;
     const frame = this.frameRef.current;
     if (frame) {
       frame.classList.remove("shell-page-push-in");
@@ -199,12 +202,17 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
         snapshot.kind === "push"
           ? "translate3d(18%, 0, 0)"
           : "translate3d(-12%, 0, 0)";
-      this.animations.push(
-        frame.animate(
-          [{ transform: slideFrom }, { transform: "translate3d(0, 0, 0)" }],
-          navTiming,
-        ),
+      stage.dataset.transitioning = "true";
+      const frameAnim = frame.animate(
+        [{ transform: slideFrom }, { transform: "translate3d(0, 0, 0)" }],
+        navTiming,
       );
+      this.animations.push(frameAnim);
+      frameAnim.onfinish = () => {
+        if (this.animations.includes(frameAnim)) {
+          this.clearTransition();
+        }
+      };
       return;
     }
 
@@ -235,6 +243,11 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
       this.clearTransition();
       return;
     }
+
+    // Copied slides mark the stage exactly as the clone-less slide above does,
+    // so `shell.css` pauses the header glass for every phone push and pop.
+    // `clearTransition()` drops the mark.
+    stage.dataset.transitioning = "true";
 
     if (snapshot.kind === "push") {
       ghost.style.zIndex = "1";

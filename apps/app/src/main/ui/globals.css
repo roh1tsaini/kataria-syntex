@@ -833,6 +833,41 @@
   }
 }
 
+/* Phone glass. The two costliest pieces of a frosted surface are a backdrop
+   filter that covers the whole viewport, re-sampled on every frame of a sheet's
+   open or close animation, and the `saturate()` color-matrix pass layered on top
+   of a live blur. Phone drops the first and runs the second as one 6px pass,
+   which still samples the live content under the surface. A 6px pass scatters
+   less of what it covers than the wide 10px pass, so the navigation tint
+   carries more of the card tone to keep circles and the title pill readable over
+   scrolling content. Sheets, dialogs and action sheets keep a clean dimmed
+   scrim instead. These tokens sit before every reduced transparency, Solid
+   surfaces, High and Maximum contrast, OS high contrast and forced-colors block
+   below, so each of those still replaces them with an opaque surface and no
+   blur. */
+@media (width < 768px) {
+  :root,
+  [data-skin] {
+    --overlay-backdrop-filter: none;
+    --overlay-scrim: var(--overlay-scrim-solid);
+    --popover-backdrop-filter: blur(6px);
+    --navigation-control-backdrop-filter: blur(6px);
+    --navigation-control-surface: color-mix(
+      in srgb,
+      var(--card) 82%,
+      transparent
+    );
+  }
+  .dark,
+  .dark [data-skin] {
+    --navigation-control-surface: color-mix(
+      in srgb,
+      var(--popover) 78%,
+      transparent
+    );
+  }
+}
+
 @media (pointer: coarse) {
   :root {
     --touch-min: 44px;

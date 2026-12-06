@@ -81,7 +81,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveCSS("backdrop-filter", "none");
     await expect(bar.locator(".mobile-shell-circle")).toHaveCount(2);
     for (const control of await bar.locator(".mobile-shell-circle").all()) {
-      await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+      await expect(control).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
     }
 
@@ -107,11 +107,14 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = top;
     }, cutoff + 2);
     await expect(topic).toHaveAttribute("data-visible", "true");
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+    // One 6px pass and nothing else: the phone header runs no saturate
+    // color-matrix pass on top of its live blur.
+    await expect(topic).toHaveCSS("backdrop-filter", "blur(6px)");
     await expect(topic).toHaveCSS("border-radius", "22px");
     await expect(topic).not.toHaveCSS("box-shadow", "none");
     for (const control of await bar.locator(".mobile-shell-circle").all()) {
-      await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+      await expect(control).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
       await expect(control).not.toHaveCSS(
         "background-color",
@@ -146,7 +149,7 @@ for (const mode of ["light", "dark"] as const) {
     await page.evaluate(() => {
       delete document.documentElement.dataset.contrast;
     });
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveCSS("transform", "none");
     await expect(topic).toHaveText("Raw material");
@@ -346,7 +349,7 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveCSS("transform", "none");
     await expect(topic).toHaveCSS("border-radius", "22px");
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
     await expectPhoneHeaderRow(page, topic);
     const pill = await topic.boundingBox();
     if (!pill) throw new Error("Missing pill geometry");
@@ -444,7 +447,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   // Hidden header chrome leaves no blurred layer behind open Search. The
   // register's Search moved to the drawer and the bottom-left circle, so the
   // header holds only its navigation and Calculator circles.
-  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
   await expect(topic).toHaveCSS("backdrop-filter", "none");
@@ -456,5 +459,5 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   await expect(circle).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Exit search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
-  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
 });

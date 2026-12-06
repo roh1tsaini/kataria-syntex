@@ -5,10 +5,18 @@ test.use({ reducedMotion: "no-preference" });
 test("a dialog softens the page and an anchored popover blurs only beneath itself", async ({
   page,
 }) => {
+  // Phone drops the full-viewport backdrop filter behind sheets and dialogs: it
+  // re-samples the whole screen on every frame of the open and close animation.
+  // Anchored popovers keep a live blur on both form factors because they never
+  // cover the viewport.
+  const phone = (page.viewportSize()?.width ?? 0) < 768;
   await page.goto("/tests/ui/fixtures/overlays.html?kind=dialog");
   await page.getByTestId("toggle").click();
   const backdrop = page.locator('[data-slot="dialog-overlay"]');
-  await expect(backdrop).toHaveCSS("backdrop-filter", /^blur\(/);
+  await expect(backdrop).toHaveCSS(
+    "backdrop-filter",
+    phone ? "none" : /^blur\(/,
+  );
   await expect(page.getByRole("dialog")).toHaveCSS("backdrop-filter", "none");
 
   await page.goto("/tests/ui/fixtures/overlays.html?kind=popover");

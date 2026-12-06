@@ -1867,6 +1867,29 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       background: var(--navigation-control-surface);
     }
   }
+  /* A moving circle or pill re-samples the page behind it on every animation
+     frame, and a live blur under a slide is the most expensive frame a phone
+     can draw. While the drawer measures or a page push or pop runs, the header
+     controls keep their translucent `--navigation-control-surface` fill, so
+     nothing changes colour or snaps, and only the sampling stops: the glass
+     comes back crisp once the motion settles. `data-transitioning` marks every
+     slide, including a page above the clone cap that leaves no ghost behind,
+     and it clears with the transition itself. None of these selectors reaches
+     the page column itself, which never gains a transform, border-radius or
+     box-shadow from the `drawer-moving` flag, so dropping that flag can never
+     start a second, phantom transition. */
+  :is(
+      .app-shell-col:is([data-active], .drawer-moving),
+      .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col,
+      body:has(.shell-nav-drawer[data-swiping]) .app-shell-col,
+      .app-shell-col:has(.shell-page-exit),
+      .app-shell-col:has(.shell-page-push-in),
+      .app-shell-col:has(.shell-page-transition[data-transitioning="true"])
+    )
+    :is(.mobile-shell-circle[data-slot="button"], .shell-page-topic) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   .mobile-shell-header .shell-page-topic-label {
     display: block;
     max-width: 100%;
