@@ -441,6 +441,11 @@
 .mobile-shell-header {
   display: none;
 }
+/* The pinned navigation circle's own box: phone only, positioned over the
+   page's top-left corner by the phone block below. */
+.mobile-nav-host {
+  display: none;
+}
 .company-switcher[data-slot="button"] {
   min-width: 0;
   max-width: 100%;
@@ -749,6 +754,42 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 }
 .shell-drawer-close[data-slot="button"]:active {
   background: color-mix(in srgb, var(--sidebar), var(--foreground) 15%);
+}
+/* The drawer's circle is hidden until the drawer is settled open: the pinned page
+   trigger wears the same tones in the same spot, so the two never paint together
+   and the swap reads as one circle. It keeps hit-testing while hidden, so a tap
+   on that spot during the opening slide still closes the modal drawer. */
+.shell-drawer-close[data-slot="button"] {
+  opacity: 0;
+  pointer-events: auto;
+}
+/* Settled open: the drawer is fully out, the page has landed on the drawer's
+   own width and no finger owns the gesture. This is the one boolean the two
+   circles hand each other, so the reveal is instant and lands on the same frame
+   the page trigger gives the spot up. Only the phone layout evaluates it: the
+   drawer is mounted under `phone` alone, so on a wide layout this document-wide
+   `:has()` chain would re-run on every DOM update for a circle that never
+   paints. */
+@media (width < 768px) {
+  body:has(
+      .shell-nav-drawer[data-open]:not([data-starting-style]):not(
+          [data-ending-style]
+        ):not([data-swiping])
+    ):has(.app-shell-col[data-active]:not(.drawer-moving)):not(
+      :has(.shell-nav-swipe-area[data-swiping])
+    )
+    .shell-drawer-close[data-slot="button"] {
+    opacity: 1;
+  }
+  /* A work page's Back circle owns that corner instead of the pinned toggle, so
+     there is no page circle to hand the spot over: the drawer's Close keeps it
+     through the whole slide, exactly like the Back circle it replaces on the
+     page header. The drawer itself is what hides it once it is gone. It sits
+     inside the phone block with the chain above, so no document-wide `:has()`
+     re-runs on a wide layout for a drawer that is never mounted there. */
+  body:not(:has(.mobile-nav-host)) .shell-drawer-close[data-slot="button"] {
+    opacity: 1;
+  }
 }
 /* The drawer's own circle fills its left band as the drawer settles, so the one
    circle reads as a single continuous shape from closed to open. */
@@ -1779,6 +1820,26 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-topbar {
     display: none;
   }
+  /* The navigation circle is pinned in the shell layer, not in the page column:
+     it sits above the drawer (30), the sliding page (31) and the swipe areas and
+     scrim (32) and below dialogs (50) and toasts (70), so the page travels under
+     it instead of burying it. Its box is the circle's own 44px, at the page
+     header's own top and start insets, so it never moves as the drawer takes the
+     spot. Only the circle takes clicks: the box around it never intercepts the
+     header gap or the page behind it. */
+  .mobile-nav-host {
+    position: fixed;
+    top: calc(
+      var(--surface-padding) +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    );
+    left: max(var(--gutter), var(--safe-area-inset-left));
+    z-index: 33;
+    display: grid;
+    width: var(--control-h);
+    height: var(--control-h);
+    pointer-events: none;
+  }
   .mobile-shell-header {
     position: absolute;
     top: 0;
@@ -1828,7 +1889,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       }
     }
   }
-  .mobile-shell-circle[data-slot="button"]:is(:active, [aria-expanded="true"]) {
+  /* The open state belongs to Calculator and to a press. The navigation
+     circle never wears it: it is already on screen through the whole opening
+     slide, so a blue flash there would be the one thing a person watches. Its
+     press takes the drawer's own pressed fill below instead. */
+  .mobile-shell-circle[data-slot="button"]:is(
+      :active,
+      [aria-expanded="true"]
+    ):not(.mobile-nav-trigger) {
     border-color: var(--ring);
     background: var(--navigation-control-active);
     color: var(--primary);
@@ -2252,7 +2320,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 @media print {
   .shell-sidebar,
   .shell-topbar,
-  .mobile-shell-header {
+  .mobile-shell-header,
+  .mobile-nav-host {
     display: none;
   }
   .app-shell-root,
@@ -2361,28 +2430,145 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
       var(--ease-morph), var(--ease-morph);
   }
-  /* One navigation circle exists at a time. While the drawer owns the page's
-     top-left spot, the page's own trigger steps aside on the circle's own quick
-     fade, so the peeking page never shows a second `panel-left` circle beside
-     the drawer's Close. An opening edge swipe starts that fade on the gesture's
-     first pixel: Base UI registers the swipe progress token at runtime without
-     inheritance (`CSS.registerProperty`) on the shell column, so the trigger
-     cannot read it and reads a flat hide instead. `drawer-moving` is only ever
-     this flag: it rides along while the page slides shut so the trigger stays
-     stepped aside under the drawer's Close, and it never sets a transform,
-     border-radius or box-shadow of its own, so adding or dropping it can never
-     change the page's shape and start a second, phantom transition. */
-  .app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,
-  body:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger,
-  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger {
-    opacity: 0;
+  /* One navigation circle exists at a time, and it never moves: the pinned
+     trigger lives in the shell layer above the sliding page, so the page travels
+     under it instead of burying it, and the drawer's own Close circle takes the
+     spot the moment the drawer is settled open. The two are a boolean
+     complement - the trigger is painted in every other state, the drawer's Close
+     only in the settled one - so exactly one circle is on screen on every frame
+     of an open, a close and an edge swipe, with no fade at either end. Opacity
+     stays out of this circle's transition list for that handoff: only the Search
+     morph fades it (below). The slow drawer timing blends its surface instead. */
+  .mobile-nav-trigger[data-slot="button"] {
+    opacity: 1;
+    pointer-events: auto;
+    transition:
+      background-color var(--duration-navigation) var(--ease-drawer),
+      border-color var(--duration-navigation) var(--ease-drawer),
+      color var(--duration-navigation) var(--ease-drawer),
+      box-shadow var(--duration-navigation) var(--ease-drawer),
+      transform var(--duration-navigation) var(--ease-drawer);
+  }
+  /* A press takes the drawer's own pressed fill, never the family's blue open
+     state: the circle is already on screen through the whole opening slide, so
+     a blue flash is the one thing a person would watch before it slides. The
+     drawer-tone rule below outranks this one, so the frame that swaps the two
+     circles still lands on identical pixels. */
+  .mobile-nav-trigger[data-slot="button"]:active {
+    border-color: var(--sidebar-border);
+    background-color: var(--sidebar-pressed);
+  }
+  /* The drawer owns the spot while it is open, opening or swiping, so a tap on
+     the circle's coordinates falls through to the modal drawer's Close instead of
+     stopping on the circle the drawer has taken over. */
+  body:has(.shell-nav-drawer[data-open])
+    .mobile-nav-trigger[data-slot="button"],
+  body:has(.shell-nav-drawer[data-swiping])
+    .mobile-nav-trigger[data-slot="button"] {
     pointer-events: none;
   }
-  /* A dismissing swipe stays hidden while the drawer's circle is still on
-     screen and hands back only once the drawer has closed. */
-  body:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {
+  /* Settled open hands the spot to the drawer's Close on one frame. The opacity
+     change is atomic by design: opening the drawer in the middle of a Search
+     handoff leaves a morph-length opacity transition on the circle, so the
+     swap drops every transition here rather than letting two circles cross-fade
+     over the same spot. */
+  body:has(
+      .shell-nav-drawer[data-open]:not([data-starting-style]):not(
+          [data-ending-style]
+        ):not([data-swiping])
+    ):has(.app-shell-col[data-active]:not(.drawer-moving)):not(
+      :has(.shell-nav-swipe-area[data-swiping])
+    )
+    .mobile-nav-trigger[data-slot="button"] {
     opacity: 0;
+    pointer-events: none;
     transition: none;
+  }
+  /* The band fills from the drawer's own state as well as the trigger's
+     `aria-expanded`: a drawer opened by an edge swipe never marks the trigger as
+     expanded, so the pinned circle hands over the same filled glyph the drawer's
+     Close wears instead of an empty one that fills on a later frame. */
+  body:has(
+      .shell-nav-drawer[data-open]:not([data-starting-style]):not(
+          [data-ending-style]
+        )
+    )
+    .mobile-nav-trigger
+    .sidebar-icon-fill {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  /* The pinned circle keeps the header circles' blur pause: while the page slides
+     shut on the flag and while a phone page push or pop animates, it stops
+     sampling the page instead of re-blurring its content on every frame, and it
+     comes back crisp once the motion settles. */
+  :is(
+      .shell-body:has(.app-shell-col.drawer-moving),
+      .shell-body:has(.shell-page-exit),
+      .shell-body:has(.shell-page-push-in),
+      .shell-body:has(.shell-page-transition[data-transitioning="true"])
+    )
+    .mobile-nav-trigger[data-slot="button"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* Search owns the screen: the pinned circle steps back with the header controls
+     and unblurs, then returns on the handoff's own curve, so the Search morph
+     reads the same on all three circles and the title pill. */
+  .mobile-nav-host[data-search-open="true"]
+    .mobile-nav-trigger[data-slot="button"] {
+    opacity: 0;
+    transform: scale(0.95);
+    pointer-events: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      opacity var(--duration-morph-exit) var(--ease-morph),
+      transform var(--duration-morph-exit) var(--ease-morph);
+  }
+  .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
+    .mobile-nav-trigger[data-slot="button"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--card);
+    transition-property:
+      background-color, border-color, color, box-shadow, opacity, transform;
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-fast), var(--duration-morph-open),
+      var(--duration-morph-open);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
+      var(--ease-morph), var(--ease-morph);
+  }
+  /* The drawer's own tones, token for token the ones `.shell-drawer-close`
+     wears: no page glass, no hairline shadow and no blue open state, so the frame
+     that swaps the two circles never changes a pixel. It sits after the Search
+     handoff above on purpose: that rule's opaque `background` shorthand is the
+     same (0,5,0) weight, and a drawer opened during the 120ms Search exit must
+     still paint `--sidebar-hover` instead of leaving the corner on `--card` for
+     the length of one tie. Base UI registers the swipe progress token at runtime
+     without inheritance (`CSS.registerProperty`), so no rule here reads it: an
+     edge swipe is a flat state, never a progress-tied fade that would paint a
+     second circle. */
+  :is(
+      body:has(.shell-nav-drawer[data-open]),
+      body:has(.shell-nav-drawer[data-swiping]),
+      .shell-body:has(.app-shell-col[data-active]),
+      .app-shell-root:has(.shell-nav-swipe-area[data-swiping])
+    )
+    .mobile-nav-trigger[data-slot="button"] {
+    border-color: var(--sidebar-border);
+    background-color: var(--sidebar-hover);
+    background-clip: padding-box;
+    color: var(--foreground);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   /* The bottom-left search circle is the top-left navigation circle's twin:
      the same 44px frosted circle fixed at the bottom edge, level with the
@@ -2688,6 +2874,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     backdrop-filter: none;
     background: var(--card);
   }
+  /* Reduced motion stops every phone morph, the pinned circle's own surface
+     blend and Search fade included. Its rules sit earlier in this block, so each
+     state it can wear is named here to outweigh them by specificity. */
   @media (prefers-reduced-motion: reduce) {
     .phone-search-pill,
     .phone-search-exit[data-slot="button"],
@@ -2696,6 +2885,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
     .mobile-search-circle[data-slot="button"],
     .mobile-primary-action-host .page-primary-action,
+    .mobile-nav-host .mobile-nav-trigger[data-slot="button"],
+    .mobile-nav-host[data-search-open="true"]
+      .mobile-nav-trigger[data-slot="button"],
+    .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
+      .mobile-nav-trigger[data-slot="button"],
     :root[data-keyboard-animated="false"] .phone-search-bar {
       transition: none;
     }

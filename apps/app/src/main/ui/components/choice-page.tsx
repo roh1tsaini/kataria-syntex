@@ -765,15 +765,19 @@ function RouteSearchList({
   useLayoutEffect(() => {
     if (!phone) return;
     const header = document.querySelector<HTMLElement>(".mobile-shell-header");
+    const navHost = document.querySelector<HTMLElement>(".mobile-nav-host");
     const fabHost = document.querySelector<HTMLElement>(
       ".mobile-primary-action-host",
     );
-    // The bottom-left circle hands its slot to the search pill, so it leaves
-    // and returns on the search morph instead of its own quick press timing.
+    // The pinned navigation circle, the header controls and the floating action
+    // hand their slots to the search page, so each one leaves and returns on the
+    // search morph instead of its own quick press timing.
     if (header) header.dataset.searchHandoff = "true";
+    if (navHost) navHost.dataset.searchHandoff = "true";
     if (fabHost) fabHost.dataset.searchHandoff = "true";
     return () => {
       if (header) delete header.dataset.searchHandoff;
+      if (navHost) delete navHost.dataset.searchHandoff;
       if (fabHost) delete fabHost.dataset.searchHandoff;
     };
   }, [phone]);

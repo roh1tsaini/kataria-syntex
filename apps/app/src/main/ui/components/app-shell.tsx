@@ -389,17 +389,66 @@ function ShellNetwork() {
   return null;
 }
 
-function PhoneNavigationControl({
+/**
+ * The phone's top-left navigation circle, pinned in the shell layer beside the
+ * sliding page. It lives outside `.app-shell-col`, so the page's own slide
+ * travels under it instead of over it, and it keeps that spot through an open,
+ * a close and an edge swipe: `shell.css` hands the spot to the drawer's own
+ * Close circle on one boolean flip at both ends, so exactly one circle is
+ * painted on every frame.
+ */
+function PhoneNavigationTriggerHost({
   phone,
   handle,
   menuRef,
+  searchOpen,
 }: {
   phone: boolean;
   handle: ReturnType<typeof Drawer.createHandle>;
   menuRef: RefObject<HTMLButtonElement | null>;
+  /** The Search page owns the screen, so the circle steps back with the header. */
+  searchOpen: boolean;
 }) {
+  // Read here, not in `Shell`, so a work page's Back action never re-renders
+  // the shell around this one circle.
   const backAction = useShellBack();
-  return phone && backAction ? (
+  if (!phone || backAction) return null;
+  return (
+    <div
+      className="mobile-nav-host"
+      style={noDragStyle}
+      data-search-open={searchOpen ? "true" : undefined}
+      inert={searchOpen || undefined}
+      aria-hidden={searchOpen ? "true" : undefined}
+    >
+      <Drawer.Trigger
+        handle={handle}
+        ref={menuRef}
+        render={
+          <Button
+            variant="outline"
+            size="icon"
+            shape="circle"
+            className="mobile-shell-circle mobile-nav-trigger"
+            aria-label="Open navigation"
+          />
+        }
+      >
+        <SidebarIcon />
+      </Drawer.Trigger>
+    </div>
+  );
+}
+
+/**
+ * Header column one. A work page's Back circle keeps the shell's own Back
+ * behaviour there; every other page holds an empty slot of the same width, so
+ * the three-column row keeps the title centred on the header's own line while
+ * `PhoneNavigationTriggerHost` owns the navigation circle from the shell layer.
+ */
+function PhoneHeaderStartSlot() {
+  const backAction = useShellBack();
+  return backAction ? (
     <BackButton
       label={backAction.label}
       className="mobile-shell-circle"
@@ -407,28 +456,22 @@ function PhoneNavigationControl({
       onClick={backAction.onBack}
     />
   ) : (
-    <Drawer.Trigger
-      handle={handle}
-      ref={menuRef}
-      render={
-        <Button
-          variant="outline"
-          size="icon"
-          shape="circle"
-          className="mobile-shell-circle mobile-nav-trigger"
-          aria-label="Open navigation"
-        />
-      }
-    >
-      <SidebarIcon />
-    </Drawer.Trigger>
+    <span aria-hidden="true" />
   );
 }
 
-function NavigationSwipeArea({ modal }: { modal: boolean }) {
+function NavigationSwipeArea({
+  modal,
+  areaRef,
+}: {
+  modal: boolean;
+  /** Lets the shell hear the finger leave, which no transition reports. */
+  areaRef: RefObject<HTMLDivElement | null>;
+}) {
   const backAction = useShellBack();
   return (
     <Drawer.SwipeArea
+      ref={areaRef}
       className="shell-nav-swipe-area"
       disabled={!modal || Boolean(backAction)}
       aria-hidden="true"
@@ -442,6 +485,13 @@ function NavigationSwipeArea({ modal }: { modal: boolean }) {
  *  layout. */
 function swipeInProgress(): boolean {
   return document.querySelector(".shell-nav-swipe-area[data-swiping]") !== null;
+}
+
+/** The closed offset the sliding page lands on: the drawer popup's own width.
+ *  It reads `0` while the popup is still hidden, so callers treat `0` as "the
+ *  width is not measurable yet" rather than as a landed page. */
+function drawerWidth(): number {
+  return document.getElementById("mobile-navigation")?.offsetWidth ?? 0;
 }
 
 function Shell({
@@ -613,6 +663,7 @@ function Shell({
   const openSettings = useOpenSettings();
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
+  const swipeAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const sidebarCloseRef = useRef<HTMLButtonElement>(null);
@@ -772,6 +823,53 @@ function Shell({
     reducedQuery.addEventListener("change", clearMoving);
     return () => reducedQuery.removeEventListener("change", clearMoving);
   }, [phone]);
+  // A finger that drags the page the whole way open leaves it on the offset it
+  // already keeps when the drawer settles, so dropping `[data-swiping]` swaps
+  // the rule that paints the page and not the value it paints: no transition
+  // runs, `transitionend` never arrives, and the flag would stay on a page that
+  // is already at rest - holding the pinned trigger's blur pause and blocking
+  // the handoff to the drawer's own Close circle. The flag's release is the one
+  // event such a gesture does report: Base UI ends the gesture on the swipe
+  // area itself (it captures the pointer there, and a touch always reports to
+  // the element it started on), so the release arrives as an ordinary end
+  // event, and the frame after it is when Base UI's own release styles are in
+  // place to be measured.
+  useEffect(() => {
+    const area = swipeAreaRef.current;
+    if (!phone || !area) return;
+    let frame = 0;
+    const settle = () => {
+      frame = 0;
+      const page = pageRef.current;
+      if (!page || swipeInProgress()) return;
+      const x = page.getBoundingClientRect().x;
+      const drawerW = drawerWidth();
+      const atRest = drawerOpenRef.current
+        ? drawerW > 0 && Math.abs(x - drawerW) <= 1
+        : Math.abs(x) <= 1;
+      if (atRest) page.classList.remove("drawer-moving");
+    };
+    const release = () => {
+      // A plain tap on the edge reports the same end events, so the gesture has
+      // to be the one asking: a live swipe, or a page still travelling.
+      if (
+        !area.hasAttribute("data-swiping") &&
+        !pageRef.current?.classList.contains("drawer-moving")
+      )
+        return;
+      // Only the release matters, and a second gesture inside one frame must
+      // cancel the measurement the first one queued.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(settle);
+    };
+    const ends = ["pointerup", "pointercancel", "touchend", "touchcancel"];
+    for (const type of ends)
+      area.addEventListener(type, release, { passive: true });
+    return () => {
+      for (const type of ends) area.removeEventListener(type, release);
+      cancelAnimationFrame(frame);
+    };
+  }, [phone]);
   /**
    * Runs one shell shortcut and reports whether it acted. Open dialogs, a
    * pending save and editable controls still refuse it, so the shell never
@@ -904,6 +1002,14 @@ function Shell({
                   </div>
                 )}
               </aside>
+              {/* Before the page column, which is the keyboard Tab order too:
+                  the navigation circle stays the first stop in the shell. */}
+              <PhoneNavigationTriggerHost
+                phone={phone}
+                handle={navigationHandle}
+                menuRef={menuRef}
+                searchOpen={phone && Boolean(choice.current)}
+              />
               <Drawer.Indent
                 ref={pageRef}
                 className="app-shell-col"
@@ -914,12 +1020,16 @@ function Shell({
                   navigationActionsRef.current?.close();
                 }}
                 onTransitionStart={(event) => {
-                  // The class only steps the page's own trigger aside, so it
-                  // marks a page that is genuinely travelling between its open
-                  // and at-rest positions: a page that is opening, or one still
-                  // standing off its closed edge. A transition that starts on an
-                  // already resting page matches neither, so it never gets the
-                  // class and no second transition can follow it.
+                  // The drawer's own `data-open`/`data-swiping` and the page's
+                  // `data-active` already drive the open surface tones: this
+                  // class only keeps the pinned trigger in the spot for the
+                  // whole slide instead of handing it over early, pauses its
+                  // blur and holds the forced-colors page edge. It marks a page
+                  // that is genuinely travelling between its open and at-rest
+                  // positions - one that is opening, or one still standing off
+                  // its closed edge - so a transition that starts on an already
+                  // resting page never gets the class, and no second transition
+                  // can follow it.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform" &&
@@ -931,13 +1041,15 @@ function Shell({
                   }
                 }}
                 onTransitionEnd={(event) => {
-                  // `transitionend` reports a finished transition, so a page
-                  // that is no longer `data-active` has reached its resting
-                  // offset; the class can go without measuring it.
+                  // A finished transform lands the page on one of its two rest
+                  // positions - the closed edge or the drawer's own width - so
+                  // the class goes on an opening slide and a closing one alike,
+                  // and the pinned circle takes the corner back on that frame.
+                  // It carries no geometry, so dropping it starts no second
+                  // transition.
                   if (
                     event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform" &&
-                    !event.currentTarget.hasAttribute("data-active")
+                    event.nativeEvent.propertyName === "transform"
                   ) {
                     event.currentTarget.classList.remove("drawer-moving");
                   }
@@ -947,17 +1059,26 @@ function Shell({
                   // a swipe that took over the page keeps its slide, a page
                   // still standing off its closed edge is a frame away from its
                   // own closing slide, and every other route to rest reports
-                  // through `onOpenChangeComplete`. Dropping the class for that
-                  // one frame would paint the page's trigger under the drawer's
-                  // Close.
+                  // through `onOpenChangeComplete`. Only a page that has
+                  // already landed - home, or full open - can drop the class
+                  // here: dropping it for a page still travelling would paint
+                  // the wrong circle over the moving edge.
                   if (
-                    event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform" &&
-                    !event.currentTarget.hasAttribute("data-active") &&
-                    !swipeInProgress() &&
-                    Math.abs(event.currentTarget.getBoundingClientRect().x) <= 1
+                    event.target !== event.currentTarget ||
+                    event.nativeEvent.propertyName !== "transform" ||
+                    swipeInProgress()
                   ) {
-                    event.currentTarget.classList.remove("drawer-moving");
+                    return;
+                  }
+                  const page = event.currentTarget;
+                  const x = page.getBoundingClientRect().x;
+                  const drawerW = drawerWidth();
+                  const atFullWidth = drawerW > 0 && Math.abs(x - drawerW) <= 1;
+                  if (
+                    (page.hasAttribute("data-active") && atFullWidth) ||
+                    (!page.hasAttribute("data-active") && x <= 1)
+                  ) {
+                    page.classList.remove("drawer-moving");
                   }
                 }}
               >
@@ -1015,11 +1136,7 @@ function Shell({
                               : undefined
                           }
                         >
-                          <PhoneNavigationControl
-                            phone={phone}
-                            handle={navigationHandle}
-                            menuRef={menuRef}
-                          />
+                          <PhoneHeaderStartSlot />
                           <ScrolledPageTitle active={phone} />
                           {/* The top-right slot mirrors the top-left circle on
                               phone, so Calculator opens over the page from
@@ -1157,11 +1274,16 @@ function Shell({
                           </div>
                         </main>
                       </div>
-                      <PageLauncher />
                     </>
                   )}
                 </WorkspaceRegion>
               </Drawer.Indent>
+              {/* Outside the page column, whose `z-index: 31` would trap the
+                  phone Search page inside its stacking context and paint it
+                  under the pinned circle (33) while the two morph past each
+                  other. It reads only the choice scope and the stores, so the
+                  shell body is as close to the page as it needs to be. */}
+              <PageLauncher />
             </div>
             {phone && (
               <Drawer.Root
@@ -1170,7 +1292,20 @@ function Shell({
                 modal={drawerModal}
                 swipeDirection="left"
                 onOpenChangeComplete={(open) => {
-                  if (!open) pageRef.current?.classList.remove("drawer-moving");
+                  // The popup reports its own exit, and Base UI can call that
+                  // before the page's 220ms slide finishes, so an opening
+                  // completion only drops the class on a page that has already
+                  // reached the drawer's full width.
+                  const page = pageRef.current;
+                  if (!page) return;
+                  const drawerW = drawerWidth();
+                  if (
+                    !open ||
+                    (drawerW > 0 &&
+                      Math.abs(page.getBoundingClientRect().x - drawerW) <= 1)
+                  ) {
+                    page.classList.remove("drawer-moving");
+                  }
                 }}
                 onOpenChange={(open) => {
                   drawerOpenRef.current = open;
@@ -1178,16 +1313,35 @@ function Shell({
                     choiceOpeningRef.current = false;
                   }
                   const page = pageRef.current;
-                  if (open || !page) return;
+                  if (!page) return;
+                  if (open) {
+                    // The opening slide marks itself before its first paint, so
+                    // the pinned circle already wears the drawer's own surface
+                    // when the page starts to travel: `transitionstart` arrives
+                    // one frame later than the slide itself. An unmeasurable
+                    // drawer width means the popup has not been laid out yet,
+                    // never that the page is already open.
+                    const drawerW = drawerWidth();
+                    const travels =
+                      drawerW <= 0 ||
+                      Math.abs(page.getBoundingClientRect().x - drawerW) > 1;
+                    if (travels && !reducedMotionList()?.matches)
+                      page.classList.add("drawer-moving");
+                    else page.classList.remove("drawer-moving");
+                    return;
+                  }
                   // Closing can remove data-active before transform's
-                  // transitionstart; keep the trigger stepped aside while the
-                  // page still stands off its closed edge. Its offset comes from
-                  // the drawer's runtime-registered swipe progress, so neither
-                  // the open state nor an attribute alone says whether the page
-                  // is still travelling - but a dismiss swipe dragged all the way
-                  // home leaves the page at rest with the drawer's own Close
-                  // still on screen for its exit, so data-active holds the class
-                  // until `onOpenChangeComplete` clears it. The class carries no
+                  // transitionstart; the flag keeps the pinned trigger in the
+                  // spot while the page still stands off its closed edge, holds
+                  // its blur pause and the forced-colors page edge, and the
+                  // drawer's own data-open and data-swiping say which surface
+                  // it wears. Its offset comes from the drawer's
+                  // runtime-registered swipe progress, so neither the open
+                  // state nor an attribute alone says whether the page is still
+                  // travelling - but a dismiss swipe dragged all the way home
+                  // leaves the page at rest with the drawer's own Close still
+                  // on screen for its exit, so data-active holds the class
+                  // until `onOpenChangeComplete` clears it. It carries no
                   // geometry, so keeping it through that exit cannot start a
                   // phantom transition. A page already at rest with no drawer
                   // left to finish - a close before the first frame - drops the
@@ -1202,7 +1356,10 @@ function Shell({
                   else page.classList.remove("drawer-moving");
                 }}
               >
-                <NavigationSwipeArea modal={drawerModal} />
+                <NavigationSwipeArea
+                  modal={drawerModal}
+                  areaRef={swipeAreaRef}
+                />
                 <Drawer.Portal keepMounted>
                   <Drawer.Viewport className="shell-nav-viewport">
                     <Drawer.Backdrop className="shell-drawer-scrim" />

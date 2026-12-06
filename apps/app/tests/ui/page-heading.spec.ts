@@ -4,6 +4,18 @@ import { test, expect } from "./fixtures/app";
 test.use({ reducedMotion: "no-preference" });
 
 /**
+ * The phone's two top header circles in DOM order: the pinned navigation toggle
+ * (or a work page's Back circle) at the start edge first, then Calculator at the
+ * end edge. The navigation circle lives in the shell layer rather than inside the
+ * header, so both hosts are read as one row.
+ */
+function headerCircles(page: Page) {
+  return page.locator(
+    ".mobile-nav-host .mobile-shell-circle, .mobile-shell-header .mobile-shell-circle",
+  );
+}
+
+/**
  * The phone header holds two circles, one at each end of the same row: the
  * navigation toggle (or Back) at the start edge and Calculator at the end edge,
  * with the title pill filling the column between them. Their gaps mirror each
@@ -11,7 +23,7 @@ test.use({ reducedMotion: "no-preference" });
  */
 async function expectPhoneHeaderRow(page: Page, topic: Locator) {
   const bar = page.locator(".mobile-shell-header");
-  const circles = bar.locator(".mobile-shell-circle");
+  const circles = headerCircles(page);
   await expect(circles).toHaveCount(2);
   const barBox = await bar.boundingBox();
   const circle = await circles.first().boundingBox();
@@ -79,8 +91,8 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
     await expect(topic).toHaveCSS("backdrop-filter", "none");
-    await expect(bar.locator(".mobile-shell-circle")).toHaveCount(2);
-    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+    await expect(headerCircles(page)).toHaveCount(2);
+    for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
     }
@@ -113,7 +125,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveCSS("backdrop-filter", "blur(6px)");
     await expect(topic).toHaveCSS("border-radius", "22px");
     await expect(topic).not.toHaveCSS("box-shadow", "none");
-    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+    for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
       await expect(control).not.toHaveCSS(
@@ -127,7 +139,7 @@ for (const mode of ["light", "dark"] as const) {
     }
     await page.emulateMedia({ forcedColors: "active" });
     await expect(topic).toHaveCSS("backdrop-filter", "none");
-    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+    for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
     }
     await page.emulateMedia({ forcedColors: "none" });
@@ -135,7 +147,7 @@ for (const mode of ["light", "dark"] as const) {
       document.documentElement.dataset.solidSurfaces = "true";
     });
     await expect(topic).toHaveCSS("backdrop-filter", "none");
-    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+    for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
     }
     await page.evaluate(() => {
@@ -143,7 +155,7 @@ for (const mode of ["light", "dark"] as const) {
       document.documentElement.dataset.contrast = "high";
     });
     await expect(topic).toHaveCSS("backdrop-filter", "none");
-    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+    for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
     }
     await page.evaluate(() => {
@@ -163,10 +175,7 @@ for (const mode of ["light", "dark"] as const) {
     expect(bounds.height).toBeCloseTo(44, 0);
     await expectPhoneHeaderRow(page, topic);
     await expect(topic).toHaveCSS("text-align", "center");
-    const menu = await bar
-      .locator(".mobile-shell-circle")
-      .first()
-      .boundingBox();
+    const menu = await headerCircles(page).first().boundingBox();
     if (!menu) throw new Error("Missing phone controls");
     for (const gapX of [menu.x + menu.width + 5, bounds.x + bounds.width + 5]) {
       expect(
@@ -451,7 +460,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
   await expect(topic).toHaveCSS("backdrop-filter", "none");
-  for (const control of await bar.locator(".mobile-shell-circle").all()) {
+  for (const control of await headerCircles(page).all()) {
     await expect(control).toHaveCSS("backdrop-filter", "none");
     await expect(control).toHaveCSS("opacity", "0");
   }

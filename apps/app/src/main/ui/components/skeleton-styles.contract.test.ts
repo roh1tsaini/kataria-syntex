@@ -797,51 +797,227 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   expect(header).toContain('aria-label="Close navigation"');
   expect(header).toContain('title="Close navigation"');
 
-  // The page's own trigger gives the spot up while the drawer owns it, so the
-  // two circles are never painted side by side.
+  // The page's own circle no longer lives in the page column: it is pinned in
+  // the shell layer beside it, so the sliding page travels under the circle
+  // instead of burying it, and the two circles trade the spot on one boolean.
   expect(source).toContain(
     'className="mobile-shell-circle mobile-nav-trigger"',
   );
-  expect(shell).toContain(
-    ".app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,",
-  );
-  // One grouped hide rule covers the page frame's own open state, an open
-  // drawer and an opening edge swipe. Base UI registers
-  // `--drawer-swipe-progress` at runtime without inheritance
-  // (`CSS.registerProperty`) on the shell column, so the trigger can never read
-  // it: a progress-based fade would evaluate to `1` and paint a second circle
-  // out of thin air on the first pixel of an opening swipe.
-  const hidden = ruleBlock(
-    shell,
-    ".app-shell-col:is([data-active], .drawer-moving) .mobile-nav-trigger,",
-  );
-  expect(hidden, "the trigger steps aside while the drawer is open").toContain(
-    "body:has(.shell-nav-drawer[data-open]) .mobile-nav-trigger,",
+  expect(source).toContain('className="mobile-nav-host"');
+  expect(
+    source,
+    "the pinned circle is rendered inside the shell body, before the page column",
+  ).toContain("<PhoneNavigationTriggerHost");
+  expect(
+    source.indexOf("<Drawer.Indent"),
+    "the page column comes after the pinned circle, so the tab order holds",
+  ).toBeGreaterThan(source.indexOf("<PhoneNavigationTriggerHost"));
+  const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
+  /** Whitespace away: the formatter wraps these rules at its own width. */
+  const tightPhone = phone.replace(/\s+/g, "");
+  const host = ruleBlock(phone, ".mobile-nav-host {");
+  expect(host.length, "the pinned circle keeps its own box").toBeGreaterThan(0);
+  expect(
+    host,
+    "the circle sits above the drawer and the sliding page",
+  ).toContain("z-index: 33");
+  expect(host).toContain("position: fixed");
+  expect(host, "the circle never moves off the page header's corner").toContain(
+    "left: max(var(--gutter), var(--safe-area-inset-left))",
   );
   expect(
-    hidden,
-    "the trigger steps aside as soon as an opening swipe begins",
-  ).toContain(
-    ".app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .mobile-nav-trigger",
+    flat(host),
+    "the circle starts on the page header's own line",
+  ).toContain(topInset);
+  expect(host).toContain("width: var(--control-h)");
+  expect(host).toContain("height: var(--control-h)");
+  expect(host, "the box around the circle never takes a tap").toContain(
+    "pointer-events: none",
   );
-  expect(hidden).toContain("opacity: 0");
-  expect(hidden).toContain("pointer-events: none");
+  expect(shell, "the wide layout hides the pinned circle").toContain(
+    ".mobile-nav-host {\n  display: none;\n}",
+  );
   expect(
-    hidden,
-    "the trigger reads no swipe token it cannot inherit",
-  ).not.toContain("--drawer-swipe-progress");
-  expect(
-    hidden,
-    "the trigger keeps the circle's own quick fade instead of snapping",
-  ).not.toContain("transition: none");
+    mediaBlocks(shell, "@media print").join("\n"),
+    "print hides the pinned circle with the rest of the phone chrome",
+  ).toContain(".mobile-nav-host");
 
-  // A dismissing swipe keeps the trigger hidden until the drawer has closed.
-  const closingSwipe = ruleBlock(
-    shell,
-    "body:has(.shell-nav-drawer[data-swiping]) .mobile-nav-trigger {",
+  // The trigger paints in every state but the settled-open one, and its opacity
+  // never transitions: a fade there is the frame the corner goes empty.
+  const trigger = ruleBlock(phone, '.mobile-nav-trigger[data-slot="button"] {');
+  expect(
+    trigger.length,
+    "the pinned trigger keeps its own rule",
+  ).toBeGreaterThan(0);
+  expect(trigger).toContain("opacity: 1");
+  expect(trigger, "the circle itself stays clickable").toContain(
+    "pointer-events: auto",
   );
-  expect(closingSwipe).toContain("opacity: 0");
-  expect(closingSwipe).toContain("transition: none");
+  expect(
+    /transition:\s*([^;]+);/.exec(trigger)?.[1].replace(/\s+/g, ""),
+    "the pinned trigger blends its surface on the drawer's own timing and never fades its opacity",
+  ).toBe(
+    "background-colorvar(--duration-navigation)var(--ease-drawer),border-colorvar(--duration-navigation)var(--ease-drawer),colorvar(--duration-navigation)var(--ease-drawer),box-shadowvar(--duration-navigation)var(--ease-drawer),transformvar(--duration-navigation)var(--ease-drawer)",
+  );
+
+  // The exact boolean the two circles hand each other: the drawer is fully out,
+  // the page has landed on the drawer's width and no finger owns it.
+  const settledOpen =
+    "body:has(.shell-nav-drawer[data-open]:not([data-starting-style]):not([data-ending-style]):not([data-swiping])):has(.app-shell-col[data-active]:not(.drawer-moving)):not(:has(.shell-nav-swipe-area[data-swiping]))";
+  expect(
+    tightPhone,
+    "the pinned trigger gives the spot up only while the drawer is settled open, on one atomic frame",
+  ).toContain(
+    `${settledOpen}.mobile-nav-trigger[data-slot="button"]{opacity:0;pointer-events:none;transition:none;}`,
+  );
+  expect(
+    tightPhone,
+    "the drawer's Close takes the same spot on that one boolean, with no fade, inside the phone block so a wide layout never evaluates the chain",
+  ).toContain(
+    `${settledOpen}.shell-drawer-close[data-slot="button"]{opacity:1;}`,
+  );
+  // Every other state leaves the drawer's Close invisible, so exactly one circle
+  // is painted on every frame of an open, a close and an edge swipe.
+  const closeDefault =
+    ruleBlocks(shell, '.shell-drawer-close[data-slot="button"] {').find(
+      (block) => block.includes("opacity: 0"),
+    ) ?? "";
+  expect(
+    closeDefault,
+    "the drawer's Close is hidden until the drawer is settled open",
+  ).toContain("opacity: 0");
+  expect(
+    closeDefault,
+    "the hidden Close still takes the tap that dismisses the drawer",
+  ).toContain("pointer-events: auto");
+  // A work page's Back circle owns that corner instead, so there is no page
+  // circle to hand the spot over: the drawer's Close keeps it through the slide.
+  expect(
+    tightPhone,
+    "a page with no pinned toggle lets the drawer's Close keep the corner, inside the phone block so no wide layout evaluates the chain",
+  ).toContain(
+    'body:not(:has(.mobile-nav-host)).shell-drawer-close[data-slot="button"]{opacity:1;}',
+  );
+  // The band fills from the drawer's own state as well as the trigger's
+  // `aria-expanded`, so a drawer opened by an edge swipe hands over the filled
+  // glyph the drawer's Close wears.
+  expect(
+    tightPhone,
+    "the pinned circle fills its band from the drawer's own state",
+  ).toContain(
+    "body:has(.shell-nav-drawer[data-open]:not([data-starting-style]):not([data-ending-style])).mobile-nav-trigger.sidebar-icon-fill{opacity:1;transform:scaleX(1);}",
+  );
+  // Reduced motion stops the pinned circle too. Its own rules sit above that
+  // block, so the rule names each state it can wear: an entry in the shared
+  // reduced-motion block above would lose on order and leave it animating.
+  const pinnedReduced =
+    mediaBlocks(shell, "@media (prefers-reduced-motion: reduce)")
+      .find((block) => block.includes(".mobile-nav-host"))
+      ?.replace(/\s+/g, "") ?? "";
+  expect(
+    pinnedReduced,
+    "reduced motion stops the pinned circle in every state it can wear",
+  ).toContain(
+    '.mobile-nav-host.mobile-nav-trigger[data-slot="button"],.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"],.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]',
+  );
+
+  // While the drawer owns the spot, the pinned circle wears the drawer's own
+  // tokens - the ones `.shell-drawer-close` wears - so the swap never changes a
+  // pixel. Base UI registers `--drawer-swipe-progress` at runtime without
+  // inheritance (`CSS.registerProperty`) on the shell column, so no rule here
+  // reads it: a progress-based fade would evaluate to `1` and paint a second
+  // circle out of thin air on the first pixel of an opening swipe.
+  expect(
+    tightPhone,
+    "the pinned circle wears the drawer's own tones while the drawer owns the spot",
+  ).toContain(
+    ':is(body:has(.shell-nav-drawer[data-open]),body:has(.shell-nav-drawer[data-swiping]),.shell-body:has(.app-shell-col[data-active]),.app-shell-root:has(.shell-nav-swipe-area[data-swiping])).mobile-nav-trigger[data-slot="button"]{border-color:var(--sidebar-border);background-color:var(--sidebar-hover);background-clip:padding-box;color:var(--foreground);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;}',
+  );
+  const toneAt = tightPhone.indexOf(
+    ":is(body:has(.shell-nav-drawer[data-open]),",
+  );
+  expect(
+    toneAt,
+    "the pinned circle's drawer-tone rule is there to read",
+  ).toBeGreaterThan(-1);
+  expect(
+    tightPhone.slice(toneAt, toneAt + 420),
+    "the pinned circle reads no swipe token it cannot inherit",
+  ).not.toContain("--drawer-swipe-progress");
+  // The Search handoff's opaque `background` shorthand is the same (0,5,0)
+  // weight as the drawer-tone rule, so the two would tie on source order: the
+  // tones have to come last, or a drawer opened inside the 120ms Search exit
+  // window sits on `--card` until the handoff clears.
+  const handoffAt = tightPhone.indexOf(
+    '.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]',
+  );
+  expect(handoffAt, "the Search handoff rule is there to read").toBeGreaterThan(
+    -1,
+  );
+  expect(
+    toneAt,
+    "the drawer's own tones come after the Search handoff, so opening the drawer mid-exit never loses the tie to --card",
+  ).toBeGreaterThan(handoffAt);
+  expect(
+    tightPhone,
+    "a tap on the circle's spot mid-open falls through to the drawer's Close",
+  ).toContain(
+    'body:has(.shell-nav-drawer[data-open]).mobile-nav-trigger[data-slot="button"],body:has(.shell-nav-drawer[data-swiping]).mobile-nav-trigger[data-slot="button"]{pointer-events:none;}',
+  );
+  // The open state's blue flash belongs to Calculator only: the navigation
+  // circle is on screen through the whole opening slide, so neither its open
+  // state nor its press may wear it.
+  expect(
+    tightPhone,
+    "the navigation circle never wears the open state's blue, open or pressed",
+  ).toContain(
+    '.mobile-shell-circle[data-slot="button"]:is(:active,[aria-expanded="true"]):not(.mobile-nav-trigger){border-color:var(--ring);background:var(--navigation-control-active);color:var(--primary);}',
+  );
+  expect(
+    tightPhone,
+    "a press on the pinned circle takes the drawer's own pressed fill instead",
+  ).toContain(
+    '.mobile-nav-trigger[data-slot="button"]:active{border-color:var(--sidebar-border);background-color:var(--sidebar-pressed);}',
+  );
+  // Phone Search fades the pinned circle out on the morph's exit curve and hands
+  // it an opaque fill on the way back, exactly like the header circles, so the
+  // three controls leave and return together.
+  expect(
+    tightPhone,
+    "Search fades the pinned circle out on the morph's own curve",
+  ).toContain(
+    '.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"]{opacity:0;transform:scale(0.95);pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),box-shadowvar(--duration-fast)var(--ease-out),opacityvar(--duration-morph-exit)var(--ease-morph),transformvar(--duration-morph-exit)var(--ease-morph);}',
+  );
+  expect(
+    tightPhone,
+    "the search handoff fades the pinned circle back in and drops its blur",
+  ).toContain(
+    '.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--card);transition-property:background-color,border-color,color,box-shadow,opacity,transform;transition-duration:var(--duration-fast),var(--duration-fast),var(--duration-fast),var(--duration-fast),var(--duration-morph-open),var(--duration-morph-open);',
+  );
+  // The flag only ever pauses and restyles controls: it carries no geometry of
+  // its own, so dropping it can never start a second, phantom transition.
+  for (const block of ruleBlocks(shell, ".drawer-moving")) {
+    expect(
+      block.includes("transform:") ||
+        block.includes("border-radius:") ||
+        block.includes("box-shadow:"),
+      "`drawer-moving` never styles the page's geometry",
+    ).toBe(false);
+  }
+
+  // Phone Search morphs the pinned circle in lockstep with the header controls
+  // and the floating action: the handoff dataset is mirrored onto its host.
+  const choice = readSource("..", "components", "choice-page.tsx");
+  expect(
+    choice,
+    "Phone Search hands the slot to the pinned circle too",
+  ).toContain(
+    'const navHost = document.querySelector<HTMLElement>(".mobile-nav-host");',
+  );
+  expect(choice).toContain(
+    'if (navHost) navHost.dataset.searchHandoff = "true";',
+  );
+  expect(choice).toContain("delete navHost.dataset.searchHandoff;");
 
   // The drawer header starts on the page header's exact top and start insets,
   // so the one circle never jumps as the drawer takes over. Both headers own
@@ -922,10 +1098,13 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   const filled = ruleBlock(shell, '.sidebar-icon-fill[data-open="true"],');
   expect(filled).toContain("opacity: 1");
   expect(filled).toContain("transform: scaleX(1)");
-  const drawerBand = ruleBlock(
-    shell,
-    ".shell-nav-drawer[data-open]:not([data-starting-style]):not(",
-  );
+  // The band rule and the handoff above share their first line, so read the one
+  // that paints the glyph's band.
+  const drawerBand =
+    ruleBlocks(
+      shell,
+      ".shell-nav-drawer[data-open]:not([data-starting-style]):not(",
+    ).find((block) => block.includes(".sidebar-icon-fill")) ?? "";
   expect(drawerBand).toContain(".shell-drawer-close");
   expect(drawerBand).toContain("opacity: 1");
   expect(drawerBand).toContain("transform: scaleX(1)");
@@ -976,12 +1155,14 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     "no rule restyles the Calculator circle on its own",
   ).not.toContain(".mobile-calculator-trigger");
 
-  // The open state is the family's own, keyed off the trigger's `aria-expanded`.
+  // The open state is the family's own, keyed off the trigger's `aria-expanded`,
+  // and the pinned navigation circle is the one member it leaves alone: that
+  // circle is already on screen through the whole opening slide.
   const open = tight(
-    ruleBlock(
-      shell,
-      '.mobile-shell-circle[data-slot="button"]:is(:active, [aria-expanded="true"]) {',
-    ),
+    ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:is('),
+  );
+  expect(open).toContain(
+    '.mobile-shell-circle[data-slot="button"]:is(:active,[aria-expanded="true"]):not(.mobile-nav-trigger)',
   );
   expect(open).toContain("border-color:var(--ring);");
   expect(open).toContain("background:var(--navigation-control-active);");
@@ -1187,10 +1368,14 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   // 40px corners, its shadow and a menu button stuck at `opacity: 0`.
   const forcedColors = ruleBlock(phone, "@media (forced-colors: active)");
   expect(forcedColors, "forced colors keeps its own block").not.toBe("");
+  // Outside forced colors no rule styles the page on the flag: the only rules
+  // that name it are the pinned circle's own `:has()` pauses, which sit outside
+  // the page column. A compound selector that starts with the page class would
+  // style the page itself.
   expect(
     phone.replace(forcedColors, ""),
-    "outside forced colors the flag only steps the trigger aside",
-  ).not.toContain(".app-shell-col.drawer-moving");
+    "outside forced colors the flag never styles the page column",
+  ).not.toMatch(/(?:^|[\s,>+~])\.app-shell-col\.drawer-moving/m);
   const flagRules = ruleBlocks(shell, ".drawer-moving");
   expect(
     flagRules.length,
@@ -1221,6 +1406,39 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   expect(startBody, "a resting page never takes the flag").toContain(
     "Math.abs(event.currentTarget.getBoundingClientRect().x)>1",
   );
+  // A landed slide drops the flag whichever way the page travelled: the opening
+  // slide and the closing one both end on a rest position, and the pinned circle
+  // takes the corner back on that frame.
+  const endHandler = tight(
+    source.slice(
+      source.indexOf("onTransitionEnd={"),
+      source.indexOf("onTransitionCancel={"),
+    ),
+  );
+  expect(
+    endHandler,
+    "a landed slide drops the flag on an open and on a close",
+  ).toContain(
+    'if(event.target===event.currentTarget&&event.nativeEvent.propertyName==="transform"){event.currentTarget.classList.remove("drawer-moving");}',
+  );
+  expect(
+    endHandler,
+    "the flag never waits for a direction to land",
+  ).not.toContain("data-active");
+  // The popup reports its own exit, so an opening completion only drops the flag
+  // once the page has really reached the drawer's full width.
+  const completeHandler = tight(
+    source.slice(
+      source.indexOf("onOpenChangeComplete={(open) => {"),
+      source.indexOf("onOpenChange={(open) => {"),
+    ),
+  );
+  expect(
+    completeHandler,
+    "an opening completion waits for the page to arrive before it drops the flag",
+  ).toContain(
+    'if(!open||(drawerW>0&&Math.abs(page.getBoundingClientRect().x-drawerW)<=1)){page.classList.remove("drawer-moving");}',
+  );
   // The cancelled transition is the reversal case: a page that still stands off
   // its closed edge is a frame away from the closing slide that replaces the one
   // that died, so the flag stays for that frame too.
@@ -1231,10 +1449,75 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   const cancelBody = tight(cancelHandler);
   expect(
     cancelBody,
-    "an interrupted slide only drops the flag on a page already at rest",
+    "an interrupted slide waits to see whether a swipe took over",
   ).toContain(
-    '!event.currentTarget.hasAttribute("data-active")&&!swipeInProgress()&&Math.abs(event.currentTarget.getBoundingClientRect().x)<=1',
+    'event.nativeEvent.propertyName!=="transform"||swipeInProgress()){return;}',
   );
+  expect(
+    cancelBody,
+    "an interrupted slide only drops the flag on a page already landed",
+  ).toContain(
+    'constatFullWidth=drawerW>0&&Math.abs(x-drawerW)<=1;if((page.hasAttribute("data-active")&&atFullWidth)||(!page.hasAttribute("data-active")&&x<=1)){page.classList.remove("drawer-moving");}',
+  );
+  // An opening edge swipe dragged the whole way out leaves the page on the very
+  // offset the settled state keeps, so dropping `[data-swiping]` swaps which
+  // rule paints it and not the value it paints: no transition starts,
+  // `transitionend` never arrives, and the flag would stay on a page that is
+  // already at rest - holding the pinned circle's blur pause and blocking the
+  // handoff to the drawer's own Close. Base UI ends the gesture on the swipe
+  // area itself, so its release arrives as an ordinary end event and the shell
+  // measures on the frame after Base UI's release styles land.
+  const releaseCleanup = tight(
+    source.slice(
+      source.indexOf("const area = swipeAreaRef.current;"),
+      source.indexOf(
+        "}, [phone]);",
+        source.indexOf("const area = swipeAreaRef.current;"),
+      ),
+    ),
+  );
+  expect(
+    releaseCleanup.length,
+    "the shell hears the swipe flag's own release",
+  ).toBeGreaterThan(0);
+  expect(
+    releaseCleanup,
+    "the release is a passive end listener, not an observed mutation",
+  ).toContain(
+    'constends=["pointerup","pointercancel","touchend","touchcancel"];for(consttypeofends)area.addEventListener(type,release,{passive:true});',
+  );
+  expect(
+    releaseCleanup,
+    "a tap that never reached the drawer does no work",
+  ).toContain(
+    'if(!area.hasAttribute("data-swiping")&&!pageRef.current?.classList.contains("drawer-moving"))return;',
+  );
+  expect(
+    releaseCleanup,
+    "only the release measures, and it measures the frame after it",
+  ).toContain(
+    "cancelAnimationFrame(frame);frame=requestAnimationFrame(settle);",
+  );
+  expect(
+    releaseCleanup,
+    "a finger that came back owns the page again, so nothing is dropped under it",
+  ).toContain("if(!page||swipeInProgress())return;");
+  expect(
+    releaseCleanup,
+    "only a page already resting at one of its two offsets drops the flag",
+  ).toContain(
+    'constx=page.getBoundingClientRect().x;constdrawerW=drawerWidth();constatRest=drawerOpenRef.current?drawerW>0&&Math.abs(x-drawerW)<=1:Math.abs(x)<=1;if(atRest)page.classList.remove("drawer-moving");',
+  );
+  expect(
+    releaseCleanup,
+    "the listeners and the pending frame leave with the shell",
+  ).toContain(
+    "for(consttypeofends)area.removeEventListener(type,release);cancelAnimationFrame(frame);",
+  );
+  expect(
+    releaseCleanup,
+    "no MutationObserver watches the swipe flag",
+  ).not.toContain("MutationObserver");
   const closeHandler = source.slice(
     source.indexOf("onOpenChange={(open) => {"),
   );
@@ -1460,6 +1743,22 @@ test("phone glass blurs once at 6px, dims sheets and stops sampling under motion
     "the pause covers the header circles and the title pill",
   ).toContain(
     ':is(.mobile-shell-circle[data-slot="button"],.shell-page-topic)',
+  );
+  // The pinned navigation circle sits outside the page column, so it needs the
+  // same pause on its own `:has()` selectors instead of the page's own.
+  const pinned = tight(shell);
+  for (const state of [
+    ".shell-body:has(.app-shell-col.drawer-moving)",
+    ".shell-body:has(.shell-page-exit)",
+    ".shell-body:has(.shell-page-push-in)",
+    '.shell-body:has(.shell-page-transition[data-transitioning="true"])',
+  ]) {
+    expect(pinned, `${state} pauses the pinned circle's glass`).toContain(
+      state,
+    );
+  }
+  expect(pinned, "the pinned circle keeps its own pause rule").toContain(
+    ':is(.shell-body:has(.app-shell-col.drawer-moving),.shell-body:has(.shell-page-exit),.shell-body:has(.shell-page-push-in),.shell-body:has(.shell-page-transition[data-transitioning="true"])).mobile-nav-trigger[data-slot="button"]{-webkit-backdrop-filter:none;backdrop-filter:none;}',
   );
 
   // The transition marks its own stage, so a heavy board or settings page above

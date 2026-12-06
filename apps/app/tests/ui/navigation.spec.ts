@@ -15,6 +15,15 @@ async function pageOffset(page: Page) {
     .evaluate((element) => element.getBoundingClientRect().x);
 }
 
+/** The phone's two top circles in DOM order: the pinned navigation toggle (or a
+ *  work page's Back circle) first, then Calculator. The toggle lives in the shell
+ *  layer beside the sliding page, so both hosts are read as one row. */
+function topHeaderCircles(page: Page) {
+  return page.locator(
+    ".mobile-nav-host .mobile-shell-circle, .mobile-shell-header .mobile-shell-circle",
+  );
+}
+
 async function touch(
   cdp: CDPSession,
   x: number,
@@ -35,11 +44,12 @@ async function nextFrames(page: Page) {
   );
 }
 
-/** One sampled frame of a close: the navigation circles on screen and the page's
- *  resting shape. */
+/** One sampled frame of a close: the navigation circles on screen, whether the
+ *  one on screen is really on top, and the page's resting shape. */
 type NavFrame = {
   circles: number;
   triggerOpacity: number;
+  topmost: boolean;
   moving: boolean;
   radius: number;
   shadow: string;
@@ -57,23 +67,39 @@ async function startNavLog(page: Page) {
     };
     const frames: NavFrame[] = [];
     let running = true;
+    /** A circle counts only while it paints: an unrendered or transparent one
+     *  is the missing icon this log exists to catch. */
+    const painted = (element: Element | null) => {
+      if (!element) return false;
+      const style = getComputedStyle(element);
+      return (
+        element.getClientRects().length > 0 &&
+        style.visibility === "visible" &&
+        style.opacity !== "0"
+      );
+    };
     const sample = () => {
       const trigger = document.querySelector(".mobile-nav-trigger");
+      const close = document.querySelector(".shell-drawer-close");
       const column = document.querySelector(".app-shell-col");
       if (!trigger || !column) throw new Error("Missing shell");
       const style = getComputedStyle(column);
+      const shown = [trigger, close].filter(painted);
+      const circle = shown[0] ?? trigger;
+      const box = circle.getBoundingClientRect();
+      // The circle a person sees has to be the topmost thing at its own centre:
+      // one painted under the sliding page reads as a missing icon. Only a
+      // hit-testable circle can speak for the frame - while a finger owns the
+      // gesture the circle is deliberately transparent to the pointer.
+      const reachable = getComputedStyle(circle).pointerEvents !== "none";
+      const hit = document.elementFromPoint(
+        box.x + box.width / 2,
+        box.y + box.height / 2,
+      );
       frames.push({
-        circles: Array.from(
-          document.querySelectorAll(".mobile-nav-trigger, .shell-drawer-close"),
-        ).filter((element) => {
-          const style = getComputedStyle(element);
-          return (
-            element.getClientRects().length > 0 &&
-            style.visibility === "visible" &&
-            style.opacity !== "0"
-          );
-        }).length,
+        circles: shown.length,
         triggerOpacity: Number(getComputedStyle(trigger).opacity),
+        topmost: !reachable || (hit !== null && circle.contains(hit)),
         moving: column.classList.contains("drawer-moving"),
         radius: parseFloat(style.borderTopLeftRadius),
         shadow: style.boxShadow,
@@ -125,17 +151,24 @@ async function waitNavFrames(page: Page, count: number) {
   );
 }
 
-/** One close route, asserted on every frame it was logged for: never a second
- *  navigation circle, then a plain landed page that keeps the trigger back for
- *  the 60+ frames it was held for. */
+/** One close route, asserted on every frame it was logged for: exactly one
+ *  navigation circle in the corner, never none and never two, sitting on top of
+ *  the sliding page, then a plain landed page that keeps the pinned trigger at
+ *  full strength for the 60+ frames it was held for. */
 function expectSettledClose(frames: NavFrame[]) {
   expect(frames.length, "the log holds the whole close").toBeGreaterThan(65);
   expect(frames[0].circles, "the open drawer owns the one circle").toBe(1);
   for (const [index, frame] of frames.entries()) {
+    // One circle on every single frame: the corner is never empty, so the icon
+    // never disappears and pops back in once the slide is over.
     expect(
       frame.circles,
-      `frame ${index} paints more than one navigation circle`,
-    ).toBeLessThanOrEqual(1);
+      `frame ${index} paints ${frame.circles} navigation circles`,
+    ).toBe(1);
+    expect(
+      frame.topmost,
+      `frame ${index} paints its circle under the sliding page`,
+    ).toBe(true);
   }
   const atRest = (frame: NavFrame) =>
     !frame.moving &&
@@ -152,28 +185,28 @@ function expectSettledClose(frames: NavFrame[]) {
     settled.length,
     "the landed page holds its shape across 60+ frames",
   ).toBeGreaterThanOrEqual(60);
-  let returned = -1;
-  for (const [index, frame] of settled.entries()) {
-    if (frame.triggerOpacity === 1) {
-      returned = index;
-      break;
-    }
-  }
-  expect(returned, "the page's own trigger comes back").toBeGreaterThan(-1);
-  // The trigger's return is one ramp that only ever rises. A phantom
-  // `drawer-moving` that hid it again, or a second fade out of the drawer's
-  // exit, shows up here as a dip.
-  for (const [index, frame] of settled.slice(1, returned).entries()) {
+  // The handoff back to the page's own circle has no fade to ride: it is at full
+  // strength on the landing frame itself.
+  expect(
+    settled[0].triggerOpacity,
+    "the trigger is back the moment the page lands",
+  ).toBe(1);
+  const shown = frames.findIndex((frame) => frame.triggerOpacity === 1);
+  expect(shown, "the close hands the corner back").toBeGreaterThan(-1);
+  // The trigger only ever steps aside once, for the drawer that owns the corner
+  // at the start of the log: a phantom `drawer-moving` that hid it again, or a
+  // second fade out of the drawer's exit, shows up here as a dip.
+  for (const [index, frame] of frames.slice(shown).entries()) {
     expect(
       frame.triggerOpacity,
-      "the trigger never fades back out while it returns",
-    ).toBeGreaterThanOrEqual(settled[index].triggerOpacity);
+      `frame ${shown + index} fades the pinned trigger`,
+    ).toBe(1);
   }
   expect(
-    settled.length - returned,
+    settled.length,
     "the trigger stays back across 60+ frames",
   ).toBeGreaterThanOrEqual(60);
-  for (const frame of settled.slice(returned)) {
+  for (const frame of settled) {
     expect(frame.triggerOpacity).toBe(1);
     expect(frame.moving).toBe(false);
     expect(frame.radius).toBe(0);
@@ -430,10 +463,11 @@ for (const mode of ["light", "dark"] as const) {
     const topic = header.locator(".shell-page-topic");
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
-    // Two circles: the navigation toggle at the start edge and Calculator at
-    // the end edge, mirroring it. Search lives in the drawer and on the
-    // bottom-left circle instead.
-    await expect(header.getByRole("button")).toHaveCount(2);
+    // Two circles: the pinned navigation toggle at the start edge and Calculator
+    // at the end edge, mirroring it. The toggle lives in the shell layer beside
+    // the sliding page, so both hosts are read as one row. Search lives in the
+    // drawer and on the bottom-left circle instead.
+    await expect(topHeaderCircles(page)).toHaveCount(2);
     const title = page.getByRole("heading", {
       name: "Raw material",
       exact: true,
@@ -675,17 +709,35 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await menu.click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await expect(drawer).toBeVisible();
-  // The page's own trigger steps aside so the drawer's Close can sit in its
-  // exact spot: never two panel-left circles side by side.
+  // The pinned trigger steps aside on the drawer's first settled frame so the
+  // drawer's Close can own its exact spot: never two panel-left circles side by
+  // side, and never a gap between them.
   await expect(menu).toHaveCSS("opacity", "0");
+  await expect(menu).toHaveCSS("pointer-events", "none");
   const close = drawer.locator(".shell-drawer-close");
   await expect(close).toHaveAttribute("aria-label", "Close navigation");
+  await expect(close).toHaveCSS("opacity", "1");
   const opened = await close.boundingBox();
   if (!opened) throw new Error("Missing drawer close circle");
-  expect(Math.abs(opened.x - closed.x)).toBeLessThanOrEqual(2);
-  expect(Math.abs(opened.y - closed.y)).toBeLessThanOrEqual(2);
-  expect(Math.abs(opened.width - 44)).toBeLessThanOrEqual(2);
-  expect(Math.abs(opened.height - 44)).toBeLessThanOrEqual(2);
+  // The same circle to the pixel: same corner, same 44px box.
+  expect(Math.abs(opened.x - closed.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opened.y - closed.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opened.width - closed.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(opened.height - closed.height)).toBeLessThanOrEqual(1);
+  expect(opened.width).toBeCloseTo(44, 0);
+  expect(opened.height).toBeCloseTo(44, 0);
+  // The one circle on screen is really on top: a tap on that spot closes the
+  // modal drawer instead of landing on the page behind it.
+  expect(
+    await close.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        rect.x + rect.width / 2,
+        rect.y + rect.height / 2,
+      );
+      return hit !== null && element.contains(hit);
+    }),
+  ).toBe(true);
   // Close leads the drawer's own header row, at the page header's gutter.
   const header = drawer.locator(".shell-drawer-header");
   expect(
@@ -784,6 +836,10 @@ test("every phone close keeps one navigation circle and lands on the plain page"
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    // The settled drawer owns the corner: the pinned trigger steps aside on the
+    // handoff frame, and the page drops the mid-slide flag as it lands.
+    await expect(menu).toHaveCSS("opacity", "0");
+    await expect(pageColumn).not.toHaveClass(/drawer-moving/);
     return width;
   };
   // The close is over only once the page has landed and the trigger is back;

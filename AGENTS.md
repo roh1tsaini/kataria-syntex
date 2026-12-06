@@ -79,13 +79,15 @@
 **1.4 Git and parallel agents**
 
 - Work only on `main` in the main repo folder. Never create branches, worktrees or pull requests, even when tool or harness defaults suggest them. No branch creation for any task, however large or isolated.
-- Every task ends committed. Uncommitted work is lost work: it lives in one chat, one folder and one device. Commit when the piece is done, in the same session, without waiting to be asked.
+- Every finished task ends committed and pushed to `origin/main` on GitHub, in the same session, without waiting to be asked. Uncommitted or unpushed work is lost work: it lives in one chat, one folder and one device.
 - Never lose work: commit even when a gate cannot run in this environment (missing toolchain, no install, offline), and report which gates did not run. Unverified is not an excuse for uncommitted.
 - Keep GitHub in sync. Rohit works on several devices, so `main` on GitHub must always have the latest finished work:
   - Before starting, pull the latest `main` (`git pull --rebase`).
-  - When a piece of work is finished and its checks pass, commit it and push `main`. Do not wait to be asked.
+  - When a piece of work is finished and its applicable local checks pass, commit it and push `main`.
   - Pushing `main` publishes a release through CI (`DEPLOY.md`), so never push work that fails its checks.
-  - A gate that cannot run here holds the push, never the commit: commit, say which gate did not run, and push once it can.
+  - CI-only checks (Section 2.4: Playwright browser suites, Android sync and APK builds, Electron packaging) never hold a push. Once every applicable local check passes, commit and push `main`; GitHub Actions CI then runs those suites and GitHub stays in sync.
+  - Only a failing check, or a required local check that cannot run here, holds the push, never the commit: commit, say which check did not run, and push once it can.
+  - If an HTTPS `git push` fails on authentication while `gh` is logged in, run `gh auth setup-git` and push `main` again.
 - Several agents may work in the same folder at the same time, sometimes on the same files. Expect files to change under you:
   - Re-read a file right before editing it; keep edits targeted.
   - Never revert, overwrite, reformat or delete changes you did not make. If another agent's edit conflicts with yours, merge both intents or report the conflict.
@@ -215,17 +217,17 @@
 
 **4. Hard rules**
 
-| Rule | Requirement                                                                                                                                           |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Code is done when Section 2.4 gates pass and the feature works when run.                                                                              |
-| 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                                   |
-| 3    | Business content and domain types live in `packages/shared` or content directories.                                                                   |
-| 4    | Prefer maintained stable dependency versions compatible with the project. Upgrade deliberately; avoid unrelated upgrades and verify breaking changes. |
-| 5    | Newest user instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                           |
-| 6    | Remove dead code and comments your change creates or replaces; report unrelated stale files. Authority: Section 4.1.                                  |
-| 7    | Check official docs online for pricing, limits and versions before claims. Use available tools, never prescribed tool names.                          |
-| 8    | Current state only. Delete obsolete in-scope references; keep history in git.                                                                         |
-| 9    | Every task ends committed on `main`. No branch or worktree is created, and no finished work is left uncommitted.                                      |
+| Rule | Requirement                                                                                                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Code is done when Section 2.4 gates pass and the feature works when run.                                                                                                                         |
+| 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                                                                              |
+| 3    | Business content and domain types live in `packages/shared` or content directories.                                                                                                              |
+| 4    | Prefer maintained stable dependency versions compatible with the project. Upgrade deliberately; avoid unrelated upgrades and verify breaking changes.                                            |
+| 5    | Newest user instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                                                                      |
+| 6    | Remove dead code and comments your change creates or replaces; report unrelated stale files. Authority: Section 4.1.                                                                             |
+| 7    | Check official docs online for pricing, limits and versions before claims. Use available tools, never prescribed tool names.                                                                     |
+| 8    | Current state only. Delete obsolete in-scope references; keep history in git.                                                                                                                    |
+| 9    | Every finished task ends committed on `main` and pushed to GitHub once its applicable local checks pass. No branch or worktree is created, and no finished work is left uncommitted or unpushed. |
 
 **4.0.1 Updates and versioning**
 
