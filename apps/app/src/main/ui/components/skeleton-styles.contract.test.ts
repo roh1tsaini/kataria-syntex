@@ -1642,8 +1642,9 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
   const tight = (css: string) => css.replace(/\s+/g, "");
 
   // Phone floating chrome uses rich frosted glass with saturation and specular
-  // highlights (`--shadow-glass`), while settled dialog/sheet backdrops soften
-  // behind a subtle blur that stays off during open/close motion frames.
+  // highlights (`--shadow-glass`), while modal backdrops soften the background
+  // behind a 10px blur (staying off when closed) and the open phone drawer
+  // softens its peeking page strip once settled.
   const phoneGlass = mediaBlocks(globals, "@media (width < 768px)").find(
     (block) => block.includes("--overlay-backdrop-filter"),
   );
@@ -1651,13 +1652,13 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
   const phone = tight(phoneGlass ?? "");
   expect(
     phone,
-    "phone overlays use a subtle settled blur with light saturation",
-  ).toContain("--overlay-backdrop-filter:blur(6px)saturate(120%);");
-  expect(phone, "phone navigation glass blurs at 16px with saturate").toContain(
-    "--navigation-control-backdrop-filter:blur(16px)saturate(185%);",
+    "phone overlays use a 10px background blur with saturation",
+  ).toContain("--overlay-backdrop-filter:blur(10px)saturate(135%);");
+  expect(phone, "phone navigation glass blurs at 18px with saturate").toContain(
+    "--navigation-control-backdrop-filter:blur(18px)saturate(190%);",
   );
-  expect(phone, "phone popovers blur at 16px with saturate").toContain(
-    "--popover-backdrop-filter:blur(16px)saturate(185%);",
+  expect(phone, "phone popovers blur at 18px with saturate").toContain(
+    "--popover-backdrop-filter:blur(18px)saturate(190%);",
   );
   const tightGlobals = tight(globals);
   expect(
@@ -1678,9 +1679,9 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
   ).toContain("--shadow-glass:");
   expect(
     tightGlobals,
-    "dialog and sheet overlay blur stays off during open/close transitions",
+    "dialog and sheet overlay blur stays active while open and fades smoothly until closed",
   ).toContain(
-    ":not([data-starting-style],[data-ending-style],[data-closed]){-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}",
+    ":not([data-closed]){-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}",
   );
 
   // Every promoting step loads after the phone block, so each one still
@@ -1737,9 +1738,26 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
   }
   expect(
     pause,
-    "the pause covers the header circles and the title pill",
+    "the pause covers the header circles, the title pill and the sticky save bar",
   ).toContain(
-    ':is(.mobile-shell-circle[data-slot="button"],.shell-page-topic)',
+    ':is(.mobile-shell-circle[data-slot="button"],.shell-page-topic,.work-page-actions)',
+  );
+  // Once the phone drawer settles open, the peeking page scrim applies the
+  // shared overlay blur (staying off during slide and swipe motion).
+  expect(
+    pause,
+    "the settled open phone drawer blurs its peeking page scrim",
+  ).toContain(
+    '.app-shell-root[data-drawer-settled="true"].app-shell-col::after{-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}',
+  );
+  const calculatorCss = tight(
+    readSource("..", "components", "calculator-panel.css"),
+  );
+  expect(
+    calculatorCss,
+    "wide floating calculator panel wears the shared frosted popover surface",
+  ).toContain(
+    ".calculator-panel:not([inert]){background:color-mix(insrgb,var(--popover)var(--overlay-popover-tint),transparent);-webkit-backdrop-filter:var(--popover-backdrop-filter);backdrop-filter:var(--popover-backdrop-filter);box-shadow:var(--shadow-glass-popover);}",
   );
   // The phone search pill blurs when settled open and pauses blur while
   // opening or closing.

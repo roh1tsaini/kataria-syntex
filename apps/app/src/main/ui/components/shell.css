@@ -942,6 +942,13 @@
     padding-bottom: var(--space-grid);
     background: var(--background);
   }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .work-page-actions {
+      background: var(--phone-bar-surface);
+      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+      backdrop-filter: var(--navigation-control-backdrop-filter);
+    }
+  }
   .shell-scroll:has(.work-page-actions) {
     scroll-padding-bottom: calc(
       var(--control-h) + var(--space-grid) * 3 + var(--border-w)
@@ -1844,6 +1851,15 @@
   .app-shell-col[data-active]::after {
     opacity: 1;
   }
+  /* Once the phone drawer lands open, soften the peeking page strip behind the
+     scrim with the shared overlay blur; blur stays off during slide and swipe
+     frames so every motion frame stays on the GPU compositor. */
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .app-shell-root[data-drawer-settled="true"] .app-shell-col::after {
+      -webkit-backdrop-filter: var(--overlay-backdrop-filter);
+      backdrop-filter: var(--overlay-backdrop-filter);
+    }
+  }
   .app-shell-col[data-active] {
     transform: translate3d(
       calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress))),
@@ -2011,7 +2027,11 @@
         .app-shell-col,
       .app-shell-col:has(.shell-page-transition[data-transitioning="true"])
     )
-    :is(.mobile-shell-circle[data-slot="button"], .shell-page-topic) {
+    :is(
+      .mobile-shell-circle[data-slot="button"],
+      .shell-page-topic,
+      .work-page-actions
+    ) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -2091,9 +2111,10 @@
     justify-content: flex-start;
     margin-inline-start: 0;
   }
-  /* Long phone forms pin their save bar to the bottom edge. The surface is
-     opaque, like the wide bar, so a form scrolling under it never ghosts
-     through; the hairline above it keeps the bar's own edge readable. */
+  /* Long phone forms pin their save bar to the bottom edge with the shared
+     frosted bar surface over scrolling fields, falling back to opaque
+     --background under Solid surfaces, higher contrast, reduced transparency,
+     forced colors or unsupported browsers. */
   .work-page-actions {
     position: sticky;
     /* The bar rides above the soft keyboard instead of being covered by it:
@@ -2113,6 +2134,13 @@
       max(var(--gutter), var(--safe-area-inset-left));
     border-top: var(--border-w) solid var(--border);
     background: var(--background);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .work-page-actions {
+      background: var(--phone-bar-surface);
+      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+      backdrop-filter: var(--navigation-control-backdrop-filter);
+    }
   }
   /* One phone rule for every work page: labelled actions share the bar in
      equal parts, so a single save spans the width. Circles such as More keep

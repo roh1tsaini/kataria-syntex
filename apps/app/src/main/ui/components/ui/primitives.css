@@ -1508,6 +1508,18 @@
   background: var(--popover);
 }
 
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .ui-menu > .ui-select-search {
+    background: color-mix(
+      in srgb,
+      var(--popover) var(--overlay-popover-tint),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--popover-backdrop-filter);
+    backdrop-filter: var(--popover-backdrop-filter);
+  }
+}
+
 /* App-owned checkbox and radio: a drawn box under a transparent native input
    that still receives clicks, keyboard focus and form state. */
 .ui-check {

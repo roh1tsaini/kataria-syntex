@@ -18,6 +18,7 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-overlay);
   background: var(--popover);
+  background-clip: padding-box;
   color: var(--popover-foreground);
   box-shadow: var(--shadow-float);
   outline: none;
@@ -25,6 +26,22 @@
     opacity var(--duration-morph-open) var(--ease-morph),
     transform var(--duration-morph-open) var(--ease-morph),
     display var(--duration-morph-open) allow-discrete;
+}
+
+/* The floating calculator shares the frosted popover glass surface over the
+   page behind it; Solid surfaces, higher contrast, reduced transparency and
+   forced colors collapse these tokens back to opaque `--popover`. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .calculator-panel:not([inert]) {
+    background: color-mix(
+      in srgb,
+      var(--popover) var(--overlay-popover-tint),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--popover-backdrop-filter);
+    backdrop-filter: var(--popover-backdrop-filter);
+    box-shadow: var(--shadow-glass-popover);
+  }
 }
 
 @starting-style {

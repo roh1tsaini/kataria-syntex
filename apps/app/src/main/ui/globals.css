@@ -285,10 +285,10 @@
   --check-border-w: 1.5px;
   --leading-body: 1.5;
   --leading-heading: 1.2;
-  --overlay-backdrop-filter: blur(6px) saturate(125%);
-  --popover-backdrop-filter: blur(18px) saturate(185%);
-  --overlay-popover-tint: 74%;
-  --navigation-control-backdrop-filter: blur(18px) saturate(185%);
+  --overlay-backdrop-filter: blur(12px) saturate(140%);
+  --popover-backdrop-filter: blur(20px) saturate(190%);
+  --overlay-popover-tint: 66%;
+  --navigation-control-backdrop-filter: blur(20px) saturate(190%);
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
@@ -585,7 +585,7 @@
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 15%);
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   --phone-bar-surface: color-mix(in srgb, var(--background) 62%, transparent);
-  --overlay-popover-tint: 70%;
+  --overlay-popover-tint: 62%;
   --scrim: rgb(4 6 12 / 65%);
   --overlay-scrim: rgb(4 6 12 / 46%);
   --overlay-scrim-solid: rgb(4 6 12 / 62%);
@@ -849,20 +849,19 @@
 }
 
 /* Phone glass and float elevation. Floating navigation chrome and popovers keep
-   saturated frosted glass at 16px blur and inherit their translucent fills
-   from `:root` and `.dark`, while settled modal overlays add a light 6px
-   backdrop blur once open (never during enter or exit frames). Phone also
-   tightens `--shadow-float` to two short layers to cut mobile GPU fill-rate on
-   sheets and dialogs. These tokens sit before every reduced transparency,
-   Solid surfaces, High and Maximum contrast, OS high contrast and
-   forced-colors block below, so each of those still replaces them with an
-   opaque surface and no blur. */
+   saturated frosted glass at 18px blur and inherit their translucent fills
+   from `:root` and `.dark`, while modal overlays soften the background behind
+   a 10px backdrop blur. Phone also tightens `--shadow-float` to two short
+   layers to cut mobile GPU fill-rate on sheets and dialogs. These tokens sit
+   before every reduced transparency, Solid surfaces, High and Maximum contrast,
+   OS high contrast and forced-colors block below, so each of those still
+   replaces them with an opaque surface and no blur. */
 @media (width < 768px) {
   :root,
   [data-skin] {
-    --overlay-backdrop-filter: blur(6px) saturate(120%);
-    --popover-backdrop-filter: blur(16px) saturate(185%);
-    --navigation-control-backdrop-filter: blur(16px) saturate(185%);
+    --overlay-backdrop-filter: blur(10px) saturate(135%);
+    --popover-backdrop-filter: blur(18px) saturate(190%);
+    --navigation-control-backdrop-filter: blur(18px) saturate(190%);
     --shadow-float:
       0 12px 28px -6px rgb(20 24 44 / 18%), 0 2px 8px rgb(20 24 44 / 8%);
   }
@@ -1244,7 +1243,7 @@
     [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
     [data-slot="alert-dialog-overlay"],
     [data-slot="field-action-sheet-overlay"]
-  ):not([data-starting-style], [data-ending-style], [data-closed]) {
+  ):not([data-closed]) {
     -webkit-backdrop-filter: var(--overlay-backdrop-filter);
     backdrop-filter: var(--overlay-backdrop-filter);
   }

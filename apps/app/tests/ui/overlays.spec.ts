@@ -5,10 +5,9 @@ test.use({ reducedMotion: "no-preference" });
 test("a dialog softens the page and an anchored popover blurs only beneath itself", async ({
   page,
 }) => {
-  // Dialogs and sheets apply a subtle settled backdrop blur on both form
-  // factors (omitted during starting/ending transition frames so open and close
-  // motion stays compositor-only), while anchored popovers blur beneath their
-  // own tinted surface.
+  // Dialogs and sheets soften the background behind `--overlay-backdrop-filter`
+  // on both form factors while keeping the modal panel itself opaque and sharp;
+  // anchored popovers blur beneath their own frosted surface.
   await page.goto("/tests/ui/fixtures/overlays.html?kind=dialog");
   await page.getByTestId("toggle").click();
   const backdrop = page.locator('[data-slot="dialog-overlay"]');

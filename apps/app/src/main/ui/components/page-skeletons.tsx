@@ -521,6 +521,7 @@ function SettingsWindowSkeleton({
   return (
     <>
       <div
+        data-slot="dialog-overlay"
         className="fixed inset-0 isolate z-50 bg-(--overlay-scrim)"
         aria-hidden
       />
