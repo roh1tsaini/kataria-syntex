@@ -940,7 +940,19 @@ function previewDevicePermissions(): DevicePermissionsBridge | null {
   persist();
 
   const bridge: DevicePermissionsBridge = {
-    checkAll: () => Promise.resolve({ ...statuses }),
+    checkAll: () => {
+      // A UI test sets this flag to drive the failed-check path. `DEV` is a
+      // build-time literal, so a production bundle folds this branch, and the
+      // flag name with it, straight out.
+      if (
+        import.meta.env.DEV === true &&
+        (globalThis as { __ksPermissionCheckFails?: boolean })
+          .__ksPermissionCheckFails
+      ) {
+        return Promise.reject(new Error("check failed"));
+      }
+      return Promise.resolve({ ...statuses });
+    },
     check: (permission) => Promise.resolve(statuses[permission]),
     request: (permission) => {
       if (statuses[permission] === "prompt") {

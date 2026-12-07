@@ -1,0 +1,88 @@
+name: Setup Playwright
+description: Cache the Chromium Headless Shell a workspace pins, install it only on a cache miss, and verify its shared libraries on Linux. Requires the Bun install and dependencies from setup-workspace.
+
+# Browser lanes spend most of their setup time on a 150 MB browser download and
+# on `--with-deps`, which drags in font packages a headless shell never opens.
+# The cache key is the pinned @playwright/test version, so a dependency bump
+# fetches one new browser instead of reusing a stale one, and the shared-library
+# step installs only what the runner image actually lacks.
+
+inputs:
+  working-directory:
+    description: Workspace whose package.json pins @playwright/test and where playwright runs.
+    required: false
+    default: apps/app
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Playwright version
+      id: pw_version
+      shell: bash
+      env:
+        MANIFEST: ${{ inputs.working-directory }}/package.json
+      run: |
+        set -euo pipefail
+        RAW=$(jq -r '.devDependencies["@playwright/test"] // .dependencies["@playwright/test"] // ""' "$MANIFEST")
+        VERSION=${RAW#^}
+        VERSION=${VERSION#~}
+        if [ -z "$VERSION" ]; then
+          echo "::error::$MANIFEST does not declare @playwright/test — the browser cache key needs the pinned version."
+          exit 1
+        fi
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "Playwright $VERSION from $MANIFEST"
+
+    - name: Cache Chromium Headless Shell
+      id: pw_cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw_version.outputs.version }}
+
+    - name: Install Chromium Headless Shell
+      if: ${{ steps.pw_cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bunx playwright install --only-shell chromium
+
+    # Ubuntu 24.04 ships every shared library the headless shell needs except
+    # libasound2t64. Installing the full dependency set adds roughly 100 MB of
+    # CJK fonts, so install that one package and fall back to playwright's own
+    # dependency install only if the image changes and something else is missing.
+    - name: Verify Chromium shared libraries
+      if: ${{ runner.os == 'Linux' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        # `-print -quit` stops after the first match. Piping `find` into `head`
+        # would instead let SIGPIPE kill it when the cache holds more than one
+        # shell, and `set -o pipefail` reports that as exit 141.
+        BIN=$(find ~/.cache/ms-playwright -name chrome-headless-shell -type f -print -quit)
+        if [ -z "$BIN" ]; then
+          echo "::error::chrome-headless-shell is missing under ~/.cache/ms-playwright — the browser install did not complete."
+          exit 1
+        fi
+        # ldd exits non-zero when a library is missing, so read its text, never
+        # its status: a failing ldd must not read as "nothing is missing".
+        missing_libs() {
+          local output
+          output=$(ldd "$BIN" 2>&1 || true)
+          printf '%s\n' "$output" | grep -q "not found"
+        }
+        if missing_libs; then
+          echo "Chromium is missing shared libraries; installing libasound2t64."
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2t64 >/dev/null
+        fi
+        if missing_libs; then
+          echo "Chromium still reports missing libraries; falling back to playwright install-deps."
+          bunx playwright install-deps chromium
+        fi
+        if missing_libs; then
+          echo "::error::Chromium is still missing shared libraries after install-deps."
+          ldd "$BIN" 2>&1 | grep "not found" || true
+          exit 1
+        fi
+        echo "Chromium shared libraries are complete: $BIN"

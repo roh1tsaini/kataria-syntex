@@ -84,7 +84,7 @@
 - Keep GitHub in sync. Rohit works on several devices, so `main` on GitHub must always have the latest finished work:
   - Before starting, pull the latest `main` (`git pull --rebase`).
   - When a piece of work is finished and its applicable local checks pass, commit it and push `main`.
-  - Pushing `main` publishes a release through CI (`DEPLOY.md`), so never push work that fails its checks.
+  - Pushing `main` runs the path-aware pipeline (`DEPLOY.md` Section 4): a code push validates and deploys only the targets it touches, a native release publishes only when `apps/app` `version` is above the live release (or on first release), and a documentation-only push starts no run. Never push work that fails its checks.
   - Section 2.4 checks run locally, including Playwright browser suites, Android sync and APK builds, and Electron packaging, and they hold a push until they pass. Commit and push `main` once they pass; GitHub Actions CI repeats them.
   - Only a failing check, or a required local check that cannot run here, holds the push, never the commit: commit, say which check did not run, and push once it can.
   - If an HTTPS `git push` fails on authentication while `gh` is logged in, run `gh auth setup-git` and push `main` again.

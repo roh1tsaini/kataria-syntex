@@ -91,18 +91,29 @@ for (const { path, viewSwitch } of [
   }) => {
     const phone = (page.viewportSize()?.width ?? 0) < 768;
     const chunk = hold();
+    let held = 0;
     // Holding the shell chunk keeps the Suspense fallback
     // (`ShellBootSkeleton`) on screen, so the boot frame can be measured
-    // before the shell ever mounts. The demo API still answers auth, which
-    // is all the boot skeleton needs to show the signed-in shape.
-    await page.route("**/src/main/ui/components/app-shell*", async (route) => {
-      await chunk.promise;
-      await route.continue();
-    });
+    // before the shell ever mounts. The dev server serves the source module,
+    // and the static demo server serves the built `assets/app-shell-<hash>.js`,
+    // so the route matches both. The demo API still answers auth, which is
+    // all the boot skeleton needs to show the signed-in shape.
+    await page.route(
+      /\/(?:src\/main\/ui\/components\/app-shell|assets\/app-shell-[^/]+\.js)/,
+      async (route) => {
+        held += 1;
+        await chunk.promise;
+        await route.continue();
+      },
+    );
 
     await page.goto(path);
     const boot = page.locator('[role="status"][aria-label="Loading app"]');
     await expect(boot).toBeVisible();
+    expect(
+      held,
+      "the cold boot holds the shell chunk itself, not a served page",
+    ).toBeGreaterThan(0);
 
     // `shell.css` is an eager import of main.tsx: the boot skeleton must
     // paint with the shell's own flex column, not an unstyled stack of divs.

@@ -76,6 +76,39 @@ describe("getMotionTiming", () => {
     expect(getMotionTiming("exit").duration).toBe(120);
   });
 
+  // The production CSS minifier rewrites `200ms` to `.2s`, so every built
+  // bundle hands this parser a leading dot instead of a leading zero.
+  test("reads the durations a CSS minifier writes", () => {
+    for (const [css, ms] of [
+      [".2s", 200],
+      [".18s", 180],
+      [".1s", 100],
+      ["0.2s", 200],
+      ["200ms", 200],
+      ["0s", 0],
+      ["1s", 1000],
+      ["1.5s", 1500],
+    ] as const) {
+      configureMotion(false, { ...STYLES, "--duration-morph-open": css });
+      attributeChange?.();
+      expect({ css, duration: getMotionTiming("enter").duration }).toEqual({
+        css,
+        duration: ms,
+      });
+    }
+  });
+
+  test("rejects a duration it cannot parse instead of guessing", () => {
+    for (const css of [".s", "1.s", "-1s", "s", "1", "200"]) {
+      configureMotion(false, { ...STYLES, "--duration-morph-open": css });
+      attributeChange?.();
+      expect({ css, duration: getMotionTiming("enter").duration }).toEqual({
+        css,
+        duration: 0,
+      });
+    }
+  });
+
   test("returns no duration under reduced motion", () => {
     configureMotion(true, STYLES);
     expect(getMotionTiming("enter")).toEqual({ duration: 0, easing: "linear" });

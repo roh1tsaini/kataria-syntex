@@ -85,6 +85,7 @@ const eslintConfig = [
     // Build outputs are never linted.
     ignores: [
       "dist/",
+      "dist-demo/",
       "dist-electron/",
       "out/",
       "release/",

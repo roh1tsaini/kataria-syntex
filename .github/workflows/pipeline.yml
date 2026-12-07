@@ -1,12 +1,18 @@
 name: Pipeline
 
-# prepare -> [checks, tests, browser shards, build] -> gate
+# plan -> [checks, web-ci, docs-ci, status-ci, app-tests, app-build, browser] -> gate
 # gate -> [deploy-web, desktop matrix, android]
 # [desktop, android] -> publish-releases -> deploy-app -> deploy-docs
-# Routine pushes deploy the app without native publication. Release pushes
-# require successful publication before deploying it. The docs Worker deploys
-# last because its private service binding targets the app Worker. Housekeeping
-# stays outside the validation and deployment paths. See DEPLOY.md Section 4.
+#
+# The plan job reads the changed paths and decides which lanes run, so a push
+# that only touches the website never waits for Android, and a pull request
+# skips deploys entirely. `gate` fails when a planned lane did not run or an
+# unplanned lane did, so routing can never hide a broken target. Deploys keep
+# `gate` as an ancestor: nothing reaches Cloudflare or R2 with a failed lane.
+# Routine main pushes deploy the app without native publication; release
+# pushes require successful publication first. The docs Worker deploys last
+# because its private service binding targets the app Worker. See DEPLOY.md
+# Section 4.
 
 on:
   workflow_dispatch:
@@ -15,39 +21,115 @@ on:
         description: "Which targets to build"
         type: choice
         options:
-          - all
+          - auto
+          - web
+          - app
+          - docs
           - desktop
           - android
-        default: all
+          - native
+          - all
+          - validate
+        default: auto
   push:
     branches: [main]
+    # Documentation and scratch-only pushes build nothing, so they start no
+    # run at all. Pull requests deliberately keep every path: branch
+    # protection waits on `gate`, which must resolve for them too.
+    paths-ignore:
+      - "**/*.md"
+      - "demos/**"
+      - "design-compare/**"
+      - "apps/web/design-compare/**"
+      - ".gitignore"
+      - ".gitattributes"
+      - "LICENSE"
   pull_request:
     branches: [main]
 
 concurrency:
-  group: pipeline-${{ github.ref }}
-  # PR runs cancel each other — only the newest commit matters. Pushes to main
-  # and manual runs must never cancel each other mid-publish: a cancelled run
-  # can stop between R2 writes and leave a half-published release. The
-  # trade-off is that a newer push waits for the running release instead of
-  # killing it.
+  # Only superseded pull request runs cancel. Every main push gets its own
+  # group so it never waits behind, or cancels, an unrelated long native
+  # build; the deploy jobs serialize themselves instead.
+  group: pipeline-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.workflow, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-# Artifacts hand off the shared app renderer and installers between jobs. The
-# pipeline deletes them before and after each run. One-day retention is a
-# fallback if cleanup cannot run. R2 remains the release distribution.
+# Artifacts hand off builds and installers between jobs. The pipeline deletes
+# them before and after each run. One-day retention is a fallback if cleanup
+# cannot run. R2 remains the release distribution.
 env:
   RELEASE_ARTIFACT_RETENTION_DAYS: 1
 
 jobs:
+  plan:
+    name: "Plan pipeline targets"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_checks: ${{ steps.plan.outputs.run_checks }}
+      check_packages: ${{ steps.plan.outputs.check_packages }}
+      check_hooks: ${{ steps.plan.outputs.check_hooks }}
+      check_ci: ${{ steps.plan.outputs.check_ci }}
+      format_full: ${{ steps.plan.outputs.format_full }}
+      changed_files_json: ${{ steps.plan.outputs.changed_files_json }}
+      turbo_filters: ${{ steps.plan.outputs.turbo_filters }}
+      run_web: ${{ steps.plan.outputs.run_web }}
+      run_docs: ${{ steps.plan.outputs.run_docs }}
+      run_status: ${{ steps.plan.outputs.run_status }}
+      run_app_tests: ${{ steps.plan.outputs.run_app_tests }}
+      run_app_browser: ${{ steps.plan.outputs.run_app_browser }}
+      run_app_build: ${{ steps.plan.outputs.run_app_build }}
+      run_electron_build: ${{ steps.plan.outputs.run_electron_build }}
+      upload_app_renderer: ${{ steps.plan.outputs.upload_app_renderer }}
+      upload_app_electron: ${{ steps.plan.outputs.upload_app_electron }}
+      deploy_web: ${{ steps.plan.outputs.deploy_web }}
+      deploy_app: ${{ steps.plan.outputs.deploy_app }}
+      deploy_docs: ${{ steps.plan.outputs.deploy_docs }}
+      is_release: ${{ steps.plan.outputs.is_release }}
+      run_desktop: ${{ steps.plan.outputs.run_desktop }}
+      run_android: ${{ steps.plan.outputs.run_android }}
+      publish_releases: ${{ steps.plan.outputs.publish_releases }}
+      uses_handoff_artifacts: ${{ steps.plan.outputs.uses_handoff_artifacts }}
+      app_origin: ${{ steps.plan.outputs.app_origin }}
+      app_version: ${{ steps.plan.outputs.app_version }}
+      cache_key_checks: ${{ steps.plan.outputs.cache_key_checks }}
+      cache_key_web: ${{ steps.plan.outputs.cache_key_web }}
+      cache_key_docs: ${{ steps.plan.outputs.cache_key_docs }}
+      plan_summary: ${{ steps.plan.outputs.plan_summary }}
+    steps:
+      # Full history so the planner can diff a push or pull request against
+      # its base commit. Zero is written as an integer: a `x && 0 || 1`
+      # expression would fall through to 1 because 0 is falsy.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # The planner is a plain script, so it runs without a dependency install.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Resolve targets from changed paths
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TARGET: ${{ inputs.targets || 'auto' }}
+          GITHUB_REF: ${{ github.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: bun scripts/ci/plan-pipeline.ts
+
   prune-artifacts:
     name: "Free storage from completed Pipeline artifacts"
-    # Housekeeping only — runs alongside the gate, never blocks it. PRs upload
-    # no release handoff artifacts, so they skip the job entirely.
-    if: github.event_name != 'pull_request'
+    needs: plan
+    # Only runs that upload handoff artifacts have old storage to reclaim.
+    # Housekeeping runs alongside validation and never blocks it.
+    if: ${{ needs.plan.outputs.uses_handoff_artifacts == 'true' }}
     concurrency:
       group: pipeline-artifact-prune-${{ github.repository }}
       cancel-in-progress: false
@@ -63,6 +145,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A concurrent run may delete the same artifact first. That is
+          # housekeeping finishing early, not a failure.
+          delete_artifact() {
+            local artifact_id="$1" output
+            if output=$(gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" 2>&1); then
+              return 0
+            fi
+            case "$output" in
+              *"HTTP 404"*|*"Not Found"*)
+                echo "::notice::Artifact $artifact_id was already deleted."
+                ;;
+              *)
+                printf '::error::Artifact %s could not be deleted: %s\n' "$artifact_id" "$output"
+                return 1
+                ;;
+            esac
+          }
+
           RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
           declare -A completed_run_ids=()
@@ -75,119 +175,22 @@ jobs:
           gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("ks-app-test-results") | not) | [.id, (.workflow_run.id // "")] | @tsv' > "$ARTIFACTS_FILE"
           while IFS=$'\t' read -r artifact_id run_id; do
             [ -n "$artifact_id" ] || continue
-            if [ -n "$run_id" ]; then
-              if [ -n "${completed_run_ids[$run_id]+x}" ]; then
-                gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id"
-              fi
+            if [ -n "$run_id" ] && [ -n "${completed_run_ids[$run_id]+x}" ]; then
+              delete_artifact "$artifact_id"
             fi
           done < "$ARTIFACTS_FILE"
 
-  prepare:
-    name: "Validate release plan"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      is_release: ${{ steps.version_info.outputs.is_release }}
-      app_origin: ${{ steps.version_info.outputs.app_origin }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
-
-      - name: Require main for release publication
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref != 'refs/heads/main' }}
-        shell: bash
-        run: |
-          echo "::error::Run an all-target release from main so only main can publish to R2."
-          exit 1
-
-      - name: Resolve release targets
-        id: version_info
-        shell: bash
-        env:
-          APP_URL: ${{ vars.APP_URL }}
-          EVENT_NAME: ${{ github.event_name }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ] && [ -z "$APP_URL" ]; then
-            echo "::error::Set the repository variable APP_URL (app FQDN, no trailing slash) before deploying or building native apps."
-            exit 1
-          fi
-          if [ -n "$APP_URL" ]; then
-            case "$APP_URL" in
-              https://*) APP_ORIGIN="${APP_URL%/}" ;;
-              http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
-              *) APP_ORIGIN="https://${APP_URL%/}" ;;
-            esac
-            if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
-              echo "::error::APP_URL must be an HTTPS origin or bare hostname"
-              exit 1
-            fi
-            echo "app_origin=$APP_ORIGIN" >> "$GITHUB_OUTPUT"
-          fi
-          VERSION=$(jq -r .version apps/app/package.json)
-          MIN=$(jq -r '.minAppVersion // "0.0"' apps/app/package.json)
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::version must be two numeric parts (0.41), got '$VERSION'"
-            exit 1
-          fi
-          if [[ ! "$MIN" =~ ^[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::minAppVersion must be two numeric parts (0.32), got '$MIN'"
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-          if [ "$(printf '%s\n%s\n' "$VERSION" "$MIN" | sort -V | tail -1)" != "$VERSION" ]; then
-            echo "::error::minAppVersion ($MIN) is above version ($VERSION) — bump version to the floor or above it."
-            exit 1
-          fi
-          echo "version $VERSION satisfies floor $MIN"
-
-          IS_RELEASE="false"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            IS_RELEASE="true"
-          elif [ "$EVENT_NAME" = "push" ]; then
-            MANIFEST="$APP_ORIGIN/releases/app/android/latest.json"
-            LIVE_VERSION=$(curl -fsS --max-time 10 -H "Cache-Control: no-cache" "$MANIFEST?check=$PUSH_SHA" 2>/dev/null | jq -r '.version // empty' || true)
-            if [ -n "$LIVE_VERSION" ] && [[ ! "$LIVE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::The live release manifest has an invalid version"
-              exit 1
-            fi
-            if [ -z "$LIVE_VERSION" ]; then
-              echo "No readable live release — triggering native release."
-              IS_RELEASE="true"
-            elif [ "$VERSION" = "$LIVE_VERSION" ]; then
-              echo "Version $VERSION is already live on R2 — skipping native packaging."
-
-              # Require a release version for app/package changes in a main
-              # push, excluding documentation. An unknown before SHA skips
-              # this comparison; it never authorizes an agent version bump.
-              if [ -n "$PUSH_BEFORE" ] && [[ ! "$PUSH_BEFORE" =~ ^0+$ ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
-                CHANGED=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_SHA")
-                if printf '%s\n' "$CHANGED" | grep -E '^(apps/(app|android)|packages)/' | grep -vE '\.md$' >/dev/null; then
-                  echo "::error::apps/app version $VERSION is already live, but this push changed non-Markdown files in apps/app/**, apps/android/** or packages/**. Bump apps/app version in this commit so native apps rebuild."
-                  exit 1
-                fi
-              fi
-            elif [ "$(printf '%s\n%s\n' "$VERSION" "$LIVE_VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
-              echo "Repo version $VERSION is above live $LIVE_VERSION — triggering native release."
-              IS_RELEASE="true"
-            else
-              echo "::error::Live release v$LIVE_VERSION is above repo version v$VERSION — refusing to publish a downgrade. Bump apps/app version above the live release."
-              exit 1
-            fi
-          fi
-          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
-
   checks:
     name: "Typecheck, lint and format"
-    needs: prepare
+    needs: plan
+    if: ${{ needs.plan.outputs.run_checks == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+
+      # The full workspace install keeps root prettier, eslint and turbo
+      # available; the unified Bun cache makes it a few seconds.
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
 
@@ -195,25 +198,196 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .turbo
-          key: turbo-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            turbo-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
-            turbo-checks-${{ runner.os }}-${{ runner.arch }}-
+          key: turbo-checks-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_checks }}
+          restore-keys: turbo-checks-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Typecheck and lint
-        run: bunx turbo run typecheck lint
+      - name: Typecheck and lint changed packages
+        if: ${{ needs.plan.outputs.turbo_filters != '' }}
+        shell: bash
+        env:
+          TURBO_FILTERS: ${{ needs.plan.outputs.turbo_filters }}
+        run: |
+          set -euo pipefail
+          if [ "$TURBO_FILTERS" = "ALL" ]; then
+            bunx turbo run typecheck lint
+            exit 0
+          fi
+          read -r -a filters <<< "$TURBO_FILTERS"
+          # The plan emits "--filter=<pattern>" words, so the split feeds Turbo
+          # flags directly; a bare pattern would arrive as a task name.
+          bunx turbo run typecheck lint "${filters[@]}"
 
-      - name: Check formatting
-        if: ${{ !cancelled() }}
+      # packages/* carry no Turbo scripts, so Turbo never lints them.
+      - name: Lint shared packages
+        if: ${{ needs.plan.outputs.check_packages == 'true' }}
+        run: bunx eslint packages
+
+      - name: Check hook scripts
+        if: ${{ needs.plan.outputs.check_hooks == 'true' }}
+        run: sh -n .husky/pre-commit .husky/pre-push
+
+      - name: Check CI scripts and the workflow definition
+        if: ${{ needs.plan.outputs.check_ci == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if compgen -G "scripts/ci/*.test.ts" >/dev/null; then
+            bun test scripts/ci
+          else
+            echo "No scripts/ci tests to run."
+          fi
+          bunx eslint scripts/ci
+          # Bun parses YAML natively, so this needs no Python image quirk and
+          # no package download: one command validates the workflow and both
+          # composite actions the pipeline calls.
+          bun -e 'const paths = [".github/workflows/pipeline.yml", ".github/actions/setup-workspace/action.yml", ".github/actions/setup-playwright/action.yml"];
+            for (const path of paths) {
+              Bun.YAML.parse(await Bun.file(path).text());
+              console.log(`${path} parses as YAML.`);
+            }'
+
+      - name: Check repository formatting
+        if: ${{ !cancelled() && needs.plan.outputs.format_full == 'true' }}
         run: bun run format:check
 
-  tests:
-    name: "Unit, API and database contracts"
-    needs: prepare
+      # Prettier over the changed files only: deleted paths are filtered out
+      # and Bun passes the list as arguments, so names with spaces or special
+      # characters stay intact.
+      - name: Check changed-file formatting
+        if: ${{ !cancelled() && needs.plan.outputs.format_full != 'true' }}
+        shell: bash
+        env:
+          CHANGED_FILES_JSON: ${{ needs.plan.outputs.changed_files_json }}
+        run: |
+          set -euo pipefail
+          bun -e 'const { existsSync } = await import("node:fs");
+            const files = JSON.parse(process.env.CHANGED_FILES_JSON || "[]").filter((path) => existsSync(path));
+            if (files.length === 0) {
+              console.log("No changed files to format-check.");
+              process.exit(0);
+            }
+            const result = Bun.spawnSync(
+              ["bunx", "prettier", "--check", "--ignore-unknown", ...files],
+              { stdio: ["inherit", "inherit", "inherit"] },
+            );
+            process.exit(result.exitCode ?? 1);'
+
+  web-ci:
+    name: "Website build and tests"
+    needs: plan
+    if: ${{ needs.plan.outputs.run_web == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/web"
+
+      - name: Cache the Next.js build output
+        uses: actions/cache@v6
+        with:
+          path: apps/web/.next/cache
+          key: web-build-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_web }}
+          restore-keys: web-build-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the website static export
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || vars.SITE_URL || 'https://web.katariasyntex.workers.dev' }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: bun run build
+
+      - name: Install Chromium for the static export checks
+        uses: ./.github/actions/setup-playwright
+        with:
+          working-directory: apps/web
+
+      # The suite reads the built export, so it runs after the build.
+      - name: Website tests
+        working-directory: apps/web
+        run: bun run test
+
+      - name: Upload the website static export
+        if: ${{ needs.plan.outputs.deploy_web == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-web-out
+          path: apps/web/out
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+
+  docs-ci:
+    name: "Docs site build and tests"
+    needs: plan
+    if: ${{ needs.plan.outputs.run_docs == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/docs"
+
+      - name: Cache the Next.js build output
+        uses: actions/cache@v6
+        with:
+          path: apps/docs/.next/cache
+          key: docs-build-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_docs }}
+          restore-keys: docs-build-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the docs static export
+        working-directory: apps/docs
+        run: bun run build
+
+      - name: Docs site tests
+        working-directory: apps/docs
+        run: bun run test
+
+      - name: Upload the docs static export
+        if: ${{ needs.plan.outputs.deploy_docs == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-docs-out
+          path: apps/docs/out
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+
+  status-ci:
+    name: "Status app build and tests"
+    needs: plan
+    if: ${{ needs.plan.outputs.run_status == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/status"
+
+      - name: Status app tests
+        working-directory: apps/status
+        run: bun run test
+
+      - name: Build the status app
+        working-directory: apps/status
+        run: bun run build
+
+  app-tests:
+    name: "App unit, API and database contracts"
+    needs: plan
+    if: ${{ needs.plan.outputs.run_app_tests == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
@@ -233,9 +407,59 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+  app-build:
+    name: "Build shared app renderer and Electron"
+    needs: plan
+    if: ${{ needs.plan.outputs.run_app_build == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/biz-app"
+
+      # One renderer, built with the normalized API origin, serves the web,
+      # Electron and Android shells. This runs the workspace's own Vite build
+      # rather than root `build:app`: a filtered install leaves root Turbo
+      # out, and the build takes under a second, so it earns no cache.
+      - name: Build the shared app renderer
+        working-directory: apps/app
+        env:
+          VITE_API_URL: ${{ needs.plan.outputs.app_origin }}
+        run: bun run build
+
+      - name: Build Electron main and preload
+        if: ${{ needs.plan.outputs.run_electron_build == 'true' }}
+        working-directory: apps/app
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://app.example.invalid' }}
+        run: bun run build:electron
+
+      - name: Upload shared app renderer
+        if: ${{ needs.plan.outputs.upload_app_renderer == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-app-renderer
+          path: apps/app/dist
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+
+      - name: Upload shared Electron bundles
+        if: ${{ needs.plan.outputs.upload_app_electron == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-app-electron
+          path: apps/app/dist-electron
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+
   browser:
     name: "Browser journeys (${{ matrix.shard }}/${{ strategy.job-total }})"
-    needs: prepare
+    needs: plan
+    if: ${{ needs.plan.outputs.run_app_browser == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -244,14 +468,16 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v6
+
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
         with:
           workspace: "@kataria-syntex/biz-app"
 
       - name: Install Chromium for UI checks
-        working-directory: apps/app
-        run: bunx playwright install --with-deps --only-shell chromium
+        uses: ./.github/actions/setup-playwright
+        with:
+          working-directory: apps/app
 
       - name: Browser journeys and responsive UI regression tests
         id: browser-tests
@@ -291,87 +517,81 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
-  build:
-    name: "Build website, docs and shared app bundles"
-    needs: prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-
-      - name: Cache Turbo tasks
-        uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
-            turbo-build-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Production builds
-        env:
-          VITE_API_URL: ${{ needs.prepare.outputs.app_origin }}
-          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || vars.SITE_URL || 'https://web.katariasyntex.workers.dev' }}
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
-        run: bun run build
-
-      # This lane installs the whole workspace, so docs tests run here; the
-      # tests lane installs only the app workspace. They check the static
-      # export, so they run after the build.
-      - name: Docs site tests
-        working-directory: apps/docs
-        run: bun run test
-
-      - name: Build Electron main and preload
-        working-directory: apps/app
-        env:
-          APP_URL: ${{ vars.APP_URL || 'https://app.example.invalid' }}
-        run: bun run build:electron
-
-      - name: Upload shared app renderer
-        if: ${{ github.event_name != 'pull_request' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ks-app-renderer
-          path: apps/app/dist
-          if-no-files-found: error
-          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
-
-      - name: Upload shared Electron bundles
-        if: ${{ github.event_name != 'pull_request' && needs.prepare.outputs.is_release == 'true' && (github.event_name == 'push' || inputs.targets != 'android') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ks-app-electron
-          path: apps/app/dist-electron
-          if-no-files-found: error
-          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
-
   gate:
     # Preserve the required check name while collecting every lane's result.
+    # A cancelled run is superseded work, not a failed lane, so it never
+    # reports this check as failed.
     name: "Gate: tests, typecheck, lint, format, build"
-    if: ${{ always() }}
-    needs: [prepare, checks, tests, browser, build]
+    if: ${{ always() && !cancelled() }}
+    needs:
+      [plan, checks, web-ci, docs-ci, status-ci, app-tests, app-build, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    outputs:
-      is_release: ${{ needs.prepare.outputs.is_release }}
     steps:
-      - name: Require every validation lane to pass
+      - name: Require every planned lane to pass and every skipped lane to be planned
         env:
           RESULTS: ${{ toJSON(needs) }}
+          PLANNED: ${{ toJSON(needs.plan.outputs) }}
         shell: bash
         run: |
           set -euo pipefail
-          printf '### Validation results\n\n| Lane | Result |\n| --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s' "$RESULTS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s' "$RESULTS" | jq -e 'all(.[]; .result == "success")' >/dev/null
+          plan_result=$(printf '%s' "$RESULTS" | jq -r '.plan.result // "missing"')
+          summary=$(printf '%s' "$PLANNED" | jq -r '.plan_summary // ""')
+
+          printf '### Pipeline gate\n\n' >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$summary" ]; then
+            printf '**Plan:** %s\n\n' "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf '| Lane | Planned | Result | Verdict |\n| --- | --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+
+          failures=0
+          while IFS=: read -r lane flag; do
+            [ -n "$lane" ] || continue
+            planned=$(printf '%s' "$PLANNED" | jq -r --arg key "$flag" '.[$key] // "false"')
+            result=$(printf '%s' "$RESULTS" | jq -r --arg job "$lane" '.[$job].result // "missing"')
+            if [ "$planned" = "true" ]; then
+              expected="success"
+            else
+              expected="skipped"
+            fi
+            if [ "$result" = "$expected" ]; then
+              verdict="pass"
+            else
+              verdict="fail"
+              failures=$((failures + 1))
+            fi
+            printf '| `%s` | %s | %s | %s |\n' "$lane" "$planned" "$result" "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          done <<'LANES'
+          checks:run_checks
+          web-ci:run_web
+          docs-ci:run_docs
+          status-ci:run_status
+          app-tests:run_app_tests
+          app-build:run_app_build
+          browser:run_app_browser
+          LANES
+
+          if [ "$plan_result" != "success" ]; then
+            printf '\nThe plan job finished **%s**.\n' "$plan_result" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::The plan job did not succeed (result: $plan_result)."
+            exit 1
+          fi
+          if [ "$failures" -gt 0 ]; then
+            printf '\n%d lane(s) did not match the plan.\n' "$failures" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$failures validation lane(s) did not match the plan. See the gate summary."
+            exit 1
+          fi
+          printf '\nEvery lane matched the plan.\n' >> "$GITHUB_STEP_SUMMARY"
 
   deploy-web:
     name: "Deploy Website to Cloudflare"
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.gate.result == 'success' }}
-    needs: gate
+    needs: [plan, gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.deploy_web == 'true' }}
+    # Deploys write shared state, so they take a fixed group instead of the
+    # per-run workflow group: two pushes can never publish at the same time.
+    concurrency:
+      group: deploy-web-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -382,6 +602,14 @@ jobs:
         with:
           workspace: "@kataria-syntex/web"
 
+      # The export was built and tested once by web-ci; deploy ships exactly
+      # that bundle and never rebuilds it.
+      - name: Download the website static export
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-web-out
+          path: apps/web/out
+
       # The public Turnstile site key is baked into the static export. It is
       # optional: without it the site still deploys, but the contact form shows
       # the security check as unavailable and the Worker rejects inquiries.
@@ -391,7 +619,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$TURNSTILE_SITE_KEY" ]; then
-            echo "::warning::TURNSTILE_SITE_KEY is not set, so the website inquiry form cannot send. Setup: DEPLOY.md section 1."
+            echo "::warning::TURNSTILE_SITE_KEY is not set, so the website inquiry form cannot send. Setup: DEPLOY.md Section 1."
           fi
 
       # D1 steps run before deploy so wrangler.jsonc carries the real database
@@ -410,13 +638,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler d1 migrations apply ks-web-db --remote
 
-      - name: Build static website export
-        working-directory: apps/web
-        env:
-          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || vars.SITE_URL || 'https://web.katariasyntex.workers.dev' }}
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
-        run: bun run build
-
       - name: Deploy website worker
         working-directory: apps/web
         env:
@@ -424,12 +645,243 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler deploy
 
-  deploy-app:
-    name: "Deploy app to Cloudflare"
-    # Only routine pushes may skip publication. A release with failed native
-    # packaging must not deploy a newer worker against the previous installers.
-    if: ${{ !cancelled() && needs.gate.result == 'success' && ((needs.gate.outputs.is_release == 'true' && needs['publish-releases'].result == 'success') || (needs.gate.outputs.is_release == 'false' && needs['publish-releases'].result == 'skipped')) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')) }}
-    needs: [gate, publish-releases]
+  desktop:
+    name: "Desktop (${{ matrix.name }})"
+    needs: [plan, gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.run_desktop == 'true' }}
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            name: windows-x64
+            builder_args: --win --x64
+            bundle_path: apps/app/release/*-x64.exe*
+          - platform: windows-latest
+            name: windows-arm64
+            builder_args: --win --arm64
+            bundle_path: apps/app/release/*-arm64.exe*
+          - platform: macos-latest
+            name: macos-arm64
+            builder_args: --mac
+            bundle_path: apps/app/release/*.dmg
+          - platform: ubuntu-24.04
+            name: linux-x64
+            builder_args: --linux --x64
+            # electron-builder renders x64 as x86_64 in AppImage names.
+            bundle_path: apps/app/release/*-x86_64.AppImage
+          # GitHub-hosted arm64 runner — free for public repositories. Builds
+          # the AppImage natively (no cross-arch emulation).
+          - platform: ubuntu-24.04-arm
+            name: linux-arm64
+            builder_args: --linux --arm64
+            bundle_path: apps/app/release/*-arm64.AppImage
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Resolve packaging tool versions
+        id: pkg_versions
+        shell: bash
+        run: |
+          echo "electron=$(jq -r '.devDependencies.electron' apps/app/package.json)" >> "$GITHUB_OUTPUT"
+          echo "eb=$(jq -r '.devDependencies["electron-builder"]' apps/app/package.json)" >> "$GITHUB_OUTPUT"
+
+      # electron-builder downloads large toolchains on first use (the Electron
+      # zip, NSIS, winCodeSign). Restoring them removes those downloads from
+      # every packaging run. The key follows the pinned tool versions, so an
+      # upgrade invalidates the cache; the OS-level restore key shares NSIS and
+      # winCodeSign between the two Windows legs and Electron between the Linux
+      # legs. The path expression picks the per-OS cache location so the matrix
+      # needs one step, not three.
+      - name: Cache Electron toolchain
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.os == 'Windows' && '~\AppData\Local\electron\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~/.cache/electron' }}
+            ${{ runner.os == 'Windows' && '~\AppData\Local\electron-builder\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron-builder' || '~/.cache/electron-builder' }}
+          key: electron-tools-${{ runner.os }}-${{ matrix.name }}-${{ steps.pkg_versions.outputs.electron }}-eb${{ steps.pkg_versions.outputs.eb }}
+          restore-keys: |
+            electron-tools-${{ runner.os }}-${{ matrix.name }}-
+            electron-tools-${{ runner.os }}-
+
+      - name: Download shared app renderer
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-app-renderer
+          path: apps/app/dist
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/biz-app"
+
+      - name: Download shared Electron bundles
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-app-electron
+          path: apps/app/dist-electron
+
+      - name: Package installer
+        working-directory: apps/app
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          bun scripts/package-electron.ts ${{ matrix.builder_args }}
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-biz-app-${{ matrix.name }}
+          path: ${{ matrix.bundle_path }}
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+          # Installers are already compressed; a second zip pass only burns time.
+          compression-level: 0
+
+  android:
+    name: "Android APK (ARM phones)"
+    needs: [plan, gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.run_android == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download shared app renderer
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-app-renderer
+          path: apps/app/dist
+
+      # Fast fail: validate signing secrets immediately before heavy tool installs.
+      - name: Validate signing secrets
+        shell: bash
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEY_BASE64" ]; then
+            echo "::error::ANDROID_KEY_BASE64 secret is missing."
+            exit 1
+          fi
+          if [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD secret is missing."
+            exit 1
+          fi
+          echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
+          cat > apps/android/android/keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/keystore.p12
+          storePassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/android"
+
+      - name: Resolve Android SDK location
+        id: android_sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            echo "::error::ANDROID_HOME is not set on this runner."
+            exit 1
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "home=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+
+      # The SDK packages change only when the pinned versions below change, so
+      # a cache hit removes the sdkmanager download from the build.
+      - name: Cache Android SDK components
+        id: android_sdk_cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.android_sdk.outputs.home }}/platforms/android-36
+            ${{ steps.android_sdk.outputs.home }}/build-tools/36.0.0
+          key: android-sdk-${{ runner.os }}-p36-bt36.0.0
+
+      - name: Install Android SDK components
+        if: ${{ steps.android_sdk_cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Sync shared web bundle into Android
+        # cap sync runs from apps/android — it owns capacitor.config.ts (which
+        # points webDir at ../app/dist) and the Capacitor CLI dependency. The
+        # app-build lane produced this bundle with VITE_API_URL; it is shared
+        # with the web and Electron shells.
+        working-directory: apps/android
+        run: bunx cap sync android
+
+      - name: Build signed release APK
+        working-directory: apps/android/android
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          # APP_URL may carry a scheme (https://host) — the manifest's
+          # android:host placeholder and BuildConfig.APP_HOST (the origin the
+          # installer plugin will accept) both need the bare FQDN, so
+          # normalize once here. A scheme-carrying APP_HOST made every APK
+          # download fail the plugin's host check, locking stale clients
+          # behind the 426 dialog forever.
+          APP_HOST="${APP_URL#*://}"
+          APP_HOST="${APP_HOST%/}"
+          ./gradlew assembleRelease -PAPP_HOST="$APP_HOST"
+
+      - name: Verify the release APK is signed
+        working-directory: apps/android/android
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          # Without keystore.properties assembleRelease emits an unsigned APK
+          # that installs nowhere. Fail here, before publish-releases can
+          # advertise it, instead of shipping a file every phone rejects.
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ks-biz-app-android
+          path: apps/android/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+          compression-level: 0
+
+  publish-releases:
+    name: "Publish releases to R2"
+    # The only writer of release state. Both native legs must succeed:
+    # publishing with a missing installer would advertise an updater feed that
+    # 404s. Routine pushes where the plan saw no new version skip this job;
+    # manual all-target runs publish unconditionally.
+    needs: [plan, gate, desktop, android]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.publish_releases == 'true' && needs.desktop.result == 'success' && needs.android.result == 'success' }}
+    # Writers of release state take their own fixed group per ref: a queued
+    # publication must never sit in the same group as `deploy-app`, because a
+    # later run's deploy would then cancel it before it published.
+    concurrency:
+      group: release-publish-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -440,8 +892,61 @@ jobs:
         with:
           workspace: "@kataria-syntex/biz-app"
 
-      # The build lane produced one renderer for every shell; this job ships that
-      # exact bundle.
+      # The publisher PUTs into this bucket. deploy-app ensures it too, but
+      # only after this job completes, so the two ensures never overlap.
+      - name: Ensure R2 release bucket exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun scripts/ci/ensure-r2-bucket.ts
+
+      - name: Download release installers only
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ks-biz-app-*
+          path: dist
+          merge-multiple: true
+
+      # latest.json is written last inside the script: a failed artifact or
+      # feed check never moves it, and a cancel before the write leaves the
+      # previous release live. Once it is written the release is complete and
+      # prune is best effort.
+      - name: Generate release info and Electron feeds, publish to R2
+        working-directory: apps/app
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          R2_BUCKET: ks-releases
+          VERSION: ${{ needs.plan.outputs.app_version }}
+          DIST_DIR: ${{ github.workspace }}/dist
+          RELEASES_ORIGIN: ${{ vars.APP_URL }}
+          ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
+        run: bun scripts/publish-releases.ts
+
+  deploy-app:
+    name: "Deploy app to Cloudflare"
+    # Only a routine push may skip publication. A release with failed native
+    # packaging must not deploy a newer worker against the previous installers.
+    needs: [plan, gate, publish-releases]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.deploy_app == 'true' && ((needs.plan.outputs.publish_releases == 'true' && needs['publish-releases'].result == 'success') || (needs.plan.outputs.publish_releases == 'false' && needs['publish-releases'].result == 'skipped')) }}
+    # Its own group, separate from `publish-releases`: the `needs` above orders
+    # the two jobs inside one run, and this group only serializes deploy
+    # against deploy.
+    concurrency:
+      group: deploy-app-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/biz-app"
+
+      # The app-build lane produced one renderer for every shell; this job
+      # ships that exact bundle.
       - name: Download shared app renderer
         uses: actions/download-artifact@v8
         with:
@@ -484,7 +989,7 @@ jobs:
           [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
           [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
           if [[ ! "$TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]+$ ]] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -lt 32 ] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -gt 256 ]; then
-            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 32-256 characters from A-Z a-z 0-9 _ - only, without whitespace"
+            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 32-256 characters from A Z a z 0-9 _ - only, without whitespace"
             exit 1
           fi
           if [[ ! "${TOTP_ENCRYPTION_KEY:-}" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]]; then
@@ -543,6 +1048,9 @@ jobs:
           sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
           sed -i "s/\"TELEGRAM_GROUP_ID\": \"\"/\"TELEGRAM_GROUP_ID\": \"$TELEGRAM_GROUP_ID\"/" wrangler.jsonc
 
+      # One API call instead of four: jq builds the JSON in the pipeline and
+      # wrangler reads it from stdin, so no secret reaches a log line or a
+      # file on disk.
       - name: Set database and Telegram Worker secrets
         working-directory: apps/app
         env:
@@ -554,10 +1062,13 @@ jobs:
           DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
         run: |
           set -euo pipefail
-          printf '%s' "$TELEGRAM_BOT_TOKEN" | bunx wrangler secret put TELEGRAM_BOT_TOKEN
-          printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-          printf '%s' "$TOTP_ENCRYPTION_KEY" | bunx wrangler secret put TOTP_ENCRYPTION_KEY
-          printf '%s' "$DATABASE_URL" | bunx wrangler secret put DATABASE_URL
+          jq -n \
+            --arg telegram_bot_token "$TELEGRAM_BOT_TOKEN" \
+            --arg telegram_webhook_secret "$TELEGRAM_WEBHOOK_SECRET" \
+            --arg totp_encryption_key "$TOTP_ENCRYPTION_KEY" \
+            --arg database_url "$DATABASE_URL" \
+            '{TELEGRAM_BOT_TOKEN: $telegram_bot_token, TELEGRAM_WEBHOOK_SECRET: $telegram_webhook_secret, TOTP_ENCRYPTION_KEY: $totp_encryption_key, DATABASE_URL: $database_url}' \
+            | bunx wrangler secret bulk
           echo "Worker secrets set"
 
       - name: Apply app TiDB migrations
@@ -611,10 +1122,12 @@ jobs:
     # The docs Worker reaches the app Worker through a service binding that
     # names its SharedDocuments entrypoint, and Cloudflare rejects a deploy
     # whose binding target is missing. Deploying after deploy-app also keeps
-    # the viewer on the same release as the app it reads from. Triggers match
-    # the app deploy: routine pushes and manual all-target runs, never PRs.
-    if: ${{ !cancelled() && needs['deploy-app'].result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')) }}
-    needs: deploy-app
+    # the viewer on the same release as the app it reads from.
+    needs: [plan, gate, deploy-app]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.deploy_docs == 'true' && ((needs.plan.outputs.deploy_app == 'true' && needs['deploy-app'].result == 'success') || (needs.plan.outputs.deploy_app == 'false' && needs['deploy-app'].result == 'skipped')) }}
+    concurrency:
+      group: deploy-docs-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -625,14 +1138,17 @@ jobs:
         with:
           workspace: "@kataria-syntex/docs"
 
+      # docs-ci built and tested this export; the deploy never rebuilds it.
       # The export must exist as apps/docs/out before wrangler uploads the
       # assets directory that wrangler.jsonc names.
-      - name: Build static docs export
-        working-directory: apps/docs
-        run: bun run build
+      - name: Download the docs static export
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-docs-out
+          path: apps/docs/out
 
-      # No secrets: the Worker has no database, R2 bucket or Telegram binding,
-      # and the service binding needs no credential of its own.
+      # No extra secrets: the Worker has no database, R2 bucket or Telegram
+      # binding, and the service binding needs no credential of its own.
       - name: Deploy docs worker
         working-directory: apps/docs
         env:
@@ -640,273 +1156,28 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler deploy
 
-  desktop:
-    name: "Desktop (${{ matrix.name }})"
-    if: ${{ !cancelled() && needs.gate.result == 'success' && ((github.event_name == 'push' && needs.gate.outputs.is_release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.targets != 'android')) }}
-    needs: gate
-    runs-on: ${{ matrix.platform }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            name: windows-x64
-            builder_args: --win --x64
-            bundle_path: apps/app/release/*-x64.exe*
-          - platform: windows-latest
-            name: windows-arm64
-            builder_args: --win --arm64
-            bundle_path: apps/app/release/*-arm64.exe*
-          - platform: macos-latest
-            name: macos-arm64
-            builder_args: --mac
-            bundle_path: apps/app/release/*.dmg
-          - platform: ubuntu-24.04
-            name: linux-x64
-            builder_args: --linux --x64
-            # electron-builder renders x64 as x86_64 in AppImage names.
-            bundle_path: apps/app/release/*-x86_64.AppImage
-          # GitHub-hosted arm64 runner — free for public repositories. Builds
-          # the AppImage natively (no cross-arch emulation).
-          - platform: ubuntu-24.04-arm
-            name: linux-arm64
-            builder_args: --linux --arm64
-            bundle_path: apps/app/release/*-arm64.AppImage
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Resolve packaging tool versions
-        id: pkg_versions
-        shell: bash
-        run: |
-          echo "electron=$(jq -r '.devDependencies.electron' apps/app/package.json)" >> "$GITHUB_OUTPUT"
-          echo "eb=$(jq -r '.devDependencies["electron-builder"]' apps/app/package.json)" >> "$GITHUB_OUTPUT"
-
-      # electron-builder downloads large toolchains on first use (the Electron
-      # zip, NSIS, winCodeSign). Restoring them removes those downloads from
-      # every packaging run; the key follows the pinned tool versions, so an
-      # upgrade invalidates the cache. The path expression picks the per-OS
-      # cache location so the matrix needs one step, not three.
-      - name: Cache Electron toolchain
-        uses: actions/cache@v6
-        with:
-          path: |
-            ${{ runner.os == 'Windows' && '~\AppData\Local\electron\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~/.cache/electron' }}
-            ${{ runner.os == 'Windows' && '~\AppData\Local\electron-builder\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron-builder' || '~/.cache/electron-builder' }}
-          key: electron-tools-${{ matrix.name }}-${{ steps.pkg_versions.outputs.electron }}-eb${{ steps.pkg_versions.outputs.eb }}
-          restore-keys: electron-tools-${{ matrix.name }}-
-
-      - name: Download shared app renderer
-        uses: actions/download-artifact@v8
-        with:
-          name: ks-app-renderer
-          path: apps/app/dist
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          workspace: "@kataria-syntex/biz-app"
-
-      - name: Download shared Electron bundles
-        uses: actions/download-artifact@v8
-        with:
-          name: ks-app-electron
-          path: apps/app/dist-electron
-
-      - name: Package installer
-        working-directory: apps/app
-        env:
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          bun scripts/package-electron.ts ${{ matrix.builder_args }}
-
-      - name: Upload installers
-        uses: actions/upload-artifact@v7
-        with:
-          name: ks-biz-app-${{ matrix.name }}
-          path: ${{ matrix.bundle_path }}
-          if-no-files-found: error
-          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
-          # Installers are already compressed; a second zip pass only burns time.
-          compression-level: 0
-
-  android:
-    name: "Android APK (ARM phones)"
-    if: ${{ !cancelled() && needs.gate.result == 'success' && ((github.event_name == 'push' && needs.gate.outputs.is_release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.targets != 'desktop')) }}
-    needs: gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Download shared app renderer
-        uses: actions/download-artifact@v8
-        with:
-          name: ks-app-renderer
-          path: apps/app/dist
-
-      # Fast fail: validate signing secrets immediately before heavy tool installs.
-      - name: Validate signing secrets
-        shell: bash
-        env:
-          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "$ANDROID_KEY_BASE64" ]; then
-            echo "::error::ANDROID_KEY_BASE64 secret is missing."
-            exit 1
-          fi
-          if [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD secret is missing."
-            exit 1
-          fi
-          echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
-          cat > apps/android/android/keystore.properties <<EOF
-          storeFile=$RUNNER_TEMP/keystore.p12
-          storePassword=$ANDROID_KEY_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
-          keyPassword=$ANDROID_KEY_PASSWORD
-          EOF
-
-      - name: Setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          workspace: "@kataria-syntex/android"
-
-      - name: Install Android SDK components
-        shell: bash
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Sync shared web bundle into Android
-        # cap sync runs from apps/android — it owns capacitor.config.ts (which
-        # points webDir at ../app/dist) and the Capacitor CLI dependency. The
-        # build lane produced this bundle with VITE_API_URL; it is shared
-        # with the web and Electron shells.
-        working-directory: apps/android
-        run: bunx cap sync android
-
-      - name: Build signed release APK
-        working-directory: apps/android/android
-        env:
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          # APP_URL may carry a scheme (https://host) — the manifest's
-          # android:host placeholder and BuildConfig.APP_HOST (the origin the
-          # installer plugin will accept) both need the bare FQDN, so
-          # normalize once here. A scheme-carrying APP_HOST made every APK
-          # download fail the plugin's host check, locking stale clients
-          # behind the 426 dialog forever.
-          APP_HOST="${APP_URL#*://}"
-          APP_HOST="${APP_HOST%/}"
-          ./gradlew assembleRelease -PAPP_HOST="$APP_HOST"
-
-      - name: Verify the release APK is signed
-        working-directory: apps/android/android
-        run: |
-          set -euo pipefail
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          # Without keystore.properties assembleRelease emits an unsigned APK
-          # that installs nowhere. Fail here, before publish-releases can
-          # advertise it, instead of shipping a file every phone rejects.
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: ks-biz-app-android
-          path: apps/android/android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
-          compression-level: 0
-
-  publish-releases:
-    name: "Publish releases to R2"
-    # The only writer of release state. Both native legs must succeed:
-    # publishing with a missing installer would advertise an updater feed that
-    # 404s. Routine pushes where the gate saw no new version skip this job;
-    # manual all-target runs publish unconditionally.
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.desktop.result == 'success' && needs.android.result == 'success' && ((github.event_name == 'push' && needs.gate.outputs.is_release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref == 'refs/heads/main')) }}
-    needs: [gate, desktop, android]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          workspace: "@kataria-syntex/biz-app"
-
-      # The publisher PUTs into this bucket. deploy-app ensures it too, but
-      # only after this job completes, so the two ensures never overlap.
-      - name: Ensure R2 release bucket exists
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun scripts/ci/ensure-r2-bucket.ts
-
-      - name: Read app version
-        id: app_version
-        shell: bash
-        run: echo "version=$(jq -r .version apps/app/package.json)" >> "$GITHUB_OUTPUT"
-
-      - name: Download release installers only
-        uses: actions/download-artifact@v8
-        with:
-          pattern: ks-biz-app-*
-          path: dist
-          merge-multiple: true
-
-      # latest.json is written last inside the script: a failed artifact or
-      # feed check never moves it, and a cancel before the write leaves the
-      # previous release live. Once it is written the release is complete and
-      # prune is best effort.
-      - name: Generate release info and Electron feeds, publish to R2
-        working-directory: apps/app
-        env:
-          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          R2_BUCKET: ks-releases
-          VERSION: ${{ steps.app_version.outputs.version }}
-          DIST_DIR: ${{ github.workspace }}/dist
-          RELEASES_ORIGIN: ${{ vars.APP_URL }}
-          ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
-        run: bun scripts/publish-releases.ts
-
   cleanup-artifacts:
     name: "Clean up this run and older Pipeline runs"
-    if: ${{ always() && github.event_name != 'pull_request' }}
+    # Runs even after a failed lane, because the artifacts are already spent.
+    if: ${{ always() && needs.plan.outputs.uses_handoff_artifacts == 'true' }}
     needs:
       [
+        plan,
         prune-artifacts,
-        prepare,
         checks,
-        tests,
+        web-ci,
+        docs-ci,
+        status-ci,
+        app-tests,
+        app-build,
         browser,
-        build,
         gate,
         deploy-web,
-        deploy-app,
-        deploy-docs,
         desktop,
         android,
         publish-releases,
+        deploy-app,
+        deploy-docs,
       ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -921,11 +1192,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Test results stay until their one-day retention expires. A
+          # concurrent cleanup may already have removed an artifact; that is
+          # the job finishing early, not a failure.
+          delete_artifact() {
+            local artifact_id="$1" output
+            if output=$(gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" 2>&1); then
+              return 0
+            fi
+            case "$output" in
+              *"HTTP 404"*|*"Not Found"*)
+                echo "::notice::Artifact $artifact_id was already deleted."
+                ;;
+              *)
+                printf '::error::Artifact %s could not be deleted: %s\n' "$artifact_id" "$output"
+                return 1
+                ;;
+            esac
+          }
+
           ARTIFACT_IDS_FILE="$RUNNER_TEMP/current-run-artifact-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/runs/$CURRENT_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("ks-app-test-results") | not) | .id' > "$ARTIFACT_IDS_FILE"
           while IFS= read -r artifact_id; do
             [ -n "$artifact_id" ] || continue
-            gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id"
+            delete_artifact "$artifact_id"
           done < "$ARTIFACT_IDS_FILE"
 
       - name: Keep the latest five Pipeline runs
@@ -937,6 +1227,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Deleting a run that another cleanup already removed is harmless.
+          delete_run() {
+            local run_id="$1" output
+            if output=$(gh api --method DELETE "repos/$GH_REPO/actions/runs/$run_id" 2>&1); then
+              return 0
+            fi
+            case "$output" in
+              *"HTTP 404"*|*"Not Found"*)
+                echo "::notice::Run $run_id was already deleted."
+                ;;
+              *)
+                printf '::error::Run %s could not be deleted: %s\n' "$run_id" "$output"
+                return 1
+                ;;
+            esac
+          }
+
           RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
           mapfile -t completed_run_ids < "$RUN_IDS_FILE"
@@ -951,5 +1258,5 @@ jobs:
               kept_count=$((kept_count + 1))
               continue
             fi
-            gh api --method DELETE "repos/$GH_REPO/actions/runs/$run_id"
+            delete_run "$run_id"
           done

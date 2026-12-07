@@ -7,12 +7,15 @@ node_modules/
 **/node_modules/
 .next/
 dist/
+dist-demo/
 dist-electron/
 .turbo/
 .wrangler/
 coverage/
 apps/android/android/
 demos/
+design-compare/
+apps/web/design-compare/
 
 # Generated files
 *.tsbuildinfo

@@ -197,24 +197,12 @@ test("the in-app prompt explains the camera before scanning a weight", async ({
 
 /**
  * Makes the preview bridge's status check fail until the test lets it
- * succeed, by rewriting the served module; the real bridge is untouched.
+ * succeed. The bridge reads `__ksPermissionCheckFails` per call, so the flag
+ * set before any script runs is all it takes.
  */
 async function failPermissionChecks(page: Page) {
   await page.addInitScript(() => {
     Object.assign(globalThis, { __ksPermissionCheckFails: true });
-  });
-  await page.route(/\/src\/main\/lib\/platform\.ts(\?|$)/, async (route) => {
-    const response = await route.fetch();
-    const source = await response.text();
-    const preview = /checkAll: \(\)\s*=>\s*Promise\.resolve\(\{/;
-    expect(source, "the preview bridge's check is patchable").toMatch(preview);
-    await route.fulfill({
-      response,
-      body: source.replace(
-        preview,
-        'checkAll: () => globalThis.__ksPermissionCheckFails ? Promise.reject(new Error("check failed")) : Promise.resolve({',
-      ),
-    });
   });
 }
 

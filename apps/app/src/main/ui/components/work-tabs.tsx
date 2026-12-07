@@ -112,7 +112,9 @@ type TabDragLayout = {
 type TabDrop = { id: string; left: number | null };
 
 function cssTimeMs(value: string) {
-  const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(value.trim());
+  // The production CSS minifier rewrites `200ms` to `.2s`, so a leading dot
+  // is a normal token value and not only a hand-written one.
+  const match = /^(\d*\.?\d+)(ms|s)$/.exec(value.trim());
   if (!match) return 0;
   return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
 }

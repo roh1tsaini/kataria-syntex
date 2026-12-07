@@ -19,9 +19,10 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ inputs.workspace || 'all' }}
+        # One cache for every caller: ~/.bun/install/cache is content-addressed,
+        # so a filtered install and a full install share the same packages.
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: |
-          bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
           bun-${{ runner.os }}-${{ runner.arch }}-
 
     - name: Install dependencies

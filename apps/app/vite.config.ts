@@ -13,6 +13,40 @@ const APP_VERSION = (
   ) as { version: string }
 ).version;
 
+// The UI suite loads its regression fixtures straight from the repo
+// (`/tests/ui/fixtures/buttons.html` and friends), which only the dev server
+// serves. A UI-test build emits those pages as extra entries so the static
+// demo server answers the same URLs. Production never sees them.
+const UI_TEST_PAGES = [
+  "buttons",
+  "contrast",
+  "controls",
+  "overlays",
+  "text-size",
+] as const;
+
+/**
+ * Modules a UI spec imports at runtime by its dev-server URL, keyed by entry
+ * name. Each is already on the app's own module graph, so the emitted entry
+ * re-exports that module rather than copying it — the store stays the single
+ * instance the screen reads — and it must keep the exact URL the spec asks
+ * for, which a hashed `/assets/` name would not.
+ */
+const UI_TEST_MODULES: Record<string, { source: string; output: string }> = {
+  "account-caches": {
+    source: "tests/ui/fixtures/account-caches.ts",
+    output: "tests/ui/fixtures/account-caches.ts",
+  },
+  "challan-qr": {
+    source: "src/main/lib/challan-qr.ts",
+    output: "src/main/lib/challan-qr.ts",
+  },
+  "toast-store": {
+    source: "src/main/ui/components/toast-store.ts",
+    output: "src/main/ui/components/toast-store.ts",
+  },
+};
+
 // Injects the backend origin into the CSP at build time. Installed shells
 // (Electron app://bundle) may not be same-origin with the
 // API, so the built HTML allowlists APP_URL / VITE_API_URL. Local builds
@@ -68,6 +102,8 @@ const THEME_INIT_FILE = "public/theme-init.js";
 const THEME_INIT_TAG = '<script src="/theme-init.js"></script>';
 const THEME_INIT_COMMENT =
   "<!-- Color, skin and text size applied before paint. -->";
+/** The documents this app deploys; every other HTML entry is a test fixture. */
+const APP_PAGE_FILES = new Set(["index.html", "whatsapp.html"]);
 
 /**
  * The hashed asset path and bytes for public/theme-init.js. The hash is
@@ -95,8 +131,13 @@ function themeInitAsset(): Plugin {
     },
     transformIndexHtml: {
       order: "post",
-      handler(html) {
-        if (!html.includes(THEME_INIT_TAG)) return html;
+      handler(html, ctx) {
+        // Only the app's own documents. A UI-test build also emits the suite's
+        // fixture pages, and those read what this script applied in the order
+        // they authored; the dev server leaves them alone, so a build must too.
+        const page = ctx.path.split("/").pop() ?? "";
+        if (!APP_PAGE_FILES.has(page) || !html.includes(THEME_INIT_TAG))
+          return html;
         const { fileName } = themeInitOutput();
         const withoutEarlyTag = html
           .split("\n")
@@ -114,18 +155,51 @@ function themeInitAsset(): Plugin {
   };
 }
 
+/**
+ * The extra entries a UI-test build emits. The dev server reads the whole
+ * repo, so the suite's fixture pages and its runtime module imports work
+ * there without a build step; the static demo server can only serve what the
+ * build wrote, so each entry reproduces the URL the spec asks for.
+ */
+function uiTestInputs(): Record<string, string> {
+  const pages = Object.fromEntries(
+    UI_TEST_PAGES.map((page) => [
+      page,
+      resolve(import.meta.dirname, `tests/ui/fixtures/${page}.html`),
+    ]),
+  );
+  const modules = Object.fromEntries(
+    Object.entries(UI_TEST_MODULES).map(([entry, { source }]) => [
+      entry,
+      resolve(import.meta.dirname, source),
+    ]),
+  );
+  return { ...pages, ...modules };
+}
+
+/** Every entry keeps Vite's hashed asset path except the spec-loaded modules. */
+function uiTestEntryFileNames(chunk: { name: string }): string {
+  return UI_TEST_MODULES[chunk.name]?.output ?? "assets/[name]-[hash].js";
+}
+
 // Web build — served same-origin by the Hono server in production.
 // Electron packages the same renderer output (see electron/build.ts for
 // main/preload).
 export default defineConfig(async ({ command, mode, isPreview }) => {
   const demo = mode === "demo";
   const uiTest = demo && process.env.KC_UI_TEST === "1";
-  if (demo && (command !== "serve" || isPreview)) {
+  // The sample-data demo runs from the dev server only. A UI-test run is the
+  // one exception: its static server builds the same demo into `dist-demo/`,
+  // which keeps a plain `vite build --mode demo` local-only.
+  if (demo && !uiTest && (command !== "serve" || isPreview)) {
     throw new Error("The UI demo is local-only. Use bun run dev:demo.");
   }
-  const demoPlugins = demo
-    ? [(await import("./scripts/demo/plugin.ts")).demoPlugin()]
-    : [];
+  // demoPlugin() is dev-server middleware (it answers /api/* from the sample
+  // API), so a demo build leaves it out.
+  const demoPlugins =
+    demo && command === "serve"
+      ? [(await import("./scripts/demo/plugin.ts")).demoPlugin()]
+      : [];
 
   return {
     // Public build inputs come from the process/CI. The renderer never reads private environment files.
@@ -134,6 +208,12 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
     define: {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
       ...(demo ? { "import.meta.env.VITE_API_URL": JSON.stringify("") } : {}),
+      // The Android permissions preview bridge is demo-only and reads
+      // `import.meta.env.DEV` (lib/platform.ts), so a demo *build* would fold
+      // it away while the same demo in the dev server keeps it. The UI tests
+      // drive it through `?androidPermissions=1`, so the test build pins the
+      // literal the dev server bakes. Production builds never see this.
+      ...(uiTest ? { "import.meta.env.DEV": "true" } : {}),
     },
     plugins: [
       ...demoPlugins,
@@ -203,11 +283,16 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       rolldownOptions: {
         // The desktop WhatsApp window's title bar and attach card are a
         // separate small page (electron/whatsapp/window.ts).
+        // A spec imports some modules by URL, so those entries must keep their
+        // exports instead of collapsing to a bare import of the shared chunk.
+        ...(uiTest ? { preserveEntrySignatures: "strict" as const } : {}),
         input: {
           index: resolve(import.meta.dirname, "index.html"),
           whatsapp: resolve(import.meta.dirname, "whatsapp.html"),
+          ...(uiTest ? uiTestInputs() : {}),
         },
         output: {
+          ...(uiTest ? { entryFileNames: uiTestEntryFileNames } : {}),
           codeSplitting: {
             minSize: 15000,
             groups: [
@@ -302,7 +387,10 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
         },
       },
       target: "es2022",
-      outDir: "dist",
+      // A UI-test build is a demo bundle for the Playwright static server. It
+      // writes its own folder so it can never clobber the production `dist/`
+      // the Worker deploys from.
+      outDir: uiTest ? "dist-demo" : "dist",
       emptyOutDir: true,
     },
   } satisfies UserConfig;

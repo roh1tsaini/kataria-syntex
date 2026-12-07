@@ -48,7 +48,9 @@ function token(name: string): string | null {
 
 function parseDurationMs(value: string | null): number | null {
   if (!value) return null;
-  const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(value);
+  // The production CSS minifier rewrites `200ms` to `.2s`, so a leading dot
+  // is a normal token value and not only a hand-written one.
+  const match = /^(\d*\.?\d+)(ms|s)$/.exec(value);
   if (!match) return null;
   const amount = Number(match[1]);
   if (!Number.isFinite(amount)) return null;

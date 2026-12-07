@@ -68,39 +68,49 @@
 ## 4. Pipeline
 
 - Workflow: `.github/workflows/pipeline.yml`.
-- Authorized pushes to `main` deploy through the pipeline. PR runs execute gates without publishing.
+- `scripts/ci/plan-pipeline.ts` decides every lane from the event and the changed paths. It runs on the pinned Bun with no dependency install, writes the `plan` job outputs and appends the plan summary to the run.
+- Authorized pushes to `main` deploy through the pipeline. Pull request runs execute the same validation lanes without publishing.
 
-| Job                 | Dependency                                             | Work                                                                                        |
-| ------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `prepare`           | Checkout                                               | Validate origin, version/floor and release target before heavy work                         |
-| `checks`            | `prepare`                                              | Typecheck and lint through Turbo; check formatting                                          |
-| `tests`             | `prepare`                                              | Unit, API and database contracts with coverage                                              |
-| `browser`           | `prepare`                                              | Ten concurrent Playwright shards covering all three viewports                               |
-| `build`             | `prepare`                                              | Website and docs build check, docs tests; build shared app renderer and Electron bundles    |
-| `gate`              | All validation lanes                                   | Fail unless every dependency succeeds; write the validation summary                         |
-| `deploy-web`        | `gate`                                                 | Ensure inquiry DB, migrate, build static export into `out/`, deploy Worker                  |
-| `desktop`           | Release gate                                           | Five concurrent installer targets using the shared renderer and Electron bundles            |
-| `android`           | Release gate                                           | Sync shared renderer, sign APK and verify its signature                                     |
-| `publish-releases`  | `gate`, both native jobs                               | Publish installers, feeds and manifest to R2                                                |
-| `deploy-app`        | `gate`, successful release publication or routine push | Check installable version floor, set secrets, migrate TiDB, deploy Worker, register webhook |
-| `deploy-docs`       | `gate`, successful `deploy-app`                        | Build the docs static export into `apps/docs/out`, then deploy the `docs` Worker            |
-| `prune-artifacts`   | Starts alongside validation                            | Delete temporary artifacts from completed Pipeline runs                                     |
-| `cleanup-artifacts` | All artifact consumers                                 | Delete temporary artifacts and retain the latest 5 Pipeline runs, including the current run |
+| Job                 | Dependency                               | Work                                                                                                 |
+| ------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `plan`              | Checkout with full git history           | Resolve changed paths, versions, cache keys and the live release into lane flags                     |
+| `prune-artifacts`   | `plan`, runs that hand off artifacts     | Delete temporary artifacts from completed Pipeline runs                                              |
+| `checks`            | `plan`                                   | Typecheck and lint affected packages, lint `packages`, check hook scripts, CI scripts and formatting |
+| `web-ci`            | `plan`                                   | Build the website static export, run its tests and keep the export for the deploy                    |
+| `docs-ci`           | `plan`                                   | Build the docs static export and run its tests                                                       |
+| `status-ci`         | `plan`                                   | Test and build the status app                                                                        |
+| `app-tests`         | `plan`                                   | Unit, API and database contracts with coverage                                                       |
+| `app-build`         | `plan`                                   | Build the shared renderer and, when releasing, the Electron bundles                                  |
+| `browser`           | `plan`                                   | Ten concurrent Playwright shards covering all three viewports                                        |
+| `gate`              | All validation lanes                     | Fail unless every planned lane succeeded and every unplanned lane was skipped; write the run summary |
+| `deploy-web`        | `gate`                                   | Download the tested export, ensure the inquiry DB, migrate, deploy the Worker                        |
+| `desktop`           | `gate`, planned native release           | Five concurrent installer targets from the shared renderer and Electron bundles                      |
+| `android`           | `gate`, planned native release           | Sync the shared renderer, sign the APK and verify its signature                                      |
+| `publish-releases`  | `gate`, both native jobs                 | Publish installers, feeds and manifest to R2                                                         |
+| `deploy-app`        | `gate`, publication finished or skipped  | Check the version floor, set Worker secrets, migrate TiDB, deploy the Worker, register the webhook   |
+| `deploy-docs`       | `gate`, `deploy-app` finished or skipped | Download the tested export and deploy the `docs` Worker                                              |
+| `cleanup-artifacts` | All artifact consumers                   | Delete this run's handoff artifacts and keep the latest 5 Pipeline runs                              |
 
-- `checks`, `tests`, all `browser` shards and `build` run concurrently after `prepare`. Any failed, cancelled or unexpectedly skipped lane fails `gate`. Keep `gate`'s check name unchanged for branch protection.
-- Each browser shard uses two workers and the local demo server. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [spec.md](apps/app/spec.md#14-dev--test).
-- Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup.
-- `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and package download caching by OS, architecture, lockfile and workspace. `node_modules` is never cached.
-- Validation and build lanes restore separate Turbo caches. Desktop toolchain and Gradle caches remain enabled.
-- Browser shards install the Chromium headless shell and its system dependencies. Each shard has a 16-minute Playwright limit within the 20-minute job limit so Playwright can finish its reports. The job summary shows passing, failing, flaky and skipped counts.
-- `ks-app-renderer` is built once with the normalized API origin and reused by web, Electron and Android. `ks-app-electron` is compiled once and reused across the desktop matrix.
-- `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations, builds the Next.js static export into `out/` and deploys the Worker with `bunx wrangler deploy`.
-- `deploy-docs` runs after `deploy-app` for the same pushes and manual all-target runs, builds the export into `apps/docs/out` and deploys the `docs` Worker with `bunx wrangler deploy`. The order matters: the Worker reaches the app Worker only through a private service binding to its `SharedDocuments` entrypoint, and a deploy fails while that target has never deployed ([Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)). It reuses `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, needs no other secret, database or bucket and applies no migration.
-- Native packaging runs on release pushes and manual dispatch, not routine pushes or PRs. Publication downloads only `ks-biz-app-*` installer artifacts.
-- A release `deploy-app` requires successful `publish-releases`. A routine push may deploy with publication skipped. A failed native release never deploys a newer app Worker.
+- Pushes that change only Markdown, `demos/`, `design-compare/`, `apps/web/design-compare/`, `.gitignore`, `.gitattributes` or `LICENSE` start no run. Pull requests keep every path so the required `gate` check always resolves.
+- A push runs only the lanes its paths reach: `apps/web` builds and deploys the website, `apps/docs` builds and deploys the docs site, `apps/status` builds and tests the status app, app and shared-package changes run the app lanes, and dependency or lockfile changes run everything. `turbo_filters` carries the matching Turbo filters for `checks`.
+- `checks` also lints `packages` (no Turbo scripts live there), checks the hook scripts with `sh -n`, runs the `scripts/ci` tests, lints them, parses `pipeline.yml` as YAML and formats changed files only, unless the plan asks for a full repository format check.
+- Validation lanes run concurrently after `plan`. `gate` compares each lane's planned state with its result: a planned lane that did not succeed, or an unplanned lane that ran, fails the run. Keep `gate`'s check name unchanged for branch protection.
+- Concurrency has two layers. The workflow keeps one group per run on `main` (`pipeline-<run_id>`), so validation never cancels or waits behind another run's native build, and one group per pull request that cancels superseded runs. Live writes then serialize on fixed per-ref groups with `cancel-in-progress: false`: `deploy-web-*`, `release-publish-*`, `deploy-app-*` and `deploy-docs-*`. `publish-releases` and `deploy-app` deliberately hold separate groups, so a later run's deploy can never evict a queued publication; inside one run, `needs` still orders publication strictly before the deploy.
+- `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and one content-addressed package cache keyed by platform and lockfile; `node_modules` is never cached.
+- `.github/actions/setup-playwright/action.yml` caches `~/.cache/ms-playwright` by the pinned `@playwright/test` version and installs only the shared libraries the runner image lacks.
+- Caches follow what each lane actually writes. `checks` restores a `.turbo` cache whose key is a tree hash of every workspace from the plan. `web-ci` and `docs-ci` cache `apps/web/.next/cache` and `apps/docs/.next/cache`. `setup-playwright` caches `~/.cache/ms-playwright`. `desktop` caches the Electron toolchains and `android` caches Gradle and the Android SDK components. `app-build` runs the workspace Vite build directly, which takes under a second, and caches nothing.
+- `web-ci`, `docs-ci` and `app-build` build once and upload `ks-web-out`, `ks-docs-out`, `ks-app-renderer` and `ks-app-electron`; the deploy jobs download those artifacts and never rebuild.
+- `ks-app-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `ks-app-electron` is compiled once and reused across the desktop matrix.
+- `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
+- `deploy-docs` runs after `deploy-app` and deploys the `docs` Worker with `bunx wrangler deploy` from the downloaded export. The order matters: the Worker reaches the app Worker only through a private service binding to its `SharedDocuments` entrypoint, and a deploy fails while that target has never deployed ([Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)). It reuses `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, needs no other secret, database or bucket and applies no migration.
+- Each browser shard uses two workers and the built demo bundle that `apps/app/scripts/demo/serve-ui-test.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [spec.md](apps/app/spec.md#14-dev--test).
+- Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup, and tolerates artifacts or runs a concurrent job already deleted.
+- Native packaging runs on a planned native release and matching manual dispatch targets, not routine pushes or PRs. Publication downloads only `ks-biz-app-*` installer artifacts.
+- A planned native release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed native release never deploys a newer app Worker.
 - Before app migration and deployment, `deploy-app` checks that the live manifest satisfies `minAppVersion` (cache bypassed, two transient-error retries, fails on invalid or insufficient version).
+- `deploy-app` writes the four Worker secrets in one `wrangler secret bulk` call built by `jq` in the pipeline, so no secret reaches a log line or a file on disk.
 - Only `publish-releases` writes R2 release state. Order: upload artifacts, run artifact smoke checks (stored sizes and APK SHA-256), upload Electron feeds, run feed smoke checks, write `latest.json` (activates release), prune old objects (best effort). Failed checks leave the active manifest unchanged; feed-check failure restores active feeds.
-- Push and manual runs queue behind an active run; only superseded PR runs cancel. Jobs have explicit timeouts. Temporary handoff artifacts retain for 1 day as cleanup fallback; R2 remains release distribution.
+- Jobs have explicit timeouts. Temporary handoff artifacts retain for 1 day as a cleanup fallback; R2 remains release distribution.
 - Planned release safeguards:
   - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16--budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance) and [spec.md](apps/app/spec.md) Section 11.
   - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Requirements and rollout plan: [spec.md](apps/app/spec.md) Section 12 and [backlog.md](apps/app/backlog.md).
@@ -170,10 +180,11 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 ## Releases
 
 - Version changes are release actions; bump only in an explicitly requested commit or release ([AGENTS.md](AGENTS.md) Section 4.0.1).
-- Pushing to `main` with a version above the active manifest (or with no readable active manifest) builds both native legs and publishes the release.
-- An unchanged version skips native publication; a lower version fails as a downgrade.
-- The release guard rejects non-Markdown changes in `apps/app/**`, `apps/android/**` or `packages/**` when pushing to `main` at an already-live version. Documentation-only pushes do not require a bump.
-- Manual dispatch `targets: all` on `main` publishes both native legs and deploys the app Worker.
+- Pushing to `main` with a version above the live manifest, or when the live manifest returns HTTP 404 (first release), plans both native legs, publishes the release and then deploys the app Worker.
+- A transient network error, an exhausted retry, or a manifest error that is not a 404 fails the plan instead of guessing a release, so a broken version check never publishes a downgrade or a duplicate.
+- An unchanged version skips native desktop and Android packaging and records the reason in the plan summary; the rest of the plan still runs, so app changes deploy the app Worker without rebuilding installers. Bump `apps/app` version to rebuild them.
+- A version below the live release fails the plan as a downgrade.
+- Manual dispatch `targets`: `auto` applies the same path routing as a push, `web`, `app` and `docs` build and deploy that target, `desktop` and `android` package that platform only, `native` releases both native legs, publishes them and deploys the app, `all` runs every lane with full checks and deploys every target, and `validate` runs every validation lane without deploying. `web`, `app`, `docs`, `native` and `all` must run from `main`.
 - Manual `targets: desktop` or `targets: android` builds that target only without publishing a combined release; cleanup removes the temporary artifacts at run end.
 - Installer names, manifest fields, feeds and version floor: [spec.md](apps/app/spec.md) Section 12.
 - Windows and Linux packaged installs require `resources/app-update.yml` and a baked feed URL; missing feed config reports `update_feed_missing`.

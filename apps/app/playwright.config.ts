@@ -6,6 +6,12 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error("KC_UI_TEST_PORT must be a valid TCP port.");
 }
 const baseURL = `http://127.0.0.1:${port}`;
+// Two workers keep a 2-vCPU CI runner out of CPU contention, which shows up as
+// unrelated controls timing out. KC_UI_WORKERS raises it on a bigger machine.
+const workers = Number(process.env.KC_UI_WORKERS ?? "2");
+if (!Number.isInteger(workers) || workers < 1) {
+  throw new Error("KC_UI_WORKERS must be a positive integer.");
+}
 
 export default defineConfig({
   testDir: "./tests/ui",
@@ -15,12 +21,12 @@ export default defineConfig({
   retries: ci ? 1 : 0,
   // Give Playwright time to write reports before the runner stops the job.
   globalTimeout: ci ? 16 * 60_000 : 0,
-  workers: 2,
-  // Every test pays a cold start of the demo dev server's module graph, and a
-  // contended two-worker CI runner spends several seconds on it before the
-  // first screen paints. A five-second wait then fails whichever step runs
-  // first, which reads as an unrelated control timing out. Retries and
-  // failOnFlakyTests stay the flake signal, so a real defect still fails.
+  workers,
+  // The demo bundle is built once by the static server, so a cold start is the
+  // first navigation, not a module graph. A contended two-worker runner can
+  // still spend seconds there, and a five-second wait then fails whichever
+  // step runs first, which reads as an unrelated control timing out. Retries
+  // and failOnFlakyTests stay the flake signal, so a real defect still fails.
   timeout: 90_000,
   expect: { timeout: 15_000 },
   reporter: [
@@ -44,9 +50,13 @@ export default defineConfig({
   },
   webServer: {
     env: { KC_UI_TEST: "1" },
-    command: `bun --no-env-file ../../node_modules/vite/bin/vite.js --mode demo --host 127.0.0.1 --port ${port} --strictPort`,
+    // Builds the demo bundle into dist-demo/ and serves it; see
+    // scripts/demo/serve-ui-test.ts.
+    command: "bun --no-env-file scripts/demo/serve-ui-test.ts",
     url: baseURL,
     reuseExistingServer: false,
+    // A cold run includes the demo build (about 20-30s) before the port opens.
+    timeout: 180_000,
   },
   projects: [
     { name: "wide", use: { viewport: { width: 1440, height: 900 } } },
