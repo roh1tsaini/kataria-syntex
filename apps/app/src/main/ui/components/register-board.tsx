@@ -26,6 +26,7 @@ import {
   usePointerDrag,
   type PointerPosition,
 } from "@/ui/hooks/use-pointer-drag";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming } from "@/ui/lib/motion";
 import { Skeleton } from "./motion";
 import { nearestScrollContainer } from "./work-page";
@@ -580,19 +581,62 @@ function BoardColumn<T extends { id: string }>({
       );
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    const register = list.closest(".ui-register");
-    if (register) observer.observe(register);
-    const section = register?.closest(".register-section");
-    if (section && section !== register) observer.observe(section);
-    // Only the heading moves the list down (a screen-reader-only phone
-    // heading takes no space, so observing it costs nothing).
-    const heading = list.parentElement?.querySelector(
-      ":scope > .register-board-heading",
-    );
-    if (heading) observer.observe(heading);
-    return () => observer.disconnect();
+    // Coalesce scroll-margin updates into one frame and observe only the scroll
+    // container plus vertical preceding siblings above `list` (never wrapping
+    // ancestors or horizontal sibling board columns whose height changes when
+    // virtualized cards measure).
+    const frame = createLayoutFrame(measure);
+    const observedTargets = new Set<Element>();
+    const resizeObserver = new ResizeObserver(frame.schedule);
+    resizeObserver.observe(root);
+    observedTargets.add(root);
+    const syncPrecedingSiblings = () => {
+      const nextTargets = new Set<Element>([root]);
+      for (
+        let cursor: Element | null = list;
+        cursor && cursor !== root;
+        cursor = cursor.parentElement
+      ) {
+        if (cursor.classList.contains("register-board-column")) continue;
+        for (
+          let sibling = cursor.previousElementSibling;
+          sibling;
+          sibling = sibling.previousElementSibling
+        ) {
+          nextTargets.add(sibling);
+        }
+      }
+      for (const target of observedTargets) {
+        if (!nextTargets.has(target)) {
+          resizeObserver.unobserve(target);
+          observedTargets.delete(target);
+        }
+      }
+      for (const target of nextTargets) {
+        if (!observedTargets.has(target)) {
+          resizeObserver.observe(target);
+          observedTargets.add(target);
+        }
+      }
+    };
+    syncPrecedingSiblings();
+    const mutationObserver = new MutationObserver(() => {
+      syncPrecedingSiblings();
+      frame.schedule();
+    });
+    for (
+      let parent = list.parentElement;
+      parent;
+      parent = parent === root ? null : parent.parentElement
+    ) {
+      mutationObserver.observe(parent, { childList: true });
+      if (parent === root) break;
+    }
+    return () => {
+      frame.cancel();
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
   }, [showEmpty]);
   const focusedIndex = focused === null ? -1 : (indexesById.get(focused) ?? -1);
   const sourceIndex =

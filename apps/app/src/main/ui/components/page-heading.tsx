@@ -77,84 +77,110 @@ type MorphFlight = {
   stopped: boolean;
 };
 
-/**
- * The heading's own first line box: where a dock starts and an undock lands.
- * A fast fling leaves the heading far above the header, so a line that has
- * already passed the header launches from the band just under its bottom edge
- * instead of flying in from off-screen: the copy still travels up and into the
- * pill rather than collapsing into a sideways creep, or starting above the pill
- * and flying down into it. A line still on screen keeps its own centre, so an
- * undock lands the copy back on the visible heading. `left` is the line's own
- * gutter, which the caller keeps the copy's leading edge behind.
- */
-function headingLine(element: HTMLHeadingElement, barRect: DOMRect) {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  const [first] = range.getClientRects();
-  const box =
-    first && first.width > 0 && first.height > 0
-      ? first
-      : element.getBoundingClientRect();
-  // Measured from the line's own centre, so a tall wrapped heading whose first
-  // line still crosses the header launches below it instead of inside it.
-  const launch = barRect.bottom - Math.min(box.height / 2, 16);
-  const centre = box.top + box.height / 2;
-  return {
-    x: box.left + box.width / 2,
-    y: centre < launch ? launch : centre,
-    left: box.left,
-  };
-}
+/** All layout and computed-style readings needed to launch a heading flight. */
+type MorphMeasurement = {
+  fontSize: number;
+  fontFamily: string;
+  fontWeight: string;
+  letterSpacing: string;
+  lineHeight: string;
+  maxWidth: number;
+  scale: number;
+  pill: { x: number; y: number };
+  lineSpot: MorphSpot;
+};
 
 /**
- * The pill's settled centre. The header never transforms, and `offsetLeft`
- * and friends are its own layout, so a pill still blooming at scale(0.92)
- * lands the copy exactly on the label instead of on a mid-transition box.
+ * Collects every geometry and style read for a heading morph in one pass,
+ * before any DOM mutation or ghost insertion happens.
  */
-function pillCentre(topic: HTMLElement, bar: HTMLElement) {
+function measureMorph(
+  heading: PageHeading,
+  topic: HTMLElement,
+  bar: HTMLElement,
+): MorphMeasurement | null {
+  if (topic.offsetWidth === 0) return null;
+  const headingStyles = getComputedStyle(heading.element);
+  const pillStyles = getComputedStyle(topic);
+  const barStyles = getComputedStyle(bar);
   const barRect = bar.getBoundingClientRect();
-  if (topic.offsetParent === bar) {
-    const styles = getComputedStyle(bar);
-    const borderLeft = Number.parseFloat(styles.borderLeftWidth) || 0;
-    const borderTop = Number.parseFloat(styles.borderTopWidth) || 0;
-    return {
-      x: barRect.left + borderLeft + topic.offsetLeft + topic.offsetWidth / 2,
-      y: barRect.top + borderTop + topic.offsetTop + topic.offsetHeight / 2,
-    };
-  }
-  const rect = topic.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-}
 
-/**
- * A copy of the heading at its own type, capped at twice the pill's size so an
- * enlarged heading never explodes the flight. Its width is capped so that, once
- * scaled into the pill, it fits the pill's own padding and truncates where the
- * pill's label truncates.
- */
-function buildGhost(heading: PageHeading, topic: HTMLElement) {
-  const styles = getComputedStyle(heading.element);
-  const pill = getComputedStyle(topic);
-  const pillFont = Number.parseFloat(pill.fontSize) || 16;
-  const headingFont = Number.parseFloat(styles.fontSize) || pillFont;
+  const pillFont = Number.parseFloat(pillStyles.fontSize) || 16;
+  const headingFont = Number.parseFloat(headingStyles.fontSize) || pillFont;
   const fontSize = Math.min(headingFont, pillFont * 2);
   const scale = pillFont / fontSize;
   const inner =
     topic.clientWidth -
-    (Number.parseFloat(pill.paddingLeft) || 0) -
-    (Number.parseFloat(pill.paddingRight) || 0);
-  const ghost = document.createElement("span");
-  ghost.className = "shell-page-topic-morph-ghost";
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.textContent = heading.title;
-  ghost.style.fontSize = `${fontSize}px`;
-  ghost.style.fontFamily = styles.fontFamily;
-  ghost.style.fontWeight = styles.fontWeight;
-  ghost.style.letterSpacing = styles.letterSpacing;
-  ghost.style.lineHeight = styles.lineHeight;
-  ghost.style.maxWidth = `${Math.max(inner, 0) / scale}px`;
-  document.body.append(ghost);
-  return { ghost, scale };
+    (Number.parseFloat(pillStyles.paddingLeft) || 0) -
+    (Number.parseFloat(pillStyles.paddingRight) || 0);
+  const maxWidth = Math.max(inner, 0) / scale;
+
+  // The heading's own first line box: where a dock starts and an undock lands.
+  // A fast fling leaves the heading far above the header, so a line that has
+  // already passed the header launches from just under its bottom edge.
+  const range = document.createRange();
+  range.selectNodeContents(heading.element);
+  const rects = Array.from(range.getClientRects()).filter(
+    (rect) => rect.width > 0 && rect.height > 0,
+  );
+  const box = rects[0] ?? heading.element.getBoundingClientRect();
+  const launch = barRect.bottom - Math.min(box.height / 2, 16);
+  const centre = box.top + box.height / 2;
+  const line = {
+    x: box.left + box.width / 2,
+    y: centre < launch ? launch : centre,
+    left: box.left,
+  };
+
+  // Estimate the single-line ghost width strictly from the already-read range
+  // rects so launching the flight needs no second layout pass after mount.
+  const unwrappedWidth =
+    rects.length > 0
+      ? rects.reduce((sum, rect) => sum + rect.width, 0)
+      : box.width;
+  const estimatedWidth = Math.min(
+    unwrappedWidth * (fontSize / headingFont),
+    maxWidth,
+  );
+
+  // The pill's settled centre. The header never transforms, and `offsetLeft`
+  // and friends are its own layout, so a pill still blooming at scale(0.92)
+  // lands the copy on the label instead of on a mid-transition box.
+  let pill: { x: number; y: number };
+  if (topic.offsetParent === bar) {
+    const borderLeft = Number.parseFloat(barStyles.borderLeftWidth) || 0;
+    const borderTop = Number.parseFloat(barStyles.borderTopWidth) || 0;
+    pill = {
+      x: barRect.left + borderLeft + topic.offsetLeft + topic.offsetWidth / 2,
+      y: barRect.top + borderTop + topic.offsetTop + topic.offsetHeight / 2,
+    };
+  } else {
+    const rect = topic.getBoundingClientRect();
+    pill = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+
+  // A heading that wraps at 320px/150% starts at the gutter, and its own first
+  // line is narrower than the copy: centring the copy on that line would push
+  // its leading edge past the screen. Held behind the gutter, a wrapped heading
+  // launches flush with it; a single-line one is already centred further in, so
+  // `Math.max` leaves it untouched.
+  const lineSpot: MorphSpot = {
+    x: Math.max(line.x, line.left + estimatedWidth / 2),
+    y: line.y,
+    scale: 1,
+  };
+
+  return {
+    fontSize,
+    fontFamily: headingStyles.fontFamily,
+    fontWeight: headingStyles.fontWeight,
+    letterSpacing: headingStyles.letterSpacing,
+    lineHeight: headingStyles.lineHeight,
+    maxWidth,
+    scale,
+    pill,
+    lineSpot,
+  };
 }
 
 /**
@@ -190,9 +216,8 @@ function stopMorph(flight: MorphFlight, releaseHeading: boolean) {
 
 /**
  * The live flight's own teardown, held at module scope so the shell can end a
- * stray copy. The ghost rides above the phone drawer's own layer, so opening
- * the menu within the flight's first frames would paint a title over it: the
- * drawer cancels it here, off the render path, and nothing re-renders.
+ * stray copy. Opening the menu or starting an edge swipe cancels it here, off
+ * the render path, and nothing re-renders.
  */
 let cancelLiveMorph: (() => void) | null = null;
 
@@ -201,45 +226,51 @@ export function cancelScrolledPageTitleMorph() {
   cancelLiveMorph?.();
 }
 
-/** Flies the copy between the heading's line and the pill's centre. */
-function startMorph({
+/**
+ * Mounts the heading copy inside the mobile shell header (never `document.body`)
+ * and flies it with zero post-mount layout reads.
+ */
+function launchMorph({
   heading,
   topic,
-  bar,
+  host,
+  measurement,
   undock,
   from,
   timing,
 }: {
   heading: PageHeading;
   topic: HTMLElement;
-  bar: HTMLElement;
+  host: HTMLElement;
+  measurement: MorphMeasurement;
   undock: boolean;
   from: MorphSpot | null;
   timing: { duration: number; easing: string };
 }): MorphFlight | null {
-  const { ghost, scale } = buildGhost(heading, topic);
-  if (typeof ghost.animate !== "function") {
-    ghost.remove();
-    return null;
-  }
-  const line = headingLine(heading.element, bar.getBoundingClientRect());
-  const pill = pillCentre(topic, bar);
-  const width = ghost.offsetWidth;
-  const height = ghost.offsetHeight;
+  const ghost = document.createElement("span");
+  if (typeof ghost.animate !== "function") return null;
+  ghost.className = "shell-page-topic-morph-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.textContent = heading.title;
+  ghost.style.fontSize = `${measurement.fontSize}px`;
+  ghost.style.fontFamily = measurement.fontFamily;
+  ghost.style.fontWeight = measurement.fontWeight;
+  ghost.style.letterSpacing = measurement.letterSpacing;
+  ghost.style.lineHeight = measurement.lineHeight;
+  ghost.style.maxWidth = `${measurement.maxWidth}px`;
+  host.append(ghost);
+
+  // `translate(-50%, -50%)` centres the ghost on each target point in CSS, so
+  // the flight never forces a second layout read after mounting the ghost.
   const frame = (spot: MorphSpot) =>
-    `translate(${spot.x - width / 2}px, ${spot.y - height / 2}px) scale(${spot.scale})`;
-  // A heading that wraps at 320px/150% starts at the gutter, and its own first
-  // line is narrower than the copy: centring the copy on that line would push
-  // its leading edge past the screen. Held behind the gutter, a wrapped heading
-  // launches flush with it; a single-line one is already centred further in, so
-  // `Math.max` leaves it untouched.
-  const lineSpot: MorphSpot = {
-    x: Math.max(line.x, line.left + width / 2),
-    y: line.y,
-    scale: 1,
+    `translate3d(${spot.x}px, ${spot.y}px, 0) translate(-50%, -50%) scale(${spot.scale})`;
+  const pillSpot: MorphSpot = {
+    x: measurement.pill.x,
+    y: measurement.pill.y,
+    scale: measurement.scale,
   };
-  const start: MorphSpot = from ?? (undock ? { ...pill, scale } : lineSpot);
-  const end: MorphSpot = undock ? lineSpot : { ...pill, scale };
+  const start: MorphSpot = from ?? (undock ? pillSpot : measurement.lineSpot);
+  const end: MorphSpot = undock ? measurement.lineSpot : pillSpot;
   let motion: Animation;
   try {
     motion = ghost.animate(
@@ -254,8 +285,8 @@ function startMorph({
     ghost.remove();
     return null;
   }
-  // The pill keeps its fill, its glass and its bloom; only the words wait for
-  // the copy, and meanwhile the real heading steps behind the pill.
+  // The pill keeps its fill and bloom while pausing live backdrop blur until
+  // the copy lands; meanwhile the real heading steps behind the pill.
   setDocked(heading.element, true);
   topic.dataset.morphing = "true";
   const flight: MorphFlight = {
@@ -326,22 +357,47 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
   );
 
   // The pill takes the title over where the heading left it and gives it back
-  // where it returns: one measured flight, launched on the same commit that
-  // flips the pill's visibility, so nothing paints twice.
+  // where it returns: all geometry and style reads happen first, followed by
+  // all DOM writes, so crossing the scroll threshold never thrashes layout.
   useLayoutEffect(() => {
     const previous = previousRef.current;
     previousRef.current =
       active && heading ? { heading, collapsed: visible } : null;
     if (heading) ownedRef.current = heading;
-    // A new page owns the heading now, so the outgoing one gets its text back.
-    if (previous && previous.heading !== heading) {
-      setDocked(previous.heading.element, false);
-    }
 
     const topic = topicRef.current;
     const bar = topic ? topic.closest(".mobile-shell-header") : null;
     const live = flightRef.current;
-    const carried = live ? liveSpot(live) : null;
+    const unchanged =
+      previous === null ||
+      previous.heading !== heading ||
+      previous.collapsed === visible;
+    const skipMorph =
+      !active ||
+      !heading ||
+      !topic ||
+      !(bar instanceof HTMLElement) ||
+      unchanged ||
+      reduced ||
+      // Search owns the header: its own morph is the only one that runs.
+      bar.dataset.searchOpen === "true";
+
+    // Phase 1: READ ALL geometry and computed styles before any DOM mutation.
+    const timing = skipMorph
+      ? null
+      : getMotionTiming(visible ? "enter" : "exit");
+    const canMorph = !skipMorph && timing !== null && timing.duration > 0;
+    const carried = canMorph && live ? liveSpot(live) : null;
+    const measurement =
+      canMorph && heading && topic && bar instanceof HTMLElement
+        ? measureMorph(heading, topic, bar)
+        : null;
+
+    // Phase 2: WRITE ALL DOM updates with zero further layout reads.
+    // A new page owns the heading now, so the outgoing one gets its text back.
+    if (previous && previous.heading !== heading) {
+      setDocked(previous.heading.element, false);
+    }
     flightRef.current = null;
     if (live) stopMorph(live, !visible);
 
@@ -352,33 +408,22 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
       if (heading) setDocked(heading.element, visible);
     };
 
-    const unchanged =
-      previous === null ||
-      previous.heading !== heading ||
-      previous.collapsed === visible;
     if (
-      !active ||
+      !measurement ||
       !heading ||
       !topic ||
       !(bar instanceof HTMLElement) ||
-      unchanged ||
-      reduced ||
-      // Search owns the header: its own morph is the only one that runs.
-      bar.dataset.searchOpen === "true" ||
-      topic.offsetWidth === 0
+      !timing
     ) {
       rest();
       return;
     }
-    const timing = getMotionTiming(visible ? "enter" : "exit");
-    if (timing.duration === 0) {
-      rest();
-      return;
-    }
-    const flight = startMorph({
+
+    const flight = launchMorph({
       heading,
       topic,
-      bar,
+      host: bar,
+      measurement,
       undock: !visible,
       from: carried,
       timing,

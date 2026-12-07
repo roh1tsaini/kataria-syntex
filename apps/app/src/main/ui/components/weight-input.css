@@ -5,11 +5,13 @@
 
 /* Phone full pages: the Scan action floats centered just above the soft
    keyboard, or above the page's bottom action bar, while a weight field has
-   focus. Solid surface, so no backdrop blur to pay for. Sheets dock their own
-   in-card Scan button instead of floating one. The pill keeps `bottom: 0` and
-   lifts on the GPU `translate` with the offset its scan row measured, so every
-   keyboard frame only recomposes; the `weight-scan-pill-in` keyframe keeps its
-   own `transform` and composes with that standalone `translate`. */
+   focus. It shares the floating navigation chrome glass surface and falls back
+   to an opaque fill under Solid surfaces, reduced transparency and high
+   contrast. Sheets dock their own in-card Scan button instead of floating one.
+   The pill keeps `bottom: 0` and lifts on the GPU `translate` with the offset
+   its scan row measured, so every keyboard frame only recomposes; the
+   `weight-scan-pill-in` keyframe keeps its own `transform` and composes with
+   that standalone `translate`. */
 .weight-scan-pill {
   position: fixed;
   z-index: 60;
@@ -43,6 +45,16 @@
     border-color var(--duration-fast) var(--ease-out);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .weight-scan-pill {
+    border-color: var(--navigation-control-border);
+    background: var(--navigation-control-surface);
+    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+    backdrop-filter: var(--navigation-control-backdrop-filter);
+    box-shadow: var(--shadow-glass);
+  }
 }
 
 /* Where the platform reports the keyboard in one step, the pill glides to the

@@ -285,10 +285,10 @@
   --check-border-w: 1.5px;
   --leading-body: 1.5;
   --leading-heading: 1.2;
-  --overlay-backdrop-filter: blur(3px);
-  --popover-backdrop-filter: blur(10px) saturate(135%);
-  --overlay-popover-tint: 88%;
-  --navigation-control-backdrop-filter: blur(10px) saturate(130%);
+  --overlay-backdrop-filter: blur(6px) saturate(125%);
+  --popover-backdrop-filter: blur(18px) saturate(185%);
+  --overlay-popover-tint: 74%;
+  --navigation-control-backdrop-filter: blur(18px) saturate(185%);
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
@@ -453,12 +453,12 @@
   --chip-active-border: color-mix(in srgb, var(--primary) 26%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--card) 72%,
+    var(--card) 58%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--foreground) 11%,
+    var(--foreground) 12%,
     transparent
   );
   --navigation-control-hover: color-mix(in srgb, var(--card) 90%, transparent);
@@ -514,7 +514,7 @@
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --sliding-thumb: var(--card);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 80%, transparent);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 66%, transparent);
   --scrim: rgb(15 17 28 / 42%);
   --overlay-scrim: rgb(15 17 28 / 22%);
   /* Plain scrim once overlays drop their backdrop blur. */
@@ -535,6 +535,14 @@
   --shadow-popover:
     0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
     0 18px 36px -10px rgb(20 24 44 / 16%);
+  --shadow-glass:
+    inset 0 1px 0 rgb(255 255 255 / 85%),
+    inset 0 0 0 1px rgb(255 255 255 / 42%), 0 4px 16px -4px rgb(20 24 44 / 12%),
+    0 1px 3px rgb(20 24 44 / 7%);
+  --shadow-glass-popover:
+    inset 0 1px 0 rgb(255 255 255 / 78%),
+    inset 0 0 0 1px rgb(255 255 255 / 32%),
+    0 12px 28px -8px rgb(20 24 44 / 14%), 0 2px 6px rgb(20 24 44 / 6%);
   /* The sliding page casts one clean edge across the sidebar it covers: a
      tight contact layer and a soft left spread, so the seam reads as a lifted
      page without drawing a ring around the screen. */
@@ -576,7 +584,8 @@
   --success-soft: color-mix(in srgb, var(--card), var(--success) 14%);
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 15%);
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 92%, transparent);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 62%, transparent);
+  --overlay-popover-tint: 70%;
   --scrim: rgb(4 6 12 / 65%);
   --overlay-scrim: rgb(4 6 12 / 46%);
   --overlay-scrim-solid: rgb(4 6 12 / 62%);
@@ -585,12 +594,12 @@
   --chip-active-border: color-mix(in srgb, var(--primary) 24%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--popover) 72%,
+    var(--popover) 54%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--foreground) 11%,
+    var(--foreground) 18%,
     transparent
   );
   --navigation-control-hover: color-mix(
@@ -607,6 +616,12 @@
   --shadow-popover:
     inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
     0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
+  --shadow-glass:
+    inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 8%),
+    0 6px 20px -4px rgb(0 0 0 / 52%), 0 1px 3px rgb(0 0 0 / 32%);
+  --shadow-glass-popover:
+    inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 0 0 1px rgb(255 255 255 / 7%),
+    0 14px 32px -8px rgb(0 0 0 / 56%), 0 2px 8px rgb(0 0 0 / 34%);
   --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
   --shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
@@ -833,38 +848,28 @@
   }
 }
 
-/* Phone glass. The two costliest pieces of a frosted surface are a backdrop
-   filter that covers the whole viewport, re-sampled on every frame of a sheet's
-   open or close animation, and the `saturate()` color-matrix pass layered on top
-   of a live blur. Phone drops the first and runs the second as one 6px pass,
-   which still samples the live content under the surface. A 6px pass scatters
-   less of what it covers than the wide 10px pass, so the navigation tint
-   carries more of the card tone to keep circles and the title pill readable over
-   scrolling content. Sheets, dialogs and action sheets keep a clean dimmed
-   scrim instead. These tokens sit before every reduced transparency, Solid
-   surfaces, High and Maximum contrast, OS high contrast and forced-colors block
-   below, so each of those still replaces them with an opaque surface and no
-   blur. */
+/* Phone glass and float elevation. Floating navigation chrome and popovers keep
+   saturated frosted glass at 16px blur and inherit their translucent fills
+   from `:root` and `.dark`, while settled modal overlays add a light 6px
+   backdrop blur once open (never during enter or exit frames). Phone also
+   tightens `--shadow-float` to two short layers to cut mobile GPU fill-rate on
+   sheets and dialogs. These tokens sit before every reduced transparency,
+   Solid surfaces, High and Maximum contrast, OS high contrast and
+   forced-colors block below, so each of those still replaces them with an
+   opaque surface and no blur. */
 @media (width < 768px) {
   :root,
   [data-skin] {
-    --overlay-backdrop-filter: none;
-    --overlay-scrim: var(--overlay-scrim-solid);
-    --popover-backdrop-filter: blur(6px);
-    --navigation-control-backdrop-filter: blur(6px);
-    --navigation-control-surface: color-mix(
-      in srgb,
-      var(--card) 82%,
-      transparent
-    );
+    --overlay-backdrop-filter: blur(6px) saturate(120%);
+    --popover-backdrop-filter: blur(16px) saturate(185%);
+    --navigation-control-backdrop-filter: blur(16px) saturate(185%);
+    --shadow-float:
+      0 12px 28px -6px rgb(20 24 44 / 18%), 0 2px 8px rgb(20 24 44 / 8%);
   }
   .dark,
   .dark [data-skin] {
-    --navigation-control-surface: color-mix(
-      in srgb,
-      var(--popover) 78%,
-      transparent
-    );
+    --shadow-float:
+      0 14px 32px -6px rgb(0 0 0 / 58%), 0 2px 10px rgb(0 0 0 / 36%);
   }
 }
 
@@ -1001,7 +1006,6 @@
     font-size: 100%;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
     font-optical-sizing: auto;
     /* Orientation changes and wide tables never inflate the text scale. */
     -webkit-text-size-adjust: 100%;
@@ -1240,7 +1244,7 @@
     [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
     [data-slot="alert-dialog-overlay"],
     [data-slot="field-action-sheet-overlay"]
-  ) {
+  ):not([data-starting-style], [data-ending-style], [data-closed]) {
     -webkit-backdrop-filter: var(--overlay-backdrop-filter);
     backdrop-filter: var(--overlay-backdrop-filter);
   }
@@ -1254,6 +1258,7 @@
       transparent
     );
     background-clip: padding-box;
+    box-shadow: var(--shadow-glass-popover);
   }
 }
 
@@ -1420,6 +1425,15 @@
     --control-border-hover: var(--input-hover);
     --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
     --phone-bar-surface: var(--background);
+    --shadow-glass: var(--shadow-control);
+    --shadow-glass-popover: var(--shadow-popover);
+  }
+  .dark,
+  .dark [data-skin],
+  :root.dark[data-border-contrast="subtle"],
+  :root.dark[data-border-contrast="subtle"]
+    [data-skin]:not([data-mode-preview]) {
+    --navigation-control-surface: var(--popover);
   }
 }
 @media (prefers-reduced-transparency: reduce),
@@ -1709,9 +1723,24 @@
   --popover-backdrop-filter: none;
   --overlay-popover-tint: 100%;
   --overlay-scrim: var(--overlay-scrim-solid);
+  --shadow-glass: var(--shadow-control);
+  --shadow-glass-popover: var(--shadow-popover);
   /* The dark surface edge is depth decoration, not information: these
      settings keep every card one flat fill with its own edge. */
   --surface-edge: none;
+}
+:root.dark:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  ),
+:root.dark:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  )
+  [data-skin]:not([data-mode-preview]) {
+  --navigation-control-surface: var(--popover);
 }
 /* OS high contrast is a floor above every skin palette and app contrast
    setting, in both light and dark modes. Doubling :root lifts the floor to

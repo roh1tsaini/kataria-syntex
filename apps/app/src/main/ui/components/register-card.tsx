@@ -93,6 +93,32 @@ function RegisterMoreMenu({
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
+  const [sheetMounted, setSheetMounted] = useState(false);
+  const pendingOpen = useRef(false);
+
+  // Mount the phone action sheet only after the first tap, then flip `open`
+  // synchronously before paint so Base UI still runs its `[data-starting-style]`
+  // entrance animation; `onOpenChangeComplete(false)` unmounts it after exit.
+  useLayoutEffect(() => {
+    if (!phone) {
+      pendingOpen.current = false;
+      setSheetMounted(false);
+      return;
+    }
+    if (!sheetMounted || !pendingOpen.current) return;
+    pendingOpen.current = false;
+    setOpen(true);
+  }, [phone, sheetMounted]);
+
+  const openPhoneSheet = () => {
+    if (sheetMounted) {
+      setOpen(true);
+    } else {
+      pendingOpen.current = true;
+      setSheetMounted(true);
+    }
+  };
+
   const trigger = (
     <Button
       type="button"
@@ -101,12 +127,12 @@ function RegisterMoreMenu({
       aria-label={`More actions for ${record}`}
       aria-haspopup="dialog"
       aria-expanded={open}
-      onClick={phone ? () => setOpen(true) : undefined}
+      onClick={phone ? openPhoneSheet : undefined}
     >
       <Ellipsis aria-hidden />
     </Button>
   );
-  const items = (
+  const renderItems = () => (
     <div
       className={phone ? "action-sheet-options" : "register-menu"}
       role="group"
@@ -138,9 +164,18 @@ function RegisterMoreMenu({
     return (
       <>
         {trigger}
-        <FieldActionSheet open={open} onOpenChange={setOpen} title={record}>
-          {items}
-        </FieldActionSheet>
+        {sheetMounted && (
+          <FieldActionSheet
+            open={open}
+            onOpenChange={setOpen}
+            onOpenChangeComplete={(next) => {
+              if (!next && !pendingOpen.current) setSheetMounted(false);
+            }}
+            title={record}
+          >
+            {renderItems()}
+          </FieldActionSheet>
+        )}
       </>
     );
   return (
@@ -151,7 +186,7 @@ function RegisterMoreMenu({
         collisionPadding={12}
         className="register-menu-popover"
       >
-        {items}
+        {renderItems()}
       </PopoverContent>
     </Popover>
   );

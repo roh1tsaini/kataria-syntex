@@ -29,14 +29,18 @@ export function useSmallScreen() {
 export function FieldActionSheet({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   title,
   selectedLabel,
   children,
   initialFocus,
   returnFocusRef,
+  keepMounted = false,
+  forceOverlay = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
   title: string;
   selectedLabel?: string;
   children: ReactNode;
@@ -44,6 +48,12 @@ export function FieldActionSheet({
   /** The field that opened the choice. Taps do not always focus a button,
    *  so the opener is the surest place to return to. */
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Keep the portal mounted while closed. Defaults to false so closed sheets
+   *  leave no hidden portals on `document.body`. */
+  keepMounted?: boolean;
+  /** Render the backdrop even when opened inside a parent Base UI Dialog or
+   *  Drawer (for example the phone company picker over the navigation drawer). */
+  forceOverlay?: boolean;
 }) {
   const parent = useContext(SheetHostContext);
   const id = useId();
@@ -191,19 +201,15 @@ export function FieldActionSheet({
         }
         onOpenChange(next);
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      {/* The portal stays mounted while the sheet is closed on purpose. The
-          sheet's backdrop is a body-level `z-50` sibling of the phone drawer's
-          portal, and equal layers paint in portal order: mounting a sheet's
-          portal when it first opens puts it after the drawer only when the
-          drawer is not the one opening it — the company picker rendered inside
-          the drawer would then sit under it. Keeping the portal from mount
-          keeps that order fixed, and the morph controller (sheet-morph.ts)
-          only ever reads the popup, which Base UI mounts on open either way. */}
-      <DialogPortal keepMounted>
-        {/* The company picker needs its own backdrop over the drawer. */}
+      {/* Closed sheets leave their portals unmounted by default so scrolling
+          registers never keep hidden body-level portals around. Base UI keeps
+          the portal mounted through `[data-ending-style]` exit transitions and
+          unmounts it once closed. */}
+      <DialogPortal keepMounted={keepMounted}>
         <DialogOverlay
-          forceRender
+          forceRender={keepMounted || forceOverlay}
           data-slot="field-action-sheet-overlay"
           className="w-screen"
         />

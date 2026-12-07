@@ -299,9 +299,11 @@ export function AppearancePreview() {
             Sent for dyeing · 86.00 kg
           </span>
         </span>
-        <span className="appearance-preview-bar">
-          <span>2 lots</span>
-          <span className="appearance-preview-bar-total">228.50 kg</span>
+        <span className="appearance-preview-surface-stage">
+          <span className="appearance-preview-bar">
+            <span>2 lots</span>
+            <span className="appearance-preview-bar-total">228.50 kg</span>
+          </span>
         </span>
       </div>
     </div>

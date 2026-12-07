@@ -15,7 +15,6 @@ import {
   type ReactNode,
 } from "react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import type { VirtualItem } from "@tanstack/react-virtual";
 
 import {
   ArrowUpFromLine,
@@ -139,9 +138,6 @@ import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { cn } from "@/ui/lib/cn";
 import { referenceLabel } from "@/ui/lib/reference-label";
 
-/** Stands in for a window that is not on screen, so the presentation the person
-    is not looking at stays cold. */
-const NO_WINDOW_ROWS: readonly VirtualItem[] = [];
 const EMPTY_STOCK: Record<string, RawStockSummary> = {};
 const EMPTY_ENTRIES: RawEntry[] = [];
 const EMPTY_FILTERS: RawEntryFilters = {
@@ -495,6 +491,170 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
   );
 });
 
+/** Owns the phone card virtualizer so scrolling never re-renders RawMaterialPage chrome. */
+const RawMaterialCardList = memo(function RawMaterialCardList({
+  entries,
+  windowKey,
+  stock,
+  openDetail,
+  rawActions,
+}: {
+  entries: readonly RawEntry[];
+  windowKey: string;
+  stock: Record<string, RawStockSummary>;
+  openDetail: (entry: RawEntry) => void;
+  rawActions: (entry: RawEntry) => readonly RegisterAction[];
+}) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(entries, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <ul
+      ref={listRef}
+      className="receipt-cards register-virtual-list"
+      style={{ height: cardsHeight }}
+    >
+      {cardsItems.map((virtualRow) => {
+        const entry = entries[virtualRow.index];
+        return (
+          <ReceiptRegisterRow
+            key={entry.id}
+            entry={entry}
+            index={virtualRow.index}
+            isLast={virtualRow.index === entries.length - 1}
+            start={virtualRow.start}
+            measure={cardsWindow.measureElement}
+            summary={stock[entry.id]}
+            openDetail={openDetail}
+            rawActions={rawActions}
+          />
+        );
+      })}
+    </ul>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders RawMaterialPage chrome. */
+const RawMaterialTableList = memo(function RawMaterialTableList({
+  entries,
+  windowKey,
+  activeCompanyName,
+  sort,
+  onSortChange,
+  stock,
+  openDetail,
+  rawActions,
+  footer,
+}: {
+  entries: readonly RawEntry[];
+  windowKey: string;
+  activeCompanyName: string | undefined;
+  sort: RegisterSort<RawEntrySortKey>;
+  onSortChange: (next: RegisterSort<RawEntrySortKey>) => void;
+  stock: Record<string, RawStockSummary>;
+  openDetail: (entry: RawEntry) => void;
+  rawActions: (entry: RawEntry) => readonly RegisterAction[];
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(entries, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Raw material records"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table raw-material-table">
+        <caption className="sr-only">
+          Raw material received
+          {activeCompanyName ? ` for ${activeCompanyName}` : ""}
+        </caption>
+        <thead>
+          <tr>
+            <SortableHeading
+              column="supplierName"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Sender
+            </SortableHeading>
+            <SortableHeading
+              column="lotNo"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="register-col-lot"
+            >
+              Lot / denier
+            </SortableHeading>
+            <SortableHeading
+              column="ownerName"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="register-col-owner register-owner-cell"
+            >
+              Owner
+            </SortableHeading>
+            <SortableHeading
+              column="date"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="register-col-date"
+            >
+              Date
+            </SortableHeading>
+            <SortableHeading
+              column="netKg"
+              sort={sort}
+              onSortChange={onSortChange}
+              numeric
+              className="register-col-weight text-right"
+            >
+              Net kg
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={6}
+            renderRow={(virtualRow) => {
+              const entry = entries[virtualRow.index];
+              return (
+                <ReceiptRegisterRow
+                  key={entry.id}
+                  entry={entry}
+                  index={virtualRow.index}
+                  isLast={virtualRow.index === entries.length - 1}
+                  measure={tableWindow.measureElement}
+                  summary={stock[entry.id]}
+                  openDetail={openDetail}
+                  rawActions={rawActions}
+                />
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={6} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 export function RawMaterialPage() {
   const navigate = useNavigate();
   const user = useAuth((state) => state.user);
@@ -841,30 +1001,6 @@ export function RawMaterialPage() {
       total={summary?.count ?? 0}
     />
   );
-  const tableWindow = useRegisterWindow(
-    filteredEntries,
-    sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: view === "list" && !phone, windowKey: viewKey },
-  );
-  const cardsWindow = useRegisterWindow(filteredEntries, sentinelRef, 132, {
-    enabled: view === "list" && phone,
-    windowKey: viewKey,
-  });
-  // Only the list on screen computes its window; the board and the other
-  // presentation stay cold until they are shown.
-  const tableActive = view === "list" && !phone;
-  const cardsActive = view === "list" && phone;
-  const tableItems = tableActive
-    ? tableWindow.getVirtualItems()
-    : NO_WINDOW_ROWS;
-  const tableBottom = tableActive
-    ? tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0)
-    : 0;
-  const cardsItems = cardsActive
-    ? cardsWindow.getVirtualItems()
-    : NO_WINDOW_ROWS;
-  const cardsHeight = cardsActive ? cardsWindow.getTotalSize() : 0;
   const filterOptions = useMemo(() => {
     const suppliers = new Map<string, string>();
     const owners = new Map<string, string>();
@@ -889,54 +1025,87 @@ export function RawMaterialPage() {
       ],
     };
   }, [activeFacets]);
-  const activeFilters = [
-    ...(filters.supplierId
-      ? [
-          {
-            key: "supplier",
-            label: `Sender: ${filterOptions.suppliers.find((option) => option.value === filters.supplierId)?.label ?? filters.supplierId}`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, supplierId: "" })),
-          },
-        ]
-      : []),
-    ...(filters.ownerId
-      ? [
-          {
-            key: "owner",
-            label: `Owner: ${filterOptions.owners.find((option) => option.value === filters.ownerId)?.label ?? filters.ownerId}`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, ownerId: "" })),
-          },
-        ]
-      : []),
-    ...(filters.denier
-      ? [
-          {
-            key: "denier",
-            label: `Denier: ${filters.denier}`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, denier: "" })),
-          },
-        ]
-      : []),
-    ...(filters.period !== "all"
-      ? [
-          {
-            key: "period",
-            label: `Received: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
-            onRemove: () =>
-              setFilters((current) => ({ ...current, period: "all" })),
-          },
-        ]
-      : []),
-  ];
-  const clearAll = () => {
+  const activeFilters = useMemo(
+    () => [
+      ...(filters.supplierId
+        ? [
+            {
+              key: "supplier",
+              label: `Sender: ${filterOptions.suppliers.find((option) => option.value === filters.supplierId)?.label ?? filters.supplierId}`,
+              onRemove: () =>
+                setFilters((current) => ({ ...current, supplierId: "" })),
+            },
+          ]
+        : []),
+      ...(filters.ownerId
+        ? [
+            {
+              key: "owner",
+              label: `Owner: ${filterOptions.owners.find((option) => option.value === filters.ownerId)?.label ?? filters.ownerId}`,
+              onRemove: () =>
+                setFilters((current) => ({ ...current, ownerId: "" })),
+            },
+          ]
+        : []),
+      ...(filters.denier
+        ? [
+            {
+              key: "denier",
+              label: `Denier: ${filters.denier}`,
+              onRemove: () =>
+                setFilters((current) => ({ ...current, denier: "" })),
+            },
+          ]
+        : []),
+      ...(filters.period !== "all"
+        ? [
+            {
+              key: "period",
+              label: `Received: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+              onRemove: () =>
+                setFilters((current) => ({ ...current, period: "all" })),
+            },
+          ]
+        : []),
+    ],
+    [filters, filterOptions],
+  );
+  const clearFilters = useCallback(() => setFilters(EMPTY_FILTERS), []);
+  const clearAll = useCallback(() => {
     setSearch("");
     setFilters(EMPTY_FILTERS);
-  };
+  }, []);
   const weights = summary ?? { knownKg: 0, unweighedCount: 0 };
   const supplierCount = summary?.supplierCount ?? 0;
+  const metrics = useMemo(
+    () => [
+      {
+        label: weights.unweighedCount ? "Known received" : "Total received",
+        value: entries === null ? undefined : fmtKg(weights.knownKg),
+        unit: "kg",
+        detail: weights.unweighedCount
+          ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
+          : undefined,
+      },
+      {
+        label: "Receipts",
+        singular: "Receipt",
+        value: entries === null ? undefined : fmtInt(summary?.count ?? 0),
+      },
+      {
+        label: "Senders",
+        singular: "Sender",
+        value: entries === null ? undefined : fmtInt(supplierCount),
+      },
+    ],
+    [
+      entries,
+      weights.knownKg,
+      weights.unweighedCount,
+      summary?.count,
+      supplierCount,
+    ],
+  );
   const activeCompanyName = useMemo(
     () => companies.find((company) => company.id === activeCompanyId)?.name,
     [companies, activeCompanyId],
@@ -1417,33 +1586,7 @@ export function RawMaterialPage() {
                   className="register-summary"
                   filtered={Boolean(searchQuery.trim() || activeFilters.length)}
                   pending={register.isPlaceholderData}
-                  metrics={[
-                    {
-                      label: weights.unweighedCount
-                        ? "Known received"
-                        : "Total received",
-                      value:
-                        entries === null ? undefined : fmtKg(weights.knownKg),
-                      unit: "kg",
-                      detail: weights.unweighedCount
-                        ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
-                        : undefined,
-                    },
-                    {
-                      label: "Receipts",
-                      singular: "Receipt",
-                      value:
-                        entries === null
-                          ? undefined
-                          : fmtInt(summary?.count ?? 0),
-                    },
-                    {
-                      label: "Senders",
-                      singular: "Sender",
-                      value:
-                        entries === null ? undefined : fmtInt(supplierCount),
-                    },
-                  ]}
+                  metrics={metrics}
                 />
               )}
 
@@ -1461,7 +1604,7 @@ export function RawMaterialPage() {
                   sortOptions={SORT_OPTIONS}
                   onSortChange={setSort}
                   filters={activeFilters}
-                  onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                  onClearFilters={clearFilters}
                   onClearAll={clearAll}
                   viewControl={
                     <RegisterViewControl value={view} onChange={setView} />
@@ -1559,124 +1702,25 @@ export function RawMaterialPage() {
                           renderCard={renderBoardCard}
                         />
                       ) : phone ? (
-                        <ul
-                          className="receipt-cards register-virtual-list"
-                          style={{ height: cardsHeight }}
-                        >
-                          {cardsItems.map((virtualRow) => {
-                            const entry = filteredEntries[virtualRow.index];
-                            return (
-                              <ReceiptRegisterRow
-                                key={entry.id}
-                                entry={entry}
-                                index={virtualRow.index}
-                                isLast={
-                                  virtualRow.index ===
-                                  filteredEntries.length - 1
-                                }
-                                start={virtualRow.start}
-                                measure={cardsWindow.measureElement}
-                                summary={stock[entry.id]}
-                                openDetail={openDetail}
-                                rawActions={rawActions}
-                              />
-                            );
-                          })}
-                        </ul>
+                        <RawMaterialCardList
+                          entries={filteredEntries}
+                          windowKey={viewKey}
+                          stock={stock}
+                          openDetail={openDetail}
+                          rawActions={rawActions}
+                        />
                       ) : (
-                        <RegisterTable
-                          label="Raw material records"
-                          criteriaKey={viewKey}
+                        <RawMaterialTableList
+                          entries={filteredEntries}
+                          windowKey={viewKey}
+                          activeCompanyName={activeCompanyName}
+                          sort={sort}
+                          onSortChange={setSort}
+                          stock={stock}
+                          openDetail={openDetail}
+                          rawActions={rawActions}
                           footer={revealEnd}
-                        >
-                          <table className="data-table raw-material-table">
-                            <caption className="sr-only">
-                              Raw material received
-                              {activeCompanyName
-                                ? ` for ${activeCompanyName}`
-                                : ""}
-                            </caption>
-                            <thead>
-                              <tr>
-                                <SortableHeading
-                                  column="supplierName"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                >
-                                  Sender
-                                </SortableHeading>
-                                <SortableHeading
-                                  column="lotNo"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  className="register-col-lot"
-                                >
-                                  Lot / denier
-                                </SortableHeading>
-                                <SortableHeading
-                                  column="ownerName"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  className="register-col-owner register-owner-cell"
-                                >
-                                  Owner
-                                </SortableHeading>
-                                <SortableHeading
-                                  column="date"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  className="register-col-date"
-                                >
-                                  Date
-                                </SortableHeading>
-                                <SortableHeading
-                                  column="netKg"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  numeric
-                                  className="register-col-weight text-right"
-                                >
-                                  Net kg
-                                </SortableHeading>
-                                <th
-                                  scope="col"
-                                  className="register-col-actions text-right"
-                                >
-                                  Actions
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <RegisterWindowRows
-                                items={tableItems}
-                                colSpan={6}
-                                renderRow={(virtualRow) => {
-                                  const entry =
-                                    filteredEntries[virtualRow.index];
-                                  return (
-                                    <ReceiptRegisterRow
-                                      key={entry.id}
-                                      entry={entry}
-                                      index={virtualRow.index}
-                                      isLast={
-                                        virtualRow.index ===
-                                        filteredEntries.length - 1
-                                      }
-                                      measure={tableWindow.measureElement}
-                                      summary={stock[entry.id]}
-                                      openDetail={openDetail}
-                                      rawActions={rawActions}
-                                    />
-                                  );
-                                }}
-                              />
-                              <RegisterVirtualSpacer
-                                height={tableBottom}
-                                colSpan={6}
-                              />
-                            </tbody>
-                          </table>
-                        </RegisterTable>
+                        />
                       )}
 
                       {presentation !== "table" && revealEnd}

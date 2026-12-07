@@ -8,7 +8,8 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import {
   computeSheetKeyboardAdjustment,
   getKeyboardInsetState,
@@ -185,16 +186,23 @@ export function useSheetResizeMotion(enabled: boolean) {
   useLayoutEffect(() => {
     if (!enabled || !element) return;
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const reducedMotion = reducedMotionList();
     const height = () => element.getBoundingClientRect().height;
     const isOpen = () => !element.hidden && element.hasAttribute("data-open");
     let target = isOpen() ? height() : null;
     let animation: Animation | null = null;
+    let animFrom = 0;
+    let animTo = 0;
     let unlock = 0;
+
+    const syncTargetFrame = createLayoutFrame(() => {
+      if (!animation) target = isOpen() ? height() : null;
+    });
 
     function reset() {
       if (unlock) cancelAnimationFrame(unlock);
       unlock = 0;
+      syncTargetFrame.cancel();
       animation?.cancel();
       animation = null;
       target = isOpen() ? height() : null;
@@ -202,27 +210,28 @@ export function useSheetResizeMotion(enabled: boolean) {
 
     function morph() {
       if (!element) return;
-      const displayed = height();
-      const previous = target;
       const running = animation?.playState === "running" ? animation : null;
-      if (running?.effect) {
-        // Measure the natural size without restarting an unchanged animation.
-        const effect = running.effect;
-        running.effect = null;
-        target = height();
-        running.effect = effect;
-      } else {
-        target = displayed;
+      let from: number | null = target;
+      if (running) {
+        // Compute the currently displayed animated height from WAAPI progress
+        // instead of toggling `running.effect = null` (which forces an extra
+        // synchronous style/layout flush).
+        const progress = running.effect?.getComputedTiming().progress;
+        from =
+          typeof progress === "number"
+            ? animFrom + (animTo - animFrom) * progress
+            : animTo;
+        running.cancel();
+        animation = null;
       }
-      if (previous === null || Math.abs(target - previous) < 1) return;
+      const nextTarget = height();
+      target = nextTarget;
+      if (from === null || Math.abs(nextTarget - from) < 4) return;
 
-      const from = running ? displayed : previous;
-      animation?.cancel();
-      animation = null;
-      if (Math.abs(target - from) < 1) return;
-
+      animFrom = from;
+      animTo = nextTarget;
       const next = element.animate(
-        [{ height: `${from}px` }, { height: `${target}px` }],
+        [{ height: `${from}px` }, { height: `${nextTarget}px` }],
         { ...getMotionTiming("enter"), fill: "backwards" },
       );
       animation = next;
@@ -245,14 +254,14 @@ export function useSheetResizeMotion(enabled: boolean) {
     }
 
     const content = new MutationObserver((records) => {
-      if (!isOpen() || reducedMotion.matches) {
+      if (!isOpen() || reducedMotion?.matches) {
         reset();
         return;
       }
       if (!changedStructure(records, element)) {
-        // Typing resizes the sheet without motion; keep the resting size so
-        // the next step switch starts from what is on screen.
-        if (!animation) target = height();
+        // Typing in a filter/search input resizes the list without motion;
+        // ResizeObserver updates `target` from `borderBoxSize` without forcing
+        // a synchronous layout read on every keystroke.
         return;
       }
       schedule();
@@ -267,13 +276,24 @@ export function useSheetResizeMotion(enabled: boolean) {
     // Font and viewport changes update the resting size without animating;
     // while the keyboard covers the viewport they also resync the lift and
     // covered height to the new geometry.
-    const size = new ResizeObserver(() => {
-      if (!animation) target = isOpen() ? height() : null;
-      if (getKeyboardInsetState().inset > 0) scheduleKeyboardLift();
+    const size = new ResizeObserver((entries) => {
+      if (!animation) {
+        if (!isOpen()) {
+          target = null;
+        } else {
+          const blockSize = entries.at(-1)?.borderBoxSize?.[0]?.blockSize;
+          if (typeof blockSize === "number" && blockSize > 0) {
+            target = blockSize;
+          } else {
+            syncTargetFrame.schedule();
+          }
+        }
+      }
+      if (getKeyboardInsetState().inset > 0) keyboardLiftFrame.schedule();
     });
     size.observe(element);
     window.addEventListener("resize", reset);
-    reducedMotion.addEventListener("change", reset);
+    reducedMotion?.addEventListener("change", reset);
 
     // The shared keyboard state measures the covered viewport once; this
     // controller turns it into the minimal island adjustment. Custom
@@ -284,7 +304,9 @@ export function useSheetResizeMotion(enabled: boolean) {
     let writtenLift: string | null = null;
     let writtenPad: string | null = null;
     let writtenCovered: string | null = null;
-    let liftFrame = 0;
+    let lastLiftedField: HTMLElement | null = null;
+    let lastLiftedInset = 0;
+    let lastLiftedVisibleBottom = 0;
 
     const setSheetVar = (
       name:
@@ -310,6 +332,9 @@ export function useSheetResizeMotion(enabled: boolean) {
     const clearKeyboardAdjustment = () => {
       currentLift = 0;
       currentPad = 0;
+      lastLiftedField = null;
+      lastLiftedInset = 0;
+      lastLiftedVisibleBottom = 0;
       setSheetVar("--sheet-keyboard-lift", null);
       setSheetVar("--sheet-keyboard-pad", null);
       setSheetVar("--sheet-keyboard-covered", null);
@@ -535,6 +560,9 @@ export function useSheetResizeMotion(enabled: boolean) {
       }
 
       // Batch all DOM writes after reads.
+      lastLiftedField = field;
+      lastLiftedInset = inset;
+      lastLiftedVisibleBottom = visibleBottom;
       if (field) {
         currentLift = nextLift;
         setSheetVar("--sheet-keyboard-lift", `${nextLift}px`);
@@ -549,18 +577,25 @@ export function useSheetResizeMotion(enabled: boolean) {
     };
 
     // Keyboard, focus and caret updates share one coalesced read per frame.
-    const scheduleKeyboardLift = () => {
-      if (liftFrame) return;
-      liftFrame = requestAnimationFrame(() => {
-        liftFrame = 0;
-        applyKeyboardLift();
-      });
-    };
+    const keyboardLiftFrame = createLayoutFrame(applyKeyboardLift);
+    const scheduleKeyboardLift = () => keyboardLiftFrame.schedule();
 
     const onSelectionChange = () => {
-      if (getKeyboardInsetState().inset <= 0) return;
+      const { inset, visibleBottom } = getKeyboardInsetState();
+      if (inset <= 0) return;
       const active = document.activeElement;
       if (!(active instanceof HTMLElement) || !element.contains(active)) return;
+      // Typing in the already-lifted field fires `selectionchange` on every
+      // character; skip the ancestor walk when focus and keyboard inset did
+      // not change. Focus switches, keyboard moves and sheet resizes still
+      // schedule via `focusin`, `subscribeKeyboardInsetState` and `size`.
+      if (
+        active === lastLiftedField &&
+        inset === lastLiftedInset &&
+        visibleBottom === lastLiftedVisibleBottom
+      ) {
+        return;
+      }
       scheduleKeyboardLift();
     };
 
@@ -572,11 +607,12 @@ export function useSheetResizeMotion(enabled: boolean) {
 
     return () => {
       if (unlock) cancelAnimationFrame(unlock);
+      syncTargetFrame.cancel();
       content.disconnect();
       size.disconnect();
       window.removeEventListener("resize", reset);
-      reducedMotion.removeEventListener("change", reset);
-      if (liftFrame) cancelAnimationFrame(liftFrame);
+      reducedMotion?.removeEventListener("change", reset);
+      keyboardLiftFrame.cancel();
       unsubscribeKeyboard();
       element.removeEventListener("focusin", scheduleKeyboardLift);
       document.removeEventListener("selectionchange", onSelectionChange);

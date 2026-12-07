@@ -57,7 +57,7 @@ import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
 import { Button } from "@/ui/components/ui/button";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import "./choice-page.css";
 
 /** Close field layers when the navigation launcher opens. */
@@ -348,7 +348,9 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
           ): element is HTMLElement =>
             element instanceof HTMLElement &&
             element.isConnected &&
-            element.offsetParent !== null;
+            element.getClientRects().length > 0 &&
+            element.closest("[hidden], [inert]") === null &&
+            getComputedStyle(element).visibility !== "hidden";
           const fallback = [
             document.querySelector<HTMLElement>(".mobile-search-circle"),
             document.querySelector<HTMLElement>(".shell-search-trigger"),
@@ -722,6 +724,15 @@ const SearchRow = memo(function SearchRow({
   );
 });
 
+function readFreshSearchCache(
+  queryKey: readonly unknown[],
+): SearchResponse | undefined {
+  const cached = appQueryClient.getQueryData<SearchResponse>(queryKey);
+  if (!cached) return undefined;
+  const updatedAt = appQueryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+  return Date.now() - updatedAt < 30_000 ? cached : undefined;
+}
+
 function RouteSearchList({
   request,
   close,
@@ -744,9 +755,7 @@ function RouteSearchList({
   const localInputRef = useRef<HTMLInputElement>(null);
   const inputRef = suppliedInputRef ?? localInputRef;
   const [phase, setPhase] = useState<"closed" | "open">(() =>
-    !closing && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "open"
-      : "closed",
+    !closing && (reducedMotionList()?.matches ?? false) ? "open" : "closed",
   );
   const inputId = useId().replaceAll(":", "");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -783,15 +792,12 @@ function RouteSearchList({
   }, [phone]);
   const closeCompleteRef = useRef(onCloseComplete);
   closeCompleteRef.current = onCloseComplete;
-  const pillRef = useRef<HTMLDivElement>(null);
   // The phone search page is a dialog the shell's shortcut and tab guards have
   // to see; the wide launcher registers through its own `DialogContent`.
   const dialogRef = useDialogRef();
   useLayoutEffect(() => {
     if (!phone) return;
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reduced = reducedMotionList()?.matches ?? false;
     if (closing) {
       if (reduced) {
         closeCompleteRef.current?.();
@@ -808,10 +814,16 @@ function RouteSearchList({
       setPhase("open");
       return;
     }
-    // Commit the starting morph frame synchronously, then open in a single step.
-    pillRef.current?.getBoundingClientRect();
-    const raf = requestAnimationFrame(() => setPhase("open"));
-    return () => cancelAnimationFrame(raf);
+    // Let the closed starting frame paint once without forcing a synchronous
+    // layout flush, then flip to open on the following frame.
+    let innerRaf = 0;
+    const outerRaf = requestAnimationFrame(() => {
+      innerRaf = requestAnimationFrame(() => setPhase("open"));
+    });
+    return () => {
+      cancelAnimationFrame(outerRaf);
+      if (innerRaf) cancelAnimationFrame(innerRaf);
+    };
   }, [phone, closing]);
   const allowed = useMemo<SearchCategory[]>(
     () => [
@@ -873,26 +885,15 @@ function RouteSearchList({
     ],
     [user?.id, companyId, serverCategory, trimmed],
   );
-  /** The response the cache holds for these words, kept with the key it was
-      read for. The cache stamp and the clock are read in a layout effect:
-      render stays pure, and a layout pass still lands before the browser
-      paints, so a warm cache shows its rows on the first frame instead of
-      flashing the searching status. */
-  const [warmCache, setWarmCache] = useState<{
-    key: readonly unknown[];
-    data: SearchResponse;
-  } | null>(null);
-  useLayoutEffect(() => {
-    const cached = appQueryClient.getQueryData<SearchResponse>(queryKey);
-    const updatedAt =
-      appQueryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
-    setWarmCache(
-      cached && Date.now() - updatedAt < 30_000
-        ? { key: queryKey, data: cached }
-        : null,
-    );
-  }, [queryKey]);
-  const fresh = warmCache?.key === queryKey ? warmCache.data : undefined;
+  // Read warm query cache directly in one render pass instead of triggering a
+  // second synchronous render via `useLayoutEffect` + `setState` on every keystroke.
+  const fresh = useMemo(
+    () =>
+      trimmed && filter.id !== "settings"
+        ? readFreshSearchCache(queryKey)
+        : undefined,
+    [trimmed, filter.id, queryKey],
+  );
   useEffect(() => {
     if (!phone || closing) return;
     const handleKey = (event: KeyboardEvent) => {
@@ -939,7 +940,6 @@ function RouteSearchList({
   useEffect(() => {
     if (!trimmed || filter.id === "settings") return;
     if (fresh) {
-      setHits(Object.values(fresh).flat());
       setLoading(false);
       setError(false);
       return;
@@ -1283,11 +1283,7 @@ function RouteSearchList({
           inert={closing}
           aria-hidden={closing || undefined}
         >
-          <div
-            ref={pillRef}
-            className="phone-search-pill"
-            data-phone-search-pill="true"
-          >
+          <div className="phone-search-pill" data-phone-search-pill="true">
             <Search
               className="size-(--icon-size) shrink-0 text-muted-foreground"
               aria-hidden

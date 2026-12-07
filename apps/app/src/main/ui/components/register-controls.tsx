@@ -67,6 +67,7 @@ import {
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { cn } from "@/ui/lib/cn";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming } from "@/ui/lib/motion";
 
 export const REGISTER_PERIOD_OPTIONS = [
@@ -316,6 +317,29 @@ export function RegisterToolbar<Key extends string>({
 }) {
   const phone = useFormFactor();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersMounted, setFiltersMounted] = useState(false);
+  const pendingFiltersOpen = useRef(false);
+  // Mount the phone Filter sheet lazily on first tap, flipping `filtersOpen`
+  // before paint so Base UI keeps its entrance animation, and unmount it once
+  // its exit animation finishes.
+  useLayoutEffect(() => {
+    if (!phone) {
+      pendingFiltersOpen.current = false;
+      setFiltersMounted(false);
+      return;
+    }
+    if (!filtersMounted || !pendingFiltersOpen.current) return;
+    pendingFiltersOpen.current = false;
+    setFiltersOpen(true);
+  }, [phone, filtersMounted]);
+  const openPhoneFilters = () => {
+    if (filtersMounted) {
+      setFiltersOpen(true);
+    } else {
+      pendingFiltersOpen.current = true;
+      setFiltersMounted(true);
+    }
+  };
   // The filter chip row mounts, unmounts and re-wraps in one frame, which
   // moves every row below it by a row height. These hold the resting geometry
   // and the motions in flight, so that travel becomes a GPU FLIP.
@@ -341,21 +365,26 @@ export function RegisterToolbar<Key extends string>({
     filters.length > 0 ||
     search.length > 0;
   const sortValue = `${sort.key}:${sort.direction}`;
-  const sortItems = sortOptions.map((option) => ({
-    value: `${option.sort.key}:${option.sort.direction}`,
-    label: option.label,
-  }));
+  const needSortControls = !phone || filtersMounted;
+  const sortItems = needSortControls
+    ? sortOptions.map((option) => ({
+        value: `${option.sort.key}:${option.sort.direction}`,
+        label: option.label,
+      }))
+    : [];
   const changeSort = (value: string | null) => {
     const option = sortOptions.find(
       (item) => `${item.sort.key}:${item.sort.direction}` === value,
     );
     if (option) onSortChange(option.sort);
   };
-  const sortChoices = sortItems.map((item) => (
-    <SelectItem key={item.value} value={item.value}>
-      {item.label}
-    </SelectItem>
-  ));
+  const sortChoices = needSortControls
+    ? sortItems.map((item) => (
+        <SelectItem key={item.value} value={item.value}>
+          {item.label}
+        </SelectItem>
+      ))
+    : null;
   // Phone puts one compact button on the page, which opens sort and any filter
   // fields. A register that only sorts names it Sort.
   const hasFilters = Boolean(children);
@@ -380,7 +409,7 @@ export function RegisterToolbar<Key extends string>({
       }
       aria-haspopup="dialog"
       aria-expanded={filtersOpen}
-      onClick={phone ? () => setFiltersOpen(true) : undefined}
+      onClick={phone ? openPhoneFilters : undefined}
     >
       {phone && !hasFilters ? (
         <ArrowDownUp aria-hidden />
@@ -523,13 +552,19 @@ export function RegisterToolbar<Key extends string>({
                   {filterButton}
                 </div>
               )}
-              <FieldActionSheet
-                open={filtersOpen}
-                onOpenChange={setFiltersOpen}
-                title={filterName}
-              >
-                {filterContent}
-              </FieldActionSheet>
+              {filtersMounted && (
+                <FieldActionSheet
+                  open={filtersOpen}
+                  onOpenChange={setFiltersOpen}
+                  onOpenChangeComplete={(next) => {
+                    if (!next && !pendingFiltersOpen.current)
+                      setFiltersMounted(false);
+                  }}
+                  title={filterName}
+                >
+                  {filterContent}
+                </FieldActionSheet>
+              )}
             </>
           ) : (
             <div
@@ -995,6 +1030,77 @@ function observeVisibleElementRect<T extends Element>(
 }
 
 /**
+ * Observes only the scroll container and preceding siblings above `list` so
+ * virtualized item height updates inside `list` never feed back into
+ * `ResizeObserver`. Multiple notifications coalesce into one measurement per
+ * animation frame via `createLayoutFrame`.
+ */
+function observeScrollMargin(
+  list: HTMLElement,
+  root: HTMLElement,
+  measure: () => void,
+): () => void {
+  const frame = createLayoutFrame(measure);
+  const observedTargets = new Set<Element>();
+  const resizeObserver = new ResizeObserver(frame.schedule);
+  resizeObserver.observe(root);
+  observedTargets.add(root);
+
+  const syncPrecedingSiblings = () => {
+    const nextTargets = new Set<Element>([root]);
+    for (
+      let cursor: Element | null = list;
+      cursor && cursor !== root;
+      cursor = cursor.parentElement
+    ) {
+      for (
+        let sibling = cursor.previousElementSibling;
+        sibling;
+        sibling = sibling.previousElementSibling
+      ) {
+        nextTargets.add(sibling);
+      }
+    }
+    for (const target of observedTargets) {
+      if (!nextTargets.has(target)) {
+        resizeObserver.unobserve(target);
+        observedTargets.delete(target);
+      }
+    }
+    for (const target of nextTargets) {
+      if (!observedTargets.has(target)) {
+        resizeObserver.observe(target);
+        observedTargets.add(target);
+      }
+    }
+  };
+
+  syncPrecedingSiblings();
+
+  // Direct-child (non-subtree) observation on ancestors between `list` and
+  // `root` catches dynamically mounted notices, filter chip rows or edge
+  // banners without ever firing on virtualized row updates inside `list`.
+  const mutationObserver = new MutationObserver(() => {
+    syncPrecedingSiblings();
+    frame.schedule();
+  });
+  for (
+    let parent = list.parentElement;
+    parent;
+    parent = parent === root ? null : parent.parentElement
+  ) {
+    mutationObserver.observe(parent, { childList: true });
+    if (parent === root) break;
+  }
+
+  return () => {
+    frame.cancel();
+    resizeObserver.disconnect();
+    mutationObserver.disconnect();
+  };
+}
+
+/**
  * Window the revealed rows to the scroll area instead of mounting them all.
  * Table rows and phone cards keep their native elements and measured,
  * variable heights; a spacer keeps the scroll anchor while the window moves.
@@ -1040,7 +1146,7 @@ export function useRegisterWindow<T extends { id: string }>(
     register: Element;
     list: HTMLElement;
     root: HTMLElement;
-    observer: ResizeObserver;
+    cleanup: () => void;
   } | null>(null);
   const currentRows = useRef(rows);
   currentRows.current = rows;
@@ -1048,10 +1154,7 @@ export function useRegisterWindow<T extends { id: string }>(
     () => new Map(enabled ? rows.map((row, index) => [row.id, index]) : []),
     [enabled, rows],
   );
-  // Re-resolve without depending on the ref's identity: the sentinel mounts
-  // with the list, which is often after the page's first render. Measure before
-  // paint so the first virtual window never flashes an empty table or card list.
-  useLayoutEffect(() => {
+  const resolveGeometry = useCallback(() => {
     const observed = observedRef.current;
     const anchor = enabled ? sentinelRef.current : null;
     if (
@@ -1066,7 +1169,7 @@ export function useRegisterWindow<T extends { id: string }>(
     }
     const register = anchor
       ? anchorIsList
-        ? anchor.parentElement
+        ? (anchor.closest(".ui-register") ?? anchor.parentElement)
         : anchor.closest(".ui-register")
       : null;
     const list = anchor
@@ -1085,10 +1188,10 @@ export function useRegisterWindow<T extends { id: string }>(
     ) {
       return;
     }
-    observed?.observer.disconnect();
+    observed?.cleanup();
     observedRef.current = null;
     if (!anchor || !root || !list || !register) {
-      if (geometry.root) updateGeometry(null, null, 0);
+      updateGeometry(null, null, 0);
       return;
     }
     const measure = () => {
@@ -1102,31 +1205,31 @@ export function useRegisterWindow<T extends { id: string }>(
       updateGeometry(root, register, margin);
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    observer.observe(register);
-    // The page scrolls the list, so content above it (summary, notices,
-    // toolbar) moves it too. Each ancestor up to the page resizes then.
-    for (
-      let parent = register.parentElement;
-      parent && parent !== root;
-      parent = parent.parentElement
-    )
-      observer.observe(parent);
-    const heading = register.querySelector("thead");
-    if (heading) observer.observe(heading);
+    const cleanup = observeScrollMargin(list, root, measure);
     observedRef.current = {
       anchor,
       anchorIsList,
       register,
       list,
       root,
-      observer,
+      cleanup,
     };
-  });
+  }, [enabled, anchorIsList, sentinelRef, updateGeometry]);
+  // Re-resolve when the list's inputs or rows change so a sentinel mounted
+  // after initial loading attaches before paint without re-running on every
+  // virtualized scroll render. A post-commit effect catches a sibling sentinel
+  // mounted after this component in the same render pass.
+  useLayoutEffect(() => {
+    resolveGeometry();
+  }, [resolveGeometry, rows, windowKey]);
+  useEffect(() => {
+    if (enabled && !observedRef.current && sentinelRef.current) {
+      resolveGeometry();
+    }
+  }, [enabled, resolveGeometry, rows, sentinelRef, windowKey]);
   useEffect(
     () => () => {
-      observedRef.current?.observer.disconnect();
+      observedRef.current?.cleanup();
       observedRef.current = null;
     },
     [],
@@ -1176,8 +1279,8 @@ export function useRegisterWindow<T extends { id: string }>(
     };
   }, [focusedId, rowIndexById]);
   const getItemKey = useCallback(
-    (index: number) => currentRows.current[index]?.id ?? index,
-    [],
+    (index: number) => rows[index]?.id ?? index,
+    [rows],
   );
   const getScrollElement = useCallback(() => geometry.root, [geometry.root]);
   const getEstimateSize = useCallback(() => estimateSize, [estimateSize]);

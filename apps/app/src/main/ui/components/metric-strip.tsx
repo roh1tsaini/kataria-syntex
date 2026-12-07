@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Skeleton } from "@/ui/components/motion";
 import { cn } from "@/ui/lib/cn";
 
@@ -20,7 +21,7 @@ type Metric = {
  * spaced metric pairs, with the notes that report facts (such as "1
  * cancelled") gathered on one quiet line beneath it.
  */
-export function MetricStrip({
+export const MetricStrip = memo(function MetricStrip({
   metrics,
   label = "Register summary",
   caption,
@@ -96,4 +97,4 @@ export function MetricStrip({
       )}
     </div>
   );
-}
+});

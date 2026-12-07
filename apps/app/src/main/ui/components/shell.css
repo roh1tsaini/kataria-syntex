@@ -718,7 +718,8 @@
 }
 .shell-drawer-scrim[data-swiping],
 .shell-nav-drawer[data-swiping],
-body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
+.app-shell-root[data-drawer-swiping] .app-shell-col,
+.app-shell-root[data-drawer-swiping] .app-shell-col::before {
   transition: none;
 }
 .shell-drawer-header {
@@ -807,30 +808,17 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   pointer-events: auto;
 }
 /* Settled open: the drawer is fully out, the page has landed on the drawer's
-   own width and no finger owns the gesture. This is the one boolean the two
-   circles hand each other, so the reveal is instant and lands on the same frame
-   the page trigger gives the spot up. Only the phone layout evaluates it: the
-   drawer is mounted under `phone` alone, so on a wide layout this document-wide
-   `:has()` chain would re-run on every DOM update for a circle that never
-   paints. */
+   own width and no finger owns the gesture. `app-shell.tsx` mirrors that one
+   boolean onto `.shell-nav-drawer[data-settled="true"]` and
+   `.app-shell-root[data-drawer-settled="true"]` on the same frame so the two
+   circles swap atomically with zero document-wide `:has()` selectors. A work
+   page's Back circle owns the corner instead of the pinned toggle, so
+   `data-has-back="true"` lets the drawer's Close keep the spot throughout. */
 @media (width < 768px) {
-  body:has(
-      .shell-nav-drawer[data-open]:not([data-starting-style]):not(
-          [data-ending-style]
-        ):not([data-swiping])
-    ):has(.app-shell-col[data-active]:not(.drawer-moving)):not(
-      :has(.shell-nav-swipe-area[data-swiping])
-    )
+  .shell-nav-drawer[data-settled="true"]
+    .shell-drawer-close[data-slot="button"],
+  .shell-nav-drawer[data-has-back="true"]
     .shell-drawer-close[data-slot="button"] {
-    opacity: 1;
-  }
-  /* A work page's Back circle owns that corner instead of the pinned toggle, so
-     there is no page circle to hand the spot over: the drawer's Close keeps it
-     through the whole slide, exactly like the Back circle it replaces on the
-     page header. The drawer itself is what hides it once it is gone. It sits
-     inside the phone block with the chain above, so no document-wide `:has()`
-     re-runs on a wide layout for a drawer that is never mounted there. */
-  body:not(:has(.mobile-nav-host)) .shell-drawer-close[data-slot="button"] {
     opacity: 1;
   }
 }
@@ -1766,6 +1754,17 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   clear: both;
 }
 
+/* Pauses live backdrop blur on the phone search pill and exit circle during
+   their brief clip-path and scale entrance, then activates crisp glass on the
+   settled frame with zero intermediate blur frames. */
+@keyframes phone-search-glass-pause {
+  from,
+  to {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 @media (width < 768px) {
   .app-shell-root {
     background: var(--sidebar);
@@ -1775,52 +1774,77 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
      top or bottom edge, and its left edge lands exactly on the drawer's width so
      the peeking strip is the sidebar itself. At rest it is the plain page again,
      with no transform to give `position: fixed` descendants a containing block,
-     and no radius or shadow either. Transform, corners and shadow share one
-     transition, so a closing page mixes all three back to rest at the same rate
-     and lands on one frame. */
+     and no radius or shadow either. Only `transform` transitions on the page
+     column so every slide frame stays 100% on the GPU compositor; the left-edge
+     shadow lives on `::before` and fades opacity on the compositor, while static
+     rounded left corners apply while the drawer is open, moving or swiping and
+     clear back to square once the sheet lands closed. */
   .app-shell-col {
     position: relative;
     z-index: 31;
-    overflow: hidden;
     border-radius: var(--radius-none);
     background: var(--background);
     box-shadow: none;
     transform: none;
-    transition:
-      transform var(--duration-navigation) var(--ease-drawer),
-      border-radius var(--duration-navigation) var(--ease-drawer),
-      box-shadow var(--duration-navigation) var(--ease-drawer);
+    transition: transform var(--duration-navigation) var(--ease-drawer);
+  }
+  .app-shell-col::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--shadow-drawer);
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-navigation) var(--ease-drawer);
   }
   .app-shell-col::after {
     position: absolute;
     z-index: 32;
     inset: 0;
+    border-radius: inherit;
     background: var(--scrim);
     content: "";
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--duration-navigation) var(--ease-drawer);
   }
-  /* The dimming layer fades in and out on the page's own transition. It cannot
-     track a swipe: Base UI registers `--drawer-swipe-progress` at runtime
-     without inheritance (`CSS.registerProperty`), so a pseudo-element never
-     receives it and would sit at `0` for the whole gesture. */
+  /* Static rounded left corners during open, slide or swipe: avoids per-frame
+     full-viewport rounded clip-mask rasterization and resets to square at rest. */
+  .app-shell-col[data-active],
+  .app-shell-root:is(
+      [data-drawer-open="true"],
+      [data-drawer-moving="true"],
+      [data-drawer-swiping]
+    )
+    .app-shell-col {
+    border-radius: var(--radius-navigation) 0 0 var(--radius-navigation);
+  }
+  /* Promote the sliding sheet and its shadow/scrim overlays only while moving
+     or swiping so idle pages keep zero extra compositor layers. */
+  .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
+    .app-shell-col {
+    will-change: transform;
+  }
+  .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
+    .app-shell-col::before,
+  .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
+    .app-shell-col::after {
+    will-change: opacity;
+  }
+  /* The shadow and dimming layer fade on the compositor. Base UI registers
+     `--drawer-swipe-progress` without inheritance, so pseudo-elements never
+     read it directly; during an opening swipe the shadow is visible immediately
+     and clipped cleanly by `.app-shell-root` until the sheet pulls clear. */
+  .app-shell-col[data-active]::before,
+  .app-shell-root[data-drawer-swiping="opening"] .app-shell-col::before {
+    opacity: 1;
+  }
   .app-shell-col[data-active]::after {
     opacity: 1;
   }
-  /* Only the sliding page's left corners round, and only as far as the gesture
-     has opened it: fully open they are `--radius-navigation` and the page wears
-     the drawer's own elevation, and a dismissing swipe hands the corners back to
-     the finger through the same progress the slide reads, so a half-closed page
-     is a half-rounded page and nothing is left behind on a closed page. Corners
-     and shadow ride the page's own transition, so a tap close mixes them back to
-     rest with the slide. */
   .app-shell-col[data-active] {
-    border-radius: calc(
-        var(--radius-navigation) * (1 - var(--drawer-swipe-progress))
-      )
-      0 0 calc(var(--radius-navigation) * (1 - var(--drawer-swipe-progress)));
-    box-shadow: var(--shadow-drawer);
     transform: translate3d(
       calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress))),
       0,
@@ -1834,21 +1858,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   @media (forced-colors: active) {
     .app-shell-col[data-active],
     .app-shell-col.drawer-moving,
-    .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
+    .app-shell-root[data-drawer-swiping="opening"] .app-shell-col {
       outline: var(--border-w) solid CanvasText;
     }
   }
-  /* The opening edge swipe mixes the page's left corners 1:1 with the finger
-     too: at the first pixel the page is still the plain full-screen page with
-     square corners, and the radius only grows as the finger pulls the drawer
-     out. The shadow needs no progress token of its own, because the shell root
-     clips overflow: at zero progress the page fills the root, so its shadow is
-     painted outside the clip and only appears as the page slides inward. */
-  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
+  /* Opening edge swipe tracks the finger 1:1 on transform alone with no
+     transition lag. */
+  .app-shell-root[data-drawer-swiping="opening"] .app-shell-col {
     /* Opening reports distance revealed; dismissing reports distance closed. */
-    border-radius: calc(var(--radius-navigation) * var(--drawer-swipe-progress))
-      0 0 calc(var(--radius-navigation) * var(--drawer-swipe-progress));
-    box-shadow: var(--shadow-drawer);
     transform: translate3d(
       calc(var(--phone-nav-w) * var(--drawer-swipe-progress)),
       0,
@@ -1925,6 +1942,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .mobile-shell-circle[data-slot="button"] {
       background: var(--navigation-control-surface);
+      box-shadow: var(--shadow-glass);
     }
     @media (hover: hover) {
       .mobile-shell-circle[data-slot="button"]:hover {
@@ -1970,31 +1988,27 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .mobile-shell-circle[data-slot="button"],
-    .mobile-shell-header .shell-page-topic[data-visible="true"] {
+    .mobile-shell-header
+      .shell-page-topic[data-visible="true"]:where(
+        :not([data-morphing="true"])
+      ) {
       -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
       backdrop-filter: var(--navigation-control-backdrop-filter);
     }
     .mobile-shell-header .shell-page-topic {
       background: var(--navigation-control-surface);
+      box-shadow: var(--shadow-glass);
     }
   }
   /* A moving circle or pill re-samples the page behind it on every animation
      frame, and a live blur under a slide is the most expensive frame a phone
-     can draw. While the drawer measures or a page push or pop runs, the header
-     controls keep their translucent `--navigation-control-surface` fill, so
-     nothing changes colour or snaps, and only the sampling stops: the glass
-     comes back crisp once the motion settles. `data-transitioning` marks every
-     slide, including a page above the clone cap that leaves no ghost behind,
-     and it clears with the transition itself. None of these selectors reaches
-     the page column itself, which never gains a transform, border-radius or
-     box-shadow from the `drawer-moving` flag, so dropping that flag can never
-     start a second, phantom transition. */
+     can draw. While the drawer slides or swipes, or while a phone page push or
+     pop runs, the header controls keep their translucent surface fill and only
+     pause live blur until motion settles. */
   :is(
       .app-shell-col:is([data-active], .drawer-moving),
-      .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col,
-      body:has(.shell-nav-drawer[data-swiping]) .app-shell-col,
-      .app-shell-col:has(.shell-page-exit),
-      .app-shell-col:has(.shell-page-push-in),
+      .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
+        .app-shell-col,
       .app-shell-col:has(.shell-page-transition[data-transitioning="true"])
     )
     :is(.mobile-shell-circle[data-slot="button"], .shell-page-topic) {
@@ -2009,8 +2023,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     white-space: nowrap;
   }
   /* While the copy is in the air the pill's own label waits for it, so the
-     title never paints twice. The pill keeps its fill, its glass and its
-     bloom: only the words step aside. */
+     title never paints twice. The pill keeps its fill and bloom while pausing
+     live backdrop blur until the flight lands. */
   .shell-page-topic[data-morphing="true"] .shell-page-topic-label {
     opacity: 0;
   }
@@ -2020,6 +2034,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     opacity: 0;
   }
   .shell-scroll {
+    border-radius: inherit;
     overflow-x: clip;
     padding-top: calc(
       var(--app-bar-h) +
@@ -2032,7 +2047,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
         var(--space-inline)
     );
   }
-  .shell-scroll:has(.work-page-actions) {
+  .app-shell-col[data-work-actions="true"] > .shell-scroll {
     scroll-padding-bottom: calc(
       var(--control-h) + var(--surface-padding) * 2 + var(--space-grid) +
         var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
@@ -2050,13 +2065,12 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       )
       max(var(--gutter), var(--safe-area-inset-left));
   }
-  /* Keep the last row clear of the floating action. The portalled action is no
-     longer inside `.shell-main`, so the clearance follows the shell column as
-     well as the inline fallback. The loading placeholder holds the same
-     clearance, so the scroll extent never jumps when data replaces it. */
+  /* Keep the last row clear of the floating action. The portalled action is a
+     preceding sibling of `.shell-scroll`, so `:not(:empty) ~` avoids an
+     ancestor `:has()` check on `.app-shell-col`. The loading placeholder holds
+     the same clearance, so the scroll extent never jumps when data arrives. */
   .shell-main:has(.page-primary-action),
-  .app-shell-col:has(.mobile-primary-action-host .page-primary-action)
-    .shell-main,
+  .mobile-primary-action-host:not(:empty) ~ .shell-scroll > .shell-main,
   .shell-main:has(.register-board),
   .shell-main:has(.receipt-cards),
   .shell-main:has(.register-loading) {
@@ -2067,7 +2081,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   /* A dedicated work page hides the background register's FAB, so cancel the
      FAB clearance even while a background register remains mounted. */
-  .shell-main:has(.work-page-actions) {
+  .app-shell-col[data-work-actions="true"] > .shell-scroll > .shell-main {
     padding-bottom: calc(
       max(var(--space-7), var(--safe-area-inset-bottom)) +
         var(--keyboard-inset, 0px)
@@ -2361,6 +2375,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-nav-drawer,
   .shell-drawer-scrim,
   .app-shell-col,
+  .app-shell-col::before,
   .app-shell-col::after,
   .sidebar-icon-fill,
   .shell-drawer-close[data-slot="button"] {
@@ -2371,6 +2386,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     display: none;
   }
   .app-shell-col,
+  .app-shell-col::before,
+  .app-shell-col::after,
   .shell-drawer-scrim {
     will-change: auto;
   }
@@ -2527,38 +2544,16 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   /* The drawer owns the spot while it is open, opening or swiping, so a tap on
      the circle's coordinates falls through to the modal drawer's Close instead of
      stopping on the circle the drawer has taken over. */
-  body:has(.shell-nav-drawer[data-open])
-    .mobile-nav-trigger[data-slot="button"],
-  body:has(.shell-nav-drawer[data-swiping])
+  .app-shell-root:is([data-drawer-open="true"], [data-drawer-swiping])
+    .mobile-nav-host
     .mobile-nav-trigger[data-slot="button"] {
     pointer-events: none;
-  }
-  /* Settled open hands the spot to the drawer's Close on one frame. The opacity
-     change is atomic by design: opening the drawer in the middle of a Search
-     handoff leaves a morph-length opacity transition on the circle, so the
-     swap drops every transition here rather than letting two circles cross-fade
-     over the same spot. */
-  body:has(
-      .shell-nav-drawer[data-open]:not([data-starting-style]):not(
-          [data-ending-style]
-        ):not([data-swiping])
-    ):has(.app-shell-col[data-active]:not(.drawer-moving)):not(
-      :has(.shell-nav-swipe-area[data-swiping])
-    )
-    .mobile-nav-trigger[data-slot="button"] {
-    opacity: 0;
-    pointer-events: none;
-    transition: none;
   }
   /* The band fills from the drawer's own state as well as the trigger's
      `aria-expanded`: a drawer opened by an edge swipe never marks the trigger as
      expanded, so the pinned circle hands over the same filled glyph the drawer's
      Close wears instead of an empty one that fills on a later frame. */
-  body:has(
-      .shell-nav-drawer[data-open]:not([data-starting-style]):not(
-          [data-ending-style]
-        )
-    )
+  .app-shell-root[data-drawer-band="true"]
     .mobile-nav-trigger
     .sidebar-icon-fill {
     opacity: 1;
@@ -2569,9 +2564,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
      sampling the page instead of re-blurring its content on every frame, and it
      comes back crisp once the motion settles. */
   :is(
-      .shell-body:has(.app-shell-col.drawer-moving),
-      .shell-body:has(.shell-page-exit),
-      .shell-body:has(.shell-page-push-in),
+      .app-shell-root[data-drawer-moving="true"],
       .shell-body:has(.shell-page-transition[data-transitioning="true"])
     )
     .mobile-nav-trigger[data-slot="button"] {
@@ -2614,19 +2607,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   /* The drawer's own tones, token for token the ones `.shell-drawer-close`
      wears: no page glass, no hairline shadow and no blue open state, so the frame
      that swaps the two circles never changes a pixel. It sits after the Search
-     handoff above on purpose: that rule's opaque `background` shorthand is the
-     same (0,5,0) weight, and a drawer opened during the 120ms Search exit must
-     still paint `--sidebar-hover` instead of leaving the corner on `--card` for
-     the length of one tie. Base UI registers the swipe progress token at runtime
-     without inheritance (`CSS.registerProperty`), so no rule here reads it: an
-     edge swipe is a flat state, never a progress-tied fade that would paint a
-     second circle. */
-  :is(
-      body:has(.shell-nav-drawer[data-open]),
-      body:has(.shell-nav-drawer[data-swiping]),
-      .shell-body:has(.app-shell-col[data-active]),
-      .app-shell-root:has(.shell-nav-swipe-area[data-swiping])
-    )
+     handoff above on purpose: both share (0,5,0) weight, so a drawer opened
+     during the 120ms Search exit still paints `--sidebar-hover` instead of
+     leaving the corner on `--card`. */
+  .app-shell-root[data-drawer-owns-corner="true"]
+    .mobile-nav-host
     .mobile-nav-trigger[data-slot="button"] {
     border-color: var(--sidebar-border);
     background-color: var(--sidebar-hover);
@@ -2636,21 +2621,26 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  /* Settled open hands the spot to the drawer's Close on one frame. Placing it
+     after the Search handoff at (0,5,0) guarantees the atomic swap drops any
+     morph-length opacity transition instead of cross-fading two circles. */
+  .app-shell-root[data-drawer-settled="true"]
+    .mobile-nav-host
+    .mobile-nav-trigger[data-slot="button"] {
+    opacity: 0;
+    pointer-events: none;
+    transition: none;
+  }
   /* The bottom-left search circle is the top-left navigation circle's twin:
      the same 44px frosted circle fixed at the bottom edge, level with the
      bottom-right primary action to the pixel, so the two sit on one line. */
   .mobile-search-host {
     display: contents;
   }
-  /* A work page's own save bar owns the bottom-left corner: while that bar is
-     on screen the circle steps out, so Save and Cancel are never covered. A
-     hidden or inert layer keeps its bar in the DOM, so only a bar on the page
-     the person is looking at counts. */
-  .app-shell-col:has(
-      .shell-main
-        .work-page-actions:not([hidden], [hidden] *, [inert], [inert] *)
-    )
-    .mobile-search-host {
+  /* A work page's own save bar owns the bottom-left corner: while a visible bar
+     is on screen (`PhoneWorkActionsSync` sets `data-work-actions="true"` on
+     `.app-shell-col`), the circle steps out so Save and Cancel are never covered. */
+  .app-shell-col[data-work-actions="true"] .mobile-search-host {
     display: none;
   }
   .mobile-search-circle[data-slot="button"] {
@@ -2729,7 +2719,34 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .phone-search-pill {
       background: var(--navigation-control-surface);
+      box-shadow: var(--shadow-glass);
     }
+    .phone-search-bar[data-phase="open"]:not([data-state="closing"])
+      > .phone-search-pill {
+      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+      backdrop-filter: var(--navigation-control-backdrop-filter);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .phone-search-bar[data-phase="open"]:not([data-state="closing"])
+        > :is(.phone-search-pill, .phone-search-exit[data-slot="button"]) {
+        animation: phone-search-glass-pause var(--duration-morph-open) step-end
+          1;
+      }
+    }
+  }
+  /* Keep live backdrop blur off while the search pill and exit circle morph in
+     or out so clip-path and scale animations never trigger per-frame GPU blur
+     re-rasterization. */
+  .phone-search-bar:is(
+      [data-phase="closed"],
+      [data-phase="opening"],
+      [data-phase="closing"],
+      [data-state="closing"]
+    )
+    > :is(.phone-search-pill, .phone-search-exit[data-slot="button"]) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    animation: none;
   }
   .phone-search-pill input {
     min-width: 0;
@@ -2856,7 +2873,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       transform var(--duration-morph-open) var(--ease-morph);
   }
   .phone-search-pill {
-    clip-path: inset(0 0 0 0 round var(--radius-full));
+    clip-path: inset(-24px -24px -24px -24px round var(--radius-full));
     transition:
       opacity var(--duration-morph-open) var(--ease-morph),
       transform var(--duration-morph-open) var(--ease-morph),
@@ -2890,7 +2907,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
      edge, same bottom line. Opening only widens it to the right. */
   [data-phase="open"] > .phone-search-pill {
     opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--radius-full));
+    clip-path: inset(-24px -24px -24px -24px round var(--radius-full));
     transform: translate3d(0, 0, 0);
   }
   [data-phase="closed"] > .phone-search-pill {
@@ -2944,6 +2961,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
      blend and Search fade included. Its rules sit earlier in this block, so each
      state it can wear is named here to outweigh them by specificity. */
   @media (prefers-reduced-motion: reduce) {
+    .phone-search-pill,
+    .phone-search-exit[data-slot="button"] {
+      animation: none;
+    }
     .phone-search-pill,
     .phone-search-exit[data-slot="button"],
     .phone-search-surface,

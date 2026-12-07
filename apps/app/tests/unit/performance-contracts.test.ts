@@ -850,3 +850,28 @@ test("desktop and Android keep lazy overlays, atomic state and null-safe teardow
   expect(launchAction).toContain("val currentActivity = activity ?: run {");
   expect(launchAction).toContain("return@runOnUiThread");
 });
+
+test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and slides on transform only", () => {
+  const shellCss = readApp("src/main/ui/components/shell.css");
+  const bodyHasRules = cssRules(shellCss).filter((rule) =>
+    /(?:^|[\s,+>~(])body:(?:not\()?:?has\(/.test(rule.selector),
+  );
+  expect(
+    bodyHasRules,
+    "shell.css never scans document.body with :has()",
+  ).toEqual([]);
+
+  const actionSheet = stripJsComments(
+    readApp("src/main/ui/components/ui/action-sheet.tsx"),
+  );
+  expect(
+    actionSheet,
+    "FieldActionSheet defaults to lazy portal mounting so closed cards leave zero portals on document.body",
+  ).toContain("keepMounted = false");
+
+  const globalsCss = readApp("src/main/ui/globals.css");
+  expect(
+    globalsCss,
+    "html drops optimizeLegibility so Latin text shaping stays on Blink's fast path",
+  ).not.toContain("text-rendering: optimizeLegibility");
+});

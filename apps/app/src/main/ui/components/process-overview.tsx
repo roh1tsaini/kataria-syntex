@@ -1,12 +1,13 @@
 import {
+  memo,
   useCallback,
   useId,
   useMemo,
+  useRef,
   type ReactNode,
   type RefObject,
 } from "react";
 import { Link } from "react-router-dom";
-import type { VirtualItem } from "@tanstack/react-virtual";
 import {
   ArrowDownToLine,
   ArrowRightLeft,
@@ -101,10 +102,6 @@ type RecordRow =
       balance: WorkerSendBalanceRecord | undefined;
     }
   | { id: string; kind: "arrival"; arrival: Arrival; worker: string };
-
-/** Stands in for a window that is not on screen, so nothing computes rows for
-    the presentation the person is not looking at. */
-const NO_WINDOW_ROWS: readonly VirtualItem[] = [];
 
 const COLUMNS = [
   {
@@ -377,6 +374,263 @@ function StatusBadges({ chips }: { chips: readonly Chip[] }) {
   );
 }
 
+const ProcessOverviewCardRow = memo(function ProcessOverviewCardRow({
+  row,
+  index,
+  isLast,
+  start,
+  measure,
+  factsFor,
+  actionsFor,
+  recordName,
+}: {
+  row: RecordRow;
+  index: number;
+  isLast: boolean;
+  start: number;
+  measure: (element: HTMLElement | null) => void;
+  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
+  actionsFor: (row: RecordRow) => readonly RegisterAction[];
+  recordName: (row: RecordRow) => string;
+}) {
+  const itemFacts = factsFor(row);
+  const rowActions = actionsFor(row);
+  return (
+    <article
+      className="receipt-card"
+      data-index={index}
+      data-last={isLast ? "" : undefined}
+      ref={measure}
+      style={{ transform: `translateY(${start}px)` }}
+    >
+      <div className="register-record">
+        <div className="register-record-identity">
+          <div className="receipt-identity">
+            <Link className="record-link" to={itemFacts.link}>
+              {itemFacts.name}
+            </Link>
+          </div>
+          <p className="register-record-secondary">{itemFacts.source}</p>
+        </div>
+        <div className="register-record-identity">
+          {/* A summary line such as an order's targets is the card's second
+           * level, so only a recorded kg figure takes the full-strength
+           * quantity line. */}
+          <p
+            className={
+              itemFacts.quantityKg === undefined
+                ? "register-record-summary"
+                : "register-record-quantity"
+            }
+          >
+            {itemFacts.quantity}
+          </p>
+          {itemFacts.detail && (
+            <p className="register-record-secondary">{itemFacts.detail}</p>
+          )}
+        </div>
+      </div>
+      <RegisterCardActions status={<StatusBadges chips={itemFacts.chips} />}>
+        <RegisterActions
+          record={recordName(row)}
+          actions={rowActions}
+          layout="card"
+        />
+      </RegisterCardActions>
+    </article>
+  );
+});
+
+const ProcessOverviewTableRow = memo(function ProcessOverviewTableRow({
+  row,
+  index,
+  measure,
+  factsFor,
+  actionsFor,
+  recordName,
+}: {
+  row: RecordRow;
+  index: number;
+  measure: (element: HTMLElement | null) => void;
+  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
+  actionsFor: (row: RecordRow) => readonly RegisterAction[];
+  recordName: (row: RecordRow) => string;
+}) {
+  const itemFacts = factsFor(row);
+  const isKg = itemFacts.quantityKg !== undefined;
+  return (
+    <tr data-index={index} data-opens-record="" ref={measure}>
+      <td>
+        <Link className="record-link" to={itemFacts.link}>
+          {itemFacts.name}
+        </Link>
+        <p className="table-secondary">{itemFacts.source}</p>
+        {itemFacts.detail && (
+          <p className="table-secondary">{itemFacts.detail}</p>
+        )}
+      </td>
+      <td
+        className={
+          isKg
+            ? "numeric process-quantity"
+            : "process-quantity process-quantity-text"
+        }
+      >
+        {isKg ? (
+          <>
+            <p>{itemFacts.quantityKg}</p>
+            {itemFacts.quantitySub && (
+              <p className="table-secondary">{itemFacts.quantitySub}</p>
+            )}
+          </>
+        ) : (
+          itemFacts.quantity
+        )}
+      </td>
+      <td>
+        <p className="mb-1 text-foreground">{COLUMN_LABELS.get(column(row))}</p>
+        <StatusBadges chips={itemFacts.chips} />
+      </td>
+      <td className="register-col-actions" data-actions="">
+        <div className="register-row-actions">
+          <RegisterActions
+            record={recordName(row)}
+            actions={actionsFor(row)}
+            layout="row"
+          />
+        </div>
+      </td>
+    </tr>
+  );
+});
+
+/** Owns the phone card virtualizer so scrolling never re-renders ProcessOverview chrome. */
+const ProcessOverviewCardList = memo(function ProcessOverviewCardList({
+  rows,
+  windowKey,
+  revealStart,
+  factsFor,
+  actionsFor,
+  recordName,
+}: {
+  rows: readonly RecordRow[];
+  windowKey: string;
+  revealStart?: ReactNode;
+  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
+  actionsFor: (row: RecordRow) => readonly RegisterAction[];
+  recordName: (row: RecordRow) => string;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const cards = useRegisterWindow(rows, listRef, 190, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardItems = cards.getVirtualItems();
+  const cardsHeight = cards.getTotalSize();
+  return (
+    <>
+      {revealStart}
+      <div
+        ref={listRef}
+        className="process-list register-virtual-list"
+        style={{ height: cardsHeight }}
+        role="region"
+        aria-label="Company process list"
+      >
+        {cardItems.map((item) => {
+          const row = rows[item.index];
+          return (
+            <ProcessOverviewCardRow
+              key={row.id}
+              row={row}
+              index={item.index}
+              isLast={item.index === rows.length - 1}
+              start={item.start}
+              measure={cards.measureElement}
+              factsFor={factsFor}
+              actionsFor={actionsFor}
+              recordName={recordName}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders ProcessOverview chrome. */
+const ProcessOverviewTableList = memo(function ProcessOverviewTableList({
+  rows,
+  windowKey,
+  revealStart,
+  scrollFooter,
+  factsFor,
+  actionsFor,
+  recordName,
+}: {
+  rows: readonly RecordRow[];
+  windowKey: string;
+  revealStart?: ReactNode;
+  scrollFooter: ReactNode;
+  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
+  actionsFor: (row: RecordRow) => readonly RegisterAction[];
+  recordName: (row: RecordRow) => string;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const table = useRegisterWindow(rows, listRef, 110, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = table.getVirtualItems();
+  const tableBottom = table.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <>
+      {revealStart}
+      <RegisterTable
+        label="Company process list"
+        criteriaKey={windowKey}
+        footer={scrollFooter}
+      >
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Source / record</th>
+              <th scope="col">Quantity</th>
+              <th scope="col">Stage / status</th>
+              <th scope="col" className="register-col-actions text-right">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody ref={listRef}>
+            <RegisterWindowRows
+              items={tableItems}
+              colSpan={4}
+              renderRow={(item) => {
+                const row = rows[item.index];
+                return (
+                  <ProcessOverviewTableRow
+                    key={row.id}
+                    row={row}
+                    index={item.index}
+                    measure={table.measureElement}
+                    factsFor={factsFor}
+                    actionsFor={actionsFor}
+                    recordName={recordName}
+                  />
+                );
+              }}
+            />
+            <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
+          </tbody>
+        </table>
+      </RegisterTable>
+    </>
+  );
+});
+
 export function ProcessOverview({
   orders,
   ordersAllowed,
@@ -570,25 +824,6 @@ export function ProcessOverview({
       arrivalLoading,
     ],
   );
-
-  const table = useRegisterWindow(filtered, sentinelRef, 110, {
-    enabled: view === "list" && !phone,
-    windowKey: criteriaKey,
-  });
-  const cards = useRegisterWindow(filtered, sentinelRef, 190, {
-    enabled: view === "list" && phone,
-    windowKey: criteriaKey,
-  });
-  // Only the presentation on screen computes its window; the other one stays
-  // cold until it is shown.
-  const tableActive = view === "list" && !phone;
-  const cardsActive = view === "list" && phone;
-  const tableItems = tableActive ? table.getVirtualItems() : NO_WINDOW_ROWS;
-  const tableBottom = tableActive
-    ? table.getTotalSize() - (tableItems.at(-1)?.end ?? 0)
-    : 0;
-  const cardItems = cardsActive ? cards.getVirtualItems() : NO_WINDOW_ROWS;
-  const cardsHeight = cardsActive ? cards.getTotalSize() : 0;
 
   const recordName = useCallback(
     (row: RecordRow) => {
@@ -904,180 +1139,24 @@ export function ProcessOverview({
                   </EmptyHeader>
                 </Empty>
               ) : phone ? (
-                <>
-                  {revealStart}
-                  <div
-                    className="process-list register-virtual-list"
-                    style={{ height: cardsHeight }}
-                    role="region"
-                    aria-label="Company process list"
-                  >
-                    {cardItems.map((item) => {
-                      const row = filtered[item.index];
-                      const itemFacts = factsFor(row);
-                      const rowActions = actionsFor(row);
-                      return (
-                        <article
-                          className="receipt-card"
-                          key={row.id}
-                          data-index={item.index}
-                          data-last={
-                            item.index === filtered.length - 1 ? "" : undefined
-                          }
-                          ref={cards.measureElement}
-                          style={{ transform: `translateY(${item.start}px)` }}
-                        >
-                          <div className="register-record">
-                            <div className="register-record-identity">
-                              <div className="receipt-identity">
-                                <Link
-                                  className="record-link"
-                                  to={itemFacts.link}
-                                >
-                                  {itemFacts.name}
-                                </Link>
-                              </div>
-                              <p className="register-record-secondary">
-                                {itemFacts.source}
-                              </p>
-                            </div>
-                            <div className="register-record-identity">
-                              {/* A summary line such as an order's targets is
-                               * the card's second level, so only a recorded kg
-                               * figure takes the full-strength quantity line. */}
-                              <p
-                                className={
-                                  itemFacts.quantityKg === undefined
-                                    ? "register-record-summary"
-                                    : "register-record-quantity"
-                                }
-                              >
-                                {itemFacts.quantity}
-                              </p>
-                              {itemFacts.detail && (
-                                <p className="register-record-secondary">
-                                  {itemFacts.detail}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                          <RegisterCardActions
-                            status={<StatusBadges chips={itemFacts.chips} />}
-                          >
-                            <RegisterActions
-                              record={recordName(row)}
-                              actions={rowActions}
-                              layout="card"
-                            />
-                          </RegisterCardActions>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </>
+                <ProcessOverviewCardList
+                  rows={filtered}
+                  windowKey={criteriaKey}
+                  revealStart={revealStart}
+                  factsFor={factsFor}
+                  actionsFor={actionsFor}
+                  recordName={recordName}
+                />
               ) : (
-                <>
-                  {revealStart}
-                  <RegisterTable
-                    label="Company process list"
-                    criteriaKey={criteriaKey}
-                    footer={scrollFooter}
-                  >
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Source / record</th>
-                          <th scope="col">Quantity</th>
-                          <th scope="col">Stage / status</th>
-                          <th
-                            scope="col"
-                            className="register-col-actions text-right"
-                          >
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <RegisterWindowRows
-                          items={tableItems}
-                          colSpan={4}
-                          renderRow={(item) => {
-                            const row = filtered[item.index];
-                            const itemFacts = factsFor(row);
-                            const isKg = itemFacts.quantityKg !== undefined;
-                            return (
-                              <tr
-                                key={row.id}
-                                data-index={item.index}
-                                data-opens-record=""
-                                ref={table.measureElement}
-                              >
-                                <td>
-                                  <Link
-                                    className="record-link"
-                                    to={itemFacts.link}
-                                  >
-                                    {itemFacts.name}
-                                  </Link>
-                                  <p className="table-secondary">
-                                    {itemFacts.source}
-                                  </p>
-                                  {itemFacts.detail && (
-                                    <p className="table-secondary">
-                                      {itemFacts.detail}
-                                    </p>
-                                  )}
-                                </td>
-                                <td
-                                  className={
-                                    isKg
-                                      ? "numeric process-quantity"
-                                      : "process-quantity process-quantity-text"
-                                  }
-                                >
-                                  {isKg ? (
-                                    <>
-                                      <p>{itemFacts.quantityKg}</p>
-                                      {itemFacts.quantitySub && (
-                                        <p className="table-secondary">
-                                          {itemFacts.quantitySub}
-                                        </p>
-                                      )}
-                                    </>
-                                  ) : (
-                                    itemFacts.quantity
-                                  )}
-                                </td>
-                                <td>
-                                  <p className="mb-1 text-foreground">
-                                    {COLUMN_LABELS.get(column(row))}
-                                  </p>
-                                  <StatusBadges chips={itemFacts.chips} />
-                                </td>
-                                <td
-                                  className="register-col-actions"
-                                  data-actions=""
-                                >
-                                  <div className="register-row-actions">
-                                    <RegisterActions
-                                      record={recordName(row)}
-                                      actions={actionsFor(row)}
-                                      layout="row"
-                                    />
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          }}
-                        />
-                        <RegisterVirtualSpacer
-                          height={tableBottom}
-                          colSpan={4}
-                        />
-                      </tbody>
-                    </table>
-                  </RegisterTable>
-                </>
+                <ProcessOverviewTableList
+                  rows={filtered}
+                  windowKey={criteriaKey}
+                  revealStart={revealStart}
+                  scrollFooter={scrollFooter}
+                  factsFor={factsFor}
+                  actionsFor={actionsFor}
+                  recordName={recordName}
+                />
               )}
             </RegisterViewPanel>
           )}

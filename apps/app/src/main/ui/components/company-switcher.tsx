@@ -77,6 +77,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         open={open}
         onOpenChange={setOpen}
         sheetTitle="Choose company"
+        sheetForceOverlay={drawer}
         onValueChange={(next) => {
           // Switching is fine with no unfinished work; a pending save or an
           // open work page keeps the current company and its draft.

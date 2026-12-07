@@ -108,36 +108,62 @@ export function RegisterCard({
   // Which of the two contents the card holds, so replacing one with the other
   // reads as a change rather than a first paint.
   const contentMode = useRef<"rows" | "empty" | null>(null);
-  const lastChildren = useRef<Element[]>([]);
+  const lastRootChildren = useRef<Element[]>([]);
+  const lastSwitchChildren = useRef<Element[]>([]);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
-    // The children are compared in place: a card re-runs this on every data
-    // change, and only a changed structure is worth a copy or a DOM scan.
+    // Compare direct children of the card — and of `.ui-view-switch-content`
+    // when `.ui-view-switch` stays mounted across loading, rows and empty
+    // states — in place. Virtualized scroll ticks only mutate rows inside the
+    // list or table, leaving these structural children unchanged so scrolling
+    // skips both array copies and DOM queries.
     const domChildren = root.children;
-    const previous = lastChildren.current;
-    let sameChildren = previous.length === domChildren.length;
-    for (let index = 0; sameChildren && index < domChildren.length; index += 1)
-      sameChildren = previous[index] === domChildren[index];
-    // .ui-view-switch stays mounted across loading, rows and empty states, so
-    // it cannot take the unchanged-children shortcut.
-    let hasViewSwitch = false;
+    const prevRoot = lastRootChildren.current;
+    let sameStructure = prevRoot.length === domChildren.length;
+    let switchContent: Element | null = null;
     for (let index = 0; index < domChildren.length; index += 1) {
-      if (domChildren[index]?.classList.contains("ui-view-switch")) {
-        hasViewSwitch = true;
-        break;
+      const child = domChildren[index];
+      if (sameStructure && prevRoot[index] !== child) sameStructure = false;
+      if (
+        switchContent === null &&
+        child?.classList.contains("ui-view-switch")
+      ) {
+        switchContent = child.firstElementChild?.classList.contains(
+          "ui-view-switch-content",
+        )
+          ? child.firstElementChild
+          : null;
+      }
+    }
+    const switchChildren = switchContent?.children ?? null;
+    const prevSwitch = lastSwitchChildren.current;
+    if (sameStructure) {
+      if (switchChildren === null) {
+        sameStructure = prevSwitch.length === 0;
+      } else {
+        sameStructure = prevSwitch.length === switchChildren.length;
+        for (
+          let index = 0;
+          sameStructure && index < switchChildren.length;
+          index += 1
+        ) {
+          sameStructure = prevSwitch[index] === switchChildren[index];
+        }
       }
     }
     if (
-      sameChildren &&
-      !hasViewSwitch &&
+      sameStructure &&
       !firstRender.current &&
       !showedSkeleton.current &&
       contentMode.current !== null
     ) {
       return;
     }
-    lastChildren.current = Array.from(domChildren);
+    lastRootChildren.current = Array.from(domChildren);
+    lastSwitchChildren.current = switchChildren
+      ? Array.from(switchChildren)
+      : [];
     // Every register skeleton renders `.register-loading`, and the delays keep
     // it out of the DOM until it is actually on screen.
     if (root.querySelector(".register-loading")) {
@@ -150,7 +176,10 @@ export function RegisterCard({
     const handoff = firstRender.current && hasOnScreenSkeleton();
     firstRender.current = false;
     // Nothing painted yet, such as the delay before the skeleton appears.
-    if (!domChildren.length) {
+    const paintedCount = switchChildren
+      ? switchChildren.length
+      : domChildren.length;
+    if (!paintedCount) {
       contentMode.current = null;
       return;
     }

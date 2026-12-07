@@ -21,7 +21,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import type { VirtualItem } from "@tanstack/react-virtual";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay } from "@kataria-syntex/shared/format";
 import {
@@ -137,10 +136,6 @@ import {
 
 type Layer =
   { kind: "new" } | { kind: "detail" | "edit" | "history"; id: string };
-
-/** Stands in for a window that is not on screen, so the presentation the person
-    is not looking at stays cold. */
-const NO_WINDOW_ROWS: readonly VirtualItem[] = [];
 
 const stack = createWorkLayers<Layer>(
   (part) => {
@@ -332,6 +327,148 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
         </div>
       </td>
     </tr>
+  );
+});
+
+/** Owns the phone card virtualizer so scrolling never re-renders OrdersPage chrome. */
+const OrdersCardList = memo(function OrdersCardList({
+  rows,
+  windowKey,
+  link,
+  actionsFor,
+  overdue,
+  footer,
+}: {
+  rows: readonly OrderRecord[];
+  windowKey: string;
+  link: (row: OrderRecord) => ReactNode;
+  actionsFor: (row: OrderRecord) => readonly RegisterAction[];
+  overdue: (row: OrderRecord) => boolean;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 150, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="receipt-cards register-virtual-list"
+        style={{ height: cardsHeight }}
+      >
+        {cardsItems.map((virtualRow) => {
+          const row = rows[virtualRow.index];
+          return (
+            <OrderRegisterRow
+              key={row.id}
+              row={row}
+              index={virtualRow.index}
+              isLast={virtualRow.index === rows.length - 1}
+              start={virtualRow.start}
+              measure={cardsWindow.measureElement}
+              link={link}
+              actionsFor={actionsFor}
+              overdue={overdue}
+            />
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders OrdersPage chrome. */
+const OrdersTableList = memo(function OrdersTableList({
+  rows,
+  windowKey,
+  tableCriteriaKey,
+  sort,
+  onSortChange,
+  link,
+  actionsFor,
+  overdue,
+  footer,
+}: {
+  rows: readonly OrderRecord[];
+  windowKey: string;
+  tableCriteriaKey: string;
+  sort: RegisterSort<SortKey>;
+  onSortChange: (next: RegisterSort<SortKey>) => void;
+  link: (row: OrderRecord) => ReactNode;
+  actionsFor: (row: OrderRecord) => readonly RegisterAction[];
+  overdue: (row: OrderRecord) => boolean;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Orders"
+      criteriaKey={tableCriteriaKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <thead>
+          <tr>
+            <SortableHeading
+              column="party"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Party / order
+            </SortableHeading>
+            <th scope="col">Items / targets</th>
+            <SortableHeading
+              column="date"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="register-col-date"
+            >
+              Dates
+            </SortableHeading>
+            <th scope="col">Status</th>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={5}
+            renderRow={(virtualRow) => {
+              const row = rows[virtualRow.index];
+              return (
+                <OrderRegisterRow
+                  key={row.id}
+                  row={row}
+                  index={virtualRow.index}
+                  isLast={virtualRow.index === rows.length - 1}
+                  measure={tableWindow.measureElement}
+                  link={link}
+                  actionsFor={actionsFor}
+                  overdue={overdue}
+                />
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
+        </tbody>
+      </table>
+    </RegisterTable>
   );
 });
 
@@ -643,41 +780,49 @@ export function OrdersPage() {
     },
     [applyOrderStatus, canManage, confirm],
   );
-  const clear = () => {
+  const clear = useCallback(() => {
     setSearch("");
     setStatus("");
     setParty("");
     setDenier("");
-  };
-  const filters = [
-    ...(status
-      ? [
-          {
-            key: "status",
-            label: `Status: ${orderStatusLabel(status as OrderStatus)}`,
-            onRemove: () => setStatus(""),
-          },
-        ]
-      : []),
-    ...(party
-      ? [
-          {
-            key: "party",
-            label: `Party: ${parties.find((p) => p.id === party)?.name ?? party}`,
-            onRemove: () => setParty(""),
-          },
-        ]
-      : []),
-    ...(denier
-      ? [
-          {
-            key: "denier",
-            label: `Denier: ${denier}`,
-            onRemove: () => setDenier(""),
-          },
-        ]
-      : []),
-  ];
+  }, []);
+  const clearFilters = useCallback(() => {
+    setStatus("");
+    setParty("");
+    setDenier("");
+  }, []);
+  const filters = useMemo(
+    () => [
+      ...(status
+        ? [
+            {
+              key: "status",
+              label: `Status: ${orderStatusLabel(status as OrderStatus)}`,
+              onRemove: () => setStatus(""),
+            },
+          ]
+        : []),
+      ...(party
+        ? [
+            {
+              key: "party",
+              label: `Party: ${parties.find((p) => p.id === party)?.name ?? party}`,
+              onRemove: () => setParty(""),
+            },
+          ]
+        : []),
+      ...(denier
+        ? [
+            {
+              key: "denier",
+              label: `Denier: ${denier}`,
+              onRemove: () => setDenier(""),
+            },
+          ]
+        : []),
+    ],
+    [status, party, parties, denier],
+  );
   const rows = useMemo(
     () =>
       pages
@@ -698,30 +843,32 @@ export function OrdersPage() {
   suppressLayerFocusRef.current = hasPendingRowFocus;
   recoverRowFocusRef.current = recoverRowFocus;
   const windowSentinel = useRef<HTMLDivElement>(null);
-  const tableWindow = useRegisterWindow(
-    rows,
-    windowSentinel,
-    TABLE_ROW_ESTIMATE,
-    { enabled: view === "list" && !phone, windowKey },
+  const tableCriteriaKey = useMemo(
+    () => JSON.stringify([criteria, sort]),
+    [criteria, sort],
   );
-  const cardsWindow = useRegisterWindow(rows, windowSentinel, 150, {
-    enabled: view === "list" && phone,
-    windowKey,
-  });
-  // Only the list on screen computes its window; the board and the other
-  // presentation stay cold until they are shown.
-  const tableActive = view === "list" && !phone;
-  const cardsActive = view === "list" && phone;
-  const tableItems = tableActive
-    ? tableWindow.getVirtualItems()
-    : NO_WINDOW_ROWS;
-  const cardsItems = cardsActive
-    ? cardsWindow.getVirtualItems()
-    : NO_WINDOW_ROWS;
-  const tableBottom = tableActive
-    ? tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0)
-    : 0;
-  const cardsHeight = cardsActive ? cardsWindow.getTotalSize() : 0;
+  const metrics = useMemo(
+    () => [
+      {
+        label: "Open",
+        value: firstPage ? fmtInt(firstPage.summary.openCount) : undefined,
+      },
+      {
+        label: "In progress",
+        value: firstPage
+          ? fmtInt(firstPage.summary.inProgressCount)
+          : undefined,
+      },
+      {
+        label: "Completed",
+        value: firstPage ? fmtInt(firstPage.summary.completedCount) : undefined,
+        detail: firstPage?.summary.cancelledCount
+          ? `${fmtInt(firstPage.summary.cancelledCount)} cancelled`
+          : undefined,
+      },
+    ],
+    [firstPage],
+  );
   const open = useCallback(
     (id: string) => appendLayer({ kind: "detail", id }),
     [appendLayer],
@@ -980,29 +1127,7 @@ export function OrdersPage() {
                 label="Order summary"
                 filtered={hasFilterCriteria}
                 pending={register.isPlaceholderData}
-                metrics={[
-                  {
-                    label: "Open",
-                    value: firstPage
-                      ? fmtInt(firstPage.summary.openCount)
-                      : undefined,
-                  },
-                  {
-                    label: "In progress",
-                    value: firstPage
-                      ? fmtInt(firstPage.summary.inProgressCount)
-                      : undefined,
-                  },
-                  {
-                    label: "Completed",
-                    value: firstPage
-                      ? fmtInt(firstPage.summary.completedCount)
-                      : undefined,
-                    detail: firstPage?.summary.cancelledCount
-                      ? `${fmtInt(firstPage.summary.cancelledCount)} cancelled`
-                      : undefined,
-                  },
-                ]}
+                metrics={metrics}
               />
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
@@ -1023,11 +1148,7 @@ export function OrdersPage() {
                   sortOptions={sortOptions}
                   onSortChange={setSort}
                   filters={filters}
-                  onClearFilters={() => {
-                    setStatus("");
-                    setParty("");
-                    setDenier("");
-                  }}
+                  onClearFilters={clearFilters}
                   onClearAll={clear}
                   viewControl={
                     <RegisterViewControl value={view} onChange={setView} />
@@ -1097,93 +1218,26 @@ export function OrdersPage() {
                           {footer}
                         </>
                       ) : phone ? (
-                        <>
-                          <ul
-                            className="receipt-cards register-virtual-list"
-                            style={{ height: cardsHeight }}
-                          >
-                            {cardsItems.map((virtualRow) => {
-                              const row = rows[virtualRow.index];
-                              return (
-                                <OrderRegisterRow
-                                  key={row.id}
-                                  row={row}
-                                  index={virtualRow.index}
-                                  isLast={virtualRow.index === rows.length - 1}
-                                  start={virtualRow.start}
-                                  measure={cardsWindow.measureElement}
-                                  link={link}
-                                  actionsFor={actionsFor}
-                                  overdue={overdue}
-                                />
-                              );
-                            })}
-                          </ul>
-                          {footer}
-                        </>
-                      ) : (
-                        <RegisterTable
-                          label="Orders"
-                          criteriaKey={JSON.stringify([criteria, sort])}
+                        <OrdersCardList
+                          rows={rows}
+                          windowKey={windowKey}
+                          link={link}
+                          actionsFor={actionsFor}
+                          overdue={overdue}
                           footer={footer}
-                        >
-                          <table className="data-table">
-                            <thead>
-                              <tr>
-                                <SortableHeading
-                                  column="party"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                >
-                                  Party / order
-                                </SortableHeading>
-                                <th scope="col">Items / targets</th>
-                                <SortableHeading
-                                  column="date"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  className="register-col-date"
-                                >
-                                  Dates
-                                </SortableHeading>
-                                <th scope="col">Status</th>
-                                <th
-                                  scope="col"
-                                  className="register-col-actions text-right"
-                                >
-                                  Actions
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <RegisterWindowRows
-                                items={tableItems}
-                                colSpan={5}
-                                renderRow={(virtualRow) => {
-                                  const row = rows[virtualRow.index];
-                                  return (
-                                    <OrderRegisterRow
-                                      key={row.id}
-                                      row={row}
-                                      index={virtualRow.index}
-                                      isLast={
-                                        virtualRow.index === rows.length - 1
-                                      }
-                                      measure={tableWindow.measureElement}
-                                      link={link}
-                                      actionsFor={actionsFor}
-                                      overdue={overdue}
-                                    />
-                                  );
-                                }}
-                              />
-                              <RegisterVirtualSpacer
-                                height={tableBottom}
-                                colSpan={5}
-                              />
-                            </tbody>
-                          </table>
-                        </RegisterTable>
+                        />
+                      ) : (
+                        <OrdersTableList
+                          rows={rows}
+                          windowKey={windowKey}
+                          tableCriteriaKey={tableCriteriaKey}
+                          sort={sort}
+                          onSortChange={setSort}
+                          link={link}
+                          actionsFor={actionsFor}
+                          overdue={overdue}
+                          footer={footer}
+                        />
                       )}
                     </RegisterViewPanel>
                   )}

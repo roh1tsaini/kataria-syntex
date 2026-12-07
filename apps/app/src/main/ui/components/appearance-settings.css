@@ -397,8 +397,21 @@
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
 }
-/* A bottom summary pill in normal flow shows frosted or solid surfaces without
+/* A token-tinted stage sits in normal flow below the cards so toggling Solid
+   surfaces clearly compares frosted glass against an opaque bar without
    colliding with preview text at narrow widths or enlarged text sizes. */
+.appearance-preview-surface-stage {
+  display: block;
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-inner);
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--primary) 28%, var(--card)) 0%,
+    color-mix(in srgb, var(--success) 24%, var(--card)) 52%,
+    color-mix(in srgb, var(--warning) 26%, var(--card)) 100%
+  );
+}
 .appearance-preview-bar {
   display: flex;
   min-width: 0;
@@ -411,10 +424,11 @@
   border-radius: var(--radius-full);
   background: var(--navigation-control-surface);
   background-clip: padding-box;
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--shadow-glass);
   color: var(--foreground);
   font-size: var(--text-meta);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .appearance-preview-bar {

@@ -16,6 +16,8 @@ type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
 > & {
   onOpenChange?: (open: boolean) => void;
   sheetTitle?: string;
+  sheetKeepMounted?: boolean;
+  sheetForceOverlay?: boolean;
 };
 
 function nodeText(node: React.ReactNode): string {
@@ -58,6 +60,8 @@ type SelectSheetContextValue = {
   onOpenChange: (open: boolean) => void;
   smallScreen: boolean;
   title?: string;
+  keepMounted?: boolean;
+  forceOverlay?: boolean;
   selectedLabel?: string;
   query: string;
   setQuery: (query: string) => void;
@@ -92,6 +96,8 @@ function selectedOptionLabel(
 
 function Select<Value, Multiple extends boolean | undefined = false>({
   sheetTitle,
+  sheetKeepMounted,
+  sheetForceOverlay,
   open: openProp,
   defaultOpen = false,
   onOpenChange,
@@ -137,12 +143,23 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       onOpenChange: handleOpenChange,
       smallScreen,
       title: sheetTitle,
+      keepMounted: sheetKeepMounted,
+      forceOverlay: sheetForceOverlay,
       selectedLabel,
       query,
       setQuery,
       triggerRef,
     }),
-    [open, handleOpenChange, smallScreen, sheetTitle, selectedLabel, query],
+    [
+      open,
+      handleOpenChange,
+      smallScreen,
+      sheetTitle,
+      sheetKeepMounted,
+      sheetForceOverlay,
+      selectedLabel,
+      query,
+    ],
   );
 
   return (
@@ -279,6 +296,8 @@ function SelectContent({
         open={sheet.open}
         onOpenChange={sheet.onOpenChange}
         title={sheet.title}
+        keepMounted={sheet.keepMounted}
+        forceOverlay={sheet.forceOverlay}
         selectedLabel={sheet.selectedLabel}
         returnFocusRef={sheet.triggerRef}
         initialFocus={() => {

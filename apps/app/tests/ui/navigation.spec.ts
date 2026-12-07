@@ -533,18 +533,16 @@ for (const mode of ["light", "dark"] as const) {
       }
       return { properties, radiusBefore: radius };
     });
-    // The slide, the corners and the shadow animate together: one timing mixes
-    // the page back to its plain shape instead of snapping its corners shut.
-    expect(motion.properties).toContain("transform");
-    expect(motion.properties).toContain("border-radius");
-    expect(motion.properties).toContain("box-shadow");
+    // Only `transform` animates on the full-viewport page column so every slide
+    // frame stays on the GPU compositor (never per-frame border-radius or
+    // box-shadow rasterization); static rounded left corners apply while open
+    // and clear back to square once the sheet lands closed.
+    expect(motion.properties).toEqual(["transform"]);
     expect(motion.radiusBefore).toBe("0px");
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-    // The corners glide in with the slide instead of snapping on, so they only
-    // just left zero on the first frame and reach the navigation radius as the
-    // page settles.
+    // Static left corners hold the navigation radius while the drawer is open.
     await expect
       .poll(() =>
         page
