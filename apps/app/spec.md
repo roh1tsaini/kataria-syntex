@@ -1629,7 +1629,7 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 
 #### 14. Dev & test
 
-- Root commands: `bun run test` (unit, API, and database contracts), `bun run test:coverage` (writes `apps/app/test-results/unit.xml` and `coverage/lcov.info`); Playwright browser commands (`bun run test:e2e`, `bun run test:all`, and `apps/app` `test:ui`, `test:e2e`, `test:e2e:headed`, `test:report`) run on GitHub Actions CI only (do not install Playwright Chromium locally). `apps/app` also has `test:db`.
+- Root commands: `bun run test` (unit, API, and database contracts), `bun run test:coverage` (writes `apps/app/test-results/unit.xml` and `coverage/lcov.info`); Playwright browser commands (`bun run test:e2e`, `bun run test:all`, and `apps/app` `test:ui`, `test:e2e`, `test:e2e:headed`, `test:report`) run locally; install the Playwright Chromium browser when a run needs it. `apps/app` also has `test:db`.
 
 | Layer              | Coverage                                                                                                                                                                                                               | Boundary                                                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |

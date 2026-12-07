@@ -56,8 +56,8 @@ DeepSeek signs off vision too. Every screenshot, image, mockup, chart or rendere
 
 ## Concurrency and machine load
 
-- At most 4 sub-agents at once.
-- Heavy work runs alone. Builds, Playwright suites, repo-wide typecheck, lint, tests and installs take the whole machine: start them only with no sub-agents running, and wait for running sub-agents to finish first.
+- Summon as many sub-agents as the work needs. There is no count limit; split by independent piece, never by number.
+- Builds, Playwright suites, repo-wide typecheck, lint, tests and installs run locally whenever the work needs them, alongside sub-agents. Never defer them to CI, and never wait for other sub-agents to finish first.
 
 ## Sub-agent briefs
 
