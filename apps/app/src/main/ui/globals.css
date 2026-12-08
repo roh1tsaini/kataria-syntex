@@ -462,11 +462,6 @@
     transparent
   );
   --navigation-control-hover: color-mix(in srgb, var(--card) 48%, transparent);
-  --navigation-control-active: color-mix(
-    in srgb,
-    var(--card),
-    var(--primary) 8%
-  );
   --destructive: #b73545;
   --destructive-foreground: #ffffff;
   --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 8%);
@@ -1338,6 +1333,10 @@
   transform: scale(0.96);
 }
 
+/* A phone bottom sheet enters on the drawer's own timing. This rule owns the
+   enter timing only: the exit duration comes from the `[data-ending-style]` rule
+   above, which weighs (0,2,0) against this rule's (0,1,0) and so keeps the
+   shared `--duration-morph-exit` exit. */
 [data-slot="field-action-sheet-content"] {
   transition-duration: var(--duration-navigation);
   transition-timing-function: var(--ease-drawer);

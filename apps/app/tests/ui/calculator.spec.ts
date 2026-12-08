@@ -253,10 +253,26 @@ test("the phone drawer holds Settings alone, with no Calculator row", async ({
   const trigger = phoneCalculatorCircle(page);
   await expect(trigger).toBeVisible();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  // The open state restates the resting glass instead of repainting it: opening
+  // Calculator must leave the circle a person just tapped exactly as it was, so
+  // the fill, the hairline and the glyph colour are compared against the closed
+  // resting state rather than re-stated as another token.
+  const glass = () =>
+    trigger.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        backgroundColor: style.backgroundColor,
+        borderTopColor: style.borderTopColor,
+        color: style.color,
+      };
+    });
+  const resting = await glass();
   await trigger.click();
   const dialog = calculator(page);
   await expect(dialog).toBeVisible();
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await page.mouse.move(1, 1);
+  expect(await glass()).toEqual(resting);
 });
 
 test("keypad, keyboard, and tape keep exact values across reopening", async ({

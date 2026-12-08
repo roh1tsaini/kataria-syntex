@@ -1,4 +1,10 @@
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type CDPSession,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 
 test.use({ reducedMotion: "no-preference" });
@@ -8,6 +14,36 @@ const menuName = {
   exact: true,
   includeHidden: true,
 } as const;
+
+/** The surface a frosted circle paints: the tokens that make the one circle in
+ *  the corner, read from the live cascade. The three colors land on rgba through
+ *  a 1x1 canvas, so a skin that serializes the same paint as `rgb()`,
+ *  `oklab(...)` or `color(srgb ...)` cannot fail on its own spelling, while any
+ *  real color difference still shows. */
+async function circleGlass(locator: Locator) {
+  return locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing 2d context");
+    const rgba = (value: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    };
+    return {
+      backgroundColor: rgba(style.backgroundColor),
+      borderTopColor: rgba(style.borderTopColor),
+      color: rgba(style.color),
+      boxShadow: style.boxShadow,
+      backdropFilter: style.backdropFilter,
+    };
+  });
+}
 
 async function pageOffset(page: Page) {
   return page
@@ -296,7 +332,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       for (const frame of frames) {
         expect(frame.sameShell).toBe(true);
         expect(frame.contentVisible).toBe(true);
-        if (isMobile && frame.x > 1) expect(frame.radius).toBeGreaterThan(0);
+        // The corners ride the slide 1:1, so a page still off its closed edge is
+        // still rounded; only the frame that reaches the edge lands square.
+        if (isMobile && frame.x > 2) expect(frame.radius).toBeGreaterThan(0);
       }
       if (isMobile) {
         const first = frames[0];
@@ -533,16 +571,22 @@ for (const mode of ["light", "dark"] as const) {
       }
       return { properties, radiusBefore: radius };
     });
-    // Only `transform` animates on the full-viewport page column so every slide
-    // frame stays on the GPU compositor (never per-frame border-radius or
-    // box-shadow rasterization); static rounded left corners apply while open
-    // and clear back to square once the sheet lands closed.
-    expect(motion.properties).toEqual(["transform"]);
+    // Only `transform` and the two left corner radii animate on the
+    // full-viewport page column, on the drawer's own curve: the rounded left
+    // corners open with the slide and are gone by the time the sheet lands, so no
+    // corner notch lingers on the last frames of a close, while the right edge
+    // stays square throughout. The closed page is still square.
+    expect([...motion.properties].sort()).toEqual([
+      "border-bottom-left-radius",
+      "border-top-left-radius",
+      "transform",
+    ]);
     expect(motion.radiusBefore).toBe("0px");
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
     await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-    // Static left corners hold the navigation radius while the drawer is open.
+    // The rounded left corners land with the slide, so a settled-open page
+    // holds the drawer's own navigation radius.
     await expect
       .poll(() =>
         page
@@ -700,6 +744,7 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await page.goto("/raw-material");
   const menu = page.locator(".mobile-nav-trigger");
   await expect(menu).toHaveCSS("opacity", "1");
+  const restingGlass = await circleGlass(menu);
   const closed = await menu.boundingBox();
   if (!closed) throw new Error("Missing navigation circle");
   expect(closed.width).toBeCloseTo(44, 0);
@@ -715,6 +760,12 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   const close = drawer.locator(".shell-drawer-close");
   await expect(close).toHaveAttribute("aria-label", "Close navigation");
   await expect(close).toHaveCSS("opacity", "1");
+  // Opening the sidebar never repaints the corner: the settled-open Close
+  // computes the exact same fill, hairline, glyph colour, bloom and live blur as
+  // the closed page toggle it replaced, because both wear the family's frosted
+  // glass rather than the drawer's own row tones.
+  await page.mouse.move(1, 1);
+  expect(await circleGlass(close)).toEqual(restingGlass);
   const opened = await close.boundingBox();
   if (!opened) throw new Error("Missing drawer close circle");
   // The same circle to the pixel: same corner, same 44px box.
@@ -781,6 +832,7 @@ test("phone drawer clears its page effects with the slide", async ({
       opacity: Number(getComputedStyle(content, "::after").opacity),
       radius: parseFloat(getComputedStyle(content).borderTopLeftRadius),
       shadow: getComputedStyle(content).boxShadow,
+      blur: getComputedStyle(content, "::after").backdropFilter,
     });
     const record = async (duration: number) => {
       const result: ReturnType<typeof sample>[] = [];
@@ -806,10 +858,29 @@ test("phone drawer clears its page effects with the slide", async ({
     const closing = await record(500);
     return { opening, closing };
   });
-  expect(frames.opening.some((frame) => frame.x > 1 && frame.opacity > 0)).toBe(
-    true,
-  );
+  // The peeking page strip is frosted from the first moving frame: the scrim
+  // blur applies on the drawer's own flags, never once the slide has settled, so
+  // content under the strip never snaps from sharp to blurred on the landing. It
+  // must also really paint there: `::after` dims and blurs on one opacity, so a
+  // frame that has moved while its scrim sits at `0` is the bug this catches.
+  // The slide and the scrim share one duration and one curve, and the scrim
+  // reaches full opacity exactly when the sheet reaches the drawer's width, so
+  // any moved frame carries a proportional, strictly positive opacity.
+  const movingIn = frames.opening.filter((frame) => frame.x > 1);
+  expect(movingIn.length).toBeGreaterThan(0);
+  for (const frame of movingIn) {
+    expect(frame.blur).toMatch(/^blur\(/);
+    expect(frame.opacity).toBeGreaterThan(0);
+  }
   expect(frames.closing.some((frame) => frame.x > 1)).toBe(true);
+  // The rounded corners ride the same curve as the slide, so the sheet is
+  // already square by the time its edge reaches the window: no corner notch is
+  // left painted on the last frames of a close.
+  const closingFrames = frames.closing.filter((frame) => frame.x <= 2);
+  expect(closingFrames.length).toBeGreaterThan(0);
+  for (const frame of closingFrames) {
+    expect(frame.radius).toBeLessThanOrEqual(2);
+  }
   const settled = frames.closing.filter((frame) => frame.x < 0.01);
   expect(settled.length).toBeGreaterThan(0);
   for (const frame of settled.slice(2)) {
@@ -817,6 +888,11 @@ test("phone drawer clears its page effects with the slide", async ({
     expect(frame.radius).toBe(0);
     expect(frame.shadow).toBe("none");
   }
+  // The blur leaves with the drawer's own motion flag on the landed frame: a
+  // closed page keeps no backdrop filter alive.
+  const landed = settled[settled.length - 1];
+  expect(landed.opacity).toBe(0);
+  expect(landed.blur).toBe("none");
 });
 
 test("every phone close keeps one navigation circle and lands on the plain page", async ({

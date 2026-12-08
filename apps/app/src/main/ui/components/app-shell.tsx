@@ -1080,12 +1080,10 @@ function Shell({
       s.transitionStatus !== "ending";
     const swiping = s.popupSwiping || s.swipeAreaSwiping;
     const settledOpen = bandOpen && !swiping && s.indentActive && !s.moving;
-    const ownsCorner = s.popupOpen || swiping || s.indentActive;
     setBoolAttr(root, "data-drawer-open", s.popupOpen);
     setBoolAttr(root, "data-drawer-band", bandOpen);
     setBoolAttr(root, "data-drawer-settled", settledOpen);
     setBoolAttr(root, "data-drawer-moving", s.moving);
-    setBoolAttr(root, "data-drawer-owns-corner", ownsCorner);
     if (root) {
       const swipeMode = s.swipeAreaSwiping
         ? "opening"
@@ -1682,9 +1680,10 @@ function Shell({
                   navigationActionsRef.current?.close();
                 }}
                 onTransitionStart={(event) => {
-                  // Only `.app-shell-col`'s own GPU `transform` transition
-                  // runs during a drawer slide, so starting one marks the page
-                  // moving without forcing a synchronous layout read.
+                  // `.app-shell-col` runs `transform` and `border-radius` on one
+                  // curve during a drawer slide, and only those two, so a
+                  // starting transform marks the page moving without forcing a
+                  // synchronous layout read; the radius reports are ignored.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform" &&
@@ -1697,8 +1696,9 @@ function Shell({
                 onTransitionEnd={(event) => {
                   // A finished transform lands the page on one of its two rest
                   // positions - the closed edge or the drawer's own width - so
-                  // clearing the moving flag restores square closed corners or
-                  // completes the atomic handoff to the drawer Close circle.
+                  // clearing the moving flag completes the atomic handoff to the
+                  // drawer Close circle and releases the compositor layers. The
+                  // radius lands on the same frame and is ignored here.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform"

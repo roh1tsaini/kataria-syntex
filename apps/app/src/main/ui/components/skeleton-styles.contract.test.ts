@@ -325,6 +325,54 @@ function ruleBlocks(css: string, selector: string): string[] {
   }
 }
 
+/** Every declaration block with the selector text that opened it, nested
+ * `@media`/`@supports` rules included, so a rule can be checked by what it
+ * targets instead of one exact source spelling. Comments are stripped first, so
+ * a rule commented out of the CSS can never stand in for a live one. */
+function cssRules(css: string): { selector: string; body: string }[] {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules: { selector: string; body: string }[] = [];
+  for (
+    let open = clean.indexOf("{");
+    open >= 0;
+    open = clean.indexOf("{", open + 1)
+  ) {
+    const previous = Math.max(
+      clean.lastIndexOf("}", open),
+      clean.lastIndexOf("{", open - 1),
+    );
+    const selector = clean
+      .slice(previous + 1, open)
+      .replace(/\s+/g, " ")
+      .trim();
+    if (selector.startsWith("@")) continue;
+    rules.push({
+      selector,
+      body: clean
+        .slice(open + 1, endOfBalanced(clean, open) - 1)
+        .replace(/\s+/g, " ")
+        .trim(),
+    });
+  }
+  return rules;
+}
+
+/** Rules that style the page column's geometry from the drawer's moving flag:
+ * the `.drawer-moving` class `app-shell.tsx` toggles on the column and the
+ * `data-drawer-moving` attribute it mirrors on the root are scanned together,
+ * because a rule keyed on the attribute alone used to slip through the
+ * class-only scan. */
+function movingFlagGeometry(css: string): string[] {
+  return cssRules(css)
+    .filter((rule) =>
+      /\.drawer-moving|\[data-drawer-moving/.test(rule.selector),
+    )
+    .filter((rule) =>
+      /(?:^|[;{\s])(?:transform|border-radius|box-shadow)\s*:/.test(rule.body),
+    )
+    .map((rule) => rule.selector);
+}
+
 /** One rule block anchored where `selector` matches at a line start, so a
  * qualified rule on the same class (`.register-summary …`) can never stand
  * in for the base rule a substring lookup would find first. */
@@ -782,6 +830,8 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   const shell = readSource("..", "components", "shell.css");
   const source = readSource("app-shell.tsx");
   const flat = (css: string) => css.replace(/\s+/g, " ");
+  /** Whitespace away: the formatter wraps these rules at its own width. */
+  const tight = (css: string) => css.replace(/\s+/g, "");
   const topInset =
     "calc( var(--surface-padding) + max(var(--safe-area-inset-top), var(--chrome-top-inset)) )";
 
@@ -859,9 +909,9 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   );
   expect(
     /transition:\s*([^;]+);/.exec(trigger)?.[1].replace(/\s+/g, ""),
-    "the pinned trigger blends its surface on the drawer's own timing and never fades its opacity",
+    "the pinned trigger keeps the family's own quick surface feedback and never fades its opacity",
   ).toBe(
-    "background-colorvar(--duration-navigation)var(--ease-drawer),border-colorvar(--duration-navigation)var(--ease-drawer),colorvar(--duration-navigation)var(--ease-drawer),box-shadowvar(--duration-navigation)var(--ease-drawer),transformvar(--duration-navigation)var(--ease-drawer)",
+    "background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),box-shadowvar(--duration-fast)var(--ease-out)",
   );
 
   // Zero document-wide `body:has(...)` selectors: `app-shell.tsx` mirrors the
@@ -924,89 +974,153 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     '.mobile-nav-host.mobile-nav-trigger[data-slot="button"],.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"],.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]',
   );
 
-  // While the drawer owns the spot, the pinned circle wears the drawer's own
-  // tokens - the ones `.shell-drawer-close` wears - so the swap never changes a
-  // pixel. Base UI registers `--drawer-swipe-progress` at runtime without
-  // inheritance (`CSS.registerProperty`) on the shell column, so no rule here
-  // reads it: a progress-based fade would evaluate to `1` and paint a second
-  // circle out of thin air on the first pixel of an opening swipe.
-  const ownsCornerSelector =
-    '.app-shell-root[data-drawer-owns-corner="true"].mobile-nav-host.mobile-nav-trigger[data-slot="button"]';
+  // The drawer's Close and the pinned page toggle are one circle in one spot, so
+  // both wear the family's frosted glass token for token: the swap never
+  // repaints the corner. The extra `data-drawer-owns-corner` hand-off flag that
+  // used to repaint the pinned circle in the drawer's own row tones is gone;
+  // the two circles are a plain boolean complement of the settled state.
   expect(
-    tightPhone,
-    "the pinned circle wears the drawer's own tones while the drawer owns the spot",
+    source,
+    "the shell no longer hands the corner over with a third flag",
+  ).not.toContain("data-drawer-owns-corner");
+  expect(
+    shell,
+    "no rule still reads the removed corner-owner flag",
+  ).not.toContain("data-drawer-owns-corner");
+  /** The declarations of a rule, with its selector and layout whitespace gone. */
+  const body = (block: string) =>
+    block.slice(block.indexOf("{")).replace(/\s+/g, "");
+  const circleRule = ruleBlock(
+    shell,
+    '.mobile-shell-circle[data-slot="button"] {',
+  );
+  const closeRule = ruleBlock(
+    shell,
+    '.shell-drawer-close[data-slot="button"] {',
+  );
+  expect(circleRule.length, "the circle keeps its own rule").toBeGreaterThan(0);
+  expect(closeRule.length, "the Close keeps its own rule").toBeGreaterThan(0);
+  for (const declaration of [
+    "border: var(--border-w) solid var(--navigation-control-border);",
+    "border-radius: var(--radius-full);",
+    "background: var(--card);",
+    "background-clip: padding-box;",
+    "color: var(--foreground);",
+    "box-shadow: var(--shadow-control);",
+  ]) {
+    expect(circleRule, `the circle family wears ${declaration}`).toContain(
+      declaration,
+    );
+    expect(closeRule, `the drawer's Close wears ${declaration}`).toContain(
+      declaration,
+    );
+  }
+  expect(
+    body(ruleBlock(shell, '.shell-drawer-close[data-slot="button"]:hover {')),
+    "the Close hovers exactly like the family's circles",
+  ).toBe(
+    body(ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:hover {')),
+  );
+  expect(
+    body(ruleBlock(shell, '.shell-drawer-close[data-slot="button"]:active {')),
+    "the Close presses exactly like the family's circles",
+  ).toBe(
+    body(ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:active {')),
+  );
+  expect(
+    tight(shell),
+    "the Close turns the same glass on where backdrop blur works",
   ).toContain(
-    `${ownsCornerSelector}{border-color:var(--sidebar-border);background-color:var(--sidebar-hover);background-clip:padding-box;color:var(--foreground);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;}`,
+    '.shell-drawer-close[data-slot="button"]{-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);background:var(--navigation-control-surface);box-shadow:var(--shadow-glass);}',
   );
-  const toneAt = tightPhone.indexOf(ownsCornerSelector);
   expect(
-    toneAt,
-    "the pinned circle's drawer-tone rule is there to read",
-  ).toBeGreaterThan(-1);
-  expect(
-    tightPhone.slice(toneAt, toneAt + 420),
-    "the pinned circle reads no swipe token it cannot inherit",
-  ).not.toContain("--drawer-swipe-progress");
-  // The Search handoff's opaque `background` shorthand is the same (0,5,0)
-  // weight as the drawer-tone rule, so the two would tie on source order: the
-  // tones have to come last, or a drawer opened inside the 120ms Search exit
-  // window sits on `--card` until the handoff clears.
-  const handoffAt = tightPhone.indexOf(
-    '.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]',
+    tight(shell),
+    "the Close hovers and presses on the family's neutral glass, never the drawer's rows",
+  ).toContain(
+    '.shell-drawer-close[data-slot="button"]:hover{background:var(--navigation-control-hover);}',
   );
-  expect(handoffAt, "the Search handoff rule is there to read").toBeGreaterThan(
+  for (const rule of cssRules(shell).filter((rule) =>
+    rule.selector.includes(".shell-drawer-close"),
+  )) {
+    expect(
+      rule.body,
+      `\`${rule.selector}\` never wears the drawer's own row tones`,
+    ).not.toMatch(/--sidebar-(?:border|hover|pressed)/);
+  }
+  // The base rule, the hover and the press land in that order, so a press always
+  // outranks the hover it started from.
+  const closeBaseAt = tight(shell).indexOf(
+    '.shell-drawer-close[data-slot="button"]{',
+  );
+  const closeHoverAt = tight(shell).indexOf(
+    '.shell-drawer-close[data-slot="button"]:hover{',
+  );
+  const closeActiveAt = tight(shell).indexOf(
+    '.shell-drawer-close[data-slot="button"]:active{',
+  );
+  expect(closeBaseAt, "the Close's base rule is there to read").toBeGreaterThan(
     -1,
   );
-  expect(
-    toneAt,
-    "the drawer's own tones come after the Search handoff, so opening the drawer mid-exit never loses the tie to --card",
-  ).toBeGreaterThan(handoffAt);
+  expect(closeHoverAt).toBeGreaterThan(closeBaseAt);
+  expect(closeActiveAt).toBeGreaterThan(closeHoverAt);
   expect(
     tightPhone,
     "a tap on the circle's spot mid-open falls through to the drawer's Close",
   ).toContain(
     '.app-shell-root:is([data-drawer-open="true"],[data-drawer-swiping]).mobile-nav-host.mobile-nav-trigger[data-slot="button"]{pointer-events:none;}',
   );
-  // The open state's blue flash belongs to Calculator only: the navigation
-  // circle is on screen through the whole opening slide, so neither its open
-  // state nor its press may wear it.
+  // The open state belongs to the whole family and restates the resting glass,
+  // so the pinned circle needs no exclusion of its own and a press takes the
+  // family's one neutral step deeper on every member - the pinned circle and the
+  // drawer's Close included. Neither wears the drawer's own row fill, and the
+  // old blue `--navigation-control-active` repaint is gone from the tokens.
   expect(
     tightPhone,
-    "the navigation circle never wears the open state's blue, open or pressed",
-  ).toContain(
-    '.mobile-shell-circle[data-slot="button"]:is(:active,[aria-expanded="true"]):not(.mobile-nav-trigger){border-color:var(--ring);background:var(--navigation-control-active);color:var(--primary);}',
-  );
+    "the pinned circle carries no drawer-row press of its own",
+  ).not.toContain('.mobile-nav-trigger[data-slot="button"]:active{');
   expect(
     tightPhone,
-    "a press on the pinned circle takes the drawer's own pressed fill instead",
-  ).toContain(
-    '.mobile-nav-trigger[data-slot="button"]:active{border-color:var(--sidebar-border);background-color:var(--sidebar-pressed);}',
-  );
-  // Phone Search fades the pinned circle out on the morph's exit curve and hands
-  // it an opaque fill on the way back, exactly like the header circles, so the
-  // three controls leave and return together.
+    "the pinned circle never wears the removed blue open state",
+  ).not.toContain("--navigation-control-active");
+  // Phone Search fades the pinned circle out on the morph's exit curve, dropping
+  // its blur with it on the hidden `opacity: 0` state, and only times the return:
+  // the circle comes back as the frosted glass it left as, so no opaque `--card`
+  // fill snaps to glass on the way in.
   expect(
     tightPhone,
     "Search fades the pinned circle out on the morph's own curve",
   ).toContain(
     '.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"]{opacity:0;transform:scale(0.95);pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),box-shadowvar(--duration-fast)var(--ease-out),opacityvar(--duration-morph-exit)var(--ease-morph),transformvar(--duration-morph-exit)var(--ease-morph);}',
   );
-  expect(
-    tightPhone,
-    "the search handoff fades the pinned circle back in and drops its blur",
-  ).toContain(
-    '.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--card);transition-property:background-color,border-color,color,box-shadow,opacity,transform;transition-duration:var(--duration-fast),var(--duration-fast),var(--duration-fast),var(--duration-fast),var(--duration-morph-open),var(--duration-morph-open);',
+  const handoff = cssRules(shell).filter(
+    (rule) =>
+      rule.selector.startsWith(
+        '.mobile-nav-host[data-search-handoff="true"]',
+      ) && rule.selector.includes('.mobile-nav-trigger[data-slot="button"]'),
   );
-  // The flag only ever pauses and restyles controls: it carries no geometry of
-  // its own, so dropping it can never start a second, phantom transition.
-  for (const block of ruleBlocks(shell, ".drawer-moving")) {
-    expect(
-      block.includes("transform:") ||
-        block.includes("border-radius:") ||
-        block.includes("box-shadow:"),
-      "`drawer-moving` never styles the page's geometry",
-    ).toBe(false);
-  }
+  expect(handoff.length, "the Search handoff keeps one timing rule").toBe(1);
+  expect(
+    handoff[0].body,
+    "the handoff only times the return: no opaque fill and no blur pause",
+  ).not.toMatch(
+    /(?:^|[;{\s])(?:background|backdrop-filter|-webkit-backdrop-filter)\s*:/,
+  );
+  expect(handoff[0].body).toContain("transition-property: background-color");
+  expect(
+    handoff[0].body,
+    "the handoff keeps the morph-open curve for the fade and the scale",
+  ).toContain(
+    "transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-morph-open), var(--duration-morph-open);",
+  );
+  // The flag only ever styles controls: it carries no geometry of its own in
+  // either spelling `app-shell.tsx` writes it in - the `[data-drawer-moving]`
+  // attribute on the root and the `.drawer-moving` class on the page column - so
+  // dropping it can never start a second, phantom transition. Scanning both
+  // closes the blind spot a class-only check left for attribute-keyed rules.
+  expect(
+    movingFlagGeometry(shell),
+    "no moving flag styles the page's geometry",
+  ).toEqual([]);
 
   // Phone Search morphs the pinned circle in lockstep with the header controls
   // and the floating action: the handoff dataset is mirrored onto its host.
@@ -1045,14 +1159,15 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     "max(var(--gutter), var(--safe-area-inset-left))",
   );
 
-  // The one circle is the page toggle's own 44px circle.
+  // The one circle is the page toggle's own 44px circle, down to the hairline
+  // the page's frosted circles wear.
   const close = ruleBlock(shell, '.shell-drawer-close[data-slot="button"] {');
   expect(close).toContain("width: var(--control-h)");
   expect(close).toContain("height: var(--control-h)");
   expect(close).toContain("flex-shrink: 0");
   expect(close).toContain("border-radius: var(--radius-full)");
   expect(close).toContain(
-    "border: var(--border-w) solid var(--sidebar-border)",
+    "border: var(--border-w) solid var(--navigation-control-border)",
   );
 
   // The pill centres on the circle's axis without ever moving it: their shared
@@ -1115,6 +1230,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
 
 test("the phone header owns Calculator as one more circle of its own family", () => {
   const shell = readSource("..", "components", "shell.css");
+  const globals = readSource("..", "globals.css");
   const source = readSource("app-shell.tsx");
   /** Whitespace away: the formatter wraps these rules at its own width. */
   const tight = (css: string) => css.replace(/\s+/g, "");
@@ -1158,17 +1274,76 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     "no rule restyles the Calculator circle on its own",
   ).not.toContain(".mobile-calculator-trigger");
 
-  // The open state is the family's own, keyed off the trigger's `aria-expanded`,
-  // and the pinned navigation circle is the one member it leaves alone: that
-  // circle is already on screen through the whole opening slide.
+  // The open state is the whole family's own, keyed off the trigger's
+  // `aria-expanded`, and it restates the resting glass instead of repainting it:
+  // the button primitive paints an expanded fill of its own, so opening
+  // Calculator must leave the circle a person just tapped exactly as it was. The
+  // old blue open state (`--navigation-control-active`, `--ring` edge, `--primary`
+  // glyph) is gone from both stylesheets, which is why the pinned navigation
+  // circle needs no exclusion of its own any more.
   const open = tight(
-    ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:is('),
+    ruleBlock(
+      shell,
+      '.mobile-shell-circle[data-slot="button"][aria-expanded="true"] {',
+    ),
   );
   expect(open).toContain(
-    '.mobile-shell-circle[data-slot="button"]:is(:active,[aria-expanded="true"]):not(.mobile-nav-trigger)',
+    '.mobile-shell-circle[data-slot="button"][aria-expanded="true"]{border-color:var(--navigation-control-border);background:var(--card);color:var(--foreground);box-shadow:var(--shadow-control);}',
   );
-  expect(open).toContain("border-color:var(--ring);");
-  expect(open).toContain("background:var(--navigation-control-active);");
+  expect(open, "an open circle never repaints in blue").not.toContain("--ring");
+  expect(open, "an open circle keeps its own glyph colour").not.toContain(
+    "--primary",
+  );
+  expect(tight(globals), "the blue open-state token is gone").not.toContain(
+    "--navigation-control-active",
+  );
+  expect(tight(shell), "no rule still reads the blue open state").not.toContain(
+    "--navigation-control-active",
+  );
+  // One press feedback for every member, the pinned navigation circle included:
+  // a neutral step deeper than the resting glass, never a blue fill.
+  expect(
+    tight(
+      ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:active {'),
+    ),
+    "a press is one neutral step on every circle in the family",
+  ).toContain(
+    '.mobile-shell-circle[data-slot="button"]:active{border-color:var(--control-border-hover);background:var(--surface-active);color:var(--foreground);}',
+  );
+  // The expanded rule sits ahead of `:hover` and `:active` at the same (0,3,0)
+  // weight - in the plain layer and again inside `@supports` - so an open circle
+  // still answers a hover and a press instead of freezing on its resting glass.
+  const tightShell = tight(shell);
+  const first = (selector: string) => tightShell.indexOf(selector);
+  const last = (selector: string) => tightShell.lastIndexOf(selector);
+  const expandedSelector =
+    '.mobile-shell-circle[data-slot="button"][aria-expanded="true"]{';
+  const hoverSelector = '.mobile-shell-circle[data-slot="button"]:hover{';
+  const activeSelector = '.mobile-shell-circle[data-slot="button"]:active{';
+  expect(
+    first(expandedSelector),
+    "the open state is there to read",
+  ).toBeGreaterThan(-1);
+  expect(
+    first(hoverSelector),
+    "a hover outranks the open state, so an open circle still answers it",
+  ).toBeGreaterThan(first(expandedSelector));
+  expect(
+    first(activeSelector),
+    "a press outranks both, so pressing an open circle still registers",
+  ).toBeGreaterThan(first(hoverSelector));
+  expect(
+    last(expandedSelector),
+    "the frosted layer restates the open state",
+  ).toBeGreaterThan(first(expandedSelector));
+  expect(
+    last(hoverSelector),
+    "the frosted layer keeps hover above the open state",
+  ).toBeGreaterThan(last(expandedSelector));
+  expect(
+    last(activeSelector),
+    "the frosted layer keeps the press above both",
+  ).toBeGreaterThan(last(hoverSelector));
   // The header's quick press feedback, Search's hide and handoff fallback and
   // the reduced-motion opt-out all target every direct-child circle, Calculator
   // included, so the circle needs no rule of its own.
@@ -1263,13 +1438,17 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   expect(tight(page), "the page never re-aims its own origin").not.toContain(
     "transform-origin",
   );
-  // Only `transform` animates on the full-viewport column so every slide frame
-  // stays 100% on the GPU compositor instead of rasterizing per-frame rounded
-  // clip masks and box shadows.
+  // `transform` and `border-radius` share one curve on the full-viewport column,
+  // so the rounded left corners open with the slide and are gone the moment the
+  // sheet lands: no corner notch survives the last frames of a close, and a
+  // finger dragging the drawer keeps both in lockstep. `will-change` stays on
+  // `transform` alone, so an idle open page promotes no second layer.
   expect(
     /transition:\s*([^;]+);/.exec(page)?.[1].replace(/\s+/g, ""),
-    "the page transitions transform alone on the GPU compositor",
-  ).toBe("transformvar(--duration-navigation)var(--ease-drawer)");
+    "the page transitions transform and radius together on the drawer's own curve",
+  ).toBe(
+    "transformvar(--duration-navigation)var(--ease-drawer),border-radiusvar(--duration-navigation)var(--ease-drawer)",
+  );
   // The scroll container inherits the column's rounded left corners so scrolled
   // cards clip cleanly while `::before` casts the outer shadow unhindered.
   const phoneScroll = ruleBlock(phone, ".shell-scroll {");
@@ -1278,15 +1457,23 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "the phone scroll container inherits the sheet corners",
   ).toContain("border-radius:inherit;");
 
-  // Static left corners apply immediately while the drawer is open, moving or
-  // swiping and reset cleanly to square at rest, avoiding per-frame clip-mask
-  // rasterization.
+  // The left corners round while the drawer is open, and they shrink 1:1 with a
+  // finger during a dismiss swipe, so the sheet never lands closed with a corner
+  // notch still painted. `--drawer-swipe-progress` is read on `.app-shell-col`
+  // itself, the element Base UI writes it on; `::before`, `::after` and
+  // `.shell-scroll` pick the radius up through `inherit`.
+  const swipeRadius =
+    "calc(var(--radius-navigation)*(1-var(--drawer-swipe-progress,0)))";
   expect(
     tight(phone),
-    "only the page's left corners round while open, moving or swiping",
+    "only the page's left corners round, and they scale with the swipe",
   ).toContain(
-    '.app-shell-col[data-active],.app-shell-root:is([data-drawer-open="true"],[data-drawer-moving="true"],[data-drawer-swiping]).app-shell-col{border-radius:var(--radius-navigation)00var(--radius-navigation);}',
+    `.app-shell-col[data-active],.app-shell-root[data-drawer-open="true"].app-shell-col{border-radius:${swipeRadius}00${swipeRadius};}`,
   );
+  expect(
+    tight(phone),
+    "the corners never key on the page's own moving attribute",
+  ).not.toContain(".app-shell-col[data-drawer-moving");
   const open = ruleBlock(phone, ".app-shell-col[data-active] {");
   expect(open.length, "the open page keeps its own rule").toBeGreaterThan(0);
   expect(
@@ -1338,7 +1525,9 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "--drawer-page-veil",
   );
 
-  // Opening edge swipe tracks the finger 1:1 on transform alone with no easing.
+  // Opening edge swipe tracks the finger 1:1 on transform and on corner radius
+  // with no easing, so an opening swipe rounds from square to the full radius as
+  // the sheet pulls clear.
   const swipe =
     ruleBlocks(
       phone,
@@ -1356,6 +1545,12 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).toContain(
     "transform:translate3d(calc(var(--phone-nav-w)*var(--drawer-swipe-progress)),0,0);",
   );
+  expect(
+    tight(swipe),
+    "an opening swipe rounds the corners 1:1 with the finger",
+  ).toContain(
+    "border-radius:calc(var(--radius-navigation)*var(--drawer-swipe-progress,0))00calc(var(--radius-navigation)*var(--drawer-swipe-progress,0));",
+  );
   expect(tight(swipe), "the swing follows the finger with no easing").toContain(
     "transition:none;",
   );
@@ -1366,24 +1561,26 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
 
   // `drawer-moving` steps the page's own trigger aside, and in forced colors it
   // also keeps the page's edge while that page slides shut. It must never style
-  // the page's geometry directly on `.drawer-moving`.
+  // the page's geometry, in either spelling `app-shell.tsx` writes it in: the
+  // `.drawer-moving` class it toggles on the column and the `data-drawer-moving`
+  // attribute it mirrors on the root. A rule keyed on the attribute alone used to
+  // slip through a class-only scan.
   const forcedColors = ruleBlock(phone, "@media (forced-colors: active)");
   expect(forcedColors, "forced colors keeps its own block").not.toBe("");
   expect(
     phone.replace(forcedColors, ""),
     "outside forced colors the flag never styles the page column",
   ).not.toMatch(/(?:^|[\s,>+~])\.app-shell-col\.drawer-moving/m);
-  const flagRules = ruleBlocks(shell, ".drawer-moving");
   expect(
-    flagRules.length,
-    "the flag still steps the page's own trigger aside",
+    cssRules(shell).filter((rule) =>
+      /\.drawer-moving|\[data-drawer-moving/.test(rule.selector),
+    ).length,
+    "the flag still carries rules of its own",
   ).toBeGreaterThan(0);
-  for (const rule of flagRules) {
-    expect(
-      tight(rule),
-      "the flag carries no geometry to re-trigger",
-    ).not.toMatch(/transform:|border-radius:|box-shadow:/);
-  }
+  expect(
+    movingFlagGeometry(shell),
+    "the flag carries no geometry to re-trigger",
+  ).toEqual([]);
   // Only `.app-shell-col`'s own GPU `transform` transition marks the page
   // moving, without forcing a synchronous layout read inside `transitionstart`.
   const startHandler = source.slice(source.indexOf("onTransitionStart={"));
@@ -1633,7 +1830,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).not.toContain("[data-swipe-dismiss]");
 });
 
-test("phone glass stays vibrant, blurs settled sheets and stops sampling under motion", () => {
+test("phone glass stays vibrant and blurs every motion frame instead of pausing", () => {
   const globals = readSource("..", "globals.css");
   const shell = readSource("..", "components", "shell.css");
   const screens = readSource("..", "styles", "screens.css");
@@ -1643,8 +1840,8 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
 
   // Phone floating chrome uses rich frosted glass with saturation and specular
   // highlights (`--shadow-glass`), while modal backdrops soften the background
-  // behind a 10px blur (staying off when closed) and the open phone drawer
-  // softens its peeking page strip once settled.
+  // behind a 10px blur (staying off when closed) and the phone drawer softens its
+  // peeking page strip from the first frame of an open, a swipe and a close.
   const phoneGlass = mediaBlocks(globals, "@media (width < 768px)").find(
     (block) => block.includes("--overlay-backdrop-filter"),
   );
@@ -1720,38 +1917,74 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
     ).toBeGreaterThan(0);
   }
 
-  // A moving circle or pill stops sampling the page while the drawer moves or
-  // swipes and while a phone page push or pop animates, keeping its translucent
-  // fill so nothing snaps in colour.
-  const phoneShell =
-    mediaBlocks(shell, "@media (width < 768px)").find((block) =>
-      block.includes(".shell-page-transition"),
-    ) ?? "";
-  const pause = tight(phoneShell);
-  expect(pause, "the paused glass keeps one translucent fill").toContain(
-    "-webkit-backdrop-filter:none;backdrop-filter:none;",
+  // Live blur is never paused for motion any more: a circle, the title pill or
+  // the sticky save bar keeps its frosted surface on every frame of a drawer
+  // slide, an edge swipe, a phone page push or pop and a title morph, because a
+  // blur that switches on once the motion settles is the one thing a person
+  // watches snap. Neither spelling of the drawer's moving flag, the page
+  // transition mark nor the title's morphing flag may zero a backdrop filter.
+  expect(shell, "no keyframed glass pause is left").not.toContain(
+    "phone-search-glass-pause",
   );
-  for (const state of [
-    ".app-shell-col:is([data-active],.drawer-moving)",
-    '.app-shell-root:is([data-drawer-moving="true"],[data-drawer-swiping]).app-shell-col',
-    '.app-shell-col:has(.shell-page-transition[data-transitioning="true"])',
-  ]) {
-    expect(pause, `${state} pauses the header glass`).toContain(state);
+  const motionFlags =
+    /\.drawer-moving|\[data-drawer-moving|\[data-drawer-swiping|\[data-transitioning|\[data-morphing|\[data-phase|\[data-state/;
+  const motionRules = cssRules(shell).filter((rule) =>
+    motionFlags.test(rule.selector),
+  );
+  expect(
+    motionRules.length,
+    "the motion flags keep their own rules",
+  ).toBeGreaterThan(0);
+  for (const rule of motionRules) {
+    expect(
+      rule.body,
+      `\`${rule.selector}\` never pauses live blur`,
+    ).not.toMatch(/(?:-webkit-)?backdrop-filter\s*:\s*none/);
   }
   expect(
-    pause,
-    "the pause covers the header circles, the title pill and the sticky save bar",
-  ).toContain(
+    tight(shell),
+    "the header glass is no longer keyed on the page transition mark",
+  ).not.toContain("data-transitioning");
+  expect(
+    tight(shell),
+    "no motion rule names the header circles, the pill and the save bar",
+  ).not.toContain(
     ':is(.mobile-shell-circle[data-slot="button"],.shell-page-topic,.work-page-actions)',
   );
-  // Once the phone drawer settles open, the peeking page scrim applies the
-  // shared overlay blur (staying off during slide and swipe motion).
-  expect(
-    pause,
-    "the settled open phone drawer blurs its peeking page scrim",
-  ).toContain(
-    '.app-shell-root[data-drawer-settled="true"].app-shell-col::after{-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}',
+  // The peeking page strip under the scrim carries the shared overlay blur from
+  // the first frame of an open, a swipe and a close, and fades it with the
+  // scrim's own opacity transition. It is never gated on the drawer having
+  // settled, and at rest the rule matches nothing, so a closed page keeps no
+  // backdrop filter alive.
+  const allPhoneShell = tight(
+    mediaBlocks(shell, "@media (width < 768px)").join("\n"),
   );
+  expect(
+    allPhoneShell,
+    "the peeking page carries the overlay blur from the first moving frame",
+  ).toContain(
+    '.app-shell-col[data-active]::after,.app-shell-root:is([data-drawer-open="true"],[data-drawer-moving="true"],[data-drawer-swiping]).app-shell-col::after{-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}',
+  );
+  const scrimBlur = cssRules(shell).filter(
+    (rule) =>
+      rule.selector.includes(".app-shell-col::after") &&
+      /backdrop-filter\s*:/.test(rule.body),
+  );
+  expect(scrimBlur.length, "one rule paints the peeking page's blur").toBe(1);
+  for (const state of [
+    ".app-shell-col[data-active]",
+    '[data-drawer-open="true"]',
+    '[data-drawer-moving="true"]',
+    "[data-drawer-swiping]",
+  ]) {
+    expect(scrimBlur[0].selector, `the blur applies on ${state}`).toContain(
+      state,
+    );
+  }
+  expect(
+    scrimBlur[0].selector,
+    "the blur never waits for the drawer to settle",
+  ).not.toContain("data-drawer-settled");
   const calculatorCss = tight(
     readSource("..", "components", "calculator-panel.css"),
   );
@@ -1761,37 +1994,69 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
   ).toContain(
     ".calculator-panel:not([inert]){background:color-mix(insrgb,var(--popover)var(--overlay-popover-tint),transparent);-webkit-backdrop-filter:var(--popover-backdrop-filter);backdrop-filter:var(--popover-backdrop-filter);box-shadow:var(--shadow-glass-popover);}",
   );
-  // The phone search pill blurs when settled open and pauses blur while
-  // opening or closing.
-  const allPhoneShell = tight(
-    mediaBlocks(shell, "@media (width < 768px)").join("\n"),
+  // The phone search pill and its Exit circle are frosted glass on every frame of
+  // the open, the close and the morph back to Search: no phase gate, no
+  // `[data-state="closing"]` pause and no entrance keyframe is left to make the
+  // bar start sharp and snap to blur once the clip-path and scale settle.
+  expect(
+    allPhoneShell,
+    "the pill and its Exit circle apply navigation blur directly",
+  ).toContain(
+    '.phone-search-pill,.phone-search-exit[data-slot="button"]{-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
   );
   expect(
     allPhoneShell,
-    "the settled search pill applies navigation blur",
+    "no search phase or closing pause is left",
+  ).not.toContain('data-phase="open"]:not([data-state="closing"])');
+  expect(
+    allPhoneShell,
+    "a closing bar only re-times the exit, never zeroing the glass",
   ).toContain(
-    '.phone-search-bar[data-phase="open"]:not([data-state="closing"])>.phone-search-pill{-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
+    '[data-state="closing"]>:is(.phone-search-pill,.phone-search-exit,.phone-search-surface,.phone-search-results){transition-duration:var(--duration-morph-exit);}',
   );
-  // The pinned navigation circle sits outside the page column, so it pauses
-  // blur from `.app-shell-root[data-drawer-moving="true"]` and page transition
-  // state without any `body:has()` chain.
+  // The full-screen Search page itself stays one opaque surface: it reads as a
+  // page, not a popup, so it carries no backdrop filter of its own.
+  expect(
+    tight(ruleBlock(allPhoneShell, ".phone-search-surface {")),
+    "the Search page stays one opaque surface",
+  ).not.toContain("backdrop-filter");
+  // The floating title pill blurs the moment it is visible, morph frames
+  // included: the pill keeps its frosted fill throughout the flight.
+  expect(
+    allPhoneShell,
+    "the title pill blurs as soon as it is visible, morph included",
+  ).toContain(
+    '.mobile-shell-header.shell-page-topic[data-visible="true"]{-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
+  );
+  expect(
+    tight(shell),
+    "the pill's blur is never gated on the morph flag",
+  ).not.toContain('[data-visible="true"]:not([data-morphing');
+  // The pinned navigation circle sits outside the page column and keeps its
+  // frosted glass through a slide and a page transition too: only the Search
+  // hide zeroes it, and only on the `opacity: 0` state.
   const pinned = tight(shell);
-  expect(pinned, "the pinned circle keeps its own pause rule").toContain(
-    ':is(.app-shell-root[data-drawer-moving="true"],.shell-body:has(.shell-page-transition[data-transitioning="true"])).mobile-nav-trigger[data-slot="button"]{-webkit-backdrop-filter:none;backdrop-filter:none;}',
+  expect(
+    pinned,
+    "the pinned circle keeps its glass through motion",
+  ).not.toContain(
+    '.mobile-nav-trigger[data-slot="button"]{-webkit-backdrop-filter:none;',
   );
 
-  // The transition marks its own stage, so a heavy board or settings page above
-  // the clone cap leaves no ghost yet still pauses the glass, and the mark
-  // clears with the slide, its cancel and the unmount.
+  // The page transition still marks its own stage on `data-transitioning`, so a
+  // heavy board or settings page above the clone cap leaves no ghost while it
+  // slides, and the mark clears with the slide, its cancel and the unmount. The
+  // mark no longer pauses any glass: it is a scroll-timeline and ghost host hook
+  // only, and the frosted chrome keeps blurring through the slide.
   const motion = readSource("..", "components", "ui", "motion-helpers.tsx");
   const marks = motion.match(/stage\.dataset\.transitioning = "true";/g) ?? [];
-  expect(marks.length, "push and pop both pause the header glass").toBe(2);
+  expect(marks.length, "push and pop both mark the stage").toBe(2);
   const clearAt = motion.indexOf("private clearTransition() {");
   expect(clearAt, "the transition stage clears itself").toBeGreaterThan(0);
   const clear = motion.slice(clearAt, motion.indexOf("override", clearAt));
   expect(
     clear,
-    "the pause clears with the slide, its cancel and the unmount",
+    "the mark clears with the slide, its cancel and the unmount",
   ).toContain("delete this.stageRef.current?.dataset.transitioning;");
   const noClone = motion.slice(
     motion.indexOf("if (!snapshot.clone) {"),
@@ -1799,24 +2064,16 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
   );
   expect(
     noClone,
-    "a page above the clone cap pauses the header glass while it slides",
+    "a page above the clone cap still marks the stage while it slides",
   ).toContain('stage.dataset.transitioning = "true";');
-  // `drawer-moving` only ever steps controls aside: a transform, radius or
+  // The moving flag only ever steps controls aside: a transform, radius or
   // shadow added to the page column would start a second, phantom transition.
-  for (const block of ruleBlocks(shell, ".drawer-moving")) {
-    expect(
-      block.includes("transform:"),
-      `\`drawer-moving\` never transforms the page (${block.slice(0, 40)})`,
-    ).toBe(false);
-    expect(
-      block.includes("border-radius:"),
-      "`drawer-moving` never rounds the page",
-    ).toBe(false);
-    expect(
-      block.includes("box-shadow:"),
-      "`drawer-moving` never shadows the page",
-    ).toBe(false);
-  }
+  // Both spellings are scanned, closing the blind spot a class-only check left
+  // for attribute-keyed rules.
+  expect(
+    movingFlagGeometry(shell),
+    "no moving flag transforms, rounds or shadows the page",
+  ).toEqual([]);
 
   // The chips row clips its own overflow. A mask on the scroller forces a
   // composited layer and re-rasterises the mask under the finger, and an
