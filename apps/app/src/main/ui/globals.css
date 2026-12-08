@@ -286,9 +286,9 @@
   --leading-body: 1.5;
   --leading-heading: 1.2;
   --overlay-backdrop-filter: blur(12px) saturate(140%);
-  --popover-backdrop-filter: blur(20px) saturate(190%);
-  --overlay-popover-tint: 66%;
-  --navigation-control-backdrop-filter: blur(20px) saturate(190%);
+  --popover-backdrop-filter: blur(8px) saturate(200%);
+  --overlay-popover-tint: 46%;
+  --navigation-control-backdrop-filter: blur(6px) saturate(200%);
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
@@ -453,7 +453,7 @@
   --chip-active-border: color-mix(in srgb, var(--primary) 26%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--card) 58%,
+    var(--card) 28%,
     transparent
   );
   --navigation-control-border: color-mix(
@@ -461,7 +461,7 @@
     var(--foreground) 12%,
     transparent
   );
-  --navigation-control-hover: color-mix(in srgb, var(--card) 90%, transparent);
+  --navigation-control-hover: color-mix(in srgb, var(--card) 48%, transparent);
   --navigation-control-active: color-mix(
     in srgb,
     var(--card),
@@ -514,7 +514,7 @@
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --sliding-thumb: var(--card);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 66%, transparent);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 44%, transparent);
   --scrim: rgb(15 17 28 / 42%);
   --overlay-scrim: rgb(15 17 28 / 22%);
   /* Plain scrim once overlays drop their backdrop blur. */
@@ -536,13 +536,13 @@
     0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
     0 18px 36px -10px rgb(20 24 44 / 16%);
   --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 85%),
-    inset 0 0 0 1px rgb(255 255 255 / 42%), 0 4px 16px -4px rgb(20 24 44 / 12%),
+    inset 0 1px 0 rgb(255 255 255 / 92%),
+    inset 0 0 0 1px rgb(255 255 255 / 46%), 0 4px 16px -4px rgb(20 24 44 / 13%),
     0 1px 3px rgb(20 24 44 / 7%);
   --shadow-glass-popover:
-    inset 0 1px 0 rgb(255 255 255 / 78%),
-    inset 0 0 0 1px rgb(255 255 255 / 32%),
-    0 12px 28px -8px rgb(20 24 44 / 14%), 0 2px 6px rgb(20 24 44 / 6%);
+    inset 0 1px 0 rgb(255 255 255 / 86%),
+    inset 0 0 0 1px rgb(255 255 255 / 38%),
+    0 12px 28px -8px rgb(20 24 44 / 15%), 0 2px 6px rgb(20 24 44 / 6%);
   /* The sliding page casts one clean edge across the sidebar it covers: a
      tight contact layer and a soft left spread, so the seam reads as a lifted
      page without drawing a ring around the screen. */
@@ -584,8 +584,8 @@
   --success-soft: color-mix(in srgb, var(--card), var(--success) 14%);
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 15%);
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 62%, transparent);
-  --overlay-popover-tint: 62%;
+  --phone-bar-surface: color-mix(in srgb, var(--background) 42%, transparent);
+  --overlay-popover-tint: 44%;
   --scrim: rgb(4 6 12 / 65%);
   --overlay-scrim: rgb(4 6 12 / 46%);
   --overlay-scrim-solid: rgb(4 6 12 / 62%);
@@ -594,7 +594,7 @@
   --chip-active-border: color-mix(in srgb, var(--primary) 24%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--popover) 54%,
+    var(--popover) 32%,
     transparent
   );
   --navigation-control-border: color-mix(
@@ -604,7 +604,7 @@
   );
   --navigation-control-hover: color-mix(
     in srgb,
-    var(--popover) 88%,
+    var(--popover) 52%,
     transparent
   );
   /* Dark elevation relies on surface lightness; the calibrated hairline on
@@ -617,11 +617,12 @@
     inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
     0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
   --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 8%),
-    0 6px 20px -4px rgb(0 0 0 / 52%), 0 1px 3px rgb(0 0 0 / 32%);
+    inset 0 1px 0 rgb(255 255 255 / 26%),
+    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 6px 20px -4px rgb(0 0 0 / 54%),
+    0 1px 3px rgb(0 0 0 / 32%);
   --shadow-glass-popover:
-    inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 0 0 1px rgb(255 255 255 / 7%),
-    0 14px 32px -8px rgb(0 0 0 / 56%), 0 2px 8px rgb(0 0 0 / 34%);
+    inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 9%),
+    0 14px 32px -8px rgb(0 0 0 / 58%), 0 2px 8px rgb(0 0 0 / 34%);
   --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
   --shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
@@ -848,20 +849,21 @@
   }
 }
 
-/* Phone glass and float elevation. Floating navigation chrome and popovers keep
-   saturated frosted glass at 18px blur and inherit their translucent fills
-   from `:root` and `.dark`, while modal overlays soften the background behind
-   a 10px backdrop blur. Phone also tightens `--shadow-float` to two short
-   layers to cut mobile GPU fill-rate on sheets and dialogs. These tokens sit
-   before every reduced transparency, Solid surfaces, High and Maximum contrast,
-   OS high contrast and forced-colors block below, so each of those still
-   replaces them with an opaque surface and no blur. */
+/* Phone glass and float elevation. Floating navigation chrome and popovers use
+   tighter frosted glass (6px and 8px with 200% saturation) and lower surface
+   opacity from `:root` and `.dark` so scrolling text and controls visibly glide
+   through the glass while staying crisp, and modal overlays keep a 10px
+   background blur. Phone also tightens `--shadow-float` to two short layers to
+   cut mobile GPU fill-rate on sheets and dialogs. These tokens sit before every
+   reduced transparency, Solid surfaces, High and Maximum contrast, OS high
+   contrast and forced-colors block below, so each of those still replaces them
+   with an opaque surface and no blur. */
 @media (width < 768px) {
   :root,
   [data-skin] {
     --overlay-backdrop-filter: blur(10px) saturate(135%);
-    --popover-backdrop-filter: blur(18px) saturate(190%);
-    --navigation-control-backdrop-filter: blur(18px) saturate(190%);
+    --popover-backdrop-filter: blur(8px) saturate(200%);
+    --navigation-control-backdrop-filter: blur(6px) saturate(200%);
     --shadow-float:
       0 12px 28px -6px rgb(20 24 44 / 18%), 0 2px 8px rgb(20 24 44 / 8%);
   }

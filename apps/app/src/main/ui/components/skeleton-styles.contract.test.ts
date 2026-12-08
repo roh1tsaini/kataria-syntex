@@ -1654,24 +1654,26 @@ test("phone glass stays vibrant, blurs settled sheets and stops sampling under m
     phone,
     "phone overlays use a 10px background blur with saturation",
   ).toContain("--overlay-backdrop-filter:blur(10px)saturate(135%);");
-  expect(phone, "phone navigation glass blurs at 18px with saturate").toContain(
-    "--navigation-control-backdrop-filter:blur(18px)saturate(190%);",
-  );
-  expect(phone, "phone popovers blur at 18px with saturate").toContain(
-    "--popover-backdrop-filter:blur(18px)saturate(190%);",
-  );
+  expect(
+    phone,
+    "phone navigation glass uses a tight 6px refractive blur with 200% saturate",
+  ).toContain("--navigation-control-backdrop-filter:blur(6px)saturate(200%);");
+  expect(
+    phone,
+    "phone popovers use an 8px refractive blur with 200% saturate",
+  ).toContain("--popover-backdrop-filter:blur(8px)saturate(200%);");
   const tightGlobals = tight(globals);
   expect(
     tightGlobals,
-    "light navigation glass lets enough backdrop through to visibly frost",
+    "light navigation glass lets scrolling content visibly frost through",
   ).toContain(
-    "--navigation-control-surface:color-mix(insrgb,var(--card)58%,transparent);",
+    "--navigation-control-surface:color-mix(insrgb,var(--card)28%,transparent);",
   );
   expect(
     tightGlobals,
-    "dark navigation glass lets enough backdrop through to visibly frost",
+    "dark navigation glass lets scrolling content visibly frost through",
   ).toContain(
-    "--navigation-control-surface:color-mix(insrgb,var(--popover)54%,transparent);",
+    "--navigation-control-surface:color-mix(insrgb,var(--popover)32%,transparent);",
   );
   expect(
     tightGlobals,
