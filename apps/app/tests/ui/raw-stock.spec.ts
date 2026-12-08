@@ -211,7 +211,7 @@ test("a lost check reply is reconciled without refilling later-moved stock", asy
   const entry = await createReceipt(page, "LOST-CHECK-REPLY");
   let posts = 0;
   await page.route(
-    `**/api/raw-material/${entry.id}/physical-check`,
+    `**/api/raw-material/${entry.id}/physical-check*`,
     async (route) => {
       posts++;
       const request = route.request();
@@ -314,7 +314,9 @@ test("physical check rejects invalid input in plain English and accepts zero rem
   page.on("request", (request) => {
     if (
       request.method() === "POST" &&
-      request.url().endsWith(`/api/raw-material/${entry.id}/physical-check`)
+      new URL(request.url()).pathname.endsWith(
+        `/api/raw-material/${entry.id}/physical-check`,
+      )
     )
       posts++;
   });
@@ -366,7 +368,7 @@ test("weight correction validates plain English errors, derives net, and retries
   let attempts = 0;
   const seenIds: string[] = [];
   await page.route(
-    `**/api/raw-material/${entry.id}/weight-correction`,
+    `**/api/raw-material/${entry.id}/weight-correction*`,
     async (route) => {
       attempts++;
       const opId = route.request().headers()["x-operation-id"];

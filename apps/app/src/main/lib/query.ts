@@ -13,8 +13,8 @@ export function registerAccountKey(user: AuthUser | null) {
     : null;
 }
 
-// Register data is written by a person, so a page reopened a couple of minutes
-// later shows the rows it just saw instead of a fresh request — refreshes
+// Register data is written by a person, so a page reopened a minute later
+// shows the rows it just saw instead of a fresh request — refreshes
 // happen on save (setQueryData/invalidate) and on a foreground session change.
 // Nothing outlives the account: registerDataCache below wipes every
 // account-scoped query on logout and on an account switch, so a longer
@@ -22,8 +22,8 @@ export function registerAccountKey(user: AuthUser | null) {
 export const appQueryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 2 * 60_000,
-      gcTime: 15 * 60_000,
+      staleTime: 60_000,
+      gcTime: 5 * 60_000,
       retry: false,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,

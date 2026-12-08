@@ -190,7 +190,7 @@ There is no staff device approval step: approval is the owner creating an `activ
 
 Two lifetimes share one table.
 
-- Owner: `sessions.expires_at` sits `SESSION_TTL_MS` (30 days) ahead and is renewed on presence. The cookie max-age is 2 147 483 647 seconds, so the browser keeps the cookie while the server row stays the authority.
+- Owner: `sessions.expires_at` sits `SESSION_TTL_MS` (30 days) ahead and is renewed on presence. The cookie max-age is also 30 days (2 592 000 seconds) in `sessionCookieMaxAgeSeconds` in [session.ts](src/server/auth/session.ts), not the persistent staff cookie max-age.
 - Staff: `sessions.expires_at` is null and the cookie is persistent. Validity comes from the account, device and revocation checks, so a staff session survives a restart until it is revoked.
 
 ### Staff login OTP challenge
@@ -239,14 +239,14 @@ States: absent, pending secret, active, stored on `owner_authenticators` with `p
 
 States: `pending` and `approved` in `qr_logins.status`; claimed is `claimed_at`; proof-ready is derived. `QR_TTL_SECONDS` is 10 minutes.
 
-| From              | To                    | Trigger                                 | Guard                                                          |
-| ----------------- | --------------------- | --------------------------------------- | -------------------------------------------------------------- |
-| none              | pending               | `startQrLogin`                          | purpose `owner`, fresh code                                    |
-| pending           | pending               | approve screen reads details            | not claimed, not expired                                       |
-| pending           | proof-ready (derived) | `recentTotp(sessions.totp_verified_at)` | within 5 minutes                                               |
-| pending           | approved              | approve with a fresh TOTP               | compare-and-set on `status = pending` and `claimed_at IS NULL` |
-| approved          | claimed               | claim returns a session                 | claimed under the same lock                                    |
-| pending, approved | expired               | `expires_at` passes                     | both read and approve refuse                                   |
+| From              | To                    | Trigger                                        | Guard                                                          |
+| ----------------- | --------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| none              | pending               | `startQrLogin`                                 | purpose `owner`, fresh code                                    |
+| pending           | pending               | approve screen reads details                   | not claimed, not expired                                       |
+| pending           | proof-ready (derived) | `recentTotp(row.totpVerifiedAt)` on the QR row | within 5 minutes                                               |
+| pending           | approved              | approve with a fresh TOTP                      | compare-and-set on `status = pending` and `claimed_at IS NULL` |
+| approved          | claimed               | claim returns a session                        | claimed under the same lock                                    |
+| pending, approved | expired               | `expires_at` passes                            | both read and approve refuse                                   |
 
 ```mermaid
 stateDiagram-v2
@@ -277,7 +277,7 @@ States: current and superseded, stored on `work_roles.version`.
 
 | From      | To          | Trigger          | Guard                                                    |
 | --------- | ----------- | ---------------- | -------------------------------------------------------- |
-| none      | version 1   | `createWorkRole` | `roles.manage`                                           |
+| none      | version 1   | `createWorkRole` | owner-only middleware (`requireSuperAdmin`)              |
 | version n | version n+1 | `updateWorkRole` | `WHERE id = ? AND version = ?`, caller sends the version |
 | version n | rejected    | stale version    | mismatch throws, nothing written                         |
 
@@ -300,7 +300,7 @@ The version also travels inside `AuthContext` as `workRoleVersion`, so a demotio
 
 - Durable: `rate_limits` rows written through `reserveBudgetsStrict` and `consumeBudgetsStrict` in [rate-limit.ts](src/server/lib/rate-limit.ts). These are the security control for sends and guesses.
 - Isolate shield: `consumeFastBudget` in [fast-budget.ts](src/server/lib/fast-budget.ts) is best effort and never a substitute for a durable limit.
-- Device burst: `consumeDeviceBurst` in [device-burst.ts](src/server/lib/device-burst.ts) allows `DEVICE_BURST_LIMIT` (600) per `DEVICE_BURST_WINDOW_MS` (60 seconds) per device, alerts at most once per `DEVICE_BURST_ALERT_WINDOW_MS` (15 minutes), and exempts reads through `isBurstExempt`.
+- Device burst: `consumeDeviceBurst` in [device-burst.ts](src/server/lib/device-burst.ts) allows `DEVICE_BURST_LIMIT` (600) per `DEVICE_BURST_WINDOW_MS` (60 seconds) per device, alerts at most once per `DEVICE_BURST_ALERT_WINDOW_MS` (15 minutes), and exempts sign-out only (`isBurstExempt` allows `POST /api/auth/logout`).
 
 ### Authentication maintenance retention
 
@@ -639,12 +639,12 @@ A challan's printed shared link is part of the record's blast radius: binning re
 
 [masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`.
 
-| From | To        | Trigger                            | Guard                                        |
-| ---- | --------- | ---------------------------------- | -------------------------------------------- |
-| none | live      | create                             | `masters.manage`, normalized fields          |
-| live | live      | edit with a real change            | record locked when editing, history appended |
-| live | unchanged | save with no normalized difference | write skipped, current record returned       |
-| live | binned    | delete                             | row and history, restore through the bin     |
+| From | To        | Trigger                            | Guard                                                                                                                       |
+| ---- | --------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| none | live      | create                             | `masters.manage`, normalized fields                                                                                         |
+| live | live      | edit with a real change            | record locked when editing, history appended                                                                                |
+| live | unchanged | save with no normalized difference | write skipped, current record returned                                                                                      |
+| live | binned    | delete                             | **Open:** not implemented — no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
 
 Only `quality` has a duplicate-name rule today; see `SM-12` and `SM-D2`.
 

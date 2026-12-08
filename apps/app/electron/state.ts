@@ -20,6 +20,18 @@ export type DesktopState = {
 
 const FILE = () => join(app.getPath("userData"), "desktop-state.json");
 
+/** A stored theme background is only trusted back in strict `#rrggbb` hex
+ *  form: the window constructor and `setBackgroundColor` reject anything
+ *  else, and a hand-edited or older-build state file must degrade to the
+ *  built-in default instead of throwing at startup. */
+const STRICT_HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+function strictHexColor(value: unknown): string | undefined {
+  return typeof value === "string" && STRICT_HEX_COLOR.test(value)
+    ? value.toLowerCase()
+    : undefined;
+}
+
 let cache: DesktopState | null = null;
 
 export async function loadDesktopState(): Promise<DesktopState> {
@@ -31,7 +43,7 @@ export async function loadDesktopState(): Promise<DesktopState> {
     cache = {
       bounds: state.bounds,
       maximized: state.maximized,
-      backgroundColor: state.backgroundColor,
+      backgroundColor: strictHexColor(state.backgroundColor),
     };
   } catch {
     cache = {};
@@ -70,7 +82,12 @@ async function writeState(json: string): Promise<void> {
 }
 
 export function saveDesktopState(patch: Partial<DesktopState>): void {
-  cache = { ...(cache ?? {}), ...patch };
+  // A non-hex background never reaches the file (or the cache the next
+  // launch paints from), whatever a caller hands in.
+  const sanitized = { ...patch };
+  if ("backgroundColor" in sanitized)
+    sanitized.backgroundColor = strictHexColor(sanitized.backgroundColor);
+  cache = { ...(cache ?? {}), ...sanitized };
   const next = pendingWrite.then(() => writeState(JSON.stringify(cache)));
   // A failed write must not poison the queue for the next one.
   pendingWrite = next.catch(() => {});

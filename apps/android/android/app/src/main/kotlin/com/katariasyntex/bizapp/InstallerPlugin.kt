@@ -587,17 +587,27 @@ class InstallerPlugin : Plugin() {
                 }
                 val marker = stagedMarker(target)
                 marker.delete()
-                // Best effort, one value per line: the version drives startup
-                // cleanup, the checksum and size let the install step prove
-                // the file still is the verified release before handing it on.
+                // One value per line: the version drives startup cleanup, the
+                // checksum and size let the install step prove the file still
+                // is the verified release before handing it on.
                 try {
                     marker.writeText(
                         listOf(stagedVersion.orEmpty(), expectedSha, written.toString())
                             .joinToString("\n"),
                     )
-                } catch (_: Exception) {
-                    // Cleanup falls back to the next staging attempt and the
-                    // install step skips the re-verify it cannot do.
+                } catch (e: IOException) {
+                    // A staged file without its marker is uninstallable: the
+                    // install step refuses it as not staged, and startup
+                    // cleanup keeps it forever. Drop the renamed file and fail
+                    // loudly so the caller retries instead of holding an APK
+                    // this app can never install.
+                    target.delete()
+                    marker.delete()
+                    throw if (isStorageFull(e)) {
+                        InstallerFailure(CODE_STORAGE_FULL, e)
+                    } else {
+                        InstallerFailure(CODE_DOWNLOAD_FAILED, e)
+                    }
                 }
             }
             return target
@@ -736,8 +746,11 @@ class InstallerPlugin : Plugin() {
      */
     private fun pruneStagedArtifact() {
         val dir = updatesDir()
-        val files = dir.listFiles() ?: return
+        // The listing is taken inside the lock: a download finishing its
+        // rename+marker swap under the same lock must never be pruned (or
+        // kept) from a list captured before the swap landed.
         synchronized(stagingLock) {
+            val files = dir.listFiles() ?: return
             for (file in files) {
                 if (file.name.endsWith(".part")) {
                     file.delete()
@@ -805,20 +818,24 @@ class InstallerPlugin : Plugin() {
      * Re-checks the staged copy against the metadata written at download time.
      * A cache trim can leave a short file, and a swapped file must never reach
      * the installer; either way the file is dropped so the retry re-stages.
-     * Missing metadata keeps the old behaviour - the download verified once.
+     * A missing marker (or a marker with no checksum) is refused as
+     * `not_staged` too: without the download-time hash there is nothing to
+     * verify against, so the caller re-stages and the bytes are verified
+     * again instead of an unverified file reaching the installer.
      */
     private fun verifyStagedArtifact(apk: File) {
         val lines = try {
             stagedMarker(apk).readLines()
         } catch (_: IOException) {
-            return
+            throw InstallerFailure(CODE_NOT_STAGED)
         }
         val size = lines.getOrNull(MARKER_SIZE)?.trim()?.toLongOrNull()
         if (size != null && apk.length() != size) {
             discardStaged(apk)
             throw InstallerFailure(CODE_NOT_STAGED)
         }
-        val sha = lines.getOrNull(MARKER_SHA256)?.trim()?.takeIf { it.length == 64 } ?: return
+        val sha = lines.getOrNull(MARKER_SHA256)?.trim()?.takeIf { it.length == 64 }
+            ?: throw InstallerFailure(CODE_NOT_STAGED)
         if (!verifySha256(apk, sha)) {
             discardStaged(apk)
             throw InstallerFailure(CODE_INTEGRITY_FAILED)

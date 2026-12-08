@@ -400,6 +400,30 @@ describe("automatic staff sign-in challenges", () => {
     ).toBeNull();
     fixture.done();
   });
+  test("a duplicate device insert race reports the generic failure instead of an unhandled error", async () => {
+    const row = await requestRow();
+    const fixture = database([
+      { query: /from `staff_logins`/, row },
+      begin,
+      { query: /from `users`.*for update/, row: user },
+      { query: /from `staff_logins`.*for update/, row },
+      { query: /^update `staff_logins`/, changed: 1 },
+      {
+        query: /from `devices`.*for update/,
+        inspect: (sql) => expect(sql).toContain("for update"),
+      },
+      { query: /from `users`/, row: user },
+      {
+        query: /^insert into `devices`/,
+        error: { code: "1062", message: "Duplicate entry" },
+      },
+      commit,
+    ]);
+    expect(
+      await claimStaffLogin(fixture.db, { ...proof, otp: "12345678" }, meta),
+    ).toBeNull();
+    fixture.done();
+  });
   test("account request budget cannot be bypassed by another identifier or IP", async () => {
     const fixture = database([
       { query: /from `users`/, row: { id: "staff" } },

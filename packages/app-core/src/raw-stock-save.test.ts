@@ -203,7 +203,9 @@ test.each([199, 204, 307, 503])(
     expect((await controller.retry()).status).toBe("committed");
 
     expect(writes).toHaveLength(2);
-    expect(writes[0]?.path).toBe(`/raw-material/${ENTRY_ID}/physical-check`);
+    expect(writes[0]?.path).toBe(
+      `/raw-material/${ENTRY_ID}/physical-check?company=${context.companyId}`,
+    );
     expect(writes[1]?.path).toBe(writes[0]?.path);
     expect(writes[1]?.body).toBe(writes[0]?.body);
     expect(writes[1]?.headers).toEqual(writes[0]?.headers);
@@ -270,7 +272,9 @@ test("correction normalizes its body and verifies after-measurements and reason"
     status: "committed",
     kind: "weight-correction",
   });
-  expect(path).toBe(`/raw-material/${ENTRY_ID}/weight-correction`);
+  expect(path).toBe(
+    `/raw-material/${ENTRY_ID}/weight-correction?company=${context.companyId}`,
+  );
   expect(JSON.parse(sentBody ?? "null")).toEqual({
     netKg: 12,
     grossKg: 12.5,
@@ -339,7 +343,7 @@ test("operation conflict requires lookup and permanently blocks POST retry", asy
   expect(getCount).toBe(1);
 });
 
-test("a context change while POST is pending suppresses its successful result", async () => {
+test("a permission bump while POST is pending does not suppress its successful result", async () => {
   const pending = deferred<TestResponse>();
   let currentContext: RawStockSaveContext | null = context;
   configureTransport(async () => pending.promise);
@@ -349,7 +353,23 @@ test("a context change while POST is pending suppresses its successful result", 
     expectedRevision: 1,
   });
 
-  currentContext = { ...context, permissionVersion: 3 };
+  currentContext = { ...context, permissionVersion: 3, workRoleVersion: 2 };
+  pending.resolve(response(200, physicalResult()));
+  expect((await submitted).status).toBe("committed");
+  expect(controller.getState().status).toBe("committed");
+});
+
+test("a company change while POST is pending suppresses its successful result", async () => {
+  const pending = deferred<TestResponse>();
+  let currentContext: RawStockSaveContext | null = context;
+  configureTransport(async () => pending.promise);
+  const controller = makeController(() => currentContext);
+  const submitted = controller.submit("physical-check", {
+    remainingKg: 25,
+    expectedRevision: 1,
+  });
+
+  currentContext = { ...context, companyId: "company-2" };
   pending.resolve(response(200, physicalResult()));
   expect(await submitted).toEqual({ status: "invalidated" });
   expect(controller.getState()).toEqual({ status: "invalidated" });

@@ -477,14 +477,29 @@ export async function fetchRawReceipt(
   );
 }
 
+/**
+ * The by-id routes enforce the company scope when it is sent, so callers
+ * that know the active company pass it; the parameter stays optional for
+ * callers that only hold the entry id.
+ */
+function companyScope(companyId?: string): string {
+  return companyId ? `?company=${encodeURIComponent(companyId)}` : "";
+}
+
 export async function fetchRawStockEvidence(
   id: string,
   beforeRevision?: number,
+  companyId?: string,
 ) {
-  const query =
-    beforeRevision === undefined ? "" : `?beforeRevision=${beforeRevision}`;
+  const params = new URLSearchParams();
+  if (beforeRevision !== undefined)
+    params.set("beforeRevision", String(beforeRevision));
+  if (companyId) params.set("company", companyId);
+  const query = params.toString();
   return rawStockEvidencePageSchema.parse(
-    await api<unknown>(`/raw-material/${encodeURIComponent(id)}/stock${query}`),
+    await api<unknown>(
+      `/raw-material/${encodeURIComponent(id)}/stock${query ? `?${query}` : ""}`,
+    ),
   );
 }
 
@@ -500,17 +515,27 @@ export async function fetchQualityStock(
   );
 }
 
-export function updateRawEntry(id: string, input: RawEntryInput) {
-  return api<{ entry: RawEntry }>(`/raw-material/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: input,
-  });
+export function updateRawEntry(
+  id: string,
+  input: RawEntryInput,
+  companyId?: string,
+) {
+  return api<{ entry: RawEntry }>(
+    `/raw-material/${encodeURIComponent(id)}${companyScope(companyId)}`,
+    {
+      method: "PUT",
+      body: input,
+    },
+  );
 }
 
-export function deleteRawEntry(id: string) {
-  return api<undefined>(`/raw-material/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+export function deleteRawEntry(id: string, companyId?: string) {
+  return api<undefined>(
+    `/raw-material/${encodeURIComponent(id)}${companyScope(companyId)}`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 /** Live duplicate-challan warning while the form is open. */
@@ -531,13 +556,19 @@ export function checkChallan(query: {
   );
 }
 
-export function fetchHistory(id: string) {
-  return api<HistoryPayload>(`/raw-material/${encodeURIComponent(id)}/history`);
+export function fetchHistory(id: string, companyId?: string) {
+  return api<HistoryPayload>(
+    `/raw-material/${encodeURIComponent(id)}/history${companyScope(companyId)}`,
+  );
 }
 
-export function restoreVersion(id: string, version: number) {
+export function restoreVersion(
+  id: string,
+  version: number,
+  companyId?: string,
+) {
   return api<{ entry: RawEntry }>(
-    `/raw-material/${encodeURIComponent(id)}/versions/${version}/restore`,
+    `/raw-material/${encodeURIComponent(id)}/versions/${version}/restore${companyScope(companyId)}`,
     { method: "POST" },
   );
 }

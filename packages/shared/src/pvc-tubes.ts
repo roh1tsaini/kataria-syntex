@@ -1,8 +1,20 @@
-import { array, iso, number, strictObject, string, enum as zEnum } from "zod";
+import {
+  array,
+  boolean,
+  iso,
+  literal,
+  number,
+  strictObject,
+  string,
+  union,
+  enum as zEnum,
+} from "zod";
 import type { output as ZodOutput } from "zod";
 import {
   PVC_LEDGER_DIRECTIONS,
   PVC_OPENING_YEAR_PATTERN,
+  PVC_TUBE_ENTRY_OPERATION_SCOPE,
+  PVC_TUBE_ITEM_OPERATION_SCOPE,
   hasAtMostThreeDecimals,
   pvcFinancialYear,
 } from "./pvc-tubes-core";
@@ -144,11 +156,62 @@ export const pvcTubeItemsSchema = strictObject({
 });
 export type PvcTubeItemsResponse = ZodOutput<typeof pvcTubeItemsSchema>;
 
+const ledgerRowSchema = entrySchema.extend({ balanceKg: number() });
+
 export const pvcTubeLedgerSchema = strictObject({
   item: itemSchema,
-  rows: array(entrySchema.extend({ balanceKg: number() })),
+  rows: array(ledgerRowSchema),
 });
 export type PvcTubeLedgerResponse = ZodOutput<typeof pvcTubeLedgerSchema>;
+
+/** Keyset position in ledger order (date, createdAt, id), newest first. */
+export const pvcTubeLedgerCursorSchema = strictObject({
+  beforeDate: iso.date(),
+  beforeCreatedAt: iso.datetime().optional(),
+  beforeId: id,
+});
+export type PvcTubeLedgerCursorResponse = ZodOutput<
+  typeof pvcTubeLedgerCursorSchema
+>;
+
+/** One 50-row ledger page with the cursor for the next older page. */
+export const pvcTubeLedgerPageSchema = strictObject({
+  item: itemSchema,
+  rows: array(ledgerRowSchema),
+  hasMore: boolean(),
+  nextCursor: pvcTubeLedgerCursorSchema.nullable(),
+});
+export type PvcTubeLedgerPageResponse = ZodOutput<
+  typeof pvcTubeLedgerPageSchema
+>;
+
+/**
+ * Receipt lookup for one tube-create operation: still unknown, proven not
+ * saved, or committed with the saved result under its scope.
+ */
+export const pvcTubeOperationLookupSchema = union([
+  strictObject({ status: literal("unknown") }),
+  strictObject({
+    status: literal("not_saved"),
+    id,
+    createdAt: iso.datetime(),
+  }),
+  strictObject({
+    status: literal("committed"),
+    scope: literal(PVC_TUBE_ITEM_OPERATION_SCOPE),
+    createdAt: iso.datetime(),
+    result: pvcTubeItemSaveSchema,
+  }),
+  strictObject({
+    status: literal("committed"),
+    scope: literal(PVC_TUBE_ENTRY_OPERATION_SCOPE),
+    createdAt: iso.datetime(),
+    result: pvcTubeEntrySaveSchema,
+  }),
+]);
+export type PvcTubeOperationLookup = ZodOutput<
+  typeof pvcTubeOperationLookupSchema
+>;
 
 /** The opening year offered by a fresh item form. */
 export const pvcDefaultOpeningYear = (): string => pvcFinancialYear();

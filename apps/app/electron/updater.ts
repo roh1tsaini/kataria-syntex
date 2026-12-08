@@ -54,6 +54,14 @@ function nothingStaged(): UpdateRestartResult {
   return { ok: false, reason: "not_staged" };
 }
 
+/** A sender outside the shell window (the hidden print and PDF windows, a
+ *  WhatsApp guest) gets a rejection, never an ordinary result: returning the
+ *  same answer the shell window receives would make the sender check no
+ *  boundary at all. */
+function rejectUntrustedSender(): never {
+  throw new Error("untrusted_sender");
+}
+
 export function initUpdater(
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
   getWindow: () => BrowserWindow | null,
@@ -69,8 +77,14 @@ export function initUpdater(
   // macOS never self-installs (unsigned builds): the renderer's manifest
   // check owns updates and only the DMG download path is used.
   if (process.platform === "darwin") {
-    ipcMain.handle("kc:update:check", () => ({ kind: "idle" }) as UpdateStatus);
-    ipcMain.handle("kc:update:restart", () => nothingStaged());
+    ipcMain.handle("kc:update:check", (event): UpdateStatus => {
+      if (!isTrusted(event)) rejectUntrustedSender();
+      return { kind: "idle" };
+    });
+    ipcMain.handle("kc:update:restart", (event): UpdateRestartResult => {
+      if (!isTrusted(event)) rejectUntrustedSender();
+      return nothingStaged();
+    });
     return;
   }
 
@@ -80,8 +94,14 @@ export function initUpdater(
     const status: UpdateStatus = app.isPackaged
       ? { kind: "error", message: "update_feed_missing" }
       : { kind: "idle" };
-    ipcMain.handle("kc:update:check", () => status);
-    ipcMain.handle("kc:update:restart", () => nothingStaged());
+    ipcMain.handle("kc:update:check", (event): UpdateStatus => {
+      if (!isTrusted(event)) rejectUntrustedSender();
+      return status;
+    });
+    ipcMain.handle("kc:update:restart", (event): UpdateRestartResult => {
+      if (!isTrusted(event)) rejectUntrustedSender();
+      return nothingStaged();
+    });
     return;
   }
 

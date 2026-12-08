@@ -251,6 +251,9 @@ export async function claimStaffLogin(
         ),
       );
     if (changedRows(consumed) !== 1) return null;
+    // Locking read: a concurrent claim for the same user and
+    // installation serializes behind the users lock above and must see
+    // the winner's device row instead of inserting a second one.
     const existingDevice = (
       await tx
         .select()
@@ -262,20 +265,29 @@ export async function claimStaffLogin(
           ),
         )
         .limit(1)
+        .for("update")
     )[0];
-    const session = await createSessionForUser(
-      tx,
-      target.id,
-      meta,
-      {
-        approvedAt: at,
-      },
-      {
-        userId: target.id,
-        installationId: row.installationId,
-        device: existingDevice,
-      },
-    );
+    let session: Awaited<ReturnType<typeof createSessionForUser>>;
+    try {
+      session = await createSessionForUser(
+        tx,
+        target.id,
+        meta,
+        {
+          approvedAt: at,
+        },
+        {
+          userId: target.id,
+          installationId: row.installationId,
+          device: existingDevice,
+        },
+      );
+    } catch (error) {
+      // A lost (user_id, installation_id) insert race reports the same
+      // generic failure as a wrong code instead of an unhandled 500.
+      if (isDuplicateKey(error)) return null;
+      throw error;
+    }
     return {
       userId: target.id,
       session,

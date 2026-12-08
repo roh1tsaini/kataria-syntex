@@ -47,8 +47,6 @@ const API_CODES = [
   "recent_totp_required",
   "turnstile_required",
   "turnstile_failed",
-  // otp
-  "otp_expired",
   // qr login
   "qr_code_invalid",
   "qr_code_expired",

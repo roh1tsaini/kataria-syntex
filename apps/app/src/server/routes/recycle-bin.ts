@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, eq, gt, isNotNull, exists, or } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, exists, or } from "drizzle-orm";
 import type { RawSnapshot } from "@kataria-syntex/shared/business";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
@@ -9,6 +9,7 @@ import {
 } from "@kataria-syntex/shared/recycle-bin";
 import {
   batches,
+  parties,
   rawEntries,
   rawStockEvidence,
   jobSends,
@@ -28,6 +29,7 @@ import { changeOperationDeletion } from "../modules/operation-records";
 import { restoreColorRecipe } from "../modules/color-recipes";
 import { RegisterError } from "../modules/operation-register-rules";
 import { hydrateOrders } from "../modules/orders";
+import { resolveOwner } from "../modules/raw-material-data";
 import { listRecycleBinPage } from "../modules/recycle-bin";
 import { nextRawStockRevision } from "../modules/raw-stock-actions";
 import { RawStockError } from "../modules/raw-stock-error";
@@ -210,6 +212,18 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
       ) {
         throw new HistoryError("not_found", 404);
       }
+      // A receipt whose supplier or owner was binned meanwhile stays binned:
+      // restore never reports the stale master, it fails as not found.
+      if (row.supplierId !== null) {
+        const [supplier] = await tx
+          .select({ id: parties.id })
+          .from(parties)
+          .where(and(eq(parties.id, row.supplierId), isNull(parties.deletedAt)))
+          .limit(1);
+        if (!supplier) throw new HistoryError("not_found", 404);
+      }
+      const owner = await resolveOwner(tx, row.ownerId);
+      if (!owner) throw new HistoryError("not_found", 404);
       const snapshot: RawSnapshot = {
         entryKind:
           row.entryKind === "opening_stock" ? "opening_stock" : "receipt",

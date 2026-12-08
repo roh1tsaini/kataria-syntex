@@ -72,6 +72,9 @@ describe("quality name fusion and search spellings", () => {
     expect(qualityNameKey("  2-40   Spun ")).toBe("2/40 spun");
     expect(qualityNameKey("2/40 SPUN")).toBe("2/40 spun");
     expect(qualityNameKey("300D Lichi")).toBe("300 lichi");
+    expect(canonicalQualityWord("300DS")).toBe("300 ds");
+    expect(qualityNameKey("300DS")).toBe("300 ds");
+    expect(qualityNameKey("300DS")).toBe(qualityNameKey("300 DS"));
     expect(qualityNameKey("40s spun")).toBe("40/1 spun");
 
     expect(qualityQueryWords("40s")).toEqual(

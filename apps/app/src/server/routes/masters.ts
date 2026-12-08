@@ -58,11 +58,19 @@ mastersRoute.get("/:kind", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));
   if (!kind.success) return apiError(c, "invalid_request");
   const db = getDb(c.env);
+  // Color pickers never read recipes: `?summary=1` keeps the large recipe
+  // JSON out of the transfer. Other kinds ignore the flag.
+  const summary = kind.data === "color" && c.req.query("summary") === "1";
   return c.json({
     records:
       kind.data === "party"
         ? await listPartyMasters(db)
-        : await listMasters(db, kind.data),
+        : await listMasters(
+            db,
+            kind.data,
+            undefined,
+            summary ? { includeRecipes: false } : undefined,
+          ),
   });
 });
 mastersRoute.get("/:kind/register", async (c) => {

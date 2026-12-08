@@ -250,13 +250,10 @@ test("lookup scope and operation creation time must match the captured reference
   }
 });
 
-test("any captured context change suppresses a pending completion proof", async () => {
+test("a user or company change suppresses a pending completion proof", async () => {
   const changedContexts: WorkerSendCompleteContext[] = [
     { ...context, userId: "user-2" },
     { ...context, companyId: "company-2" },
-    { ...context, role: "super_admin", workRoleVersion: 0 },
-    { ...context, workRoleVersion: 2 },
-    { ...context, permissionVersion: 3 },
   ];
 
   for (const changedContext of changedContexts) {
@@ -275,6 +272,117 @@ test("any captured context change suppresses a pending completion proof", async 
     expect(await submitted).toEqual({ status: "invalidated" });
     expect(controller.getState()).toEqual({ status: "invalidated" });
   }
+});
+
+test("permission and work-role bumps do not suppress a pending completion proof", async () => {
+  const bumpedContexts: WorkerSendCompleteContext[] = [
+    { ...context, role: "super_admin", workRoleVersion: 0 },
+    { ...context, workRoleVersion: 2 },
+    { ...context, permissionVersion: 3 },
+    { ...context, permissionVersion: 3, workRoleVersion: 2 },
+  ];
+
+  for (const bumpedContext of bumpedContexts) {
+    const pending = deferred<TestResponse>();
+    let currentContext: WorkerSendCompleteContext | null = context;
+    configureTransport(async (_path, init) => {
+      const operation = operationFromHeaders(init.headers);
+      return pending.promise.then(() =>
+        response(200, completeResult(operation.id)),
+      );
+    });
+    const controller = makeController(() => currentContext);
+    const submitted = controller.submit(input());
+    currentContext = bumpedContext;
+    pending.resolve(response(200, {}));
+    expect((await submitted).status).toBe("committed");
+  }
+});
+
+test("an uncertain save survives a permission bump and can still check", async () => {
+  let currentContext: WorkerSendCompleteContext | null = context;
+  let operation: ReturnType<typeof operationFromHeaders> | null = null;
+  let postCount = 0;
+  configureTransport(async (path, init) => {
+    if (init.method === "POST") {
+      postCount += 1;
+      operation = operationFromHeaders(init.headers);
+      throw new Error("lost response");
+    }
+    if (!operation) return response(200, { status: "unknown" });
+    expect(path).toBe(`/job-work/operations/${operation.id}`);
+    return response(200, {
+      status: "committed",
+      scope: WORKER_SEND_COMPLETE_SCOPE,
+      createdAt: operation.createdAt,
+      result: completeResult(operation.id),
+    });
+  });
+
+  const controller = makeController(() => currentContext);
+  expect((await controller.submit(input())).status).toBe("uncertain");
+  currentContext = { ...context, permissionVersion: 3, workRoleVersion: 2 };
+  expect((await controller.check()).status).toBe("committed");
+  expect(postCount).toBe(1);
+});
+
+test("a definitive rejection clears the intent so a corrected save can post again", async () => {
+  for (const status of [400, 403, 429] as const) {
+    const references: string[] = [];
+    let posts = 0;
+    configureTransport(async (_path, init) => {
+      posts += 1;
+      const operation = operationFromHeaders(init.headers);
+      references.push(operation.id);
+      return posts === 1
+        ? response(status, {
+            error:
+              status === 400
+                ? "invalid_job_work"
+                : status === 403
+                  ? "forbidden"
+                  : "rate_limited",
+          })
+        : response(200, completeResult(operation.id, { revision: 4 }));
+    });
+
+    const controller = makeController();
+    expect((await controller.submit(input())).status).toBe("rejected");
+    expect(
+      await controller.submit(input({ expectedRevision: 3 })),
+    ).toMatchObject({ status: "committed" });
+    expect(posts).toBe(2);
+    expect(references[0]).not.toBe(references[1]);
+  }
+});
+
+test("a definitive rejection after an uncertain post reconciles instead of clearing uncertainty", async () => {
+  let posts = 0;
+  let gets = 0;
+  let operation: ReturnType<typeof operationFromHeaders> | null = null;
+  configureTransport(async (path, init) => {
+    if (init.method === "POST") {
+      posts += 1;
+      operation = operationFromHeaders(init.headers);
+      if (posts === 1) throw new Error("lost response");
+      return response(400, { error: "invalid_job_work" });
+    }
+    gets += 1;
+    if (!operation) throw new Error("Operation reference missing");
+    expect(path).toBe(`/job-work/operations/${operation.id}`);
+    return response(200, {
+      status: "committed",
+      scope: WORKER_SEND_COMPLETE_SCOPE,
+      createdAt: operation.createdAt,
+      result: completeResult(operation.id),
+    });
+  });
+
+  const controller = makeController();
+  expect((await controller.submit(input())).status).toBe("uncertain");
+  expect((await controller.retry()).status).toBe("committed");
+  expect(posts).toBe(2);
+  expect(gets).toBe(1);
 });
 
 test("stale job-work conflict requires fresh input and never checks or retries", async () => {

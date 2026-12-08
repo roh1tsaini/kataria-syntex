@@ -17,6 +17,7 @@ import {
   isYearMonth,
   normalizeReconciliationQualityKey,
   reconciliationMonthBounds,
+  reconciliationQualityLabel,
 } from "./worker-reconciliation-core";
 
 export * from "./worker-reconciliation-core";
@@ -94,6 +95,7 @@ export const statementQualityRowSchema = strictObject({
   allowanceKg: nonnegativeKg,
   returnedKg: nonnegativeKg,
   unweighedReturnCount: safeInt,
+  priorUnweighedReturnCount: safeInt,
   gainKg: nonnegativeKg,
   shortageSettledKg: nonnegativeKg,
   surplusSettledKg: nonnegativeKg,
@@ -226,6 +228,7 @@ export const workerMonthlyStatementTotalsSchema = strictObject({
   allowanceKg: nonnegativeKg,
   returnedKg: nonnegativeKg,
   unweighedReturnCount: safeInt,
+  priorUnweighedReturnCount: safeInt,
   gainKg: nonnegativeKg,
   shortageSettledKg: nonnegativeKg,
   surplusSettledKg: nonnegativeKg,
@@ -404,9 +407,11 @@ export type MonthlyStatementAssemblyInput = {
 };
 
 type QualityAccumulator = {
+  qualityLabel: string;
   baseOpeningKg: number;
   priorOutKg: number;
   priorReturnedKg: number;
+  priorUnweighedReturnCount: number;
   priorGainKg: number;
   priorShortageKg: number;
   priorSurplusKg: number;
@@ -424,9 +429,11 @@ type QualityAccumulator = {
 
 function blankAccumulator(): QualityAccumulator {
   return {
+    qualityLabel: "",
     baseOpeningKg: 0,
     priorOutKg: 0,
     priorReturnedKg: 0,
+    priorUnweighedReturnCount: 0,
     priorGainKg: 0,
     priorShortageKg: 0,
     priorSurplusKg: 0,
@@ -445,8 +452,8 @@ function blankAccumulator(): QualityAccumulator {
 
 function qualityOrder(a: string, b: string): number {
   if (a === b) return 0;
-  if (a === "Unspecified") return 1;
-  if (b === "Unspecified") return -1;
+  if (a.toLowerCase() === "unspecified") return 1;
+  if (b.toLowerCase() === "unspecified") return -1;
   return a.localeCompare(b, "en-IN", { numeric: true });
 }
 
@@ -460,6 +467,7 @@ export function buildWorkerMonthlyStatement(
     const existing = byQuality.get(normalized);
     if (existing) return existing;
     const created = blankAccumulator();
+    created.qualityLabel = reconciliationQualityLabel(qualityKey);
     byQuality.set(normalized, created);
     return created;
   };
@@ -476,6 +484,7 @@ export function buildWorkerMonthlyStatement(
     const acc = get(row.quality);
     if (row.netKg !== null)
       acc.priorReturnedKg = roundJobKg(acc.priorReturnedKg + row.netKg);
+    else acc.priorUnweighedReturnCount += 1;
     if (row.gainKg !== null)
       acc.priorGainKg = roundJobKg(acc.priorGainKg + row.gainKg);
   }
@@ -512,8 +521,8 @@ export function buildWorkerMonthlyStatement(
   const dyerQualityByKey = new Map<string, DyerQualityFigure>();
   for (const fig of input.savedDyerComparison?.qualityFigures ?? []) {
     const normalized = normalizeReconciliationQualityKey(fig.quality);
-    dyerQualityByKey.set(normalized, { ...fig, quality: normalized });
-    get(normalized);
+    const acc = get(fig.quality);
+    dyerQualityByKey.set(normalized, { ...fig, quality: acc.qualityLabel });
   }
 
   const qualities: StatementQualityRow[] = [...byQuality.entries()]
@@ -537,12 +546,13 @@ export function buildWorkerMonthlyStatement(
       });
       const dyer = dyerQualityByKey.get(quality);
       return {
-        quality,
+        quality: acc.qualityLabel,
         openingKg,
         outKg: acc.outKg,
         allowanceKg: acc.allowanceKg,
         returnedKg: acc.returnedKg,
         unweighedReturnCount: acc.unweighedReturnCount,
+        priorUnweighedReturnCount: acc.priorUnweighedReturnCount,
         gainKg: acc.gainKg,
         shortageSettledKg: acc.shortageSettledKg,
         surplusSettledKg: acc.surplusSettledKg,
@@ -570,6 +580,8 @@ export function buildWorkerMonthlyStatement(
       allowanceKg: roundJobKg(sum.allowanceKg + row.allowanceKg),
       returnedKg: roundJobKg(sum.returnedKg + row.returnedKg),
       unweighedReturnCount: sum.unweighedReturnCount + row.unweighedReturnCount,
+      priorUnweighedReturnCount:
+        sum.priorUnweighedReturnCount + row.priorUnweighedReturnCount,
       gainKg: roundJobKg(sum.gainKg + row.gainKg),
       shortageSettledKg: roundJobKg(
         sum.shortageSettledKg + row.shortageSettledKg,
@@ -586,6 +598,7 @@ export function buildWorkerMonthlyStatement(
       allowanceKg: 0,
       returnedKg: 0,
       unweighedReturnCount: 0,
+      priorUnweighedReturnCount: 0,
       gainKg: 0,
       shortageSettledKg: 0,
       surplusSettledKg: 0,

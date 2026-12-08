@@ -529,6 +529,31 @@ test("a line status no-op is rejected without writes", async () => {
   fixture.done();
 });
 
+test("cancelling a completed line directly is rejected without writes", async () => {
+  const lines = [lineRow("line", "order", 0, "completed")];
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1, "completed")],
+    },
+    { query: /^select .* from `order_lines`/, rows: lines },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: lines },
+    rollback,
+  ]);
+  await expect(
+    changeOrderStatus(fixture.db, auth, "order", {
+      target: "line",
+      lineId: "line",
+      status: "cancelled",
+      reason: "reason",
+      revision: 1,
+    }),
+  ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
+  fixture.done();
+});
+
 test("deleting an order increments its revision and records deletion history", async () => {
   const fixture = database([
     ...start,
@@ -645,9 +670,40 @@ test("create allocates a number and replays or conflicts on the operation", asyn
       rows: [{ id: "party", tags: '["supplier"]' }],
     },
     {
+      query: /^select `tags` from `parties`.*for update$/,
+      rows: [{ tags: '["supplier"]' }],
+    },
+    {
+      query: /^select .* from `parties`/,
+      rows: [
+        {
+          id: "party",
+          name: "Customer",
+          address: null,
+          gstin: null,
+          mobile: null,
+          tags: '["supplier"]',
+          short_code: null,
+          city: null,
+          state: null,
+          print_name_on_document: 1,
+          default_broker_id: null,
+          booking_station: null,
+          godown_address: null,
+          distance_km: null,
+          created_at: timestamp,
+          updated_at: timestamp,
+          deleted_at: null,
+        },
+      ],
+    },
+    { query: /^select .* from `locations`/ },
+    { query: /^select .* from `job_workers`/ },
+    {
       query: /^update `parties`/,
       inspect: (q) => expect(q).toContain("customer"),
     },
+    ...historyWrite("edit"),
     { query: /^select .* from `order_sequences`.*for update$/ },
     {
       query: /^insert into `order_sequences`/,

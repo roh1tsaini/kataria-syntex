@@ -103,12 +103,12 @@ jobs:
       # Full history so the planner can diff a push or pull request against
       # its base commit. Zero is written as an integer: a `x && 0 || 1`
       # expression would fall through to 1 because 0 is falsy.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       # The planner is a plain script, so it runs without a dependency install.
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
 
@@ -187,7 +187,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       # The full workspace install keeps root prettier, eslint and turbo
       # available; the unified Bun cache makes it a few seconds.
@@ -195,7 +195,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       - name: Cache Turbo tasks
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo
           key: turbo-checks-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_checks }}
@@ -279,7 +279,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -287,7 +287,7 @@ jobs:
           workspace: "@kataria-syntex/web"
 
       - name: Cache the Next.js build output
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: apps/web/.next/cache
           key: web-build-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_web }}
@@ -312,7 +312,7 @@ jobs:
 
       - name: Upload the website static export
         if: ${{ needs.plan.outputs.deploy_web == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-web-out
           path: apps/web/out
@@ -326,7 +326,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -334,7 +334,7 @@ jobs:
           workspace: "@kataria-syntex/docs"
 
       - name: Cache the Next.js build output
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: apps/docs/.next/cache
           key: docs-build-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_docs }}
@@ -350,7 +350,7 @@ jobs:
 
       - name: Upload the docs static export
         if: ${{ needs.plan.outputs.deploy_docs == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-docs-out
           path: apps/docs/out
@@ -364,7 +364,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -386,7 +386,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -398,7 +398,7 @@ jobs:
 
       - name: Preserve coverage and unit reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-app-test-results-unit
           path: |
@@ -414,7 +414,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -440,7 +440,7 @@ jobs:
 
       - name: Upload shared app renderer
         if: ${{ needs.plan.outputs.upload_app_renderer == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-app-renderer
           path: apps/app/dist
@@ -449,7 +449,7 @@ jobs:
 
       - name: Upload shared Electron bundles
         if: ${{ needs.plan.outputs.upload_app_electron == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-app-electron
           path: apps/app/dist-electron
@@ -467,7 +467,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -507,7 +507,7 @@ jobs:
 
       - name: Preserve browser reports and failure evidence
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-app-test-results-browser-${{ matrix.shard }}
           path: |
@@ -595,7 +595,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -605,7 +605,7 @@ jobs:
       # The export was built and tested once by web-ci; deploy ships exactly
       # that bundle and never rebuilds it.
       - name: Download the website static export
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ks-web-out
           path: apps/web/out
@@ -679,7 +679,7 @@ jobs:
             builder_args: --linux --arm64
             bundle_path: apps/app/release/*-arm64.AppImage
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Resolve packaging tool versions
         id: pkg_versions
@@ -696,7 +696,7 @@ jobs:
       # legs. The path expression picks the per-OS cache location so the matrix
       # needs one step, not three.
       - name: Cache Electron toolchain
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ runner.os == 'Windows' && '~\AppData\Local\electron\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~/.cache/electron' }}
@@ -707,7 +707,7 @@ jobs:
             electron-tools-${{ runner.os }}-
 
       - name: Download shared app renderer
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ks-app-renderer
           path: apps/app/dist
@@ -718,7 +718,7 @@ jobs:
           workspace: "@kataria-syntex/biz-app"
 
       - name: Download shared Electron bundles
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ks-app-electron
           path: apps/app/dist-electron
@@ -731,7 +731,7 @@ jobs:
           bun scripts/package-electron.ts ${{ matrix.builder_args }}
 
       - name: Upload installers
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-biz-app-${{ matrix.name }}
           path: ${{ matrix.bundle_path }}
@@ -747,10 +747,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Download shared app renderer
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ks-app-renderer
           path: apps/app/dist
@@ -781,13 +781,13 @@ jobs:
           EOF
 
       - name: Setup Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -810,7 +810,7 @@ jobs:
       # a cache hit removes the sdkmanager download from the build.
       - name: Cache Android SDK components
         id: android_sdk_cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ steps.android_sdk.outputs.home }}/platforms/android-36
@@ -860,7 +860,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
 
       - name: Upload APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-biz-app-android
           path: apps/android/android/app/build/outputs/apk/release/*.apk
@@ -885,7 +885,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -901,7 +901,7 @@ jobs:
         run: bun scripts/ci/ensure-r2-bucket.ts
 
       - name: Download release installers only
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: ks-biz-app-*
           path: dist
@@ -938,7 +938,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -948,7 +948,7 @@ jobs:
       # The app-build lane produced one renderer for every shell; this job
       # ships that exact bundle.
       - name: Download shared app renderer
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ks-app-renderer
           path: apps/app/dist
@@ -1131,7 +1131,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
@@ -1142,7 +1142,7 @@ jobs:
       # The export must exist as apps/docs/out before wrangler uploads the
       # assets directory that wrangler.jsonc names.
       - name: Download the docs static export
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: ks-docs-out
           path: apps/docs/out

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { releaseContentType } from "@kataria-syntex/shared/releases";
 import { serveReleases } from "../../src/server/lib/releases";
 import type { Env } from "../../src/server/env";
 
@@ -33,6 +34,16 @@ function bucket() {
 }
 
 describe("installer and update downloads", () => {
+  test("release content types match file extensions case-insensitively", () => {
+    expect(releaseContentType("app.AppImage")).toBe("application/x-executable");
+    expect(releaseContentType("app.appimage")).toBe("application/x-executable");
+    expect(releaseContentType("APP.APK")).toBe(
+      "application/vnd.android.package-archive",
+    );
+    expect(releaseContentType("setup.EXE")).toBe(
+      "application/vnd.microsoft.portable-executable",
+    );
+  });
   test.each([
     "app/android/latest.json",
     "app/desktop/latest.yml",

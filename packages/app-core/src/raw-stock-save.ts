@@ -149,17 +149,13 @@ function hasText(value: string, maxLength: number): boolean {
   );
 }
 
+// Identity only: a permission or role bump for the same user and company
+// must not orphan a save.
 function sameContext(
   left: RawStockSaveContext,
   right: RawStockSaveContext,
 ): boolean {
-  return (
-    left.userId === right.userId &&
-    left.companyId === right.companyId &&
-    left.permissionVersion === right.permissionVersion &&
-    left.role === right.role &&
-    left.workRoleVersion === right.workRoleVersion
-  );
+  return left.userId === right.userId && left.companyId === right.companyId;
 }
 
 function normalizeEntryId(value: string): string | null {
@@ -207,7 +203,9 @@ function createReference(): StockOperationReference | null {
 function pathFor(intent: Intent): string {
   const action =
     intent.kind === "physical-check" ? "physical-check" : "weight-correction";
-  return `/raw-material/${encodeURIComponent(intent.entryId)}/${action}`;
+  // The intent context already proved this company; send it so the server
+  // enforces the same scope instead of trusting the entry id alone.
+  return `/raw-material/${encodeURIComponent(intent.entryId)}/${action}?company=${encodeURIComponent(intent.context.companyId)}`;
 }
 
 function uncertainError(error: unknown): RawStockSaveError {

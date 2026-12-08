@@ -65,18 +65,29 @@ export function ChallanSeriesDialog({
 
   const save = async () => {
     if (saving || !rows.length) return;
+    // Send only series staff actually changed, so saving one toggle never
+    // overwrites a concurrent edit to another series.
+    const changed = rows
+      .filter(
+        (row) =>
+          resetValue(row.series, row.resetOnFinancialYear) !==
+          row.resetOnFinancialYear,
+      )
+      .map((row) => ({
+        series: row.series,
+        resetOnFinancialYear: resetValue(row.series, row.resetOnFinancialYear),
+      }));
+    if (!changed.length) {
+      toast.info("No changes to save");
+      onClose();
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
       await saveChallanSeriesSettings({
         companyId,
-        settings: rows.map((row) => ({
-          series: row.series,
-          resetOnFinancialYear: resetValue(
-            row.series,
-            row.resetOnFinancialYear,
-          ),
-        })),
+        settings: changed,
       });
       await invalidateOperations(companyId);
       toast.success("Series settings saved");

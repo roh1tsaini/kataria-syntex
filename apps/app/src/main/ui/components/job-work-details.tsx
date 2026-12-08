@@ -11,6 +11,10 @@ import {
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
+  isTooPreciseWeight,
+  weightPrecisionError,
+} from "@kataria-syntex/shared/raw-measurements";
+import {
   jobSendAllowanceDifferenceKg,
   jobSendExpectedReturnKg,
   roundJobKg,
@@ -174,6 +178,12 @@ export function JobWorkDetails({
   const saveOpeningBalance = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!openingEditQuality || savingOpening) return;
+    // More than whole-gram precision (or exponent form) is rejected, never
+    // silently rounded into the ledger.
+    if (isTooPreciseWeight(openingInput)) {
+      setOpeningError(weightPrecisionError());
+      return;
+    }
     const numeric = Number(openingInput);
     if (!openingInput.trim() || !Number.isFinite(numeric)) {
       setOpeningError("Enter a valid opening weight in kg (may be negative).");

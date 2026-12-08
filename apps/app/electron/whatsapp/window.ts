@@ -280,8 +280,18 @@ function requireHost(): WhatsAppHost {
   return host;
 }
 
+/** A canvas color in the one form `setBackgroundColor` accepts safely:
+ *  strict `#rrggbb` hex, lowercased. Anything else is refused before it
+ *  reaches a native call. */
+const STRICT_HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+function strictHexColor(value: string): string | null {
+  return STRICT_HEX_COLOR.test(value) ? value.toLowerCase() : null;
+}
+
 function currentCardColor(): string {
-  return cardColor ?? requireHost().cardColor();
+  const candidate = cardColor ?? requireHost().cardColor();
+  return strictHexColor(candidate) ?? "#ffffff";
 }
 
 // ── Sessions ────────────────────────────────────────────────────────────────
@@ -314,6 +324,20 @@ function isActiveGuest(webContents: Electron.WebContents): boolean {
   );
 }
 
+/** Any open WhatsApp tab, hidden or on screen. Permission checks use this so a
+ *  background tab can still raise its own notifications; camera and microphone
+ *  stay out of reach because the media request goes through the active-view
+ *  gesture rule, and checkWhatsAppPermission denies media outright. */
+function isTrackedGuest(webContents: Electron.WebContents | null): boolean {
+  if (!webContents) return false;
+  const s = surfaces;
+  if (!s) return false;
+  for (const entry of s.views.values()) {
+    if (webContents === entry.view.webContents) return true;
+  }
+  return false;
+}
+
 function whatsAppSession(partition: string): Session {
   const ses = session.fromPartition(partition);
   if (configuredPartitions.has(partition)) return ses;
@@ -338,12 +362,8 @@ function whatsAppSession(partition: string): Session {
   );
   ses.setPermissionCheckHandler(
     (webContents, permission, requestingOrigin, details) =>
-      webContents !== null &&
       details.isMainFrame &&
-      surfaces !== null &&
-      [...surfaces.views.values()].some(
-        (entry) => entry.view.webContents === webContents,
-      ) &&
+      isTrackedGuest(webContents) &&
       checkWhatsAppPermission(
         permission,
         details.requestingUrl ?? requestingOrigin,
@@ -477,7 +497,18 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
   });
   // Hidden on the card color until WhatsApp's first page has loaded.
   view.setVisible(false);
-  view.setBackgroundColor(currentCardColor());
+  try {
+    view.setBackgroundColor(currentCardColor());
+  } catch {
+    // A color Electron rejects must never strand a created-but-untracked
+    // view: close it and report no view, exactly as a refused account does.
+    try {
+      view.webContents.close();
+    } catch {
+      // Already gone — nothing left to leak.
+    }
+    return null;
+  }
   // Beneath the attach card, which stays the top child.
   s.win.contentView.addChildView(view, 0);
   const entry: AccountView = {
@@ -1176,10 +1207,22 @@ async function renderPdf(html: string, job: ShareJob): Promise<Buffer> {
   });
   job.pdfWindow = pdfWindow;
   pdfWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // Same guard as the hidden print window: the sheet may load only its own
+  // data URL — no navigation, frame navigation or redirect may leave it.
+  // The intended URL is allowed explicitly so the guard can be attached
+  // before the load it must not block.
+  const pdfTarget = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  pdfWindow.webContents.on("will-navigate", (event) => {
+    if (event.url !== pdfTarget) event.preventDefault();
+  });
+  pdfWindow.webContents.on("will-frame-navigate", (event) => {
+    if (event.url !== pdfTarget) event.preventDefault();
+  });
+  pdfWindow.webContents.on("will-redirect", (event) => {
+    if (event.url !== pdfTarget) event.preventDefault();
+  });
   try {
-    await pdfWindow.loadURL(
-      `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
-    );
+    await pdfWindow.loadURL(pdfTarget);
     return await pdfWindow.webContents.printToPDF({
       pageSize: "A5",
       preferCSSPageSize: true,
@@ -1453,11 +1496,14 @@ async function pressEscape(dbg: Debugger): Promise<void> {
 
 type FileInputTarget = { objectId: string } | { backendNodeId: number };
 
-/** The input's `accept` value; null when it has none or cannot be read. */
+/** The input's `accept` value: the string when the attribute is present,
+ *  null when a successful describe verifiably shows it absent, and
+ *  undefined when the describe could not be read — the caller fails
+ *  closed on undefined instead of handing PDFs to an unverified input. */
 async function inputAccept(
   dbg: Debugger,
   target: FileInputTarget,
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   try {
     const reply: unknown = await dbg.sendCommand("DOM.describeNode", target);
     const node =
@@ -1468,12 +1514,13 @@ async function inputAccept(
       node !== null && typeof node === "object" && "attributes" in node
         ? node.attributes
         : null;
-    if (!Array.isArray(attributes)) return null;
+    if (!Array.isArray(attributes)) return undefined;
     const index = attributes.indexOf("accept");
-    const value: unknown = index >= 0 ? attributes[index + 1] : null;
-    return typeof value === "string" ? value : null;
+    if (index < 0) return null;
+    const value: unknown = attributes[index + 1];
+    return typeof value === "string" ? value : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -1714,7 +1761,9 @@ async function commit(
 async function selectWhatsAppAccount(
   accountId: string,
 ): Promise<WhatsAppAccountResult> {
-  if (accountBusy(accountId)) return fail("busy");
+  // Any account being cleared blocks a switch, matching addWhatsAppAccount:
+  // selecting mid-clear could open the account whose storage is going away.
+  if (accountBusy() || accountBusy(accountId)) return fail("busy");
   if (!registry.accounts.some((account) => account.id === accountId))
     return fail("not_found");
   if (registry.activeAccountId === accountId) return ok;
@@ -2073,16 +2122,20 @@ export function callWhatsAppIpc(
 
 /** Keeps the WhatsApp canvas backing in step with the app's `--card`. */
 export function setWhatsAppBackgroundColor(color: string): void {
+  // Only strict `#rrggbb` hex reaches `setBackgroundColor` or the stored
+  // canvas color; anything else leaves both untouched.
+  const hex = strictHexColor(color);
+  if (hex === null) return;
   // The renderer reports on every appearance pass; repainting every guest on
   // an unchanged color is pure bridge work.
-  if (cardColor === color) return;
-  cardColor = color;
+  if (cardColor === hex) return;
+  cardColor = hex;
   const s = surfaces;
   if (!s || s.win.isDestroyed()) return;
   for (const entry of s.views.values()) {
     if (!viewAlive(entry)) continue;
     try {
-      entry.view.setBackgroundColor(color);
+      entry.view.setBackgroundColor(hex);
     } catch {
       // Keep the previous color if Electron cannot apply the new value.
     }

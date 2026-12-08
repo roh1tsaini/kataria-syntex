@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
 import {
@@ -36,7 +36,12 @@ export async function readWorkerQualityLedger(
     .select({ id: parties.id, name: parties.name })
     .from(parties)
     .where(and(eq(parties.id, workerId), isNull(parties.deletedAt)));
-  if (!worker) throw new JobWorkError("not_found");
+  const [company] = await db
+    .select({ id: companies.id })
+    .from(companies)
+    .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
+    .limit(1);
+  if (!company || !worker) throw new JobWorkError("not_found");
 
   const [openingsRows, sendRows, arrivalOutputRows] = await Promise.all([
     db
@@ -117,6 +122,10 @@ export async function readWorkerQualityLedger(
         .from(workerReturnSources)
         .leftJoin(batches, eq(batches.id, workerReturnSources.sourceBatchId))
         .where(inArray(workerReturnSources.outputId, outputIds))
+        .orderBy(
+          asc(workerReturnSources.outputId),
+          asc(workerReturnSources.sendId),
+        )
     : [];
 
   const linksByOutput = new Map<string, typeof sourceLinks>();
@@ -174,8 +183,23 @@ export async function readWorkerQualityLedger(
       continue;
     }
 
+    if (links.length > 0) {
+      // Credit only the link weights that are known. A link without a
+      // weight stays unweighed: the rest of the portion is unknown, so
+      // crediting the whole output to the first send would overstate it.
+      for (const link of links) {
+        if (link.netKg !== null) {
+          if (link.netKg > 0)
+            returns.push({ quality: linkDenier(link), netKg: link.netKg });
+        } else {
+          returns.push({ quality: linkDenier(link), netKg: null });
+        }
+      }
+      continue;
+    }
+
     returns.push({
-      quality: links[0] ? linkDenier(links[0]) : null,
+      quality: null,
       netKg: effectiveNetKg,
     });
   }

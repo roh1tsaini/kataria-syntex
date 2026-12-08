@@ -29,6 +29,7 @@ import {
   colourProgramUpdateSchema,
   computeColourProgramPendingKg,
   type ColourProgramCreateInput,
+  type ColourProgramDeliveryCreateInput,
   type ColourProgramEntry,
   type ColourProgramListResponse,
   type ColourProgramQuery,
@@ -42,6 +43,7 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { randomId } from "@kataria-syntex/app-core/id";
 import type { RawCreateSaveContext } from "@kataria-syntex/app-core/raw-create-save";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { isUncertainSaveError } from "@kataria-syntex/app-core/save-outcome-save";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { toast } from "@/ui/components/toast";
@@ -258,16 +260,8 @@ const VISIBLE_CREATE_FIELDS = new Set([
 type ColourProgramCreatePhase =
   "idle" | "saving" | "checking" | "uncertain" | "committed" | "invalidated";
 
-/** A response without saved proof only proves rejection for non-network 4xx responses. */
-function isUncertainSaveFailure(failure: unknown): boolean {
-  return (
-    !(failure instanceof ApiError) ||
-    failure.isNetworkError ||
-    failure.status < 400 ||
-    failure.status >= 500
-  );
-}
-
+// Identity only: a permission or work-role bump for the same user and company
+// must not orphan an entry whose save is still uncertain.
 function sameSaveContext(
   current: RawCreateSaveContext | null,
   expected: RawCreateSaveContext,
@@ -275,10 +269,7 @@ function sameSaveContext(
   return (
     current !== null &&
     current.userId === expected.userId &&
-    current.companyId === expected.companyId &&
-    current.permissionVersion === expected.permissionVersion &&
-    current.role === expected.role &&
-    current.workRoleVersion === expected.workRoleVersion
+    current.companyId === expected.companyId
   );
 }
 
@@ -544,7 +535,7 @@ function NewColourProgramForm({
         setSavePhase("invalidated");
         return;
       }
-      if (isUncertainSaveFailure(failure)) {
+      if (isUncertainSaveError(failure)) {
         uncertainAttemptRef.current = { payload, context };
         setInRecovery(true);
         setRetryBlocked(null);
@@ -1085,7 +1076,7 @@ function EditColourProgramEntry({
         setPhase("conflict");
         return;
       }
-      if (isUncertainSaveFailure(failure)) {
+      if (isUncertainSaveError(failure)) {
         attemptRef.current = { payload: parsed.data, context };
         setRecoveryMessage(
           friendlyError(
@@ -1374,7 +1365,12 @@ function ColourProgramDetails({
   const [kg, setKg] = useState("");
   const [challanNo, setChallanNo] = useState("");
   const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [deliveryPhase, setDeliveryPhase] = useState<
+    "idle" | "saving" | "checking" | "uncertain"
+  >("idle");
+  const [deliveryMessage, setDeliveryMessage] = useState<string | null>(null);
+  const [deliveryConfirmedUnsaved, setDeliveryConfirmedUnsaved] =
+    useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kgError, setKgError] = useState<string | null>(null);
@@ -1385,8 +1381,24 @@ function ColourProgramDetails({
   );
   const focusDeliveryPendingRef = useRef(false);
   const deliveryIdRef = useRef(randomId());
+  const deliveryAttemptRef = useRef<ColourProgramDeliveryCreateInput | null>(
+    null,
+  );
+  const lastSentDeliveryKeyRef = useRef<string | null>(null);
+  const deliveryMountedRef = useRef(true);
+  useEffect(() => {
+    deliveryMountedRef.current = true;
+    return () => {
+      deliveryMountedRef.current = false;
+    };
+  }, []);
   const { confirm, dialog } = useConfirm();
-  const busy = saving || deleting;
+  const deliveryLocked = deliveryPhase !== "idle";
+  const busy =
+    deliveryPhase === "saving" ||
+    deliveryPhase === "checking" ||
+    deliveryPhase === "uncertain" ||
+    deleting;
   usePendingSaveGuard(busy);
   // An unsaved delivery draft asks before Back throws it away.
   const dirty =
@@ -1405,9 +1417,40 @@ function ColourProgramDetails({
     );
   }, [entry.deliveredKg, entry.plannedKg, kg]);
 
+  const deliverySaved = (
+    savedEntry: ColourProgramEntry,
+    payload: ColourProgramDeliveryCreateInput,
+  ) => savedEntry.deliveries.some((delivery) => delivery.id === payload.id);
+
+  const commitDeliverySaved = () => {
+    deliveryAttemptRef.current = null;
+    lastSentDeliveryKeyRef.current = null;
+    deliveryIdRef.current = randomId();
+    setDeliveryConfirmedUnsaved(false);
+    setDeliveryMessage(null);
+    setDeliveryPhase("idle");
+    setDate(startDate);
+    setKg("");
+    setChallanNo("");
+    setNotes("");
+    setKgError(null);
+    toastSuccess("Delivery recorded");
+    onUpdated();
+  };
+
+  const enterDeliveryUncertain = (
+    payload: ColourProgramDeliveryCreateInput,
+    message: string,
+  ) => {
+    deliveryAttemptRef.current = payload;
+    setDeliveryConfirmedUnsaved(false);
+    setDeliveryMessage(message);
+    setDeliveryPhase("uncertain");
+  };
+
   const submitDelivery = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (deliveryLocked) return;
     const rawKg = Number(kg);
     const parsed = colourProgramDeliveryCreateSchema.safeParse({
       id: deliveryIdRef.current,
@@ -1430,23 +1473,127 @@ function ColourProgramDetails({
       );
       return;
     }
-    setSaving(true);
+    const payloadKey = JSON.stringify([
+      parsed.data.date,
+      parsed.data.kg,
+      parsed.data.challanNo,
+      parsed.data.notes,
+    ]);
+    if (
+      lastSentDeliveryKeyRef.current !== null &&
+      lastSentDeliveryKeyRef.current !== payloadKey
+    ) {
+      deliveryIdRef.current = randomId();
+    }
+    const payload: ColourProgramDeliveryCreateInput = {
+      ...parsed.data,
+      id: deliveryIdRef.current,
+    };
+    lastSentDeliveryKeyRef.current = payloadKey;
+    setDeliveryPhase("saving");
     setError(null);
     try {
-      await recordColourProgramDelivery(parsed.data);
-      deliveryIdRef.current = randomId();
-      setDate(startDate);
-      setKg("");
-      setChallanNo("");
-      setNotes("");
-      toastSuccess("Delivery recorded");
-      onUpdated();
+      const savedEntry = await recordColourProgramDelivery(payload);
+      if (!deliveryMountedRef.current) return;
+      if (deliverySaved(savedEntry, payload)) {
+        commitDeliverySaved();
+        return;
+      }
+      enterDeliveryUncertain(
+        payload,
+        "This save could not be matched to your entry. Use Check save status to see what was saved.",
+      );
     } catch (failure) {
+      if (!deliveryMountedRef.current) return;
+      if (isUncertainSaveError(failure)) {
+        enterDeliveryUncertain(
+          payload,
+          friendlyError(
+            failure,
+            "The save could not be confirmed. Check its status or retry the original save.",
+          ),
+        );
+        return;
+      }
       setError(friendlyError(failure));
-    } finally {
-      setSaving(false);
+      setDeliveryPhase("idle");
     }
   };
+
+  const handleDeliveryRecovery = async (mode: "check" | "retry" | "fresh") => {
+    if (mode === "fresh") {
+      if (deliveryPhase !== "uncertain" || !deliveryConfirmedUnsaved) return;
+      deliveryAttemptRef.current = null;
+      lastSentDeliveryKeyRef.current = null;
+      deliveryIdRef.current = randomId();
+      setDeliveryConfirmedUnsaved(false);
+      setDeliveryMessage(null);
+      setDeliveryPhase("idle");
+      return;
+    }
+    const attempt = deliveryAttemptRef.current;
+    if (!attempt || deliveryPhase !== "uncertain") return;
+    if (mode === "check") {
+      setDeliveryPhase("checking");
+      try {
+        const list = await fetchColourProgram({
+          company: entry.companyId,
+          status: "all",
+        });
+        if (!deliveryMountedRef.current) return;
+        const found = list.items.find((item) => item.id === entry.id);
+        if (found && deliverySaved(found, attempt)) {
+          commitDeliverySaved();
+          return;
+        }
+        setDeliveryConfirmedUnsaved(Boolean(found));
+        setDeliveryMessage(
+          found
+            ? "That delivery was not saved. Retry the original save, or start fresh to edit the values."
+            : "Not confirmed in the color program yet. Check again.",
+        );
+        setDeliveryPhase("uncertain");
+      } catch (failure) {
+        if (!deliveryMountedRef.current) return;
+        setDeliveryMessage(
+          friendlyError(failure, "Could not check the save status. Try again."),
+        );
+        setDeliveryPhase("uncertain");
+      }
+      return;
+    }
+    setDeliveryPhase("saving");
+    try {
+      const savedEntry = await recordColourProgramDelivery(attempt);
+      if (!deliveryMountedRef.current) return;
+      if (deliverySaved(savedEntry, attempt)) {
+        commitDeliverySaved();
+        return;
+      }
+      setDeliveryConfirmedUnsaved(false);
+      setDeliveryMessage(
+        "This save could not be matched to your entry. Use Check save status to see what was saved.",
+      );
+      setDeliveryPhase("uncertain");
+    } catch (failure) {
+      if (!deliveryMountedRef.current) return;
+      setDeliveryMessage(
+        friendlyError(
+          failure,
+          "The save could not be confirmed. Check its status or retry the original save.",
+        ),
+      );
+      setDeliveryPhase("uncertain");
+    }
+  };
+
+  const deliveryRecoveryText =
+    deliveryPhase === "checking"
+      ? "Checking the original delivery save…"
+      : deliveryPhase === "saving"
+        ? "Retrying the original delivery save…"
+        : (deliveryMessage ??
+          "The save could not be confirmed. Check its status or retry the original save.");
 
   const remove = async () => {
     if (deleting) return;
@@ -1623,7 +1770,10 @@ function ColourProgramDetails({
           <DisclosureRow
             summary="New delivery"
             open={deliveryOpen}
-            onOpenChange={setDeliveryOpen}
+            onOpenChange={(open) => {
+              if (!open && deliveryLocked) return;
+              setDeliveryOpen(open);
+            }}
           >
             <form
               className="work-page-form"
@@ -1631,67 +1781,137 @@ function ColourProgramDetails({
               onSubmit={(e) => void submitDelivery(e)}
             >
               {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
-              <div className="job-field-grid">
-                <DateField
-                  label="Delivery date"
-                  value={date}
-                  onChange={setDate}
-                  onInvalidChange={setInvalidDate}
-                />
-                <Field data-invalid={Boolean(kgError)}>
-                  <FieldLabel htmlFor="cp-deliver-kg">Delivered kg</FieldLabel>
-                  <WeightInput
-                    id="cp-deliver-kg"
-                    label="Delivered kg"
-                    unit="kg"
-                    value={kg}
-                    onChange={(value) => {
-                      setKg(value);
-                      if (kgError) setKgError(null);
-                    }}
-                    placeholder="e.g. 80"
-                    aria-invalid={Boolean(kgError)}
-                    aria-describedby={
-                      kgError ? "cp-deliver-kg-error" : undefined
-                    }
-                  />
-                  <FieldError id="cp-deliver-kg-error">{kgError}</FieldError>
-                </Field>
-              </div>
-              <div className="job-field-grid">
-                <Field>
-                  <FieldLabel htmlFor="cp-deliver-challan">
-                    Challan / dispatch ref
-                  </FieldLabel>
-                  <Input
-                    id="cp-deliver-challan"
-                    value={challanNo}
-                    onChange={(event) => setChallanNo(event.target.value)}
-                    maxLength={60}
-                    placeholder="Challan no"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="cp-deliver-notes">Notes</FieldLabel>
-                  <Input
-                    id="cp-deliver-notes"
-                    value={notes}
-                    onChange={(event) => setNotes(event.target.value)}
-                    maxLength={500}
-                    placeholder="Delivery note"
-                  />
-                </Field>
-              </div>
-              {previewPending !== null && (
-                <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
-                  {previewPending < 0
-                    ? `Over-delivered by ${fmtKg(Math.abs(previewPending))} kg after this delivery`
-                    : `Pending to deliver after this delivery: ${fmtKg(previewPending)} kg`}
-                </p>
+              {deliveryPhase === "uncertain" && (
+                <ScreenNotice tone="error">
+                  Save not confirmed. Submitted values stay locked so this
+                  delivery is not recorded twice.
+                </ScreenNotice>
               )}
-              <LoadingButton type="submit" loading={saving}>
+              <fieldset
+                disabled={deliveryLocked}
+                data-save-locked={deliveryLocked || undefined}
+                className="work-page-form"
+              >
+                <div className="job-field-grid">
+                  <DateField
+                    label="Delivery date"
+                    value={date}
+                    onChange={setDate}
+                    onInvalidChange={setInvalidDate}
+                  />
+                  <Field data-invalid={Boolean(kgError)}>
+                    <FieldLabel htmlFor="cp-deliver-kg">
+                      Delivered kg
+                    </FieldLabel>
+                    <WeightInput
+                      id="cp-deliver-kg"
+                      label="Delivered kg"
+                      unit="kg"
+                      value={kg}
+                      onChange={(value) => {
+                        setKg(value);
+                        if (kgError) setKgError(null);
+                      }}
+                      placeholder="e.g. 80"
+                      aria-invalid={Boolean(kgError)}
+                      aria-describedby={
+                        kgError ? "cp-deliver-kg-error" : undefined
+                      }
+                    />
+                    <FieldError id="cp-deliver-kg-error">{kgError}</FieldError>
+                  </Field>
+                </div>
+                <div className="job-field-grid">
+                  <Field>
+                    <FieldLabel htmlFor="cp-deliver-challan">
+                      Challan / dispatch ref
+                    </FieldLabel>
+                    <Input
+                      id="cp-deliver-challan"
+                      value={challanNo}
+                      onChange={(event) => setChallanNo(event.target.value)}
+                      maxLength={60}
+                      placeholder="Challan no"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="cp-deliver-notes">Notes</FieldLabel>
+                    <Input
+                      id="cp-deliver-notes"
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      maxLength={500}
+                      placeholder="Delivery note"
+                    />
+                  </Field>
+                </div>
+                {previewPending !== null && (
+                  <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
+                    {previewPending < 0
+                      ? `Over-delivered by ${fmtKg(Math.abs(previewPending))} kg after this delivery`
+                      : `Pending to deliver after this delivery: ${fmtKg(previewPending)} kg`}
+                  </p>
+                )}
+              </fieldset>
+              <LoadingButton
+                type="submit"
+                loading={deliveryPhase === "saving"}
+                disabled={deliveryLocked}
+              >
                 Save delivery
               </LoadingButton>
+              {deliveryAttemptRef.current !== null &&
+                deliveryPhase !== "idle" && (
+                  <div className="receipt-recovery">
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      aria-atomic="true"
+                      className="receipt-recovery-status"
+                    >
+                      {deliveryRecoveryText}
+                    </p>
+                    <div className="receipt-recovery-actions">
+                      <LoadingButton
+                        type="button"
+                        variant="outline"
+                        loading={deliveryPhase === "checking"}
+                        disabled={
+                          deliveryPhase === "saving" ||
+                          deliveryPhase === "checking"
+                        }
+                        onClick={() => void handleDeliveryRecovery("check")}
+                      >
+                        Check save status
+                      </LoadingButton>
+                      <LoadingButton
+                        type="button"
+                        variant="outline"
+                        loading={deliveryPhase === "saving"}
+                        disabled={
+                          deliveryPhase === "saving" ||
+                          deliveryPhase === "checking"
+                        }
+                        onClick={() => void handleDeliveryRecovery("retry")}
+                      >
+                        Retry original save
+                      </LoadingButton>
+                      {deliveryConfirmedUnsaved && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={
+                            deliveryPhase === "saving" ||
+                            deliveryPhase === "checking"
+                          }
+                          onClick={() => void handleDeliveryRecovery("fresh")}
+                        >
+                          Start fresh
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
             </form>
           </DisclosureRow>
         </section>
@@ -1724,7 +1944,7 @@ function ColourProgramDetails({
           <LoadingButton
             variant="destructive-outline"
             loading={deleting}
-            disabled={saving}
+            disabled={deliveryLocked}
             onClick={() => void remove()}
           >
             <Trash aria-hidden />

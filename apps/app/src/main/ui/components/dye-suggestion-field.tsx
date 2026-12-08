@@ -2,6 +2,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { DyeSuggestion } from "@kataria-syntex/shared/dye-catalog";
+import { foldSearch } from "@kataria-syntex/shared/format";
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { fetchDyeSuggestions } from "@/lib/business-api";
@@ -61,8 +62,8 @@ export function DyeSuggestionField({
   // staff pick a dye, keep the typed name or press Enter. Back leaves it.
   const [search, setSearch] = useState(value);
   const text = sheet ? search : value;
-  const [query, setQuery] = useState(text.trim().toLowerCase());
-  const inputQuery = text.trim().toLowerCase();
+  const [query, setQuery] = useState(() => foldSearch(text.trim()));
+  const inputQuery = foldSearch(text.trim());
   useEffect(() => {
     if (!open || query === inputQuery) return;
     const timer = setTimeout(() => setQuery(inputQuery), 180);
@@ -86,7 +87,7 @@ export function DyeSuggestionField({
   const current = value.trim();
   const typed = text.trim();
   const exact = items.some(
-    (item) => item.name.trim().toLowerCase() === typed.toLowerCase(),
+    (item) => foldSearch(item.name.trim()) === foldSearch(typed),
   );
 
   const openSheet = () => {

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, or } from "drizzle-orm";
 import {
   index,
   bigint,
@@ -155,30 +155,67 @@ export async function loadLockedRawStockCheck(
   return rawStockCheckSnapshot(parseRawStockEvidenceRow(row));
 }
 
-/** Called after locking the batches. A snapshot could miss a newly committed check. */
+/**
+ * Called after locking the batches, which serializes new checks for them, so
+ * the grouped max and the locking read of just those rows stay consistent.
+ * Only the latest check per batch is locked and loaded, never the history.
+ */
 export async function loadLockedRawStockChecks(
   tx: Transaction,
   batchIds: readonly string[],
 ): Promise<Map<string, RawStockCheckSnapshot>> {
   const latest = new Map<string, RawStockCheckSnapshot>();
-  if (!batchIds.length) return latest;
-  const rows = await tx
-    .select()
-    .from(rawStockEvidence)
-    .where(
-      and(
-        inArray(rawStockEvidence.batchId, batchIds),
-        eq(rawStockEvidence.kind, "physical_check"),
-      ),
-    )
-    .orderBy(desc(rawStockEvidence.stockRevision))
-    .for("update");
-  for (const row of rows) {
-    if (latest.has(row.batchId)) continue;
-    latest.set(
-      row.batchId,
-      rawStockCheckSnapshot(parseRawStockEvidenceRow(row)),
+  const uniqueIds = [...new Set(batchIds)];
+  for (
+    let start = 0;
+    start < uniqueIds.length;
+    start += MAX_BATCH_IDS_PER_QUERY
+  ) {
+    const ids = uniqueIds.slice(start, start + MAX_BATCH_IDS_PER_QUERY);
+    const maxRows = await tx
+      .select({
+        batchId: rawStockEvidence.batchId,
+        stockRevision: max(rawStockEvidence.stockRevision).as("stockRevision"),
+      })
+      .from(rawStockEvidence)
+      .where(
+        and(
+          inArray(rawStockEvidence.batchId, ids),
+          eq(rawStockEvidence.kind, "physical_check"),
+        ),
+      )
+      .groupBy(rawStockEvidence.batchId);
+    const conditions = maxRows.flatMap((row) =>
+      row.stockRevision === null
+        ? []
+        : [
+            and(
+              eq(rawStockEvidence.batchId, row.batchId),
+              eq(rawStockEvidence.stockRevision, row.stockRevision),
+            ),
+          ],
     );
+    if (!conditions.length) continue;
+    const rows = await tx
+      .select()
+      .from(rawStockEvidence)
+      .where(
+        and(eq(rawStockEvidence.kind, "physical_check"), or(...conditions)),
+      )
+      .orderBy(desc(rawStockEvidence.stockRevision), asc(rawStockEvidence.id))
+      .for("update");
+    for (const row of rows) {
+      if (!ids.includes(row.batchId))
+        throw new Error("invalid_raw_stock_evidence");
+      // Two rows can only share a revision if the stored evidence is already
+      // inconsistent; keep the first in the fixed order so the read stays
+      // deterministic.
+      if (latest.has(row.batchId)) continue;
+      latest.set(
+        row.batchId,
+        rawStockCheckSnapshot(parseRawStockEvidenceRow(row)),
+      );
+    }
   }
   return latest;
 }

@@ -80,6 +80,9 @@ export async function searchWorkspaceData(
   const pattern = likePattern(query.q);
   const like = (column: SQLWrapper) =>
     sql`LOWER(${column}) LIKE ${pattern} ESCAPE '\\\\'`;
+  const wordLike = (column: SQLWrapper, word: string) =>
+    sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
+  const queryWords = query.q.trim().split(/\s+/).filter(Boolean);
   const allowed = (category: ServerSearchCategory) =>
     !query.category || query.category === category;
   const stock = canWork(user, "stock.view");
@@ -139,29 +142,40 @@ export async function searchWorkspaceData(
                 eq(orders.companyId, query.company ?? ""),
                 isNull(orders.deletedAt),
                 or(
-                  like(sendNumber),
                   orderNumber
                     ? eq(orders.number, Number(orderNumber))
                     : undefined,
-                  like(parties.name),
-                  like(orders.partyReference),
-                  like(orders.notes),
-                  exists(
-                    db
-                      .select({ id: orderLines.id })
-                      .from(orderLines)
-                      .leftJoin(colors, eq(colors.id, orderLines.colorId))
-                      .where(
-                        and(
-                          eq(orderLines.orderId, orders.id),
+                  queryWords.length
+                    ? and(
+                        ...queryWords.map((word) =>
                           or(
-                            like(orderLines.denier),
-                            like(colors.name),
-                            like(colors.code),
+                            wordLike(sendNumber, word),
+                            wordLike(parties.name, word),
+                            wordLike(orders.partyReference, word),
+                            wordLike(orders.notes, word),
+                            exists(
+                              db
+                                .select({ id: orderLines.id })
+                                .from(orderLines)
+                                .leftJoin(
+                                  colors,
+                                  eq(colors.id, orderLines.colorId),
+                                )
+                                .where(
+                                  and(
+                                    eq(orderLines.orderId, orders.id),
+                                    or(
+                                      wordLike(orderLines.denier, word),
+                                      wordLike(colors.name, word),
+                                      wordLike(colors.code, word),
+                                    ),
+                                  ),
+                                ),
+                            ),
                           ),
                         ),
-                      ),
-                  ),
+                      )
+                    : like(sendNumber),
                 ),
               ),
             )
@@ -595,28 +609,44 @@ export async function searchWorkspaceData(
                 ),
               )
             : like(qualities.name);
+          const companyMatch = words.length
+            ? and(...words.map((word) => wordLike(companies.name, word)))
+            : like(companies.name);
+          const partyMatch = words.length
+            ? and(
+                ...words.map((word) =>
+                  or(
+                    wordLike(parties.name, word),
+                    wordLike(parties.shortCode, word),
+                    wordLike(parties.city, word),
+                    wordLike(parties.state, word),
+                    wordLike(parties.bookingStation, word),
+                  ),
+                ),
+              )
+            : like(parties.name);
+          const tareMatch = words.length
+            ? and(
+                ...words.map((word) =>
+                  or(
+                    wordLike(tareItems.name, word),
+                    wordLike(tareItems.type, word),
+                    wordLike(tareItems.material, word),
+                  ),
+                ),
+              )
+            : like(tareItems.name);
           const lists = await Promise.all([
             db
               .select({ id: companies.id, name: companies.name })
               .from(companies)
-              .where(and(isNull(companies.deletedAt), like(companies.name)))
+              .where(and(isNull(companies.deletedAt), companyMatch))
               .orderBy(asc(companies.name), asc(companies.id))
               .limit(8),
             db
               .select({ id: parties.id, name: parties.name })
               .from(parties)
-              .where(
-                and(
-                  isNull(parties.deletedAt),
-                  or(
-                    like(parties.name),
-                    like(parties.shortCode),
-                    like(parties.city),
-                    like(parties.state),
-                    like(parties.bookingStation),
-                  ),
-                ),
-              )
+              .where(and(isNull(parties.deletedAt), partyMatch))
               .orderBy(asc(parties.name), asc(parties.id))
               .limit(8),
             db
@@ -639,16 +669,7 @@ export async function searchWorkspaceData(
             db
               .select({ id: tareItems.id, name: tareItems.name })
               .from(tareItems)
-              .where(
-                and(
-                  isNull(tareItems.deletedAt),
-                  or(
-                    like(tareItems.name),
-                    like(tareItems.type),
-                    like(tareItems.material),
-                  ),
-                ),
-              )
+              .where(and(isNull(tareItems.deletedAt), tareMatch))
               .orderBy(asc(tareItems.name), asc(tareItems.id))
               .limit(8),
           ]);

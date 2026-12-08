@@ -34,6 +34,36 @@ if (!raw) {
 }
 
 const origin = `https://${raw.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+
+// The baked value must be a bare origin: a path, userinfo, query, fragment
+// or non-default port would bake a fetch base the installer plugin refuses
+// (its isReleaseUrl applies the same rule to APP_HOST; build.gradle fails
+// the build on the same shapes). Fail here, at the source, instead of
+// shipping a bundle that can never reach the API.
+let parsedOrigin: URL | null = null;
+try {
+  parsedOrigin = new URL(origin);
+} catch {
+  parsedOrigin = null;
+}
+if (
+  parsedOrigin === null ||
+  parsedOrigin.username !== "" ||
+  parsedOrigin.password !== "" ||
+  parsedOrigin.search !== "" ||
+  parsedOrigin.hash !== "" ||
+  (parsedOrigin.pathname !== "" && parsedOrigin.pathname !== "/") ||
+  (parsedOrigin.port !== "" && parsedOrigin.port !== "443")
+) {
+  console.error(
+    "\nVITE_API_URL must be a bare origin (no path, userinfo, query, " +
+      "fragment or non-default port).\n" +
+      `Got: '${raw}' — normalized form '${origin}' is not a bare origin.\n\n` +
+      "Set VITE_API_URL to the app origin (for example " +
+      "https://app.example.com), then run: bun run build:apk\n",
+  );
+  process.exit(1);
+}
 console.log(`building the Android bundle against ${origin}`);
 
 const appDirectory = resolve(import.meta.dirname, "../../app");

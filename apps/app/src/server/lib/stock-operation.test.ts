@@ -211,9 +211,24 @@ describe("stock operation TiDB transaction", () => {
     f.done();
   });
   test("rejects stale, oversized and unsupported input before database work", async () => {
-    const f = fixture([begin, rollback, begin, rollback, begin, rollback]);
+    // A stale intent with no receipt is looked up first, then expires.
+    const stale = fixture([begin, select, rollback]);
+    await expect(
+      stale.db.transaction((tx) =>
+        executeStockOperation(
+          tx,
+          {
+            ...intent(),
+            createdAt: new Date(Date.now() - 86401000).toISOString(),
+          },
+          schema,
+          async () => ({ id: "saved" }),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "operation_expired" });
+    stale.done();
+    const f = fixture([begin, rollback, begin, rollback]);
     for (const i of [
-      { ...intent(), createdAt: new Date(Date.now() - 86401000).toISOString() },
       { ...intent(), payload: "x".repeat(131073) },
       { ...intent(), payload: { x: undefined } },
     ]) {
@@ -223,6 +238,24 @@ describe("stock operation TiDB transaction", () => {
         ),
       ).rejects.toBeInstanceOf(OperationError);
     }
+    f.done();
+  });
+  test("a committed receipt replays past 24 hours instead of expiring", async () => {
+    const i = {
+      ...intent(),
+      createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    };
+    let calls = 0;
+    const f = fixture([begin, { ...select, row: await receipt(i) }, commit]);
+    expect(
+      await f.db.transaction((tx) =>
+        executeStockOperation(tx, i, schema, async () => {
+          calls++;
+          return { id: "other" };
+        }),
+      ),
+    ).toEqual({ id: "saved" });
+    expect(calls).toBe(0);
     f.done();
   });
   test("cleanup selects at most 100 using expiry index order and deletes selected keys only", async () => {

@@ -21,7 +21,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
 import { ColorRecipeForm } from "@/ui/components/color-recipe-form";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import { foldSearch, fmtInt } from "@kataria-syntex/shared/format";
 const MasterHistoryPage = lazy(() =>
   import("@/ui/components/master-history").then((module) => ({
     default: module.MasterHistoryPage,
@@ -196,10 +196,37 @@ export function ColorRecipesPage() {
     [parties],
   );
 
+  // One folded haystack per shade, rebuilt only when the book changes, so a
+  // keystroke never re-joins and re-folds every row.
+  const haystacks = useMemo(
+    () =>
+      new Map(
+        colors.map((color) => {
+          const party = color.partyId ? partyNames.get(color.partyId) : "";
+          const haystack = foldSearch(
+            [
+              color.name,
+              color.code,
+              ...colorSpellings(color),
+              party,
+              ...color.recipes.flatMap((recipe) => [
+                recipe.yarnName,
+                recipe.yarnType,
+                recipe.steps,
+                ...recipe.items.map((item) => item.name),
+              ]),
+            ]
+              .filter(Boolean)
+              .join(" "),
+          );
+          return [color.id, haystack] as const;
+        }),
+      ),
+    [colors, partyNames],
+  );
+
   const filtered = useMemo(() => {
-    const words = deferredSearch
-      .trim()
-      .toLowerCase()
+    const words = foldSearch(deferredSearch.trim())
       .split(/\s+/)
       .filter(Boolean);
     const list = colors.filter((color) => {
@@ -210,22 +237,7 @@ export function ColorRecipesPage() {
       if (filters.tone === "dark" && !color.isDark) return false;
       if (filters.tone === "standard" && color.isDark) return false;
       if (!words.length) return true;
-      const party = color.partyId ? partyNames.get(color.partyId) : "";
-      const haystack = [
-        color.name,
-        color.code,
-        ...colorSpellings(color),
-        party,
-        ...color.recipes.flatMap((recipe) => [
-          recipe.yarnName,
-          recipe.yarnType,
-          recipe.steps,
-          ...recipe.items.map((item) => item.name),
-        ]),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
+      const haystack = haystacks.get(color.id) ?? "";
       return words.every((word) => haystack.includes(word));
     });
     const direction = sort.direction === "asc" ? 1 : -1;
@@ -239,7 +251,7 @@ export function ColorRecipesPage() {
         (sort.key === "name" ? direction : 1)
       );
     });
-  }, [colors, deferredSearch, filters, partyNames, sort]);
+  }, [colors, deferredSearch, filters, haystacks, sort]);
 
   const savedRecipeCount = useMemo(
     () => colors.reduce((total, color) => total + color.recipes.length, 0),

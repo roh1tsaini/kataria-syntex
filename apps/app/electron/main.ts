@@ -30,7 +30,14 @@ import {
 } from "electron";
 import { join, sep, extname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readFile, writeFile, unlink, stat } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  rename,
+  rm,
+  unlink,
+  stat,
+} from "node:fs/promises";
 import {
   loadDesktopState,
   flushDesktopState,
@@ -198,11 +205,26 @@ function sameOrigin(a: string, b: string): boolean {
   }
 }
 
-/** The app's own surfaces: the packaged bundle (or the Vite dev server) and
- *  the API origin the release flow hands to the browser. */
+/** A theme color in the one form Electron accepts and this shell stores:
+ *  strict `#rrggbb` hex, lowercased. Anything else (a color function, a
+ *  named color, an overlong string) is refused rather than handed to a
+ *  native API that may throw or misread it. */
+const STRICT_HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+function strictHexColor(value: unknown): string | null {
+  return typeof value === "string" && STRICT_HEX_COLOR.test(value)
+    ? value.toLowerCase()
+    : null;
+}
+
+/** The app's own surface for in-window navigation: the Vite dev server in
+ *  development, the packaged bundle otherwise. The API origin is never a
+ *  navigation target — the window loads only the bundle, and handing the
+ *  top frame to the API origin would let a page response replace the app
+ *  (release downloads go to the OS browser via isReleaseUrl instead). */
 function isInternalUrl(raw: string): boolean {
   if (DEV) return sameOrigin(raw, "http://localhost:1420");
-  return sameOrigin(raw, "app://bundle") || sameOrigin(raw, API_ORIGIN);
+  return sameOrigin(raw, "app://bundle");
 }
 
 // ── app://bundle responses ──────────────────────────────────────────────────
@@ -415,7 +437,12 @@ function readToken(): Promise<string | null> {
   return tokenRead;
 }
 
+/** Counts token writes and clears, so a read that began before one can
+ *  never overwrite the cache with the value it set out to read. */
+let tokenVersion = 0;
+
 async function loadToken(): Promise<string | null> {
+  const version = tokenVersion;
   let value: string | null = null;
   try {
     const raw = await readFile(TOKEN_FILE(), "utf8");
@@ -430,6 +457,9 @@ async function loadToken(): Promise<string | null> {
   } catch {
     value = null;
   }
+  // A writeToken or clear landed while this read was in flight: its value
+  // is newer, so this answer must not replace it in the cache.
+  if (version !== tokenVersion) return tokenCache?.value ?? value;
   tokenCache = { value };
   return value;
 }
@@ -446,23 +476,46 @@ function safeStorageDecrypt(buf: Buffer): string | null {
   }
 }
 
-async function writeToken(token: string | null): Promise<void> {
-  const file = TOKEN_FILE();
-  if (!token) {
-    tokenCache = { value: null };
-    await unlink(file).catch(() => {});
-    return;
-  }
-  const payload = safeAvailable()
-    ? safeStorage.encryptString(token).toString("base64")
-    : // Encryption unavailable — plaintext outside packaged builds only.
-      app.isPackaged
-      ? null
-      : token;
-  if (payload === null)
-    throw new Error("safeStorage unavailable in packaged build");
-  await writeFile(file, payload, "utf8");
-  tokenCache = { value: token };
+/** Token writes land one at a time on the same `.tmp` file; a failed write
+ *  must not poison the queue for the next one. */
+let tokenWriteChain: Promise<void> = Promise.resolve();
+
+function writeToken(token: string | null): Promise<void> {
+  // The version bumps at call time, not when the queued write runs: an
+  // in-flight loadToken must lose to this write from the moment it starts.
+  const version = ++tokenVersion;
+  const run = async (): Promise<void> => {
+    const file = TOKEN_FILE();
+    if (!token) {
+      if (version === tokenVersion) tokenCache = { value: null };
+      await unlink(file).catch(() => {});
+      return;
+    }
+    const payload = safeAvailable()
+      ? safeStorage.encryptString(token).toString("base64")
+      : // Encryption unavailable — plaintext outside packaged builds only.
+        app.isPackaged
+        ? null
+        : token;
+    if (payload === null)
+      throw new Error("safeStorage unavailable in packaged build");
+    // Same-directory `.tmp` + rename: a crash mid-write leaves the previous
+    // token file intact instead of a truncated one that reads as signed
+    // out. Mode 0600 from creation, matching accounts.ts: the token file
+    // holds a credential, so it never exists world-readable, even briefly.
+    const temp = `${file}.tmp`;
+    await writeFile(temp, payload, { encoding: "utf8", mode: 0o600 });
+    try {
+      await rename(temp, file);
+    } catch (error) {
+      await rm(temp, { force: true }).catch(() => {});
+      throw error;
+    }
+    if (version === tokenVersion) tokenCache = { value: token };
+  };
+  const queued = tokenWriteChain.then(run, run);
+  tokenWriteChain = queued.catch(() => {});
+  return queued;
 }
 
 type ApiRequest = {
@@ -474,6 +527,10 @@ type ApiRequest = {
 };
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+
+/** Largest request body the bridge forwards, in bytes: twice the server's
+ *  128 KiB JSON cap, so no legitimate call is refused. */
+const MAX_API_BODY_BYTES = 256 * 1024;
 
 function parseApiRequest(raw: unknown): ApiRequest | null {
   if (raw === null || typeof raw !== "object") return null;
@@ -491,6 +548,14 @@ function parseApiRequest(raw: unknown): ApiRequest | null {
     }
   }
   const body = typeof req.body === "string" ? req.body : undefined;
+  // The server caps JSON bodies at 128 KiB (bounded-json.ts); twice that
+  // leaves headroom for the bridge's own framing without letting a
+  // renderer pin an unbounded string in memory on its way through main.
+  if (
+    body !== undefined &&
+    Buffer.byteLength(body, "utf8") > MAX_API_BODY_BYTES
+  )
+    return null;
   const timeoutMs =
     typeof req.timeoutMs === "number" && req.timeoutMs > 0
       ? Math.min(req.timeoutMs, 120_000)
@@ -498,9 +563,16 @@ function parseApiRequest(raw: unknown): ApiRequest | null {
   return { path: req.path, method, headers, body, timeoutMs };
 }
 
-/** Headers the bridge owns: a renderer-supplied host, origin or cookie would
- *  override the request's own authority, so they are dropped instead. */
-const RESTRICTED_HEADERS = new Set(["host", "origin", "cookie"]);
+/** Headers the bridge owns: a renderer-supplied host, origin, cookie or
+ *  authorization would override the request's own authority, so they are
+ *  dropped instead. Authorization is only ever attached by main itself,
+ *  from the token store, after this filter has run. */
+const RESTRICTED_HEADERS = new Set([
+  "host",
+  "origin",
+  "cookie",
+  "authorization",
+]);
 
 /** The API origin, parsed once. Cached as null when it is unusable so the
  *  request fails instead of the process. */
@@ -558,6 +630,9 @@ async function handleApi(raw: unknown) {
       // Set-Cookie in the default session's jar and replays it on every
       // later call — a second credential the keychain logout cannot reach.
       credentials: "omit",
+      // The API origin is pinned: a redirect must fail the call instead of
+      // carrying the bearer token (attached above) to another origin.
+      redirect: "error",
       headers,
       // net.fetch rejects a body on GET/HEAD — forward it only where it
       // belongs instead of letting the request fail as a network error.
@@ -619,10 +694,23 @@ function registerIpc(): void {
       },
     });
     printWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // The sheet is app-generated HTML in a hidden window: it may load its
+    // own data URL and nothing else — no navigation, frame navigation or
+    // redirect may leave it (the overlay view blocks the same way). The
+    // one intended URL is allowed explicitly so the guard can be attached
+    // before the load it must not block.
+    const printTarget = `data:text/html;charset=utf-8,${encodeURIComponent(raw.html)}`;
+    printWindow.webContents.on("will-navigate", (event) => {
+      if (event.url !== printTarget) event.preventDefault();
+    });
+    printWindow.webContents.on("will-frame-navigate", (event) => {
+      if (event.url !== printTarget) event.preventDefault();
+    });
+    printWindow.webContents.on("will-redirect", (event) => {
+      if (event.url !== printTarget) event.preventDefault();
+    });
     try {
-      await printWindow.loadURL(
-        `data:text/html;charset=utf-8,${encodeURIComponent(raw.html)}`,
-      );
+      await printWindow.loadURL(printTarget);
       await new Promise<void>((resolve, reject) => {
         // A driver that accepts the job and never calls back would leave this
         // channel hanging and the hidden window alive, so the dialog gets two
@@ -681,29 +769,31 @@ function registerIpc(): void {
   // the user's theme instead of flashing the built-in default.
   ipcMain.handle("kc:theme", (event, background: unknown, card: unknown) => {
     if (!isTrustedSender(event)) return;
-    if (typeof background !== "string" || background.length > 40) return;
+    // Both colors are accepted only in strict `#rrggbb` form (see
+    // strictHexColor): anything else is dropped before it can reach a
+    // native API or the persisted desktop state. The two are independent —
+    // a bad background must not swallow a good card color, or vice versa.
+    const hexCard = strictHexColor(card);
     // WhatsApp's canvas sits on the app's card color inside its frame. The
     // color is remembered even while the WhatsApp module is not loaded — it
     // reads it through cardColor() when its first guest opens — and a repeat
     // never reaches the module at all.
-    if (
-      typeof card === "string" &&
-      card.length <= 40 &&
-      card !== lastCardBackground
-    ) {
-      lastCardBackground = card;
-      wa?.setWhatsAppBackgroundColor(card);
+    if (hexCard !== null && hexCard !== lastCardBackground) {
+      lastCardBackground = hexCard;
+      wa?.setWhatsAppBackgroundColor(hexCard);
     }
+    const hexBackground = strictHexColor(background);
+    if (hexBackground === null) return;
     // The renderer reports on every appearance pass; a color the shell already
     // paints must not rewrite the state file or reset the window background.
-    if (background === lastThemeBackground) return;
-    lastThemeBackground = background;
-    saveDesktopState({ backgroundColor: background });
-    initialState = { ...initialState, backgroundColor: background };
+    if (hexBackground === lastThemeBackground) return;
+    lastThemeBackground = hexBackground;
+    saveDesktopState({ backgroundColor: hexBackground });
+    initialState = { ...initialState, backgroundColor: hexBackground };
     const win = mainWindow;
     if (!win || win.isDestroyed()) return;
     try {
-      win.setBackgroundColor(background);
+      win.setBackgroundColor(hexBackground);
     } catch {
       // An unexpected color string must not take the window down.
     }
@@ -749,8 +839,11 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     // Use the last renderer background or the Tokyo canvas on first launch.
+    // The stored value is re-checked here: a state file written by an older
+    // build (or edited by hand) must never reach the window constructor in
+    // a form Electron rejects.
     backgroundColor:
-      initialState.backgroundColor ??
+      strictHexColor(initialState.backgroundColor) ??
       (nativeTheme.shouldUseDarkColors ? "#101115" : "#f3f4f8"),
     // macOS keeps native traffic lights over the app surface; Windows/Linux
     // hide the system bar entirely — the renderer draws the chrome.

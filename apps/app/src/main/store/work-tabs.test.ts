@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
+import { invalidateDataCaches } from "@kataria-syntex/app-core/data-caches";
 import { isWhatsAppTab, useWorkTabs, WHATSAPP_TAB_PATH } from "./work-tabs";
 
 const state = () => useWorkTabs.getState();
@@ -158,6 +159,14 @@ test("unknown tab actions do not alter the workspace", () => {
 test("reset clears retained tabs and selection", () => {
   open("/masters");
   state().reset();
+  expect(state().tabs).toEqual([]);
+  expect(state().activeId).toBeNull();
+});
+
+test("an account cache wipe clears retained tabs and selection", () => {
+  open("/masters");
+  state().openWhatsApp();
+  invalidateDataCaches();
   expect(state().tabs).toEqual([]);
   expect(state().activeId).toBeNull();
 });

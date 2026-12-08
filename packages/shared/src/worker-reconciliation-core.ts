@@ -3,11 +3,27 @@ import { istCalendarParts, roundJobKg } from "./job-work-core";
 export const WORKER_SHORTAGE_SETTLEMENT_SCOPE =
   "job-work.reconciliation.settlement";
 
+const collapseQualityWhitespace = (value: string) =>
+  value.trim().replace(/\s+/g, " ");
+
+/** Clean display label for a quality: trimmed, single-spaced, original case. */
+export function reconciliationQualityLabel(
+  denier: string | null | undefined,
+): string {
+  const cleaned = collapseQualityWhitespace(denier ?? "");
+  return cleaned || "Unspecified";
+}
+
+/**
+ * Case-insensitive grouping key for a quality, so "300ds" and "300DS" are one
+ * row. The label above keeps the clean spelling for display.
+ */
 export function normalizeReconciliationQualityKey(
   denier: string | null | undefined,
 ): string {
-  const cleaned = denier?.trim() ?? "";
-  return cleaned || "Unspecified";
+  const cleaned = collapseQualityWhitespace(denier ?? "");
+  if (!cleaned || cleaned.toLowerCase() === "unspecified") return "Unspecified";
+  return cleaned.toLowerCase();
 }
 
 export function isYearMonth(value: string): boolean {
@@ -91,5 +107,11 @@ export function csvEscapeCell(
 ): string {
   if (value === null || value === undefined) return "";
   const raw = String(value);
-  return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
+  // A leading formula character in text would run as a formula when the CSV
+  // is opened in a spreadsheet. Prefix it; genuine numbers stay numeric.
+  const guarded =
+    typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(guarded)
+    ? `"${guarded.replace(/"/g, '""')}"`
+    : guarded;
 }

@@ -27,6 +27,7 @@ export function operationRegisterQueryOptions<K extends OperationKind>(
   return infiniteQueryOptions({
     queryKey: ["operations", account, criteria.company, kind, "list", criteria],
     initialPageParam: undefined as OperationCursor | undefined,
+    maxPages: 5,
     queryFn: ({ signal, pageParam }) =>
       listOperationRegister(kind, criteria, pageParam, signal),
     getNextPageParam: (page) => page.next ?? undefined,

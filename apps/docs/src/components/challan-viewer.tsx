@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import { RotateCcw } from "lucide-react";
 import {
@@ -67,6 +74,42 @@ function useStateSwap(setView: (next: View) => void) {
     },
     [setView],
   );
+}
+
+/**
+ * A document that throws while rendering shows the load-failed panel with its
+ * Try again reload, instead of blanking the page. A new challan (the parent
+ * keys this boundary by challan number and date) starts clean.
+ */
+class ChallanBoundary extends Component<
+  { onRetry: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  render(): ReactNode {
+    if (this.state.failed) {
+      return (
+        <StatePanel heading={text.failed.heading} body={text.failed.body}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              this.setState({ failed: false });
+              this.props.onRetry();
+            }}
+          >
+            <RotateCcw aria-hidden="true" />
+            {text.failed.action}
+          </Button>
+        </StatePanel>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 /**
@@ -142,7 +185,15 @@ export function ChallanViewer() {
           {view.name === "loading" ? <ChallanSkeleton /> : null}
 
           {view.name === "ready" ? (
-            <ChallanDocument challan={view.challan} />
+            <ChallanBoundary
+              key={`${view.challan.number}-${view.challan.date}`}
+              onRetry={() => {
+                const fragment = readFragment();
+                if (fragment.kind === "code") void load(fragment.code);
+              }}
+            >
+              <ChallanDocument challan={view.challan} />
+            </ChallanBoundary>
           ) : null}
 
           {view.name === "unavailable" ? (

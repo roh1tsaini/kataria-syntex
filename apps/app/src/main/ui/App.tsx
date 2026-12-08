@@ -177,122 +177,140 @@ const NAV_ITEMS_BY_PATH = new Map(
  */
 function seedRouteQuery(key: string, account: string) {
   const company = useMasters.getState().activeCompanyId;
+  // The chunk load is async: an account switch or company change in between
+  // wipes the cache, and a stale prefetch must never write into the new one.
+  const stillCurrent = () =>
+    registerAccountKey(useAuth.getState().user) === account;
+  const companyCurrent = () =>
+    stillCurrent() && useMasters.getState().activeCompanyId === company;
   switch (key) {
     case "/":
       // The overview's first query needs nothing but the account and company;
       // its lanes seed themselves from the same response.
       if (!company) return;
       void import("@/lib/overview-queries")
-        .then(({ overviewInitialQuery }) =>
-          appQueryClient.prefetchQuery(
+        .then(({ overviewInitialQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchQuery(
             overviewInitialQuery(account, company, ""),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/orders":
       if (!company) return;
       void import("@/lib/orders-queries")
-        .then(({ ordersPageQuery }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ ordersPageQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             ordersPageQuery(account, {
               companyId: company,
               sort: "date",
               direction: "desc",
             }),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/job-work":
       if (!company) return;
       void import("@/lib/job-sends-queries")
-        .then(({ jobSendsPageQuery }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ jobSendsPageQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             jobSendsPageQuery(account, {
               company,
               status: "all",
               sort: "date",
               direction: "desc",
             }),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/job-work/received":
       if (!company) return;
       void import("@/lib/worker-arrivals-queries")
-        .then(({ workerArrivalsPageQuery }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ workerArrivalsPageQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             workerArrivalsPageQuery(account, company, {
               sort: "date",
               direction: "desc",
             }),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/packing":
     case "/challans":
       if (!company) return;
       void import("@/lib/operation-queries")
-        .then(({ operationRegisterQueryOptions }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ operationRegisterQueryOptions }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             operationRegisterQueryOptions(
               account,
               key === "/packing" ? "packing" : "challan",
               { company, sort: "date", direction: "desc" },
             ),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/color-recipes":
       // The register's own rows are shades; the rest of its filters read the
       // master list the boot already started.
-      void import("@/lib/register-queries")
-        .then(({ masterListQuery }) =>
-          appQueryClient.prefetchQuery(masterListQuery(account, "color")),
-        )
+      void import("@/lib/masters-api")
+        .then(({ masterListQuery }) => {
+          if (!stillCurrent()) return;
+          return appQueryClient.prefetchQuery(
+            masterListQuery(account, "color"),
+          );
+        })
         .catch(() => {});
       return;
     case "/pvc-tubes":
       void import("@/lib/pvc-tubes-api")
-        .then(({ pvcTubeItemsQuery }) =>
-          appQueryClient.prefetchQuery(pvcTubeItemsQuery(account)),
-        )
+        .then(({ pvcTubeItemsQuery }) => {
+          if (!stillCurrent()) return;
+          return appQueryClient.prefetchQuery(pvcTubeItemsQuery(account));
+        })
         .catch(() => {});
       return;
     case "/recycle-bin":
       void import("@/lib/recycle-bin-queries")
-        .then(({ recycleBinPageQuery }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ recycleBinPageQuery }) => {
+          if (!stillCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             recycleBinPageQuery(account, {
               deadline: "all",
               sort: "deletedAt",
               direction: "desc",
             }),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/masters":
       void import("@/lib/master-register-queries")
-        .then(({ masterRegisterPageQuery }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ masterRegisterPageQuery }) => {
+          if (!stillCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             masterRegisterPageQuery(account, "company"),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     case "/raw-material":
       if (!company) return;
       void import("@/lib/raw-register-queries")
-        .then(({ rawRegisterPageQuery }) =>
-          appQueryClient.prefetchInfiniteQuery(
+        .then(({ rawRegisterPageQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchInfiniteQuery(
             rawRegisterPageQuery(account, company),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       return;
     default:
@@ -610,7 +628,7 @@ export function App() {
   return (
     <ErrorBoundary resetOn={location.pathname}>
       <ChromeDragStrip />
-      {isNative() && <RequiredUpdate />}
+      <RequiredUpdate />
       <div ref={scrollRef} className="app-scroll">
         {/* Defensive guard: every route owns its own fallback, so this
             boundary only catches a suspension nothing below it claimed —

@@ -184,12 +184,8 @@ test("wrong action, case, revision or send never confirms a different saved acti
     expect((await controller.submit(input)).status).toBe("uncertain");
   }
 });
-test("role changes or a different active company invalidate an unresolved case without resending", async () => {
-  for (const changed of [
-    { ...context, workRoleVersion: 2 },
-    { ...context, companyId: "other" },
-    null,
-  ]) {
+test("a different active company or a lost context invalidate an unresolved case without resending", async () => {
+  for (const changed of [{ ...context, companyId: "other" }, null]) {
     let current: RawCreateSaveContext | null = context,
       writes = 0;
     transport(async () => {
@@ -249,4 +245,62 @@ test("a definitively rejected quantity can be corrected using a new reference", 
   ).toBe("rejected");
   expect(references).toHaveLength(2);
   expect(references[0]).not.toBe(references[1]);
+});
+
+test("an uncertain save survives permission and work-role bumps and can still check", async () => {
+  let current: RawCreateSaveContext | null = context;
+  let operation = { id: "", createdAt: "" };
+  transport(async (_path, init) => {
+    if (init.method === "POST") {
+      operation = {
+        id: init.headers["X-Operation-Id"] ?? "",
+        createdAt: init.headers["X-Operation-Created-At"] ?? "",
+      };
+      throw new Error("Reply lost");
+    }
+    return respond({
+      status: "committed",
+      scope: WORKER_RESPONSIBILITY_SCOPE,
+      createdAt: operation.createdAt,
+      result: proof(operation.id),
+    });
+  });
+  const controller = new WorkerResponsibilitySaveController({
+    readCurrentContext: () => current,
+  });
+  expect((await controller.submit(input)).status).toBe("uncertain");
+  current = { ...context, permissionVersion: 2, workRoleVersion: 2 };
+  expect((await controller.check()).status).toBe("committed");
+});
+
+test("a definitive rejection after an uncertain post reconciles instead of clearing uncertainty", async () => {
+  let operation = { id: "", createdAt: "" };
+  let posts = 0;
+  let gets = 0;
+  transport(async (path, init) => {
+    if (init.method === "POST") {
+      posts += 1;
+      operation = {
+        id: init.headers["X-Operation-Id"] ?? "",
+        createdAt: init.headers["X-Operation-Created-At"] ?? "",
+      };
+      if (posts === 1) throw new Error("Reply lost");
+      return respond({ error: "missing_quantity_exceeds_balance" }, 409);
+    }
+    gets += 1;
+    expect(path).toBe(`/job-work/responsibility/operations/${operation.id}`);
+    return respond({
+      status: "committed",
+      scope: WORKER_RESPONSIBILITY_SCOPE,
+      createdAt: operation.createdAt,
+      result: proof(operation.id),
+    });
+  });
+  const controller = new WorkerResponsibilitySaveController({
+    readCurrentContext: () => context,
+  });
+  expect((await controller.submit(input)).status).toBe("uncertain");
+  expect((await controller.retry()).status).toBe("committed");
+  expect(posts).toBe(2);
+  expect(gets).toBe(1);
 });

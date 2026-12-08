@@ -414,9 +414,10 @@ export function createQrDecoder(
           return [];
         }
         const values = frame ? await postWorkerFrame(frame) : undefined;
-        if (signal.aborted) return [];
+        if (disposed || signal.aborted) return [];
         if (values) return values;
       }
+      if (disposed) return [];
       return await mainThreadValues(video, region);
     },
 

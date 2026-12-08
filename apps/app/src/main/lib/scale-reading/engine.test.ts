@@ -310,4 +310,46 @@ describe("scale reader pool", () => {
     reader.dispose();
     pool.stop();
   });
+
+  test("a pageshow after pagehide clears unloading so a restored page can scan again", async () => {
+    const made: Scripted[] = [];
+    const events = new PageEvents();
+    const pool = poolWith(made, { events });
+    const first = await pool.acquire();
+    events.dispatch("pagehide");
+    expect(made[0].state.terminated).toBe(true);
+    // The back-forward cache brings this same page back.
+    events.dispatch("pageshow");
+    const second = await pool.acquire();
+    expect(made).toHaveLength(2);
+    expect(await second.read(frame())).toEqual(unreadable);
+    expect(made[1].sent.some((message) => "id" in message)).toBe(true);
+    second.dispose();
+    first.dispose();
+    pool.stop();
+  });
+
+  test("disposing during a reattach hands the fresh lease straight back", async () => {
+    const made: Scripted[] = [];
+    const pool = createScaleReaderPool({
+      createWorker: () => {
+        const created = scriptedWorker({ ready: made.length === 0 });
+        made.push(created);
+        return created.worker;
+      },
+      idleDisposeMs: 40,
+    });
+    const reader = await pool.acquire();
+    made[0].fail();
+    // The read starts a reattach onto a second worker that is not ready yet.
+    const reading = reader.read(frame());
+    expect(made).toHaveLength(2);
+    reader.dispose();
+    made[1].reportReady();
+    expect(await reading).toEqual(unreadable);
+    // Nothing was claimed on the fresh worker: no reset, no frame, no lease.
+    expect(made[1].sent).toEqual([]);
+    pool.stop();
+    expect(made[1].state.terminated).toBe(true);
+  });
 });

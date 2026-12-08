@@ -71,6 +71,16 @@ class SecureTokenPlugin : Plugin() {
     private class UnreadableTokenException : Exception()
 
     /**
+     * The store itself could not be read (no keystore yet, an OS error, a
+     * key the device has not finished unlocking). Unlike an unreadable
+     * value this can clear on its own, so it is signalled to the caller as
+     * `secure_store_unavailable` instead of resolving a token-less answer
+     * the app would cache as signed out for the whole run.
+     */
+    private class SecureStoreUnavailableException(cause: Throwable) :
+        Exception(cause)
+
+    /**
      * Fetches the existing keystore key, minting one on first use.
      *
      * Synchronised because bootstrap reads the token while a sign-in may be
@@ -164,12 +174,26 @@ class SecureTokenPlugin : Plugin() {
      * repeat the same failure. Every other failure - no keystore, an OS error,
      * a key the device has not finished unlocking - leaves the stored value
      * alone, because deleting it there would sign the user out for a fault
-     * that clears up on its own.
+     * that clears up on its own; it is thrown as
+     * [SecureStoreUnavailableException] so the caller rejects and retries
+     * next time instead of caching "signed out".
      */
     @Synchronized
     private fun cachedSessionToken(): String? {
         if (cacheLoaded) return cachedToken
-        val stored = prefs.getString(PREFS_KEY, null)
+        val stored = try {
+            prefs.getString(PREFS_KEY, null)
+        } catch (_: ClassCastException) {
+            // A value of the wrong type can never become a token: it is
+            // corruption, not a transient fault, so it is wiped like an
+            // unreadable ciphertext and reads as signed out.
+            prefs.edit().remove(PREFS_KEY).apply()
+            cachedToken = null
+            cacheLoaded = true
+            return null
+        } catch (e: Exception) {
+            throw SecureStoreUnavailableException(e)
+        }
         if (stored.isNullOrEmpty()) {
             cachedToken = null
             cacheLoaded = true
@@ -185,8 +209,10 @@ class SecureTokenPlugin : Plugin() {
             cachedToken = null
             cacheLoaded = true
             null
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            // Transient: cacheLoaded stays false and the stored value is
+            // kept, so the next read retries instead of signing out.
+            throw SecureStoreUnavailableException(e)
         }
     }
 
@@ -197,13 +223,23 @@ class SecureTokenPlugin : Plugin() {
         cacheLoaded = true
     }
 
-    /** Resolves with the stored token, or null when there is none to open. */
+    /**
+     * Resolves with the stored token, or null when there is none to open.
+     * A transient store failure rejects `secure_store_unavailable` instead
+     * of resolving null, so the JS side retries on the next request;
+     * permanent corruption still wipes and resolves null (see
+     * [cachedSessionToken]).
+     */
     @PluginMethod
     fun readToken(call: PluginCall) {
         execute {
-            val result = JSObject()
-            result.put("token", cachedSessionToken())
-            call.resolve(result)
+            try {
+                val result = JSObject()
+                result.put("token", cachedSessionToken())
+                call.resolve(result)
+            } catch (_: Exception) {
+                call.reject("secure_store_unavailable")
+            }
         }
     }
 

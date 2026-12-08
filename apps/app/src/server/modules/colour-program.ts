@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import {
   colourProgramEntrySchema,
@@ -35,7 +35,7 @@ import {
 import { toIso } from "../lib/datetime";
 import { type Database, type Db, type Transaction } from "../lib/db";
 import { appendVersion, listVersions } from "../lib/history";
-import { registerWords } from "../lib/register-read";
+import { containsWord, registerWords } from "../lib/register-read";
 import { generateId } from "../lib/token";
 import { JobWorkError } from "./job-work-calculations";
 import { tagPartyByUse } from "./masters";
@@ -143,7 +143,14 @@ async function tagEntryParties(
   use(entry.workerId, "job worker");
   use(entry.deliveryPartyId, "customer");
   use(entry.brokerId, "broker");
-  for (const id of [...tagsByPartyId.keys()].sort())
+  const ids = [...tagsByPartyId.keys()].sort();
+  if (ids.length)
+    await tx
+      .select({ id: parties.id })
+      .from(parties)
+      .where(inArray(parties.id, ids))
+      .for("update");
+  for (const id of ids)
     for (const tag of tagsByPartyId.get(id) ?? [])
       await tagPartyByUse(tx, id, tag, userId);
 }
@@ -169,6 +176,7 @@ async function loadColourProgramEntries(
     workerId?: string;
     deliveryPartyId?: string;
     brokerId?: string;
+    words?: readonly string[];
   } = {},
 ): Promise<ColourProgramEntry[]> {
   const workerParty = alias(parties, "cp_worker");
@@ -210,6 +218,37 @@ async function loadColourProgramEntries(
         filters.brokerId
           ? eq(colourProgramEntries.brokerId, filters.brokerId)
           : undefined,
+        ...(filters.words ?? []).map((word) =>
+          or(
+            containsWord(
+              word,
+              colourProgramEntries.date,
+              jobSends.number,
+              workerParty.name,
+              colourProgramEntries.denier,
+              colors.code,
+              colors.name,
+              deliveryParty.name,
+              brokerParty.name,
+              colourProgramEntries.notes,
+            ),
+            exists(
+              db
+                .select({ id: colourProgramDeliveries.id })
+                .from(colourProgramDeliveries)
+                .where(
+                  and(
+                    eq(
+                      colourProgramDeliveries.entryId,
+                      colourProgramEntries.id,
+                    ),
+                    isNull(colourProgramDeliveries.deletedAt),
+                    containsWord(word, colourProgramDeliveries.challanNo),
+                  ),
+                ),
+            ),
+          ),
+        ),
       ),
     )
     .orderBy(
@@ -298,13 +337,13 @@ export async function listColourProgram(
   db: Database,
   query: ColourProgramQuery,
 ): Promise<ColourProgramListResponse> {
+  const words = registerWords(query.q);
   const entries = await loadColourProgramEntries(db, query.company, {
     workerId: query.workerId,
     deliveryPartyId: query.deliveryPartyId,
     brokerId: query.brokerId,
+    words,
   });
-
-  const words = registerWords(query.q);
   const filtered = entries.filter((entry) => {
     if (query.status === "pending" && entry.status === "delivered")
       return false;
@@ -544,6 +583,9 @@ export async function recordColourProgramDelivery(
         existingDelivery.companyId !== input.companyId ||
         existingDelivery.entryId !== input.entryId ||
         existingDelivery.deletedAt !== null ||
+        existingDelivery.date !== input.date ||
+        existingDelivery.challanNo !== (input.challanNo ?? null) ||
+        existingDelivery.notes !== (input.notes ?? null) ||
         roundJobKg(existingDelivery.kg) !== roundJobKg(input.kg)
       )
         throw new JobWorkError("job_work_conflict");
@@ -658,6 +700,14 @@ function historySnapshot(
   };
 }
 
+function parseHistoryBefore(
+  beforeData: string | null,
+): ColourProgramSnapshot | null {
+  if (beforeData === null || beforeData === "null") return null;
+  const parsed: unknown = JSON.parse(beforeData);
+  return parsed === null ? null : colourProgramSnapshotSchema.parse(parsed);
+}
+
 /** Every saved version of one entry, newest first, with names resolved. */
 export async function getColourProgramHistory(
   db: Database,
@@ -682,10 +732,7 @@ export async function getColourProgramHistory(
       byName: row.byName ?? "Unknown",
       at: row.at,
       data: colourProgramSnapshotSchema.parse(JSON.parse(row.data)),
-      before:
-        row.beforeData === null
-          ? null
-          : colourProgramSnapshotSchema.parse(JSON.parse(row.beforeData)),
+      before: parseHistoryBefore(row.beforeData),
     }),
   );
 

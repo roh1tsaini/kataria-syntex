@@ -5,6 +5,7 @@ import {
   verifyBrowserChallenge,
   verifyLoginTicket,
 } from "./admission";
+import { APP_VERSION } from "../lib/app-version";
 import { consumeFastBudget } from "../lib/fast-budget";
 import { app } from "../index";
 import type { Env } from "../env";
@@ -132,7 +133,10 @@ describe("pending login admission", () => {
       const response = await app.request(path, {
         method: "POST",
         body: "{}",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-App-Version": APP_VERSION,
+        },
       });
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: "not_found" });

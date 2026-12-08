@@ -162,6 +162,11 @@ function TextField({
   );
 }
 
+function numberText(value: number | null): string {
+  return value === null || !Number.isFinite(value) ? "" : String(value);
+}
+
+/** A numeric field that keeps partial typing like "12." or "0.50" intact. */
 function NumberField({
   label,
   value,
@@ -181,11 +186,28 @@ function NumberField({
   error?: string;
   required?: boolean;
 }) {
+  const [text, setText] = useState(() => numberText(value));
+  const [shown, setShown] = useState(value);
+  if (!Object.is(value, shown)) {
+    setShown(value);
+    const typed = text.trim() === "" ? null : Number(text);
+    // Keep what staff typed when it still matches the incoming value.
+    const same =
+      typed === null || value === null
+        ? typed === value
+        : Math.abs(typed - value) <= 1e-9 * Math.max(1, Math.abs(value));
+    if (!same) setText(numberText(value));
+  }
   return (
     <TextField
       label={label}
-      value={value === null || !Number.isFinite(value) ? "" : String(value)}
-      onChange={(text) => onChange(text === "" ? null : Number(text))}
+      value={text}
+      onChange={(next) => {
+        setText(next);
+        const parsed = next.trim() === "" ? null : Number(next);
+        setShown(parsed);
+        onChange(parsed);
+      }}
       type="number"
       inputMode="decimal"
       min={min}
@@ -198,8 +220,63 @@ function NumberField({
   );
 }
 
-function numberText(value: number | null): string {
-  return value === null || !Number.isFinite(value) ? "" : String(value);
+/**
+ * A recipe dose kept as typed percent text, so "0.500" never loses its
+ * trailing zeros through a number round-trip. Stored as grams per kg.
+ */
+function DoseField({
+  label,
+  gramsPerKg,
+  onGramsPerKg,
+  error,
+  required,
+}: {
+  label: string;
+  gramsPerKg: number;
+  onGramsPerKg: (gramsPerKg: number) => void;
+  error?: string;
+  required?: boolean;
+}) {
+  const [text, setText] = useState(() =>
+    Number.isFinite(gramsPerKg)
+      ? doseTextFromGramsPerKg(gramsPerKg, "percent")
+      : "",
+  );
+  const [shown, setShown] = useState(gramsPerKg);
+  if (!Object.is(gramsPerKg, shown)) {
+    setShown(gramsPerKg);
+    const typed = gramsPerKgFromDoseText(text, "percent");
+    const same =
+      typed !== null && Number.isFinite(typed) && Number.isFinite(gramsPerKg)
+        ? Math.abs(typed - gramsPerKg) <=
+          1e-9 * Math.max(1, Math.abs(gramsPerKg))
+        : typed === null
+          ? Number.isNaN(gramsPerKg)
+          : Number.isNaN(typed);
+    if (!same)
+      setText(
+        Number.isFinite(gramsPerKg)
+          ? doseTextFromGramsPerKg(gramsPerKg, "percent")
+          : "",
+      );
+  }
+  return (
+    <TextField
+      label={label}
+      value={text}
+      onChange={(next) => {
+        setText(next);
+        // Shift the decimal point exactly; stored in g per kg.
+        const grams = gramsPerKgFromDoseText(next, "percent") ?? Number.NaN;
+        setShown(grams);
+        onGramsPerKg(grams);
+      }}
+      type="text"
+      inputMode="decimal"
+      error={error}
+      required={required}
+    />
+  );
 }
 
 /** A numeric weight that staff may type or scan; keeps partial typing like "1.". */
@@ -695,30 +772,14 @@ function RecipeInputs({
               error={error(`items.${itemIndex}.name`)}
               required
             />
-            <NumberField
+            <DoseField
               label="Dose (% on weight)"
-              value={
-                Number.isFinite(item.gramsPerKg)
-                  ? Number(doseTextFromGramsPerKg(item.gramsPerKg, "percent"))
-                  : null
-              }
-              onChange={(percent) =>
+              gramsPerKg={item.gramsPerKg}
+              onGramsPerKg={(gramsPerKg) =>
                 onChange({
                   ...recipe,
                   items: recipe.items.map((row, i) =>
-                    i === itemIndex
-                      ? {
-                          ...row,
-                          // Shift the decimal point exactly; stored in g per kg.
-                          gramsPerKg:
-                            percent === null
-                              ? Number.NaN
-                              : (gramsPerKgFromDoseText(
-                                  String(percent),
-                                  "percent",
-                                ) ?? Number.NaN),
-                        }
-                      : row,
+                    i === itemIndex ? { ...row, gramsPerKg } : row,
                   ),
                 })
               }

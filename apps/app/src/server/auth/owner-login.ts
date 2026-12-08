@@ -89,6 +89,16 @@ export async function issueOwnerEnrollment(
   return db.transaction(async (tx) => {
     const now = new Date();
     const at = now.toISOString();
+    // Lock order matches enrollmentContext and the rest of auth/: the
+    // users row first, then app_settings rows. The owner setting is
+    // write-once (empty until the first issue, then never reassigned),
+    // so a plain read can safely discover the owner to pre-lock; the
+    // locked re-read below still decides the branch and serializes
+    // competing first-owner commands.
+    const discoveredId = await configuredOwnerId(tx);
+    const prelocked = discoveredId
+      ? (await lockUsers(tx, [discoveredId])).get(discoveredId)
+      : undefined;
     // The one bootstrap setting serializes competing first-owner commands. It is never reassigned.
     await tx
       .insert(appSettings)
@@ -131,14 +141,20 @@ export async function issueOwnerEnrollment(
     let userId = setting?.value || null;
     let target: { id: string; phone: string | null } | undefined;
     if (userId) {
-      target = (
-        await tx
-          .select({ id: users.id, phone: users.phone })
-          .from(users)
-          .where(eq(users.id, userId))
-          .limit(1)
-          .for("update")
-      )[0];
+      // Reuse the pre-locked users row when it still matches the locked
+      // setting; only a first-owner race that filled the setting after
+      // the plain read needs the locking select here.
+      target =
+        prelocked?.id === userId
+          ? prelocked
+          : (
+              await tx
+                .select({ id: users.id, phone: users.phone })
+                .from(users)
+                .where(eq(users.id, userId))
+                .limit(1)
+                .for("update")
+            )[0];
       if (!target?.phone || (phone && phone !== target.phone))
         throw new AuthFlowError("invalid_request");
       const credential = (

@@ -179,6 +179,15 @@ const eslintConfig = [
     },
   },
   {
+    files: ["electron/**/*.{js,mjs,cjs,ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: [sharedBarrel, appCoreBarrel, zodNamespace] },
+      ],
+    },
+  },
+  {
     files: ["src/server/**/*.{ts,tsx}"],
     // Migration tests read the migration folder through drizzle-orm/migrator.
     ignores: ["src/server/**/*.test.ts"],

@@ -52,6 +52,7 @@ import { OrderForm } from "@/ui/components/order-form";
 import {
   OrderDetailsPage,
   OrderNotAvailablePage,
+  OrderReopenedError,
   orderLoadFailure,
   orderStatusLabel,
   orderTypeLabel,
@@ -659,7 +660,13 @@ export function OrdersPage() {
         );
         refresh();
       } catch (failure) {
-        toastError(friendlyError(failure, "Could not reopen order."));
+        // The reopen's first step landed but its second did not: the order
+        // really sits at Open now, so say exactly that and reload to match.
+        toastError(
+          failure instanceof OrderReopenedError
+            ? failure.message
+            : friendlyError(failure, "Could not reopen order."),
+        );
         refresh();
       } finally {
         statusBusyRef.current = false;

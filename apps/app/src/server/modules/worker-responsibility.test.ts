@@ -50,6 +50,74 @@ const run = (
   operation = op(),
 ) => changeWorkerResponsibility(fixture.db, input, fixture.auth, operation);
 
+test("a declaration beyond the unaccounted weight on the send is rejected", async () => {
+  const data = responsibilityFixture();
+  // The fixture send is 100 kg with 80 kg known received, so 20 kg is the
+  // most that can still be missing.
+  await expect(
+    run(data, declaration(1, { netKg: 21, cones: null })),
+  ).rejects.toMatchObject({ code: "job_work_conflict" });
+  expect(data.rows("worker_missing_cases")).toHaveLength(0);
+  expect(data.rows("worker_responsibility_events")).toHaveLength(0);
+
+  await run(data, declaration(1, { netKg: 20, cones: null }));
+  await expect(
+    run(
+      data,
+      workerResponsibilityActionSchema.parse({
+        ...base,
+        kind: "declare",
+        caseId: "f786d494-5bee-4a61-b99e-b17a9d9b0e27",
+        date: "2026-11-02",
+        quantity: { netKg: 1, cones: null },
+        coneRelation: "unknown",
+        expectedBalanceRevision: 2,
+      }),
+    ),
+  ).rejects.toMatchObject({ code: "job_work_conflict" });
+  expect(data.rows("worker_missing_cases")).toHaveLength(1);
+});
+
+test("an unweighed return blocks a known missing weight even when the kg looks unaccounted", async () => {
+  const data = responsibilityFixture();
+  // 100 kg sent, nothing known received and one unweighed return: the real
+  // shortfall is unknown, so a known 100 kg claim would count a guess.
+  data.setProjection({ received_known_net_kg: 0, unknown_return_count: 1 });
+  await expect(
+    run(data, declaration(1, { netKg: 100, cones: null })),
+  ).rejects.toMatchObject({ code: "job_work_conflict" });
+  expect(data.rows("worker_missing_cases")).toHaveLength(0);
+  expect(data.rows("worker_responsibility_events")).toHaveLength(0);
+});
+
+test("an open case with unknown kg stops a second case claiming the remaining weight", async () => {
+  const data = responsibilityFixture();
+  await run(data, declaration(1, { netKg: null, cones: 5 }));
+  await expect(
+    run(
+      data,
+      workerResponsibilityActionSchema.parse({
+        ...base,
+        kind: "declare",
+        caseId: "f786d494-5bee-4a61-b99e-b17a9d9b0e27",
+        date: "2026-11-02",
+        quantity: { netKg: 20, cones: null },
+        coneRelation: "unknown",
+        expectedBalanceRevision: 2,
+      }),
+    ),
+  ).rejects.toMatchObject({ code: "job_work_conflict" });
+  expect(data.rows("worker_missing_cases")).toHaveLength(1);
+});
+
+test("a declaration with no known positive amount is rejected", async () => {
+  const data = responsibilityFixture();
+  await expect(
+    run(data, declaration(1, { netKg: null, cones: null })),
+  ).rejects.toMatchObject({ code: "missing_quantity_required" });
+  expect(data.rows("worker_missing_cases")).toHaveLength(0);
+});
+
 test("physical completion without a missing declaration cannot bypass recording returns or missing responsibility", async () => {
   const data = responsibilityFixture();
   await expect(

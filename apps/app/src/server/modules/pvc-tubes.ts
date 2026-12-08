@@ -1,8 +1,10 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
   PVC_TUBE_ENTRY_OPERATION_SCOPE,
   PVC_TUBE_ITEM_OPERATION_SCOPE,
+  gramsToKg,
+  kgToGrams,
   pvcAllowanceKg,
   pvcLedgerRows,
   pvcTubeTotals,
@@ -186,22 +188,176 @@ export async function listPvcTubeItems(db: Database) {
   };
 }
 
+/** Keyset position in ledger order (date, createdAt, id), newest first. */
+export type PvcTubeLedgerCursor = {
+  beforeDate: string;
+  beforeCreatedAt: string;
+  beforeId: string;
+};
+
+export type PvcTubeLedgerPageRequest = {
+  limit?: number;
+  cursor?: PvcTubeLedgerCursor;
+};
+
+export type PvcTubeLedgerPage = PvcTubeLedger & {
+  hasMore: boolean;
+  nextCursor: PvcTubeLedgerCursor | null;
+};
+
+const signedMovementGrams = sql<number>`case when ${pvcTubeLedger.direction} = 'out' then -(round(${pvcTubeLedger.kg} * 1000) - round(${pvcTubeLedger.allowanceKg} * 1000)) else round(${pvcTubeLedger.kg} * 1000) end`;
+
+/** The cursor names the whole keyset position, so a page never skips a row. */
+function cursorPredicate(cursor: PvcTubeLedgerCursor) {
+  return or(
+    lt(pvcTubeLedger.date, cursor.beforeDate),
+    and(
+      eq(pvcTubeLedger.date, cursor.beforeDate),
+      lt(pvcTubeLedger.createdAt, cursor.beforeCreatedAt),
+    ),
+    and(
+      eq(pvcTubeLedger.date, cursor.beforeDate),
+      eq(pvcTubeLedger.createdAt, cursor.beforeCreatedAt),
+      lt(pvcTubeLedger.id, cursor.beforeId),
+    ),
+  );
+}
+
+/** The same keyset step, anchored on a loaded row instead of a cursor. */
+function olderThanPredicate(row: PvcTubeEntry) {
+  return or(
+    lt(pvcTubeLedger.date, row.date),
+    and(
+      eq(pvcTubeLedger.date, row.date),
+      lt(pvcTubeLedger.createdAt, row.createdAt),
+    ),
+    and(
+      eq(pvcTubeLedger.date, row.date),
+      eq(pvcTubeLedger.createdAt, row.createdAt),
+      lt(pvcTubeLedger.id, row.id),
+    ),
+  );
+}
+
 /** One supplier's two-sided ledger, newest movement first. */
+export function readPvcTubeLedger(
+  db: Database,
+  itemId: string,
+): Promise<PvcTubeLedger>;
+export function readPvcTubeLedger(
+  db: Database,
+  itemId: string,
+  page: PvcTubeLedgerPageRequest,
+): Promise<PvcTubeLedgerPage>;
 export async function readPvcTubeLedger(
   db: Database,
   itemId: string,
-): Promise<PvcTubeLedger> {
-  const [items, entryRows] = await Promise.all([
+  page?: PvcTubeLedgerPageRequest,
+): Promise<PvcTubeLedger | PvcTubeLedgerPage> {
+  if (!page) {
+    const [items, entryRows] = await Promise.all([
+      itemsQuery(db, itemId).limit(1),
+      entriesQuery(db, itemId),
+    ]);
+    const [row] = items;
+    if (!row) throw new PvcTubeError("not_found");
+    const { supplierName, ...item } = row;
+    const entries = entryRows.map(toEntry);
+    return {
+      item: toItem(item, supplierName, entries),
+      rows: pvcLedgerRows(item, entries).reverse(),
+    };
+  }
+  const limit = Math.min(100, Math.max(1, Math.trunc(page.limit ?? 50) || 50));
+  const [items, movementRows, entryRows] = await Promise.all([
     itemsQuery(db, itemId).limit(1),
-    entriesQuery(db, itemId),
+    db
+      .select({
+        direction: pvcTubeLedger.direction,
+        kg: sql<number>`sum(round(${pvcTubeLedger.kg} * 1000)) / 1000`
+          .mapWith(Number)
+          .as("movement_kg"),
+        allowanceKg:
+          sql<number>`sum(round(${pvcTubeLedger.allowanceKg} * 1000)) / 1000`
+            .mapWith(Number)
+            .as("movement_allowance_kg"),
+        bags: sql<number>`coalesce(sum(${pvcTubeLedger.bags}), 0)`
+          .mapWith(Number)
+          .as("movement_bags"),
+        pieces: sql<number>`coalesce(sum(${pvcTubeLedger.pieces}), 0)`
+          .mapWith(Number)
+          .as("movement_pieces"),
+      })
+      .from(pvcTubeLedger)
+      .where(eq(pvcTubeLedger.itemId, itemId))
+      .groupBy(pvcTubeLedger.direction),
+    db
+      .select()
+      .from(pvcTubeLedger)
+      .where(
+        and(
+          eq(pvcTubeLedger.itemId, itemId),
+          page.cursor ? cursorPredicate(page.cursor) : undefined,
+        ),
+      )
+      .orderBy(
+        desc(pvcTubeLedger.date),
+        desc(pvcTubeLedger.createdAt),
+        desc(pvcTubeLedger.id),
+      )
+      .limit(limit + 1),
   ]);
   const [row] = items;
   if (!row) throw new PvcTubeError("not_found");
   const { supplierName, ...item } = row;
-  const entries = entryRows.map(toEntry);
+  const movements: Movement[] = movementRows.map((movement) => ({
+    direction: readDirection(movement.direction),
+    kg: movement.kg ?? 0,
+    allowanceKg: movement.allowanceKg ?? 0,
+    bags: movement.bags,
+    pieces: movement.pieces,
+  }));
+  const totalsItem = toItem(item, supplierName, movements);
+  const entries = entryRows.slice(0, limit).map(toEntry);
+  const oldest = entries.at(-1);
+  const hasMore = entryRows.length > limit;
+  let olderGrams = 0;
+  // A single page already holds every movement, so it needs no older-row sum.
+  if (oldest && hasMore) {
+    const [sumRow] = await db
+      .select({
+        grams: sql<number>`coalesce(sum(${signedMovementGrams}), 0)`
+          .mapWith(Number)
+          .as("older_grams"),
+      })
+      .from(pvcTubeLedger)
+      .where(and(eq(pvcTubeLedger.itemId, itemId), olderThanPredicate(oldest)));
+    olderGrams = sumRow?.grams ?? 0;
+  }
+  let balanceGrams = kgToGrams(item.openingKg) + olderGrams;
+  const rows = [...entries]
+    .reverse()
+    .map((entry) => {
+      const grams = kgToGrams(entry.kg);
+      balanceGrams +=
+        entry.direction === "out"
+          ? -(grams - kgToGrams(entry.allowanceKg))
+          : grams;
+      return { ...entry, balanceKg: gramsToKg(balanceGrams) };
+    })
+    .reverse();
   return {
-    item: toItem(item, supplierName, entries),
-    rows: pvcLedgerRows(item, entries).reverse(),
+    item: totalsItem,
+    rows,
+    hasMore,
+    nextCursor:
+      hasMore && oldest
+        ? {
+            beforeDate: oldest.date,
+            beforeCreatedAt: oldest.createdAt,
+            beforeId: oldest.id,
+          }
+        : null,
   };
 }
 

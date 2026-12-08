@@ -39,10 +39,14 @@ class KeyboardInsetsPlugin : Plugin() {
     /** API 30+ animates the IME inset per frame; below it, insets jump. */
     private val animated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     private var installed = false
-    private var inset = 0
-    private var safeTop = 0
-    private var safeRight = 0
-    private var safeBottom = 0
+    // The inset state is written on the main thread (insets dispatch and IME
+    // animation) and read by get() on a bridge worker thread, so every field
+    // get() publishes is volatile: without it the worker can be served a
+    // stale value the compiler cached in a register.
+    @Volatile private var inset = 0
+    @Volatile private var safeTop = 0
+    @Volatile private var safeRight = 0
+    @Volatile private var safeBottom = 0
     /** Display density in one read: the IME animation path runs at 60-120 Hz
      *  and must not touch activity resources on every frame. */
     private var displayDensity = 1f
@@ -50,7 +54,7 @@ class KeyboardInsetsPlugin : Plugin() {
     /** The most recent bottom safe area read with no keyboard showing, kept
      *  so the animation frames restore it once the IME inset drops to 0. */
     private var settledSafeBottom = 0
-    private var safeLeft = 0
+    @Volatile private var safeLeft = 0
 
     /** Last event payload — identical dispatches never spam the page. */
     private var last: Sample? = null

@@ -111,6 +111,10 @@ export function canonicalQualityWord(word: string): string {
   if (singles) return `${singles[1]}/1`;
   const denier = /^(\d*\.?\d+)d$/.exec(lower);
   if (denier?.[1]) return denier[1];
+  // A fused denier plus trade word ("300ds") reads as two words ("300 ds"),
+  // the same key as the spaced spelling.
+  const fused = /^(\d+(?:\.\d+)?)([a-z]{2,})$/.exec(lower);
+  if (fused?.[1] && fused[2]) return `${fused[1]} ${fused[2]}`;
   return lower;
 }
 

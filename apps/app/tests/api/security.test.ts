@@ -101,6 +101,59 @@ describe("real Hono API boundary without database credentials", () => {
       });
     },
   );
+  test.each([
+    ["GET", "/api/auth/staff"],
+    ["POST", "/api/auth/staff"],
+    ["PATCH", "/api/auth/staff/staff-id"],
+    ["GET", "/api/auth/staff/staff-id/devices"],
+    ["DELETE", "/api/auth/staff/staff-id/devices/device-id"],
+    ["POST", "/api/auth/staff/staff-id/reset-access"],
+    ["GET", "/api/auth/work-roles"],
+    ["POST", "/api/auth/work-roles"],
+    ["PATCH", "/api/auth/work-roles/role-id"],
+    ["GET", "/api/auth/telegram-admins"],
+    ["POST", "/api/auth/telegram-admins"],
+    ["DELETE", "/api/auth/telegram-admins/12345"],
+    ["GET", "/api/auth/management-events"],
+    ["GET", "/api/auth/qr/info?id=00000000-0000-4000-8000-000000000001"],
+    ["POST", "/api/auth/qr/approve"],
+    ["GET", "/api/auth/staff-login/codes"],
+    ["GET", "/api/auth/devices"],
+    ["DELETE", "/api/auth/devices/device-id"],
+    ["POST", "/api/auth/owner/totp/verify"],
+  ])(
+    "authenticated security-admin %s %s below the floor receives 426",
+    async (method, path) => {
+      const response = await app.request(path, { method });
+      expect(response.status).toBe(426);
+      expect(await response.json()).toEqual({
+        error: "update_required",
+        minVersion: MIN_APP_VERSION,
+      });
+    },
+  );
+  test.each([
+    ["GET", "/api/health", 200],
+    ["GET", "/api/health/ready", 401],
+    ["GET", "/api/auth/config", 200],
+    ["GET", "/api/auth/me", 401],
+    ["POST", "/api/auth/logout", 401],
+    ["POST", "/api/auth/staff-login/start", 400],
+    ["POST", "/api/auth/staff-login/claim", 400],
+    ["POST", "/api/auth/owner/enrollment/start", 400],
+    ["POST", "/api/auth/owner/enrollment/confirm", 400],
+    ["POST", "/api/auth/owner/prove", 400],
+    ["POST", "/api/auth/qr/start", 400],
+    ["POST", "/api/auth/qr/status", 400],
+  ])(
+    "login, health and session-check %s %s stay reachable below the floor",
+    async (method, path, expected) => {
+      const env =
+        path === "/api/health/ready" ? { STATUS_PROBE_TOKEN: "probe" } : {};
+      const response = await app.request(path, { method }, env as Env);
+      expect(response.status).toBe(expected);
+    },
+  );
   test("unknown API paths return JSON rather than the SPA document", async () => {
     const response = await app.request("/api/not-a-route", { headers });
     expect(response.status).toBe(404);

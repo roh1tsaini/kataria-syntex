@@ -76,7 +76,7 @@ export type ScaleReaderPoolOptions = {
   startupTimeoutMs?: number;
   /** How long one frame may take before the worker is replaced. */
   readTimeoutMs?: number;
-  /** Where `pagehide` and `beforeunload` are watched; omit for no watching. */
+  /** Where `pagehide`, `beforeunload` and `pageshow` are watched; omit for no watching. */
   events?: ScaleEventTarget;
 };
 
@@ -99,6 +99,11 @@ export function createScaleReaderPool({
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Set once the page unloads, so no worker is started after it. */
   let unloading = false;
+  // A back-forward-cache restore revives the page after pagehide stopped
+  // the worker and removed its listeners, so this reset lives on the pool.
+  events?.addEventListener("pageshow", () => {
+    unloading = false;
+  });
 
   function clearIdle() {
     if (idleTimer === undefined) return;
@@ -259,6 +264,9 @@ export function createScaleReaderPool({
       attached.leases = Math.max(0, attached.leases - 1);
       try {
         const fresh = await attach();
+        // Disposed while attaching: hand the lease straight back instead of
+        // leaking a count nobody will ever release.
+        if (released) return false;
         fresh.leases += 1;
         // The fresh worker remembers nothing, so every scanner still starts cold.
         fresh.worker.postMessage({ reset: true });

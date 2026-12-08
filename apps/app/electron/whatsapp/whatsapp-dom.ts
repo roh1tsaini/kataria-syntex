@@ -149,8 +149,12 @@ export const DOCUMENT_ITEM_POINT_EXPRESSION = findPoint(
   true,
 );
 
-/** True when a file input's `accept` value allows a PDF. */
-export function acceptsPdf(accept: string | null): boolean {
+/** True when a file input's `accept` value allows a PDF. `null` means the
+ *  input verifiably carries no `accept` attribute, which allows any file;
+ *  `undefined` means the attribute could not be read at all, which fails
+ *  closed so PDFs are never handed to an unverified input. */
+export function acceptsPdf(accept: string | null | undefined): boolean {
+  if (accept === undefined) return false;
   if (accept === null) return true;
   const types = accept
     .split(",")

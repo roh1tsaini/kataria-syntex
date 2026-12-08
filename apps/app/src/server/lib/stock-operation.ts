@@ -141,9 +141,6 @@ export async function executeStockOperation<T>(
   const time = date.getTime();
   if (!Number.isFinite(time) || date.toISOString() !== intent.createdAt)
     throw new OperationError("operation_invalid");
-  const now = Date.now();
-  if (time < now - DAY || time > now + 60_000)
-    throw new OperationError("operation_expired");
   const requestHash = await hash(
     canonical({ scope: intent.scope, payload: intent.payload }),
   );
@@ -168,6 +165,9 @@ export async function executeStockOperation<T>(
     if (!parsed.success) throw new OperationError("operation_corrupt", 500);
     return parsed.data;
   }
+  const now = Date.now();
+  if (time < now - DAY || time > now + 60_000)
+    throw new OperationError("operation_expired");
   await tx.insert(receipts).values({
     userId: intent.userId,
     id: intent.id,

@@ -51,6 +51,21 @@ export type OrderCompletionReasonDraft = {
 };
 
 /**
+ * The reopen's first step landed but its second did not: the order now sits
+ * at Open, so staff must hear that exact state, not a generic failure.
+ */
+export class OrderReopenedError extends Error {
+  readonly orderId: string;
+  constructor(orderId: string) {
+    super(
+      "Order was reopened to Open, but could not be moved back to In progress.",
+    );
+    this.name = "OrderReopenedError";
+    this.orderId = orderId;
+  }
+}
+
+/**
  * Reopens an order completed in one step back to its pre-completion line
  * statuses while keeping existing revision checks intact.
  */
@@ -93,12 +108,16 @@ export async function undoOrderCompletion(
       revision: completedOrder.revision,
       reason: null,
     });
-    return changeOrderStatus(reopened.id, {
-      target: "order",
-      status: "in_progress",
-      revision: reopened.revision,
-      reason: null,
-    });
+    try {
+      return await changeOrderStatus(reopened.id, {
+        target: "order",
+        status: "in_progress",
+        revision: reopened.revision,
+        reason: null,
+      });
+    } catch {
+      throw new OrderReopenedError(reopened.id);
+    }
   }
   let current = completedOrder;
   for (const line of changedLines) {
@@ -383,7 +402,13 @@ export function OrderDetailsPage({
         `${formatOrderNumber(reverted.number)} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
       );
     } catch (cause) {
-      report(cause);
+      if (cause instanceof OrderReopenedError) {
+        // The order really is at Open now; say so and reload to match.
+        setError(cause.message);
+        void onReload().catch(() => undefined);
+      } else {
+        report(cause);
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);

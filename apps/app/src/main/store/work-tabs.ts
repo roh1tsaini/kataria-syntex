@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { workTabPath } from "@/lib/work-route";
 
 /** A retained work tab keeps its own identity; its page may be replaced. */
@@ -138,3 +139,7 @@ export const useWorkTabs = create<WorkTabs>()((set, get) => ({
   },
   reset: () => set({ tabs: [], activeId: null }),
 }));
+
+// Logout, 401 and an account switch wipe retained tabs with every other
+// account-scoped cache, so one account's open pages never carry over.
+registerDataCache(() => useWorkTabs.getState().reset());

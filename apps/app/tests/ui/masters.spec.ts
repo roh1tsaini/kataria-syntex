@@ -472,9 +472,7 @@ test("color recipes retain revisions and party shades can share a name", async (
     await dye.fill("Red dye");
     await dye.press("Tab");
   }
-  await recipe
-    .getByRole("spinbutton", { name: "Dose (% on weight)" })
-    .fill("15");
+  await recipe.getByLabel("Dose (% on weight)").fill("15");
   if (isMobile) {
     await saveRowSheet(recipe, "Add recipe");
     await expect(
@@ -504,9 +502,7 @@ test("color recipes retain revisions and party shades can share a name", async (
         "Edit recipe 1",
       )
     : edit;
-  await saved
-    .getByRole("spinbutton", { name: "Dose (% on weight)" })
-    .fill("20");
+  await saved.getByLabel("Dose (% on weight)").fill("20");
   if (isMobile) await saveRowSheet(saved, "Save changes");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).not.toBeVisible();

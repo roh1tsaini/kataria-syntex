@@ -584,10 +584,10 @@ test("view cache and native theme, IME and IPC writes are deduplicated", () => {
     "{",
   );
   expect(themeHandler).toContain(
-    "if (background === lastThemeBackground) return",
+    "if (hexBackground === lastThemeBackground) return",
   );
   expect(
-    themeHandler.indexOf("if (background === lastThemeBackground) return"),
+    themeHandler.indexOf("if (hexBackground === lastThemeBackground) return"),
   ).toBeLessThan(themeHandler.indexOf("saveDesktopState("));
 });
 
@@ -906,7 +906,7 @@ test("SM-17 keeps the Android installer callback nullable and settles a print ca
     "override fun onReceivedError(",
   );
   expect(receivedError).toContain(
-    "if (!request.isForMainFrame || pendingCall == null) return",
+    "if (!request.isForMainFrame || handedOff) return",
   );
   expect(receivedError).toContain("settle(PRINT_FAILED)");
 

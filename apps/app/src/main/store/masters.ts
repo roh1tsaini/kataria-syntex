@@ -19,9 +19,9 @@ import {
   listCompanies,
   listParties,
   listQualities,
+  masterListQuery,
 } from "@/lib/masters-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
 
 type MastersState = {
   /** False until the first successful load — pages show skeletons under it. */
@@ -144,6 +144,14 @@ function refreshMasterList(kind: MasterKind, record?: MasterRecord) {
     );
   }
   void appQueryClient.invalidateQueries(filters);
+  // Embedded form pickers cache party, color and tare masters of their own;
+  // a master save must refresh them too or the next form offers stale picks.
+  void appQueryClient.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[1] === account &&
+      ((queryKey[0] === "job-sends" && queryKey[3] === "form-deps") ||
+        queryKey[0] === "worker-arrival-form-deps"),
+  });
 }
 
 export const useMasters = create<MastersState>()((set, get) => ({

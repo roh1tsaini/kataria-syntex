@@ -140,17 +140,13 @@ function normalizeContext(
   };
 }
 
+// Identity only: a permission or role bump for the same user and company
+// must not orphan a save.
 function sameContext(
   left: WorkerResponsibilityContext,
   right: WorkerResponsibilityContext,
 ): boolean {
-  return (
-    left.userId === right.userId &&
-    left.companyId === right.companyId &&
-    left.permissionVersion === right.permissionVersion &&
-    left.role === right.role &&
-    left.workRoleVersion === right.workRoleVersion
-  );
+  return left.userId === right.userId && left.companyId === right.companyId;
 }
 
 function normalizeInput(input: unknown): WorkerResponsibilityAction | null {
@@ -305,6 +301,7 @@ export class WorkerResponsibilitySaveController {
   private active: Promise<WorkerResponsibilitySaveState> | null = null;
   private generation = 0;
   private disposed = false;
+  private unresolvedPost = false;
   private retryBlocked: "conflict" | "expired" | null = null;
 
   constructor(options: WorkerResponsibilitySaveOptions) {
@@ -427,6 +424,7 @@ export class WorkerResponsibilitySaveController {
     if (this.disposed) return this.state;
     this.disposed = true;
     this.intent = null;
+    this.unresolvedPost = false;
     this.retryBlocked = null;
     this.generation += 1;
     this.state = { status: "invalidated" };
@@ -456,6 +454,7 @@ export class WorkerResponsibilitySaveController {
   private commit(
     result: WorkerResponsibilityResult,
   ): WorkerResponsibilitySaveState {
+    this.unresolvedPost = false;
     this.retryBlocked = null;
     this.state = { status: "committed", result: freezeDeep(result) };
     return this.state;
@@ -499,26 +498,34 @@ export class WorkerResponsibilitySaveController {
       });
     } catch (error) {
       if (!this.isCurrent(intent, generation)) return this.stale(generation);
-      if (isUncertainSaveError(error))
+      if (isUncertainSaveError(error)) {
+        this.unresolvedPost = true;
         return this.uncertain(uncertainError(error));
+      }
 
       const rejection = rejectionFromError(error);
       if (rejection.error.code === "operation_conflict") {
         this.retryBlocked = "conflict";
+        this.unresolvedPost = true;
         return this.reconcile(intent, generation);
       }
       if (rejection.error.code === "operation_expired") {
         this.retryBlocked = "expired";
+        this.unresolvedPost = true;
         return this.reconcile(intent, generation);
       }
-      const rejected = this.reject(
-        rejection.reason,
-        rejection.error,
-        rejection.freshInputRequired,
-      );
+      if (rejection.freshInputRequired)
+        return this.reject(
+          rejection.reason,
+          rejection.error,
+          rejection.freshInputRequired,
+        );
+      // A rejected retry says nothing about an earlier lost acknowledgement.
+      if (this.unresolvedPost) return this.reconcile(intent, generation);
       // A definitive rejection wrote nothing. Editing that form is a new intent;
       // uncertain/conflicting/expired operations retain their original reference.
-      if (!rejection.freshInputRequired) this.intent = null;
+      const rejected = this.reject(rejection.reason, rejection.error);
+      this.intent = null;
       return rejected;
     }
 
@@ -526,6 +533,7 @@ export class WorkerResponsibilitySaveController {
     const parsed = workerResponsibilityResultSchema.safeParse(body);
     if (parsed.success && matchesResult(intent, parsed.data))
       return this.commit(parsed.data);
+    this.unresolvedPost = true;
     return this.uncertain(INVALID_RESPONSE);
   }
 

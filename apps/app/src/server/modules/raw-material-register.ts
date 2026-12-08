@@ -36,6 +36,10 @@ import {
   toEntry,
 } from "./raw-material-data";
 import { summarizeRawEntries } from "./raw-stock-actions";
+import {
+  loadLatestRawStockChecks,
+  resolveBatchRawStockSummary,
+} from "./raw-stock";
 
 function receiptRows(
   db: Database,
@@ -71,30 +75,75 @@ export async function receiptById(db: Database, companyId: string, id: string) {
   };
 }
 
+/**
+ * Quality-stock report over every live receipt of one company. Only the
+ * columns the grouping and the stock summary read are transferred; the
+ * summaries themselves stay in the shared resolver (one batched latest-check
+ * load per chunk) rather than a second SQL copy of the same rules.
+ */
 export async function listQualityStock(db: Database, companyId: string) {
-  const rows = await receiptRows(db)
+  const rows = await db
+    .select({
+      id: rawEntries.id,
+      entryKind: rawEntries.entryKind,
+      date: rawEntries.date,
+      supplierName: parties.name,
+      challanNo: rawEntries.supplierChallanNo,
+      doNo: rawEntries.doNo,
+      invoiceNo: rawEntries.invoiceNo,
+      batchId: rawEntries.batchId,
+      lotNo: batches.lotNo,
+      denier: batches.denier,
+      ownerId: batches.ownerId,
+      netKg: batches.kg,
+      allocatedKg: batches.allocatedKg,
+      stockRevision: batches.stockRevision,
+      quantityReviewRequired: batches.quantityReviewRequired,
+      allMaterialMoved: batches.allMaterialMoved,
+      ownerCompanyId: ownerCompany.id,
+      ownerCompanyName: ownerCompany.name,
+      ownerPartyId: ownerParty.id,
+      ownerPartyName: ownerParty.name,
+    })
+    .from(rawEntries)
+    .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+    .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+    .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
     .where(companyReceipts(companyId))
     .orderBy(desc(rawEntries.date), desc(rawEntries.createdAt));
-  const summaries = await summarizeRawEntries(db, rows);
+  const checks = await loadLatestRawStockChecks(
+    db,
+    rows.map((row) => row.batchId),
+  );
   const sources: RawQualityStockSourceInput[] = [];
   for (const row of rows) {
     const owner = entryOwner(row);
-    const stock = summaries[row.id];
-    if (!owner || !stock) continue;
-    const entry = toEntry(row, owner);
+    if (!owner) continue;
+    const stock = resolveBatchRawStockSummary(
+      {
+        kg: row.netKg,
+        allocatedKg: row.allocatedKg,
+        stockRevision: row.stockRevision,
+        quantityReviewRequired: row.quantityReviewRequired,
+        allMaterialMoved: row.allMaterialMoved,
+      },
+      checks.get(row.batchId) ?? null,
+    );
     sources.push({
-      entryId: entry.id,
-      entryKind: entry.entryKind,
-      date: entry.date,
-      lotNo: entry.lotNo,
-      supplierName: entry.supplierName,
-      challanNo: entry.challanNo,
-      doNo: entry.doNo,
-      invoiceNo: entry.invoiceNo,
-      denier: entry.denier,
-      ownerId: entry.ownerId,
-      ownerType: entry.ownerType,
-      ownerName: entry.ownerName,
+      entryId: row.id,
+      entryKind:
+        row.entryKind === "opening_stock" ? "opening_stock" : "receipt",
+      date: row.date,
+      lotNo: row.lotNo,
+      supplierName: row.supplierName,
+      challanNo: row.challanNo,
+      doNo: row.doNo,
+      invoiceNo: row.invoiceNo,
+      denier: row.denier,
+      ownerId: row.ownerId,
+      ownerType: owner.type,
+      ownerName: owner.name,
       stock,
     });
   }

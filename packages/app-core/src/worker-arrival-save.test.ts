@@ -389,7 +389,7 @@ test("job_work_conflict requires reloading and a fresh form", async () => {
   expect(lookupCount).toBe(0);
 });
 
-test("company mismatch is refused locally and permission context changes suppress a pending update", async () => {
+test("company mismatch is refused locally and a permission bump does not suppress a pending update", async () => {
   let requestCount = 0;
   configureTransport(async () => {
     requestCount += 1;
@@ -406,16 +406,27 @@ test("company mismatch is refused locally and permission context changes suppres
   expect(requestCount).toBe(0);
 
   const pending = deferred<TestResponse>();
+  const started = deferred<void>();
   let currentContext: WorkerArrivalSaveContext | null = context;
-  configureTransport(async () => pending.promise);
+  const operationRef: {
+    current: ReturnType<typeof operationFromHeaders> | null;
+  } = { current: null };
+  configureTransport(async (_path, init) => {
+    operationRef.current = operationFromHeaders(init.headers);
+    started.resolve();
+    return pending.promise;
+  });
   const controller = makeController(() => currentContext);
   const submitted = controller.submit("update", updateInput());
+  await started.promise;
   currentContext = { ...context, permissionVersion: 3 };
+  const capturedOperation = operationRef.current;
+  if (!capturedOperation) throw new Error("expected operation");
   pending.resolve(
-    response(200, saveResult(OTHER_OPERATION_ID, { revision: 5 })),
+    response(200, saveResult(capturedOperation.id, { revision: 5 })),
   );
-  expect(await submitted).toEqual({ status: "invalidated" });
-  expect(controller.getState()).toEqual({ status: "invalidated" });
+  expect((await submitted).status).toBe("committed");
+  expect(controller.getState().status).toBe("committed");
 });
 
 test("disposing during a pending update lookup suppresses its stale proof", async () => {

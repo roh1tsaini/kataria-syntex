@@ -166,7 +166,12 @@ export function entryOwner(row: {
   return null;
 }
 
-/** Owner names for one row inserted inside a transaction that already holds its lock. */
+/**
+ * Owner names for one row inserted inside a transaction that already holds its
+ * lock. Write resolution only accepts a live owner: a binned company or party
+ * no longer resolves, while historical display joins keep showing the name a
+ * saved receipt recorded.
+ */
 export async function resolveOwner(
   db: Db,
   ownerId: string,
@@ -174,13 +179,13 @@ export async function resolveOwner(
   const companyRows = await db
     .select({ name: companies.name })
     .from(companies)
-    .where(eq(companies.id, ownerId));
+    .where(and(eq(companies.id, ownerId), isNull(companies.deletedAt)));
   const company = companyRows[0];
   if (company) return { type: "company", name: company.name };
   const partyRows = await db
     .select({ name: parties.name })
     .from(parties)
-    .where(eq(parties.id, ownerId));
+    .where(and(eq(parties.id, ownerId), isNull(parties.deletedAt)));
   const party = partyRows[0];
   if (party) return { type: "party", name: party.name };
   return null;
@@ -200,11 +205,11 @@ export async function resolveOwnerConcurrently(
     db
       .select({ name: companies.name })
       .from(companies)
-      .where(eq(companies.id, ownerId)),
+      .where(and(eq(companies.id, ownerId), isNull(companies.deletedAt))),
     db
       .select({ name: parties.name })
       .from(parties)
-      .where(eq(parties.id, ownerId)),
+      .where(and(eq(parties.id, ownerId), isNull(parties.deletedAt))),
   ]);
   const company = companyRows[0];
   if (company) return { type: "company", name: company.name };

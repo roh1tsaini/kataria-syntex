@@ -645,4 +645,43 @@ describe("jsqr worker", () => {
     ).toEqual([]);
     expect(worker.requests).toHaveLength(0);
   });
+
+  test("returns nothing without a main-thread scan when disposed during the worker wait", async () => {
+    Reflect.deleteProperty(globalThis, "BarcodeDetector");
+    let draws = 0;
+    setGlobal("document", {
+      createElement: () => {
+        const canvas = fakeCanvas();
+        const context = canvas.getContext();
+        context.drawImage = () => {
+          draws += 1;
+        };
+        return canvas;
+      },
+    });
+    // The worker takes the frame but never answers it.
+    FakeWorker.reply = () => {};
+
+    const decoder = createQrDecoder();
+    decoder.preload();
+    const decoding = decoder.decode(
+      video,
+      region,
+      new AbortController().signal,
+    );
+    for (
+      let attempt = 0;
+      attempt < 10 && onlyWorker().requests.length === 0;
+      attempt++
+    ) {
+      await flush();
+    }
+    expect(onlyWorker().requests).toHaveLength(1);
+    const drawsAtPost = draws;
+    decoder.dispose();
+
+    expect(await decoding).toEqual([]);
+    // Disposal ends the frame: no second raster for a main-thread scan.
+    expect(draws).toBe(drawsAtPost);
+  });
 });

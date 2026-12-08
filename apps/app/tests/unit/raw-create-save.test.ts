@@ -796,14 +796,20 @@ describe("raw-material create reconciliation", () => {
 });
 
 describe("raw-material create context safety", () => {
-  const changes: Array<[string, RawCreateSaveContext]> = [
+  // A user or company change replaces the signed-in identity, so an
+  // in-flight save is orphaned and its late result is dropped.
+  const invalidatingChanges: Array<[string, RawCreateSaveContext]> = [
     ["user", { ...context, userId: "other" }],
     ["company", { ...context, companyId: "other-company" }],
+  ];
+  // Permission-version and role refreshes keep the same user and company,
+  // so they must not orphan an uncertain or in-flight save.
+  const toleratedChanges: Array<[string, RawCreateSaveContext]> = [
     ["permission version", { ...context, permissionVersion: 2 }],
     ["role", { ...context, role: "super_admin" }],
   ];
 
-  test.each(changes)(
+  test.each(invalidatingChanges)(
     "a %s change during a deferred POST invalidates without a late result",
     async (_name, next) => {
       const { controller, setContext } = setup();
@@ -827,14 +833,21 @@ describe("raw-material create context safety", () => {
     },
   );
 
-  test.each(changes)(
+  test.each(invalidatingChanges)(
     "a %s change during a deferred receipt GET invalidates without a late result",
     async (_name, next) => {
       const { controller, setContext } = setup();
       const started = deferred<void>();
       const lookup = deferred<Response>();
+      let postedAt = "";
       const fetcher = spyOn(globalThis, "fetch")
-        .mockRejectedValueOnce(new TypeError("offline"))
+        .mockImplementationOnce(
+          fetchMock(async (_url, init) => {
+            postedAt =
+              new Headers(init?.headers).get("X-Operation-Created-At") ?? "";
+            throw new TypeError("offline");
+          }),
+        )
         .mockImplementationOnce(
           fetchMock(async () => {
             started.resolve();
@@ -845,11 +858,68 @@ describe("raw-material create context safety", () => {
       const saving = controller.submit(input);
       await started.promise;
       setContext(next);
-      lookup.resolve(Response.json(committedLookup(entry.createdAt)));
+      lookup.resolve(Response.json(committedLookup(postedAt)));
 
       expect(await saving).toEqual({ status: "invalidated" });
       expect(fetcher).toHaveBeenCalledTimes(2);
       expect(controller.getState()).toEqual({ status: "invalidated" });
+    },
+  );
+
+  test.each(toleratedChanges)(
+    "a %s change during a deferred POST does not invalidate the save",
+    async (_name, next) => {
+      const { controller, setContext } = setup();
+      const started = deferred<void>();
+      const pending = deferred<Response>();
+      const fetcher = spyOn(globalThis, "fetch").mockImplementationOnce(
+        fetchMock(async () => {
+          started.resolve();
+          return pending.promise;
+        }),
+      );
+
+      const saving = controller.submit(input);
+      await started.promise;
+      setContext(next);
+      pending.resolve(committedResponse());
+
+      expect(await saving).toEqual({ status: "committed", entry });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(controller.getState()).toEqual({ status: "committed", entry });
+    },
+  );
+
+  test.each(toleratedChanges)(
+    "a %s change during a deferred receipt GET does not invalidate the save",
+    async (_name, next) => {
+      const { controller, setContext } = setup();
+      const started = deferred<void>();
+      const lookup = deferred<Response>();
+      let postedAt = "";
+      const fetcher = spyOn(globalThis, "fetch")
+        .mockImplementationOnce(
+          fetchMock(async (_url, init) => {
+            postedAt =
+              new Headers(init?.headers).get("X-Operation-Created-At") ?? "";
+            throw new TypeError("offline");
+          }),
+        )
+        .mockImplementationOnce(
+          fetchMock(async () => {
+            started.resolve();
+            return lookup.promise;
+          }),
+        );
+
+      const saving = controller.submit(input);
+      await started.promise;
+      setContext(next);
+      lookup.resolve(Response.json(committedLookup(postedAt)));
+
+      expect(await saving).toEqual({ status: "committed", entry });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(controller.getState()).toEqual({ status: "committed", entry });
     },
   );
 

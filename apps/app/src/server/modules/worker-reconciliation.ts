@@ -22,8 +22,8 @@ import type {
 import {
   WORKER_SHORTAGE_SETTLEMENT_SCOPE,
   currentYearMonth,
-  normalizeReconciliationQualityKey,
   reconciliationMonthBounds,
+  reconciliationQualityLabel,
 } from "@kataria-syntex/shared/worker-reconciliation-core";
 import { resolveWorkerBalance } from "@kataria-syntex/shared/worker-balance";
 import { businessTransaction } from "../auth/permissions";
@@ -100,7 +100,7 @@ function parseQualityFigures(raw: string): DyerQualityFigure[] {
       const numOrNull = (val: unknown): number | null =>
         typeof val === "number" && Number.isFinite(val) ? val : null;
       figures.push({
-        quality: normalizeReconciliationQualityKey(item.quality),
+        quality: reconciliationQualityLabel(item.quality),
         dyerOutKg: numOrNull(item.dyerOutKg),
         dyerReturnedKg: numOrNull(item.dyerReturnedKg),
         dyerGainKg: numOrNull(item.dyerGainKg),
@@ -216,6 +216,11 @@ function mapSettlementRow(
   };
 }
 
+/**
+ * Worker summaries always cover every worker in the company, so selecting
+ * one worker never empties the switcher list. Only the statement detail
+ * (and its return-source links) is scoped to the selected worker.
+ */
 export async function readMonthlyWorkerReconciliation(
   db: Database,
   companyId: string,
@@ -287,6 +292,7 @@ export async function readMonthlyWorkerReconciliation(
     db
       .select({
         arrivalId: workerArrivals.id,
+        arrivalNetKg: workerArrivals.netKg,
         workerId: workerArrivals.workerId,
         date: workerArrivals.date,
         challanNo: workerArrivals.challanNo,
@@ -313,7 +319,23 @@ export async function readMonthlyWorkerReconciliation(
         asc(workerReturnOutputs.id),
       ),
     db
-      .select()
+      .select({
+        id: workerMonthlySettlements.id,
+        companyId: workerMonthlySettlements.companyId,
+        workerId: workerMonthlySettlements.workerId,
+        month: workerMonthlySettlements.month,
+        quality: workerMonthlySettlements.quality,
+        colorId: workerMonthlySettlements.colorId,
+        kind: workerMonthlySettlements.kind,
+        kg: workerMonthlySettlements.kg,
+        notes: workerMonthlySettlements.notes,
+        status: workerMonthlySettlements.status,
+        revision: workerMonthlySettlements.revision,
+        createdBy: workerMonthlySettlements.createdBy,
+        updatedBy: workerMonthlySettlements.updatedBy,
+        createdAt: workerMonthlySettlements.createdAt,
+        updatedAt: workerMonthlySettlements.updatedAt,
+      })
       .from(workerMonthlySettlements)
       .where(eq(workerMonthlySettlements.companyId, companyId))
       .orderBy(
@@ -321,7 +343,22 @@ export async function readMonthlyWorkerReconciliation(
         asc(workerMonthlySettlements.id),
       ),
     db
-      .select()
+      .select({
+        workerId: workerMonthlyStatement.workerId,
+        dyerReportNo: workerMonthlyStatement.dyerReportNo,
+        dyerInvoiceNos: workerMonthlyStatement.dyerInvoiceNos,
+        dyerOpeningKg: workerMonthlyStatement.dyerOpeningKg,
+        dyerOutKg: workerMonthlyStatement.dyerOutKg,
+        dyerReturnedKg: workerMonthlyStatement.dyerReturnedKg,
+        dyerOilKg: workerMonthlyStatement.dyerOilKg,
+        dyerGainKg: workerMonthlyStatement.dyerGainKg,
+        dyerShortageKg: workerMonthlyStatement.dyerShortageKg,
+        dyerClosingKg: workerMonthlyStatement.dyerClosingKg,
+        notes: workerMonthlyStatement.notes,
+        qualityFigures: workerMonthlyStatement.qualityFigures,
+        updatedBy: workerMonthlyStatement.updatedBy,
+        updatedAt: workerMonthlyStatement.updatedAt,
+      })
       .from(workerMonthlyStatement)
       .where(
         and(
@@ -330,7 +367,15 @@ export async function readMonthlyWorkerReconciliation(
         ),
       ),
     db
-      .select()
+      .select({
+        sendId: workerSendBalances.sendId,
+        receivedKnownNetKg: workerSendBalances.receivedKnownNetKg,
+        unknownReturnCount: workerSendBalances.unknownReturnCount,
+        settledMissingKnownNetKg: workerSendBalances.settledMissingKnownNetKg,
+        unknownMissingSettlementCount:
+          workerSendBalances.unknownMissingSettlementCount,
+        closedAt: workerSendBalances.closedAt,
+      })
       .from(workerSendBalances)
       .where(eq(workerSendBalances.companyId, companyId)),
   ]);
@@ -381,35 +426,10 @@ export async function readMonthlyWorkerReconciliation(
     sendsByWorker.set(parsed.workerId, list);
   }
 
-  const outputIds = arrivalRows.map((row) => row.outputId);
-  const linkRows =
-    outputIds.length > 0
-      ? await db
-          .select({
-            outputId: workerReturnSources.outputId,
-            sendId: workerReturnSources.sendId,
-          })
-          .from(workerReturnSources)
-          .where(inArray(workerReturnSources.outputId, outputIds))
-      : [];
-
-  const linkedSendIdsByOutput = new Map<string, string[]>();
-  for (const link of linkRows) {
-    const list = linkedSendIdsByOutput.get(link.outputId) ?? [];
-    list.push(link.sendId);
-    linkedSendIdsByOutput.set(link.outputId, list);
-  }
-
-  const balanceBySendId = new Map<
-    string,
-    typeof workerSendBalances.$inferSelect
-  >();
+  const balanceBySendId = new Map<string, (typeof balanceRows)[number]>();
   for (const row of balanceRows) balanceBySendId.set(row.sendId, row);
 
-  const statementByWorker = new Map<
-    string,
-    typeof workerMonthlyStatement.$inferSelect
-  >();
+  const statementByWorker = new Map<string, (typeof statementRows)[number]>();
   for (const row of statementRows) statementByWorker.set(row.workerId, row);
 
   const workerIdsWithActivity = new Set<string>();
@@ -422,18 +442,22 @@ export async function readMonthlyWorkerReconciliation(
   for (const row of statementRows) workerIdsWithActivity.add(row.workerId);
   if (requestedWorkerId) workerIdsWithActivity.add(requestedWorkerId);
 
-  const resolveOutputQuality = (
-    outputDenier: string | null,
-    outputId: string,
-  ): string => {
-    const direct = outputDenier?.trim() ?? "";
-    if (direct) return normalizeReconciliationQualityKey(direct);
-    for (const sendId of linkedSendIdsByOutput.get(outputId) ?? []) {
-      const send = sendById.get(sendId);
-      if (send?.denier) return normalizeReconciliationQualityKey(send.denier);
-    }
-    return "Unspecified";
-  };
+  const arrivalPortionCount = new Map<string, number>();
+  for (const row of arrivalRows)
+    arrivalPortionCount.set(
+      row.arrivalId,
+      (arrivalPortionCount.get(row.arrivalId) ?? 0) + 1,
+    );
+  // A lone portion takes its arrival weight when the portion itself has
+  // none, matching the quality ledger. A multi-portion arrival stays unknown.
+  const effectiveNetKg = (row: (typeof arrivalRows)[number]): number | null =>
+    row.netKg !== null
+      ? row.netKg
+      : (arrivalPortionCount.get(row.arrivalId) ?? 0) === 1 &&
+          row.arrivalNetKg !== null &&
+          row.arrivalNetKg > 0
+        ? row.arrivalNetKg
+        : null;
 
   const arrivalsByWorker = new Map<string, typeof arrivalRows>();
   for (const row of arrivalRows) {
@@ -444,7 +468,7 @@ export async function readMonthlyWorkerReconciliation(
 
   const settlementsByWorker = new Map<
     string,
-    Array<typeof workerMonthlySettlements.$inferSelect>
+    Array<(typeof settlementRows)[number]>
   >();
   for (const row of settlementRows) {
     const list = settlementsByWorker.get(row.workerId) ?? [];
@@ -476,8 +500,8 @@ export async function readMonthlyWorkerReconciliation(
       .filter((s) => s.date < startDate)
       .reduce((sum, s) => sum + s.netKg, 0);
     const priorReturned = partyArrivals
-      .filter((r) => r.date < startDate && r.netKg !== null)
-      .reduce((sum, r) => sum + (r.netKg ?? 0), 0);
+      .filter((r) => r.date < startDate && effectiveNetKg(r) !== null)
+      .reduce((sum, r) => sum + (effectiveNetKg(r) ?? 0), 0);
     const priorGain = partyArrivals
       .filter((r) => r.date < startDate && r.gainKg !== null)
       .reduce((sum, r) => sum + (r.gainKg ?? 0), 0);
@@ -514,7 +538,7 @@ export async function readMonthlyWorkerReconciliation(
 
     const outKg = roundJobKg(mSends.reduce((sum, s) => sum + s.netKg, 0));
     const returnedKg = roundJobKg(
-      mArrivals.reduce((sum, r) => sum + (r.netKg ?? 0), 0),
+      mArrivals.reduce((sum, r) => sum + (effectiveNetKg(r) ?? 0), 0),
     );
     const gainKg = roundJobKg(
       mArrivals.reduce((sum, r) => sum + (r.gainKg ?? 0), 0),
@@ -587,6 +611,46 @@ export async function readMonthlyWorkerReconciliation(
   const selectedParty = partyById.get(selectedWorkerId);
   if (!selectedParty) throw new JobWorkError("not_found");
 
+  // Return-source links serve only the selected worker's statement rows.
+  const selectedOutputIds = (arrivalsByWorker.get(selectedWorkerId) ?? []).map(
+    (row) => row.outputId,
+  );
+  const linkRows: { outputId: string; sendId: string }[] = [];
+  // Chunked so a long output history cannot exceed the placeholder limit.
+  for (let index = 0; index < selectedOutputIds.length; index += 500) {
+    const chunk = selectedOutputIds.slice(index, index + 500);
+    const rows = await db
+      .select({
+        outputId: workerReturnSources.outputId,
+        sendId: workerReturnSources.sendId,
+      })
+      .from(workerReturnSources)
+      .where(inArray(workerReturnSources.outputId, chunk))
+      .orderBy(
+        asc(workerReturnSources.outputId),
+        asc(workerReturnSources.sendId),
+      );
+    linkRows.push(...rows);
+  }
+  const linkedSendIdsByOutput = new Map<string, string[]>();
+  for (const link of linkRows) {
+    const list = linkedSendIdsByOutput.get(link.outputId) ?? [];
+    list.push(link.sendId);
+    linkedSendIdsByOutput.set(link.outputId, list);
+  }
+  const resolveOutputQuality = (
+    outputDenier: string | null,
+    outputId: string,
+  ): string => {
+    const direct = outputDenier?.trim() ?? "";
+    if (direct) return reconciliationQualityLabel(direct);
+    for (const sendId of linkedSendIdsByOutput.get(outputId) ?? []) {
+      const send = sendById.get(sendId);
+      if (send?.denier) return reconciliationQualityLabel(send.denier);
+    }
+    return "Unspecified";
+  };
+
   const settlementEventRows = await db
     .select({
       id: workerMonthlySettlementEvents.id,
@@ -624,7 +688,7 @@ export async function readMonthlyWorkerReconciliation(
   const priorSends = workerSends
     .filter((s) => s.date < startDate)
     .map((s) => ({
-      quality: normalizeReconciliationQualityKey(s.denier),
+      quality: reconciliationQualityLabel(s.denier),
       netKg: s.netKg,
     }));
 
@@ -632,14 +696,14 @@ export async function readMonthlyWorkerReconciliation(
     .filter((r) => r.date < startDate)
     .map((r) => ({
       quality: resolveOutputQuality(r.outputDenier, r.outputId),
-      netKg: r.netKg,
+      netKg: effectiveNetKg(r),
       gainKg: r.gainKg ?? null,
     }));
 
   const priorSettlements = workerSettlements
     .filter((s) => s.month < month)
     .map((s) => ({
-      quality: normalizeReconciliationQualityKey(s.quality),
+      quality: reconciliationQualityLabel(s.quality),
       kind: (s.kind === "surplus" ? "surplus" : "shortage") as
         "shortage" | "surplus",
       kg: s.kg,
@@ -669,7 +733,7 @@ export async function readMonthlyWorkerReconciliation(
         id: s.id,
         number: s.number,
         date: s.date,
-        quality: normalizeReconciliationQualityKey(s.denier),
+        quality: reconciliationQualityLabel(s.denier),
         denier: s.denier,
         lotNo: s.lotNo,
         material: s.material === "soft" ? "soft" : "raw",
@@ -696,7 +760,7 @@ export async function readMonthlyWorkerReconciliation(
         lotNo: r.lotNo,
         colorId: r.colorId,
         shadeLabel: formatShadeLabel(r.colorId, colorMap),
-        netKg: r.netKg,
+        netKg: effectiveNetKg(r),
         gainKg: r.gainKg ?? null,
         qcStatus:
           r.qcStatus === "good" || r.qcStatus === "failed"
@@ -789,7 +853,7 @@ export async function saveDyerStatementComparison(
   const now = new Date().toISOString();
   const normalizedQualityFigures = input.qualityFigures.map((fig) => ({
     ...fig,
-    quality: normalizeReconciliationQualityKey(fig.quality),
+    quality: reconciliationQualityLabel(fig.quality),
   }));
 
   await businessTransaction(db, auth, permission, async (tx) => {
@@ -910,7 +974,7 @@ export async function changeWorkerMonthlySettlement(
           if (input.colorId && !colorMap.has(input.colorId))
             throw new JobWorkError("not_found");
 
-          const quality = normalizeReconciliationQualityKey(input.quality);
+          const quality = reconciliationQualityLabel(input.quality);
           const settlementRow: typeof workerMonthlySettlements.$inferInsert = {
             id: input.id,
             companyId: input.companyId,

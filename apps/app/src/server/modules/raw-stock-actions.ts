@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, isNull, lt } from "drizzle-orm";
 import { replacesKnownRawMeasurements } from "@kataria-syntex/shared/raw-material";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
@@ -66,6 +66,7 @@ export async function readRawStockEvidencePage(
   db: Database,
   entryId: string,
   beforeRevision?: number,
+  companyId?: string,
 ): Promise<RawStockEvidencePage> {
   const [source] = await db
     .select({
@@ -75,7 +76,14 @@ export async function readRawStockEvidencePage(
     })
     .from(rawEntries)
     .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-    .where(eq(rawEntries.id, entryId))
+    .where(
+      and(
+        eq(rawEntries.id, entryId),
+        isNull(rawEntries.deletedAt),
+        isNull(batches.deletedAt),
+        companyId !== undefined ? eq(batches.companyId, companyId) : undefined,
+      ),
+    )
     .limit(1);
   if (!source) throw new RawStockError("not_found", 404);
   // The checks and the evidence page are independent reads.
@@ -119,14 +127,43 @@ export async function readRawStockEvidencePage(
   };
 }
 
-export function checkRawStock(
+/**
+ * Optional company scope on by-id stock routes: when the caller names a
+ * company, the receipt must belong to it. The pre-transaction read also covers
+ * an operation replay; the locked recheck inside the write is authoritative.
+ */
+async function assertEntryCompany(
+  db: Database,
+  entryId: string,
+  companyId?: string,
+) {
+  if (companyId === undefined) return;
+  const [row] = await db
+    .select({ companyId: batches.companyId })
+    .from(rawEntries)
+    .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+    .where(
+      and(
+        eq(rawEntries.id, entryId),
+        isNull(rawEntries.deletedAt),
+        isNull(batches.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!row || row.companyId !== companyId)
+    throw new RawStockError("not_found", 404);
+}
+
+export async function checkRawStock(
   db: Database,
   auth: AuthContext,
   entryId: string,
   input: RawStockPhysicalCheckInput,
   operation: StockOperationReference,
+  companyId?: string,
 ) {
   const body = rawStockPhysicalCheckInputSchema.parse(input);
+  await assertEntryCompany(db, entryId, companyId);
   return businessTransaction(db, auth, "receipts.manage", (tx) =>
     executeStockOperation(
       tx,
@@ -139,6 +176,8 @@ export function checkRawStock(
       rawStockActionResultSchema,
       async () => {
         const current = await lockRawSnapshot(tx, entryId);
+        if (companyId !== undefined && current.companyId !== companyId)
+          throw new RawStockError("not_found", 404);
         if (current.stock.stockRevision !== body.expectedRevision)
           throw new RawStockError("stock_revision_conflict");
         const stockRevision = nextRawStockRevision(current.stock.stockRevision);
@@ -189,14 +228,16 @@ export function checkRawStock(
   );
 }
 
-export function correctRawReceiptWeight(
+export async function correctRawReceiptWeight(
   db: Database,
   auth: AuthContext,
   entryId: string,
   input: RawStockWeightCorrectionInput,
   operation: StockOperationReference,
+  companyId?: string,
 ) {
   const body = rawStockWeightCorrectionInputSchema.parse(input);
+  await assertEntryCompany(db, entryId, companyId);
   return businessTransaction(db, auth, "receipts.manage", (tx) =>
     executeStockOperation(
       tx,
@@ -209,6 +250,8 @@ export function correctRawReceiptWeight(
       rawStockActionResultSchema,
       async () => {
         const current = await lockRawSnapshot(tx, entryId);
+        if (companyId !== undefined && current.companyId !== companyId)
+          throw new RawStockError("not_found", 404);
         if (current.stock.stockRevision !== body.expectedRevision)
           throw new RawStockError("stock_revision_conflict");
         const before = {

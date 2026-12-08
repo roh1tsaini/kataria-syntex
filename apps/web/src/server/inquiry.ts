@@ -1,7 +1,10 @@
 import { and, count, eq, gt, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { inquiries } from "../schema";
-import { INQUIRY_MAX_BYTES, inquirySchema } from "@kataria-syntex/shared";
+import {
+  INQUIRY_MAX_BYTES,
+  inquirySchema,
+} from "@kataria-syntex/shared/validation";
 
 const headers = { "Cache-Control": "no-store" };
 const failure = (status: number, error: string) =>

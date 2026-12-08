@@ -29,6 +29,17 @@ class DocumentPrintPlugin : Plugin() {
         /** One message for every way the sheet can fail, so the dialog copy
          *  the renderer shows stays in one place. */
         const val PRINT_FAILED = "Could not open printing. Try again."
+
+        /** How long the page may take to render before the sheet is given
+         *  up on. The timeout is disarmed the moment the system print
+         *  dialog opens, so it never fires while a dialog is on screen. */
+        const val PRINT_TIMEOUT_MS = 120_000L
+
+        /** Grace after the app resumes before a handed-off job is released.
+         *  A print service or OEM that never calls onFinish would otherwise
+         *  keep the view, and with it every later print, wedged for the life
+         *  of the process. onFinish normally lands inside this window. */
+        const val RESUME_GRACE_MS = 2_000L
     }
 
     private var printingView: WebView? = null
@@ -36,6 +47,16 @@ class DocumentPrintPlugin : Plugin() {
     /** The call waiting for the page to render. Cleared the moment it settles,
      *  so a late page, error or teardown can never settle it twice. */
     private var pendingCall: PluginCall? = null
+
+    /** True once the print service owns the view: the render timeout is gone
+     *  and a page error no longer speaks for the job. Cleared with the view. */
+    private var handedOff = false
+
+    /** Carries the print timeout on the main looper, where the view lives. */
+    private val timeoutHandler = Handler(Looper.getMainLooper())
+
+    /** The armed timeout for the current job, or null once disarmed. */
+    private var printTimeout: Runnable? = null
 
     @PluginMethod
     fun printDocument(call: PluginCall) {
@@ -69,6 +90,8 @@ class DocumentPrintPlugin : Plugin() {
             val view = WebView(currentActivity)
             printingView = view
             pendingCall = call
+            handedOff = false
+            startPrintTimeout()
             view.settings.javaScriptEnabled = false
             view.settings.blockNetworkLoads = true
             view.settings.allowFileAccess = false
@@ -93,9 +116,13 @@ class DocumentPrintPlugin : Plugin() {
                             }
                             override fun onFinish() {
                                 delegate.onFinish()
-                                // The dialog is closed: the sheet is no longer
-                                // needed, whatever ended it.
+                                // The dialog is closed — printed or cancelled,
+                                // onFinish runs for both, which is exactly when
+                                // Electron's print callback fires too. Settle
+                                // here (error and timeout paths settle sooner),
+                                // then the sheet is no longer needed.
                                 discard(webView)
+                                settle()
                             }
                         }
                         val attributes = PrintAttributes.Builder()
@@ -106,7 +133,15 @@ class DocumentPrintPlugin : Plugin() {
                             attributes.setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                         }
                         manager.print(title, adapter, attributes.build())
-                        settle()
+                        // The page rendered and the dialog is live, so the
+                        // load timeout must not fire while it stays open: the
+                        // adapter's onFinish owns the job from here and
+                        // settles the call when the dialog closes. Marking
+                        // the handoff also stops a late page error from
+                        // destroying a view the print service still reads.
+                        handedOff = true
+                        cancelPrintTimeout()
+                        // No settle at handoff either: onFinish settles.
                     } catch (_: Exception) {
                         discard(webView)
                         settle(PRINT_FAILED)
@@ -115,10 +150,11 @@ class DocumentPrintPlugin : Plugin() {
 
                 override fun onReceivedError(webView: WebView, request: WebResourceRequest, error: WebResourceError) {
                     // A lost sub-resource (a font, a badge) still leaves a
-                    // printable sheet; only a lost main document is fatal. A
-                    // settled call means the dialog is already open, and the
-                    // adapter still needs this view.
-                    if (!request.isForMainFrame || pendingCall == null) return
+                    // printable sheet; only a lost main document is fatal.
+                    // After the handoff the print service owns the view and
+                    // still reads it, so the adapter's onFinish settles this
+                    // job and a page error must not tear the view down.
+                    if (!request.isForMainFrame || handedOff) return
                     started = true
                     discard(webView)
                     settle(PRINT_FAILED)
@@ -141,9 +177,61 @@ class DocumentPrintPlugin : Plugin() {
         }
     }
 
+    /** Arms the print timeout for the job that just became pending. */
+    private fun startPrintTimeout() {
+        cancelPrintTimeout()
+        val timeout = Runnable {
+            printTimeout = null
+            // No call waiting means the job already settled; its timeout
+            // was disarmed then, so this only fires for a live job.
+            if (pendingCall == null) return@Runnable
+            val view = printingView
+            if (view != null) discard(view)
+            settle(PRINT_FAILED)
+        }
+        printTimeout = timeout
+        timeoutHandler.postDelayed(timeout, PRINT_TIMEOUT_MS)
+    }
+
+    /** Disarms the print timeout, if armed. */
+    private fun cancelPrintTimeout() {
+        printTimeout?.let { timeoutHandler.removeCallbacks(it) }
+        printTimeout = null
+    }
+
+    /**
+     * Releases a handed-off job once the app is back in front and onFinish has
+     * still not arrived. Some print services and OEM skins never call it, and
+     * the view would then stay for the life of the process: every later print
+     * is refused as "a dialog is open" and the renderer waits forever.
+     *
+     * The grace is armed on the same handler as the render timeout, so
+     * onFinish and discard() cancel it, and a second resume simply re-arms it
+     * from that moment.
+     */
+    override fun handleOnResume() {
+        val view = printingView
+        if (handedOff && view != null) {
+            cancelPrintTimeout()
+            val grace = Runnable {
+                printTimeout = null
+                if (printingView !== view) return@Runnable
+                // Nothing left to wait for: the dialog is gone and the print
+                // service dropped its callback. Settle as onFinish would.
+                discard(view)
+                settle()
+            }
+            printTimeout = grace
+            timeoutHandler.postDelayed(grace, RESUME_GRACE_MS)
+        }
+        super.handleOnResume()
+    }
+
     /** Resolves or rejects the waiting call once; every later caller is a
-     *  no-op, so an error after a handoff cannot settle the same call twice. */
+     *  no-op, so an error after a handoff cannot settle the same call twice.
+     *  Settling always disarms the timeout: the job is over either way. */
     private fun settle(error: String? = null) {
+        cancelPrintTimeout()
         val call = pendingCall ?: return
         pendingCall = null
         if (error == null) call.resolve() else call.reject(error)
@@ -155,7 +243,9 @@ class DocumentPrintPlugin : Plugin() {
         // onFinish can both reach a view another path already released, and a
         // second destroy() on the same WebView throws.
         if (printingView !== view) return
+        cancelPrintTimeout()
         printingView = null
+        handedOff = false
         // The view belongs to the main thread and that thread outlives the
         // activity, so the main looper - never `activity` - carries the
         // destroy when the plugin is torn down with the activity already gone.

@@ -140,6 +140,8 @@ const ToastCard = memo(function ToastCard({
     moved: boolean;
   } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const action = notice.action;
+  const secondaryAction = notice.secondaryAction;
 
   // A notice wiped mid-swipe (Clear all, Escape, a programmatic dismiss) never
   // sees its pointerup, so the hold is released here: a leaked "drag" reason
@@ -276,24 +278,24 @@ const ToastCard = memo(function ToastCard({
           {notice.description && (
             <div className="toast-description">{notice.description}</div>
           )}
-          {(notice.action || notice.secondaryAction) && (
+          {(action || secondaryAction) && (
             <div className="toast-actions">
-              {notice.action && (
+              {action && (
                 <Button
                   size="xs"
                   variant="outline"
-                  onClick={() => runAction(notice, notice.action!)}
+                  onClick={() => runAction(notice, action)}
                 >
-                  {notice.action.label}
+                  {action.label}
                 </Button>
               )}
-              {notice.secondaryAction && (
+              {secondaryAction && (
                 <Button
                   size="xs"
                   variant="ghost"
-                  onClick={() => runAction(notice, notice.secondaryAction!)}
+                  onClick={() => runAction(notice, secondaryAction)}
                 >
-                  {notice.secondaryAction.label}
+                  {secondaryAction.label}
                 </Button>
               )}
             </div>

@@ -45,7 +45,14 @@ function answer(query: string, rows: Row[]) {
  * Answers the ledger's independent reads. Rows use the qualified select name
  * (`worker_arrivals.net_kg`) where a column repeats across the join.
  */
-function ledgerDatabase(fixtures: { sends?: Row[]; portions?: Row[] } = {}) {
+function ledgerDatabase(
+  fixtures: {
+    sends?: Row[];
+    portions?: Row[];
+    links?: Row[];
+    companyRows?: Row[];
+  } = {},
+) {
   const queries: string[] = [];
   const client = connect({
     host: "database.example.invalid",
@@ -65,6 +72,10 @@ function ledgerDatabase(fixtures: { sends?: Row[]; portions?: Row[] } = {}) {
       queries.push(query);
 
       const rows = (): Row[] => {
+        if (/from `companies`/i.test(query))
+          return fixtures.companyRows ?? [{ id: "company-1" }];
+        if (/from `worker_return_sources`/i.test(query))
+          return fixtures.links ?? [];
         if (/from `parties`/i.test(query))
           return [{ id: "worker-1", name: "Surat Dye Works" }];
         if (/from `worker_quality_openings`/i.test(query))
@@ -164,6 +175,65 @@ describe("worker quality ledger returns", () => {
       unweighedReturnCount: 1,
     });
   });
+  test("credits known link weights and leaves an unweighed link unknown", async () => {
+    const { db } = ledgerDatabase({
+      portions: [
+        {
+          "worker_arrivals.id": "arr-1",
+          "worker_arrivals.net_kg": 100,
+          "worker_return_outputs.id": "out-1",
+          "worker_return_outputs.denier": null,
+          "worker_return_outputs.net_kg": 100,
+        },
+      ],
+      links: [
+        { output_id: "out-1", send_id: "send-1", net_kg: 30, denier: null },
+        { output_id: "out-1", send_id: "send-2", net_kg: null, denier: null },
+      ],
+    });
+
+    const ledger = await readWorkerQualityLedger(db, "company-1", "worker-1");
+
+    expect(ledger.rows).toEqual([
+      {
+        quality: "150/48",
+        openingKg: 50,
+        outKg: 100,
+        returnedKg: 30,
+        closingKg: 120,
+        sendCount: 1,
+        returnCount: 1,
+        unweighedReturnCount: 0,
+        overReturned: false,
+      },
+      {
+        quality: "300 LICHI",
+        openingKg: 0,
+        outKg: 120,
+        returnedKg: 0,
+        closingKg: null,
+        sendCount: 1,
+        returnCount: 1,
+        unweighedReturnCount: 1,
+        overReturned: false,
+      },
+    ]);
+    expect(ledger.totals).toEqual({
+      openingKg: 50,
+      outKg: 220,
+      returnedKg: 30,
+      closingKg: null,
+      unweighedReturnCount: 1,
+    });
+  });
+
+  test("a missing company is not found", async () => {
+    const { db } = ledgerDatabase({ companyRows: [] });
+    await expect(
+      readWorkerQualityLedger(db, "company-1", "worker-1"),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
   test("counts a lone portion by its arrival weight when the portion has none", async () => {
     const { db } = ledgerDatabase({
       sends: [

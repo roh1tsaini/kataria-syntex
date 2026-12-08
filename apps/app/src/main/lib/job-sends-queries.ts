@@ -71,7 +71,8 @@ export function jobSendFormDependenciesQuery(
       const [stock, parties, colors, tare] = await Promise.all([
         fetchJobStock(companyId ?? "", signal),
         listMasterRecords("party", signal),
-        listMasterRecords("color", signal),
+        // The send form only picks a shade; recipe JSON stays on the server.
+        listMasterRecords("color", { summary: true, signal }),
         listMasterRecords("tare_item", signal),
       ]);
       return {

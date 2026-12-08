@@ -153,7 +153,7 @@ export function createMissingCaseState(
   quantity: MissingQuantity,
 ): MissingCaseState {
   const reported = missingQuantitySchema.parse(quantity);
-  if (reported.netKg === 0 && reported.cones === 0)
+  if (!hasAmount(reported))
     throw new MissingCaseError("missing_quantity_required");
   return {
     reported,
@@ -227,7 +227,9 @@ export function recoverMissingCase(
   const current = missingCaseStateSchema.parse(state);
   const actual = missingQuantitySchema.parse(quantity);
   const options = missingRecoveryOptionsSchema.parse(rawOptions);
-  if (actual.netKg === 0 && actual.cones === 0)
+  // A wholly unweighed recovery stays valid; a known zero beside an unknown
+  // measure records nothing and would silently clear responsibility.
+  if ((actual.netKg !== null || actual.cones !== null) && !hasAmount(actual))
     throw new MissingCaseError("missing_quantity_required");
   let open: ReturnType<typeof take>;
   let settled: ReturnType<typeof take>;

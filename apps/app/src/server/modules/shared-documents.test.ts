@@ -645,7 +645,10 @@ describe("challan share links", () => {
     );
     bin.done();
 
-    // Restoring from the Recycle bin writes the record only: no link comes back.
+    // Restoring from the Recycle bin writes the record only: no link comes
+    // back. It revalidates masters like a save first, so the challan's
+    // party must still exist; its rows carry no color, so no color lock
+    // runs before the party lock.
     const restore = database([
       begin,
       ...authority(),
@@ -655,6 +658,14 @@ describe("challan share links", () => {
       },
       companyLock,
       recordLock(record(2, new Date().toISOString())),
+      {
+        query: /^select .* from `parties`.*for update$/,
+        row: { id: "party-1", name: "Party", address: "" },
+        inspect: (query) => {
+          expect(query).toContain("'party-1'");
+          expect(query).toContain("`deleted_at` is null");
+        },
+      },
       { query: /^update `operation_records`/ },
       ...historySteps(2),
       commit,

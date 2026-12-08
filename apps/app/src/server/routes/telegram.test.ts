@@ -10,6 +10,8 @@ type Step = {
   query: RegExp;
   row?: Row | (() => Row);
   changed?: number;
+  /** The TiDB connection itself fails, as in an outage. */
+  unreachable?: boolean;
   inspect?: (query: string) => void;
 };
 const ownerId = "00000000-0000-4000-8000-000000000001";
@@ -92,6 +94,7 @@ function providerAndDatabase(
         if (!step) throw new Error("unexpected_database_statement");
         queries.push(body.query);
         expect(body.query).toMatch(step.query);
+        if (step.unreachable) throw new Error("database_unreachable");
         step.inspect?.(body.query);
         const row = typeof step.row === "function" ? step.row() : step.row;
         const fields =
@@ -255,6 +258,74 @@ describe("Telegram webhook administration", () => {
     expect(fixture.calls[0]?.body.reply_markup).toBeDefined();
     expect((await post(message("/status", 12345, 12345))).status).toBe(200);
     expect(fixture.calls.at(-1)?.body.chat_id).toBe(12345);
+    fixture.done();
+  });
+  test("primary owner logs recheck the database owner account before reading diagnostics", async () => {
+    const fixture = providerAndDatabase([begin, setting, lockedOwner, commit]);
+    expect((await post(message("/logs"))).status).toBe(200);
+    expect(fixture.calls.at(-1)?.body.text).toContain(
+      "Failure logs are currently unavailable",
+    );
+    expect(fixture.queries.some((query) => /from `users`/.test(query))).toBe(
+      true,
+    );
+    fixture.done();
+  });
+  test("a disabled database owner account cannot read diagnostics as primary owner", async () => {
+    const fixture = providerAndDatabase([
+      begin,
+      setting,
+      {
+        query: /from `users`.*for update/,
+        row: { ...owner, status: "disabled" },
+      },
+      { query: /^ROLLBACK$/ },
+    ]);
+    expect((await post(message("/logs"))).status).toBe(200);
+    expect(fixture.calls.at(-1)?.body.text).toContain(
+      "not available for Telegram user 12345",
+    );
+    expect(fixture.calls.at(-1)?.body.text).not.toContain(
+      "Failure logs are currently unavailable",
+    );
+    expect(fixture.calls.at(-1)?.body.text).not.toContain(
+      "Database unreachable",
+    );
+    fixture.done();
+  });
+  test("a TiDB outage still shows diagnostics to the primary owner with a warning", async () => {
+    const fixture = providerAndDatabase([
+      begin,
+      setting,
+      { query: /from `users`.*for update/, unreachable: true },
+      { query: /^ROLLBACK$/ },
+    ]);
+    expect((await post(message("/logs"))).status).toBe(200);
+    const text = String(fixture.calls.at(-1)?.body.text ?? "");
+    expect(text).toContain(
+      "Database unreachable; owner authority could not be re-verified.",
+    );
+    expect(text).toContain("Failure logs are currently unavailable");
+    fixture.done();
+  });
+  test("a TiDB outage fails closed for an administrator who is not the primary owner", async () => {
+    const fixture = providerAndDatabase([
+      {
+        query: /from `telegram_admins`/,
+        row: { telegram_id: "67890", enabled: 1 },
+      },
+      begin,
+      setting,
+      { query: /from `users`.*for update/, unreachable: true },
+      { query: /^ROLLBACK$/ },
+    ]);
+    expect((await post(message("/logs", 67890))).status).toBe(200);
+    const text = String(fixture.calls.at(-1)?.body.text ?? "");
+    expect(text).not.toContain(
+      "Database unreachable; owner authority could not be re-verified.",
+    );
+    expect(text).not.toContain("Failure logs are currently unavailable");
+    expect(text).toContain("Could not confirm this request");
     fixture.done();
   });
   test.each([false, true])(

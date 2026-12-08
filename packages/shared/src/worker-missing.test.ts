@@ -80,15 +80,25 @@ test("a fully settled known whole may retain its total without guessing the kg o
   expect(full.settled).toMatchObject({ netKg: 20, cones: 10 });
 });
 
-test("an entirely unquantified case can be explicitly settled and reopened whole", () => {
-  const initial = createMissingCaseState(kg(null));
-  const full = settleMissingCase(initial, "all");
+test("a case with no known positive amount cannot be declared", () => {
+  expect(() => createMissingCaseState(kg(null))).toThrow(
+    "missing_quantity_required",
+  );
+  expect(() => createMissingCaseState({ netKg: null, cones: 0 })).toThrow(
+    "missing_quantity_required",
+  );
+  expect(() => createMissingCaseState({ netKg: 0, cones: null })).toThrow(
+    "missing_quantity_required",
+  );
+  // One known measure is enough: an unweighed cone-only case stays valid.
+  const coneOnly = createMissingCaseState({ netKg: null, cones: 5 });
+  const full = settleMissingCase(coneOnly, "all");
   expect(full.open.empty).toBe(true);
-  expect(full.settled.netKg).toBeNull();
+  expect(full.settled).toMatchObject({ netKg: null, cones: 5 });
   const reopened = reopenMissingCase(full, "all");
   expect(reopened.open).toMatchObject({
     netKg: null,
-    cones: null,
+    cones: 5,
     empty: false,
   });
   expect(reopened.settled.empty).toBe(true);
@@ -149,6 +159,28 @@ test("unknown partial recovery records unknown measurements without clearing the
   expect(result.state.settled).toMatchObject({ netKg: null, empty: false });
   expect(result.state.actualRecovered.netKg).toBeNull();
   expect(result.state.open.empty).toBe(true);
+});
+
+test("a recovery with a known zero beside an unknown measure is rejected", () => {
+  const state = settleMissingCase(createMissingCaseState(kg(20)), "all");
+  expect(() => recoverMissingCase(state, { netKg: null, cones: 0 })).toThrow(
+    "missing_quantity_required",
+  );
+  expect(() => recoverMissingCase(state, { netKg: 0, cones: null })).toThrow(
+    "missing_quantity_required",
+  );
+  expect(() => recoverMissingCase(state, { netKg: 0, cones: 0 })).toThrow(
+    "missing_quantity_required",
+  );
+  // One known positive measure is enough, and a wholly unweighed recovery
+  // still records that material came back unweighed.
+  expect(
+    recoverMissingCase(state, { netKg: 1, cones: null }).fromSettled.netKg,
+  ).toBe(1);
+  expect(
+    recoverMissingCase(state, { netKg: null, cones: null }).state
+      .actualRecovered.netKg,
+  ).toBeNull();
 });
 
 test("settlement and reopening cannot release more than a known available case amount", () => {

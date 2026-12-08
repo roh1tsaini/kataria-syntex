@@ -440,13 +440,15 @@ test("check() when not uncertain returns current state without any request", asy
     "uncertain",
   );
   expect(requests).toBe(3);
+  // A permission bump for the same user and company keeps the intent: the
+  // resubmit reposts the original reference and check() still reconciles.
   currentContext = { ...baseContext, permissionVersion: 3 };
-  expect(await contextController.submit(settleInput())).toEqual({
-    status: "invalidated",
-  });
-  expect(requests).toBe(3);
-  expect(await contextController.check()).toEqual({ status: "invalidated" });
-  expect(requests).toBe(3);
+  expect((await contextController.submit(settleInput())).status).toBe(
+    "uncertain",
+  );
+  expect(requests).toBe(4);
+  expect((await contextController.check()).status).toBe("uncertain");
+  expect(requests).toBe(5);
 });
 
 test("definite rejection does not reuse the operation reference on the next submit", async () => {
@@ -635,4 +637,63 @@ test("reset() clears intent and ignores stale responses while dispose() blocks l
   expect(await controller.check()).toMatchObject({ status: "committed" });
   expect(await controller.retry()).toMatchObject({ status: "committed" });
   expect(references).toHaveLength(2);
+});
+
+test("payload mismatch is refused without mutating the uncertain state", async () => {
+  let posts = 0;
+  let gets = 0;
+  // Set inside the fetch stub, so keep the full type instead of narrowing to null.
+  let operation = null as ReturnType<typeof operationFromHeaders> | null;
+  configureTransport(async (path, init) => {
+    if (init.method === "POST") {
+      posts += 1;
+      operation = operationFromHeaders(init.headers);
+      throw new Error("lost reply");
+    }
+    gets += 1;
+    if (!operation) throw new Error("Operation reference missing");
+    expect(path).toBe(
+      `/job-work/reconciliation/settlements/operations/${operation.id}`,
+    );
+    return response(200, {
+      status: "committed",
+      scope: WORKER_SHORTAGE_SETTLEMENT_SCOPE,
+      createdAt: operation.createdAt,
+      result: settlementResult(operation.id),
+    });
+  });
+
+  const controller = makeController();
+  expect((await controller.submit(settleInput())).status).toBe("uncertain");
+  expect(await controller.submit(settleInput({ kg: 99 }))).toMatchObject({
+    status: "rejected",
+    reason: "payload_mismatch",
+  });
+  // The refusal is returned, not stored: check() runs only from uncertain,
+  // so a committed check proves the original intent and state survived.
+  expect((await controller.check()).status).toBe("committed");
+  expect(posts).toBe(1);
+  expect(gets).toBe(1);
+});
+
+test("a fresh-input rejection refuses reposting the stale intent", async () => {
+  let posts = 0;
+  configureTransport(async () => {
+    posts += 1;
+    return response(409, { error: "job_work_conflict" });
+  });
+
+  const controller = makeController();
+  expect(await controller.submit(settleInput())).toMatchObject({
+    status: "rejected",
+    reason: "conflict",
+    freshInputRequired: true,
+  });
+  expect(await controller.submit(settleInput())).toMatchObject({
+    status: "rejected",
+    reason: "conflict",
+    freshInputRequired: true,
+  });
+  expect((await controller.retry()).status).toBe("rejected");
+  expect(posts).toBe(1);
 });

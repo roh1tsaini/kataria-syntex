@@ -299,6 +299,71 @@ describe("TiDB operation register transactions", () => {
     fixture.done();
   });
 
+  test("a corrupt legacy challan row never blocks the next number", async () => {
+    const issued = {
+      id: "legacy-1",
+      companyId,
+      challanType: "custom",
+      seriesCode: "SMP",
+      customHeading: "Gate pass",
+      challanNo: "SMP-4",
+      date: "2026-11-20",
+      financialYear: "FY 2026-27",
+      partyId: "party-1",
+      partyName: "Shree Textiles",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      vehicleNo: "",
+      driver: "",
+      ewayBillNo: "",
+      hsnCode: "",
+      remarks: "",
+      reason: "",
+      rows: [
+        {
+          key: "r-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "KS-104",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "",
+          grossKg: "10",
+          lessKg: "",
+        },
+      ],
+      revision: 1,
+      updatedAt: "2026-11-20T10:00:00.000Z",
+      totalRows: 0,
+      totalBags: 0,
+      totalCones: 0,
+      totalGrossKg: 0,
+      totalLessKg: 0,
+      totalNetKg: 0,
+    };
+    const fixture = database([
+      {
+        query: /^select .* from `operation_series_settings`/,
+        row: { reset_on_financial_year: 0 },
+      },
+      { query: /^select .* from `operation_sequences`/ },
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          { data: "{broken" },
+          { data: JSON.stringify({ seriesCode: "SMP", challanNo: "SMP-3" }) },
+          { data: JSON.stringify(issued) },
+        ],
+      },
+    ]);
+    await expect(
+      nextOperationNumber(fixture.db, companyId, "SMP", "2026-11-26"),
+    ).resolves.toBe("SMP-5");
+    fixture.done();
+  });
+
   test("packing create atomically allocates sequence, reserves raw stock, creates packed boxes, and writes history", async () => {
     const { db, done } = database([
       begin,
@@ -317,6 +382,10 @@ describe("TiDB operation register transactions", () => {
       {
         query: /^select .* from `batches`.*for update$/,
         row: rawBatchRow,
+      },
+      {
+        query: /^select .* from `raw_stock_evidence`.*group by/,
+        row: { batch_id: "raw-batch-1", stockRevision: 1 },
       },
       { query: /^select .* from `raw_stock_evidence`.*for update$/ },
       {
@@ -364,6 +433,10 @@ describe("TiDB operation register transactions", () => {
       },
       { query: /^update `operation_sequences`/ },
       { query: /^select .* from `batches`.*for update$/, row: rawBatchRow },
+      {
+        query: /^select .* from `raw_stock_evidence`.*group by/,
+        row: { batch_id: "raw-batch-1", stockRevision: 1 },
+      },
       { query: /^select .* from `raw_stock_evidence`.*for update$/ },
       { query: /^update `batches`.*`allocated_kg`/ },
       { query: /^insert into `operation_batch_allocations`/ },
@@ -560,6 +633,10 @@ describe("TiDB operation register transactions", () => {
         query: /^select .* from `batches`.*for update$/,
         rows: [pbox1, pbox2, { ...rawBatchRow, allocated_kg: 20 }],
       },
+      {
+        query: /^select .* from `raw_stock_evidence`.*group by/,
+        row: { batch_id: "pbox-1", stockRevision: 1 },
+      },
       { query: /^select .* from `raw_stock_evidence`.*for update$/ },
       { query: /^select `source_batch_id` from `job_sends`/ },
       {
@@ -729,8 +806,8 @@ describe("TiDB operation register transactions", () => {
         row: { id: companyId },
       },
       {
-        query: /^select `name` from `parties`/,
-        row: { name: "Shree Textiles" },
+        query: /^select `id`, `name`, `address` from `parties`.*for update$/,
+        row: { id: "party-1", name: "Shree Textiles", address: "" },
       },
       {
         query: /^select `id`, `name` from `locations`/,
@@ -741,6 +818,10 @@ describe("TiDB operation register transactions", () => {
         row: { tags: '["customer"]' },
       },
       { query: /^select .* from `operation_series_settings`.*for update$/ },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        row: { next_number: 4 },
+      },
       { query: /^insert into `operation_sequences`/ },
       {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
@@ -883,8 +964,8 @@ describe("TiDB operation register transactions", () => {
         },
       },
       {
-        query: /^select `name` from `parties`/,
-        row: { name: "Shree Textiles" },
+        query: /^select `id`, `name`, `address` from `parties`.*for update$/,
+        row: { id: "party-1", name: "Shree Textiles", address: "" },
       },
       {
         query: /^update `operation_records`/,

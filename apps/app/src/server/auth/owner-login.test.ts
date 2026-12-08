@@ -219,6 +219,7 @@ describe("owner login transaction integration", () => {
     let auditSql = "";
     const f = database([
       begin,
+      setting(""),
       { query: /^insert into `app_settings`/ },
       setting(""),
       { query: /^select .* from `users`.*for update$/ },
@@ -255,9 +256,10 @@ describe("owner login transaction integration", () => {
     let auditSql = "";
     const f = database([
       begin,
+      setting(),
+      ownerLock(),
       { query: /^insert into `app_settings`/ },
       setting(),
-      { query: /^select .* from `users`.*for update$/, row: owner },
       {
         query: /^select .* from `owner_authenticators`/,
         row: { encrypted_secret: "active-ciphertext" },
@@ -288,6 +290,15 @@ describe("owner login transaction integration", () => {
     expect(
       f.queries.some((q) => q.startsWith("update `owner_authenticators`")),
     ).toBe(false);
+    // Unified lock order: the users row locks before any app_settings row.
+    const usersLock = f.queries.findIndex((q) =>
+      /from `users`.*for update/.test(q),
+    );
+    const settingsLock = f.queries.findIndex((q) =>
+      /from `app_settings`.*for update/.test(q),
+    );
+    expect(usersLock).toBeGreaterThanOrEqual(0);
+    expect(usersLock).toBeLessThan(settingsLock);
     f.done();
   });
   test("private Telegram recovery records telegram actor audit without recording the code", async () => {
@@ -295,10 +306,11 @@ describe("owner login transaction integration", () => {
     let auditSql = "";
     const f = database([
       begin,
+      setting(),
+      ownerLock(),
       { query: /^insert into `app_settings`/ },
       setting(),
       setting(`${sentAt}:20`),
-      { query: /^select .* from `users`.*for update$/, row: owner },
       {
         query: /^select .* from `owner_authenticators`/,
         row: { encrypted_secret: "active-ciphertext" },
@@ -331,6 +343,8 @@ describe("owner login transaction integration", () => {
     const sentAt = Math.floor(Date.now() / 1000);
     const f = database([
       begin,
+      setting(),
+      ownerLock(),
       { query: /^insert into `app_settings`/ },
       setting(),
       setting(`${sentAt}:21`),
@@ -464,6 +478,7 @@ describe("owner login transaction integration", () => {
     let auditSql = "";
     const f = database([
       begin,
+      setting(""),
       { query: /^insert into `app_settings`/ },
       setting(""),
       {
@@ -492,6 +507,7 @@ describe("owner login transaction integration", () => {
   test("cannot create a new owner when any account exists", async () => {
     const f = database([
       begin,
+      setting(""),
       { query: /^insert into `app_settings`/ },
       setting(""),
       { query: /^select .* from `users`.*for update$/ },
@@ -506,9 +522,10 @@ describe("owner login transaction integration", () => {
   test("configured owner cannot be reassigned by another phone", async () => {
     const f = database([
       begin,
+      setting(),
+      ownerLock(),
       { query: /^insert into `app_settings`/ },
       setting(),
-      { query: /^select .* from `users`.*for update$/, row: owner },
       rollback,
     ]);
     await expect(

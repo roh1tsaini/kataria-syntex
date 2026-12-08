@@ -6,6 +6,10 @@ import { TriangleAlert, Trash } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { RawEntry, RawEntryKind } from "@kataria-syntex/shared/business";
+import {
+  isTooPreciseWeight,
+  weightPrecisionError,
+} from "@kataria-syntex/shared/raw-measurements";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   RawCreateSaveController,
@@ -87,15 +91,15 @@ function trimNumber(value: number): string {
   return String(Math.round(value * 1000) / 1000);
 }
 
-/** Parses a typed weight in the given unit; null when unusable. Rounds the
- *  kg result to 3 decimals — the stock unit's ceiling. */
+/** Parses a typed weight in the given unit; null when unusable. The kg
+ *  result keeps at most 3 decimals — the stock unit's ceiling. */
 function toKg(
   text: string,
   unit: WeightUnit,
   allowZero = false,
 ): number | null {
   const raw = text.trim();
-  if (!raw) return null;
+  if (!raw || isTooPreciseWeight(raw, unit)) return null;
   const value = Number(raw);
   if (!Number.isFinite(value) || (allowZero ? value < 0 : value <= 0))
     return null;
@@ -732,14 +736,18 @@ export function RawMaterialFormPage({
     const manualNetKg = netRaw ? toKg(netText, unit) : null;
     const netKg = calculatedNetKg ?? manualNetKg;
     if (netRaw && calculatedNetKg === null && manualNetKg === null) {
-      nextErrors.net = "Enter a valid net weight.";
+      nextErrors.net = isTooPreciseWeight(netText, unit)
+        ? weightPrecisionError(unit)
+        : "Enter a valid net weight.";
     } else if (netKg !== null && netKg < 0.001) {
       // Net comes from gross minus tare, so the fix is one of those two.
       nextErrors.gross = "Net weight must be above zero. Check gross and tare.";
     }
     const grossRaw = grossText.trim();
     if (grossRaw && grossKg === null) {
-      nextErrors.gross = "Enter a valid gross weight.";
+      nextErrors.gross = isTooPreciseWeight(grossText, unit)
+        ? weightPrecisionError(unit)
+        : "Enter a valid gross weight.";
     } else if (
       grossKg !== null &&
       tareText.trim() === "" &&
@@ -750,13 +758,17 @@ export function RawMaterialFormPage({
     }
     const tareRaw = tareText.trim();
     if (tareRaw && tareKg === null)
-      nextErrors.tare = "Enter a valid tare weight.";
+      nextErrors.tare = isTooPreciseWeight(tareText, unit)
+        ? weightPrecisionError(unit)
+        : "Enter a valid tare weight.";
     const receiptBags = toCount(bagsText);
     if (bagsText.trim() && receiptBags === null)
       nextErrors.bags = "Enter a valid non-negative whole number.";
     const eachBagRaw = eachBagText.trim();
     if (eachBagRaw && eachBagKg === null) {
-      nextErrors.eachBagKg = "Enter a valid each-bag weight.";
+      nextErrors.eachBagKg = isTooPreciseWeight(eachBagText, unit)
+        ? weightPrecisionError(unit)
+        : "Enter a valid each-bag weight.";
     } else if (
       eachBagKg !== null &&
       (receiptBags === null || receiptBags < 1)

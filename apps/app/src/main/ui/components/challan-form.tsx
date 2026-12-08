@@ -9,6 +9,10 @@ import {
 import { challanFieldsSchema } from "@kataria-syntex/shared/packing-challan";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtKg } from "@kataria-syntex/shared/format";
+import {
+  isTooPreciseWeight,
+  weightPrecisionError,
+} from "@kataria-syntex/shared/raw-measurements";
 import { randomId } from "@kataria-syntex/app-core/id";
 import {
   readNextChallanNumber,
@@ -169,8 +173,9 @@ function createItemRow(): ChallanItemDraft {
   };
 }
 
-/** A typed weight in kg, or null when blank or unreadable. */
+/** A typed weight in kg, or null when blank, unreadable or too precise. */
 function typedKg(text: string, unit: WeightUnit): number | null {
+  if (isTooPreciseWeight(text, unit)) return null;
   const value = parseNumberField(text);
   return value === null || Number.isNaN(value)
     ? null
@@ -226,10 +231,14 @@ function validateChallanRow(
     issues.cones = "Enter a whole number of cones.";
   }
   if (metrics.grossKg === null || metrics.grossKg <= 0) {
-    issues.grossKg = "Enter a gross weight of at least 0.001 kg.";
+    issues.grossKg = isTooPreciseWeight(row.grossKg, unit)
+      ? weightPrecisionError(unit)
+      : "Enter a gross weight of at least 0.001 kg.";
   }
   const rawLess = parseNumberField(row.lessKg);
-  if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
+  if (isTooPreciseWeight(row.lessKg, unit)) {
+    issues.lessKg = weightPrecisionError(unit);
+  } else if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
     issues.lessKg = "Enter zero or a valid tare weight.";
   }
   // Uses the same whole-gram weights as the net shown beside it.

@@ -68,17 +68,13 @@ function contextSnapshot(
   };
 }
 
+// Identity only: a permission or role bump for the same user and company
+// must not orphan a save.
 function sameContext(
   a: RawCreateSaveContext,
   b: RawCreateSaveContext,
 ): boolean {
-  return (
-    a.userId === b.userId &&
-    a.companyId === b.companyId &&
-    a.permissionVersion === b.permissionVersion &&
-    a.role === b.role &&
-    a.workRoleVersion === b.workRoleVersion
-  );
+  return a.userId === b.userId && a.companyId === b.companyId;
 }
 
 function matchesSend(input: JobSendInput, send: JobSend): boolean {

@@ -199,7 +199,8 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S21 — Partially addressed: Electron IPC origin check and raw-token bridge
 
 - **Current code:** [isTrustedSender](apps/app/electron/main.ts) now requires a non-null `senderFrame` matching `mainFrame` and the exact packaged `app://bundle` origin (or `http://localhost:1420` in development).
-- **Remaining hardening:** `isInternalUrl` still permits `API_ORIGIN` alongside `app://bundle`, and `kc:get-token` still exposes the raw bearer token to the trusted packaged renderer frame. Keeping remote navigation outside the privileged window and minimizing raw-token reads remain recommended hardening checks for packaged builds.
+- **Navigation and bridge:** the packaged main window `will-navigate` handler allows only `app://bundle` through `isInternalUrl` in [main.ts](apps/app/electron/main.ts); the hidden print window in [main.ts](apps/app/electron/main.ts) and the hidden PDF window in [window.ts](apps/app/electron/whatsapp/window.ts) block navigation, frame navigation and redirects except for their own data URL. `kc:api` in [main.ts](apps/app/electron/main.ts) drops renderer-supplied `Authorization` (main attaches its own token after filtering), caps the body size, and sets `redirect: "error"`. The WhatsApp session permission check handler in [window.ts](apps/app/electron/whatsapp/window.ts) requires the active visible guest and denies passive `media`.
+- **Remaining hardening:** `kc:get-token` still exposes the raw bearer token to the trusted packaged renderer frame. Minimizing raw-token reads remains a recommended hardening check for packaged builds.
 
 ### S22 — Medium/High: update integrity depends heavily on release hosting access
 
@@ -211,8 +212,8 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S23 — Medium: operational credentials have a large shared blast radius
 
 - [Deploy workflow](.github/workflows/pipeline.yml) uses `TIDB_DATABASE_URL` for migrations and the runtime Worker secret; the same Cloudflare deploy token serves website, app and release publication. Actual grants/account MFA/branch protection were not inspected.
-- **Recommended:** separate least-privilege runtime SQL credentials from DDL/migration credentials; restrict deploy/publication token scope where supported, protect owner accounts with strong MFA and recovery, and pin third-party CI actions to reviewed immutable commits. Keep release keys out of pull-request jobs.
-- Current positives: workflow defaults to read-only repository content permission, uses `pull_request` rather than `pull_request_target`, freezes the lockfile and gates deployment. Mutable action tags remain a supply-chain hardening opportunity, not proof of compromise.
+- **Recommended:** separate least-privilege runtime SQL credentials from DDL/migration credentials; restrict deploy/publication token scope where supported, and protect owner accounts with strong MFA and recovery. Keep release keys out of pull-request jobs.
+- Current positives: workflow defaults to read-only repository content permission, uses `pull_request` rather than `pull_request_target`, freezes the lockfile and gates deployment. Third-party GitHub Actions are pinned to full commit SHAs, with the major version kept as a trailing comment, in [.github/workflows/pipeline.yml](.github/workflows/pipeline.yml), [.github/actions/setup-workspace/action.yml](.github/actions/setup-workspace/action.yml), and [.github/actions/setup-playwright/action.yml](.github/actions/setup-playwright/action.yml).
 - Alternative: retain shared credentials for setup simplicity; one credential then retains broader authority than a runtime request needs.
 
 ### S24 — Locally implemented: capped private diagnostics

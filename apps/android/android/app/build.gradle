@@ -122,6 +122,31 @@ android {
     }
 }
 
+// A release assembly without keystore.properties produces an unsigned APK
+// that no phone will install. Warn loudly instead of failing: local and CI
+// verification jobs legitimately assemble release without the signing
+// secrets, and failing them would break verification — not signing. The
+// warning fires only for release tasks that actually run, so debug builds and
+// IDE sync stay quiet. The keystore check runs here, at configuration time,
+// and the task action holds just its boolean result:
+// org.gradle.configuration-cache=true cannot store a task-graph walk, and an
+// execution-time file read would make the cached build depend on state Gradle
+// never recorded.
+final boolean keystorePresent = propsFile.exists()
+tasks.matching { it.name.contains('Release') }.configureEach {
+    doFirst { task ->
+        if (!keystorePresent) {
+            // Task logger on purpose: the closure's own `logger` could resolve
+            // to the build script, and reading the project at execution time
+            // is exactly what the configuration cache refuses to store.
+            task.logger.warn(
+                'keystore.properties not found: release assembly will produce an UNSIGNED APK. ' +
+                'Write apps/android/android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword) to sign release builds.'
+            )
+        }
+    }
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'

@@ -124,6 +124,19 @@ export type PvcTubeLedger = {
 
 export type PvcTubeItemList = { items: PvcTubeItem[] };
 
+/** Keyset position in ledger order (date, createdAt, id), newest first. */
+export type PvcTubeLedgerCursor = {
+  beforeDate: string;
+  beforeCreatedAt?: string;
+  beforeId: string;
+};
+
+/** One ledger page with the cursor for the next older page. */
+export type PvcTubeLedgerPage = PvcTubeLedger & {
+  hasMore: boolean;
+  nextCursor: PvcTubeLedgerCursor | null;
+};
+
 export function pvcTubeTotals(
   item: { openingKg: number },
   entries: readonly Pick<

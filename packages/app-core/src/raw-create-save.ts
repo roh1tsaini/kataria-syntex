@@ -165,17 +165,14 @@ function normalizeContext(
   };
 }
 
+// Identity only: a permission or role bump for the same user and company
+// must not orphan a save. Losing the permission entirely still invalidates,
+// because readCurrentContext then returns null.
 function sameContext(
   left: RawCreateSaveContext,
   right: RawCreateSaveContext,
 ): boolean {
-  return (
-    left.userId === right.userId &&
-    left.companyId === right.companyId &&
-    left.permissionVersion === right.permissionVersion &&
-    left.role === right.role &&
-    left.workRoleVersion === right.workRoleVersion
-  );
+  return left.userId === right.userId && left.companyId === right.companyId;
 }
 
 function normalizePayload(

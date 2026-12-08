@@ -21,7 +21,7 @@ import type { AuthContext } from "../auth/session";
 import { companies, jobSends } from "../db/schema";
 import { workerSendBalances } from "../db/worker-returns";
 import { hasOpenMissingCases } from "../db/worker-missing";
-import type { Database, Db } from "../lib/db";
+import type { Database } from "../lib/db";
 import { changedRows } from "../lib/db";
 import { executeStockOperation } from "../lib/stock-operation";
 import { JobWorkError } from "./job-work-calculations";
@@ -178,40 +178,6 @@ function normalizeSendIds(sendIds: string[]): string[] {
   const ids = [...new Set(parsed.data)].sort();
   if (ids.length > 200) throw new JobWorkError("invalid_job_work");
   return ids;
-}
-
-export async function readWorkerSendBalancesInTransaction(
-  tx: Db,
-  companyId: string,
-  sendIds: string[],
-): Promise<Record<string, WorkerSendBalanceRecord>> {
-  if (sendIds.length === 0) return {};
-
-  const sendRows = await tx
-    .select()
-    .from(jobSends)
-    .where(
-      and(eq(jobSends.companyId, companyId), inArray(jobSends.id, sendIds)),
-    )
-    .orderBy(asc(jobSends.id));
-  if (sendRows.length !== sendIds.length)
-    throw new JobWorkError("invalid_job_work");
-
-  const sends = sendRows.map((row) => canonicalSend(row, companyId));
-  const projections = await tx
-    .select()
-    .from(workerSendBalances)
-    .where(inArray(workerSendBalances.sendId, sendIds))
-    .orderBy(asc(workerSendBalances.sendId));
-  const projectionById = new Map(
-    projections.map((projection) => [projection.sendId, projection]),
-  );
-  return Object.fromEntries(
-    sends.map((send) => [
-      send.id,
-      resolveSendBalance(send, projectionById.get(send.id) ?? null),
-    ]),
-  );
 }
 
 /** Read-only: canonical sends and their projection start together, no transaction. */

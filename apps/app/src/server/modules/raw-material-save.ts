@@ -33,7 +33,6 @@ import {
   lockRawSnapshot,
   readEntry,
   resolveOwner,
-  resolveOwnerConcurrently,
 } from "./raw-material-data";
 import {
   guardOrdinaryRawEdit,
@@ -233,8 +232,6 @@ export async function createRawEntry(
 
 export type RawSaveResult =
   | { status: "saved"; entry: RawEntry }
-  | { status: "not_found" }
-  | { status: "invalid_field"; field: RawSaveFieldError["field"] }
   /** The row vanished between the write and the read back: a server fault. */
   | { status: "unreadable" };
 
@@ -243,38 +240,21 @@ export type RawSaveResult =
 export type RawRestoreResult =
   { status: "saved"; entry: RawEntry } | { status: "unreadable" };
 
-/** Rewrites receipt fields, its batch and a new history version. */
+/**
+ * Rewrites receipt fields, its batch and a new history version. The receipt is
+ * locked first, then supplier and owner liveness is revalidated inside the same
+ * transaction, so a master binned after the form loaded fails the save instead
+ * of slipping through a stale pre-transaction read. Master rows are read
+ * without a row lock: a master binned after that revalidation and before the
+ * commit is not blocked by it.
+ */
 export async function editRawEntry(
   db: Database,
   auth: AuthContext,
   id: string,
   body: z.infer<typeof rawEntryInputSchema>,
+  companyId?: string,
 ): Promise<RawSaveResult> {
-  // Record scope, supplier and owner are independent reads.
-  const [currentRows, supplierRows, owner] = await Promise.all([
-    db
-      .select({ batchId: rawEntries.batchId })
-      .from(rawEntries)
-      .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt))),
-    body.supplierId
-      ? db
-          .select({ id: parties.id })
-          .from(parties)
-          .where(
-            and(eq(parties.id, body.supplierId), isNull(parties.deletedAt)),
-          )
-      : [],
-    resolveOwnerConcurrently(db, body.ownerId),
-  ]);
-  const current = currentRows[0];
-  if (!current) return { status: "not_found" };
-
-  const supplier = supplierRows[0];
-  if (body.supplierId !== null && !supplier) {
-    return { status: "invalid_field", field: "supplierId" };
-  }
-  if (!owner) return { status: "invalid_field", field: "ownerId" };
-
   const { netKg, grossKg, tareKg, eachBagKg } = rawSaveWeights(body);
   const now = toIso(new Date());
   const snapshot: RawSnapshot = {
@@ -300,6 +280,18 @@ export async function editRawEntry(
 
   await businessTransaction(db, auth, "receipts.manage", async (tx) => {
     const previous = await lockRawSnapshot(tx, id);
+    if (companyId !== undefined && previous.companyId !== companyId)
+      throw new HistoryError("not_found", 404);
+    if (body.supplierId !== null) {
+      const [supplier] = await tx
+        .select({ id: parties.id })
+        .from(parties)
+        .where(and(eq(parties.id, body.supplierId), isNull(parties.deletedAt)))
+        .limit(1);
+      if (!supplier) throw new RawSaveFieldError("supplierId");
+    }
+    const owner = await resolveOwner(tx, body.ownerId);
+    if (!owner) throw new RawSaveFieldError("ownerId");
     await guardOrdinaryRawEdit(tx, previous, snapshot);
     await tx
       .update(rawEntries)
@@ -333,7 +325,7 @@ export async function editRawEntry(
         stockRevision: nextRawStockRevision(previous.stock.stockRevision),
         updatedAt: now,
       })
-      .where(eq(batches.id, current.batchId));
+      .where(eq(batches.id, previous.batchId));
     await appendVersion(tx, {
       entity: "raw_entry",
       recordId: id,
@@ -355,6 +347,7 @@ export async function deleteRawEntry(
   db: Database,
   auth: AuthContext,
   id: string,
+  companyId?: string,
 ): Promise<{ status: "deleted" } | { status: "not_found" }> {
   const rows = await db
     .select(joined)
@@ -368,6 +361,8 @@ export async function deleteRawEntry(
   const now = toIso(new Date());
   await businessTransaction(db, auth, "receipts.manage", async (tx) => {
     const previous = await lockRawSnapshot(tx, id);
+    if (companyId !== undefined && previous.companyId !== companyId)
+      throw new HistoryError("not_found", 404);
     const [movement] = await tx
       .select({ id: operationBatchAllocations.recordId })
       .from(operationBatchAllocations)
@@ -416,6 +411,7 @@ export async function restoreRawEntryVersion(
   auth: AuthContext,
   id: string,
   version: number,
+  companyId?: string,
 ): Promise<RawRestoreResult> {
   await businessTransaction(
     db,
@@ -423,6 +419,8 @@ export async function restoreRawEntryVersion(
     ["receipts.manage", "history.restore"],
     async (tx) => {
       const current = await lockRawSnapshot(tx, id);
+      if (companyId !== undefined && current.companyId !== companyId)
+        throw new HistoryError("not_found", 404);
       const stored = await retainedVersion(tx, "raw_entry", id, version);
       if (!stored) throw new HistoryError("not_found", 404);
       const parsed = rawEntryInputSchema.safeParse(

@@ -51,6 +51,16 @@ import { operationBinItem } from "./operation-records";
 export const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * Code-unit comparison, mirroring the SQL side: titles order by
+ * `lower(title)` and cursors compare that same lowered value, so the JS merge
+ * of the three table batches must not use locale-aware ordering, which would
+ * disagree with SQL at page boundaries.
+ */
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function compareRecycleItems(
   a: RecycleItem,
   b: RecycleItem,
@@ -63,16 +73,16 @@ function compareRecycleItems(
     if (a.purgeAt !== b.purgeAt && (a.purgeAt === null || b.purgeAt === null)) {
       return a.purgeAt === null ? 1 : -1;
     }
-    compared = (a.purgeAt ?? "").localeCompare(b.purgeAt ?? "");
+    compared = compareText(a.purgeAt ?? "", b.purgeAt ?? "");
   } else if (sort === "title") {
-    compared = a.title.toLowerCase().localeCompare(b.title.toLowerCase());
+    compared = compareText(a.title.toLowerCase(), b.title.toLowerCase());
   } else {
-    compared = a.deletedAt.localeCompare(b.deletedAt);
+    compared = compareText(a.deletedAt, b.deletedAt);
   }
   return (
     dir * compared ||
-    b.deletedAt.localeCompare(a.deletedAt) ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    compareText(b.deletedAt, a.deletedAt) ||
+    compareText(a.id, b.id)
   );
 }
 

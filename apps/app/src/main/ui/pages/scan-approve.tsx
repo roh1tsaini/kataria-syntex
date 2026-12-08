@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { CircleCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { api } from "@kataria-syntex/app-core/api";
@@ -24,6 +24,7 @@ import {
   FieldError,
   FieldLabel,
 } from "@/ui/components/ui/field";
+import { toast } from "@/ui/components/toast";
 import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
@@ -66,7 +67,17 @@ export function ScanApprovePage() {
     };
   }, [status, isOwner, id, reloadToken]);
 
-  if (!id || status === "guest")
+  // A signed-in staff member is sent home; say why once before the redirect.
+  const ownerToastShown = useRef(false);
+  useEffect(() => {
+    if (status !== "authed" || isOwner || ownerToastShown.current) return;
+    ownerToastShown.current = true;
+    toast.info("Only the owner can approve a sign-in.");
+  }, [status, isOwner]);
+
+  if (!id) return <Navigate to="/" replace />;
+
+  if (status === "guest")
     return (
       <Navigate
         to={`/auth?next=${encodeURIComponent(`/login/scan/${id}`)}`}
@@ -75,7 +86,7 @@ export function ScanApprovePage() {
     );
 
   if (status === "loading") return <ScanApproveSkeleton />;
-  if (!isOwner) return <Navigate to="/" replace />;
+  if (status === "authed" && !isOwner) return <Navigate to="/" replace />;
 
   const infoLoaded = info !== null && !infoError;
   const target = user?.id;

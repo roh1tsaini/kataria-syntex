@@ -217,6 +217,67 @@ describe("PVC-tube routes", () => {
     expect(await response.json()).toEqual({ error: "invalid_request" });
   });
 
+  test("an unknown operation receipt resolves as unknown", async () => {
+    spyOn(globalThis, "fetch").mockImplementation((async (
+      _input: unknown,
+      init?: RequestInit,
+    ) => {
+      const body = init?.body?.toString() ?? "";
+      return /stock_operations/.test(body)
+        ? emptyReply()
+        : session(["pvc.manage"]);
+    }) as unknown as typeof fetch);
+    const response = await app.request(
+      `/api/pvc-tubes/operations/${crypto.randomUUID()}`,
+      { headers: jsonHeaders },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "unknown" });
+  });
+
+  test("ledger pagination params are validated before any business read", async () => {
+    for (const suffix of [
+      "?limit=0",
+      "?limit=101",
+      "?beforeDate=2026-11-24",
+      // Date and id without the creation time would skip same-day entries.
+      "?beforeDate=2026-11-24&beforeId=tube-1",
+      "?beforeCreatedAt=2026-11-24T10:00:00.000Z&beforeId=tube-1",
+    ]) {
+      const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        session(["pvc.manage"]),
+      );
+      const response = await app.request(
+        `/api/pvc-tubes/items/tube-1${suffix}`,
+        { headers: jsonHeaders },
+        databaseEnv,
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid_request" });
+      expect(transport).toHaveBeenCalledTimes(1);
+      transport.mockRestore();
+    }
+  });
+
+  test("a whole ledger cursor reaches the ledger read", async () => {
+    spyOn(globalThis, "fetch").mockImplementation((async (
+      _input: unknown,
+      init?: RequestInit,
+    ) =>
+      tubeQuery(init?.body?.toString())
+        ? emptyReply()
+        : session(["pvc.manage"])) as unknown as typeof fetch);
+    const response = await app.request(
+      "/api/pvc-tubes/items/tube-1?beforeDate=2026-11-24&beforeCreatedAt=2026-11-24T10%3A00%3A00.000Z&beforeId=tube-1",
+      { headers: jsonHeaders },
+      databaseEnv,
+    );
+    // The fixture tube does not exist, so passing validation reads as 404.
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "not_found" });
+  });
+
   test("an unknown ledger id is a 404", async () => {
     spyOn(globalThis, "fetch").mockImplementation((async (
       _input: unknown,

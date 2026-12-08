@@ -33,7 +33,7 @@ const RELEASE_CONTENT_TYPES: Record<string, string> = {
   ".blockmap": "application/octet-stream",
   ".yml": "application/yaml",
   ".json": "application/json",
-  ".AppImage": "application/x-executable",
+  ".appimage": "application/x-executable",
 };
 
 export function releaseContentType(key: string): string {

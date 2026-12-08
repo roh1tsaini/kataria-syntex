@@ -35,6 +35,7 @@ import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { executeStockOperation } from "../lib/stock-operation";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
+import { tagPartyByUse } from "./masters";
 import { getOrder, hydrateOrders, OrderError } from "./orders";
 
 type Input = OrderCreateInput | OrderUpdateInput;
@@ -75,7 +76,7 @@ async function validateDeniers(
   if ([...wanted].some((name) => !active.has(name)))
     throw new OrderError("invalid_request", 400, "lines");
 }
-async function validateInput(tx: Transaction, input: Input) {
+async function validateInput(tx: Transaction, input: Input, userId: string) {
   const [party] = await tx
     .select()
     .from(parties)
@@ -84,10 +85,7 @@ async function validateInput(tx: Transaction, input: Input) {
   if (!party) throw new OrderError("invalid_request", 400, "partyId");
   const tags = parseTags(party.tags);
   if (!tags.includes("customer"))
-    await tx
-      .update(parties)
-      .set({ tags: JSON.stringify([...tags, "customer"]) })
-      .where(eq(parties.id, party.id));
+    await tagPartyByUse(tx, party.id, "customer", userId);
   let deliveryLocationName: string | null = null;
   let deliveryLocationAddress: string | null = null;
   if (input.deliveryLocationId !== null) {
@@ -159,7 +157,7 @@ export async function createOrder(
         .for("update");
       if (!company) throw new OrderError("invalid_request", 400, "companyId");
       await validateDeniers(tx, input.lines);
-      const fields = await validateInput(tx, input);
+      const fields = await validateInput(tx, input, auth.userId);
       const [seq] = await tx
         .select()
         .from(orderSequences)
@@ -257,7 +255,7 @@ export async function updateOrder(
     )
       throw new OrderError("invalid_order_transition", 409);
     await validateDeniers(tx, input.lines, existing);
-    const fields = await validateInput(tx, input);
+    const fields = await validateInput(tx, input, auth.userId);
     const byId = new Map(existing.map((line) => [line.id, line]));
     const now = new Date().toISOString();
     const nextLines = input.lines.map((line, position) => {
@@ -337,6 +335,16 @@ export async function changeOrderStatus(
       !lines.some((line) => line.id === action.lineId)
     )
       throw new OrderError("not_found", 404);
+    // A line action carries no cancel scope, so cancelling a completed
+    // line must go through the order-level cancel choice.
+    if (
+      action.target === "line" &&
+      action.status === "cancelled" &&
+      lines.some(
+        (line) => line.id === action.lineId && line.status === "completed",
+      )
+    )
+      throw new OrderError("invalid_order_transition", 409);
     for (const line of lines) {
       let change = false;
       if (action.target === "line") {
@@ -534,6 +542,7 @@ export async function restoreOrderVersion(
       if (!party) throw new OrderError("invalid_request", 400, "partyId");
       await validateColors(tx, snapshot.lines);
       const before = await hydrated(tx, row);
+      await validateDeniers(tx, snapshot.lines, before.lines);
       const [location] =
         snapshot.deliveryLocationId === null
           ? []

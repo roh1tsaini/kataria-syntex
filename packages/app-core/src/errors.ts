@@ -81,7 +81,6 @@ const SERVER_MESSAGES = {
   unauthorized: "Your session expired. Sign in again.",
   // auth / otp
   invalid_code: "That code was not accepted. Check it and try again.",
-  otp_expired: "That code has expired. Request a new one.",
   rate_limited: "Too many attempts. Wait a moment and try again.",
   auth_not_ready: "Sign-in is not ready. Ask the owner to set it up.",
   recent_totp_required: "Confirm with your authenticator code to continue.",

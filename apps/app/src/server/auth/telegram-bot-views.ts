@@ -20,7 +20,7 @@ import {
   telegramCompactId,
   telegramCompactHash,
 } from "./telegram-input";
-import { AuthFlowError } from "./errors";
+import { AuthFlowError, AuthorizationError } from "./errors";
 import { isTelegramPrimaryOwner } from "./telegram-authority";
 
 const back: TelegramInlineButton[] = [
@@ -335,16 +335,40 @@ export async function botEventList(
   );
 }
 
-export async function botDiagnosticList(
+/** Shown only when the owner authority recheck cannot reach TiDB. */
+const DIAGNOSTIC_AUTHORITY_WARNING =
+  "Database unreachable; owner authority could not be re-verified.";
+
+/**
+ * The primary owner goes through the same database authority recheck as any
+ * other administrator: the configured owner account must still be an active
+ * super admin in TiDB. A rejected or changed account always fails closed. Only
+ * a TiDB read that cannot answer at all falls back to the D1 diagnostics store,
+ * and only for the primary Telegram owner, so /logs still works in an outage.
+ */
+async function recheckDiagnosticAuthority(
   context: BotContext,
-  cursor?: string,
-): Promise<void> {
-  if (!isTelegramPrimaryOwner(context.env, context.actor))
+): Promise<string | null> {
+  try {
     await managementRead(
       context.db,
       botManagementActor(context),
       async () => undefined,
     );
+    return null;
+  } catch (error) {
+    if (error instanceof AuthorizationError || error instanceof AuthFlowError)
+      throw error;
+    if (!isTelegramPrimaryOwner(context.env, context.actor)) throw error;
+    return DIAGNOSTIC_AUTHORITY_WARNING;
+  }
+}
+
+export async function botDiagnosticList(
+  context: BotContext,
+  cursor?: string,
+): Promise<void> {
+  const warning = await recheckDiagnosticAuthority(context);
   const page = await listDiagnostics(context.env.DIAGNOSTICS_DB, cursor);
   const keyboard: TelegramInlineButton[][] = [];
   if (page.nextCursor)
@@ -355,20 +379,17 @@ export async function botDiagnosticList(
       },
     ]);
   keyboard.push([{ text: "Refresh logs", callback_data: "menu:logs" }], back);
-  await botReply(
-    context,
-    !page.available
-      ? "Failure logs are currently unavailable. Management history is separate and remains available through /events."
-      : page.items.length
-        ? page.items
-            .map(
-              (item) =>
-                `${item.code} · ${item.platform}\n${item.route} · ${item.occurrences} occurrence(s)\nLast seen: ${new Date(item.lastSeen).toISOString()}\nReference: ${item.correlationId}`,
-            )
-            .join("\n\n")
-        : "No recent failure logs.",
-    keyboard,
-  );
+  const text = !page.available
+    ? "Failure logs are currently unavailable. Management history is separate and remains available through /events."
+    : page.items.length
+      ? page.items
+          .map(
+            (item) =>
+              `${item.code} · ${item.platform}\n${item.route} · ${item.occurrences} occurrence(s)\nLast seen: ${new Date(item.lastSeen).toISOString()}\nReference: ${item.correlationId}`,
+          )
+          .join("\n\n")
+      : "No recent failure logs.";
+  await botReply(context, warning ? `${warning}\n\n${text}` : text, keyboard);
 }
 
 export const BOT_PERMISSION_HELP = WORK_ROLE_PERMISSION_CATALOG.map(

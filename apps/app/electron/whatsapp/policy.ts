@@ -103,17 +103,17 @@ export function allowWhatsAppPermission(
   }
 }
 
-/** Permission checks (queries) never grant anything by themselves; media
- *  still goes through the request handler's gesture rule. */
+/** Permission checks (queries) never grant anything by themselves. Media
+ *  is denied here outright, so camera and microphone can only ever be
+ *  granted by the request handler's gesture rule; notifications and
+ *  copying text need no gesture and may be reported as allowed. */
 export function checkWhatsAppPermission(
   permission: string,
   requestingUrl: string,
 ): boolean {
   if (!isWhatsAppAppUrl(requestingUrl)) return false;
   return (
-    permission === "notifications" ||
-    permission === "clipboard-sanitized-write" ||
-    permission === "media"
+    permission === "notifications" || permission === "clipboard-sanitized-write"
   );
 }
 

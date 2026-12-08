@@ -77,6 +77,7 @@ function selectedFields(query: string): Field[] {
 function installColourProgramDb(
   existingEntry: Row | null,
   permissions: string[] = ["job_work.manage"],
+  historyRow?: Row | null,
 ) {
   const tables: Record<string, Row> = {
     users: {
@@ -118,6 +119,7 @@ function installColourProgramDb(
     cp_delivery_party: { name: "Apex Fabrics" },
     cp_broker: { name: "Mehta Agents" },
     ...(existingEntry ? { colour_program_entries: existingEntry } : {}),
+    ...(historyRow ? { history: historyRow } : {}),
   };
 
   // Edits re-check the picked parties and their usage tags, so a party read
@@ -501,6 +503,54 @@ describe("Color program write locks", () => {
       .map((query) => /'([^']+)'/.exec(query)?.[1] ?? "");
     expect(lockedParties).toEqual(["party-2", "party-3", "worker-2"]);
   });
+});
+
+describe("Color program entry history", () => {
+  const snapshot = {
+    date: "2026-11-26",
+    workerId: "worker-1",
+    denier: "300 LICHI",
+    colorId: "color-1",
+    deliveryPartyId: "party-1",
+    brokerId: "broker-1",
+    plannedKg: 120.5,
+    notes: "First batch",
+  };
+
+  test.each([
+    ["a stored null", "null"],
+    ["a database null", null],
+  ])(
+    "a created entry reads back with before null (%s)",
+    async (_name, before) => {
+      installColourProgramDb(storedEntryRow, ["job_work.manage"], {
+        version: 1,
+        kind: "create",
+        at: nowIso,
+        data: JSON.stringify(snapshot),
+        before_data: before,
+      });
+
+      const response = await app.request(
+        `/api/job-work/colour-program/${entryId}/history`,
+        { headers: jsonHeaders },
+        env,
+      );
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        versions: {
+          kind: string;
+          before: unknown;
+          data: { plannedKg: number };
+        }[];
+      };
+      expect(body.versions).toHaveLength(1);
+      expect(body.versions[0]?.kind).toBe("create");
+      expect(body.versions[0]?.before).toBeNull();
+      expect(body.versions[0]?.data.plannedKg).toBe(120.5);
+    },
+  );
 });
 
 describe("Color program entry delete", () => {

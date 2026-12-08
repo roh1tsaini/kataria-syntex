@@ -169,7 +169,7 @@
    and solid fallbacks as a work form's save bar, full width with the primary
    action on top. */
 @media (width < 768px) {
-  :root:has(.perm-setup) {
+  :root[data-perm-setup] {
     scroll-padding-bottom: calc(
       var(--control-h-lg) * 2 + var(--space-2) + var(--surface-padding) * 2 +
         var(--safe-area-inset-bottom)

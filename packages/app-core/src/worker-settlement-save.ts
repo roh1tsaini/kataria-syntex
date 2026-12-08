@@ -134,17 +134,13 @@ function normalizeContext(
   };
 }
 
+// Identity only: a permission or role bump for the same user and company
+// must not orphan a save.
 function sameContext(
   left: WorkerSettlementSaveContext,
   right: WorkerSettlementSaveContext,
 ): boolean {
-  return (
-    left.userId === right.userId &&
-    left.companyId === right.companyId &&
-    left.permissionVersion === right.permissionVersion &&
-    left.role === right.role &&
-    left.workRoleVersion === right.workRoleVersion
-  );
+  return left.userId === right.userId && left.companyId === right.companyId;
 }
 
 function normalizeInput(value: unknown): WorkerMonthlySettlementAction | null {
@@ -236,6 +232,19 @@ function parseLookup(value: unknown): OperationLookup | null {
     : null;
 }
 
+function rejectionState(
+  reason: RejectionReason,
+  error: WorkerSettlementSaveError,
+  freshInputRequired?: true,
+): WorkerSettlementSaveState {
+  return {
+    status: "rejected",
+    reason,
+    error,
+    ...(freshInputRequired ? { freshInputRequired } : {}),
+  };
+}
+
 export class WorkerSettlementSaveController {
   private readonly readCurrentContext: () => WorkerSettlementSaveContext | null;
   private intent: Intent | null = null;
@@ -266,10 +275,12 @@ export class WorkerSettlementSaveController {
         return Promise.resolve(this.invalidateIntent());
       if (JSON.stringify(this.intent.input) !== JSON.stringify(input))
         return Promise.resolve(
-          this.reject("payload_mismatch", PAYLOAD_MISMATCH),
+          rejectionState("payload_mismatch", PAYLOAD_MISMATCH),
         );
       if (this.active) return this.active;
       if (this.state.status === "committed") return Promise.resolve(this.state);
+      if (this.state.status === "rejected" && this.state.freshInputRequired)
+        return Promise.resolve(this.state);
       return this.state.status === "checking" || this.retryBlocked
         ? this.runCheck(this.intent)
         : this.runPost();
@@ -296,6 +307,8 @@ export class WorkerSettlementSaveController {
   retry(): Promise<WorkerSettlementSaveState> {
     if (this.disposed || !this.intent) return Promise.resolve(this.state);
     if (this.active) return this.active;
+    if (this.state.status === "rejected" && this.state.freshInputRequired)
+      return Promise.resolve(this.state);
     return this.retryBlocked ? this.runCheck(this.intent) : this.runPost();
   }
 
@@ -342,12 +355,7 @@ export class WorkerSettlementSaveController {
     error: WorkerSettlementSaveError,
     freshInputRequired?: true,
   ): WorkerSettlementSaveState {
-    this.state = {
-      status: "rejected",
-      reason,
-      error,
-      ...(freshInputRequired ? { freshInputRequired } : {}),
-    };
+    this.state = rejectionState(reason, error, freshInputRequired);
     return this.state;
   }
 

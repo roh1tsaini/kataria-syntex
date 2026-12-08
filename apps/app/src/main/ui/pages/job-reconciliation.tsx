@@ -260,6 +260,10 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+function priorUnweighedNote(count: number): string {
+  return `Includes ${plural(count, "earlier unweighed return", "earlier unweighed returns")} from prior months`;
+}
+
 /** Gain yarn always has a figure, so a zero prints as 0 in both the body rows
  * and the total row. */
 function gainFigure(
@@ -471,6 +475,10 @@ function summaryMetrics(statement: WorkerMonthlyStatement | null) {
       label: "Opening",
       value: totals ? signedFigure(totals.openingKg) : undefined,
       unit: "kg",
+      detail:
+        totals && totals.priorUnweighedReturnCount > 0
+          ? priorUnweighedNote(totals.priorUnweighedReturnCount)
+          : undefined,
     },
     {
       label: "Gain yarn",
@@ -702,6 +710,7 @@ function StatementLoading({
 /** Shared phone facts grid for quality balance cards and the Total card. */
 function QualityCardFacts({
   openingKg,
+  priorUnweighedReturnCount,
   outKg,
   returnedKg,
   gainKg,
@@ -711,6 +720,7 @@ function QualityCardFacts({
   diffClosingKg,
 }: {
   openingKg: number;
+  priorUnweighedReturnCount: number;
   outKg: number;
   returnedKg: number;
   gainKg: number;
@@ -723,7 +733,14 @@ function QualityCardFacts({
     <dl className="job-facts job-reconciliation-card-facts">
       <div>
         <dt>Opening</dt>
-        <dd>{signedKgText(openingKg)}</dd>
+        <dd>
+          {signedKgText(openingKg)}
+          {priorUnweighedReturnCount > 0 && (
+            <p className="job-fact-note">
+              {priorUnweighedNote(priorUnweighedReturnCount)}
+            </p>
+          )}
+        </dd>
       </div>
       <div>
         <dt>Out</dt>
@@ -803,6 +820,12 @@ function QualityBalanceSection({
         <p>
           Weights only, no prices. Closing tracks opening stock plus yarn sent
           and gain, minus returns and settlements.
+          {statement.totals.priorUnweighedReturnCount > 0 && (
+            <>
+              {" "}
+              {priorUnweighedNote(statement.totals.priorUnweighedReturnCount)}.
+            </>
+          )}
         </p>
       </div>
       <RegisterCard>
@@ -840,6 +863,7 @@ function QualityBalanceSection({
                 </RegisterCardHeader>
                 <QualityCardFacts
                   openingKg={row.openingKg}
+                  priorUnweighedReturnCount={row.priorUnweighedReturnCount}
                   outKg={row.outKg}
                   returnedKg={row.returnedKg}
                   gainKg={row.gainKg}
@@ -871,6 +895,9 @@ function QualityBalanceSection({
               </RegisterCardHeader>
               <QualityCardFacts
                 openingKg={statement.totals.openingKg}
+                priorUnweighedReturnCount={
+                  statement.totals.priorUnweighedReturnCount
+                }
                 outKg={statement.totals.outKg}
                 returnedKg={statement.totals.returnedKg}
                 gainKg={statement.totals.gainKg}
@@ -921,7 +948,14 @@ function QualityBalanceSection({
                     <td className="font-medium text-foreground">
                       {row.quality}
                     </td>
-                    <td className="numeric">{signedFigure(row.openingKg)}</td>
+                    <td className="numeric">
+                      {signedFigure(row.openingKg)}
+                      {row.priorUnweighedReturnCount > 0 && (
+                        <div className="table-secondary">
+                          {priorUnweighedNote(row.priorUnweighedReturnCount)}
+                        </div>
+                      )}
+                    </td>
                     <td className="numeric">{fmtKg(row.outKg)}</td>
                     <td className="numeric">{fmtKg(row.returnedKg)}</td>
                     <td className="numeric">{gainFigure(row)}</td>
@@ -959,6 +993,13 @@ function QualityBalanceSection({
                   <th scope="row">Total</th>
                   <td className="numeric">
                     {signedFigure(statement.totals.openingKg)}
+                    {statement.totals.priorUnweighedReturnCount > 0 && (
+                      <div className="table-secondary">
+                        {priorUnweighedNote(
+                          statement.totals.priorUnweighedReturnCount,
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td className="numeric">{fmtKg(statement.totals.outKg)}</td>
                   <td className="numeric">
@@ -1663,6 +1704,10 @@ function SettlementWorkPage({
   >(null);
 
   const controllerRef = useRef<WorkerSettlementSaveController | null>(null);
+  // A quality pick fills the closing-balance preset only into fields staff
+  // have not edited themselves.
+  const kindEditedRef = useRef(false);
+  const kgEditedRef = useRef(false);
   const actionInFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const committedRef = useRef(false);
@@ -1962,8 +2007,8 @@ function SettlementWorkPage({
                     (q) => q.quality === value,
                   );
                   const preset = defaultSettlementKgForRow(row);
-                  setKind(preset.kind);
-                  setKg(preset.kg);
+                  if (!kindEditedRef.current) setKind(preset.kind);
+                  if (!kgEditedRef.current) setKg(preset.kg);
                 }}
                 options={qualityPickerOptions}
                 error={fieldErrors.quality}
@@ -1983,7 +2028,10 @@ function SettlementWorkPage({
                       variant="ghost"
                       aria-pressed={kind === option}
                       data-choice-item=""
-                      onClick={() => setKind(option)}
+                      onClick={() => {
+                        kindEditedRef.current = true;
+                        setKind(option);
+                      }}
                     >
                       <SlidingChoiceIndicator active={kind === option} />
                       {SETTLEMENT_KIND[option].label}
@@ -1999,6 +2047,7 @@ function SettlementWorkPage({
                 label="Weight"
                 value={kg}
                 onChange={(value) => {
+                  kgEditedRef.current = true;
                   setKg(value);
                   if (fieldErrors.kg)
                     setFieldErrors((prev) => ({ ...prev, kg: undefined }));

@@ -182,6 +182,75 @@ export function changeWorkerResponsibility(
           if (input.kind === "declare") {
             if (row || current.closedAt !== null || input.date < send.date)
               throw new JobWorkError("job_work_conflict");
+            // A declaration cannot claim more than is still unaccounted on
+            // the send: sent minus what is known received, already settled
+            // as missing, or already open under another case.
+            const existingCases = await tx
+              .select({ data: workerMissingCases.data })
+              .from(workerMissingCases)
+              .where(
+                and(
+                  eq(workerMissingCases.companyId, send.companyId),
+                  eq(workerMissingCases.sendId, send.id),
+                ),
+              )
+              .for("update");
+            const toGrams = (value: number) => Math.round(value * 1000);
+            const existingRecords = existingCases.map((caseRow) =>
+              workerMissingCaseSchema.parse(JSON.parse(caseRow.data)),
+            );
+            // A known missing weight needs every return and settlement on the
+            // send to be weighed, and no open case still holding an unknown
+            // weight: claiming kg beside an unweighed portion would count the
+            // same loss twice. The cone branch below makes the same check.
+            const weightComparable =
+              current.unknownReturnCount === 0 &&
+              current.unknownMissingSettlementCount === 0 &&
+              !existingRecords.some(
+                (record) =>
+                  !record.state.open.empty && record.state.open.netKg === null,
+              );
+            if (input.quantity.netKg !== null && !weightComparable)
+              throw new JobWorkError("job_work_conflict");
+            const openKnownGrams = existingRecords.reduce<number>(
+              (sum, record) => sum + toGrams(record.state.open.netKg ?? 0),
+              0,
+            );
+            const unaccountedGrams = Math.max(
+              0,
+              toGrams(send.netKg) -
+                toGrams(current.receivedKnownNetKg) -
+                toGrams(current.settledMissingKnownNetKg) -
+                openKnownGrams,
+            );
+            if (
+              input.quantity.netKg !== null &&
+              toGrams(input.quantity.netKg) > unaccountedGrams
+            )
+              throw new JobWorkError("job_work_conflict");
+            const conesComparable =
+              input.quantity.cones !== null &&
+              send.cones !== null &&
+              current.sentCones !== null &&
+              input.coneRelation === "same" &&
+              current.unknownSameConeReturnCount === 0 &&
+              current.unknownMissingConeSettlementCount === 0 &&
+              current.nonComparableReturnCount === 0;
+            if (conesComparable) {
+              const openKnownCones = existingRecords.reduce<number>(
+                (sum, record) => sum + (record.state.open.cones ?? 0),
+                0,
+              );
+              const unaccountedCones = Math.max(
+                0,
+                (send.cones ?? 0) -
+                  current.returnedSameConesKnown -
+                  current.settledMissingSameConesKnown -
+                  openKnownCones,
+              );
+              if ((input.quantity.cones ?? 0) > unaccountedCones)
+                throw new JobWorkError("job_work_conflict");
+            }
             after = workerMissingCaseSchema.parse({
               id: input.caseId,
               companyId: send.companyId,

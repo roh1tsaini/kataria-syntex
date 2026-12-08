@@ -153,11 +153,17 @@ export async function listPartyMasters(
   return partyRecords(rows, delivery, workers);
 }
 
-/** Related reads are sequential so this also works inside the HTTP transaction. */
+/**
+ * Related reads are sequential so this also works inside the HTTP transaction.
+ * Color pickers that never read recipes pass `includeRecipes: false` so the
+ * large recipe JSON stays out of the read; the default keeps full records
+ * for the color-recipes page and detail reads.
+ */
 export async function listMasters(
   db: Db,
   kind: MasterKind,
   id?: string | readonly string[],
+  options?: { includeRecipes?: boolean },
 ): Promise<MasterRecord[]> {
   switch (kind) {
     case "company": {
@@ -203,6 +209,29 @@ export async function listMasters(
       );
     }
     case "color": {
+      if (options?.includeRecipes === false) {
+        const rows = await db
+          .select({
+            id: colors.id,
+            name: colors.name,
+            code: colors.code,
+            partyId: colors.partyId,
+            notes: colors.notes,
+            isDark: colors.isDark,
+            shadeSystem: colors.shadeSystem,
+            depth: colors.depth,
+            defaultQualityId: colors.defaultQualityId,
+            aliases: colors.aliases,
+            recipes: sql<string>`'[]'`,
+            createdAt: colors.createdAt,
+            updatedAt: colors.updatedAt,
+            deletedAt: colors.deletedAt,
+          })
+          .from(colors)
+          .where(and(isNull(colors.deletedAt), idsFilter(colors.id, id)))
+          .orderBy(asc(colors.name));
+        return rows.map(colorMasterRecord);
+      }
       const rows = await db
         .select()
         .from(colors)

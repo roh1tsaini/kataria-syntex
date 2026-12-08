@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { api } from "@kataria-syntex/app-core/api";
 import type { Company, Party, Quality } from "@kataria-syntex/shared/business";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
@@ -7,8 +8,30 @@ import type {
   MasterVersion,
 } from "@kataria-syntex/shared/masters";
 
-export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
-  return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
+export type MasterListOptions = {
+  signal?: AbortSignal;
+  /**
+   * Color pickers that never read recipes: asks the server to leave the
+   * recipe JSON out of the transfer (`?summary=1`).
+   */
+  summary?: boolean;
+};
+
+/**
+ * A bare signal keeps the long-standing call shape; pickers pass
+ * `{ summary: true, signal }` instead.
+ */
+export function listMasterRecords(
+  kind: MasterKind,
+  options?: AbortSignal | MasterListOptions,
+) {
+  const signal = options instanceof AbortSignal ? options : options?.signal;
+  const summary =
+    !(options instanceof AbortSignal) && options?.summary === true;
+  const query = summary ? "?summary=1" : "";
+  return api<{ records: MasterRecord[] }>(`/masters/${kind}${query}`, {
+    signal,
+  });
 }
 
 export function saveMasterRecord(input: MasterInput, id?: string) {
@@ -62,5 +85,19 @@ export function createQuality(name: string) {
   return api<{ quality: Quality }>("/qualities", {
     method: "POST",
     body: { name },
+  });
+}
+
+/**
+ * The master list query lives here, not in register-queries, so the boot
+ * graph (App shell into the masters store) never pulls the register chunk.
+ */
+export function masterListQuery(account: string | null, kind: MasterKind) {
+  return queryOptions({
+    queryKey: ["master-list", account, kind],
+    queryFn: async ({ signal }) => ({
+      kind,
+      ...(await listMasterRecords(kind, signal)),
+    }),
   });
 }

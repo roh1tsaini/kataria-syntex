@@ -18,6 +18,7 @@ import {
   type PlatformAdapter,
 } from "@kataria-syntex/app-core/adapter";
 import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
+import { parseQrScanId } from "@kataria-syntex/shared/next-path";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { DesktopBridge } from "../../../electron/preload";
@@ -186,15 +187,20 @@ export function syncNativeAppearance(
 ): void {
   const light = theme === "light";
   const host = detectHost();
+  // Both shells take strict `#rrggbb` hex only (CSS serializes registered
+  // colors as rgb(), which Android's Color.parseColor rejects and Electron
+  // may throw on): an unreadable background syncs nothing, and an
+  // unreadable card syncs as absent rather than reaching main unvalidated.
   const hexBackground = normalizeColorHex(background);
-  const electronBackground = hexBackground ?? background;
+  if (!hexBackground) return;
+  const hexCard = card === undefined ? undefined : normalizeColorHex(card);
   if (host === "electron") {
     const setThemeBackground = window.desktop?.setThemeBackground;
     if (!setThemeBackground) return;
     const next: NativeAppearance = {
       light,
-      background: electronBackground,
-      card,
+      background: hexBackground,
+      card: hexCard,
     };
     const sent = lastNativeAppearance;
     if (
@@ -206,18 +212,15 @@ export function syncNativeAppearance(
       return;
     }
     lastNativeAppearance = next;
-    void setThemeBackground(electronBackground, card).catch(() => {
+    void setThemeBackground(hexBackground, hexCard).catch(() => {
       // Keep the renderer theme if the window is closing.
       if (lastNativeAppearance === next) lastNativeAppearance = null;
     });
   } else if (host === "android") {
-    // CSS serializes registered colors as rgb(), which Color.parseColor
-    // rejects — normalize to hex first.
-    if (!hexBackground) return;
     const next: NativeAppearance = {
       light,
       background: hexBackground,
-      card,
+      card: hexCard,
     };
     const sent = lastNativeAppearance;
     if (
@@ -1123,7 +1126,34 @@ async function printDocumentInHost(
         finish(new Error("Could not open the print dialog."));
       }
     };
-    frame.srcdoc = html;
+    // The web dialog takes its page from CSS, so honor `paper` there too —
+    // unless the sheet already declares its own `@page`, which wins. Only
+    // the size is injected (no margin): each sheet lays out its own insets.
+    const pageSize =
+      paper === "a5-landscape"
+        ? "A5 landscape"
+        : paper === "a4-portrait"
+          ? "A4 portrait"
+          : paper === "a4-landscape"
+            ? "A4 landscape"
+            : "A5 portrait";
+    const sheet = /@page\b/i.test(html)
+      ? html
+      : (() => {
+          const style = `<style>@page { size: ${pageSize}; }</style>`;
+          // `\b` keeps <header> and other head-prefixed tags out of this.
+          const head = /<head\b[^>]*>/i.exec(html);
+          if (head) {
+            const after = head.index + head[0].length;
+            return html.slice(0, after) + style + html.slice(after);
+          }
+          // Without a head the style sits after a leading doctype, so the
+          // sheet stays in standards mode instead of losing its doctype.
+          const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+          const after = doctype ? doctype[0].length : 0;
+          return html.slice(0, after) + style + html.slice(after);
+        })();
+    frame.srcdoc = sheet;
     document.body.append(frame);
   });
 }
@@ -1238,15 +1268,12 @@ export function configureWebCore(appVersion: string): void {
  * not route the app off somewhere unrelated.
  */
 function parseScanUrl(url: string): string | null {
-  // A custom-scheme URL with no authority ("kataria://login/scan/<id>") is
-  // still parseable by URL, but the scheme's first segment reads as the host
-  // and the pathname starts at /scan — so match the full path, not just the
-  // parsed pathname. Accepting both that and the https form keeps the parse
-  // honest for every shape the manifest can claim. The id keeps its case —
-  // it is an opaque server-issued value, not an upper-case code.
-  const m = url.match(/\/login\/scan\/([^/?#\s]+)/);
-  if (!m) return null;
-  return decodeURIComponent(m[1]);
+  // One shared parse (next-path.ts) for both shells: it matches the full
+  // `/login/scan/<id>` path in either the custom-scheme or the https form,
+  // decodes safely (a malformed `%` escape yields null instead of throwing
+  // URIError into the deep-link listener), and accepts only id-shaped
+  // values, case preserved.
+  return parseQrScanId(url);
 }
 
 /**
@@ -1259,7 +1286,7 @@ function routeDeepLink(url: string): void {
   const id = parseScanUrl(url);
   if (!id) return;
   try {
-    window.history.pushState(null, "", `/login/scan/${id}`);
+    window.history.pushState(null, "", `/login/scan/${encodeURIComponent(id)}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   } catch {
     // Navigation failed — leave the app where it is; the approve page can
@@ -1531,6 +1558,11 @@ function readAndroidToken(): Promise<string | null> {
       androidToken = value;
       return value;
     } catch {
+      // A rejected read is never cached: `androidToken` stays unset, the
+      // flight slot clears below, and the next call asks the store again,
+      // so a transient keystore failure at boot cannot read as signed out
+      // for the whole run. A write that landed meanwhile still wins.
+      if (version !== androidTokenVersion) return androidToken ?? null;
       return null;
     }
   })();

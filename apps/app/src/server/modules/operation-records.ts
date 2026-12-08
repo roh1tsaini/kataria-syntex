@@ -1,12 +1,11 @@
 import {
   and,
+  asc,
   count,
   desc,
   eq,
-  gt,
   gte,
   inArray,
-  isNotNull,
   isNull,
   lte,
   or,
@@ -348,6 +347,19 @@ function financialYearDateBounds(iso: string): { first: string; last: string } {
   return { first: `${start}-04-01`, last: `${start + 1}-03-31` };
 }
 
+/**
+ * Reads one stored challan for number recovery. A corrupt legacy row is
+ * skipped instead of failing every later save or series read.
+ */
+function readStoredChallan(data: string): ChallanRecord | null {
+  try {
+    const parsed = challanRecordSchema.safeParse(JSON.parse(data));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function seriesResetEnabled(
   db: Db,
   company: string,
@@ -390,11 +402,22 @@ async function nextSequenceForSeries(
     .limit(1);
   const [row] = await (lock ? counter.for("update") : counter);
   if (row) return row.next;
-  if (!resetOnFinancialYear) return 1;
+  // No counter row yet (legacy series, or numbering mode just switched):
+  // seed from the highest number already issued instead of restarting at 1.
+  // The scan is bounded to this series, and to the financial year when the
+  // series resets yearly.
   const { first, last } = financialYearDateBounds(date);
   const issuedYear = sql<
     string | null
   >`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`;
+  const yearCondition = or(
+    eq(issuedYear, financialYearLabel(date)),
+    and(
+      or(isNull(issuedYear), eq(issuedYear, "")),
+      gte(operationRecords.date, first),
+      lte(operationRecords.date, last),
+    ),
+  );
   const issued = db
     .select({ data: operationRecords.data })
     .from(operationRecords)
@@ -402,14 +425,7 @@ async function nextSequenceForSeries(
       and(
         eq(operationRecords.kind, "challan"),
         eq(operationRecords.companyId, company),
-        or(
-          eq(issuedYear, financialYearLabel(date)),
-          and(
-            or(isNull(issuedYear), eq(issuedYear, "")),
-            gte(operationRecords.date, first),
-            lte(operationRecords.date, last),
-          ),
-        ),
+        resetOnFinancialYear ? yearCondition : undefined,
         sql`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode')) = ${series}`,
       ),
     );
@@ -417,7 +433,8 @@ async function nextSequenceForSeries(
   let maxSeq = 0;
   const prefix = `${series}-`;
   for (const item of existing) {
-    const parsed = challanRecordSchema.parse(JSON.parse(item.data));
+    const parsed = readStoredChallan(item.data);
+    if (!parsed) continue;
     if (parsed.seriesCode !== series || !parsed.challanNo.startsWith(prefix)) {
       continue;
     }
@@ -447,15 +464,29 @@ export async function listChallanSeriesSettings(
     .select()
     .from(operationSeriesSettings)
     .where(eq(operationSeriesSettings.companyId, company));
-  const recordRows = await db
-    .select({ data: operationRecords.data })
+  const seriesCodeExpr = sql<string>`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode'))`;
+  const issuedSeriesRows = await db
+    .select({
+      seriesCode: seriesCodeExpr,
+      challanType: sql<
+        string | null
+      >`min(json_unquote(json_extract(${operationRecords.data}, '$.challanType')))`.as(
+        "challan_type",
+      ),
+      customHeading: sql<
+        string | null
+      >`min(json_unquote(json_extract(${operationRecords.data}, '$.customHeading')))`.as(
+        "custom_heading",
+      ),
+    })
     .from(operationRecords)
     .where(
       and(
         eq(operationRecords.kind, "challan"),
         eq(operationRecords.companyId, company),
       ),
-    );
+    )
+    .groupBy(seriesCodeExpr);
   const sequenceRows = await db
     .select()
     .from(operationSequences)
@@ -483,14 +514,21 @@ export async function listChallanSeriesSettings(
     ],
   ]);
 
-  const issuedRecords = recordRows.map(({ data }) =>
-    challanRecordSchema.parse(JSON.parse(data)),
-  );
-  for (const parsed of issuedRecords) {
-    if (!meta.has(parsed.seriesCode)) {
-      meta.set(parsed.seriesCode, {
-        challanType: parsed.challanType,
-        label: parsed.customHeading || parsed.seriesCode,
+  for (const row of issuedSeriesRows) {
+    if (
+      row.seriesCode &&
+      !meta.has(row.seriesCode) &&
+      challanSeriesSchema.safeParse(row.seriesCode).success
+    ) {
+      meta.set(row.seriesCode, {
+        challanType:
+          row.challanType === "delivery" ||
+          row.challanType === "job_send" ||
+          row.challanType === "return" ||
+          row.challanType === "custom"
+            ? row.challanType
+            : "custom",
+        label: row.customHeading || row.seriesCode,
       });
     }
   }
@@ -522,29 +560,47 @@ export async function listChallanSeriesSettings(
       )
       .map((row) => [row.series, row.nextNumber]),
   );
-  const issuedNext = new Map<string, number>();
-  for (const record of issuedRecords) {
-    const prefix = `${record.seriesCode}-`;
-    if (
-      !resets.get(record.seriesCode) ||
-      nextBySeries.has(record.seriesCode) ||
-      (record.financialYear || financialYearLabel(record.date)) !==
-        financialYear ||
-      !record.challanNo.startsWith(prefix)
-    )
-      continue;
-    const number = Number(record.challanNo.slice(prefix.length));
-    if (Number.isSafeInteger(number)) {
-      issuedNext.set(
-        record.seriesCode,
-        Math.max(issuedNext.get(record.seriesCode) ?? 1, number + 1),
+  // Series without a counter row for this bucket fall back to the highest
+  // number already issued. One grouped read answers all of them: a transaction
+  // here must never query once per series.
+  const scannedSeries = [...meta.keys()].filter(
+    (series) => nextBySeries.get(series) === undefined,
+  );
+  const maxIssued = new Map<string, number>();
+  if (scannedSeries.length) {
+    const issued = await db
+      .select({ data: operationRecords.data })
+      .from(operationRecords)
+      .where(
+        and(
+          eq(operationRecords.kind, "challan"),
+          eq(operationRecords.companyId, company),
+          inArray(seriesCodeExpr, scannedSeries),
+        ),
       );
+    for (const item of issued) {
+      const parsed = readStoredChallan(item.data);
+      if (!parsed || !scannedSeries.includes(parsed.seriesCode)) continue;
+      if (
+        (resets.get(parsed.seriesCode) ?? false) &&
+        (parsed.financialYear || financialYearLabel(parsed.date)) !==
+          financialYear
+      )
+        continue;
+      const prefix = `${parsed.seriesCode}-`;
+      if (!parsed.challanNo.startsWith(prefix)) continue;
+      const number = Number(parsed.challanNo.slice(prefix.length));
+      if (
+        Number.isSafeInteger(number) &&
+        number > (maxIssued.get(parsed.seriesCode) ?? 0)
+      )
+        maxIssued.set(parsed.seriesCode, number);
     }
   }
   const results: ChallanSeriesSetting[] = [];
   for (const [series, info] of meta) {
     const resetOnFinancialYear = resets.get(series) ?? false;
-    const next = nextBySeries.get(series) ?? issuedNext.get(series) ?? 1;
+    const next = nextBySeries.get(series) ?? (maxIssued.get(series) ?? 0) + 1;
     results.push({
       series,
       challanType: info.challanType,
@@ -681,19 +737,50 @@ async function validatePackingReferences(
   return { customerName };
 }
 
+/**
+ * Reference locks follow one order on every save and restore path, matching
+ * packing validation: colors first (sorted by id inside the helper), then
+ * every party sorted by id, then locations. Tagging runs only after all rows
+ * are locked, in the order the tags were applied before.
+ */
 async function validateChallanReferences(
   tx: Transaction,
   fields: ChallanSave["fields"],
   userId: string,
   tagUse: boolean,
 ) {
-  const [party] = await tx
-    .select({ name: parties.name })
+  const colorIds = fields.rows.flatMap((row) =>
+    row.colorId ? [row.colorId] : [],
+  );
+  await validateColorsExist(tx, colorIds);
+
+  const partyIds = [
+    ...new Set(
+      [
+        fields.partyId,
+        fields.consigneePartyId,
+        fields.throughPartyId,
+        fields.brokerId,
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  ].sort();
+  const partyRows = await tx
+    .select({
+      id: parties.id,
+      name: parties.name,
+      address: parties.address,
+    })
     .from(parties)
-    .where(and(eq(parties.id, fields.partyId), isNull(parties.deletedAt)))
-    .limit(1)
+    .where(and(inArray(parties.id, partyIds), isNull(parties.deletedAt)))
+    .orderBy(asc(parties.id))
     .for("update");
+  if (partyRows.length !== partyIds.length) {
+    throw new RegisterError("invalid_request", 400);
+  }
+  const partyById = new Map(partyRows.map((row) => [row.id, row]));
+  const party = partyById.get(fields.partyId);
   if (!party) throw new RegisterError("invalid_request", 400);
+
   let deliveryLocationLabel = "";
   if (fields.deliveryLocationId) {
     const [location] = await tx
@@ -714,14 +801,7 @@ async function validateChallanReferences(
   let consigneeName = fields.consigneeName;
   let consigneeAddress = fields.consigneeAddress;
   if (fields.consigneePartyId) {
-    const [consignee] = await tx
-      .select({ name: parties.name, address: parties.address })
-      .from(parties)
-      .where(
-        and(eq(parties.id, fields.consigneePartyId), isNull(parties.deletedAt)),
-      )
-      .limit(1)
-      .for("update");
+    const consignee = partyById.get(fields.consigneePartyId);
     if (!consignee) throw new RegisterError("invalid_request", 400);
     consigneeName = consignee.name;
     if (!consigneeAddress.trim()) {
@@ -741,14 +821,7 @@ async function validateChallanReferences(
 
   let through = fields.through;
   if (fields.throughPartyId) {
-    const [transporter] = await tx
-      .select({ name: parties.name })
-      .from(parties)
-      .where(
-        and(eq(parties.id, fields.throughPartyId), isNull(parties.deletedAt)),
-      )
-      .limit(1)
-      .for("update");
+    const transporter = partyById.get(fields.throughPartyId);
     if (!transporter) throw new RegisterError("invalid_request", 400);
     through = transporter.name;
     if (tagUse) {
@@ -758,12 +831,7 @@ async function validateChallanReferences(
 
   let broker = fields.broker;
   if (fields.brokerId) {
-    const [brokerRow] = await tx
-      .select({ name: parties.name })
-      .from(parties)
-      .where(and(eq(parties.id, fields.brokerId), isNull(parties.deletedAt)))
-      .limit(1)
-      .for("update");
+    const brokerRow = partyById.get(fields.brokerId);
     if (!brokerRow) throw new RegisterError("invalid_request", 400);
     broker = brokerRow.name;
     if (tagUse) {
@@ -771,10 +839,6 @@ async function validateChallanReferences(
     }
   }
 
-  const colorIds = fields.rows.flatMap((row) =>
-    row.colorId ? [row.colorId] : [],
-  );
-  await validateColorsExist(tx, colorIds);
   if (tagUse && fields.challanType === "delivery") {
     await tagPartyByUse(tx, fields.partyId, "customer", userId);
   }
@@ -874,16 +938,14 @@ export function saveOperationRecord(
             );
             const year = financialYearKey(fields.date);
             const fyBucket = reset ? year : "";
-            const initialNext = reset
-              ? await nextSequenceForSeries(
-                  tx,
-                  company,
-                  fields.seriesCode,
-                  true,
-                  fields.date,
-                  true,
-                )
-              : 1;
+            const initialNext = await nextSequenceForSeries(
+              tx,
+              company,
+              fields.seriesCode,
+              reset,
+              fields.date,
+              true,
+            );
             const assigned = await allocate(
               tx,
               company,
@@ -1008,11 +1070,42 @@ export function changeOperationDeletion(
         throw new RegisterError("operation_revision_changed");
       }
       const now = new Date().toISOString();
-      const record = {
-        ...previous,
-        revision: previous.revision + 1,
-        updatedAt: now,
-      };
+      let record: OperationRecord;
+      if (edit) {
+        record = {
+          ...previous,
+          revision: previous.revision + 1,
+          updatedAt: now,
+        };
+      } else if ("boxes" in previous) {
+        // Restoring from the bin revalidates masters exactly like a version
+        // restore: a customer binned meanwhile keeps the record binned.
+        const { customerName } = await validatePackingReferences(
+          tx,
+          previous,
+          auth.userId,
+          false,
+        );
+        record = {
+          ...previous,
+          customerName,
+          revision: previous.revision + 1,
+          updatedAt: now,
+        };
+      } else {
+        const resolved = await validateChallanReferences(
+          tx,
+          previous,
+          auth.userId,
+          false,
+        );
+        record = {
+          ...previous,
+          ...resolved,
+          revision: previous.revision + 1,
+          updatedAt: now,
+        };
+      }
       await applyOperationStock(
         tx,
         edit ? previous : null,
@@ -1123,20 +1216,6 @@ export function restoreOperationVersion(
       return { id };
     },
   );
-}
-
-export async function listOperationBin(db: Db) {
-  return db
-    .select()
-    .from(operationRecords)
-    .where(
-      and(
-        isNotNull(operationRecords.deletedAt),
-        gt(operationRecords.deletedAt, historyCutoff()),
-      ),
-    )
-    .orderBy(desc(operationRecords.deletedAt), desc(operationRecords.id))
-    .limit(50);
 }
 
 export function operationBinItem(

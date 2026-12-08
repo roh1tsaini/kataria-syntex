@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -290,6 +291,15 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
     headingRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [index]);
+
+  // The phone bar's scroll padding follows this page being on screen, written
+  // as a document attribute instead of a `:root:has(...)` selector.
+  useLayoutEffect(() => {
+    document.documentElement.setAttribute("data-perm-setup", "");
+    return () => {
+      document.documentElement.removeAttribute("data-perm-setup");
+    };
+  }, []);
 
   const returnToSettings = () => {
     if (fromSettings) navigate(-1);

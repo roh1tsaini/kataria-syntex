@@ -28,6 +28,7 @@ import { invalidateOperations } from "@/lib/operation-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { restoreRecycleItem } from "@/lib/business-api";
 import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
+import { overviewKeys } from "@/lib/overview-queries";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { PageHeader } from "@/ui/components/page-header";
@@ -309,8 +310,18 @@ export function RecycleBinPage() {
             appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
           ]).catch(() => undefined);
         }
-        if (item.entity === "packing" || item.entity === "challan") {
+        if (
+          item.entity === "packing" ||
+          item.entity === "challan" ||
+          item.entity === "raw_entry"
+        ) {
           void invalidateOperations().catch(() => undefined);
+        }
+        if (item.entity === "order") {
+          void Promise.all([
+            appQueryClient.invalidateQueries({ queryKey: ["orders"] }),
+            appQueryClient.invalidateQueries({ queryKey: overviewKeys.all }),
+          ]).catch(() => undefined);
         }
         toastSuccess("Restored");
       } catch (err) {

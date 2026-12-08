@@ -69,7 +69,8 @@ export function arrivalFormDependenciesQuery(
           signal,
         ),
         listMasterRecords("party", signal),
-        listMasterRecords("color", signal),
+        // The arrival form only picks a shade; recipe JSON stays on the server.
+        listMasterRecords("color", { summary: true, signal }),
       ]);
       return {
         sends: jobs.sends,

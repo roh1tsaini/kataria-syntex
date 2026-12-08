@@ -1,6 +1,15 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
-import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Cylinder,
   FileQuestionMark,
@@ -11,6 +20,8 @@ import {
 import {
   PVC_DIRECTION_LABELS,
   PVC_LEDGER_DIRECTIONS,
+  PVC_TUBE_ENTRY_OPERATION_SCOPE,
+  PVC_TUBE_ITEM_OPERATION_SCOPE,
   formatPvcPieceWeight,
   gramsToKg,
   kgToGrams,
@@ -19,6 +30,7 @@ import {
   type PvcLedgerDirection,
   type PvcTubeEntry,
   type PvcTubeItem,
+  type PvcTubeLedgerRow,
 } from "@kataria-syntex/shared/pvc-tubes-core";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
@@ -26,10 +38,13 @@ import {
   pvcDefaultOpeningYear,
   pvcTubeEntryInputSchema,
   pvcTubeItemInputSchema,
+  type PvcTubeEntryInput,
   type PvcTubeItemInput,
 } from "@kataria-syntex/shared/pvc-tubes";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { isUncertainSaveError } from "@kataria-syntex/app-core/save-outcome-save";
 import { randomId } from "@kataria-syntex/app-core/id";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -37,8 +52,9 @@ import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import {
   createPvcTubeEntry,
   createPvcTubeItem,
+  lookupPvcOperation,
   pvcTubeItemsQuery,
-  pvcTubeLedgerQuery,
+  pvcTubeLedgerPageQuery,
   updatePvcTubeEntry,
   updatePvcTubeItem,
 } from "@/lib/pvc-tubes-api";
@@ -59,6 +75,7 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import {
   REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
@@ -226,6 +243,110 @@ function issuesByField(issues: readonly { path: PropertyKey[] }[]) {
       issue.path.join("."),
       pvcIssueMessage(String(issue.path[0] ?? "")),
     ]),
+  );
+}
+
+type PvcSavePhase = "idle" | "saving" | "checking" | "uncertain" | "committed";
+
+const PVC_UNCERTAIN_MESSAGE =
+  "The save could not be confirmed. Check its status or retry the original save.";
+const PVC_MISMATCH_MESSAGE =
+  "This save could not be matched to your entry. Use Check save status to see what was saved.";
+
+/** A refused operation reference must never be retried as a fresh save. */
+function pvcRetryBlocked(failure: unknown): boolean {
+  return (
+    failure instanceof ApiError &&
+    (failure.code === "operation_conflict" ||
+      failure.code === "operation_expired")
+  );
+}
+
+function matchesPvcItemSave(
+  payload: PvcTubeItemInput,
+  item: PvcTubeItem,
+): boolean {
+  return (
+    item.supplierId === payload.supplierId &&
+    item.size === payload.size &&
+    item.piecesPerBag === payload.piecesPerBag &&
+    item.lossPercent === payload.lossPercent &&
+    item.openingKg === payload.openingKg &&
+    item.openingYear === payload.openingYear
+  );
+}
+
+function matchesPvcEntrySave(
+  payload: PvcTubeEntryInput,
+  entry: PvcTubeEntry,
+): boolean {
+  return (
+    entry.itemId === payload.itemId &&
+    entry.direction === payload.direction &&
+    entry.date === payload.date &&
+    entry.challanNo === payload.challanNo &&
+    entry.bags === payload.bags &&
+    entry.pieces === payload.pieces &&
+    entry.kg === payload.kg
+  );
+}
+
+/**
+ * The unresolved-save panel shared by both create forms: the submitted
+ * values stay locked while staff check the receipt or retry that exact
+ * save, so a tube or movement is never recorded twice.
+ */
+function PvcSaveRecovery({
+  phase,
+  message,
+  retryBlocked,
+  onCheck,
+  onRetry,
+}: {
+  phase: PvcSavePhase;
+  message: string;
+  retryBlocked: boolean;
+  onCheck: () => void;
+  onRetry: () => void;
+}) {
+  const busy = phase === "saving" || phase === "checking";
+  const statusText =
+    phase === "checking"
+      ? "Checking the original save…"
+      : phase === "saving"
+        ? "Retrying the original save…"
+        : message;
+  return (
+    <div className="receipt-recovery">
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="receipt-recovery-status"
+      >
+        {statusText}
+      </p>
+      <div className="receipt-recovery-actions">
+        <LoadingButton
+          type="button"
+          variant="outline"
+          loading={phase === "checking"}
+          disabled={busy}
+          onClick={onCheck}
+        >
+          Check save status
+        </LoadingButton>
+        <LoadingButton
+          type="button"
+          variant="outline"
+          loading={phase === "saving"}
+          disabled={busy || retryBlocked}
+          onClick={onRetry}
+        >
+          Retry original save
+        </LoadingButton>
+      </div>
+    </div>
   );
 }
 
@@ -873,11 +994,23 @@ function PvcItemForm({
   const [year, setYear] = useState(initialYear);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [phase, setPhase] = useState<PvcSavePhase>("idle");
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [retryBlocked, setRetryBlocked] = useState(false);
   const pending = useRef(false);
   const operation = useRef<StockOperationReference | null>(null);
+  const lastPayloadKey = useRef<string | null>(null);
+  const uncertainAttempt = useRef<{
+    payload: PvcTubeItemInput;
+    reference: StockOperationReference;
+  } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  usePendingSaveGuard(saving);
+  const locked =
+    phase === "saving" ||
+    phase === "checking" ||
+    phase === "uncertain" ||
+    phase === "committed";
+  usePendingSaveGuard(locked);
 
   const dirty =
     canManage &&
@@ -898,8 +1031,29 @@ function PvcItemForm({
     });
   };
 
+  function enterUncertain(
+    payload: PvcTubeItemInput,
+    reference: StockOperationReference,
+    blocked: boolean,
+    message: string,
+  ) {
+    uncertainAttempt.current = { payload, reference };
+    setRetryBlocked(blocked);
+    setRecoveryMessage(message);
+    setPhase("uncertain");
+  }
+
+  function commitCreated() {
+    uncertainAttempt.current = null;
+    setRetryBlocked(false);
+    setRecoveryMessage(null);
+    setPhase("committed");
+    toastSuccess("Tube item added");
+    onSaved();
+  }
+
   async function submit() {
-    if (!canManage || pending.current) return;
+    if (!canManage || pending.current || phase !== "idle") return;
     const candidate: PvcTubeItemInput = {
       supplierId,
       size,
@@ -928,27 +1082,133 @@ function PvcItemForm({
       return;
     }
     pending.current = true;
-    setSaving(true);
+    setPhase("saving");
     setError(null);
     setErrors({});
     try {
       if (item) {
         await updatePvcTubeItem(item.id, parsed.data);
         toastUpdate("Tube details saved");
+        onSaved();
       } else {
+        const payloadKey = JSON.stringify(parsed.data);
+        if (
+          lastPayloadKey.current !== null &&
+          lastPayloadKey.current !== payloadKey
+        )
+          operation.current = null;
+        lastPayloadKey.current = payloadKey;
         operation.current ??= {
           id: randomId(),
           createdAt: new Date().toISOString(),
         };
-        await createPvcTubeItem(parsed.data, operation.current);
-        toastSuccess("Tube item added");
+        const reference = operation.current;
+        const saved = await createPvcTubeItem(parsed.data, reference);
+        if (matchesPvcItemSave(parsed.data, saved.item)) {
+          commitCreated();
+        } else {
+          enterUncertain(parsed.data, reference, true, PVC_MISMATCH_MESSAGE);
+        }
       }
-      onSaved();
     } catch (cause) {
-      setError(friendlyError(cause));
+      if (item) {
+        setError(friendlyError(cause));
+        setPhase("idle");
+      } else if (pvcRetryBlocked(cause) && operation.current) {
+        enterUncertain(
+          parsed.data,
+          operation.current,
+          true,
+          friendlyError(cause),
+        );
+      } else if (isUncertainSaveError(cause) && operation.current) {
+        enterUncertain(
+          parsed.data,
+          operation.current,
+          false,
+          friendlyError(cause, PVC_UNCERTAIN_MESSAGE),
+        );
+      } else {
+        setError(friendlyError(cause));
+        setPhase("idle");
+      }
     } finally {
       pending.current = false;
-      setSaving(false);
+    }
+  }
+
+  async function handleRecovery(mode: "check" | "retry") {
+    const attempt = uncertainAttempt.current;
+    if (!attempt || pending.current || phase !== "uncertain") return;
+    if (mode === "check" || retryBlocked) {
+      pending.current = true;
+      setPhase("checking");
+      try {
+        const lookup = await lookupPvcOperation(
+          attempt.reference.id,
+          attempt.reference.createdAt,
+        );
+        if (lookup.status === "committed") {
+          if (
+            lookup.scope === PVC_TUBE_ITEM_OPERATION_SCOPE &&
+            matchesPvcItemSave(attempt.payload, lookup.result.item)
+          ) {
+            commitCreated();
+          } else {
+            setRetryBlocked(true);
+            setRecoveryMessage(PVC_MISMATCH_MESSAGE);
+            setPhase("uncertain");
+          }
+        } else if (lookup.status === "not_saved") {
+          uncertainAttempt.current = null;
+          operation.current = null;
+          lastPayloadKey.current = null;
+          setRetryBlocked(false);
+          setRecoveryMessage(null);
+          setPhase("idle");
+          setError(
+            "The earlier save did not go through. Review the fields and save again.",
+          );
+        } else {
+          setRecoveryMessage(
+            "The earlier save is still unconfirmed. Check again or retry the original save.",
+          );
+          setPhase("uncertain");
+        }
+      } catch (cause) {
+        setRecoveryMessage(
+          friendlyError(
+            cause,
+            "Could not check the earlier save. Try checking again.",
+          ),
+        );
+        setPhase("uncertain");
+      } finally {
+        pending.current = false;
+      }
+      return;
+    }
+    pending.current = true;
+    setPhase("saving");
+    try {
+      const saved = await createPvcTubeItem(attempt.payload, attempt.reference);
+      if (matchesPvcItemSave(attempt.payload, saved.item)) {
+        commitCreated();
+      } else {
+        setRetryBlocked(true);
+        setRecoveryMessage(PVC_MISMATCH_MESSAGE);
+        setPhase("uncertain");
+      }
+    } catch (cause) {
+      if (pvcRetryBlocked(cause)) {
+        setRetryBlocked(true);
+        setRecoveryMessage(friendlyError(cause));
+      } else {
+        setRecoveryMessage(friendlyError(cause, PVC_UNCERTAIN_MESSAGE));
+      }
+      setPhase("uncertain");
+    } finally {
+      pending.current = false;
     }
   }
 
@@ -963,9 +1223,9 @@ function PvcItemForm({
           : "Record one supplier's tube size once. Its ledger then tracks bags, pieces and weight."
       }
       onBack={() => {
-        if (!pending.current) requestBack();
+        if (phase === "idle") requestBack();
       }}
-      backDisabled={saving}
+      backDisabled={locked}
     >
       {dialog}
       <form
@@ -978,7 +1238,7 @@ function PvcItemForm({
           void submit();
         }}
       >
-        <fieldset disabled={saving || !canManage} className="work-page-form">
+        <fieldset disabled={locked || !canManage} className="work-page-form">
           {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
           <PickerField
             label="Tube supplier"
@@ -1117,19 +1377,122 @@ function PvcItemForm({
       </form>
       {canManage && (
         <div className="work-page-actions">
-          <LoadingButton
-            type="submit"
-            form={formId}
-            loading={saving}
-            disabled={saving}
-          >
-            {item ? "Save changes" : "Add tube item"}
-          </LoadingButton>
+          {!item &&
+          (phase === "uncertain" ||
+            phase === "checking" ||
+            (phase === "saving" && uncertainAttempt.current !== null)) ? (
+            <PvcSaveRecovery
+              phase={phase}
+              message={recoveryMessage ?? PVC_UNCERTAIN_MESSAGE}
+              retryBlocked={retryBlocked}
+              onCheck={() => void handleRecovery("check")}
+              onRetry={() => void handleRecovery("retry")}
+            />
+          ) : (
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={phase === "saving"}
+              disabled={locked}
+            >
+              {item ? "Save changes" : "Add tube item"}
+            </LoadingButton>
+          )}
         </div>
       )}
     </WorkPage>
   );
 }
+
+/** Owns the movement virtualizer so form typing never re-renders the list. */
+const PvcMovementsList = memo(function PvcMovementsList({
+  rows,
+  canManage,
+  windowKey,
+  onCorrect,
+  footer,
+}: {
+  rows: readonly PvcTubeLedgerRow[];
+  canManage: boolean;
+  windowKey: string;
+  onCorrect: (entry: PvcTubeEntry) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const movementsWindow = useRegisterWindow(rows, listRef, 84, {
+    enabled: rows.length > 0,
+    anchorIsList: true,
+    windowKey,
+  });
+  const items = movementsWindow.getVirtualItems();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="pvc-movements register-virtual-list"
+        style={{ height: movementsWindow.getTotalSize() }}
+      >
+        {items.map((virtualRow) => {
+          const row = rows[virtualRow.index];
+          return (
+            <li
+              key={row.id}
+              data-index={virtualRow.index}
+              ref={movementsWindow.measureElement}
+              className="pvc-movement"
+              style={{
+                transform: `translateY(${virtualRow.start}px)`,
+                ...(virtualRow.index === 0
+                  ? {}
+                  : { borderTop: "var(--border-w) solid var(--border)" }),
+              }}
+            >
+              <div className="pvc-movement-identity">
+                <p className="pvc-movement-title">
+                  {PVC_DIRECTION_LABELS[row.direction]}
+                  <span className="pvc-movement-meta">{fmtDay(row.date)}</span>
+                </p>
+                <p className="pvc-movement-meta">
+                  {[
+                    row.challanNo ? `Challan ${row.challanNo}` : null,
+                    row.bags !== null ? `${row.bags} bags` : null,
+                    row.pieces !== null ? `${row.pieces} pieces` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "No challan or counts recorded"}
+                </p>
+              </div>
+              <div className="pvc-movement-figures">
+                {kgLabel(row.kg)}
+                {row.direction === "out" && row.allowanceKg > 0 && (
+                  <div className="pvc-movement-note">{outwardNote(row)}</div>
+                )}
+                <div className="pvc-movement-note">
+                  Balance {fmtKg(row.balanceKg)} kg
+                </div>
+              </div>
+              {canManage && (
+                <div className="pvc-movement-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Correct the ${PVC_DIRECTION_LABELS[row.direction]} of ${fmtDay(row.date)}`}
+                    onClick={() => onCorrect(row)}
+                  >
+                    <PencilLine aria-hidden />
+                    Correct
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
 
 function PvcLedgerPage({
   account,
@@ -1144,11 +1507,47 @@ function PvcLedgerPage({
   onBack: () => void;
   onChanged: () => void;
 }) {
-  const ledgerQuery = useQuery({
-    ...pvcTubeLedgerQuery(account, itemId),
+  const ledgerQuery = useInfiniteQuery({
+    ...pvcTubeLedgerPageQuery(account, itemId),
     enabled: Boolean(account),
   });
-  const ledger = ledgerQuery.data;
+  const pages = ledgerQuery.data?.pages;
+  const firstPage = pages?.[0];
+  const rows = useMemo(
+    () =>
+      pages
+        ? [
+            ...new Map(
+              pages.flatMap((page) => page.rows).map((row) => [row.id, row]),
+            ).values(),
+          ]
+        : [],
+    [pages],
+  );
+  const windowSentinel = useRef<HTMLDivElement>(null);
+  // A stable footer element keeps form typing from invalidating the memoised
+  // movements list below it.
+  const ledgerFooter = useMemo(
+    () => (
+      <RegisterServerEnd
+        sentinelRef={windowSentinel}
+        active={ledgerQuery.hasNextPage}
+        loading={ledgerQuery.isFetchingNextPage}
+        error={ledgerQuery.isFetchNextPageError ? ledgerQuery.error : null}
+        load={ledgerQuery.fetchNextPage}
+        shown={rows.length}
+        total={rows.length}
+      />
+    ),
+    [
+      ledgerQuery.error,
+      ledgerQuery.fetchNextPage,
+      ledgerQuery.hasNextPage,
+      ledgerQuery.isFetchNextPageError,
+      ledgerQuery.isFetchingNextPage,
+      rows.length,
+    ],
+  );
   const formId = useId();
   const initialDate = useMemo(() => todayIso(), []);
   const [editing, setEditing] = useState<PvcTubeEntry | null>(null);
@@ -1160,12 +1559,24 @@ function PvcLedgerPage({
   const [kg, setKg] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [phase, setPhase] = useState<PvcSavePhase>("idle");
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [retryBlocked, setRetryBlocked] = useState(false);
   const pending = useRef(false);
   const operation = useRef<StockOperationReference | null>(null);
+  const lastPayloadKey = useRef<string | null>(null);
+  const uncertainAttempt = useRef<{
+    payload: PvcTubeEntryInput;
+    reference: StockOperationReference;
+  } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const formHeadingRef = useRef<HTMLHeadingElement>(null);
-  usePendingSaveGuard(saving);
+  const locked =
+    phase === "saving" ||
+    phase === "checking" ||
+    phase === "uncertain" ||
+    phase === "committed";
+  usePendingSaveGuard(locked);
 
   const dirty =
     canManage &&
@@ -1193,29 +1604,34 @@ function PvcLedgerPage({
     });
   };
 
-  const startEdit = (entry: PvcTubeEntry) => {
-    setEditing(entry);
-    setDirection(entry.direction);
-    setDate(entry.date);
-    setChallan(entry.challanNo ?? "");
-    setBags(entry.bags === null ? "" : String(entry.bags));
-    setPieces(entry.pieces === null ? "" : String(entry.pieces));
-    setKg(String(entry.kg));
-    setErrors({});
-    setError(null);
-    operation.current = null;
-    requestAnimationFrame(() => {
-      const reduced =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      formRef.current?.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
-        block: "nearest",
+  const startEdit = useCallback(
+    (entry: PvcTubeEntry) => {
+      if (locked) return;
+      setEditing(entry);
+      setDirection(entry.direction);
+      setDate(entry.date);
+      setChallan(entry.challanNo ?? "");
+      setBags(entry.bags === null ? "" : String(entry.bags));
+      setPieces(entry.pieces === null ? "" : String(entry.pieces));
+      setKg(String(entry.kg));
+      setErrors({});
+      setError(null);
+      operation.current = null;
+      lastPayloadKey.current = null;
+      requestAnimationFrame(() => {
+        const reduced =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        formRef.current?.scrollIntoView({
+          behavior: reduced ? "auto" : "smooth",
+          block: "nearest",
+        });
+        formHeadingRef.current?.focus({ preventScroll: true });
       });
-      formHeadingRef.current?.focus({ preventScroll: true });
-    });
-  };
+    },
+    [locked],
+  );
 
   const resetForm = () => {
     setEditing(null);
@@ -1228,10 +1644,33 @@ function PvcLedgerPage({
     setErrors({});
     setError(null);
     operation.current = null;
+    lastPayloadKey.current = null;
+    uncertainAttempt.current = null;
+    setRetryBlocked(false);
+    setRecoveryMessage(null);
+    setPhase("idle");
   };
 
+  function enterUncertain(
+    payload: PvcTubeEntryInput,
+    reference: StockOperationReference,
+    blocked: boolean,
+    message: string,
+  ) {
+    uncertainAttempt.current = { payload, reference };
+    setRetryBlocked(blocked);
+    setRecoveryMessage(message);
+    setPhase("uncertain");
+  }
+
+  function commitCreated() {
+    toastSuccess("Movement added");
+    resetForm();
+    onChanged();
+  }
+
   async function submit() {
-    if (!canManage || pending.current) return;
+    if (!canManage || pending.current || phase !== "idle") return;
     const parsed = pvcTubeEntryInputSchema.safeParse({
       itemId,
       direction,
@@ -1248,33 +1687,148 @@ function PvcLedgerPage({
       return;
     }
     pending.current = true;
-    setSaving(true);
+    setPhase("saving");
     setError(null);
     setErrors({});
     try {
       if (editing) {
         await updatePvcTubeEntry(editing.id, parsed.data);
         toastUpdate("Movement corrected");
+        resetForm();
+        onChanged();
       } else {
+        const payloadKey = JSON.stringify(parsed.data);
+        if (
+          lastPayloadKey.current !== null &&
+          lastPayloadKey.current !== payloadKey
+        )
+          operation.current = null;
+        lastPayloadKey.current = payloadKey;
         operation.current ??= {
           id: randomId(),
           createdAt: new Date().toISOString(),
         };
-        await createPvcTubeEntry(parsed.data, operation.current);
-        operation.current = null;
-        toastSuccess("Movement added");
+        const reference = operation.current;
+        const saved = await createPvcTubeEntry(parsed.data, reference);
+        if (
+          matchesPvcEntrySave(parsed.data, saved.entry) &&
+          saved.item.id === parsed.data.itemId
+        ) {
+          commitCreated();
+        } else {
+          enterUncertain(parsed.data, reference, true, PVC_MISMATCH_MESSAGE);
+        }
       }
-      resetForm();
-      onChanged();
     } catch (cause) {
-      setError(friendlyError(cause));
+      if (editing) {
+        setError(friendlyError(cause));
+        setPhase("idle");
+      } else if (pvcRetryBlocked(cause) && operation.current) {
+        enterUncertain(
+          parsed.data,
+          operation.current,
+          true,
+          friendlyError(cause),
+        );
+      } else if (isUncertainSaveError(cause) && operation.current) {
+        enterUncertain(
+          parsed.data,
+          operation.current,
+          false,
+          friendlyError(cause, PVC_UNCERTAIN_MESSAGE),
+        );
+      } else {
+        setError(friendlyError(cause));
+        setPhase("idle");
+      }
     } finally {
       pending.current = false;
-      setSaving(false);
     }
   }
 
-  if (!ledger) {
+  async function handleRecovery(mode: "check" | "retry") {
+    const attempt = uncertainAttempt.current;
+    if (!attempt || pending.current || phase !== "uncertain") return;
+    if (mode === "check" || retryBlocked) {
+      pending.current = true;
+      setPhase("checking");
+      try {
+        const lookup = await lookupPvcOperation(
+          attempt.reference.id,
+          attempt.reference.createdAt,
+        );
+        if (lookup.status === "committed") {
+          if (
+            lookup.scope === PVC_TUBE_ENTRY_OPERATION_SCOPE &&
+            matchesPvcEntrySave(attempt.payload, lookup.result.entry) &&
+            lookup.result.item.id === attempt.payload.itemId
+          ) {
+            commitCreated();
+          } else {
+            setRetryBlocked(true);
+            setRecoveryMessage(PVC_MISMATCH_MESSAGE);
+            setPhase("uncertain");
+          }
+        } else if (lookup.status === "not_saved") {
+          uncertainAttempt.current = null;
+          operation.current = null;
+          lastPayloadKey.current = null;
+          setRetryBlocked(false);
+          setRecoveryMessage(null);
+          setPhase("idle");
+          setError(
+            "The earlier save did not go through. Review the movement and save again.",
+          );
+        } else {
+          setRecoveryMessage(
+            "The earlier save is still unconfirmed. Check again or retry the original save.",
+          );
+          setPhase("uncertain");
+        }
+      } catch (cause) {
+        setRecoveryMessage(
+          friendlyError(
+            cause,
+            "Could not check the earlier save. Try checking again.",
+          ),
+        );
+        setPhase("uncertain");
+      } finally {
+        pending.current = false;
+      }
+      return;
+    }
+    pending.current = true;
+    setPhase("saving");
+    try {
+      const saved = await createPvcTubeEntry(
+        attempt.payload,
+        attempt.reference,
+      );
+      if (
+        matchesPvcEntrySave(attempt.payload, saved.entry) &&
+        saved.item.id === attempt.payload.itemId
+      ) {
+        commitCreated();
+      } else {
+        setRetryBlocked(true);
+        setRecoveryMessage(PVC_MISMATCH_MESSAGE);
+        setPhase("uncertain");
+      }
+    } catch (cause) {
+      if (pvcRetryBlocked(cause)) {
+        setRetryBlocked(true);
+        setRecoveryMessage(friendlyError(cause));
+      } else {
+        setRecoveryMessage(friendlyError(cause, PVC_UNCERTAIN_MESSAGE));
+      }
+      setPhase("uncertain");
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  if (!firstPage) {
     if (ledgerQuery.isError) {
       return (
         <WorkPage
@@ -1311,8 +1865,7 @@ function PvcLedgerPage({
     );
   }
 
-  const item = ledger.item;
-  const rows = ledger.rows;
+  const item = firstPage.item;
   const derivedPerPiece =
     direction === "in"
       ? (pvcWeightPerPieceKg(Number(kg), Number(pieces)) ??
@@ -1342,9 +1895,9 @@ function PvcLedgerPage({
       width="form"
       title={`${item.supplierName} · ${item.size}`}
       onBack={() => {
-        if (!pending.current) requestBack();
+        if (phase === "idle") requestBack();
       }}
-      backDisabled={saving}
+      backDisabled={locked}
     >
       {dialog}
       <PvcFacts
@@ -1411,52 +1964,13 @@ function PvcLedgerPage({
             </EmptyHeader>
           </Empty>
         ) : (
-          <ul className="pvc-movements">
-            {rows.map((row) => (
-              <li key={row.id} className="pvc-movement">
-                <div className="pvc-movement-identity">
-                  <p className="pvc-movement-title">
-                    {PVC_DIRECTION_LABELS[row.direction]}
-                    <span className="pvc-movement-meta">
-                      {fmtDay(row.date)}
-                    </span>
-                  </p>
-                  <p className="pvc-movement-meta">
-                    {[
-                      row.challanNo ? `Challan ${row.challanNo}` : null,
-                      row.bags !== null ? `${row.bags} bags` : null,
-                      row.pieces !== null ? `${row.pieces} pieces` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "No challan or counts recorded"}
-                  </p>
-                </div>
-                <div className="pvc-movement-figures">
-                  {kgLabel(row.kg)}
-                  {row.direction === "out" && row.allowanceKg > 0 && (
-                    <div className="pvc-movement-note">{outwardNote(row)}</div>
-                  )}
-                  <div className="pvc-movement-note">
-                    Balance {fmtKg(row.balanceKg)} kg
-                  </div>
-                </div>
-                {canManage && (
-                  <div className="pvc-movement-actions">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      aria-label={`Correct the ${PVC_DIRECTION_LABELS[row.direction]} of ${fmtDay(row.date)}`}
-                      onClick={() => startEdit(row)}
-                    >
-                      <PencilLine aria-hidden />
-                      Correct
-                    </Button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          <PvcMovementsList
+            rows={rows}
+            canManage={canManage}
+            windowKey={JSON.stringify([account, itemId])}
+            onCorrect={startEdit}
+            footer={ledgerFooter}
+          />
         )}
       </RegisterCard>
 
@@ -1471,7 +1985,7 @@ function PvcLedgerPage({
             void submit();
           }}
         >
-          <fieldset disabled={saving} className="work-page-form">
+          <fieldset disabled={locked} className="work-page-form">
             {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
             <div className="pvc-form-heading">
               <h2
@@ -1623,14 +2137,27 @@ function PvcLedgerPage({
 
       {canManage && (
         <div className="work-page-actions pvc-ledger-actions">
-          <LoadingButton
-            type="submit"
-            form={formId}
-            loading={saving}
-            disabled={saving}
-          >
-            {editing ? "Save correction" : "Add movement"}
-          </LoadingButton>
+          {!editing &&
+          (phase === "uncertain" ||
+            phase === "checking" ||
+            (phase === "saving" && uncertainAttempt.current !== null)) ? (
+            <PvcSaveRecovery
+              phase={phase}
+              message={recoveryMessage ?? PVC_UNCERTAIN_MESSAGE}
+              retryBlocked={retryBlocked}
+              onCheck={() => void handleRecovery("check")}
+              onRetry={() => void handleRecovery("retry")}
+            />
+          ) : (
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={phase === "saving"}
+              disabled={locked}
+            >
+              {editing ? "Save correction" : "Add movement"}
+            </LoadingButton>
+          )}
         </div>
       )}
     </WorkPage>

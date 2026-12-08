@@ -147,16 +147,32 @@ export function PaperPreview({
     // frame, so it could grow but never shrink back for a shorter layout.
     const read = () => {
       setContentHeight(Math.ceil(doc.body.getBoundingClientRect().height));
-      // From the copy's top to its last block's bottom, undoing any fit zoom,
-      // so the parent can work out the scale that fits half an A4 sheet.
+      // From the copy's top to its last block's bottom at natural size, so
+      // the parent can work out the scale that fits half an A4 sheet. The
+      // fit zoom is lifted for this one synchronous measure and restored
+      // before the frame paints, instead of reading it back computed.
       const copy = doc.querySelector(".copy");
       const last = copy?.lastElementChild;
       if (paper === "a4" && copy && last && onCopyHeight) {
-        const zoom = Number.parseFloat(view.getComputedStyle(last).zoom) || 1;
-        const tall =
-          last.getBoundingClientRect().bottom -
-          copy.getBoundingClientRect().top;
-        onCopyHeight(tall / zoom / MM);
+        const parts = Array.from(
+          copy.querySelectorAll<HTMLElement>(":scope > *"),
+        );
+        const saved = parts.map((part) => part.style.getPropertyValue("zoom"));
+        parts.forEach((part) => {
+          part.style.setProperty("zoom", "1");
+        });
+        try {
+          const tall =
+            last.getBoundingClientRect().bottom -
+            copy.getBoundingClientRect().top;
+          onCopyHeight(tall / MM);
+        } finally {
+          parts.forEach((part, index) => {
+            const previous = saved[index];
+            if (previous) part.style.setProperty("zoom", previous);
+            else part.style.removeProperty("zoom");
+          });
+        }
       }
     };
     read();

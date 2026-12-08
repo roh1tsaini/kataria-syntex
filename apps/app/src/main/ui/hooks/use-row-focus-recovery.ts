@@ -266,7 +266,7 @@ export function useRowFocusRecovery<T extends { id: string }>(
         return;
       }
       observer = new MutationObserver(scheduleAttempt);
-      observer.observe(document.body, {
+      observer.observe(containerRef.current ?? document.body, {
         childList: true,
         subtree: true,
         attributes: true,
