@@ -113,18 +113,28 @@ function installColourProgramDb(
     },
     // History appends take the next version from the durable counter.
     history_version_counters: { last_version: 1 },
-    // Edits re-check the picked parties and their usage tags.
-    parties: {
-      id: "worker-1",
-      name: "Surat Dye Works",
-      tags: JSON.stringify(["job worker"]),
-    },
     cp_worker: { name: "Surat Dye Works" },
     colors: { id: "color-1", name: "Navy", code: "101" },
     cp_delivery_party: { name: "Apex Fabrics" },
     cp_broker: { name: "Mehta Agents" },
     ...(existingEntry ? { colour_program_entries: existingEntry } : {}),
   };
+
+  // Edits re-check the picked parties and their usage tags, so a party read
+  // answers the row whose id the statement asks for.
+  const partyRows: Row[] = [
+    {
+      id: "worker-1",
+      name: "Surat Dye Works",
+      tags: JSON.stringify(["job worker"]),
+    },
+    { id: "worker-2", name: "Navkar Dyeing", tags: "[]" },
+    { id: "party-1", name: "Apex Fabrics", tags: "[]" },
+    { id: "party-2", name: "Priya Textiles", tags: "[]" },
+    { id: "broker-1", name: "Mehta Agents", tags: "[]" },
+    { id: "party-3", name: "Shah Traders", tags: "[]" },
+    { id: "party-4", name: "Vora Exports", tags: "[]" },
+  ];
 
   const queries: string[] = [];
 
@@ -146,15 +156,34 @@ function installColourProgramDb(
     if (/^select /i.test(query)) {
       // The counter read answers the newest retained version from a scalar
       // subquery on `history`, so its own table is the outer one.
-      const fromTable = /from `history_version_counters`/i.test(query)
+      const scalarCounter = /from `history_version_counters`/i.test(query);
+      const fromTable = scalarCounter
         ? "history_version_counters"
         : (/from `([^`]+)`/i.exec(query)?.[1] ?? "");
       const fields = selectedFields(query);
-      const sourceRow = tables[fromTable];
-      const types = fields.map((field) => {
-        const value = field.table
+      // Every quoted literal in a party read is one of the ids it asks for.
+      const askedIds = [...query.matchAll(/'([^']+)'/g)].map(
+        (match) => match[1] ?? "",
+      );
+      const partySources =
+        fromTable === "parties" && !scalarCounter
+          ? partyRows.filter(
+              (row) => !askedIds.length || askedIds.includes(String(row.id)),
+            )
+          : [];
+      const sources: Row[] = partySources.length
+        ? partySources
+        : tables[fromTable]
+          ? [tables[fromTable]]
+          : [];
+      const valueOf = (field: Field, source: Row | undefined) =>
+        field.table && field.table !== "parties"
           ? tables[field.table]?.[field.column]
-          : sourceRow?.[field.column];
+          : source?.[field.column];
+      const types = fields.map((field) => {
+        const value = sources
+          .map((source) => valueOf(field, source))
+          .find((value) => value != null);
         return {
           name: field.name,
           type:
@@ -165,19 +194,14 @@ function installColourProgramDb(
               : "VARCHAR",
         };
       });
-      if (!sourceRow) {
-        return Response.json(
-          { rows: [], types, rowsAffected: 0 },
-          { headers: { "TiDB-Session": "colour-program-test-session" } },
-        );
-      }
-      const row = fields.map((field) => {
-        const table = field.table ? tables[field.table] : sourceRow;
-        const value = table?.[field.column];
-        return value == null ? null : String(value);
-      });
+      const rows = sources.map((source) =>
+        fields.map((field) => {
+          const value = valueOf(field, source);
+          return value == null ? null : String(value);
+        }),
+      );
       return Response.json(
-        { rows: [row], types, rowsAffected: 1 },
+        { rows, types, rowsAffected: rows.length ? 1 : 0 },
         { headers: { "TiDB-Session": "colour-program-test-session" } },
       );
     }
@@ -412,5 +436,103 @@ describe("Color program entry update", () => {
     expect(
       queries.some((query) => /^update `colour_program_entries`/i.test(query)),
     ).toBe(false);
+  });
+});
+
+function deleteEntry() {
+  return app.request(
+    `/api/job-work/colour-program/${entryId}?company=${companyId}`,
+    { method: "DELETE", headers: jsonHeaders },
+    env,
+  );
+}
+
+/** Positions of the two row locks a colour-program write takes, in order. */
+function lockOrder(queries: string[]) {
+  return {
+    company: queries.findIndex((query) =>
+      /^select `id` from `companies`.*for update$/i.test(query),
+    ),
+    entry: queries.findIndex((query) =>
+      /^select .* from `colour_program_entries`.*for update$/i.test(query),
+    ),
+  };
+}
+
+describe("Color program write locks", () => {
+  test("locks the company row before the entry on update", async () => {
+    const queries = installColourProgramDb(storedEntryRow);
+
+    const response = await updateEntry({ ...updatePayload, revision: 1 });
+
+    expect(response.status).toBe(200);
+    const { company, entry } = lockOrder(queries);
+    expect(company).toBeGreaterThan(-1);
+    expect(entry).toBeGreaterThan(company);
+  });
+
+  test("locks the company row before the entry on delete", async () => {
+    const queries = installColourProgramDb(storedEntryRow);
+
+    const response = await deleteEntry();
+
+    expect(response.status).toBe(200);
+    const { company, entry } = lockOrder(queries);
+    expect(company).toBeGreaterThan(-1);
+    expect(entry).toBeGreaterThan(company);
+  });
+
+  test("locks picked parties in ascending id order whatever their role", async () => {
+    const queries = installColourProgramDb(storedEntryRow);
+
+    const response = await updateEntry({
+      ...updatePayload,
+      workerId: "worker-2",
+      deliveryPartyId: "party-3",
+      brokerId: "party-2",
+      revision: 1,
+    });
+
+    expect(response.status).toBe(200);
+    const lockedParties = queries
+      .filter((query) =>
+        /^select `tags` from `parties`.*for update$/i.test(query),
+      )
+      .map((query) => /'([^']+)'/.exec(query)?.[1] ?? "");
+    expect(lockedParties).toEqual(["party-2", "party-3", "worker-2"]);
+  });
+});
+
+describe("Color program entry delete", () => {
+  test("deletes a standalone entry and keeps the ok envelope", async () => {
+    const queries = installColourProgramDb(storedEntryRow);
+
+    const response = await deleteEntry();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(
+      queries.some((query) =>
+        /^update `colour_program_entries` set .*`deleted_at`/i.test(query),
+      ),
+    ).toBe(true);
+    expect(queries.includes("COMMIT")).toBe(true);
+  });
+
+  test("refuses a send-linked entry without changing the database", async () => {
+    const queries = installColourProgramDb({
+      ...storedEntryRow,
+      send_id: "send-1",
+      send_row_id: "row-1",
+    });
+
+    const response = await deleteEntry();
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_job_work" });
+    expect(queries.some((query) => /^(update|insert) /i.test(query))).toBe(
+      false,
+    );
+    expect(queries.includes("ROLLBACK")).toBe(true);
   });
 });

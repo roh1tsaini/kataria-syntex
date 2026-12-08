@@ -56,6 +56,7 @@ import {
   operationSequences,
   operationSeriesSettings,
   parties,
+  sharedDocumentLinks,
 } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import {
@@ -1026,6 +1027,20 @@ export function changeOperationDeletion(
           data: JSON.stringify(record),
         })
         .where(eq(operationRecords.id, id));
+      if (edit && kind === "challan") {
+        // Binning a challan turns off the bearer link it printed, in the same
+        // transaction: a restore from the Recycle bin must never revive a code
+        // that already left the office, and staff cannot revoke a binned one.
+        await tx
+          .update(sharedDocumentLinks)
+          .set({ revokedAt: now, revokedBy: auth.userId })
+          .where(
+            and(
+              eq(sharedDocumentLinks.challanId, id),
+              isNull(sharedDocumentLinks.revokedAt),
+            ),
+          );
+      }
       await appendVersion(tx, {
         entity: kind,
         recordId: id,

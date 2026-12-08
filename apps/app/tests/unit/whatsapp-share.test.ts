@@ -1232,6 +1232,108 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     expect(guests.get(partition)?.visible).toBe(true);
   });
 
+  /** Share folders still on disk; async removals need a turn or two. */
+  async function shareFolders(): Promise<string[]> {
+    try {
+      return await readdir(shareRoot(directory));
+    } catch {
+      return [];
+    }
+  }
+
+  async function foldersAfter(count: number): Promise<string[]> {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const folders = await shareFolders();
+      if (folders.length === count) return folders;
+      await Bun.sleep(5);
+    }
+    return shareFolders();
+  }
+
+  test("closing the tab keeps a handed-over PDF but deletes the waiting share", async () => {
+    const root = shareRoot(directory);
+    attachableChat("*");
+    expect(await share()).toEqual({ queued: 1 });
+    await invoke("kc:wa-overlay:attach", overlayEvent(), await showCard());
+    // The handoff cleared the queue and left the folder to its TTL timer.
+    expect((await state()).waiting).toBeNull();
+    const [attached] = await shareFolders();
+    if (!attached) throw new Error("Expected the attached share folder");
+    const attachedFiles = await readdir(join(root, attached));
+    expect(attachedFiles).toHaveLength(1);
+    const sharedFile = attachedFiles[0];
+    if (!sharedFile) throw new Error("Expected the shared file");
+
+    // A second share is still waiting on the card, so closing the tab must
+    // delete it: WhatsApp never received those files.
+    expect(await share()).toEqual({ queued: 1 });
+    expect(await shareFolders()).toHaveLength(2);
+
+    invoke("kc:wa:tab", trusted, null);
+    expect(await foldersAfter(1)).toEqual([attached]);
+    // The kept page's unsent preview still points at this file.
+    expect(existsSync(join(root, attached, sharedFile))).toBe(true);
+    expect((await state()).waiting).toBeNull();
+
+    // Full teardown is what deletes it, because no preview survives it.
+    backend?.closeWhatsApp();
+    expect(await foldersAfter(0)).toEqual([]);
+  });
+
+  test("closing the tab mid-attach aborts the handoff and keeps the earlier one", async () => {
+    const root = shareRoot(directory);
+    // A first share reaches WhatsApp, so its folder is only kept for the TTL.
+    attachableChat("*");
+    expect(await share()).toEqual({ queued: 1 });
+    await invoke("kc:wa-overlay:attach", overlayEvent(), await showCard());
+    expect((await state()).waiting).toBeNull();
+    const [attached] = await shareFolders();
+    if (!attached) throw new Error("Expected the attached share folder");
+    const handedOver = (await readdir(join(root, attached)))[0];
+    if (!handedOver) throw new Error("Expected the handed-over file");
+
+    // A second share is waiting when Attach starts, and the handoff is held at
+    // the file picker so it cannot reach WhatsApp.
+    attachableChat("*");
+    trace.length = 0;
+    const picker = Promise.withResolvers<unknown>();
+    const reachedPicker = Promise.withResolvers<void>();
+    const inner = command;
+    command = (method, params, dbg) => {
+      if (method !== "DOM.describeNode") return inner(method, params, dbg);
+      reachedPicker.resolve();
+      return picker.promise;
+    };
+    expect(await share()).toEqual({ queued: 1 });
+    const attaching = invoke(
+      "kc:wa-overlay:attach",
+      overlayEvent(),
+      await showCard(),
+    );
+    await reachedPicker.promise;
+    expect(await shareFolders()).toHaveLength(2);
+
+    // Closing the tab cancels the running handoff: the abort is checked before
+    // the files are handed over, so WhatsApp never receives them.
+    backend?.closeWhatsAppTab();
+    picker.resolve({
+      node: { backendNodeId: 42, attributes: ["type", "file", "accept", "*"] },
+    });
+    await attaching;
+    expect(trace).not.toContain("DOM.setFileInputFiles");
+    expect(trace).not.toContain("Input.dispatchDragEvent");
+    expect(await state()).toMatchObject({ waiting: null, busy: null });
+
+    // Only the waiting folder is deleted. The handed-over one stays whole for
+    // the preview the kept-alive page may still be uploading.
+    expect(await foldersAfter(1)).toEqual([attached]);
+    expect(existsSync(join(root, attached, handedOver))).toBe(true);
+
+    // Full teardown is what deletes it, because no preview survives it.
+    backend?.closeWhatsApp();
+    expect(await foldersAfter(0)).toEqual([]);
+  }, 8_000);
+
   test("preloading loads the active account hidden before any tab opens", async () => {
     const partition = `persist:whatsapp-${secondary}`;
     backend?.closeWhatsApp();

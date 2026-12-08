@@ -1173,7 +1173,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
     const companyArrivals = workerArrivalsApi
       .listArrivals(companyId)
       .filter((record) => record.arrival.workerId === workerId);
-    const returns: { quality: string | null; netKg: number }[] = [];
+    const returns: { quality: string | null; netKg: number | null }[] = [];
     for (const record of companyArrivals) {
       const outputs = record.arrival.outputs;
       for (const output of outputs) {
@@ -1183,7 +1183,20 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
             : outputs.length === 1
               ? record.arrival.measurements.netKg
               : null;
-        if (kg === null || kg <= 0) continue;
+        // An unweighed portion still counts on its quality, so the closing
+        // figure reads unknown instead of overstated.
+        if (kg === null) {
+          returns.push({
+            quality: output.denier?.trim()
+              ? output.denier
+              : output.sourceLinks[0]
+                ? (sendDenier.get(output.sourceLinks[0].sendId) ?? null)
+                : null,
+            netKg: null,
+          });
+          continue;
+        }
+        if (kg <= 0) continue;
         if (output.denier?.trim()) {
           returns.push({ quality: output.denier, netKg: kg });
           continue;

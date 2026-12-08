@@ -15,24 +15,34 @@ export type WorkerQualityLedgerRow = {
   openingKg: number;
   outKg: number;
   returnedKg: number;
-  /** Signed closing weight (Opening + Out - Returned); negative reflects over-return. */
-  closingKg: number;
+  /**
+   * Signed closing weight (Opening + Out - Returned); negative reflects
+   * over-return. Null while any return on this quality has no weight yet,
+   * because a missing weight is neither zero nor a guess.
+   */
+  closingKg: number | null;
   sendCount: number;
+  /** Every return portion, weighed or not. */
   returnCount: number;
+  unweighedReturnCount: number;
   overReturned: boolean;
 };
 
 export function computeWorkerQualityLedger(params: {
   openings: readonly { quality: string; openingKg: number }[];
   sends: readonly { quality: string | null | undefined; netKg: number }[];
-  returns: readonly { quality: string | null | undefined; netKg: number }[];
+  returns: readonly {
+    quality: string | null | undefined;
+    netKg: number | null;
+  }[];
 }): {
   rows: WorkerQualityLedgerRow[];
   totals: {
     openingKg: number;
     outKg: number;
     returnedKg: number;
-    closingKg: number;
+    closingKg: number | null;
+    unweighedReturnCount: number;
   };
 } {
   const buckets = new Map<
@@ -44,6 +54,7 @@ export function computeWorkerQualityLedger(params: {
       returnedGrams: number;
       sendCount: number;
       returnCount: number;
+      unweighedReturnCount: number;
     }
   >();
 
@@ -59,6 +70,7 @@ export function computeWorkerQualityLedger(params: {
       returnedGrams: 0,
       sendCount: 0,
       returnCount: 0,
+      unweighedReturnCount: 0,
     };
     buckets.set(key, created);
     return created;
@@ -76,13 +88,15 @@ export function computeWorkerQualityLedger(params: {
   }
   for (const ret of params.returns) {
     const entry = bucket(ret.quality);
-    entry.returnedGrams += Math.round(ret.netKg * 1000);
+    if (ret.netKg === null) entry.unweighedReturnCount += 1;
+    else entry.returnedGrams += Math.round(ret.netKg * 1000);
     entry.returnCount += 1;
   }
 
   let totalOpeningGrams = 0;
   let totalOutGrams = 0;
   let totalReturnedGrams = 0;
+  let totalUnweighedReturnCount = 0;
 
   const rows: WorkerQualityLedgerRow[] = [...buckets.values()]
     .filter(
@@ -104,15 +118,20 @@ export function computeWorkerQualityLedger(params: {
       totalOpeningGrams += entry.openingGrams;
       totalOutGrams += entry.outGrams;
       totalReturnedGrams += entry.returnedGrams;
+      totalUnweighedReturnCount += entry.unweighedReturnCount;
       return {
         quality: entry.quality,
         openingKg: roundJobKg(entry.openingGrams / 1000),
         outKg: roundJobKg(entry.outGrams / 1000),
         returnedKg: roundJobKg(entry.returnedGrams / 1000),
-        closingKg: roundJobKg(closingGrams / 1000),
+        closingKg:
+          entry.unweighedReturnCount > 0
+            ? null
+            : roundJobKg(closingGrams / 1000),
         sendCount: entry.sendCount,
         returnCount: entry.returnCount,
-        overReturned: closingGrams < 0,
+        unweighedReturnCount: entry.unweighedReturnCount,
+        overReturned: entry.unweighedReturnCount === 0 && closingGrams < 0,
       };
     });
 
@@ -122,9 +141,13 @@ export function computeWorkerQualityLedger(params: {
       openingKg: roundJobKg(totalOpeningGrams / 1000),
       outKg: roundJobKg(totalOutGrams / 1000),
       returnedKg: roundJobKg(totalReturnedGrams / 1000),
-      closingKg: roundJobKg(
-        (totalOpeningGrams + totalOutGrams - totalReturnedGrams) / 1000,
-      ),
+      closingKg:
+        totalUnweighedReturnCount > 0
+          ? null
+          : roundJobKg(
+              (totalOpeningGrams + totalOutGrams - totalReturnedGrams) / 1000,
+            ),
+      unweighedReturnCount: totalUnweighedReturnCount,
     },
   };
 }
@@ -142,9 +165,10 @@ export const workerQualityLedgerRowSchema = object({
   openingKg: weight,
   outKg: number().finite().nonnegative(),
   returnedKg: number().finite().nonnegative(),
-  closingKg: weight,
+  closingKg: weight.nullable(),
   sendCount: number().int().nonnegative(),
   returnCount: number().int().nonnegative(),
+  unweighedReturnCount: number().int().nonnegative(),
   overReturned: boolean(),
 });
 
@@ -157,7 +181,8 @@ export const workerQualityLedgerResponseSchema = object({
     openingKg: weight,
     outKg: number().finite().nonnegative(),
     returnedKg: number().finite().nonnegative(),
-    closingKg: weight,
+    closingKg: weight.nullable(),
+    unweighedReturnCount: number().int().nonnegative(),
   }),
 });
 export type WorkerQualityLedgerResponse = ZodOutput<

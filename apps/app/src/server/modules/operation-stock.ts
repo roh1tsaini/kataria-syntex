@@ -74,7 +74,10 @@ export async function operationStock(
         or(eq(batches.stage, "raw"), gt(batches.kg, 0)),
         or(
           ne(batches.stage, "returned"),
-          inArray(workerReturnOutputs.qcStatus, ["good", "unchecked"]),
+          and(
+            eq(workerReturnOutputs.matchingStatus, "matched"),
+            inArray(workerReturnOutputs.qcStatus, ["good", "unchecked"]),
+          ),
         ),
         or(ne(batches.stage, "packed"), isNotNull(packingBoxLinks.batchId)),
         packing
@@ -136,7 +139,9 @@ function sourceBatch(
 ): Batch {
   if (
     !row ||
-    row.deletedAt ||
+    // Releasing a portion never needs a live batch: a returned batch retired
+    // after the portion was zeroed must still free its allocation on edit or bin.
+    (consuming && row.deletedAt) ||
     row.companyId !== company ||
     row.holderType !== "factory" ||
     row.holderId !== company ||
@@ -243,8 +248,10 @@ export async function applyOperationStock(
   const increasing = sourceIds.filter(
     (id) => (nextNeeds.get(id) ?? 0) > (oldNeeds.get(id) ?? 0),
   );
-  const returned = increasing.filter(
-    (id) => byId.get(id)?.stage === "returned",
+  // A saved record holds its quantity on every save, so every returned batch it
+  // keeps must still be matched and pass QC, not only the ones that grow.
+  const returned = sourceIds.filter(
+    (id) => (nextNeeds.get(id) ?? 0) > 0 && byId.get(id)?.stage === "returned",
   );
   if (returned.length) {
     const outputs = await tx
@@ -253,7 +260,12 @@ export async function applyOperationStock(
         qc: workerReturnOutputs.qcStatus,
       })
       .from(workerReturnOutputs)
-      .where(inArray(workerReturnOutputs.batchId, returned))
+      .where(
+        and(
+          inArray(workerReturnOutputs.batchId, returned),
+          eq(workerReturnOutputs.matchingStatus, "matched"),
+        ),
+      )
       .for("update");
     const allowed = new Set(
       outputs

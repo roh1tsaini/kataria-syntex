@@ -1,4 +1,12 @@
-import { and, asc, eq, inArray, isNull, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
@@ -15,6 +23,7 @@ import type {
   MasterVersion,
 } from "@kataria-syntex/shared/masters";
 import {
+  appSettings,
   colors,
   companies,
   jobWorkers,
@@ -283,6 +292,28 @@ export async function tagPartyByUse(
   });
 }
 
+/** One settings row serializes every quality write; nothing else locks it. */
+const QUALITY_SAVE_LOCK_KEY = "lock:master:quality";
+
+/**
+ * Quality names are unique by the trade's spelling, which the database cannot
+ * index, so two staff saving the same name at the same moment both pass the
+ * scan and one of them inserts a duplicate. The settings row with the
+ * insert-then-`for update` pattern from owner enrollment gives one deterministic
+ * queue without locking a master row and without a second lock table.
+ */
+async function lockQualitySave(tx: Transaction, now: string): Promise<void> {
+  await tx
+    .insert(appSettings)
+    .values({ key: QUALITY_SAVE_LOCK_KEY, value: "1", updatedAt: now })
+    .onDuplicateKeyUpdate({ set: { key: sql`${appSettings.key}` } });
+  await tx
+    .select({ key: appSettings.key })
+    .from(appSettings)
+    .where(eq(appSettings.key, QUALITY_SAVE_LOCK_KEY))
+    .for("update");
+}
+
 /**
  * Links a master points at must be live records: a color's default quality,
  * a party's default broker (never itself). Quality names are unique once
@@ -385,6 +416,10 @@ export async function saveMaster(
           .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)));
         if (!party[0]) throw new MasterError("invalid_request");
       }
+      const now = toIso(new Date());
+      // Held before the duplicate-name scan and the write, so a concurrent save
+      // of the same spelling waits here instead of inserting a second row.
+      if (input.kind === "quality") await lockQualitySave(tx, now);
       await checkMasterLinks(tx, input, recordId);
       if (
         input.kind === "party" &&
@@ -394,7 +429,6 @@ export async function saveMaster(
           !input.jobWorker)
       )
         throw new MasterError("invalid_request");
-      const now = toIso(new Date());
       const common = { name: input.name, updatedAt: now };
       switch (input.kind) {
         case "company": {

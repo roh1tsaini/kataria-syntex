@@ -215,8 +215,16 @@ export function useCurrentWorkTabs(enabled: boolean) {
     useWorkTabs.getState().reset();
   }, []);
   useLayoutEffect(() => {
-    useWorkTabs.getState().reconcile(allowedPaths);
-  }, [allowedPaths]);
+    const state = useWorkTabs.getState();
+    const shown = state.tabs.find((tab) => tab.id === state.activeId);
+    const next = state.reconcile(allowedPaths);
+    // A permission change can drop the page the viewport is showing: move the
+    // address bar with the strip instead of highlighting the surviving tab
+    // over a page the shell no longer allows. Any other page, Settings for
+    // one, keeps its own URL and route protection owns it.
+    if (next && next !== href && shown?.href === href)
+      navigate(next, { replace: true });
+  }, [allowedPaths, href, navigate]);
   useLayoutEffect(() => {
     if (!permitted) return;
     if (location.pathname === WHATSAPP_TAB_PATH) {

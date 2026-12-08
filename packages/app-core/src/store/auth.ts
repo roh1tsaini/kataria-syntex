@@ -76,22 +76,28 @@ type AuthState = {
   pollQrLogin: (request: SignInRequest, otp?: string) => Promise<QrClaimResult>;
 };
 
+type SetAuthState = (
+  partial: Partial<AuthState> | ((state: AuthState) => Partial<AuthState>),
+) => void;
+
 async function applySession(
-  set: (
-    partial: Partial<AuthState> | ((state: AuthState) => Partial<AuthState>),
-  ) => void,
+  set: SetAuthState,
   payload: SessionPayload,
 ): Promise<void> {
+  // Validate the payload before touching a generation: a rejected session must
+  // leave an in-flight bootstrap() free to finish, or the store stays
+  // "loading" with nothing left to reconcile it.
+  const user = parseAuthUser(payload.user);
+  const { token } = payload;
+  if (!user || !/^[A-Za-z0-9_-]{43}$/.test(token))
+    throw new ApiError(401, "unauthorized");
   // A fresh login supersedes any in-flight bootstrap reconciliation.
   const generation = ++bootstrapGeneration;
   ++sessionGeneration;
   // A different account (or the same one signing in again) must be checked
   // against the server on the next foreground return.
   lastReconcileAt = 0;
-  const user = parseAuthUser(payload.user);
-  if (!user || !/^[A-Za-z0-9_-]{43}$/.test(payload.token))
-    throw new ApiError(401, "unauthorized");
-  await persistToken(payload.token);
+  await persistToken(token);
   if (generation !== bootstrapGeneration) return;
   invalidateDataCaches();
   set({
@@ -120,6 +126,43 @@ function persistToken(token: string | null): Promise<void> {
     .then(() => adapter.writeToken(token));
   tokenWrite = next;
   return next;
+}
+
+/**
+ * The sign-out that is running, if any. A second tap joins it instead of racing
+ * it, and `reconcileForeground()` reads it to stop re-checking a session that is
+ * already being dropped.
+ */
+let logoutFlight: Promise<void> | null = null;
+
+async function signOut(set: SetAuthState): Promise<void> {
+  // Drop the session before the request leaves, so nothing that starts while
+  // the server call is in flight can reconcile a session that is already gone.
+  ++bootstrapGeneration;
+  ++sessionGeneration;
+  lastReconcileAt = 0;
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {
+    // Server unreachable — local teardown below must always win, otherwise
+    // the user is stuck "logged in" on a dead session.
+  } finally {
+    try {
+      await persistToken(null);
+    } finally {
+      // Nothing that started before or during this sign-out may commit now:
+      // both generations move past every in-flight request before guest lands,
+      // so a late /auth/me can neither restore the session nor rewrite its
+      // cache.
+      ++bootstrapGeneration;
+      ++sessionGeneration;
+      bootstrapFlight = null;
+      lastReconcileAt = 0;
+      clearSessionCache();
+      invalidateDataCaches();
+      set({ status: "guest", user: null, devices: [] });
+    }
+  }
 }
 
 function sameProfile(previous: AuthUser, next: AuthUser): boolean {
@@ -225,6 +268,11 @@ export const useAuth = create<AuthState>()((set, get) => ({
     // in-memory profile when the server cannot answer; a check that already
     // succeeded a moment ago is reused so a quick tab switch never spends a
     // round trip on the question it just answered.
+    //
+    // A sign-out owns the session from its first line, while `status` is still
+    // "authed" until it finishes: re-checking here would ask the server to
+    // confirm a session the user is already leaving.
+    if (logoutFlight) return;
     if (get().status !== "authed") return;
     if (Date.now() - lastReconcileAt < FOREGROUND_RECONCILE_INTERVAL_MS) return;
     await get().bootstrap();
@@ -260,25 +308,18 @@ export const useAuth = create<AuthState>()((set, get) => ({
     await api("/auth/owner/totp/verify", { method: "POST", body: { code } });
   },
 
-  logout: async () => {
-    ++bootstrapGeneration;
-    ++sessionGeneration;
-    lastReconcileAt = 0;
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } catch {
-      // Server unreachable — local teardown below must always win, otherwise
-      // the user is stuck "logged in" on a dead session.
-    } finally {
-      try {
-        await persistToken(null);
-      } finally {
-        // A keychain failure must still discard the current account's data.
-        clearSessionCache();
-        invalidateDataCaches();
-        set({ status: "guest", user: null, devices: [] });
-      }
-    }
+  logout: () => {
+    // A repeated tap joins the flight in progress: the generation bumps and the
+    // keychain clear must happen once, and a second run would finish teardown
+    // for a session it never owned.
+    if (logoutFlight) return logoutFlight;
+    const run = signOut(set);
+    const settle = () => {
+      if (logoutFlight === run) logoutFlight = null;
+    };
+    logoutFlight = run;
+    void run.then(settle, settle);
+    return run;
   },
 
   refreshDevices: async () => {
@@ -402,4 +443,25 @@ setPermissionHandlers(
       void useAuth.getState().bootstrap();
   },
   () => bootstrapGeneration,
+  (session) => {
+    // A 401 from a request that belongs to a superseded session must never sign
+    // the current one out: applySession() and signOut() move this generation, so
+    // an older value proves the answer is about a session already replaced.
+    // Deliberately not bootstrapGeneration, which a foreground reconcile or a
+    // permission bump moves without touching the session — keying on it would
+    // make a genuinely dead session look stale.
+    if (session !== sessionGeneration) return;
+    if (useAuth.getState().status !== "authed" || logoutFlight) return;
+    ++bootstrapGeneration;
+    ++sessionGeneration;
+    bootstrapFlight = null;
+    lastReconcileAt = 0;
+    clearSessionCache();
+    invalidateDataCaches();
+    useAuth.setState({ status: "guest", user: null, devices: [] });
+    // The server has already rejected the token; a keychain that cannot erase it
+    // is a local failure, not a reason to keep showing the session.
+    void persistToken(null).catch(() => undefined);
+  },
+  () => sessionGeneration,
 );

@@ -56,12 +56,13 @@ const output = (
   id = outputId,
   netKg: number | null = null,
   matched = true,
+  qcStatus: "unchecked" | "good" | "failed" = "failed",
 ) => ({
   id,
   matchingStatus: matched ? ("matched" as const) : ("needs_matching" as const),
   measurements: { ...empty, netKg },
   recovered: false,
-  qcStatus: "failed" as const,
+  qcStatus,
   lotNo: null,
   denier: null,
   colorId: null,
@@ -106,6 +107,8 @@ function fixture(
     headerNet?: number | null;
     received?: number;
     closed?: boolean;
+    physicalComplete?: boolean;
+    qc?: "unchecked" | "good" | "failed";
     recovered?: boolean;
     failEvidence?: boolean;
     portions?: number;
@@ -168,7 +171,7 @@ function fixture(
         batch_id: matched ? batchId : null,
         matching_status: matched ? "matched" : "needs_matching",
         recovered: Number(options.recovered ?? false),
-        qc_status: "failed",
+        qc_status: options.qc ?? "failed",
         gross_kg: null,
         tare_kg: null,
         net_kg: options.oldNet ?? null,
@@ -187,7 +190,7 @@ function fixture(
               batch_id: null,
               matching_status: "needs_matching",
               recovered: 0,
-              qc_status: "failed",
+              qc_status: options.qc ?? "failed",
               gross_kg: null,
               tare_kg: null,
               net_kg: 60,
@@ -265,7 +268,8 @@ function fixture(
             settled_missing_same_cones_known: 0,
             unknown_missing_cone_settlement_count: 0,
             revision: 1,
-            physical_complete_at: options.closed ? at : null,
+            physical_complete_at:
+              options.closed || options.physicalComplete ? at : null,
             closed_at: options.closed ? at : null,
             closed_by: options.closed ? "user" : null,
             updated_at: at,
@@ -692,5 +696,146 @@ describe("revising an existing worker arrival", () => {
         query.startsWith("update `stock_operations`"),
       ),
     ).toBe(false);
+  });
+  test("unmatching a portion whose yarn has not moved retires its returned batch", async () => {
+    const data = fixture({ oldNet: 40, qc: "good" });
+    const result = await updateWorkerArrival(
+      data.db,
+      input([output(outputId, null, false)], "Unmatched the wrong portion"),
+      auth,
+      operation(),
+    );
+    expect(result.record.arrival.outputs[0]?.matchingStatus).toBe(
+      "needs_matching",
+    );
+    expect(result.record.batches[outputId]).toBeNull();
+    const stockWrite = data.queries.find((query) =>
+      query.startsWith("update `batches`"),
+    );
+    expect(stockWrite).toMatch(
+      /`deleted_at` = case .*when 'returned-stock' then '[\d-]+T[\d:.]+Z'/,
+    );
+    expect(stockWrite).toMatch(
+      /`stock_revision` = case .*when 'returned-stock' then 2 /,
+    );
+    expect(
+      data.queries.find((query) =>
+        query.startsWith("update `worker_return_outputs`"),
+      ),
+    ).toMatch(/`batch_id` = case .*then null /);
+    expect(data.queries.at(-1)).toBe("COMMIT");
+  });
+  test("unmatching a portion already moved into packing is rejected", async () => {
+    const data = fixture({ oldNet: 40, allocated: 30, qc: "good" });
+    await expect(
+      updateWorkerArrival(
+        data.db,
+        input([output(outputId, null, false)], "Unmatched the wrong portion"),
+        auth,
+        operation(),
+      ),
+    ).rejects.toMatchObject({ code: "stock_already_moved" });
+    expect(
+      data.queries.some((query) => query.startsWith("update `batches`")),
+    ).toBe(false);
+    expect(data.queries.at(-1)).toBe("ROLLBACK");
+  });
+  test("rematching after an unmatch creates a fresh batch instead of reusing a retired one", async () => {
+    const data = fixture({ matched: false, oldNet: 40, qc: "good" });
+    const result = await updateWorkerArrival(
+      data.db,
+      input([output(outputId, 40)]),
+      auth,
+      operation(),
+    );
+    expect(result.record.batches[outputId]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(result.record.batches[outputId]).not.toBe("returned-stock");
+    expect(
+      data.queries.filter((query) => query.startsWith("insert into `batches`")),
+    ).toHaveLength(1);
+    expect(
+      data.queries.some((query) => query.startsWith("update `batches`")),
+    ).toBe(false);
+  });
+  test("failing the quality check of a returned batch already moved into packing is rejected", async () => {
+    const data = fixture({ oldNet: 40, allocated: 30, qc: "good" });
+    await expect(
+      updateWorkerArrival(
+        data.db,
+        input([{ ...output(outputId, 40), qcStatus: "failed" }]),
+        auth,
+        operation(),
+      ),
+    ).rejects.toMatchObject({ code: "stock_already_moved" });
+    expect(
+      data.queries.some((query) => query.startsWith("update `batches`")),
+    ).toBe(false);
+    expect(data.queries.at(-1)).toBe("ROLLBACK");
+  });
+  test("failing the quality check of an unmoved returned batch is recorded", async () => {
+    const data = fixture({ oldNet: 40, qc: "good" });
+    const result = await updateWorkerArrival(
+      data.db,
+      input([{ ...output(outputId, 40), qcStatus: "failed" }]),
+      auth,
+      operation(),
+    );
+    expect(result.record.arrival.outputs[0]?.qcStatus).toBe("failed");
+    expect(result.record.batches[outputId]).toBe("returned-stock");
+    expect(
+      data.queries.find((query) => query.startsWith("update `batches`")),
+    ).not.toMatch(/`deleted_at` = case .*then '[\d-]+T/);
+    expect(data.queries.at(-1)).toBe("COMMIT");
+  });
+  test("physical completion without a closed send still blocks a newly matched portion", async () => {
+    const data = fixture({
+      oldNet: 40,
+      second: true,
+      physicalComplete: true,
+    });
+    await expect(
+      updateWorkerArrival(
+        data.db,
+        input(
+          [output(outputId, 40), output(secondId, 5)],
+          "Identified another physical portion",
+        ),
+        auth,
+        operation(),
+      ),
+    ).rejects.toMatchObject({ code: "worker_send_closed" });
+    expect(
+      data.queries.some((query) =>
+        query.startsWith("insert into `worker_send_balances`"),
+      ),
+    ).toBe(false);
+    expect(data.queries.at(-1)).toBe("ROLLBACK");
+  });
+  test("physical completion without a closed send still accepts recovered yarn and corrections", async () => {
+    const recoveredFixture = fixture({
+      oldNet: 40,
+      second: true,
+      physicalComplete: true,
+    });
+    const recovered = await updateWorkerArrival(
+      recoveredFixture.db,
+      input(
+        [output(outputId, 40), { ...output(secondId, 5), recovered: true }],
+        "Identified another recovered portion",
+      ),
+      auth,
+      operation(),
+    );
+    expect(recovered.record.arrival.outputs[1]?.recovered).toBe(true);
+
+    const correctedFixture = fixture({ oldNet: 40, physicalComplete: true });
+    const corrected = await updateWorkerArrival(
+      correctedFixture.db,
+      input([output(outputId, 45)], "Corrected the return weighing"),
+      auth,
+      operation(),
+    );
+    expect(corrected.record.arrival.outputs[0]?.measurements.netKg).toBe(45);
+    expect(correctedFixture.queries.at(-1)).toBe("COMMIT");
   });
 });

@@ -26,7 +26,11 @@ type WorkTabs = {
   select: (id: string) => void;
   close: (id: string) => void;
   reorder: (fromId: string, toId: string) => void;
-  reconcile: (allowedPaths: string[]) => void;
+  /** Drops tabs whose page is no longer allowed. Returns the page the shell
+   *  must show instead when the active tab was dropped, so the strip and the
+   *  viewport never disagree; null when the active tab survived or nothing
+   *  is left to show. */
+  reconcile: (allowedPaths: string[]) => string | null;
   reset: () => void;
 };
 
@@ -120,16 +124,17 @@ export const useWorkTabs = create<WorkTabs>()((set, get) => ({
       tabs.splice(target, 0, moved);
       return { tabs };
     }),
-  reconcile: (allowedPaths) =>
-    set((state) => {
-      const allowed = new Set(allowedPaths);
-      const tabs = state.tabs.filter((tab) => allowed.has(tab.path));
-      const activeId = tabs.some((tab) => tab.id === state.activeId)
-        ? state.activeId
-        : (tabs[0]?.id ?? null);
-      if (tabs.length === state.tabs.length && activeId === state.activeId)
-        return state;
-      return { tabs, activeId };
-    }),
+  reconcile: (allowedPaths) => {
+    const state = get();
+    const allowed = new Set(allowedPaths);
+    const tabs = state.tabs.filter((tab) => allowed.has(tab.path));
+    const kept = tabs.some((tab) => tab.id === state.activeId);
+    const activeId = kept ? state.activeId : (tabs[0]?.id ?? null);
+    if (tabs.length !== state.tabs.length || activeId !== state.activeId)
+      set({ tabs, activeId });
+    // The dropped tab's page stays in the address bar until the caller moves
+    // it, so the replacement target travels with the change.
+    return kept ? null : (tabs[0]?.href ?? null);
+  },
   reset: () => set({ tabs: [], activeId: null }),
 }));

@@ -1,0 +1,212 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "@tidbcloud/serverless";
+import { drizzle } from "drizzle-orm/tidb-serverless";
+import type { Database } from "../lib/db";
+import { readWorkerQualityLedger } from "./worker-quality-ledger";
+
+type Row = Record<string, string | number | null>;
+
+/** Reads the select list in order, so two `id` or `net_kg` fields stay apart. */
+function selectedFields(query: string) {
+  const list = /^select (.+?) from /i.exec(query)?.[1] ?? "";
+  return list.split(", ").map((field) => {
+    const names = [...field.matchAll(/`([^`]+)`/g)].map(
+      (match) => match[1] ?? "",
+    );
+    const column = names.at(-1) ?? field;
+    return names.length > 1
+      ? { keys: [`${names[0]}.${column}`, column] }
+      : { keys: [column] };
+  });
+}
+
+function answer(query: string, rows: Row[]) {
+  const fields = selectedFields(query);
+  const valueOf = (field: { keys: string[] }, row: Row) =>
+    field.keys.map((key) => row[key]).find((value) => value !== undefined);
+  return {
+    rows: rows.map((row) =>
+      fields.map((field) => {
+        const value = valueOf(field, row);
+        return value === undefined || value === null ? null : String(value);
+      }),
+    ),
+    types: fields.map((field) => ({
+      name: field.keys[0] ?? "value",
+      type:
+        typeof valueOf(field, rows[0] ?? {}) === "number"
+          ? "DOUBLE"
+          : "VARCHAR",
+    })),
+  };
+}
+
+/**
+ * Answers the ledger's independent reads. Rows use the qualified select name
+ * (`worker_arrivals.net_kg`) where a column repeats across the join.
+ */
+function ledgerDatabase(fixtures: { sends?: Row[]; portions?: Row[] } = {}) {
+  const queries: string[] = [];
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(init?.body ?? "{}");
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("invalid_test_request");
+      const query = body.query;
+      queries.push(query);
+
+      const rows = (): Row[] => {
+        if (/from `parties`/i.test(query))
+          return [{ id: "worker-1", name: "Surat Dye Works" }];
+        if (/from `worker_quality_openings`/i.test(query))
+          return [{ quality: "150/48", opening_kg: 50 }];
+        if (/from `job_sends`/i.test(query))
+          return (
+            fixtures.sends ?? [
+              {
+                id: "send-1",
+                data: JSON.stringify({ denier: "150/48", netKg: 100 }),
+                denier: null,
+              },
+              {
+                id: "send-2",
+                data: JSON.stringify({ denier: "300 LICHI", netKg: 120 }),
+                denier: null,
+              },
+            ]
+          );
+        if (/from `worker_arrivals`/i.test(query))
+          // arr-1 holds two portions, so its 40 kg arrival weight cannot stand
+          // in for the unweighed second output.
+          return (
+            fixtures.portions ?? [
+              {
+                "worker_arrivals.id": "arr-1",
+                "worker_arrivals.net_kg": 40,
+                "worker_return_outputs.id": "out-1",
+                "worker_return_outputs.denier": "150/48",
+                "worker_return_outputs.net_kg": 40,
+              },
+              {
+                "worker_arrivals.id": "arr-1",
+                "worker_arrivals.net_kg": 40,
+                "worker_return_outputs.id": "out-2",
+                "worker_return_outputs.denier": "150/48",
+                "worker_return_outputs.net_kg": null,
+              },
+              {
+                "worker_arrivals.id": "arr-2",
+                "worker_arrivals.net_kg": 95,
+                "worker_return_outputs.id": "out-3",
+                "worker_return_outputs.denier": "300 LICHI",
+                "worker_return_outputs.net_kg": 95,
+              },
+            ]
+          );
+        return [];
+      };
+
+      return Response.json(
+        { ...answer(query, rows()), rowsAffected: 0 },
+        { headers: { "TiDB-Session": "worker-quality-ledger-test-session" } },
+      );
+    },
+  });
+  return { db: drizzle({ client }) as Database, queries };
+}
+
+describe("worker quality ledger returns", () => {
+  test("counts an unweighed return portion and leaves closing unknown", async () => {
+    const { db } = ledgerDatabase();
+
+    const ledger = await readWorkerQualityLedger(db, "company-1", "worker-1");
+
+    expect(ledger.rows).toEqual([
+      {
+        quality: "150/48",
+        openingKg: 50,
+        outKg: 100,
+        returnedKg: 40,
+        // 50 + 100 - 40 would read 110 kg, but one portion has no weight.
+        closingKg: null,
+        sendCount: 1,
+        returnCount: 2,
+        unweighedReturnCount: 1,
+        overReturned: false,
+      },
+      {
+        quality: "300 LICHI",
+        openingKg: 0,
+        outKg: 120,
+        returnedKg: 95,
+        closingKg: 25,
+        sendCount: 1,
+        returnCount: 1,
+        unweighedReturnCount: 0,
+        overReturned: false,
+      },
+    ]);
+    // Known totals stay exact and the unknown one is named, never netted off.
+    expect(ledger.totals).toEqual({
+      openingKg: 50,
+      outKg: 220,
+      returnedKg: 135,
+      closingKg: null,
+      unweighedReturnCount: 1,
+    });
+  });
+  test("counts a lone portion by its arrival weight when the portion has none", async () => {
+    const { db } = ledgerDatabase({
+      sends: [
+        {
+          id: "send-1",
+          data: JSON.stringify({ denier: "150/48", netKg: 100 }),
+          denier: null,
+        },
+      ],
+      // arr-9 holds a single portion, so its recorded 25 kg arrival weight is
+      // that portion's weight rather than an unknown split.
+      portions: [
+        {
+          "worker_arrivals.id": "arr-9",
+          "worker_arrivals.net_kg": 25,
+          "worker_return_outputs.id": "out-9",
+          "worker_return_outputs.denier": "150/48",
+          "worker_return_outputs.net_kg": null,
+        },
+      ],
+    });
+
+    const ledger = await readWorkerQualityLedger(db, "company-1", "worker-1");
+
+    expect(ledger.rows).toEqual([
+      {
+        quality: "150/48",
+        openingKg: 50,
+        outKg: 100,
+        returnedKg: 25,
+        closingKg: 125,
+        sendCount: 1,
+        returnCount: 1,
+        unweighedReturnCount: 0,
+        overReturned: false,
+      },
+    ]);
+    expect(ledger.totals).toEqual({
+      openingKg: 50,
+      outKg: 100,
+      returnedKg: 25,
+      closingKg: 125,
+      unweighedReturnCount: 0,
+    });
+  });
+});

@@ -10,6 +10,7 @@ import {
   fixtureWorkRoleRow,
   writeAuthority,
 } from "../db/auth-fixture";
+import { changeOperationDeletion } from "./operation-records";
 import {
   getOrCreateChallanLink,
   getOrCreateOperationChallanLink,
@@ -545,5 +546,154 @@ describe("challan share links", () => {
       expect(shared.invoiceNo).toBe("G-105");
       expect("reason" in shared).toBe(false);
     }
+  });
+
+  test("binning a challan turns its link off for good, so a restore issues a fresh code", async () => {
+    /** One appended history version: lock the counter, advance it, insert. */
+    const historySteps = (version: number): Step[] => [
+      {
+        query: /^select .* from `history_version_counters`.*for update$/,
+        row: { last_version: version, legacy_max: version },
+      },
+      { query: /^update `history_version_counters` set `last_version`/ },
+      { query: /^insert into `history`/ },
+    ];
+    /** A saved custom challan: no source batches, so binning moves no stock. */
+    const challan = {
+      id: "challan-1",
+      companyId: "company",
+      challanType: "custom",
+      seriesCode: "SMP",
+      customHeading: "Sample Pass",
+      date: "2026-11-26",
+      partyId: "party-1",
+      partyName: "Party",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      vehicleNo: "",
+      driver: "",
+      ewayBillNo: "",
+      hsnCode: "",
+      remarks: "",
+      reason: "",
+      challanNo: "SMP-1",
+      totalRows: 1,
+      totalBags: 0,
+      totalCones: 10,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+      revision: 1,
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      rows: [
+        {
+          key: "r-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "KS-10",
+          denier: "300 LICHI",
+          colorId: null,
+          colorLabel: "",
+          bags: "0",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "",
+        },
+      ],
+    };
+    const record = (revision: number, deletedAt: string | null) => ({
+      id: "challan-1",
+      kind: "challan",
+      company_id: "company",
+      data: JSON.stringify({ ...challan, revision }),
+      updated_at: challan.updatedAt,
+      deleted_at: deletedAt,
+    });
+    const companyLock: Step = {
+      query: /^select `id` from `companies`.*for update$/,
+      row: { id: "company" },
+    };
+    const recordLock = (row: Row): Step => ({
+      query: /^select .* from `operation_records`.*for update$/,
+      row,
+    });
+
+    // Binning retires the printed code in the same transaction as the delete.
+    const bin = database([
+      begin,
+      ...authority(),
+      companyLock,
+      recordLock(record(1, null)),
+      { query: /^update `operation_records`/ },
+      {
+        query: /^update `shared_document_links` set `revoked_at`/,
+        inspect: (query) => {
+          expect(query).toContain("`revoked_by` = 'user'");
+          expect(query).toContain("`challan_id` = 'challan-1'");
+          expect(query).toContain("`revoked_at` is null");
+        },
+      },
+      ...historySteps(1),
+      commit,
+    ]);
+    await changeOperationDeletion(
+      bin.db,
+      fixtureAuth("user"),
+      "challan",
+      "challan-1",
+      { revision: 1, company: "company" },
+    );
+    bin.done();
+
+    // Restoring from the Recycle bin writes the record only: no link comes back.
+    const restore = database([
+      begin,
+      ...authority(),
+      {
+        query: /^select `company_id` from `operation_records`/,
+        row: { company_id: "company" },
+      },
+      companyLock,
+      recordLock(record(2, new Date().toISOString())),
+      { query: /^update `operation_records`/ },
+      ...historySteps(2),
+      commit,
+    ]);
+    await changeOperationDeletion(
+      restore.db,
+      fixtureAuth("user"),
+      "challan",
+      "challan-1",
+      null,
+    );
+    restore.done();
+
+    // Sharing the restored challan therefore mints a new 256-bit code.
+    let issued = "";
+    const share = database([
+      begin,
+      ...authority(),
+      recordLock({ id: "challan-1", company_id: "company" }),
+      {
+        query: /^select .* from `shared_document_links`.*`revoked_at` is null/,
+        inspect: (query) => expect(query).toEndWith("for update"),
+      },
+      {
+        query: /^insert into `shared_document_links`/,
+        inspect: (query) => {
+          expect(query).toContain("'challan-1'");
+          issued = /'([A-Za-z0-9_-]{43})'/.exec(query)?.[1] ?? "";
+        },
+      },
+      commit,
+    ]);
+    const code = await getOrCreateOperationChallanLink(
+      share.db,
+      fixtureAuth("user"),
+      "challan-1",
+    );
+    share.done();
+    expect(code).toMatch(SHARED_LINK_CODE_PATTERN);
+    expect(code).toBe(issued);
   });
 });

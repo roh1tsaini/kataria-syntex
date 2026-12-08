@@ -50,7 +50,15 @@ let onPermission:
     ) => void)
   | null = null;
 let onForbidden: (() => void) | null = null;
+let onUnauthorized: ((session: unknown) => void) | null = null;
 let permissionContext: () => number = () => 0;
+/**
+ * Identity of the session a request is sent under. Permission reconciliation
+ * uses `context`, because it must ignore an answer that a newer bootstrap or
+ * permission bump supersedes; a dead session must not, so its answer carries
+ * this separate value and only a real session change can invalidate it.
+ */
+let sessionContext: (() => unknown) | null = null;
 export function setPermissionHandlers(
   permission: (
     role: UserRole,
@@ -60,10 +68,40 @@ export function setPermissionHandlers(
   ) => void,
   forbidden: () => void,
   context: () => number,
+  unauthorized: (session: unknown) => void,
+  session?: () => unknown,
 ): void {
   onPermission = permission;
   onForbidden = forbidden;
   permissionContext = context;
+  onUnauthorized = unauthorized;
+  sessionContext = session ?? null;
+}
+
+/**
+ * Auth flows that answer 401 when the credential the caller just submitted is
+ * wrong — a bad OTP, a stale ticket, an unproven enrollment. None of them says
+ * anything about the session this device already holds, so they must never end
+ * it. `/auth/me` and `/auth/logout` are the other two: the auth store
+ * reconciles both itself.
+ */
+const LOGIN_FLOW_PATHS = [
+  "/auth/config",
+  "/auth/staff-login/",
+  "/auth/owner/enrollment/",
+  "/auth/owner/prove",
+  "/auth/qr/start",
+  "/auth/qr/status",
+];
+
+/**
+ * A 401 from a session-scoped route means the server no longer honours this
+ * session; a 401 from a login flow only means that attempt failed.
+ */
+function unauthorizedMeansSessionDeath(path: string, status: number): boolean {
+  if (status !== 401) return false;
+  if (path === "/auth/me" || path === "/auth/logout") return false;
+  return !LOGIN_FLOW_PATHS.some((p) => path === p || path.startsWith(p));
 }
 export function setUpdateRequiredHandler(
   fn: (minVersion: string) => void,
@@ -205,6 +243,9 @@ export async function api<T>(
   const operationHeaderValues = stockOperationHeaders(method, operation);
   const a = core();
   const context = permissionContext();
+  // Captured before the first await: a 401 answers the session this request
+  // was sent under, however many reconciles happen while it is in flight.
+  const session = sessionContext?.();
   let headers: Record<string, string>;
   try {
     headers = { ...(await clientHeaders(a)), ...operationHeaderValues };
@@ -243,6 +284,10 @@ export async function api<T>(
     if (path !== "/auth/me")
       reconcileAuthority(new Headers(res.headers), context);
     if (res.status === 403 && path !== "/auth/me") onForbidden?.();
+    // Before classify throws: a dead session must be dropped even when the
+    // caller swallows the error.
+    if (unauthorizedMeansSessionDeath(path, res.status))
+      onUnauthorized?.(session);
     return classify<T>(res.status, res.body);
   }
 
@@ -273,6 +318,8 @@ export async function api<T>(
 
   if (path !== "/auth/me") reconcileAuthority(res.headers, context);
   if (res.status === 403 && path !== "/auth/me") onForbidden?.();
+  if (unauthorizedMeansSessionDeath(path, res.status))
+    onUnauthorized?.(session);
   if (res.status === 204) return undefined as T;
   let resBody: unknown;
   try {

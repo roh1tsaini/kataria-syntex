@@ -1255,7 +1255,10 @@ function scheduleDelete(folder: string): void {
 }
 
 /** Deletes the waiting files and every attached share still kept for
- *  WhatsApp's upload. Small folders, so a synchronous delete is quick. */
+ *  WhatsApp's upload. Only for full teardown, where no preview survives;
+ *  closing a tab keeps the attached folders until their TTL (pendingDeletes)
+ *  because the kept-alive page may still be uploading them. Small folders, so
+ *  a synchronous delete is quick. */
 function removeAllShareFiles(): void {
   const r = root();
   if (queue) removeShareFolderSync(r, queue.folder);
@@ -2111,9 +2114,10 @@ export function closeWhatsAppTab(): void {
   tabGeneration++;
   cancelShare();
   stopPolling();
-  attaching?.controller.abort();
-  if (attaching && attaching.queue !== queue)
-    removeShareFolderSync(root(), attaching.queue.folder);
+  // Only the unattached files go. The page stays loaded, so a PDF WhatsApp
+  // already received can still be uploading: its folder waits for the TTL
+  // timer that attach scheduled instead of being deleted under the preview.
+  replaceQueue(null);
   s.id = WARM_ID;
   s.revision = -1;
   s.bounds = null;
@@ -2124,7 +2128,6 @@ export function closeWhatsAppTab(): void {
   status = "ready";
   overlayHeight = 140;
   lastOverlayState = null;
-  removeAllShareFiles();
   layout();
 }
 

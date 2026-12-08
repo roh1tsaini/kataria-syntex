@@ -1,3 +1,4 @@
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { readSession } from "@kataria-syntex/app-core/offline/core";
 
 /**
@@ -21,3 +22,10 @@ export function hasCachedSession(): boolean {
   }
   return cachedProfile;
 }
+
+// A remembered hit must not outlive the profile it describes: logout, a 401
+// teardown and a fresh sign-in all wipe the account caches, and a guest that
+// kept this hint would still promise the authed shell on the next boot.
+registerDataCache(() => {
+  cachedProfile = false;
+});

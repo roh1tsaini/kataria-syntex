@@ -83,6 +83,7 @@ describe("WP-3 shared contracts", () => {
         closingKg: -79.75,
         sendCount: 1,
         returnCount: 1,
+        unweighedReturnCount: 0,
         overReturned: true,
       },
       {
@@ -93,6 +94,7 @@ describe("WP-3 shared contracts", () => {
         closingKg: 25,
         sendCount: 1,
         returnCount: 1,
+        unweighedReturnCount: 0,
         overReturned: false,
       },
     ]);
@@ -101,6 +103,7 @@ describe("WP-3 shared contracts", () => {
       outKg: 220,
       returnedKg: 324.75,
       closingKg: -54.75,
+      unweighedReturnCount: 0,
     });
   });
 

@@ -758,6 +758,80 @@ describe("worker arrival writes", () => {
       data.done();
     },
   );
+  const physicallyCompleteRow: Row = {
+    send_id: "send-a",
+    company_id: "company",
+    worker_id: "worker",
+    sent_net_kg: 100,
+    sent_cones: 100,
+    received_known_net_kg: 80,
+    unknown_return_count: 0,
+    settled_missing_known_net_kg: 0,
+    unknown_missing_settlement_count: 0,
+    returned_same_cones_known: 0,
+    unknown_same_cone_return_count: 0,
+    non_comparable_return_count: 1,
+    settled_missing_same_cones_known: 0,
+    unknown_missing_cone_settlement_count: 0,
+    revision: 4,
+    physical_complete_at: "2026-11-02T00:00:00.000Z",
+    closed_at: null,
+    closed_by: null,
+    updated_at: "2026-11-02T00:00:00.000Z",
+  };
+  test("physical completion with missing cases still open rejects a new ordinary portion", async () => {
+    const input = arrival([
+      output({ measurements: measurements({ netKg: 40 }) }),
+    ]);
+    const steps = arrivalSteps(input, [sendRow()]);
+    const index = steps.findIndex((step) =>
+      step.query.test("select * from `worker_send_balances` for update"),
+    );
+    const read = steps[index];
+    if (!read) throw new Error("Missing balance read");
+    read.rows = [physicallyCompleteRow];
+    steps.splice(index + 1, Infinity, rollback);
+    const data = database(steps);
+
+    await expect(
+      recordWorkerArrival(data.db, input, auth, operation()),
+    ).rejects.toMatchObject({ code: "worker_send_closed" });
+    expect(
+      data.queries.some((query) =>
+        /^insert into `worker_send_balances`/.test(query),
+      ),
+    ).toBe(false);
+    expect(data.queries.at(-1)).toMatch(/^ROLLBACK$/);
+    data.done();
+  });
+  test("physical completion with missing cases still open accepts a recovered portion", async () => {
+    const input = arrival([
+      output({ recovered: true, measurements: measurements({ netKg: 5 }) }),
+    ]);
+    const steps = arrivalSteps(input, [sendRow()]);
+    const read = steps.find((step) =>
+      step.query.test("select * from `worker_send_balances` for update"),
+    );
+    const write = steps.find((step) =>
+      step.query.test("insert into `worker_send_balances`"),
+    );
+    if (!read || !write) throw new Error("Missing balance steps");
+    read.rows = [physicallyCompleteRow];
+    write.inspect = ({ query }) => {
+      expect(insertedRows({ query })).toMatchObject([
+        {
+          received_known_net_kg: 85,
+          physical_complete_at: "2026-11-02T00:00:00.000Z",
+        },
+      ]);
+      expect(query).not.toMatch(/`closed_at` =/);
+    };
+    const data = database(steps);
+
+    const result = await recordWorkerArrival(data.db, input, auth, operation());
+    expect(result.record.arrival.outputs[0]?.recovered).toBe(true);
+    data.done();
+  });
   test("200 portions and sources keep distinct ownership and unknown weights within a bounded HTTP query count", async () => {
     const sends = Array.from({ length: 200 }, (_, index) =>
       sendRow({

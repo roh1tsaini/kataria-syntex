@@ -86,8 +86,11 @@ export async function applyWorkerArrivalBalances(
           current.sentCones !== send.cones))
     )
       throw new JobWorkError("job_work_conflict");
+    // Physical completion ends ordinary arrivals even while missing cases stay
+    // open, so both markers block a first ordinary return; recovered yarn and
+    // edits that add no ordinary portion still pass.
     if (
-      current?.closedAt != null &&
+      (current?.closedAt != null || current?.physicalCompleteAt != null) &&
       (!added ||
         introducesOrdinaryWorkerReturn(
           before?.arrival ?? null,

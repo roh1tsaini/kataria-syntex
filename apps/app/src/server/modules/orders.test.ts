@@ -871,6 +871,186 @@ test("order status transitions handle remaining, all and reopening", async () =>
   }
 });
 
+test("a line change keeps the order status timestamp unless the order status moves", async () => {
+  const openedAt = "2020-01-01T00:00:00.000Z";
+  const assigned = (query: string) =>
+    /`status_changed_at` = '([^']+)'/.exec(query)?.[1];
+  const lockedRow = (status: string): Row => ({
+    ...orderRow("order", 1, status),
+    status_changed_at: openedAt,
+  });
+
+  // Another in-progress line holds the order in progress, so the order status
+  // did not change and its timestamp must stay.
+  const mixed = [
+    lineRow("done", "order", 0, "completed"),
+    lineRow("moving", "order", 1, "in_progress"),
+    lineRow("open", "order", 2, "open"),
+  ];
+  const sameStatus = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [lockedRow("in_progress")],
+    },
+    { query: /^select .* from `order_lines`/, rows: mixed },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: mixed },
+    {
+      query: /^update `orders`/,
+      inspect: (query) => expect(assigned(query)).toBe(openedAt),
+    },
+    { query: /^update `order_lines`/ },
+    { query: /^select .* from `orders`/, rows: [lockedRow("in_progress")] },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: mixed.map((line) =>
+        line.id === "open" ? { ...line, status: "completed" } : line,
+      ),
+    },
+    partyRead,
+    ...historyWrite("edit"),
+    { query: /^COMMIT$/ },
+  ]);
+  const kept = await changeOrderStatus(sameStatus.db, auth, "order", {
+    target: "line",
+    lineId: "open",
+    status: "completed",
+    reason: null,
+    revision: 1,
+  });
+  expect(kept.order.status).toBe("in_progress");
+  sameStatus.done();
+
+  // Completing the last open line moves the order itself, so its timestamp moves.
+  const openOnly = [lineRow("open", "order", 0, "open")];
+  const moved = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [lockedRow("in_progress")],
+    },
+    { query: /^select .* from `order_lines`/, rows: openOnly },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: openOnly },
+    {
+      query: /^update `orders`/,
+      inspect: (query) => {
+        const changedAt = assigned(query);
+        expect(changedAt).toBeDefined();
+        expect(changedAt).not.toBe(openedAt);
+      },
+    },
+    { query: /^update `order_lines`/ },
+    {
+      query: /^select .* from `orders`/,
+      rows: [
+        { ...orderRow("order", 1, "completed"), status_changed_at: timestamp },
+      ],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [{ ...openOnly[0], status: "completed" }],
+    },
+    partyRead,
+    ...historyWrite("edit"),
+    { query: /^COMMIT$/ },
+  ]);
+  const changed = await changeOrderStatus(moved.db, auth, "order", {
+    target: "line",
+    lineId: "open",
+    status: "completed",
+    reason: null,
+    revision: 1,
+  });
+  expect(changed.order.status).toBe("completed");
+  moved.done();
+});
+
+test("an edit may drop an open line but never a completed or cancelled one", async () => {
+  const closed = [
+    { ...lineRow("done", "order", 0, "completed"), status_reason: "done" },
+    lineRow("cancelled", "order", 1, "cancelled"),
+    lineRow("open", "order", 2, "open"),
+  ];
+  const editedLine = input.lines[0];
+
+  // Dropping a closed line would move the order back to open with no status
+  // change, so the edit is refused before any write.
+  for (const dropped of ["done", "cancelled"]) {
+    const fixture = database([
+      ...start,
+      {
+        query: /^select .* from `orders`.*for update$/,
+        rows: [orderRow("order", 1, "completed")],
+      },
+      { query: /^select .* from `order_lines`/, rows: closed },
+      partyRead,
+      { query: /^select .* from `order_lines`/, rows: closed },
+      rollback,
+    ]);
+    await expect(
+      updateOrder(fixture.db, auth, "order", {
+        ...input,
+        revision: 1,
+        lines: closed
+          .filter((line) => line.id !== dropped)
+          .map((line) => ({ ...editedLine, id: String(line.id) })),
+      }),
+    ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
+    fixture.done();
+  }
+
+  // An open line is still removable, and the kept closed lines keep their status.
+  const kept = closed.filter((line) => line.id !== "open");
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1, "completed")],
+    },
+    { query: /^select .* from `order_lines`/, rows: closed },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: closed },
+    {
+      query: /^select .* from `parties`.*for update$/,
+      rows: [{ id: "party", tags: '["customer"]' }],
+    },
+    {
+      query: /^update `orders`/,
+      inspect: (query) => expect(query).toContain("'completed'"),
+    },
+    { query: /^delete from `order_lines`/ },
+    {
+      query: /^insert into `order_lines`/,
+      inspect: (query) => {
+        expect(query).toContain("'done'");
+        expect(query).toContain("'cancelled'");
+        expect(query).toContain("'completed'");
+      },
+    },
+    {
+      query: /^select .* from `orders`/,
+      rows: [orderRow("order", 1, "completed")],
+    },
+    { query: /^select .* from `order_lines`/, rows: kept },
+    partyRead,
+    ...historyWrite("edit"),
+    { query: /^COMMIT$/ },
+  ]);
+  const result = await updateOrder(fixture.db, auth, "order", {
+    ...input,
+    revision: 1,
+    lines: kept.map((line) => ({ ...editedLine, id: String(line.id) })),
+  });
+  expect(result.order.status).toBe("completed");
+  expect(result.order.lines.map((line) => line.status)).toEqual([
+    "completed",
+    "cancelled",
+  ]);
+  fixture.done();
+});
+
 test("history parses snapshots and resolves lookup names", async () => {
   const fixture = database([
     { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },

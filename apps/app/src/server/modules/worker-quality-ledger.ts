@@ -131,7 +131,7 @@ export async function readWorkerQualityLedger(
     arrivalCount.set(row.arrivalId, (arrivalCount.get(row.arrivalId) ?? 0) + 1);
   }
 
-  const returns: { quality: string | null; netKg: number }[] = [];
+  const returns: { quality: string | null; netKg: number | null }[] = [];
   for (const row of arrivalOutputRows) {
     const portionCount = arrivalCount.get(row.arrivalId) ?? 1;
     const effectiveNetKg =
@@ -140,16 +140,29 @@ export async function readWorkerQualityLedger(
         : portionCount === 1
           ? row.arrivalNetKg
           : null;
-    if (effectiveNetKg === null || effectiveNetKg <= 0) continue;
+    const links = linksByOutput.get(row.outputId) ?? [];
+    const linkDenier = (link: (typeof sourceLinks)[number]) =>
+      sendDenierById.get(link.sendId) ?? link.sendDenier ?? null;
+
+    // A missing weight is neither zero nor a guess: the portion still counts
+    // on its quality so the closing figure reads unknown instead of overstated.
+    if (effectiveNetKg === null) {
+      returns.push({
+        quality: row.outputDenier?.trim()
+          ? row.outputDenier
+          : links[0]
+            ? linkDenier(links[0])
+            : null,
+        netKg: null,
+      });
+      continue;
+    }
+    if (effectiveNetKg <= 0) continue;
 
     if (row.outputDenier?.trim()) {
       returns.push({ quality: row.outputDenier, netKg: effectiveNetKg });
       continue;
     }
-
-    const links = linksByOutput.get(row.outputId) ?? [];
-    const linkDenier = (link: (typeof sourceLinks)[number]) =>
-      sendDenierById.get(link.sendId) ?? link.sendDenier ?? null;
 
     const splitLinks = links.filter((link) => link.netKg !== null);
     if (splitLinks.length > 0 && splitLinks.length === links.length) {

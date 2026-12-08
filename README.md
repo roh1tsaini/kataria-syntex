@@ -28,6 +28,7 @@
 | [Dependency findings](SECURITY-DEPENDENCIES.md)              | Lockfile advisory inventory and runtime applicability                             |
 | [Business spec and Mermaid maps](apps/app/spec.md)           | Topic-by-topic rebuild decisions, limits and separate code inventory              |
 | [App design](apps/app/design.md)                             | Exact UI tokens, layouts, screen recipes and verification                         |
+| [State machines](apps/app/state-machines.md)                 | State machines, transitions, guards and defects                                   |
 | [Backlog](apps/app/backlog.md)                               | Planned work, implementation gaps and open decisions                              |
 | [Assumptions](ASSUMPTIONS.md)                                | Decisions taken without the owner, for later review                               |
 | [Website reference](apps/web/APP.md)                         | Pages, inquiries, content and SEO                                                 |

@@ -125,6 +125,9 @@ describe("TiDB master writes", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      // The quality write lock before the duplicate-name check.
+      { query: /^insert into `app_settings`.*on duplicate key update/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
       // Duplicate-name check reads the live quality names first.
       { query: /^select `id`, `name` from `qualities`/ },
       { query: /^insert into `qualities`/, changed: 1 },

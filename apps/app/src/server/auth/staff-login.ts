@@ -10,7 +10,7 @@ import {
   ne,
 } from "drizzle-orm";
 import { devices, sessions, staffLogins, users } from "../db/schema";
-import { changedRows, type Database } from "../lib/db";
+import { changedRows, isDuplicateKey, type Database } from "../lib/db";
 import { generateStaffOtpCode, sha256Hex, timingSafeEqual } from "../lib/token";
 import { detectIdentifier } from "../lib/identifier";
 import { configuredOwnerId, lockUsers } from "./authority";
@@ -104,11 +104,21 @@ export async function startStaffLogin(
         .for("update")
     )[0];
     const now = Date.now();
+    const nowIso = new Date(now).toISOString();
     if (row) {
       if (
         !timingSafeEqual(row.claimSecretHash, claimSecretHash) ||
         !timingSafeEqual(row.identifierHash, identifierHash) ||
         row.installationId !== meta.installationId
+      )
+        throw new AuthFlowError("invalid_code");
+      // A consumed, expired or guess-exhausted request is terminal, exactly as the claim
+      // guard treats it. Repeating the start is rejected like a wrong secret, so eligibility
+      // stays indistinguishable for real and unknown identifiers.
+      if (
+        row.consumedAt ||
+        row.expiresAt <= nowIso ||
+        row.attempts >= STAFF_CODE_ATTEMPTS
       )
         throw new AuthFlowError("invalid_code");
       // Repeated starts never replace a code, reset guesses, extend expiry or send duplicate messages.
@@ -137,20 +147,27 @@ export async function startStaffLogin(
     const otp = generateStaffOtpCode();
     const encrypted = await sealStaffCode(otp, input.requestId, key);
     const expiresAt = new Date(now + STAFF_CODE_TTL_MS).toISOString();
-    await tx.insert(staffLogins).values({
-      id: input.requestId,
-      userId: eligible ? target.id : null,
-      permissionVersion: eligible ? target.permissionVersion : null,
-      identifierHash,
-      budgetKey,
-      claimSecretHash,
-      installationId,
-      deviceLabel: meta.label,
-      otpHash: await codeHash(input, otp),
-      encryptedOtp: eligible ? encrypted : null,
-      createdAt: new Date(now).toISOString(),
-      expiresAt,
-    });
+    try {
+      await tx.insert(staffLogins).values({
+        id: input.requestId,
+        userId: eligible ? target.id : null,
+        permissionVersion: eligible ? target.permissionVersion : null,
+        identifierHash,
+        budgetKey,
+        claimSecretHash,
+        installationId,
+        deviceLabel: meta.label,
+        otpHash: await codeHash(input, otp),
+        encryptedOtp: eligible ? encrypted : null,
+        createdAt: new Date(now).toISOString(),
+        expiresAt,
+      });
+    } catch (error) {
+      // The request id is chosen by the client, so a concurrent start can win the row:
+      // report the clash in the same generic shape instead of an unhandled duplicate key.
+      if (isDuplicateKey(error)) throw new AuthFlowError("invalid_code");
+      throw error;
+    }
     // Ineligible identifiers get an indistinguishable expiring challenge with no usable code or delivery.
     return {
       requestId: input.requestId,

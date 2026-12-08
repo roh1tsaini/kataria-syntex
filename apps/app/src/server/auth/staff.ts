@@ -247,6 +247,24 @@ export async function updateStaff(
           (!phone || normalizePhone(phone) !== phone)
         )
           throw new AuthFlowError("invalid_identifier");
+        // The authority lock carries every sign-in identifier except username and role.
+        const current = (
+          await tx
+            .select({ username: users.username, workRoleId: users.workRoleId })
+            .from(users)
+            .where(eq(users.id, staffId))
+            .limit(1)
+        )[0];
+        // Only a real access or sign-in identity change retires live codes; a name edit does not.
+        const accessChanged =
+          (input.status !== undefined && input.status !== target.status) ||
+          (input.phone !== undefined && input.phone !== target.phone) ||
+          (input.email !== undefined &&
+            input.email !== (target.email ?? null)) ||
+          (input.username !== undefined &&
+            input.username !== current?.username) ||
+          (input.workRoleId !== undefined &&
+            input.workRoleId !== current?.workRoleId);
         // The chosen role is resolved only after the owner/user/device/session authority locks.
         const workRole =
           input.workRoleId === undefined
@@ -265,13 +283,18 @@ export async function updateStaff(
             ...(workRole ? { workRoleId: workRole.id } : {}),
             ...(input.status !== undefined ? { status: input.status } : {}),
             role: "staff",
-            permissionVersion: nextVersion(target.permissionVersion),
+            permissionVersion: accessChanged
+              ? nextVersion(target.permissionVersion)
+              : target.permissionVersion,
             approvedBy: authority.ownerUserId,
             approvedAt: at,
             updatedAt: at,
           })
           .where(eq(users.id, staffId));
-        // Role changes keep sessions usable; every request reads the current user permissions.
+        // A role, access or sign-in identifier change advances `permission_version`, so
+        // existing sessions take the new access on their next request and pending
+        // staff-login codes stop matching, all without revoking a session; a pure
+        // display-name edit leaves the version unchanged.
         // Disabling an account also retires its tokens so reactivation cannot resurrect them.
         if (input.status === "disabled") {
           await tx

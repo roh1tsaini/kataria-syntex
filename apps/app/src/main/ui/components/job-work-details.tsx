@@ -60,12 +60,39 @@ const PRINT_ROW_OPTIONS = [
 const kgOrUnknown = (kg: number | null) =>
   kg === null ? <MutedValue>Unknown</MutedValue> : <KgValue kg={kg} />;
 
+/**
+ * A closing weight stays unknown while any return on that quality has no
+ * weight, so the figure reads Unknown and the count says why. A missing weight
+ * is never shown as zero or estimated from cones.
+ */
+function LedgerClosing({
+  closingKg,
+  unweighedReturnCount,
+}: {
+  closingKg: number | null;
+  unweighedReturnCount: number;
+}) {
+  if (closingKg !== null) return <KgValue kg={closingKg} />;
+  return (
+    <>
+      <MutedValue>Unknown</MutedValue>
+      {unweighedReturnCount > 0 && (
+        <p className="job-fact-note">
+          {unweighedReturnCount}{" "}
+          {unweighedReturnCount === 1 ? "return" : "returns"} not weighed
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Shared Opening / Out / Returned / Closing breakdown for mobile ledger cards. */
 function renderLedgerFacts(row: {
   openingKg: number;
   outKg: number;
   returnedKg: number;
-  closingKg: number;
+  closingKg: number | null;
+  unweighedReturnCount: number;
 }) {
   return (
     <dl className="job-facts">
@@ -90,7 +117,10 @@ function renderLedgerFacts(row: {
       <div>
         <dt>Closing</dt>
         <dd className="font-semibold">
-          <KgValue kg={row.closingKg} />
+          <LedgerClosing
+            closingKg={row.closingKg}
+            unweighedReturnCount={row.unweighedReturnCount}
+          />
         </dd>
       </div>
     </dl>
@@ -814,7 +844,11 @@ export function JobWorkDetails({
                     <td className="numeric">{fmtKg(row.outKg)}</td>
                     <td className="numeric">{fmtKg(row.returnedKg)}</td>
                     <td className="numeric font-semibold">
-                      {fmtKg(row.closingKg)}
+                      {row.closingKg === null
+                        ? row.unweighedReturnCount > 0
+                          ? `Unknown · ${row.unweighedReturnCount} unweighed`
+                          : "Unknown"
+                        : fmtKg(row.closingKg)}
                     </td>
                   </tr>
                 ))}
@@ -833,7 +867,11 @@ export function JobWorkDetails({
                       {fmtKg(ledgerQuery.data.totals.returnedKg)}
                     </td>
                     <td className="numeric">
-                      {fmtKg(ledgerQuery.data.totals.closingKg)}
+                      {ledgerQuery.data.totals.closingKg === null
+                        ? ledgerQuery.data.totals.unweighedReturnCount > 0
+                          ? `Unknown · ${ledgerQuery.data.totals.unweighedReturnCount} unweighed`
+                          : "Unknown"
+                        : fmtKg(ledgerQuery.data.totals.closingKg)}
                     </td>
                   </tr>
                 </tfoot>

@@ -275,18 +275,19 @@
 
 **5. Working agreement and doc ownership**
 
-| File                  | Owns                                                                              |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `AGENTS.md`           | Agent rules and business context                                                  |
-| `AI-MODELS.md`        | Coordinator and sub-agent roles, model selection, concurrency and thinking levels |
-| `README.md`           | Workspace map and doc index                                                       |
-| `apps/app/spec.md`    | Business contract and technical behavior                                          |
-| `apps/app/design.md`  | Business-app UI values and screen recipes                                         |
-| `apps/app/backlog.md` | Planned work and open decisions                                                   |
-| `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO                                     |
-| `apps/web/design.md`  | Website UI values and identity                                                    |
-| `apps/docs/APP.md`    | Shared-document site routes and headers                                           |
-| `DEPLOY.md`           | Operations, CI, secrets setup and backups                                         |
+| File                         | Owns                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------- |
+| `AGENTS.md`                  | Agent rules and business context                                                  |
+| `AI-MODELS.md`               | Coordinator and sub-agent roles, model selection, concurrency and thinking levels |
+| `README.md`                  | Workspace map and doc index                                                       |
+| `apps/app/spec.md`           | Business contract and technical behavior                                          |
+| `apps/app/design.md`         | Business-app UI values and screen recipes                                         |
+| `apps/app/state-machines.md` | App state machines, invariants, transition tables and concurrency/retry findings  |
+| `apps/app/backlog.md`        | Planned work and open decisions                                                   |
+| `apps/web/APP.md`            | Website routes, content, inquiry flow and SEO                                     |
+| `apps/web/design.md`         | Website UI values and identity                                                    |
+| `apps/docs/APP.md`           | Shared-document site routes and headers                                           |
+| `DEPLOY.md`                  | Operations, CI, secrets setup and backups                                         |
 
 - Finish each task before starting dependent work. Keep docs and behavior aligned.
 - Never read, open, echo, copy or commit `.env*` or `.dev.vars` files.

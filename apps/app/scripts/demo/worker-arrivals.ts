@@ -255,7 +255,7 @@ function reviseBalances(
     if (current.sentNetKg !== send.netKg)
       throw new JobWorkError("job_work_conflict");
     if (
-      current.closedAt !== null &&
+      (current.closedAt !== null || current.physicalCompleteAt !== null) &&
       (!addedBySend.has(sendId) ||
         introducesOrdinaryWorkerReturn(
           before?.arrival ?? null,

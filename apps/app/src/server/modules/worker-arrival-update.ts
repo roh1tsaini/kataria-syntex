@@ -121,6 +121,7 @@ export function updateWorkerArrival(
           | "weightSupplied"
           | "quantityReviewRequired"
           | "stockRevision"
+          | "deletedAt"
           | "updatedAt"
         >;
         const stockChanges: StockChange[] = [];
@@ -151,6 +152,7 @@ export function updateWorkerArrival(
           const owner = sends.find(
             (send) => send.id === output.sourceLinks[0]?.sendId,
           );
+          const matched = output.matchingStatus === "matched";
           let batchId = previous.batchId;
           if (batchId !== null) {
             const batch = stockById.get(batchId);
@@ -163,40 +165,65 @@ export function updateWorkerArrival(
               batch.stockRevision >= Number.MAX_SAFE_INTEGER
             )
               throw new JobWorkError("job_work_conflict");
-            const matched = output.matchingStatus === "matched";
             if (matched && !owner) throw new JobWorkError("invalid_job_work");
+            // Yarn already moved from this batch cannot be pulled back: neither
+            // by unmatching the portion nor by failing its quality check.
             if (
               batch.allocatedKg > 0 &&
-              ((matched &&
-                owner &&
-                (batch.ownerId !== owner.ownerId ||
-                  batch.ownerType !== owner.ownerType)) ||
-                batch.denier !== output.denier)
+              (!matched ||
+                (owner !== undefined &&
+                  (batch.ownerId !== owner.ownerId ||
+                    batch.ownerType !== owner.ownerType)) ||
+                batch.denier !== output.denier ||
+                (output.qcStatus === "failed" &&
+                  previous.qcStatus !== "failed"))
             )
               throw new JobWorkError("stock_already_moved");
-            const holdQuantity =
-              batch.quantityReviewRequired === 1 ||
-              (output.measurements.netKg !== null &&
-                Math.round(output.measurements.netKg * 1000) <
-                  Math.round(batch.allocatedKg * 1000)) ||
-              (batch.allocatedKg > 0 &&
-                ((batch.kg !== null && output.measurements.netKg === null) ||
-                  batch.cones !== output.cones));
-            stockChanges.push({
-              id: batchId,
-              ownerId: matched && owner ? owner.ownerId : batch.ownerId,
-              ownerType: matched && owner ? owner.ownerType : batch.ownerType,
-              lotNo: output.lotNo,
-              denier: output.denier,
-              colorId: output.colorId,
-              cones: output.cones,
-              kg: output.measurements.netKg,
-              weightSupplied: Number(output.measurements.netKg !== null),
-              quantityReviewRequired: Number(holdQuantity),
-              stockRevision: batch.stockRevision + 1,
-              updatedAt: now,
-            });
-          } else if (output.matchingStatus === "matched") {
+            if (!matched) {
+              // An unmatched portion holds no usable stock batch, so the returned
+              // batch retires here exactly as it would never have been created.
+              stockChanges.push({
+                id: batchId,
+                ownerId: batch.ownerId,
+                ownerType: batch.ownerType,
+                lotNo: batch.lotNo,
+                denier: batch.denier,
+                colorId: batch.colorId,
+                cones: batch.cones,
+                kg: batch.kg,
+                weightSupplied: batch.weightSupplied,
+                quantityReviewRequired: batch.quantityReviewRequired,
+                stockRevision: batch.stockRevision + 1,
+                deletedAt: now,
+                updatedAt: now,
+              });
+              batchId = null;
+            } else {
+              const holdQuantity =
+                batch.quantityReviewRequired === 1 ||
+                (output.measurements.netKg !== null &&
+                  Math.round(output.measurements.netKg * 1000) <
+                    Math.round(batch.allocatedKg * 1000)) ||
+                (batch.allocatedKg > 0 &&
+                  ((batch.kg !== null && output.measurements.netKg === null) ||
+                    batch.cones !== output.cones));
+              stockChanges.push({
+                id: batchId,
+                ownerId: owner ? owner.ownerId : batch.ownerId,
+                ownerType: owner ? owner.ownerType : batch.ownerType,
+                lotNo: output.lotNo,
+                denier: output.denier,
+                colorId: output.colorId,
+                cones: output.cones,
+                kg: output.measurements.netKg,
+                weightSupplied: Number(output.measurements.netKg !== null),
+                quantityReviewRequired: Number(holdQuantity),
+                stockRevision: batch.stockRevision + 1,
+                deletedAt: null,
+                updatedAt: now,
+              });
+            }
+          } else if (matched) {
             if (!owner) throw new JobWorkError("invalid_job_work");
             batchId = generateId();
             createdStock.push({
@@ -260,6 +287,7 @@ export function updateWorkerArrival(
               weightSupplied: field("weightSupplied"),
               quantityReviewRequired: field("quantityReviewRequired"),
               stockRevision: field("stockRevision"),
+              deletedAt: field("deletedAt"),
               updatedAt: field("updatedAt"),
             })
             .where(

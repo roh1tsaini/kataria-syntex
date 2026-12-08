@@ -121,6 +121,31 @@ test("permission reconciliation removes every unauthorized copy", () => {
   expect(state().activeId).toBeNull();
 });
 
+test("reconciliation names the page to show when it drops the active tab", () => {
+  const kept = open("/masters", "/masters?tab=colors#list");
+  open("/raw-material", "/raw-material?lot=first");
+  // The active page is gone, so the shell has to move to the tab that is
+  // left: its stored URL, not the dropped one.
+  expect(state().reconcile(["/masters"])).toBe("/masters?tab=colors#list");
+  expect(state().tabs).toEqual([
+    { id: kept, path: "/masters", href: "/masters?tab=colors#list" },
+  ]);
+  expect(state().activeId).toBe(kept);
+  // No tab survives, so there is no page to move to.
+  expect(state().reconcile([])).toBeNull();
+  expect(state().tabs).toEqual([]);
+  expect(state().activeId).toBeNull();
+});
+
+test("reconciliation leaves a surviving active tab alone and reports nothing", () => {
+  open("/masters");
+  const active = open("/raw-material", "/raw-material?lot=first");
+  const tabs = state().tabs;
+  expect(state().reconcile(["/masters", "/raw-material"])).toBeNull();
+  expect(state().tabs).toBe(tabs);
+  expect(state().activeId).toBe(active);
+});
+
 test("unknown tab actions do not alter the workspace", () => {
   open("/masters");
   const before = state();

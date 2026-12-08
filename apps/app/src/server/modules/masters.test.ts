@@ -89,6 +89,40 @@ function rowStep(
   };
 }
 
+/** Records every statement so a test can assert the order it ran in. */
+function recordingDatabase(
+  reply: (query: string) => Omit<Step, "query"> | undefined,
+): { db: Database; queries: string[] } {
+  const queries: string[] = [];
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(init?.body ?? "{}");
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("invalid_test_request");
+      queries.push(body.query);
+      const step = reply(body.query) ?? {};
+      return Response.json(
+        {
+          rows: step.rows ?? [],
+          types: step.types ?? [],
+          rowsAffected: step.changed ?? 0,
+        },
+        { status: 200, headers: { "TiDB-Session": "test-session" } },
+      );
+    },
+  });
+  return { db: drizzle({ client }), queries };
+}
+
 describe("masterInputsEqual", () => {
   test("treats normalized equivalents as equal across master kinds", () => {
     const companyA = masterInputSchema.parse({
@@ -453,6 +487,9 @@ describe("saveMaster quality names and links", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      // The quality write lock serializes the duplicate-name scan below.
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
       {
         query: /^select `id`, `name` from `qualities`/,
         rows: [["q-1", "2/40 SPUN"]],
@@ -769,5 +806,101 @@ describe("WP-2 structured master equality, normalization and search", () => {
     const tareSql = seen.join("\n");
     expect(tareSql).toContain("'pvc'");
     expect(tareSql).toContain("`tare_items`.`material`");
+  });
+});
+
+describe("saveMaster quality concurrency lock", () => {
+  const storedQualityRow = (name: string): Record<string, string | null> => ({
+    id: "qual-1",
+    name,
+    family: null,
+    denier_or_count: null,
+    ply: null,
+    quality_name: "",
+    hsn_code: "",
+    tube_color: "",
+    aliases: "[]",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    deleted_at: null,
+  });
+
+  /** Answers the one quality save in flight; `existingName` serves a rename. */
+  function qualityReplies(existingName: string | null) {
+    return (query: string): Omit<Step, "query"> | undefined => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (/^select .*`history_version_counters`.*for update$/.test(query))
+        return rowStep(/./, { last_version: 1, legacy_max: 0 });
+      if (/^select .*`qualities`.*for update$/.test(query))
+        return rowStep(/./, { id: "qual-1" });
+      // The duplicate-name scan is the read the lock has to queue behind.
+      if (/^select `id`, `name` from `qualities`/.test(query)) return undefined;
+      if (/^select .*from `qualities`/.test(query))
+        return existingName === null
+          ? undefined
+          : rowStep(/./, storedQualityRow(existingName));
+      return undefined;
+    };
+  }
+
+  function qualityLockSteps(queries: string[]) {
+    return {
+      insert: queries.findIndex((query) =>
+        /^insert into `app_settings`/.test(query),
+      ),
+      lock: queries.findIndex((query) =>
+        /^select `key` from `app_settings`.*for update$/.test(query),
+      ),
+      scan: queries.findIndex((query) =>
+        /^select `id`, `name` from `qualities`/.test(query),
+      ),
+    };
+  }
+
+  test("a new quality takes the lock before scanning names and inserting", async () => {
+    const { db, queries } = recordingDatabase(qualityReplies(null));
+
+    const saved = await saveMaster(
+      db,
+      masterInputSchema.parse({ kind: "quality", name: "300 LICHI" }),
+      businessAuth,
+    );
+    expect(saved.kind).toBe("quality");
+
+    const { insert, lock, scan } = qualityLockSteps(queries);
+    // The bootstrap singleton: the insert never rewrites the held value.
+    expect(queries[insert]).toMatch(
+      /on duplicate key update `key` = `app_settings`.`key`$/,
+    );
+    expect(lock).toBe(insert + 1);
+    expect(scan).toBeGreaterThan(lock);
+    expect(
+      queries.findIndex((query) => /^insert into `qualities`/.test(query)),
+    ).toBeGreaterThan(scan);
+    expect(queries.includes("COMMIT")).toBe(true);
+  });
+
+  test("a renamed quality takes the same lock before scanning names and updating", async () => {
+    const { db, queries } = recordingDatabase(qualityReplies("300 LICHI"));
+
+    const saved = await saveMaster(
+      db,
+      masterInputSchema.parse({ kind: "quality", name: "300 LICHI SLUB" }),
+      businessAuth,
+      "qual-1",
+    );
+    expect(saved).toMatchObject({ id: "qual-1", name: "300 LICHI SLUB" });
+
+    const { insert, lock, scan } = qualityLockSteps(queries);
+    expect(queries[insert]).toMatch(
+      /on duplicate key update `key` = `app_settings`.`key`$/,
+    );
+    expect(lock).toBe(insert + 1);
+    expect(scan).toBeGreaterThan(lock);
+    expect(
+      queries.findIndex((query) => /^update `qualities`/.test(query)),
+    ).toBeGreaterThan(scan);
+    expect(queries.includes("COMMIT")).toBe(true);
   });
 });

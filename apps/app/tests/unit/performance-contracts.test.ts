@@ -851,6 +851,80 @@ test("desktop and Android keep lazy overlays, atomic state and null-safe teardow
   expect(launchAction).toContain("return@runOnUiThread");
 });
 
+test("SM-17 keeps the Android installer callback nullable and settles a print call once", () => {
+  const kotlinDir =
+    "apps/android/android/app/src/main/kotlin/com/katariasyntex/bizapp";
+
+  // A settings return after process death arrives with no stored call, so the
+  // callback accepts null, the hand-off keeps its own slot, and only a null
+  // call releases that slot instead of throwing in the bridge.
+  const installer = stripJsComments(
+    readRepo(`${kotlinDir}/InstallerPlugin.kt`),
+  );
+  expect(installer).toContain("private var unknownSourcesOp: PluginCall?");
+  const settingsReturn = blockAfter(
+    installer,
+    "private fun onUnknownSourcesReturn(call: PluginCall?, result: ActivityResult)",
+  );
+  expect(
+    settingsReturn,
+    "the settings callback takes a nullable call",
+  ).toContain(
+    "private fun onUnknownSourcesReturn(call: PluginCall?, result: ActivityResult)",
+  );
+  const nullCall = blockAfter(settingsReturn, "if (call == null) {");
+  expect(nullCall, "a null call releases the tracked op").toContain(
+    "releaseUnknownSourcesOp()",
+  );
+  expect(nullCall).toContain("return");
+
+  const releaseSettings = blockAfter(
+    installer,
+    "private fun releaseUnknownSourcesOp()",
+  );
+  expect(releaseSettings).toContain(
+    "val target = unknownSourcesOp ?: return@synchronized null",
+  );
+  expect(releaseSettings).toContain("unknownSourcesOp = null");
+  expect(releaseSettings).toContain("pending?.reject(CODE_STALLED)");
+
+  // A print call settles once, and every failure path releases the view.
+  const documentPrint = stripJsComments(
+    readRepo(`${kotlinDir}/DocumentPrintPlugin.kt`),
+  );
+  expect(documentPrint).toContain("private var pendingCall: PluginCall?");
+  const settle = blockAfter(documentPrint, "private fun settle(");
+  expect(settle).toContain("val call = pendingCall ?: return");
+  expect(settle).toContain("pendingCall = null");
+  expect(
+    settle.indexOf("pendingCall = null"),
+    "the slot clears before the call settles, so a late path is a no-op",
+  ).toBeLessThan(settle.indexOf("call.resolve()"));
+
+  const receivedError = blockAfter(
+    documentPrint,
+    "override fun onReceivedError(",
+  );
+  expect(receivedError).toContain(
+    "if (!request.isForMainFrame || pendingCall == null) return",
+  );
+  expect(receivedError).toContain("settle(PRINT_FAILED)");
+
+  const rendererGone = blockAfter(
+    documentPrint,
+    "override fun onRenderProcessGone(",
+  );
+  expect(rendererGone).toContain("settle(PRINT_FAILED)");
+  expect(rendererGone).toContain("return true");
+
+  const printDestroy = blockAfter(
+    documentPrint,
+    "override fun handleOnDestroy()",
+  );
+  expect(printDestroy).toContain("settle(PRINT_FAILED)");
+  expect(printDestroy).toContain("super.handleOnDestroy()");
+});
+
 test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and slides on transform only", () => {
   const shellCss = readApp("src/main/ui/components/shell.css");
   const bodyHasRules = cssRules(shellCss).filter((rule) =>

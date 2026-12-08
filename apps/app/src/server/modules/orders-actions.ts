@@ -242,6 +242,20 @@ export async function updateOrder(
       .select()
       .from(orderLines)
       .where(eq(orderLines.orderId, id));
+    // A closed line records work already promised or refused. Dropping it would
+    // move a completed order back to open with no status change and no reason,
+    // so only a status action may reopen a line.
+    const kept = new Set(
+      input.lines.flatMap((line) => (line.id ? [line.id] : [])),
+    );
+    if (
+      existing.some(
+        (line) =>
+          (line.status === "completed" || line.status === "cancelled") &&
+          !kept.has(line.id),
+      )
+    )
+      throw new OrderError("invalid_order_transition", 409);
     await validateDeniers(tx, input.lines, existing);
     const fields = await validateInput(tx, input);
     const byId = new Map(existing.map((line) => [line.id, line]));
@@ -367,7 +381,9 @@ export async function changeOrderStatus(
       .set({
         status,
         statusReason,
-        statusChangedAt: now,
+        // A line change that leaves the order status alone is not an order
+        // status change, so its timestamp stays where it was.
+        statusChangedAt: status !== row.status ? now : row.statusChangedAt,
         revision: row.revision + 1,
         updatedAt: now,
       })

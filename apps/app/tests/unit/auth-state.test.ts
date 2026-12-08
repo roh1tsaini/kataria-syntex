@@ -7,11 +7,18 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { useAuth, registerDataCache } from "@kataria-syntex/app-core";
+import {
+  api,
+  invalidateDataCaches,
+  registerDataCache,
+  useAuth,
+} from "@kataria-syntex/app-core";
 import {
   cacheSession,
+  clearSessionCache,
   readSession,
 } from "../../../../packages/app-core/src/offline/core";
+import { hasCachedSession } from "@/ui/lib/session-hint";
 import { deferred, testAdapter } from "./adapter";
 
 const user = {
@@ -343,5 +350,352 @@ describe("account isolation", () => {
     const { values } = testAdapter();
     values.set("offline.session.v1", raw);
     expect(readSession()).toBeNull();
+  });
+});
+
+/** Lets the token write that a teardown starts fire-and-forget land. */
+function flushAsync(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Answers by request path, so one test can hold an answer while another lands. */
+function routedFetch(
+  route: (path: string) => Promise<Response>,
+): typeof globalThis.fetch {
+  return Object.assign(
+    async (input: Parameters<typeof globalThis.fetch>[0]) =>
+      route(new URL(String(input)).pathname),
+    { preconnect: () => undefined },
+  );
+}
+
+/** Holds the first request open until the test resolves its response. */
+function heldFetch(
+  pending: Promise<Response>,
+  started: () => void,
+): typeof globalThis.fetch {
+  return Object.assign(
+    async () => {
+      started();
+      return pending;
+    },
+    { preconnect: () => undefined },
+  );
+}
+
+describe("session lifecycle", () => {
+  test("a foreground reconcile during logout cannot resurrect the session", async () => {
+    const logout = deferred<Response>();
+    const logoutStarted = deferred<void>();
+    const me = deferred<Response>();
+    const paths: string[] = [];
+    useAuth.setState({ status: "authed", user });
+    // The foreground check only asks again once its reuse window has elapsed.
+    spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+    spyOn(globalThis, "fetch").mockImplementation(
+      routedFetch((path) => {
+        paths.push(path);
+        if (path.endsWith("/auth/logout")) {
+          logoutStarted.resolve();
+          return logout.promise;
+        }
+        return me.promise;
+      }),
+    );
+    const signingOut = useAuth.getState().logout();
+    await logoutStarted.promise;
+    // The tab comes back while the sign-out request is still in flight.
+    const foreground = useAuth.getState().reconcileForeground();
+    logout.resolve(Response.json({ ok: true }));
+    await signingOut;
+    // The pre-logout session answers /auth/me 200 after guest was written.
+    me.resolve(Response.json({ user }));
+    await foreground;
+    expect(paths).toEqual(["/api/auth/logout"]);
+    expect(useAuth.getState()).toMatchObject({ status: "guest", user: null });
+    expect(readSession()).toBeNull();
+  });
+  test("a bootstrap that starts during logout cannot sign the user back in", async () => {
+    const logout = deferred<Response>();
+    const logoutStarted = deferred<void>();
+    const me = deferred<Response>();
+    useAuth.setState({ status: "authed", user });
+    spyOn(globalThis, "fetch").mockImplementation(
+      routedFetch((path) => {
+        if (path.endsWith("/auth/logout")) {
+          logoutStarted.resolve();
+          return logout.promise;
+        }
+        return me.promise;
+      }),
+    );
+    const signingOut = useAuth.getState().logout();
+    await logoutStarted.promise;
+    const booting = useAuth.getState().bootstrap();
+    logout.resolve(Response.json({ ok: true }));
+    await signingOut;
+    me.resolve(Response.json({ user }));
+    await booting;
+    expect(useAuth.getState()).toMatchObject({ status: "guest", user: null });
+    expect(readSession()).toBeNull();
+  });
+  test("a second logout joins the sign-out already in flight", async () => {
+    const logout = deferred<Response>();
+    const logoutStarted = deferred<void>();
+    const paths: string[] = [];
+    useAuth.setState({ status: "authed", user, devices: [device] });
+    spyOn(globalThis, "fetch").mockImplementation(
+      routedFetch((path) => {
+        paths.push(path);
+        logoutStarted.resolve();
+        return logout.promise;
+      }),
+    );
+    const first = useAuth.getState().logout();
+    const second = useAuth.getState().logout();
+    expect(second).toBe(first);
+    await logoutStarted.promise;
+    logout.resolve(Response.json({ ok: true }));
+    await Promise.all([first, second]);
+    expect(paths).toEqual(["/api/auth/logout"]);
+    expect(useAuth.getState()).toMatchObject({
+      status: "guest",
+      user: null,
+      devices: [],
+    });
+  });
+  test("a 401 from a business route ends the session and drops its caches", async () => {
+    const writeToken = mock(async () => {});
+    testAdapter({ writeToken });
+    cacheSession({ user });
+    useAuth.setState({ status: "authed", user, devices: [device] });
+    spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ error: "unauthorized" }, { status: 401 }),
+    );
+    await expect(api("/orders")).rejects.toMatchObject({ status: 401 });
+    await flushAsync();
+    expect(useAuth.getState()).toMatchObject({
+      status: "guest",
+      user: null,
+      devices: [],
+    });
+    expect(readSession()).toBeNull();
+    expect(clearCache).toHaveBeenCalled();
+    expect(writeToken).toHaveBeenCalledWith(null);
+  });
+  test("Electron reports the same dead session through its IPC transport", async () => {
+    testAdapter({
+      host: "electron",
+      transport: async () => ({
+        status: 401,
+        body: { error: "unauthorized" },
+        headers: {},
+      }),
+    });
+    cacheSession({ user });
+    useAuth.setState({ status: "authed", user });
+    await expect(api("/orders")).rejects.toMatchObject({ status: 401 });
+    expect(useAuth.getState()).toMatchObject({ status: "guest", user: null });
+    expect(readSession()).toBeNull();
+  });
+  test.each(["/auth/devices", "/auth/work-roles"])(
+    "a 401 from the session-scoped %s ends the session",
+    async (path) => {
+      testAdapter();
+      useAuth.setState({ status: "authed", user });
+      spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ error: "unauthorized" }, { status: 401 }),
+      );
+      await expect(api(path)).rejects.toMatchObject({ status: 401 });
+      expect(useAuth.getState().status).toBe("guest");
+    },
+  );
+  test.each(["/auth/staff-login/claim", "/auth/qr/status", "/auth/me"])(
+    "a 401 from the login flow %s leaves the live session alone",
+    async (path) => {
+      testAdapter();
+      useAuth.setState({ status: "authed", user, devices: [device] });
+      spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ error: "unauthorized" }, { status: 401 }),
+      );
+      await expect(api(path, { method: "POST" })).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(useAuth.getState()).toMatchObject({
+        status: "authed",
+        user,
+        devices: [device],
+      });
+      expect(clearCache).not.toHaveBeenCalled();
+    },
+  );
+  test("a 401 from the previous session cannot sign the new one out", async () => {
+    const pending = deferred<Response>();
+    const started = deferred<void>();
+    useAuth.setState({ status: "authed", user });
+    spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        heldFetch(pending.promise, () => started.resolve()),
+      )
+      .mockResolvedValue(
+        Response.json({ status: "ok", user, token: "B".repeat(43) }),
+      );
+    const stale = api("/orders");
+    await started.promise;
+    await useAuth.getState().pollQrLogin(pairing, "123456");
+    pending.resolve(Response.json({ error: "unauthorized" }, { status: 401 }));
+    await expect(stale).rejects.toMatchObject({ status: 401 });
+    expect(useAuth.getState()).toMatchObject({ status: "authed", user });
+  });
+  test("a 401 from a request in flight when a bootstrap starts still ends the session", async () => {
+    const order = deferred<Response>();
+    const orderStarted = deferred<void>();
+    const me = deferred<Response>();
+    const meStarted = deferred<void>();
+    const writeToken = mock(async () => {});
+    testAdapter({ writeToken });
+    cacheSession({ user });
+    useAuth.setState({ status: "authed", user, devices: [device] });
+    spyOn(globalThis, "fetch").mockImplementation(
+      routedFetch((path) => {
+        if (path.endsWith("/auth/me")) {
+          meStarted.resolve();
+          return me.promise;
+        }
+        orderStarted.resolve();
+        return order.promise;
+      }),
+    );
+    const stale = api("/orders");
+    await orderStarted.promise;
+    // A foreground return reconciles the session while the order is in flight.
+    // That moves the bootstrap generation without replacing the session, so the
+    // answer below is still about the session this device holds.
+    const booting = useAuth.getState().bootstrap();
+    await meStarted.promise;
+    order.resolve(Response.json({ error: "unauthorized" }, { status: 401 }));
+    await expect(stale).rejects.toMatchObject({ status: 401 });
+    await flushAsync();
+    expect(useAuth.getState()).toMatchObject({
+      status: "guest",
+      user: null,
+      devices: [],
+    });
+    expect(readSession()).toBeNull();
+    expect(writeToken).toHaveBeenCalledWith(null);
+    // The reconcile that started later cannot sign the dead session back in.
+    me.resolve(Response.json({ user }));
+    await booting;
+    expect(useAuth.getState()).toMatchObject({ status: "guest", user: null });
+    expect(readSession()).toBeNull();
+  });
+  test("two parallel 401s tear the session down once", async () => {
+    const writeToken = mock(async () => {});
+    testAdapter({ writeToken });
+    cacheSession({ user });
+    useAuth.setState({ status: "authed", user, devices: [device] });
+    spyOn(globalThis, "fetch").mockImplementation(
+      routedFetch(async () =>
+        Response.json({ error: "unauthorized" }, { status: 401 }),
+      ),
+    );
+    const [first, second] = await Promise.all([
+      api("/orders").catch((error: unknown) => error),
+      api("/auth/devices").catch((error: unknown) => error),
+    ]);
+    expect(first).toMatchObject({ status: 401 });
+    expect(second).toMatchObject({ status: 401 });
+    await flushAsync();
+    expect(useAuth.getState()).toMatchObject({
+      status: "guest",
+      user: null,
+      devices: [],
+    });
+    expect(readSession()).toBeNull();
+    // The second answer belongs to the session the first one already ended.
+    expect(writeToken).toHaveBeenCalledTimes(1);
+    expect(writeToken).toHaveBeenCalledWith(null);
+    expect(clearCache).toHaveBeenCalledTimes(1);
+  });
+  test("a 401 while the session is still loading leaves the boot alone", async () => {
+    const writeToken = mock(async () => {});
+    testAdapter({ writeToken });
+    cacheSession({ user });
+    useAuth.setState({ status: "loading", user: null, devices: [] });
+    spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ error: "unauthorized" }, { status: 401 }),
+    );
+    await expect(api("/orders")).rejects.toMatchObject({ status: 401 });
+    await flushAsync();
+    // bootstrap() owns the answer while the store is loading, so the 401 only
+    // reports itself to its caller.
+    expect(useAuth.getState()).toMatchObject({
+      status: "loading",
+      user: null,
+      devices: [],
+    });
+    expect(readSession()).toEqual({ user });
+    expect(writeToken).not.toHaveBeenCalled();
+    expect(clearCache).not.toHaveBeenCalled();
+  });
+  test("a 401 captured before a fresh session was applied is still ignored", async () => {
+    const writeToken = mock(async () => {});
+    testAdapter({ writeToken });
+    const pending = deferred<Response>();
+    const started = deferred<void>();
+    cacheSession({ user });
+    useAuth.setState({ status: "authed", user, devices: [device] });
+    spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        heldFetch(pending.promise, () => started.resolve()),
+      )
+      .mockResolvedValue(
+        Response.json({ status: "ok", user, token: "B".repeat(43) }),
+      );
+    const stale = api("/orders");
+    await started.promise;
+    await useAuth.getState().pollQrLogin(pairing, "123456");
+    pending.resolve(Response.json({ error: "unauthorized" }, { status: 401 }));
+    await expect(stale).rejects.toMatchObject({ status: 401 });
+    await flushAsync();
+    // The answer belongs to the session the sign-in replaced, so it must not
+    // end the new one or erase its keychain token.
+    expect(useAuth.getState()).toMatchObject({ status: "authed", user });
+    expect(readSession()).toEqual({ user });
+    expect(writeToken).not.toHaveBeenCalledWith(null);
+  });
+  test("an invalid session payload cannot cancel an in-flight bootstrap", async () => {
+    const me = deferred<Response>();
+    const started = deferred<void>();
+    useAuth.setState({ status: "loading", user: null, devices: [] });
+    spyOn(globalThis, "fetch")
+      .mockImplementationOnce(heldFetch(me.promise, () => started.resolve()))
+      .mockResolvedValue(Response.json({ status: "ok", user, token: "short" }));
+    const booting = useAuth.getState().bootstrap();
+    await started.promise;
+    await expect(
+      useAuth.getState().pollQrLogin(pairing, "123456"),
+    ).rejects.toMatchObject({ status: 401 });
+    me.resolve(Response.json({ user }));
+    await booting;
+    expect(useAuth.getState()).toMatchObject({ status: "authed", user });
+    expect(readSession()).toEqual({ user });
+  });
+  test("the boot-time session hint resets when the account caches are wiped", () => {
+    testAdapter();
+    cacheSession({ user });
+    expect(hasCachedSession()).toBe(true);
+    clearSessionCache();
+    invalidateDataCaches();
+    expect(hasCachedSession()).toBe(false);
+  });
+  test("logout clears the boot-time hint so a guest boots the guest shell", async () => {
+    testAdapter();
+    cacheSession({ user });
+    useAuth.setState({ status: "authed", user });
+    expect(hasCachedSession()).toBe(true);
+    spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    await useAuth.getState().logout();
+    expect(hasCachedSession()).toBe(false);
   });
 });

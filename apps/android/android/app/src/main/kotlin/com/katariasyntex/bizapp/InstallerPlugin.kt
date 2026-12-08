@@ -106,6 +106,13 @@ class InstallerPlugin : Plugin() {
     }
 
     private var activeOp: PluginCall? = null
+    /**
+     * The call waiting on the unknown-sources settings page, if any. Only this
+     * exact call may be released by an activity result that arrives without a
+     * call, so a delayed result can never settle something that claimed the
+     * slot afterwards.
+     */
+    private var unknownSourcesOp: PluginCall? = null
     private var pendingInstallSessionId: Int? = null
 
     /**
@@ -216,14 +223,43 @@ class InstallerPlugin : Plugin() {
         runCatching { context.unregisterReceiver(installStatusReceiver) }
         // The plugin is going away - release the slot so the next launch can
         // stage and install again, and settle the call that was waiting.
+        releaseStaleOp()
+        super.handleOnDestroy()
+    }
+
+    /**
+     * Clears the single-flight slot and rejects the call it held. Used when
+     * the plugin is destroyed, where the slot must never keep a dead call, or
+     * every later update would be rejected as already_in_progress.
+     */
+    private fun releaseStaleOp() {
         val pending = synchronized(this) {
             val p = activeOp
             activeOp = null
+            unknownSourcesOp = null
             pendingInstallSessionId = null
             p
         }
         pending?.reject(CODE_STALLED)
-        super.handleOnDestroy()
+    }
+
+    /**
+     * Settles the call that owned the unknown-sources settings page. Capacitor
+     * passes a null call when the process was recreated while that page was
+     * open, so the result cannot name its own op: only the tracked op may be
+     * released, and only while it still holds the slot. A result delivered
+     * late must never cancel an unrelated op that started meanwhile.
+     */
+    private fun releaseUnknownSourcesOp() {
+        val pending = synchronized(this) {
+            val target = unknownSourcesOp ?: return@synchronized null
+            unknownSourcesOp = null
+            val current = activeOp
+            if (current === null || current !== target) return@synchronized null
+            activeOp = null
+            current
+        }
+        pending?.reject(CODE_STALLED)
     }
 
     private fun updatesDir(): File = File(context.cacheDir, UPDATES_DIR)
@@ -445,6 +481,9 @@ class InstallerPlugin : Plugin() {
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + context.packageName)
             )
+            // Recorded before the page opens: the result can come back on some
+            // OEM launchers before startActivityForResult returns.
+            synchronized(this) { unknownSourcesOp = call }
             startActivityForResult(call, settings, "onUnknownSourcesReturn")
         } catch (e: Exception) {
             // Missing activity, a denied intent or a destroyed bridge all mean
@@ -454,7 +493,18 @@ class InstallerPlugin : Plugin() {
     }
 
     @ActivityCallback
-    private fun onUnknownSourcesReturn(call: PluginCall, result: ActivityResult) {
+    @Suppress("UNUSED_PARAMETER")
+    private fun onUnknownSourcesReturn(call: PluginCall?, result: ActivityResult) {
+        // Capacitor passes a null call when the process was recreated while
+        // the settings page was open, and Android re-delivers the result on
+        // the main thread - a non-null parameter here throws instead of
+        // settling the flow. Only the op that owned the page may be released.
+        if (call == null) {
+            releaseUnknownSourcesOp()
+            return
+        }
+        // The live result settles this flow, so it no longer waits on settings.
+        synchronized(this) { if (unknownSourcesOp === call) unknownSourcesOp = null }
         // The settings page never reports back a result - re-read the op and
         // either proceed or surface the allow-in-settings copy in the dialog.
         if (canInstallPackages()) {
@@ -884,6 +934,7 @@ class InstallerPlugin : Plugin() {
         val owned = synchronized(this) {
             val isActive = activeOp === call
             if (isActive) activeOp = null
+            if (unknownSourcesOp === call) unknownSourcesOp = null
             isActive
         }
         // handleOnDestroy clears the slot and rejects the call. A late

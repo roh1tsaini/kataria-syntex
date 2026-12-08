@@ -696,6 +696,35 @@ describe("operation register HTTP routes and permission matrix", () => {
     });
   });
 
+  test("deleting a challan retires its share link inside the same request", async () => {
+    const queries = mockSql({ operationKind: "challan" });
+
+    const res = await app.request(
+      `/api/challans/ch-1?company=${companyId}`,
+      {
+        method: "DELETE",
+        headers: baseHeaders,
+        body: JSON.stringify({ revision: 1 }),
+      },
+      databaseEnv,
+    );
+    expect(res.status).toBe(204);
+    const revoked = queries.filter((query) =>
+      /^update `shared_document_links`/.test(query),
+    );
+    expect(revoked).toHaveLength(1);
+    expect(revoked[0]).toContain("`revoked_at` is null");
+    expect(revoked[0]).toContain("'ch-1'");
+    expect(revoked[0]).toContain("'staff-1'");
+    // The revoke commits with the delete, so a restore cannot revive it.
+    const begin = queries.indexOf("BEGIN");
+    const commit = queries.indexOf("COMMIT");
+    const at = queries.indexOf(revoked[0] ?? "");
+    expect(begin).toBeGreaterThan(-1);
+    expect(at).toBeGreaterThan(begin);
+    expect(commit).toBeGreaterThan(at);
+  });
+
   test("color recipes POST and DELETE succeed with masters.manage and enforce X-Operation-Id", async () => {
     mockSql({
       permissions: ["stock.view", "masters.manage"],

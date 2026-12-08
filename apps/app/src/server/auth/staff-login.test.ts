@@ -8,7 +8,7 @@ import {
 } from "./staff-login";
 import { sealStaffCode } from "./staff-login-crypto";
 import type { AuthContext } from "./session";
-import { AuthorizationError } from "./errors";
+import { AuthFlowError, AuthorizationError } from "./errors";
 import { sha256Hex } from "../lib/token";
 
 type Row = Record<string, string | number | null>;
@@ -17,6 +17,7 @@ type Step = {
   row?: Row;
   rows?: Row[];
   changed?: number;
+  error?: { code: string; message: string };
   inspect?: (query: string) => void;
 };
 function database(steps: Step[]) {
@@ -47,7 +48,7 @@ function database(steps: Step[]) {
             (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
           ) ?? [];
       return Response.json(
-        {
+        step.error ?? {
           rows: (step.rows ?? (step.row ? [step.row] : [])).map((row) =>
             fields.map((name) =>
               row[name] == null ? null : String(row[name]),
@@ -59,7 +60,10 @@ function database(steps: Step[]) {
           })),
           rowsAffected: step.changed ?? 0,
         },
-        { headers: { "TiDB-Session": "staff-test" } },
+        {
+          status: step.error ? 400 : 200,
+          headers: { "TiDB-Session": "staff-test" },
+        },
       );
     },
   });
@@ -154,6 +158,83 @@ describe("automatic staff sign-in challenges", () => {
     );
     expect(result.expiresAt).toBe(String(row.expires_at));
     expect(result.notification).toBeNull();
+    fixture.done();
+  });
+  test("a live start for an unknown identifier is reused without revealing eligibility", async () => {
+    // An ineligible row reaches the same reuse branch, so the answer stays indistinguishable.
+    const row = await requestRow({
+      user_id: null,
+      permission_version: null,
+      encrypted_otp: null,
+    });
+    const fixture = database([
+      { query: /from `users`/ },
+      { query: /from `app_settings`/, row: { value: "owner" } },
+      begin,
+      { query: /from `users`.*for update/ },
+      { query: /from `staff_logins`.*for update/, row },
+      commit,
+    ]);
+    const result = await startStaffLogin(
+      fixture.db,
+      { ...proof, identifier: "9876543210" },
+      meta,
+      key,
+    );
+    expect(result.requestId).toBe(proof.requestId);
+    expect(result.expiresAt).toBe(String(row.expires_at));
+    expect(result.notification).toBeNull();
+    fixture.done();
+  });
+  test.each([
+    ["consumed", { consumed_at: new Date().toISOString() }],
+    ["expired", { expires_at: "2000-01-01T00:00:00.000Z" }],
+    ["guess-exhausted", { attempts: 5 }],
+  ] as const)(
+    "repeating the start of a %s request is rejected instead of reported as issued",
+    async (_name, changes) => {
+      const row = await requestRow(changes);
+      const fixture = database([
+        { query: /from `users`/, row: { id: "staff" } },
+        { query: /from `app_settings`/, row: { value: "owner" } },
+        begin,
+        { query: /from `users`.*for update/, row: user },
+        { query: /from `staff_logins`.*for update/, row },
+        { query: /^ROLLBACK$/i },
+      ]);
+      await expect(
+        startStaffLogin(
+          fixture.db,
+          { ...proof, identifier: "9876543210" },
+          meta,
+          key,
+        ),
+      ).rejects.toMatchObject({ code: "invalid_code", status: 400 });
+      fixture.done();
+    },
+  );
+  test("a lost request-id race reports the generic failure instead of an unhandled error", async () => {
+    const fixture = database([
+      { query: /from `users`/, row: { id: "staff" } },
+      { query: /from `app_settings`/, row: { value: "owner" } },
+      begin,
+      { query: /from `users`.*for update/, row: user },
+      { query: /from `staff_logins`.*for update/ },
+      { query: /from `staff_logins`.*budget_key.*limit.*for update/ },
+      {
+        query: /^insert into `staff_logins`/,
+        error: { code: "1062", message: "Duplicate entry" },
+      },
+      { query: /^ROLLBACK$/i },
+    ]);
+    const failure = await startStaffLogin(
+      fixture.db,
+      { ...proof, identifier: "9876543210" },
+      meta,
+      key,
+    ).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(AuthFlowError);
+    expect(failure).toMatchObject({ code: "invalid_code", status: 400 });
     fixture.done();
   });
   test("does not issue a usable code if the identifier changed before the lock", async () => {

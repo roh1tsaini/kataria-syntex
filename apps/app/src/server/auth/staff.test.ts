@@ -13,6 +13,7 @@ import {
   updateStaff,
 } from "./staff";
 import type { TelegramActionInput } from "../db/telegram-admin";
+import type { UpdateStaffInput } from "@kataria-syntex/shared/auth";
 import type { TelegramManagementActor } from "./management";
 import {
   createTelegramActor,
@@ -217,6 +218,11 @@ const targetUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${staffId}'.*for update$`),
   row: staff,
 };
+/** A staff edit re-reads the two identity columns the authority lock does not carry. */
+const identityRead: Step = {
+  query: /^select .* from `users`.*limit 1$/,
+  row: { username: "staff.name", work_role_id: workRoleId },
+};
 const ownerDeviceLock: Step = {
   query: /^select .* from `devices`.*for update$/,
   row: ownerDevice,
@@ -270,6 +276,14 @@ function createAuthority(roleRow: Row | null = workRole): Step[] {
       inspect: (query) => expect(query).toContain(workRoleId),
     },
   ];
+}
+const otherRoleId = "00000000-0000-4000-8000-000000000012";
+function workRoleLock(id: string = workRoleId): Step {
+  return {
+    query: /^select .* from `work_roles`.*for update$/,
+    row: { ...workRole, id },
+    inspect: (query) => expect(query).toContain(id),
+  };
 }
 
 const telegramEnv: TelegramAuthorityEnvironment = {
@@ -355,17 +369,14 @@ describe("staff management authority", () => {
   test("assigning a work role advances permissions and records the app actor", async () => {
     const f = database([
       ...authority(),
-      {
-        query: /^select .* from `work_roles`.*for update$/,
-        row: workRole,
-        inspect: (query) => expect(query).toContain(workRoleId),
-      },
+      identityRead,
+      workRoleLock(otherRoleId),
       {
         query: /^update `users`/,
         changed: 1,
         inspect: (query) => {
           expect(query).toContain("`permission_version` = 6");
-          expect(query).toContain(`\`work_role_id\` = '${workRoleId}'`);
+          expect(query).toContain(`\`work_role_id\` = '${otherRoleId}'`);
           expect(query).toContain("`role` = 'staff'");
           expect(query).toContain(`\`approved_by\` = '${ownerId}'`);
         },
@@ -373,7 +384,117 @@ describe("staff management authority", () => {
       audit("staff.update", "session", ownerId, staffId),
       commit,
     ]);
-    expect(await updateStaff(f.db, auth, staffId, { workRoleId })).toEqual({
+    expect(
+      await updateStaff(f.db, auth, staffId, { workRoleId: otherRoleId }),
+    ).toEqual({ ok: true });
+    f.done();
+  });
+  test("a name-only edit keeps the permission version so live codes stay valid", async () => {
+    const f = database([
+      ...authority(),
+      identityRead,
+      {
+        query: /^update `users`/,
+        changed: 1,
+        inspect: (query) => {
+          expect(query).toContain("`name` = 'Rohit Verma'");
+          expect(query).toContain("`permission_version` = 5");
+          expect(query).not.toContain("`permission_version` = 6");
+        },
+      },
+      audit("staff.update", "session", ownerId, staffId),
+      commit,
+    ]);
+    expect(
+      await updateStaff(f.db, auth, staffId, { name: "Rohit Verma" }),
+    ).toEqual({ ok: true });
+    f.done();
+  });
+  test("resaving an unchanged full form keeps the permission version", async () => {
+    const f = database([
+      ...authority(),
+      identityRead,
+      workRoleLock(),
+      {
+        query: /^update `users`/,
+        changed: 1,
+        inspect: (query) => expect(query).toContain("`permission_version` = 5"),
+      },
+      audit("staff.update", "session", ownerId, staffId),
+      commit,
+    ]);
+    expect(
+      await updateStaff(f.db, auth, staffId, {
+        name: "Staff",
+        username: "staff.name",
+        phone: "+919876543210",
+        email: null,
+        workRoleId,
+      }),
+    ).toEqual({ ok: true });
+    f.done();
+  });
+  test.each([
+    { label: "a new username", input: { username: "other.name" } },
+    { label: "a new phone", input: { phone: "+919812345678" } },
+    { label: "a new email", input: { email: "new@example.com" } },
+    {
+      label: "a different work role",
+      input: { workRoleId: otherRoleId },
+      before: [workRoleLock(otherRoleId)],
+    },
+    {
+      label: "a disabled account",
+      input: { status: "disabled" },
+      after: [
+        { query: /^update `devices`/, changed: 1 },
+        { query: /^update `sessions`/, changed: 1 },
+      ],
+    },
+  ] as {
+    label: string;
+    input: UpdateStaffInput;
+    before?: Step[];
+    after?: Step[];
+  }[])(
+    "$label still retires live codes by advancing permissions",
+    async ({ input, before = [], after = [] }) => {
+      const f = database([
+        ...authority(),
+        identityRead,
+        ...before,
+        {
+          query: /^update `users`/,
+          changed: 1,
+          inspect: (query) =>
+            expect(query).toContain("`permission_version` = 6"),
+        },
+        ...after,
+        audit("staff.update", "session", ownerId, staffId),
+        commit,
+      ]);
+      expect(await updateStaff(f.db, auth, staffId, input)).toEqual({
+        ok: true,
+      });
+      f.done();
+    },
+  );
+  test("clearing a stored email still advances permissions", async () => {
+    const f = database([
+      ...authority(owner, { ...staff, email: "old@example.com" }),
+      identityRead,
+      {
+        query: /^update `users`/,
+        changed: 1,
+        inspect: (query) => {
+          expect(query).toContain("`email` = null");
+          expect(query).toContain("`permission_version` = 6");
+        },
+      },
+      audit("staff.update", "session", ownerId, staffId),
+      commit,
+    ]);
+    expect(await updateStaff(f.db, auth, staffId, { email: null })).toEqual({
       ok: true,
     });
     f.done();
@@ -381,6 +502,7 @@ describe("staff management authority", () => {
   test("disabling retires devices and sessions in the same transaction", async () => {
     const f = database([
       ...authority(),
+      identityRead,
       { query: /^update `users`/, changed: 1 },
       { query: /^update `devices`/, changed: 1 },
       { query: /^update `sessions`/, changed: 1 },
@@ -393,6 +515,7 @@ describe("staff management authority", () => {
   test("an unknown work role prevents assignment", async () => {
     const f = database([
       ...authority(),
+      identityRead,
       { query: /^select .* from `work_roles`.*for update$/ },
       rollback,
     ]);
@@ -461,6 +584,7 @@ describe("staff management authority", () => {
   test("duplicate identity updates fail atomically", async () => {
     const f = database([
       ...authority(),
+      identityRead,
       {
         query: /^update `users`/,
         error: { code: "1062", message: "Duplicate entry" },
@@ -699,6 +823,7 @@ describe("Telegram staff management", () => {
       aclLock(),
       aclLock(),
       ...pendingAction(nonce, action, "67890"),
+      identityRead,
       { query: /^update `users`/, changed: 1 },
       { query: /^update `devices`/, changed: 1 },
       { query: /^update `sessions`/, changed: 1 },

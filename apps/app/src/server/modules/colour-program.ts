@@ -76,6 +76,22 @@ function normalizeEntry(input: EntryFields): NormalizedEntry {
   };
 }
 
+/**
+ * Every colour-program write takes this order, so two of them cannot deadlock:
+ * users, devices, sessions and work roles (from `businessTransaction`), then
+ * `companies`, then `colour_program_entries`, then `parties` in ascending id
+ * order. A firm lock taken here is what keeps the entry and party locks below
+ * from ever being held in another write's opposite order.
+ */
+async function lockCompany(tx: Transaction, companyId: string): Promise<void> {
+  const [company] = await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
+    .for("update");
+  if (!company) throw new JobWorkError("not_found");
+}
+
 async function validateEntryReferences(
   tx: Transaction,
   entry: NormalizedEntry,
@@ -106,17 +122,30 @@ async function validateEntryReferences(
   }
 }
 
-/** Picked parties learn how they are used, so later pickers list them first. */
+/**
+ * Picked parties learn how they are used, so later pickers list them first.
+ * Two concurrent writes that each pick a different pair of the same parties
+ * would otherwise lock them in opposite orders and deadlock, so the ids are
+ * deduplicated and taken in ascending order.
+ */
 async function tagEntryParties(
   tx: Transaction,
   entry: NormalizedEntry,
   userId: string,
 ): Promise<void> {
-  if (entry.workerId)
-    await tagPartyByUse(tx, entry.workerId, "job worker", userId);
-  if (entry.deliveryPartyId)
-    await tagPartyByUse(tx, entry.deliveryPartyId, "customer", userId);
-  if (entry.brokerId) await tagPartyByUse(tx, entry.brokerId, "broker", userId);
+  const tagsByPartyId = new Map<string, string[]>();
+  const use = (id: string | null, tag: string) => {
+    if (!id) return;
+    const tags = tagsByPartyId.get(id) ?? [];
+    if (!tags.includes(tag)) tags.push(tag);
+    tagsByPartyId.set(id, tags);
+  };
+  use(entry.workerId, "job worker");
+  use(entry.deliveryPartyId, "customer");
+  use(entry.brokerId, "broker");
+  for (const id of [...tagsByPartyId.keys()].sort())
+    for (const tag of tagsByPartyId.get(id) ?? [])
+      await tagPartyByUse(tx, id, tag, userId);
 }
 
 function entrySnapshot(entry: NormalizedEntry): ColourProgramSnapshot {
@@ -332,14 +361,7 @@ export async function createColourProgramEntry(
   auth: AuthContext,
 ): Promise<ColourProgramEntry> {
   return businessTransaction(db, auth, "job_work.manage", async (tx) => {
-    const [company] = await tx
-      .select({ id: companies.id })
-      .from(companies)
-      .where(
-        and(eq(companies.id, input.companyId), isNull(companies.deletedAt)),
-      )
-      .for("update");
-    if (!company) throw new JobWorkError("not_found");
+    await lockCompany(tx, input.companyId);
 
     const normalized = normalizeEntry(input);
 
@@ -441,6 +463,8 @@ export async function updateColourProgramEntry(
   auth: AuthContext,
 ): Promise<ColourProgramEntry> {
   return businessTransaction(db, auth, "job_work.manage", async (tx) => {
+    await lockCompany(tx, input.companyId);
+
     const [entry] = await tx
       .select()
       .from(colourProgramEntries)
@@ -495,6 +519,8 @@ export async function recordColourProgramDelivery(
   auth: AuthContext,
 ): Promise<ColourProgramEntry> {
   return businessTransaction(db, auth, "job_work.manage", async (tx) => {
+    await lockCompany(tx, input.companyId);
+
     const [entry] = await tx
       .select()
       .from(colourProgramEntries)
@@ -562,6 +588,8 @@ export async function deleteColourProgramEntry(
   auth: AuthContext,
 ): Promise<void> {
   await businessTransaction(db, auth, "job_work.manage", async (tx) => {
+    await lockCompany(tx, companyId);
+
     const [entry] = await tx
       .select()
       .from(colourProgramEntries)
@@ -574,6 +602,8 @@ export async function deleteColourProgramEntry(
       )
       .for("update");
     if (!entry) throw new JobWorkError("not_found");
+    // A send's planned color group is removed with that send, never here.
+    if (entry.sendId !== null) throw new JobWorkError("invalid_job_work");
 
     const now = toIso(new Date());
     await tx
