@@ -19,7 +19,7 @@ The main conversation agent is the coordinator. It guides Rohit, splits work int
 | Implementation, tests, documentation and targeted fixes (only until the expiry date above)                                                         | Muse Ember 1.1      | `muse-ember-1.1`           | Muse Code (`muse`)            | `reasoningEffort: max` always |
 | Audits, deep reasoning, architecture and spec-vs-code analysis, final checks, visual verdicts, fallback before expiry, and sole model after expiry | DeepSeek V4.1 Flash | `deepseek-v4-1-flash-1017` | Mistral Vibe (`mistral_vibe`) | `thinking: max` always        |
 
-Any other model or account is out of scope without Rohit's approval.
+From Muse Code (`muse`), use only `muse-ember-1.1` — never use any other Muse model, even as a fallback. Any other model or account is out of scope without Rohit's approval.
 
 ## When to pick each model (until expiry)
 
@@ -82,7 +82,7 @@ Every screenshot, image, mockup, chart or rendered UI state that needs a verdict
 ## Guardrails
 
 - Check live capabilities before the first delegation so each needed model and its max thinking option exist. Before the expiry date, check both `muse-ember-1.1` and `deepseek-v4-1-flash-1017`. After expiry, check `deepseek-v4-1-flash-1017` only.
-- Never use `muse-ember-1.1` after the expiry date above.
+- Never use `muse-ember-1.1` after the expiry date above, and never use any other model from Muse Code (`muse`).
 - Never assign execution to any model outside this roster without Rohit's approval. The only authorised fallback switches are between `muse-ember-1.1` and `deepseek-v4-1-flash-1017` when the assigned model is unavailable before expiry, and switching everything to `deepseek-v4-1-flash-1017` after expiry. If both are unavailable (or DeepSeek is unavailable after expiry), stop and ask Rohit.
 - Never switch models silently beyond those authorised rules. Report any fallback use or other switch to Rohit.
 - Once work qualifies for the final check, never drop it; say it is outstanding.
