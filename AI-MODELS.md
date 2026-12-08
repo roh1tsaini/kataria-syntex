@@ -83,6 +83,7 @@ Every screenshot, image, mockup, chart or rendered UI state that needs a verdict
 
 - Check live capabilities before the first delegation so each needed model and its max thinking option exist. Before the expiry date, check both `muse-ember-1.1` and `deepseek-v4-1-flash-1017`. After expiry, check `deepseek-v4-1-flash-1017` only.
 - Never use `muse-ember-1.1` after the expiry date above, and never use any other model from Muse Code (`muse`).
+- Keep Muse Code web search off (`tools.web_search.mode: "off"` in Muse settings) because it costs money.
 - Never assign execution to any model outside this roster without Rohit's approval. The only authorised fallback switches are between `muse-ember-1.1` and `deepseek-v4-1-flash-1017` when the assigned model is unavailable before expiry, and switching everything to `deepseek-v4-1-flash-1017` after expiry. If both are unavailable (or DeepSeek is unavailable after expiry), stop and ask Rohit.
 - Never switch models silently beyond those authorised rules. Report any fallback use or other switch to Rohit.
 - Once work qualifies for the final check, never drop it; say it is outstanding.
