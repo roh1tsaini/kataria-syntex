@@ -809,8 +809,12 @@ function flyToggleGlyph(
   const ghost = document.createElement("div");
   ghost.className = "shell-sidebar-toggle-ghost";
   ghost.setAttribute("aria-hidden", "true");
+  const toTransform = `translate3d(${to.left}px, ${to.top}px, 0)`;
   ghost.style.inlineSize = `${from.width}px`;
   ghost.style.blockSize = `${from.height}px`;
+  // Park the ghost on its landing spot so finishing the animation before its
+  // cleanup microtask runs never flashes the glyph at (0, 0).
+  ghost.style.transform = toTransform;
   ghost.append(clone);
   document.body.append(ghost);
   const run = (frames: Keyframe[], target: Element | null) =>
@@ -820,7 +824,7 @@ function flyToggleGlyph(
   const motion = run(
     [
       { transform: `translate3d(${from.left}px, ${from.top}px, 0)` },
-      { transform: `translate3d(${to.left}px, ${to.top}px, 0)` },
+      { transform: toTransform },
     ],
     ghost,
   );
@@ -829,7 +833,15 @@ function flyToggleGlyph(
     return;
   }
   // The band fills or empties in lockstep with the travel, so the copied
-  // glyph morphs exactly like the two real ones it stands between.
+  // glyph morphs exactly like the two real ones it stands between. Disable
+  // the cloned band's CSS transition and park its resting style on the end
+  // frame so it never fights the WAAPI flight or flashes on landing.
+  const bandEl = clone.querySelector<SVGElement>(".sidebar-icon-fill");
+  if (bandEl) {
+    bandEl.style.transition = "none";
+    bandEl.style.opacity = opening ? "1" : "0";
+    bandEl.style.transform = opening ? "scaleX(1)" : "scaleX(0)";
+  }
   const band = run(
     opening
       ? [
@@ -840,7 +852,7 @@ function flyToggleGlyph(
           { opacity: 1, transform: "scaleX(1)" },
           { opacity: 0, transform: "scaleX(0)" },
         ],
-    clone.querySelector(".sidebar-icon-fill"),
+    bandEl,
   );
   incoming.dataset.iconMorphing = "true";
   const flight: ToggleGlyphFlight = {

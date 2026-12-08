@@ -212,7 +212,7 @@ const ToastCard = memo(function ToastCard({
       toast.dismiss(notice.id);
       return;
     }
-    if (!reduced) {
+    if (gesture.moved && !reduced) {
       const timing = getMotionTiming("enter");
       if (timing.duration > 0) {
         card

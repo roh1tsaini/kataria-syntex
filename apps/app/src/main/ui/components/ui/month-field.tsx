@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -25,7 +32,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 
 /**
  * Month entry in the app's own style and the shared month grid. Values stay
@@ -168,15 +175,14 @@ export function MonthField({
   // A year step nudges the twelve months in from the side it travelled, so the
   // new set reads as new. The first render and routine value changes carry no
   // direction and stay still, and reduced motion skips the nudge.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const direction = yearDirection.current;
     yearDirection.current = 0;
     if (direction === 0) return;
     const grid =
       pickerRef.current?.querySelector<HTMLElement>(".month-picker-grid");
     if (!grid || typeof grid.animate !== "function") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (reduced?.matches) return;
+    if (reducedMotionList()?.matches) return;
     const { duration, easing } = getMotionTiming("enter");
     if (duration === 0) return;
     const shift =
@@ -195,6 +201,14 @@ export function MonthField({
       { duration, easing },
     );
   }, [viewYear]);
+
+  useEffect(
+    () => () => {
+      gridNudge.current?.cancel();
+      gridNudge.current = null;
+    },
+    [],
+  );
 
   const focusActiveCell = () =>
     pickerRef.current?.querySelector<HTMLElement>(

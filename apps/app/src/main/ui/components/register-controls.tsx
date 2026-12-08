@@ -691,7 +691,10 @@ async function animateFilterChipExit(element: HTMLElement): Promise<void> {
           opacity: 1,
           transform: `translate3d(${painted.x}px, ${painted.y}px, 0) scale(1)`,
         },
-        { opacity: 0, transform: "scale(0.95)" },
+        {
+          opacity: 0,
+          transform: `translate3d(${painted.x}px, ${painted.y}px, 0) scale(0.95)`,
+        },
       ],
       // Hold the faded chip until the state update removes it.
       { duration, easing, fill: "forwards" },

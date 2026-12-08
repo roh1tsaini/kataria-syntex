@@ -1,7 +1,14 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import { Button } from "@/ui/components/ui/button";
 
 type CalendarProps = {
@@ -103,7 +110,7 @@ function Calendar({
   // travelled, so the next month reads as new. Only a user's own step carries
   // a direction: a reopened picker that resets to the selected month, or a
   // value changed while closed, renders still. Reduced motion skips the slide.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const direction = slideDirection.current;
     slideDirection.current = 0;
     if (direction === 0) return;
@@ -113,8 +120,7 @@ function Calendar({
       ) ?? [],
     );
     if (rows.length === 0 || typeof rows[0].animate !== "function") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (reduced?.matches) return;
+    if (reducedMotionList()?.matches) return;
     const { duration, easing } = getMotionTiming("enter");
     if (duration === 0) return;
     const shift =

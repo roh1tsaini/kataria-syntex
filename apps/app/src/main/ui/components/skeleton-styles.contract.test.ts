@@ -2186,8 +2186,50 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
       .join("\n"),
     "reduced motion never flies the heading copy",
   ).toMatch(/\.shell-page-topic-morph-ghost\s*\{\s*display:\s*none;/);
+  expect(
+    heading,
+    "undocking composes a ScrollTimeline tracker so slow scrolls never lag behind the heading",
+  ).toContain("createScrollTimeline(");
+  expect(
+    heading,
+    "single-line morphs match the laid-out pill label width to avoid an optical-sizing pop",
+  ).toContain("scaleX");
+  expect(
+    tight(
+      ruleBlock(shell, '.shell-page-topic-morph-ghost[data-space="scroll"]'),
+    ),
+    "non-ScrollTimeline engines position the undocking copy inside the scroll stage",
+  ).toContain("position:absolute;");
+
+  /* Calendar and month picker step animations attach before first paint. */
+  const calendar = readSource("ui", "calendar.tsx");
+  const monthField = readSource("ui", "month-field.tsx");
+  expect(
+    calendar,
+    "calendar month step animates in useLayoutEffect so frame 1 never flashes",
+  ).toMatch(
+    /useLayoutEffect\(\(\)\s*=>\s*\{\s*const direction = slideDirection/,
+  );
+  expect(
+    monthField,
+    "month picker year step animates in useLayoutEffect so frame 1 never flashes",
+  ).toMatch(
+    /useLayoutEffect\(\(\)\s*=>\s*\{\s*const direction = yearDirection/,
+  );
+  expect(
+    calendar,
+    "calendar reads the shared reduced-motion list instead of calling matchMedia per step",
+  ).toContain("reducedMotionList()");
+  expect(
+    monthField,
+    "month picker reads the shared reduced-motion list instead of calling matchMedia per step",
+  ).toContain("reducedMotionList()");
 
   /* Wide sidebar: one glyph gliding, one column sliding on the GPU. */
+  expect(
+    appShell,
+    "toggle ghost parks on its landing transform so it never flashes at (0, 0)",
+  ).toContain("ghost.style.transform = toTransform");
   const toggleGhost = tight(ruleBlock(shell, ".shell-sidebar-toggle-ghost"));
   expect(toggleGhost, "the toggle copy rides a fixed layer").toContain(
     "position:fixed;",

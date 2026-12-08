@@ -64,18 +64,51 @@ export function usePageHeading(
 }
 
 /** A point the decorative heading copy flies between, in viewport pixels. */
-type MorphSpot = { x: number; y: number; scale: number };
+type MorphSpot = { x: number; y: number; scaleX: number; scaleY: number };
 
 /** One flight of the copy, kept so it can be reversed mid-air or torn down. */
 type MorphFlight = {
   ghost: HTMLSpanElement;
   motion: Animation;
+  /** Compositor scroll tracker keeping an undocking copy locked to `<h1>`. */
+  track: Animation | null;
   topic: HTMLElement;
   heading: HTMLHeadingElement;
   /** An undock hands the heading back the moment the copy lands on it. */
   undock: boolean;
   stopped: boolean;
 };
+
+type ScrollTimelineOptions = {
+  source: Element;
+  axis?: "block" | "inline" | "x" | "y";
+};
+
+type ScrollTimelineConstructor = new (
+  options: ScrollTimelineOptions,
+) => AnimationTimeline;
+
+type ScrollKeyframeOptions = KeyframeAnimationOptions & {
+  timeline: AnimationTimeline;
+  rangeStart?: string;
+  rangeEnd?: string;
+};
+
+/**
+ * Creates a block-axis `ScrollTimeline` when the engine supports CSS/WAAPI
+ * scroll-driven animations, so an undocking copy rides the compositor scroll
+ * layer with zero scroll listeners.
+ */
+function createScrollTimeline(source: Element): AnimationTimeline | null {
+  const candidate = Reflect.get(globalThis, "ScrollTimeline");
+  if (typeof candidate !== "function") return null;
+  try {
+    const Ctor = candidate as ScrollTimelineConstructor;
+    return new Ctor({ source, axis: "block" });
+  } catch {
+    return null;
+  }
+}
 
 /** All layout and computed-style readings needed to launch a heading flight. */
 type MorphMeasurement = {
@@ -85,9 +118,13 @@ type MorphMeasurement = {
   letterSpacing: string;
   lineHeight: string;
   maxWidth: number;
-  scale: number;
+  scaleX: number;
+  scaleY: number;
+  wrapped: boolean;
   pill: { x: number; y: number };
   lineSpot: MorphSpot;
+  scroll: { root: HTMLElement; top: number; max: number } | null;
+  scrollHost: { element: HTMLElement; left: number; top: number } | null;
 };
 
 /**
@@ -98,6 +135,7 @@ function measureMorph(
   heading: PageHeading,
   topic: HTMLElement,
   bar: HTMLElement,
+  undock: boolean,
 ): MorphMeasurement | null {
   if (topic.offsetWidth === 0) return null;
   const headingStyles = getComputedStyle(heading.element);
@@ -108,40 +146,12 @@ function measureMorph(
   const pillFont = Number.parseFloat(pillStyles.fontSize) || 16;
   const headingFont = Number.parseFloat(headingStyles.fontSize) || pillFont;
   const fontSize = Math.min(headingFont, pillFont * 2);
-  const scale = pillFont / fontSize;
+  const scaleY = pillFont / fontSize;
   const inner =
     topic.clientWidth -
     (Number.parseFloat(pillStyles.paddingLeft) || 0) -
     (Number.parseFloat(pillStyles.paddingRight) || 0);
-  const maxWidth = Math.max(inner, 0) / scale;
-
-  // The heading's own first line box: where a dock starts and an undock lands.
-  // A fast fling leaves the heading far above the header, so a line that has
-  // already passed the header launches from just under its bottom edge.
-  const range = document.createRange();
-  range.selectNodeContents(heading.element);
-  const rects = Array.from(range.getClientRects()).filter(
-    (rect) => rect.width > 0 && rect.height > 0,
-  );
-  const box = rects[0] ?? heading.element.getBoundingClientRect();
-  const launch = barRect.bottom - Math.min(box.height / 2, 16);
-  const centre = box.top + box.height / 2;
-  const line = {
-    x: box.left + box.width / 2,
-    y: centre < launch ? launch : centre,
-    left: box.left,
-  };
-
-  // Estimate the single-line ghost width strictly from the already-read range
-  // rects so launching the flight needs no second layout pass after mount.
-  const unwrappedWidth =
-    rects.length > 0
-      ? rects.reduce((sum, rect) => sum + rect.width, 0)
-      : box.width;
-  const estimatedWidth = Math.min(
-    unwrappedWidth * (fontSize / headingFont),
-    maxWidth,
-  );
+  const maxWidth = Math.max(inner, 0) / scaleY;
 
   // The pill's settled centre. The header never transforms, and `offsetLeft`
   // and friends are its own layout, so a pill still blooming at scale(0.92)
@@ -159,6 +169,66 @@ function measureMorph(
     pill = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   }
 
+  // The heading's own line boxes: single-line headings morph cleanly in both
+  // directions; a multi-line wrapped heading cannot expand back from a
+  // single-line truncated pill without snapping, so its undock lets the pill
+  // fade out while the wrapped heading scrolls smoothly back in.
+  const range = document.createRange();
+  range.selectNodeContents(heading.element);
+  const rects = Array.from(range.getClientRects()).filter(
+    (rect) => rect.width > 0 && rect.height > 0,
+  );
+  const wrapped = rects.length > 1;
+  if (undock && wrapped) return null;
+
+  const box = rects[0] ?? heading.element.getBoundingClientRect();
+  const centre = box.top + box.height / 2;
+  // Launch from the heading's live centre whenever it is still below the
+  // pill's axis so slow scrolling never jumps backwards down. Only a fast
+  // fling (or a wrapped heading whose first line is already above the pill)
+  // launches from the band just below the header edge.
+  const flingLaunch = Math.max(
+    pill.y + 8,
+    barRect.bottom - Math.min(box.height / 2, 16),
+  );
+  const lineY = undock
+    ? centre
+    : !wrapped && centre >= pill.y
+      ? centre
+      : flingLaunch;
+  const line = {
+    x: box.left + box.width / 2,
+    y: lineY,
+    left: box.left,
+  };
+
+  // Variable fonts (Inter Variable) widen glyphs slightly at smaller optical
+  // sizes, so scaling the 28px heading uniformly to 15px lands narrower than
+  // the real 15px pill label and snaps wider on handoff. Match the laid-out
+  // label's width for single-line non-truncated titles so handoff is seamless.
+  const label = topic.querySelector<HTMLElement>(".shell-page-topic-label");
+  const labelWidth = label ? label.offsetWidth : 0;
+  const truncated = label ? label.scrollWidth > label.clientWidth + 1 : false;
+  let scaleX = scaleY;
+  if (!wrapped && !truncated && labelWidth > 0 && box.width > 0) {
+    const expectedWidth = box.width * (fontSize / headingFont);
+    if (expectedWidth > 0) {
+      const ratio = labelWidth / expectedWidth;
+      scaleX = Math.min(Math.max(ratio, scaleY * 0.85), scaleY * 1.15);
+    }
+  }
+
+  // Estimate the single-line ghost width strictly from the already-read range
+  // rects so launching the flight needs no second layout pass after mount.
+  const unwrappedWidth =
+    rects.length > 0
+      ? rects.reduce((sum, rect) => sum + rect.width, 0)
+      : box.width;
+  const estimatedWidth = Math.min(
+    unwrappedWidth * (fontSize / headingFont),
+    maxWidth,
+  );
+
   // A heading that wraps at 320px/150% starts at the gutter, and its own first
   // line is narrower than the copy: centring the copy on that line would push
   // its leading edge past the screen. Held behind the gutter, a wrapped heading
@@ -167,8 +237,30 @@ function measureMorph(
   const lineSpot: MorphSpot = {
     x: Math.max(line.x, line.left + estimatedWidth / 2),
     y: line.y,
-    scale: 1,
+    scaleX: 1,
+    scaleY: 1,
   };
+
+  const scrollRoot = heading.element.closest<HTMLElement>(".shell-scroll");
+  const scroll = scrollRoot
+    ? {
+        root: scrollRoot,
+        top: scrollRoot.scrollTop,
+        max: Math.max(scrollRoot.scrollHeight - scrollRoot.clientHeight, 0),
+      }
+    : null;
+  const scrollHostEl = undock
+    ? heading.element.closest<HTMLElement>(".shell-page-transition")
+    : null;
+  const scrollHostRect = scrollHostEl?.getBoundingClientRect() ?? null;
+  const scrollHost =
+    scrollHostEl && scrollHostRect
+      ? {
+          element: scrollHostEl,
+          left: scrollHostRect.left,
+          top: scrollHostRect.top,
+        }
+      : null;
 
   return {
     fontSize,
@@ -177,9 +269,13 @@ function measureMorph(
     letterSpacing: headingStyles.letterSpacing,
     lineHeight: headingStyles.lineHeight,
     maxWidth,
-    scale,
+    scaleX,
+    scaleY,
+    wrapped,
     pill,
     lineSpot,
+    scroll,
+    scrollHost,
   };
 }
 
@@ -188,13 +284,16 @@ function measureMorph(
  * reverse leg from its live mid-air position instead of snapping home.
  */
 function liveSpot(flight: MorphFlight): MorphSpot | null {
+  if (flight.stopped) return null;
   const width = flight.ghost.offsetWidth;
+  const height = flight.ghost.offsetHeight;
   const rect = flight.ghost.getBoundingClientRect();
-  if (!width || !rect.width) return null;
+  if (!width || !height || !rect.width || !rect.height) return null;
   return {
     x: rect.left + rect.width / 2,
     y: rect.top + rect.height / 2,
-    scale: rect.width / width,
+    scaleX: rect.width / width,
+    scaleY: rect.height / height,
   };
 }
 
@@ -209,6 +308,7 @@ function stopMorph(flight: MorphFlight, releaseHeading: boolean) {
   if (flight.stopped) return;
   flight.stopped = true;
   flight.motion.cancel();
+  flight.track?.cancel();
   flight.ghost.remove();
   flight.topic.removeAttribute("data-morphing");
   if (releaseHeading) setDocked(flight.heading, false);
@@ -228,7 +328,9 @@ export function cancelScrolledPageTitleMorph() {
 
 /**
  * Mounts the heading copy inside the mobile shell header (never `document.body`)
- * and flies it with zero post-mount layout reads.
+ * and flies it with zero post-mount layout reads. On undock, composes a
+ * `ScrollTimeline` translation so the copy tracks the scrolling heading 1:1 on
+ * the GPU compositor and lands on the live `<h1>` with zero lag or teleport.
  */
 function launchMorph({
   heading,
@@ -238,6 +340,7 @@ function launchMorph({
   undock,
   from,
   timing,
+  onLand,
 }: {
   heading: PageHeading;
   topic: HTMLElement;
@@ -246,6 +349,7 @@ function launchMorph({
   undock: boolean;
   from: MorphSpot | null;
   timing: { duration: number; easing: string };
+  onLand: (flight: MorphFlight) => void;
 }): MorphFlight | null {
   const ghost = document.createElement("span");
   if (typeof ghost.animate !== "function") return null;
@@ -258,30 +362,84 @@ function launchMorph({
   ghost.style.letterSpacing = measurement.letterSpacing;
   ghost.style.lineHeight = measurement.lineHeight;
   ghost.style.maxWidth = `${measurement.maxWidth}px`;
-  host.append(ghost);
 
+  const timeline =
+    undock &&
+    measurement.scroll &&
+    measurement.scroll.max > 0 &&
+    measurement.scroll.top > 0
+      ? createScrollTimeline(measurement.scroll.root)
+      : null;
+  // Engines without `ScrollTimeline` mount an undocking copy inside the
+  // scrolling page stage so it still moves 1:1 with the scrolling heading.
+  const fallbackHost = undock && !timeline ? measurement.scrollHost : null;
+  const mountHost = fallbackHost ? fallbackHost.element : host;
+  if (fallbackHost) ghost.dataset.space = "scroll";
+  mountHost.append(ghost);
+
+  const offsetX = fallbackHost ? fallbackHost.left : 0;
+  const offsetY = fallbackHost ? fallbackHost.top : 0;
   // `translate(-50%, -50%)` centres the ghost on each target point in CSS, so
   // the flight never forces a second layout read after mounting the ghost.
   const frame = (spot: MorphSpot) =>
-    `translate3d(${spot.x}px, ${spot.y}px, 0) translate(-50%, -50%) scale(${spot.scale})`;
+    `translate3d(${spot.x - offsetX}px, ${spot.y - offsetY}px, 0) translate(-50%, -50%) scale(${spot.scaleX}, ${spot.scaleY})`;
   const pillSpot: MorphSpot = {
     x: measurement.pill.x,
     y: measurement.pill.y,
-    scale: measurement.scale,
+    scaleX: measurement.scaleX,
+    scaleY: measurement.scaleY,
   };
   const start: MorphSpot = from ?? (undock ? pillSpot : measurement.lineSpot);
   const end: MorphSpot = undock ? measurement.lineSpot : pillSpot;
+
+  let duration = timing.duration;
+  if (from) {
+    const full = Math.hypot(
+      pillSpot.x - measurement.lineSpot.x,
+      pillSpot.y - measurement.lineSpot.y,
+    );
+    const travel = Math.hypot(end.x - start.x, end.y - start.y);
+    if (full > 1) {
+      const ratio = Math.min(1, Math.max(0.35, travel / full));
+      duration = Math.round(timing.duration * ratio);
+    }
+  }
+
+  let track: Animation | null = null;
+  if (timeline && measurement.scroll) {
+    // Pixel range keeps `translateY(scrollTop) = s0 - scrollTop` exact even if
+    // virtualized rows below change `scrollHeight` mid-flight.
+    const s0 = measurement.scroll.top;
+    const range = Math.min(measurement.scroll.max, Math.max(s0 + 32, 1));
+    try {
+      const scrollOptions: ScrollKeyframeOptions = {
+        timeline,
+        rangeStart: "0px",
+        rangeEnd: `${range}px`,
+        fill: "both",
+      };
+      track = ghost.animate(
+        [{ translate: `0px ${s0}px` }, { translate: `0px ${s0 - range}px` }],
+        scrollOptions,
+      );
+    } catch {
+      track = null;
+    }
+  }
+
+  const startOpacity = !undock && !from && measurement.wrapped ? 0 : 1;
   let motion: Animation;
   try {
     motion = ghost.animate(
       [
-        { transform: frame(start), opacity: 1 },
+        { transform: frame(start), opacity: startOpacity },
         { transform: frame(end), opacity: 1 },
       ],
-      { duration: timing.duration, easing: timing.easing, fill: "both" },
+      { duration, easing: timing.easing, fill: "both" },
     );
   } catch {
     // The caller falls back to the settled state when no flight can run.
+    track?.cancel();
     ghost.remove();
     return null;
   }
@@ -292,12 +450,13 @@ function launchMorph({
   const flight: MorphFlight = {
     ghost,
     motion,
+    track,
     topic,
     heading: heading.element,
     undock,
     stopped: false,
   };
-  const land = () => stopMorph(flight, undock);
+  const land = () => onLand(flight);
   void motion.finished.then(land, land);
   return flight;
 }
@@ -390,7 +549,7 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
     const carried = canMorph && live ? liveSpot(live) : null;
     const measurement =
       canMorph && heading && topic && bar instanceof HTMLElement
-        ? measureMorph(heading, topic, bar)
+        ? measureMorph(heading, topic, bar, !visible)
         : null;
 
     // Phase 2: WRITE ALL DOM updates with zero further layout reads.
@@ -427,6 +586,10 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
       undock: !visible,
       from: carried,
       timing,
+      onLand: (landed) => {
+        if (flightRef.current === landed) flightRef.current = null;
+        stopMorph(landed, landed.undock);
+      },
     });
     if (flight) flightRef.current = flight;
     else rest();

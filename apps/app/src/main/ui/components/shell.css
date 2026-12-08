@@ -380,6 +380,7 @@
   opacity: 1;
   transform: none;
   transition-duration: var(--duration-morph-open);
+  transition-timing-function: var(--ease-theme), var(--ease-morph), linear;
   transition-delay: 0s;
 }
 /* The decorative copy of the page heading that carries the phone's title
@@ -398,7 +399,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   transform-origin: center center;
-  will-change: transform, opacity;
+}
+/* Non-ScrollTimeline engines mount an undocking copy inside `.shell-page-transition`
+   so it still travels 1:1 with the scrolling heading on the compositor. */
+.shell-page-topic-morph-ghost[data-space="scroll"] {
+  position: absolute;
 }
 .shell-scroll {
   min-height: 0;

@@ -485,3 +485,101 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
   await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
 });
+
+test("phone heading morph tracks slow scrolling without lagging or snapping", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone scrolling title");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  await expect(pageSearchCircle(page)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Raw material", exact: true }),
+  ).toBeInViewport();
+
+  const metrics = await page.evaluate(async () => {
+    const scroll = document.querySelector<HTMLElement>(".shell-scroll");
+    const h1 = document.querySelector<HTMLElement>(".page-title");
+    const bar = document.querySelector<HTMLElement>(".mobile-shell-header");
+    const topic = bar?.querySelector<HTMLElement>(".shell-page-topic");
+    const label = topic?.querySelector<HTMLElement>(".shell-page-topic-label");
+    if (!scroll || !h1 || !bar || !topic || !label) {
+      throw new Error("Missing phone heading geometry");
+    }
+    const nextFrame = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    // Measure settled pill label width before testing the slow morph.
+    scroll.scrollTop = 200;
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    const settledLabelWidth = label.getBoundingClientRect().width;
+    scroll.scrollTop = 0;
+    await new Promise((resolve) => setTimeout(resolve, 260));
+
+    // Slow scroll DOWN: verify launch starts at the heading's live vertical
+    // centre (no backward downward jump) and lands at the real label's width.
+    let dockLaunchDelta: number | null = null;
+    let dockLastGhostWidth: number | null = null;
+    for (let y = 0; y <= 110; y += 3) {
+      scroll.scrollTop = y;
+      await nextFrame();
+      const ghost = document.querySelector<HTMLElement>(
+        ".shell-page-topic-morph-ghost",
+      );
+      if (ghost) {
+        const gr = ghost.getBoundingClientRect();
+        if (dockLaunchDelta === null) {
+          const hr = h1.getBoundingClientRect();
+          dockLaunchDelta = gr.top + gr.height / 2 - (hr.top + hr.height / 2);
+        }
+        dockLastGhostWidth = gr.width;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 220));
+
+    // Slow scroll UP: keep moving scrollTop across the full exit flight and
+    // verify the ghost stays locked to the scrolling heading with zero lag.
+    let undockFrames = 0;
+    let undockFinalDelta: number | null = null;
+    for (let y = 90; y >= 0; y -= 3) {
+      scroll.scrollTop = y;
+      await nextFrame();
+      const ghost = document.querySelector<HTMLElement>(
+        ".shell-page-topic-morph-ghost",
+      );
+      if (ghost) {
+        undockFrames += 1;
+        const gr = ghost.getBoundingClientRect();
+        const hr = h1.getBoundingClientRect();
+        undockFinalDelta = gr.top + gr.height / 2 - (hr.top + hr.height / 2);
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    return {
+      settledLabelWidth,
+      dockLaunchDelta,
+      dockLastGhostWidth,
+      undockFrames,
+      undockFinalDelta,
+      remainingGhosts: document.querySelectorAll(
+        ".shell-page-topic-morph-ghost",
+      ).length,
+      stillDocked: h1.hasAttribute("data-heading-docked"),
+    };
+  });
+
+  expect(metrics.dockLaunchDelta).not.toBeNull();
+  // Launch stays on the heading's live axis instead of jumping downward.
+  expect(Math.abs(metrics.dockLaunchDelta ?? 99)).toBeLessThanOrEqual(2);
+  // Optical width matches the settled 15px pill label so handoff never pops.
+  expect(
+    Math.abs((metrics.dockLastGhostWidth ?? 0) - metrics.settledLabelWidth),
+  ).toBeLessThanOrEqual(2);
+  // Undock tracks the moving heading through slow scroll and lands on it.
+  expect(metrics.undockFrames).toBeGreaterThan(0);
+  expect(Math.abs(metrics.undockFinalDelta ?? 99)).toBeLessThanOrEqual(2);
+  expect(metrics.remainingGhosts).toBe(0);
+  expect(metrics.stillDocked).toBe(false);
+});
