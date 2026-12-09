@@ -258,7 +258,20 @@ fun HomeScreen(state: AppState) {
                 .padding(horizontal = Dim.gutter)
                 .padding(top = 76.dp, bottom = 110.dp),
         ) {
-            PageHeading("Home", "Company process overview and pending work")
+            PageHeading("Overview", "Company process overview and pending work")
+            Spacer(Modifier.height(Dim.space3))
+            // Web home stat lines (from demo receipts).
+            val rawAll = state.repo.records("raw")
+            Text("Raw material receipts", fontSize = 14.sp, color = colors.mutedForeground)
+            Spacer(Modifier.height(4.dp))
+            Row {
+                Text("${fmtKg(rawAll.sumOf { it.kg ?: 0.0 })} kg total received", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(16.dp))
+                Text("${fmtInt(rawAll.size)} receipts", fontSize = 14.sp, color = colors.mutedForeground)
+            }
+            Text("${fmtInt(rawAll.count { it.section == "Available" })} available", fontSize = 14.sp, color = colors.mutedForeground)
+            Spacer(Modifier.height(Dim.space2))
+            Text("Needs action", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(Dim.space4))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricTile(Modifier.weight(1f), "Open orders", fmtInt(openOrders), { state.openRegister("orders") })
@@ -309,9 +322,9 @@ fun HomeScreen(state: AppState) {
         }
 
         FabAction(
-            label = REGISTER_SPECS["orders"]!!.addLabel,
+            label = REGISTER_SPECS["raw"]!!.addLabel,
             icon = Icons.Filled.Add,
-            onClick = { state.push(Nav.Form("orders", null)) },
+            onClick = { state.push(Nav.Form("raw", null)) },
             collapsed = false,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = Dim.gutter, bottom = Dim.space5),
         )

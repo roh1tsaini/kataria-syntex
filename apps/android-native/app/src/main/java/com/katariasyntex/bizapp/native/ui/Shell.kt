@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -221,14 +222,12 @@ fun KatariaApp(state: AppState) {
         label = "drawer",
     )
 
+    val activity = LocalActivity.current
     BackHandler(enabled = true) {
         // Sheets and search handle back first (screen-local), then the
-        // shell-level drawer, then the nav stack. At the root the system
-        // back exits (pop returns false).
+        // shell-level drawer, then the nav stack. At the root, back exits.
         if (!state.goBackAndReportHandled()) {
-            // Let the activity finish naturally by leaving the stack as-is;
-            // calling pop at root does nothing and back exits the app.
-            if (state.stack.size > 1) state.pop()
+            if (state.stack.size > 1) state.pop() else activity?.finish()
         }
     }
 

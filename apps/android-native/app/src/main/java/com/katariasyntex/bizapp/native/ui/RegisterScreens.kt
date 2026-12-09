@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -148,7 +149,11 @@ fun RegisterBody(state: AppState, key: String, showHeading: Boolean = true, head
     }
     val totalKg = remember(filtered) { filtered.mapNotNull { it.kg }.sum().takeIf { filtered.any { it.kg != null } } }
     val listState = rememberLazyListState()
-    val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 180
+    val scrolled by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 180
+        }
+    }
     LaunchedEffect(scrolled, spec.title) {
         state.scrolledTitle = if (scrolled) spec.title else ""
     }
@@ -169,6 +174,17 @@ fun RegisterBody(state: AppState, key: String, showHeading: Boolean = true, head
                         description = spec.description,
                         countPill = { CountPill(filtered.size, totalKg) },
                     )
+                    // Status summary lines like the web register headers.
+                    if (key == "orders" || key == "raw" || key == "jobwork") {
+                        Spacer(Modifier.height(Dim.space2))
+                        val counts = spec.sections.drop(1).mapNotNull { s ->
+                            val n = all.count { it.section == s || it.status == s }
+                            if (n > 0) "$n ${s.lowercase()}" else null
+                        }
+                        if (counts.isNotEmpty()) {
+                            Text(counts.joinToString("   "), fontSize = 13.sp, color = colors.mutedForeground, maxLines = 2)
+                        }
+                    }
                     Spacer(Modifier.height(Dim.space3))
                     SearchField(value = query, onValueChange = { query = it }, placeholder = spec.searchPlaceholder, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(Dim.space3))
@@ -220,11 +236,22 @@ fun RegisterBody(state: AppState, key: String, showHeading: Boolean = true, head
                 }
             }
 
+            // One grouped card with divider rows, like the web phone
+            // register list. The frame is drawn on the LazyColumn viewport
+            // so rows stay virtualised; contentPadding keeps the last row
+            // clear of the floating Search circle and FAB.
+            val groupedShape = RoundedCornerShape(Dim.radiusSurface)
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().padding(horizontal = Dim.gutter),
+                modifier = Modifier.fillMaxSize().padding(horizontal = Dim.gutter)
+                    .then(
+                        if (!loading && filtered.isNotEmpty()) {
+                            Modifier.clip(groupedShape).background(colors.card)
+                                .border(1.dp, colors.border, groupedShape)
+                        } else Modifier
+                    ),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = if (!loading && filtered.isNotEmpty()) Arrangement.spacedBy(0.dp) else Arrangement.spacedBy(10.dp),
             ) {
                 if (loading) {
                     items(5) { SkeletonCard() }
@@ -236,9 +263,17 @@ fun RegisterBody(state: AppState, key: String, showHeading: Boolean = true, head
                             EmptyState(spec.emptyTitle, spec.emptyBody)
                         }
                     }
+                    item { Spacer(Modifier.height(80.dp)) }
                 } else {
-                    items(filtered, key = { it.id }) { rec ->
-                        RecordCard(rec) { state.push(Nav.Detail(key, rec.id)) }
+                    itemsIndexed(filtered, key = { _, rec -> rec.id }) { idx, rec ->
+                        RegisterRow(
+                            rec = rec,
+                            onClick = { state.push(Nav.Detail(key, rec.id)) },
+                            onStatusAction = { registerStatusAction(state, key, rec) },
+                        )
+                        if (idx < filtered.size - 1) {
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border.copy(alpha = 0.55f)))
+                        }
                     }
                 }
             }
@@ -267,6 +302,84 @@ fun RegisterBody(state: AppState, key: String, showHeading: Boolean = true, head
             },
             onDismiss = { filterOpen = false },
         )
+    }
+}
+
+/** Inline status capsule on a register row (web: Complete / Reopen /
+ *  Receive / Match). Returns the capsule label, or null for none. */
+fun rowStatusActionLabel(key: String, rec: Rec): String? = when (key) {
+    "orders" -> when (rec.status) {
+        "Completed", "Cancelled" -> "Reopen"
+        else -> "Complete"
+    }
+    "jobwork" -> if (rec.section == "Closed") null else "Receive"
+    "arrivals" -> if (rec.section == "Matched") null else "Match"
+    "colourprogram" -> if (rec.section == "Delivered") null else "Record delivery"
+    else -> null
+}
+
+fun registerStatusAction(state: AppState, key: String, rec: Rec) {
+    when (key) {
+        "orders" -> {
+            val next = if (rec.status == "Completed" || rec.status == "Cancelled") "Open" else "Completed"
+            state.repo.upsert(rec.copy(status = next, section = next))
+            state.showToast(if (next == "Completed") "Order completed (demo)" else "Order reopened (demo)")
+        }
+        "jobwork", "colourprogram" -> state.push(Nav.Form("arrivals", null))
+        "arrivals" -> state.push(Nav.Detail(key, rec.id))
+        else -> state.push(Nav.Detail(key, rec.id))
+    }
+}
+
+/** One row inside the grouped register card. */
+@Composable
+fun RegisterRow(rec: Rec, onClick: () -> Unit, onStatusAction: () -> Unit) {
+    val colors = LocalKataria.current
+    val actionLabel = rowStatusActionLabel(rec.register, rec)
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Dim.surfacePad, vertical = 14.dp),
+    ) {
+        Text(
+            rec.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (rec.line2.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(rec.line2, fontSize = 13.sp, color = colors.mutedForeground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val line3 = listOfNotNull(
+            rec.line3.takeIf { it.isNotBlank() },
+            rec.kg?.let { "${fmtKg(it)} kg" },
+        ).joinToString(" · ")
+        if (line3.isNotBlank()) {
+            Text(line3, fontSize = 13.sp, color = colors.mutedForeground, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (rec.status.isNotBlank()) StatusBadge(rec.status)
+            Spacer(Modifier.weight(1f))
+            if (actionLabel != null) {
+                Surface(
+                    shape = RoundedCornerShape(Dim.radiusFull), color = colors.muted,
+                    modifier = Modifier.clip(RoundedCornerShape(Dim.radiusFull)).clickable(onClick = onStatusAction),
+                ) {
+                    Text(
+                        actionLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = colors.secondaryForeground,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Surface(
+                shape = CircleShape, color = colors.muted,
+                modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.MoreHoriz, contentDescription = "More actions for ${rec.title}", tint = colors.secondaryForeground, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }
 
