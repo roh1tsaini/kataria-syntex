@@ -1438,38 +1438,83 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   expect(tight(page), "the page never re-aims its own origin").not.toContain(
     "transform-origin",
   );
-  // `transform` and `border-radius` share one curve on the full-viewport column,
-  // so the rounded left corners open with the slide and are gone the moment the
-  // sheet lands: no corner notch survives the last frames of a close, and a
-  // finger dragging the drawer keeps both in lockstep. `will-change` stays on
-  // `transform` alone, so an idle open page promotes no second layer.
+  // The full-viewport column transitions `transform` alone, so its raster
+  // stays cached through the slide; the rounded left corners live on the
+  // two corner caps, which scale over the same curve and are gone the
+  // moment the sheet lands: no corner notch survives the last frames of a
+  // close, and a finger dragging the drawer keeps both in lockstep.
+  // `will-change` stays on `transform` alone for the sheet, so an idle open
+  // page promotes no second full-page layer, while each cap keeps its own
+  // small promoted layer ahead of every slide.
   expect(
     /transition:\s*([^;]+);/.exec(page)?.[1].replace(/\s+/g, ""),
-    "the page transitions transform and radius together on the drawer's own curve",
-  ).toBe(
-    "transformvar(--duration-navigation)var(--ease-drawer),border-radiusvar(--duration-navigation)var(--ease-drawer)",
+    "the page transitions transform alone on the drawer's own curve",
+  ).toBe("transformvar(--duration-navigation)var(--ease-drawer)");
+  expect(
+    tight(phone),
+    "the corner caps are promoted squares that scale on the drawer's curve",
+  ).toContain(
+    ".app-shell-corner{position:absolute;z-index:33;display:block;inline-size:var(--radius-navigation);block-size:var(--radius-navigation);background:var(--sidebar);pointer-events:none;transform:translateZ(0)scale(var(--drawer-corner-scale,0));transition:transformvar(--duration-navigation)var(--ease-drawer);}",
   );
-  // The scroll container inherits the column's rounded left corners so scrolled
-  // cards clip cleanly while `::before` casts the outer shadow unhindered.
+  // Each cap paints only outside its quarter-disc: the transparent hole is
+  // centered on the box corner facing the page interior, the origin the
+  // scale grows from, with the disc edge blended over half a pixel.
+  expect(
+    tight(phone),
+    "the top cap masks outside the disc centered on its interior corner",
+  ).toContain(
+    ".app-shell-corner-top{inset-block-start:0;inset-inline-start:0;transform-origin:00;-webkit-mask-image:radial-gradient(circleat100%100%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));mask-image:radial-gradient(circleat100%100%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));}",
+  );
+  expect(
+    tight(phone),
+    "the bottom cap masks outside the disc centered on its interior corner",
+  ).toContain(
+    ".app-shell-corner-bottom{inset-block-end:0;inset-inline-start:0;transform-origin:0100%;-webkit-mask-image:radial-gradient(circleat100%0%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));mask-image:radial-gradient(circleat100%0%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));}",
+  );
+  // Forced colors drops the caps' drawer-tone fill and its outline follows
+  // the page radius, so the sheet rounds on its own radius there and the
+  // caps hide.
+  const forcedPhone = ruleBlock(phone, "@media (forced-colors: active)");
+  expect(
+    tight(forcedPhone),
+    "forced colors restores the sheet radius under the active drawer",
+  ).toContain(
+    '.app-shell-col[data-active],.app-shell-root[data-drawer-open="true"].app-shell-col{border-radius:calc(var(--radius-navigation)*(1-var(--drawer-swipe-progress,0)))00calc(var(--radius-navigation)*(1-var(--drawer-swipe-progress,0)));}',
+  );
+  expect(tight(forcedPhone), "forced colors hides the corner caps").toContain(
+    ".app-shell-corner{display:none;}",
+  );
+  // The scroll container inherits the column's radius (0, except forced
+  // colors above) so scrolled cards clip cleanly while `::before` casts
+  // the outer shadow unhindered; the corner caps paint the clipped look
+  // over card corners.
   const phoneScroll = ruleBlock(phone, ".shell-scroll {");
   expect(
     tight(phoneScroll),
-    "the phone scroll container inherits the sheet corners",
+    "the phone scroll container keeps inheriting the sheet radius",
   ).toContain("border-radius:inherit;");
 
-  // The left corners round while the drawer is open, and they shrink 1:1 with a
-  // finger during a dismiss swipe, so the sheet never lands closed with a corner
-  // notch still painted. `--drawer-swipe-progress` is read on `.app-shell-col`
-  // itself, the element Base UI writes it on; `::before`, `::after` and
-  // `.shell-scroll` pick the radius up through `inherit`.
-  const swipeRadius =
-    "calc(var(--radius-navigation)*(1-var(--drawer-swipe-progress,0)))";
+  // The left corners round while the drawer is open, on the caps scaled to
+  // the settled radius, and they shrink 1:1 with a finger during a dismiss
+  // swipe, so the sheet never lands closed with a corner notch still
+  // painted. Base UI registers `--drawer-swipe-progress` without
+  // inheritance, so the caps cannot read it: `app-shell.tsx` mirrors the
+  // swipe into `--drawer-corner-scale` on the shell root, and the caps and
+  // the shadow pseudo-element read that instead.
   expect(
     tight(phone),
-    "only the page's left corners round, and they scale with the swipe",
+    "only the page's left corners round, on caps at the settled scale",
   ).toContain(
-    `.app-shell-col[data-active],.app-shell-root[data-drawer-open="true"].app-shell-col{border-radius:${swipeRadius}00${swipeRadius};}`,
+    '.app-shell-col[data-active].app-shell-corner,.app-shell-root[data-drawer-open="true"].app-shell-col.app-shell-corner{transform:translateZ(0)scale(var(--drawer-corner-scale,1));}',
   );
+  expect(
+    tight(source),
+    "the shell mirrors swipe progress into the corner scale on the root",
+  ).toContain('root.style.setProperty("--drawer-corner-scale",value)');
+  expect(
+    tight(source),
+    "the mirrored scale is the finger distance in the swipe's direction",
+  ).toContain('swiping==="opening"?progress:1-progress');
   expect(
     tight(phone),
     "the corners never key on the page's own moving attribute",
@@ -1482,6 +1527,10 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).toContain(
     "transform:translate3d(calc(var(--phone-nav-w)*(1-var(--drawer-swipe-progress))),0,0);",
   );
+  expect(
+    tight(open),
+    "the open sheet stays square; the caps carry the rounding",
+  ).not.toContain("border-radius:");
 
   // The left-edge elevation shadow lives on `::before` and fades opacity on the
   // compositor instead of rasterizing a full-viewport box-shadow animation.
@@ -1492,8 +1541,21 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).toContain("box-shadow:var(--shadow-drawer);");
   expect(tight(shadowLayer)).toContain("opacity:0;");
   expect(tight(shadowLayer)).toContain(
-    "transition:opacityvar(--duration-navigation)var(--ease-drawer);",
+    "transition:opacityvar(--duration-navigation)var(--ease-drawer),border-radiusvar(--duration-navigation)var(--ease-drawer);",
   );
+  // The shadow corner is held at the settled round radius whenever the
+  // swipe mirror is unset (closed rest hides it at opacity 0, and a tap
+  // slide never changes it); there is no active-state radius rule.
+  expect(
+    tight(shadowLayer),
+    "the shadow corner is held round whenever no finger owns it",
+  ).toContain(
+    "border-radius:calc(var(--radius-navigation)*var(--drawer-corner-scale,1))00calc(var(--radius-navigation)*var(--drawer-corner-scale,1));",
+  );
+  expect(
+    tight(phone),
+    "the shadow corner has no active-state radius of its own",
+  ).not.toContain(".app-shell-col[data-active]::before{border-radius:");
 
   // The paused page rests under the shell scrim, dimmed on the page's own
   // timing.
@@ -1525,9 +1587,10 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "--drawer-page-veil",
   );
 
-  // Opening edge swipe tracks the finger 1:1 on transform and on corner radius
-  // with no easing, so an opening swipe rounds from square to the full radius as
-  // the sheet pulls clear.
+  // Opening edge swipe tracks the finger 1:1 on transform with no easing;
+  // the caps scale with the finger through the mirrored corner scale, so an
+  // opening swipe rounds from square to the full radius as the sheet pulls
+  // clear.
   const swipe =
     ruleBlocks(
       phone,
@@ -1547,10 +1610,8 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   );
   expect(
     tight(swipe),
-    "an opening swipe rounds the corners 1:1 with the finger",
-  ).toContain(
-    "border-radius:calc(var(--radius-navigation)*var(--drawer-swipe-progress,0))00calc(var(--radius-navigation)*var(--drawer-swipe-progress,0));",
-  );
+    "the opening swipe sheet stays square; the caps round with the finger",
+  ).not.toContain("border-radius:");
   expect(tight(swipe), "the swing follows the finger with no easing").toContain(
     "transition:none;",
   );
@@ -1818,7 +1879,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     reducedTight,
     "reduced motion stops the drawer, the page, the shadow and the scrim",
   ).toContain(
-    '.shell-nav-drawer,.shell-drawer-scrim,.app-shell-col,.app-shell-col::before,.app-shell-col::after,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
+    '.shell-nav-drawer,.shell-drawer-scrim,.app-shell-col,.app-shell-col::before,.app-shell-col::after,.app-shell-corner,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
   );
   expect(
     reducedTight,

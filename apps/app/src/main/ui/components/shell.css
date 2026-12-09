@@ -729,7 +729,8 @@
 .shell-drawer-scrim[data-swiping],
 .shell-nav-drawer[data-swiping],
 .app-shell-root[data-drawer-swiping] .app-shell-col,
-.app-shell-root[data-drawer-swiping] .app-shell-col::before {
+.app-shell-root[data-drawer-swiping] .app-shell-col::before,
+.app-shell-root[data-drawer-swiping] .app-shell-corner {
   transition: none;
 }
 .shell-drawer-header {
@@ -1801,6 +1802,11 @@
 .work-role-group-title + * {
   clear: both;
 }
+/* The phone drawer's rounded page corners are two scaling caps inside the
+   page column (see the phone block below); wide layouts never show them. */
+.app-shell-corner {
+  display: none;
+}
 
 @media (width < 768px) {
   .app-shell-root {
@@ -1811,11 +1817,13 @@
      top or bottom edge, and its left edge lands exactly on the drawer's width so
      the peeking strip is the sidebar itself. At rest it is the plain page again,
      with no transform to give `position: fixed` descendants a containing block,
-     and no radius or shadow either. `transform` and `border-radius` share one
-     curve, so the rounded left corners open with the slide and are gone by the
-     time the sheet reaches its edge: no corner notch is left on the last frames
-     of a close, and `--drawer-swipe-progress` keeps both tracking a finger. The
-     left-edge shadow lives on `::before` and fades opacity on the compositor. */
+     and no radius or shadow either. The sheet itself carries no radius at
+     any point, so its raster stays cached while it slides: only `transform`
+     transitions here. The rounded left corners live on the two corner caps
+     below, which scale in lockstep with the slide and are gone by the time
+     the sheet reaches its edge, so no corner notch is left on the last
+     frames of a close. The left-edge shadow lives on `::before` and fades
+     opacity on the compositor. */
   .app-shell-col {
     position: relative;
     z-index: 31;
@@ -1823,20 +1831,33 @@
     background: var(--background);
     box-shadow: none;
     transform: none;
-    transition:
-      transform var(--duration-navigation) var(--ease-drawer),
-      border-radius var(--duration-navigation) var(--ease-drawer);
+    transition: transform var(--duration-navigation) var(--ease-drawer);
   }
+  /* The sheet stays square, so the shadow rounds its own corners from the
+     same corner scale the caps use (see below); `--drawer-corner-scale` is
+     mirrored on the shell root during a swipe. The radius is held at the
+     settled round value whenever the mirror is unset (fallback 1): at
+     closed rest the shadow's opacity is 0, so the round radius there is
+     invisible, and on a tap slide it simply never changes, so nothing
+     pops at a flip and nothing repaints per frame. During a swipe the
+     mirrored scale drives it with the finger (`transition: none` while
+     swiping), and on release the cleared mirror lets the transition carry
+     it back to settled, as the sheet's own radius used to. */
   .app-shell-col::before {
     position: absolute;
     z-index: -1;
     inset: 0;
-    border-radius: inherit;
+    border-radius: calc(
+        var(--radius-navigation) * var(--drawer-corner-scale, 1)
+      )
+      0 0 calc(var(--radius-navigation) * var(--drawer-corner-scale, 1));
     box-shadow: var(--shadow-drawer);
     content: "";
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--duration-navigation) var(--ease-drawer);
+    transition:
+      opacity var(--duration-navigation) var(--ease-drawer),
+      border-radius var(--duration-navigation) var(--ease-drawer);
   }
   .app-shell-col::after {
     position: absolute;
@@ -1849,18 +1870,67 @@
     pointer-events: none;
     transition: opacity var(--duration-navigation) var(--ease-drawer);
   }
-  /* Rounded left corners ride the slide: full `--radius-navigation` while the
-     drawer is open or held, and shrinking 1:1 with a finger during a dismiss
-     swipe, so the sheet never lands closed with a corner notch still painted.
-     Base UI writes `--drawer-swipe-progress` on `.app-shell-col` itself, which
-     is why only that element reads it; `::before`, `::after` and `.shell-scroll`
-     pick the radius up through `inherit`. */
-  .app-shell-col[data-active],
-  .app-shell-root[data-drawer-open="true"] .app-shell-col {
-    border-radius: calc(
-        var(--radius-navigation) * (1 - var(--drawer-swipe-progress, 0))
-      )
-      0 0 calc(var(--radius-navigation) * (1 - var(--drawer-swipe-progress, 0)));
+  /* The rounded left corners ride the slide on two caps instead of the
+     sheet's own radius, so the sheet's raster stays cached and only the
+     caps' transforms move: each cap is one `--radius-navigation` square at
+     an inline-start corner, filled with the drawer tone and masked to the
+     region outside the quarter-disc that the rounded corner cuts away, so
+     it repaints the plain drawer the clipped corner used to reveal. The
+     caps scale from the page corner itself (scale 1 is the settled open
+     radius, shrinking 1:1 with a finger during a dismiss swipe), they
+     paint above the scrim pseudo-element, and their transparent disc
+     leaves the header circles, the bottom search circle and the sticky
+     action bar visible inside it. Base UI registers
+     `--drawer-swipe-progress` without inheritance, so a cap cannot read it:
+     `app-shell.tsx` mirrors the swipe into `--drawer-corner-scale` on the
+     shell root instead, and the fallbacks below carry the tap transitions. The
+     caps are promoted ahead of every slide: a permanent `translateZ(0)`
+     layer keeps each cap's small raster cached, so its scale rides the
+     compositor instead of repainting the sheet. */
+  .app-shell-corner {
+    position: absolute;
+    z-index: 33;
+    display: block;
+    inline-size: var(--radius-navigation);
+    block-size: var(--radius-navigation);
+    background: var(--sidebar);
+    pointer-events: none;
+    transform: translateZ(0) scale(var(--drawer-corner-scale, 0));
+    transition: transform var(--duration-navigation) var(--ease-drawer);
+  }
+  .app-shell-corner-top {
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    transform-origin: 0 0;
+    -webkit-mask-image: radial-gradient(
+      circle at 100% 100%,
+      transparent calc(var(--radius-navigation) - 0.5px),
+      black calc(var(--radius-navigation) + 0.5px)
+    );
+    mask-image: radial-gradient(
+      circle at 100% 100%,
+      transparent calc(var(--radius-navigation) - 0.5px),
+      black calc(var(--radius-navigation) + 0.5px)
+    );
+  }
+  .app-shell-corner-bottom {
+    inset-block-end: 0;
+    inset-inline-start: 0;
+    transform-origin: 0 100%;
+    -webkit-mask-image: radial-gradient(
+      circle at 100% 0%,
+      transparent calc(var(--radius-navigation) - 0.5px),
+      black calc(var(--radius-navigation) + 0.5px)
+    );
+    mask-image: radial-gradient(
+      circle at 100% 0%,
+      transparent calc(var(--radius-navigation) - 0.5px),
+      black calc(var(--radius-navigation) + 0.5px)
+    );
+  }
+  .app-shell-col[data-active] .app-shell-corner,
+  .app-shell-root[data-drawer-open="true"] .app-shell-col .app-shell-corner {
+    transform: translateZ(0) scale(var(--drawer-corner-scale, 1));
   }
   /* Promote the sliding sheet and its shadow/scrim overlays only while moving
      or swiping so idle pages keep zero extra compositor layers. */
@@ -1920,10 +1990,39 @@
     .app-shell-root[data-drawer-swiping="opening"] .app-shell-col {
       outline: var(--border-w) solid CanvasText;
     }
+    /* Forced colors drops the caps' sidebar fill, and its outline follows
+       the page radius, so the sheet rounds on its own radius again in this
+       mode only and the caps stay hidden. */
+    .app-shell-col {
+      transition:
+        transform var(--duration-navigation) var(--ease-drawer),
+        border-radius var(--duration-navigation) var(--ease-drawer);
+    }
+    .app-shell-col[data-active],
+    .app-shell-root[data-drawer-open="true"] .app-shell-col {
+      border-radius: calc(
+          var(--radius-navigation) * (1 - var(--drawer-swipe-progress, 0))
+        )
+        0 0
+        calc(var(--radius-navigation) * (1 - var(--drawer-swipe-progress, 0)));
+    }
+    .app-shell-root[data-drawer-swiping="opening"] .app-shell-col {
+      border-radius: calc(
+          var(--radius-navigation) * var(--drawer-swipe-progress, 0)
+        )
+        0 0 calc(var(--radius-navigation) * var(--drawer-swipe-progress, 0));
+    }
+    .app-shell-col::before {
+      border-radius: inherit;
+    }
+    .app-shell-corner {
+      display: none;
+    }
   }
-  /* Opening edge swipe tracks the finger 1:1 on transform and corner radius with
-     no transition lag, so an opening swipe rounds from square to the full radius
-     as the sheet pulls clear. */
+  /* Opening edge swipe tracks the finger 1:1 on transform with no transition
+     lag; the corner caps scale with the finger through the mirrored
+     `--drawer-corner-scale` (see above), so an opening swipe rounds from
+     square to the full radius as the sheet pulls clear. */
   .app-shell-root[data-drawer-swiping="opening"] .app-shell-col {
     /* Opening reports distance revealed; dismissing reports distance closed. */
     transform: translate3d(
@@ -1931,10 +2030,6 @@
       0,
       0
     );
-    border-radius: calc(
-        var(--radius-navigation) * var(--drawer-swipe-progress, 0)
-      )
-      0 0 calc(var(--radius-navigation) * var(--drawer-swipe-progress, 0));
     transition: none;
   }
   .settings-back-wide {
@@ -2444,6 +2539,7 @@
   .app-shell-col,
   .app-shell-col::before,
   .app-shell-col::after,
+  .app-shell-corner,
   .sidebar-icon-fill,
   .shell-drawer-close[data-slot="button"] {
     transition: none;
@@ -2463,7 +2559,8 @@
   .shell-sidebar,
   .shell-topbar,
   .mobile-shell-header,
-  .mobile-nav-host {
+  .mobile-nav-host,
+  .app-shell-corner {
     display: none;
   }
   /* A printed sheet carries the page's own heading, never a live copy of it. */

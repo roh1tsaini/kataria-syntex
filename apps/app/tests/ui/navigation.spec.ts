@@ -87,7 +87,8 @@ type NavFrame = {
   triggerOpacity: number;
   topmost: boolean;
   moving: boolean;
-  radius: number;
+  // Top corner cap width in pixels (40 at settled open, 0 closed).
+  capWidth: number;
   shadow: string;
   transform: string;
 };
@@ -137,7 +138,12 @@ async function startNavLog(page: Page) {
         triggerOpacity: Number(getComputedStyle(trigger).opacity),
         topmost: !reachable || (hit !== null && circle.contains(hit)),
         moving: column.classList.contains("drawer-moving"),
-        radius: parseFloat(style.borderTopLeftRadius),
+        // The rounded corners ride on the corner caps now, so the logged
+        // capWidth is the top cap's scaled width in pixels.
+        capWidth:
+          document
+            .querySelector(".app-shell-corner-top")
+            ?.getBoundingClientRect().width ?? 0,
         shadow: style.boxShadow,
         transform: style.transform,
       });
@@ -208,7 +214,7 @@ function expectSettledClose(frames: NavFrame[]) {
   }
   const atRest = (frame: NavFrame) =>
     !frame.moving &&
-    frame.radius === 0 &&
+    frame.capWidth === 0 &&
     frame.shadow === "none" &&
     frame.transform === "none";
   let landed = -1;
@@ -245,7 +251,7 @@ function expectSettledClose(frames: NavFrame[]) {
   for (const frame of settled) {
     expect(frame.triggerOpacity).toBe(1);
     expect(frame.moving).toBe(false);
-    expect(frame.radius).toBe(0);
+    expect(frame.capWidth).toBe(0);
     expect(frame.shadow).toBe("none");
     expect(frame.transform).toBe("none");
   }
@@ -314,9 +320,12 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
               ),
             ),
             x: shell?.getBoundingClientRect().x ?? 0,
-            radius: shell
-              ? parseFloat(getComputedStyle(shell).borderTopLeftRadius)
-              : 0,
+            // Corner cap width in pixels: the sheet stays square and the
+            // caps carry the rounding.
+            capWidth:
+              document
+                .querySelector(".app-shell-corner-top")
+                ?.getBoundingClientRect().width ?? 0,
             dim: shell ? Number(getComputedStyle(shell, "::after").opacity) : 0,
           };
         };
@@ -334,7 +343,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         expect(frame.contentVisible).toBe(true);
         // The corners ride the slide 1:1, so a page still off its closed edge is
         // still rounded; only the frame that reaches the edge lands square.
-        if (isMobile && frame.x > 2) expect(frame.radius).toBeGreaterThan(0);
+        if (isMobile && frame.x > 2) expect(frame.capWidth).toBeGreaterThan(0);
       }
       if (isMobile) {
         const first = frames[0];
@@ -581,16 +590,13 @@ for (const mode of ["light", "dark"] as const) {
       }
       return { properties, radiusBefore: radius };
     });
-    // Only `transform` and the two left corner radii animate on the
-    // full-viewport page column, on the drawer's own curve: the rounded left
-    // corners open with the slide and are gone by the time the sheet lands, so no
-    // corner notch lingers on the last frames of a close, while the right edge
-    // stays square throughout. The closed page is still square.
-    expect([...motion.properties].sort()).toEqual([
-      "border-bottom-left-radius",
-      "border-top-left-radius",
-      "transform",
-    ]);
+    // Only `transform` animates on the full-viewport page column, on the
+    // drawer's own curve: the sheet stays square with its raster cached,
+    // and the rounded left corners ride the same slide on the two corner
+    // caps, so no corner notch lingers on the last frames of a close, while
+    // the right edge stays square throughout. The closed page is still
+    // square.
+    expect([...motion.properties].sort()).toEqual(["transform"]);
     expect(motion.radiusBefore).toBe("0px");
     await expect(drawer).toBeVisible();
     const width = await drawer.evaluate((element) => element.clientWidth);
@@ -600,12 +606,10 @@ for (const mode of ["light", "dark"] as const) {
     await expect
       .poll(() =>
         page
-          .locator(".app-shell-col")
-          .evaluate((element) =>
-            parseFloat(getComputedStyle(element).borderTopLeftRadius),
-          ),
+          .locator(".app-shell-corner-top")
+          .evaluate((element) => element.getBoundingClientRect().width),
       )
-      .toBeGreaterThan(30);
+      .toBeGreaterThan(38);
     // The page slides right as one full-height sheet: it keeps the viewport's own
     // height, so nothing detaches from the top or bottom edge, while
     // `pageOffset` above stays the exact translate distance. Only its left
@@ -623,6 +627,14 @@ for (const mode of ["light", "dark"] as const) {
           radiusTopRight: parseFloat(style.borderTopRightRadius),
           radiusBottomLeft: parseFloat(style.borderBottomLeftRadius),
           radiusBottomRight: parseFloat(style.borderBottomRightRadius),
+          cornerTop:
+            document
+              .querySelector(".app-shell-corner-top")
+              ?.getBoundingClientRect().width ?? 0,
+          cornerBottom:
+            document
+              .querySelector(".app-shell-corner-bottom")
+              ?.getBoundingClientRect().width ?? 0,
         };
       });
     // Subpixel-safe like the `bottom` check below: a device pixel ratio that
@@ -631,10 +643,13 @@ for (const mode of ["light", "dark"] as const) {
     expect(
       Math.abs(pageRect.bottom - pageRect.viewportHeight),
     ).toBeLessThanOrEqual(1);
-    expect(pageRect.radiusTopLeft).toBeGreaterThan(0);
-    expect(pageRect.radiusBottomLeft).toBeGreaterThan(0);
+    // The sheet itself stays square; the caps carry the left rounding.
+    expect(pageRect.radiusTopLeft).toBe(0);
+    expect(pageRect.radiusBottomLeft).toBe(0);
     expect(pageRect.radiusTopRight).toBe(0);
     expect(pageRect.radiusBottomRight).toBe(0);
+    expect(pageRect.cornerTop).toBeGreaterThan(38);
+    expect(pageRect.cornerBottom).toBeGreaterThan(38);
     await expect(menu).toHaveAttribute("aria-expanded", "true");
 
     for (let index = 0; index < 12; index++) {
@@ -840,7 +855,11 @@ test("phone drawer clears its page effects with the slide", async ({
     const sample = () => ({
       x: content.getBoundingClientRect().x,
       opacity: Number(getComputedStyle(content, "::after").opacity),
-      radius: parseFloat(getComputedStyle(content).borderTopLeftRadius),
+      // Corner cap width in pixels: the sheet stays square and the caps
+      // carry the rounding.
+      capWidth:
+        document.querySelector(".app-shell-corner-top")?.getBoundingClientRect()
+          .width ?? 0,
       shadow: getComputedStyle(content).boxShadow,
       blur: getComputedStyle(content, "::after").backdropFilter,
     });
@@ -889,13 +908,13 @@ test("phone drawer clears its page effects with the slide", async ({
   const closingFrames = frames.closing.filter((frame) => frame.x <= 2);
   expect(closingFrames.length).toBeGreaterThan(0);
   for (const frame of closingFrames) {
-    expect(frame.radius).toBeLessThanOrEqual(2);
+    expect(frame.capWidth).toBeLessThanOrEqual(2);
   }
   const settled = frames.closing.filter((frame) => frame.x < 0.01);
   expect(settled.length).toBeGreaterThan(0);
   for (const frame of settled.slice(2)) {
     expect(frame.opacity).toBe(0);
-    expect(frame.radius).toBe(0);
+    expect(frame.capWidth).toBe(0);
     expect(frame.shadow).toBe("none");
   }
   // The blur leaves with the drawer's own motion flag on the landed frame: a

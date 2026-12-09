@@ -1113,6 +1113,11 @@ function Shell({
       } else if (root.hasAttribute("data-drawer-swiping")) {
         root.removeAttribute("data-drawer-swiping");
       }
+      // The corner caps' swipe mirror ends with the swipe: clearing it here
+      // hands them back to their tap states on the same frame.
+      if (!swipeMode && root.style.getPropertyValue("--drawer-corner-scale")) {
+        root.style.removeProperty("--drawer-corner-scale");
+      }
     }
     setBoolAttr(drawer, "data-settled", settledOpen);
   }, []);
@@ -1537,6 +1542,36 @@ function Shell({
     area.addEventListener("pointerdown", arm, { passive: true });
     return () => area.removeEventListener("pointerdown", arm);
   }, [phone]);
+  // The corner caps cannot read Base UI's swipe progress (registered without
+  // inheritance), so mirror it as `--drawer-corner-scale` on the shell root
+  // while a finger owns the slide (the caps and the shadow inherit it from
+  // there): opening reports distance revealed, dismissing reports distance
+  // still open. Writing to the root, not the column Base UI writes on,
+  // keeps the observer out of its own feedback loop; `syncDrawerDom` clears
+  // the mirror synchronously when the swipe flag drops.
+  useEffect(() => {
+    const page = pageRef.current;
+    const root = rootRef.current;
+    if (!phone || !page || !root) return;
+    const mirror = () => {
+      const swiping = root.getAttribute("data-drawer-swiping");
+      if (!swiping) return;
+      const progress = Number(
+        page.style.getPropertyValue("--drawer-swipe-progress"),
+      );
+      if (!Number.isFinite(progress)) return;
+      const scale = swiping === "opening" ? progress : 1 - progress;
+      const value = `${Math.min(1, Math.max(0, scale))}`;
+      if (root.style.getPropertyValue("--drawer-corner-scale") !== value)
+        root.style.setProperty("--drawer-corner-scale", value);
+    };
+    const observer = new MutationObserver(mirror);
+    observer.observe(page, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--drawer-corner-scale");
+    };
+  }, [phone]);
   /**
    * Runs one shell shortcut and reports whether it acted. Open dialogs, a
    * pending save and editable controls still refuse it, so the shell never
@@ -1698,10 +1733,11 @@ function Shell({
                   navigationActionsRef.current?.close();
                 }}
                 onTransitionStart={(event) => {
-                  // `.app-shell-col` runs `transform` and `border-radius` on one
-                  // curve during a drawer slide, and only those two, so a
-                  // starting transform marks the page moving without forcing a
-                  // synchronous layout read; the radius reports are ignored.
+                  // `.app-shell-col` itself runs only `transform` during a
+                  // drawer slide (the corner caps and the shadow corners
+                  // ride their own transitions as descendants), so a starting
+                  // transform on the column marks the page moving without
+                  // forcing a synchronous layout read.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform" &&
@@ -1715,8 +1751,8 @@ function Shell({
                   // A finished transform lands the page on one of its two rest
                   // positions - the closed edge or the drawer's own width - so
                   // clearing the moving flag completes the atomic handoff to the
-                  // drawer Close circle and releases the compositor layers. The
-                  // radius lands on the same frame and is ignored here.
+                  // drawer Close circle and releases the compositor layers.
+                  // The caps and shadow corners land on the same curve.
                   if (
                     event.target === event.currentTarget &&
                     event.nativeEvent.propertyName === "transform"
@@ -1756,6 +1792,18 @@ function Shell({
                   }
                 }}
               >
+                {/* The drawer's rounded corners: two caps that scale with the
+                    slide so the sheet itself never animates its radius (see
+                    shell.css). Decorative and pointer-transparent; wide
+                    layouts never show them. */}
+                <span
+                  className="app-shell-corner app-shell-corner-top"
+                  aria-hidden="true"
+                />
+                <span
+                  className="app-shell-corner app-shell-corner-bottom"
+                  aria-hidden="true"
+                />
                 <PhoneWorkActionsSync
                   phone={phone}
                   pageRef={pageRef}
