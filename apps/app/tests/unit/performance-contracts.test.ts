@@ -331,7 +331,15 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
   const appShell = stripJsComments(
     readApp("src/main/ui/components/app-shell.tsx"),
   );
-  expect(appShell).not.toContain("MutationObserver");
+  // One observer is permitted: the swipe mirror observes only the page
+  // column's own style attribute (Base UI's swipe progress does not
+  // inherit), never a subtree, and only while a finger owns the slide.
+  expect(appShell).toContain("new MutationObserver(mirror)");
+  expect(appShell).toContain(
+    'observer.observe(page, { attributes: true, attributeFilter: ["style"] })',
+  );
+  expect(appShell).toContain("observer.disconnect()");
+  expect(appShell).not.toContain("subtree");
   const fabFoldEffect = enclosingBlock(
     appShell,
     "const col = pageRef.current;",
