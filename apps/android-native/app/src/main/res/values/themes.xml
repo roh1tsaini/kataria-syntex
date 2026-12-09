@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Splash/first frame only; Compose owns colours after mount. -->
+    <style name="Theme.KatariaNative" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F3F4F8</item>
+        <item name="android:statusBarColor">#F3F4F8</item>
+        <item name="android:navigationBarColor">#F3F4F8</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

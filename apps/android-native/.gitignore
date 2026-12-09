@@ -1,0 +1,10 @@
+# Build output and local SDK pointers — never commit (demo source only).
+.gradle/
+build/
+app/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
