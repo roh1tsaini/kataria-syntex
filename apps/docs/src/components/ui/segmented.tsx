@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 export type SegmentedOption<T extends string> = {
   id: T;

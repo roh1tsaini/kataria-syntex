@@ -9,14 +9,32 @@ type Row = Record<string, string | number | null>;
 /** Reads the select list in order, so two `id` or `net_kg` fields stay apart. */
 function selectedFields(query: string) {
   const list = /^select (.+?) from /i.exec(query)?.[1] ?? "";
-  return list.split(", ").map((field) => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < list.length; index++) {
+    if (list[index] === "(") depth++;
+    else if (list[index] === ")") depth--;
+    else if (depth === 0 && list.startsWith(", ", index)) {
+      parts.push(list.slice(start, index));
+      start = index + 2;
+      index++;
+    }
+  }
+  parts.push(list.slice(start));
+  return parts.map((field) => {
+    // JSON-extracted scalars answer by their document path. A field is
+    // guarded when it carries the json_type check that keeps a stored JSON
+    // null as SQL null instead of the text 'null' (see `answer`).
+    const path = /'\$\.[^']+'/.exec(field)?.[0].slice(1, -1);
+    if (path) return { keys: [path], guarded: field.includes("json_type") };
     const names = [...field.matchAll(/`([^`]+)`/g)].map(
       (match) => match[1] ?? "",
     );
     const column = names.at(-1) ?? field;
     return names.length > 1
-      ? { keys: [`${names[0]}.${column}`, column] }
-      : { keys: [column] };
+      ? { keys: [`${names[0]}.${column}`, column], guarded: false }
+      : { keys: [column], guarded: false };
   });
 }
 
@@ -28,6 +46,11 @@ function answer(query: string, rows: Row[]) {
     rows: rows.map((row) =>
       fields.map((field) => {
         const value = valueOf(field, row);
+        // A fixture null at a JSON path is a stored JSON null. Unguarded
+        // json_unquote turns it into the text 'null'; the guarded form
+        // keeps SQL null. A missing path is SQL null either way.
+        if (field.keys[0]?.startsWith("$.") && value === null)
+          return field.guarded ? null : "null";
         return value === undefined || value === null ? null : String(value);
       }),
     ),
@@ -85,12 +108,14 @@ function ledgerDatabase(
             fixtures.sends ?? [
               {
                 id: "send-1",
-                data: JSON.stringify({ denier: "150/48", netKg: 100 }),
+                "$.denier": "150/48",
+                "$.netKg": 100,
                 denier: null,
               },
               {
                 id: "send-2",
-                data: JSON.stringify({ denier: "300 LICHI", netKg: 120 }),
+                "$.denier": "300 LICHI",
+                "$.netKg": 120,
                 denier: null,
               },
             ]
@@ -227,11 +252,67 @@ describe("worker quality ledger returns", () => {
     });
   });
 
-  test("a missing company is not found", async () => {
-    const { db } = ledgerDatabase({ companyRows: [] });
+  test("a send with a JSON null denier falls back to the batch denier, then to Unspecified", async () => {
+    const { db } = ledgerDatabase({
+      sends: [
+        // Stored JSON nulls: the mock returns the text 'null' unless the
+        // query guards with json_type, mirroring MySQL JSON_UNQUOTE.
+        {
+          id: "send-1",
+          "$.denier": null,
+          "$.netKg": 100,
+          denier: "150/48",
+        },
+        {
+          id: "send-2",
+          "$.denier": null,
+          "$.netKg": 40,
+          denier: null,
+        },
+      ],
+      portions: [],
+    });
+
+    const ledger = await readWorkerQualityLedger(db, "company-1", "worker-1");
+
+    expect(ledger.rows.map((row) => row.quality)).not.toContain("null");
+    expect(ledger.rows).toEqual([
+      {
+        quality: "150/48",
+        openingKg: 50,
+        outKg: 100,
+        returnedKg: 0,
+        closingKg: 150,
+        sendCount: 1,
+        returnCount: 0,
+        unweighedReturnCount: 0,
+        overReturned: false,
+      },
+      {
+        quality: "Unspecified",
+        openingKg: 0,
+        outKg: 40,
+        returnedKg: 0,
+        closingKg: 40,
+        sendCount: 1,
+        returnCount: 0,
+        unweighedReturnCount: 0,
+        overReturned: false,
+      },
+    ]);
+  });
+
+  test("a missing company is not found without reading sends or arrivals", async () => {
+    const { db, queries } = ledgerDatabase({ companyRows: [] });
     await expect(
       readWorkerQualityLedger(db, "company-1", "worker-1"),
     ).rejects.toMatchObject({ code: "not_found" });
+    expect(queries.some((query) => query.includes("from `job_sends`"))).toBe(
+      false,
+    );
+    expect(
+      queries.some((query) => query.includes("from `worker_arrivals`")),
+    ).toBe(false);
   });
 
   test("counts a lone portion by its arrival weight when the portion has none", async () => {
@@ -239,7 +320,8 @@ describe("worker quality ledger returns", () => {
       sends: [
         {
           id: "send-1",
-          data: JSON.stringify({ denier: "150/48", netKg: 100 }),
+          "$.denier": "150/48",
+          "$.netKg": 100,
           denier: null,
         },
       ],

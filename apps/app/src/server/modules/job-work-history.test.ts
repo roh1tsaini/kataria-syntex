@@ -72,7 +72,7 @@ function database(steps: Step[]) {
 
 async function sendFixture(): Promise<JobSend> {
   const response = await createDemoApi().request(
-    "http://demo/api/job-work?company=demo-company",
+    "http://demo/api/job-work/sends?company=demo-company",
   );
   const raw: unknown = await response.json();
   if (

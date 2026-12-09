@@ -27,7 +27,7 @@ import {
   type PointerPosition,
 } from "@/ui/hooks/use-pointer-drag";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { getMotionTiming } from "@/ui/lib/motion";
+import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import { Skeleton } from "./motion";
 import { nearestScrollContainer } from "./work-page";
 import { RegisterActions, type RegisterAction } from "./register-card";
@@ -167,6 +167,22 @@ type BoardRenderProps<T extends { id: string }> = Pick<
 
 type PointerHandlers = ReturnType<typeof usePointerDrag>["getPointerHandlers"];
 
+/** What a board column hands the board: how to re-measure its scroll margin
+ *  and which nodes can move that margin (its scroller, the vertical siblings
+ *  above it, and the ancestors between it and the scroller). */
+type BoardColumnMeasureEntry = {
+  measure: () => void;
+  collect: () => {
+    targets: readonly Element[];
+    ancestors: readonly Element[];
+  } | null;
+};
+
+type RegisterBoardColumnMeasure = (
+  columnId: string,
+  entry: BoardColumnMeasureEntry,
+) => () => void;
+
 export function RegisterBoard<T extends { id: string }>({
   label,
   columns,
@@ -190,6 +206,88 @@ export function RegisterBoard<T extends { id: string }>({
   // A wide board scrolls sideways like a wide table, so it keeps its place
   // across work-tab switches through the same shared hook.
   useHorizontalScrollRestore(boardRef);
+  // One board owns one ResizeObserver and one MutationObserver for every
+  // column: columns share the one scroller and the vertical siblings above
+  // the board, so per-column observers only duplicated the same watch over
+  // the same nodes. Each column registers its measure; the board observes
+  // the union of the registered nodes and coalesces the measures into one
+  // layout frame.
+  const columnMeasures = useRef(new Map<string, BoardColumnMeasureEntry>());
+  const syncColumnObservers = useRef<() => void>(() => undefined);
+  const registerBoardColumn = useCallback<RegisterBoardColumnMeasure>(
+    (columnId, entry) => {
+      columnMeasures.current.set(columnId, entry);
+      syncColumnObservers.current();
+      return () => {
+        if (columnMeasures.current.get(columnId) === entry)
+          columnMeasures.current.delete(columnId);
+        syncColumnObservers.current();
+      };
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    let sync: () => void = () => undefined;
+    const frame = createLayoutFrame(() => {
+      for (const entry of columnMeasures.current.values()) entry.measure();
+    });
+    const resizeObserver = new ResizeObserver(frame.schedule);
+    const mutationObserver = new MutationObserver(() => {
+      sync();
+      frame.schedule();
+    });
+    const observedTargets = new Set<Element>();
+    const observedAncestors = new Set<Element>();
+    sync = () => {
+      const targets = new Set<Element>();
+      const ancestors = new Set<Element>();
+      for (const entry of columnMeasures.current.values()) {
+        const collected = entry.collect();
+        if (!collected) continue;
+        for (const target of collected.targets) targets.add(target);
+        for (const ancestor of collected.ancestors) ancestors.add(ancestor);
+      }
+      for (const target of observedTargets) {
+        if (!targets.has(target)) {
+          resizeObserver.unobserve(target);
+          observedTargets.delete(target);
+        }
+      }
+      for (const target of targets) {
+        if (!observedTargets.has(target)) {
+          resizeObserver.observe(target);
+          observedTargets.add(target);
+        }
+      }
+      // MutationObserver cannot drop one node, so a departed ancestor means
+      // the watch restarts over the current set.
+      let removedAncestor = false;
+      for (const ancestor of observedAncestors) {
+        if (!ancestors.has(ancestor)) {
+          observedAncestors.delete(ancestor);
+          removedAncestor = true;
+        }
+      }
+      if (removedAncestor) {
+        mutationObserver.disconnect();
+        observedAncestors.clear();
+      }
+      for (const ancestor of ancestors) {
+        if (!observedAncestors.has(ancestor)) {
+          mutationObserver.observe(ancestor, { childList: true });
+          observedAncestors.add(ancestor);
+        }
+      }
+    };
+    syncColumnObservers.current = sync;
+    sync();
+    return () => {
+      syncColumnObservers.current = () => undefined;
+      frame.cancel();
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, []);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const recordsById = useMemo(
     () => new Map(records.map((record) => [record.id, record])),
@@ -273,7 +371,7 @@ export function RegisterBoard<T extends { id: string }>({
         if (
           !record ||
           !drag.source.isConnected ||
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          (reducedMotionList()?.matches ?? false)
         ) {
           setPreview(null);
           return;
@@ -430,6 +528,8 @@ export function RegisterBoard<T extends { id: string }>({
                 )}
                 <MemoBoardColumn
                   rows={rows}
+                  columnId={column.id}
+                  registerBoardColumn={registerBoardColumn}
                   showEmpty={isEmpty}
                   renderCard={renderCard}
                   actionsFor={actionsFor}
@@ -538,6 +638,8 @@ export function RegisterBoard<T extends { id: string }>({
 
 function BoardColumn<T extends { id: string }>({
   rows,
+  columnId,
+  registerBoardColumn,
   showEmpty,
   renderCard,
   actionsFor,
@@ -548,6 +650,8 @@ function BoardColumn<T extends { id: string }>({
   previewId,
 }: BoardRenderProps<T> & {
   rows: readonly T[];
+  columnId: string;
+  registerBoardColumn: RegisterBoardColumnMeasure;
   showEmpty: boolean;
   getPointerHandlers?: PointerHandlers;
   previewId?: string;
@@ -581,17 +685,14 @@ function BoardColumn<T extends { id: string }>({
       );
     };
     measure();
-    // Coalesce scroll-margin updates into one frame and observe only the scroll
-    // container plus vertical preceding siblings above `list` (never wrapping
-    // ancestors or horizontal sibling board columns whose height changes when
-    // virtualized cards measure).
-    const frame = createLayoutFrame(measure);
-    const observedTargets = new Set<Element>();
-    const resizeObserver = new ResizeObserver(frame.schedule);
-    resizeObserver.observe(root);
-    observedTargets.add(root);
-    const syncPrecedingSiblings = () => {
-      const nextTargets = new Set<Element>([root]);
+    // The board watches the shared scroller and the vertical preceding
+    // siblings above `list` (never wrapping ancestors or horizontal sibling
+    // board columns whose height changes when virtualized cards measure)
+    // with one observer set for all columns; this column only registers
+    // its measure and the nodes that can move its top edge.
+    const collect: BoardColumnMeasureEntry["collect"] = () => {
+      if (!list.isConnected) return null;
+      const targets = new Set<Element>([root]);
       for (
         let cursor: Element | null = list;
         cursor && cursor !== root;
@@ -603,41 +704,22 @@ function BoardColumn<T extends { id: string }>({
           sibling;
           sibling = sibling.previousElementSibling
         ) {
-          nextTargets.add(sibling);
+          targets.add(sibling);
         }
       }
-      for (const target of observedTargets) {
-        if (!nextTargets.has(target)) {
-          resizeObserver.unobserve(target);
-          observedTargets.delete(target);
-        }
+      const ancestors: Element[] = [];
+      for (
+        let parent = list.parentElement;
+        parent;
+        parent = parent === root ? null : parent.parentElement
+      ) {
+        ancestors.push(parent);
+        if (parent === root) break;
       }
-      for (const target of nextTargets) {
-        if (!observedTargets.has(target)) {
-          resizeObserver.observe(target);
-          observedTargets.add(target);
-        }
-      }
+      return { targets: [...targets], ancestors };
     };
-    syncPrecedingSiblings();
-    const mutationObserver = new MutationObserver(() => {
-      syncPrecedingSiblings();
-      frame.schedule();
-    });
-    for (
-      let parent = list.parentElement;
-      parent;
-      parent = parent === root ? null : parent.parentElement
-    ) {
-      mutationObserver.observe(parent, { childList: true });
-      if (parent === root) break;
-    }
-    return () => {
-      frame.cancel();
-      resizeObserver.disconnect();
-      mutationObserver.disconnect();
-    };
-  }, [showEmpty]);
+    return registerBoardColumn(columnId, { measure, collect });
+  }, [columnId, registerBoardColumn, showEmpty]);
   const focusedIndex = focused === null ? -1 : (indexesById.get(focused) ?? -1);
   const sourceIndex =
     previewId === undefined ? -1 : (indexesById.get(previewId) ?? -1);

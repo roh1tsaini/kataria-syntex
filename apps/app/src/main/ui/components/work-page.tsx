@@ -13,7 +13,10 @@ import {
 import { INVALID_CONTROL } from "@/ui/components/ui/row-sheet";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
-import { useWorkPageRef } from "@/ui/lib/overlay-registry";
+import {
+  useWorkPageRef,
+  WorkPageElementRefContext,
+} from "@/ui/lib/overlay-registry";
 import "./shell.css";
 
 /** The shell's scroll container for the current presentation. */
@@ -91,9 +94,11 @@ export function WorkPage({
   // The page itself is registered once for the shell's "is a page open?"
   // checks, which used to query and measure every work page on each tap.
   const registerPage = useWorkPageRef();
+  const elementRef = useRef<HTMLElement | null>(null);
   const pageRef = useCallback(
     (element: HTMLDivElement | null) => {
       rowMotionRef.current = element;
+      elementRef.current = element;
       registerPage(element);
     },
     [registerPage, rowMotionRef],
@@ -113,58 +118,63 @@ export function WorkPage({
   }, []);
 
   return (
-    <PageLayout
-      ref={pageRef}
-      width={width}
-      className="work-page"
-      data-work-page={id}
-      onSubmitCapture={(event) => {
-        const form = event.target;
-        // Portal forms have their own validation and focus owner.
-        if (
-          !(form instanceof HTMLFormElement) ||
-          !event.currentTarget.contains(form)
-        )
-          return;
-        if (validationFrame.current !== null)
-          cancelAnimationFrame(validationFrame.current);
-        // Custom validation commits its inline errors after the submit handler.
-        validationFrame.current = requestAnimationFrame(() => {
-          validationFrame.current = null;
-          const invalid = Array.from(
-            form.querySelectorAll<HTMLElement>(INVALID_CONTROL),
-          ).find(
-            (field) =>
-              field.getClientRects().length &&
-              !field.matches(":disabled, [aria-disabled=true]"),
-          );
-          invalid?.focus({ preventScroll: true });
-          invalid?.scrollIntoView({
-            block: "center",
-            inline: "nearest",
-            behavior: "instant",
+    <WorkPageElementRefContext.Provider value={elementRef}>
+      <PageLayout
+        ref={pageRef}
+        width={width}
+        className="work-page"
+        data-work-page={id}
+        onSubmitCapture={(event) => {
+          const form = event.target;
+          // Portal forms have their own validation and focus owner.
+          if (
+            !(form instanceof HTMLFormElement) ||
+            !event.currentTarget.contains(form)
+          )
+            return;
+          if (validationFrame.current !== null)
+            cancelAnimationFrame(validationFrame.current);
+          // Custom validation commits its inline errors after the submit handler.
+          validationFrame.current = requestAnimationFrame(() => {
+            validationFrame.current = null;
+            const invalid = Array.from(
+              form.querySelectorAll<HTMLElement>(INVALID_CONTROL),
+            ).find(
+              (field) =>
+                field.getClientRects().length &&
+                !field.matches(":disabled, [aria-disabled=true]"),
+            );
+            invalid?.focus({ preventScroll: true });
+            invalid?.scrollIntoView({
+              block: "center",
+              inline: "nearest",
+              behavior: "instant",
+            });
           });
-        });
-      }}
-    >
-      <div className="work-page-heading">
-        {!phone && (
-          <div className="work-page-topline">
-            <BackButton
-              label="Back"
-              className="work-page-back"
-              onClick={onBack}
-              disabled={backDisabled}
-            />
-          </div>
-        )}
-        <PageHeader
-          title={title}
-          description={description}
-          titleRef={mergedRef}
-        />
-      </div>
-      <div className="work-page-body">{children}</div>
-    </PageLayout>
+        }}
+      >
+        <div className="work-page-heading">
+          {!phone && (
+            // `settings-back-wide` also hides this row by CSS below 768px: while
+            // a save is pending the JS form factor stays frozen, so a resize to
+            // phone would otherwise show this wide Back beside the shell's.
+            <div className="work-page-topline settings-back-wide">
+              <BackButton
+                label="Back"
+                className="work-page-back"
+                onClick={onBack}
+                disabled={backDisabled}
+              />
+            </div>
+          )}
+          <PageHeader
+            title={title}
+            description={description}
+            titleRef={mergedRef}
+          />
+        </div>
+        <div className="work-page-body">{children}</div>
+      </PageLayout>
+    </WorkPageElementRefContext.Provider>
   );
 }

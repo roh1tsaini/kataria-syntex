@@ -368,9 +368,9 @@ test("register recovers from loading failure and no-match filters, and prints tw
   }
   await fits(page);
   const api = createDemoApi();
-  const payload: JobWorkData = await (
-    await api.request("http://demo/api/job-work?company=demo-company")
-  ).json();
+  const payload = (await (
+    await api.request("http://demo/api/job-work/sends?company=demo-company")
+  ).json()) as { sends: JobWorkData["sends"] };
   const send = payload.sends[0];
   if (!send) throw new Error("No sample send");
   await page.setContent(

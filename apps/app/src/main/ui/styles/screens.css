@@ -807,6 +807,7 @@
   width: min(var(--register-filter-w, 22.5rem), calc(100vw - 1.5rem));
   max-height: min(var(--available-height, 100dvh), calc(100dvh - 1.5rem));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-grid);
   gap: var(--space-grid);
 }

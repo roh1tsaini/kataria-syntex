@@ -1,14 +1,18 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
+  memo,
   Suspense,
-  useDeferredValue,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
+import { Link } from "react-router-dom";
 import {
+  Building2,
   PackageCheck,
   Plus,
   Printer,
@@ -95,12 +99,14 @@ import { Badge } from "@/ui/components/ui/badge";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
@@ -161,15 +167,279 @@ const REJECT_OPTIONS: readonly {
   { value: "yes", label: "Has reject boxes" },
 ];
 
+function packingTitle(row: PackingDraft): string {
+  return row.lotNo || "Packing entry";
+}
+
+/** Owns the phone card virtualizer so scrolling never re-renders PackingPage chrome. */
+const PackingCardList = memo(function PackingCardList({
+  records,
+  windowKey,
+  actionsFor,
+  onOpen,
+  footer,
+}: {
+  records: readonly PackingDraft[];
+  windowKey: string;
+  actionsFor: (row: PackingDraft) => readonly RegisterAction[];
+  onOpen: (row: PackingDraft) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(records, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="receipt-cards register-virtual-list"
+        style={{ height: cardsHeight }}
+      >
+        {cardsItems.map((virtualRow) => {
+          const row = records[virtualRow.index];
+          return (
+            <li
+              key={row.id}
+              data-index={virtualRow.index}
+              data-last={
+                virtualRow.index === records.length - 1 ? "" : undefined
+              }
+              ref={cardsWindow.measureElement}
+              className="receipt-card"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+              onPointerEnter={prefetchStickerPrintDialog}
+            >
+              <RegisterCardHeader
+                quantity={
+                  <div className="receipt-weight">
+                    <span className="receipt-weight-value">
+                      {fmtKg(row.totalNetKg)}
+                      <span className="receipt-weight-unit">kg</span>
+                    </span>
+                    <p className="receipt-weight-stock">
+                      {row.totalBoxes} {row.totalBoxes === 1 ? "box" : "boxes"}
+                    </p>
+                  </div>
+                }
+              >
+                <button
+                  type="button"
+                  className="receipt-title text-left"
+                  aria-label={`Details for ${packingTitle(row)}`}
+                  onClick={() => onOpen(row)}
+                  onFocus={prefetchStickerPrintDialog}
+                >
+                  {packingTitle(row)}
+                </button>
+              </RegisterCardHeader>
+              <RegisterCardFacts
+                facts={[
+                  fmtDay(row.date),
+                  row.financialYear || financialYearLabel(row.date),
+                  row.customerName || null,
+                  row.colorLabel || "Undyed / Raw",
+                  row.denier || null,
+                  `${row.totalCones} cones`,
+                ]}
+              />
+              <RegisterCardActions
+                status={
+                  row.rejectBoxes > 0 ? (
+                    <div className="register-badges">
+                      <Badge variant="warning" className="status-badge">
+                        {row.rejectBoxes}{" "}
+                        {row.rejectBoxes === 1 ? "reject" : "rejects"}
+                      </Badge>
+                    </div>
+                  ) : undefined
+                }
+              >
+                <RegisterActions
+                  record={packingTitle(row)}
+                  actions={actionsFor(row)}
+                  layout="card"
+                />
+              </RegisterCardActions>
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders PackingPage chrome. */
+const PackingTableList = memo(function PackingTableList({
+  records,
+  windowKey,
+  sort,
+  onSortChange,
+  actionsFor,
+  onOpen,
+  footer,
+}: {
+  records: readonly PackingDraft[];
+  windowKey: string;
+  sort: RegisterSort<PackingSortKey>;
+  onSortChange: (next: RegisterSort<PackingSortKey>) => void;
+  actionsFor: (row: PackingDraft) => readonly RegisterAction[];
+  onOpen: (row: PackingDraft) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(records, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Packing records"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <thead>
+          <tr>
+            <SortableHeading
+              column="lotNo"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Lot / Shade
+            </SortableHeading>
+            <SortableHeading
+              column="date"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="register-col-date"
+            >
+              Date
+            </SortableHeading>
+            <th scope="col">Boxes / Cones</th>
+            <SortableHeading
+              column="netKg"
+              sort={sort}
+              onSortChange={onSortChange}
+              numeric
+              className="register-col-weight text-right"
+            >
+              Net kg
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={5}
+            renderRow={(virtualRow) => {
+              const row = records[virtualRow.index];
+              return (
+                <tr
+                  key={row.id}
+                  data-index={virtualRow.index}
+                  data-opens-record=""
+                  data-last={
+                    virtualRow.index === records.length - 1 ? "" : undefined
+                  }
+                  ref={tableWindow.measureElement}
+                  onPointerEnter={prefetchStickerPrintDialog}
+                >
+                  <td>
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        className="record-link"
+                        aria-label={`Details for ${packingTitle(row)}`}
+                        onClick={() => onOpen(row)}
+                        onFocus={prefetchStickerPrintDialog}
+                      >
+                        {packingTitle(row)}
+                      </button>
+                      <div className="table-secondary">
+                        {[
+                          row.customerName || null,
+                          row.colorLabel || "Undyed / Raw",
+                          row.denier || null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap tabular-nums text-muted-foreground">
+                    <div>{fmtDay(row.date)}</div>
+                    <div className="table-secondary">
+                      {row.financialYear || financialYearLabel(row.date)}
+                    </div>
+                  </td>
+                  <td className="tabular-nums">
+                    <div>
+                      {row.totalBoxes} {row.totalBoxes === 1 ? "box" : "boxes"}{" "}
+                      · {fmtInt(row.totalCones)} cones
+                    </div>
+                    {row.rejectBoxes > 0 && (
+                      <div className="register-badges mt-1">
+                        <Badge variant="warning" className="status-badge">
+                          {row.rejectBoxes}{" "}
+                          {row.rejectBoxes === 1 ? "reject" : "rejects"}
+                        </Badge>
+                      </div>
+                    )}
+                  </td>
+                  <td className="text-right font-semibold tabular-nums text-foreground">
+                    {fmtKg(row.totalNetKg)}
+                    <div className="table-secondary font-normal">
+                      Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
+                      {fmtKg(row.totalLessKg)}
+                    </div>
+                  </td>
+                  <td className="register-col-actions" data-actions="">
+                    <div className="register-row-actions">
+                      <RegisterActions
+                        record={packingTitle(row)}
+                        actions={actionsFor(row)}
+                        layout="row"
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 export function PackingPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  const noCompany = companiesLoaded && !companyId;
+  const canAddCompany = useAuth((state) =>
+    canWork(state.user, "masters.manage"),
+  );
   const canSave = useAuth((state) =>
     canWork(state.user, operationPermissions.packing),
   );
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<PackingFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<RegisterSort<PackingSortKey>>(DEFAULT_SORT);
-  const deferredSearch = useDeferredValue(search);
+  const deferredSearch = useDebouncedValue(search);
   const periodBounds = useMemo(
     () => registerPeriodBounds(filters.period),
     [filters.period],
@@ -274,25 +544,14 @@ export function PackingPage() {
       total={matchingCount}
     />
   );
-  const tableWindow = useRegisterWindow(
-    records,
-    sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    {
-      enabled: !phone && records.length > 0 && !recordsQuery.isError,
-      windowKey: JSON.stringify([companyId, criteria]),
-    },
+  const windowKey = useMemo(
+    () => JSON.stringify([companyId, criteria]),
+    [companyId, criteria],
   );
-  const cardsWindow = useRegisterWindow(records, sentinelRef, 132, {
-    enabled: phone && records.length > 0 && !recordsQuery.isError,
-    windowKey: JSON.stringify([companyId, criteria]),
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
-
-  const packingTitle = (row: PackingDraft) => row.lotNo || "Packing entry";
+  const openRow = useCallback(
+    (row: PackingDraft) => appendLayer({ kind: "view", id: row.id }),
+    [appendLayer],
+  );
 
   const [stickerRecord, setStickerRecord] = useState<PackingDraft | null>(null);
 
@@ -370,7 +629,7 @@ export function PackingPage() {
       : []),
     {
       label: "History",
-      name: "History for " + packingTitle(row),
+      name: "Change history for " + packingTitle(row),
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
@@ -532,250 +791,58 @@ export function PackingPage() {
                 <Empty className="m-3 border-0 md:m-4">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
-                      <PackageCheck aria-hidden />
+                      {noCompany ? (
+                        <Building2 aria-hidden />
+                      ) : (
+                        <PackageCheck aria-hidden />
+                      )}
                     </EmptyMedia>
                     <EmptyTitle>
-                      {companyId
-                        ? "No packing entries yet"
-                        : "Choose a company first"}
+                      {noCompany
+                        ? "Add a company first"
+                        : companyId
+                          ? "No packing entries yet"
+                          : "Choose a company first"}
                     </EmptyTitle>
                     <EmptyDescription>
-                      {companyId
-                        ? "Saved packing entries with lot, tare weights and packed boxes appear here."
-                        : "Packing entries belong to one company. Choose it from the company switcher."}
+                      {noCompany
+                        ? "Packing entries belong to one company."
+                        : companyId
+                          ? "Saved packing entries with lot, tare weights and packed boxes appear here."
+                          : "Packing entries belong to one company. Choose it from the company switcher."}
                     </EmptyDescription>
                   </EmptyHeader>
+                  {noCompany && canAddCompany && (
+                    <EmptyContent>
+                      <Button
+                        nativeButton={false}
+                        render={<Link to="/masters?list=company" />}
+                      >
+                        Add company
+                      </Button>
+                    </EmptyContent>
+                  )}
                 </Empty>
               ) : records.length === 0 ? (
                 <RegisterNoMatches onClear={clearAll} />
               ) : phone ? (
-                <>
-                  <ul
-                    className="receipt-cards register-virtual-list"
-                    style={{ height: cardsWindow.getTotalSize() }}
-                  >
-                    {cardsItems.map((virtualRow) => {
-                      const row = records[virtualRow.index];
-                      return (
-                        <li
-                          key={row.id}
-                          data-index={virtualRow.index}
-                          data-last={
-                            virtualRow.index === records.length - 1
-                              ? ""
-                              : undefined
-                          }
-                          ref={cardsWindow.measureElement}
-                          className="receipt-card"
-                          style={{
-                            transform: `translateY(${virtualRow.start}px)`,
-                          }}
-                          onPointerEnter={prefetchStickerPrintDialog}
-                        >
-                          <RegisterCardHeader
-                            quantity={
-                              <div className="receipt-weight">
-                                <span className="receipt-weight-value">
-                                  {fmtKg(row.totalNetKg)}
-                                  <span className="receipt-weight-unit">
-                                    kg
-                                  </span>
-                                </span>
-                                <p className="receipt-weight-stock">
-                                  {row.totalBoxes}{" "}
-                                  {row.totalBoxes === 1 ? "box" : "boxes"}
-                                </p>
-                              </div>
-                            }
-                          >
-                            <button
-                              type="button"
-                              className="receipt-title text-left"
-                              onClick={() =>
-                                appendLayer({ kind: "view", id: row.id })
-                              }
-                              onFocus={prefetchStickerPrintDialog}
-                            >
-                              {packingTitle(row)}
-                            </button>
-                          </RegisterCardHeader>
-                          <RegisterCardFacts
-                            facts={[
-                              fmtDay(row.date),
-                              row.financialYear || financialYearLabel(row.date),
-                              row.customerName || null,
-                              row.colorLabel || "Undyed / Raw",
-                              row.denier || null,
-                              `${row.totalCones} cones`,
-                            ]}
-                          />
-                          <RegisterCardActions
-                            status={
-                              row.rejectBoxes > 0 ? (
-                                <div className="register-badges">
-                                  <Badge
-                                    variant="warning"
-                                    className="status-badge"
-                                  >
-                                    {row.rejectBoxes}{" "}
-                                    {row.rejectBoxes === 1
-                                      ? "reject"
-                                      : "rejects"}
-                                  </Badge>
-                                </div>
-                              ) : undefined
-                            }
-                          >
-                            <RegisterActions
-                              record={packingTitle(row)}
-                              actions={actionsFor(row)}
-                              layout="card"
-                            />
-                          </RegisterCardActions>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {serverEnd}
-                </>
-              ) : (
-                <RegisterTable
-                  label="Packing records"
-                  criteriaKey={JSON.stringify([companyId, criteria])}
+                <PackingCardList
+                  records={records}
+                  windowKey={windowKey}
+                  actionsFor={actionsFor}
+                  onOpen={openRow}
                   footer={serverEnd}
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <SortableHeading
-                          column="lotNo"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Lot / Shade
-                        </SortableHeading>
-                        <SortableHeading
-                          column="date"
-                          sort={sort}
-                          onSortChange={setSort}
-                          className="register-col-date"
-                        >
-                          Date
-                        </SortableHeading>
-                        <th scope="col">Boxes / Cones</th>
-                        <SortableHeading
-                          column="netKg"
-                          sort={sort}
-                          onSortChange={setSort}
-                          numeric
-                          className="register-col-weight text-right"
-                        >
-                          Net kg
-                        </SortableHeading>
-                        <th
-                          scope="col"
-                          className="register-col-actions text-right"
-                        >
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <RegisterWindowRows
-                        items={tableItems}
-                        colSpan={5}
-                        renderRow={(virtualRow) => {
-                          const row = records[virtualRow.index];
-                          return (
-                            <tr
-                              key={row.id}
-                              data-index={virtualRow.index}
-                              data-opens-record=""
-                              data-last={
-                                virtualRow.index === records.length - 1
-                                  ? ""
-                                  : undefined
-                              }
-                              ref={tableWindow.measureElement}
-                              onPointerEnter={prefetchStickerPrintDialog}
-                            >
-                              <td>
-                                <div className="min-w-0">
-                                  <button
-                                    type="button"
-                                    className="record-link"
-                                    onClick={() =>
-                                      appendLayer({ kind: "view", id: row.id })
-                                    }
-                                    onFocus={prefetchStickerPrintDialog}
-                                  >
-                                    {packingTitle(row)}
-                                  </button>
-                                  <div className="table-secondary">
-                                    {[
-                                      row.customerName || null,
-                                      row.colorLabel || "Undyed / Raw",
-                                      row.denier || null,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="whitespace-nowrap tabular-nums text-muted-foreground">
-                                <div>{fmtDay(row.date)}</div>
-                                <div className="table-secondary">
-                                  {row.financialYear ||
-                                    financialYearLabel(row.date)}
-                                </div>
-                              </td>
-                              <td className="tabular-nums">
-                                <div>
-                                  {row.totalBoxes}{" "}
-                                  {row.totalBoxes === 1 ? "box" : "boxes"} ·{" "}
-                                  {fmtInt(row.totalCones)} cones
-                                </div>
-                                {row.rejectBoxes > 0 && (
-                                  <div className="register-badges mt-1">
-                                    <Badge
-                                      variant="warning"
-                                      className="status-badge"
-                                    >
-                                      {row.rejectBoxes}{" "}
-                                      {row.rejectBoxes === 1
-                                        ? "reject"
-                                        : "rejects"}
-                                    </Badge>
-                                  </div>
-                                )}
-                              </td>
-                              <td className="text-right font-semibold tabular-nums text-foreground">
-                                {fmtKg(row.totalNetKg)}
-                                <div className="table-secondary font-normal">
-                                  Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
-                                  {fmtKg(row.totalLessKg)}
-                                </div>
-                              </td>
-                              <td
-                                className="register-col-actions"
-                                data-actions=""
-                              >
-                                <div className="register-row-actions">
-                                  <RegisterActions
-                                    record={packingTitle(row)}
-                                    actions={actionsFor(row)}
-                                    layout="row"
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        }}
-                      />
-                      <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
-                    </tbody>
-                  </table>
-                </RegisterTable>
+                />
+              ) : (
+                <PackingTableList
+                  records={records}
+                  windowKey={windowKey}
+                  sort={sort}
+                  onSortChange={setSort}
+                  actionsFor={actionsFor}
+                  onOpen={openRow}
+                  footer={serverEnd}
+                />
               )}
             </RegisterCard>
           </section>
@@ -801,8 +868,9 @@ export function PackingPage() {
                 onBack={back}
               >
                 <ScreenNotice tone="info">
-                  Packing records belong to one company. Choose it from the
-                  company switcher, then start again.
+                  {noCompany
+                    ? "Add a company in Masters, then start again."
+                    : "Pick a company in the company switcher, then start again."}
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" ? (

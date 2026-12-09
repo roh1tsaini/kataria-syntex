@@ -176,7 +176,7 @@ Nested images, cards, menu items, segmented controls and buttons in bars must fo
 
 **Typography and sizing**
 
-- **One self-hosted family.** `Inter Variable` carries body text and headings, loaded once through [fonts.css](src/main/ui/fonts.css) (declaring `@font-face` rules for the `latin` and `latin-ext` `@fontsource-variable/inter` `opsz` files) in the two renderer entries, `main.tsx` and `whatsapp/surface.ts`. Vite bundles the files into `dist/assets/`, the pages allow them with `font-src 'self' data:`, and the app renders the same text offline in Electron and Capacitor Android. No font comes from a CDN.
+- **One self-hosted family.** `Inter Variable` carries body text and headings, loaded once through [fonts.css](src/main/ui/fonts.css) (declaring `@font-face` rules for the `latin` and `latin-ext` `@fontsource-variable/inter` `opsz` files, plus one local metric-matched `Inter Fallback` face over the system sans so the swap-in does not reflow the page) in the two renderer entries, `main.tsx` and `whatsapp/surface.ts`. Vite bundles the files into `dist/assets/`, the pages allow them with `font-src 'self' data:`, and the app renders the same text offline in Electron and Capacitor Android. No font comes from a CDN.
 - **Body text** is `--text-body` (15px on phone and wide, scaled by `--text-scale`), weight 400, line height 1.5, `font-optical-sizing: auto`, `-webkit-font-smoothing: antialiased` and `text-size-adjust: 100%`.
 - **Headings** use weight 600 with `--tracking-heading: -0.02em` and `--leading-heading`.
 - **Weights** are 400, 500 and 600 only. Nothing renders lighter or bolder.

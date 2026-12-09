@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { fmtRelativeTime } from "@kataria-syntex/app-core/format-date";
 import type { HistoryKind } from "@kataria-syntex/shared/business";
@@ -99,7 +106,7 @@ function HistoryTimestamp({ at }: { at: string }) {
  * long-press, animated expand/collapse (newest open by default), inline diff,
  * and one Restore action for older versions.
  */
-export function HistoryVersionCard({
+export const HistoryVersionCard = memo(function HistoryVersionCard({
   version,
   kind,
   at,
@@ -122,7 +129,7 @@ export function HistoryVersionCard({
   canRestore: boolean;
   restoring: boolean;
   mutationPending: boolean;
-  onRestore: () => void;
+  onRestore: (version: number) => void;
 }) {
   const panelId = useId();
   const [open, setOpen] = useState(isCurrent);
@@ -175,7 +182,7 @@ export function HistoryVersionCard({
               <LoadingButton
                 variant="outline"
                 size="sm"
-                onClick={onRestore}
+                onClick={() => onRestore(version)}
                 disabled={mutationPending}
                 loading={restoring}
                 aria-label={`Restore version ${version}`}
@@ -189,4 +196,4 @@ export function HistoryVersionCard({
       </ExpandCollapse>
     </li>
   );
-}
+});

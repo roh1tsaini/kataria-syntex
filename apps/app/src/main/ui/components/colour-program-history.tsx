@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { ColourProgramHistoryPayload } from "@kataria-syntex/shared/colour-program";
@@ -15,6 +15,9 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
+
+/** Colour program entries have no restore, so cards never call this. */
+const noopRestore = () => undefined;
 
 /**
  * One color program entry's retained changes: the shared version cards
@@ -51,6 +54,24 @@ export function ColourProgramHistoryPage({
       alive = false;
     };
   }, [entryId, reload]);
+
+  // Extract each version's diff fields once per loaded history, so a parent
+  // re-render does not re-extract every card.
+  const cards = useMemo(() => {
+    if (!history) return [];
+    return history.versions.map((version, index) => ({
+      version: version.version,
+      kind: version.kind,
+      at: version.at,
+      byName: version.byName,
+      isCurrent: index === 0,
+      before:
+        version.before == null
+          ? version.before
+          : colourProgramFields(version.before),
+      after: colourProgramFields(version.data),
+    }));
+  }, [history]);
 
   return (
     <WorkPage
@@ -109,24 +130,20 @@ export function ColourProgramHistoryPage({
           </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
-            {history?.versions.map((version, index) => (
+            {cards.map((card) => (
               <HistoryVersionCard
-                key={version.version}
-                version={version.version}
-                kind={version.kind}
-                at={version.at}
-                byName={version.byName}
-                isCurrent={index === 0}
-                before={
-                  version.before == null
-                    ? version.before
-                    : colourProgramFields(version.before)
-                }
-                after={colourProgramFields(version.data)}
+                key={card.version}
+                version={card.version}
+                kind={card.kind}
+                at={card.at}
+                byName={card.byName}
+                isCurrent={card.isCurrent}
+                before={card.before}
+                after={card.after}
                 canRestore={false}
                 restoring={false}
                 mutationPending={false}
-                onRestore={() => undefined}
+                onRestore={noopRestore}
               />
             ))}
           </ol>

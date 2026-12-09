@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { fmtDay, fmtKg, type SharedChallan } from "@kataria-syntex/shared";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import { ChallanDetails } from "./challan-details";
 
 const NOTES =

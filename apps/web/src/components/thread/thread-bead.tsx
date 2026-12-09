@@ -1,4 +1,4 @@
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * A bead on the home thread that marks an ordered step. It is the anchor

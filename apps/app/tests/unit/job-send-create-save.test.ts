@@ -44,7 +44,7 @@ afterEach(() => mock.restore());
 test("lost acknowledgement and exact retry allocate once", async () => {
   const demo = createDemoApi();
   const before = (await (
-    await demo.request("/api/job-work?company=demo-company")
+    await demo.request("/api/job-work/stock?company=demo-company")
   ).json()) as { stock: { id: string; availableKg: number }[] };
   const bodies: string[] = [];
   const record = input();
@@ -70,15 +70,15 @@ test("lost acknowledgement and exact retry allocate once", async () => {
   expect((await controller.retry()).status).toBe("committed");
   expect(bodies).toHaveLength(2);
   expect(bodies[1]).toBe(bodies[0]);
+  const afterStock = (await (
+    await demo.request("/api/job-work/stock?company=demo-company")
+  ).json()) as { stock: { id: string; availableKg: number }[] };
   const after = (await (
-    await demo.request("/api/job-work?company=demo-company")
-  ).json()) as {
-    stock: { id: string; availableKg: number }[];
-    sends: { id: string }[];
-  };
+    await demo.request("/api/job-work/sends?company=demo-company")
+  ).json()) as { sends: { id: string }[] };
   expect(after.sends.filter((row) => row.id === record.id)).toHaveLength(1);
   expect(
-    after.stock.find((row) => row.id === "demo-entry-1")?.availableKg,
+    afterStock.stock.find((row) => row.id === "demo-entry-1")?.availableKg,
   ).toBe(
     (before.stock.find((row) => row.id === "demo-entry-1")?.availableKg ?? 0) -
       100,

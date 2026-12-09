@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { RotateCcwClock } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
@@ -76,31 +76,52 @@ export function HistoryPage({
     // that a restore just refreshed.
   }, [entry.id, load]);
 
-  const onRestore = async (version: number) => {
-    if (!canRestore || restorePending.current) return;
-    restorePending.current = true;
-    const approved = await confirm({
-      title: `Restore version ${version}?`,
-      description: "The saved details will become a new change.",
-      confirmLabel: "Restore version",
-    });
-    if (!approved) {
-      restorePending.current = false;
-      return;
-    }
-    setRestoring(version);
-    try {
-      await restoreVersion(entry.id, version);
-      toastUpdate("Version restored");
-      onRestored();
-      await load(entry.id);
-    } catch (err) {
-      toastError("Could not restore version", friendlyError(err));
-    } finally {
-      setRestoring(null);
-      restorePending.current = false;
-    }
-  };
+  const onRestore = useCallback(
+    async (version: number) => {
+      if (!canRestore || restorePending.current) return;
+      restorePending.current = true;
+      const approved = await confirm({
+        title: `Restore version ${version}?`,
+        description: "The saved details will become a new change.",
+        confirmLabel: "Restore version",
+      });
+      if (!approved) {
+        restorePending.current = false;
+        return;
+      }
+      setRestoring(version);
+      try {
+        await restoreVersion(entry.id, version);
+        toastUpdate("Version restored");
+        onRestored();
+        await load(entry.id);
+      } catch (err) {
+        toastError("Could not restore version", friendlyError(err));
+      } finally {
+        setRestoring(null);
+        restorePending.current = false;
+      }
+    },
+    [canRestore, confirm, entry.id, load, onRestored],
+  );
+
+  // Extract each version's diff fields once per loaded history, so a parent
+  // re-render (for example the restoring flag) does not re-extract every card.
+  const cards = useMemo(() => {
+    if (!payload) return [];
+    return payload.versions.map((version, index) => ({
+      version: version.version,
+      kind: version.kind,
+      at: version.at,
+      byName: version.byName,
+      isCurrent: index === 0,
+      before:
+        version.before == null
+          ? version.before
+          : rawFields(version.before, payload),
+      after: rawFields(version.data, payload),
+    }));
+  }, [payload]);
 
   const sender =
     entry.entryKind === "opening_stock"
@@ -165,24 +186,20 @@ export function HistoryPage({
           </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
-            {payload.versions.map((version, index) => (
+            {cards.map((card) => (
               <HistoryVersionCard
-                key={version.version}
-                version={version.version}
-                kind={version.kind}
-                at={version.at}
-                byName={version.byName}
-                isCurrent={index === 0}
-                before={
-                  version.before == null
-                    ? version.before
-                    : rawFields(version.before, payload)
-                }
-                after={rawFields(version.data, payload)}
-                restoring={restoring === version.version}
+                key={card.version}
+                version={card.version}
+                kind={card.kind}
+                at={card.at}
+                byName={card.byName}
+                isCurrent={card.isCurrent}
+                before={card.before}
+                after={card.after}
+                restoring={restoring === card.version}
                 mutationPending={restoring !== null}
                 canRestore={canRestore}
-                onRestore={() => void onRestore(version.version)}
+                onRestore={onRestore}
               />
             ))}
           </ol>

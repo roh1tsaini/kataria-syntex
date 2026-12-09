@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { shades } from "@kataria-syntex/shared";
+import { shades } from "@kataria-syntex/shared/shades";
 import { shadeColorName } from "./shade-name";
 
 test("names shades by their screen color family", () => {

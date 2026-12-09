@@ -221,12 +221,12 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await page.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(packingForm).toBeHidden();
   await expect(
-    page.getByRole("button", { name: lotNo, exact: true }),
+    page.getByRole("button", { name: `Details for ${lotNo}`, exact: true }),
   ).toBeVisible();
 
   await page.reload();
   await expect(
-    page.getByRole("button", { name: lotNo, exact: true }),
+    page.getByRole("button", { name: `Details for ${lotNo}`, exact: true }),
   ).toBeVisible();
 
   await page.goto("/challans");
@@ -289,13 +289,17 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
-  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Details for DC1-1\b/ }),
+  ).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Details for DC1-1\b/ }),
+  ).toBeVisible();
 
   // Reopen the challan and verify edit reason validation & history.
-  await page.getByRole("button", { name: /^DC1-1\b/ }).click();
+  await page.getByRole("button", { name: /^Details for DC1-1\b/ }).click();
   // A saved record opens its read-first page; editing is one step on.
   await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
@@ -313,7 +317,9 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   // A save returns to the page it came from: the challan's read-first page.
   await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Details for DC1-1\b/ }),
+  ).toBeVisible();
 
   const moreActions = page.getByRole("button", {
     name: "More actions for DC1-1",
@@ -323,14 +329,16 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     await moreActions.click();
   }
   await page
-    .getByRole("button", { name: "History for DC1-1", exact: true })
+    .getByRole("button", { name: "Change history for DC1-1", exact: true })
     .click();
   await expect(page.getByText("Updated gate pass note")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
   // Verify packed-box lock on packing: box 1 locked, box 2 still editable!
   await page.goto("/packing");
-  await page.getByRole("button", { name: lotNo, exact: true }).click();
+  await page
+    .getByRole("button", { name: `Details for ${lotNo}`, exact: true })
+    .click();
   // The read-first page names the boxes a challan already uses, and editing
   // is one step on from it.
   await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
@@ -471,15 +479,17 @@ test("color recipes save, search, delete to recycle bin, and restore across relo
   await check.click();
   await expect(form).toBeHidden();
   await expect(
-    page.getByRole("button", { name: /^(PB-88 )?Peacock Blue\b/ }),
+    page.getByRole("button", { name: /^Details for (PB-88 )?Peacock Blue\b/ }),
   ).toBeVisible();
 
   await page.reload();
   await expect(
-    page.getByRole("button", { name: /^(PB-88 )?Peacock Blue\b/ }),
+    page.getByRole("button", { name: /^Details for (PB-88 )?Peacock Blue\b/ }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: /^(PB-88 )?Peacock Blue\b/ }).click();
+  await page
+    .getByRole("button", { name: /^Details for (PB-88 )?Peacock Blue\b/ })
+    .click();
   await expect(
     form.getByLabel("Lab-dip reference", { exact: true }),
   ).toHaveValue("115/10");
@@ -663,7 +673,9 @@ test("packing customer defaults stickers, challan transport and references persi
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
-  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Details for DC1-1\b/ }),
+  ).toBeVisible();
 
   // Share link copy & turn-off actions work on the saved challan.
   const challanMore = page.getByRole("button", {
@@ -694,7 +706,7 @@ test("packing customer defaults stickers, challan transport and references persi
     .click();
 
   // Reopen the challan and confirm Transport and references auto-opens with saved values.
-  await page.getByRole("button", { name: /^DC1-1\b/ }).click();
+  await page.getByRole("button", { name: /^Details for DC1-1\b/ }).click();
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(
     challanForm.getByLabel("P/P / R.R / M.R. No.", { exact: true }),
@@ -1099,6 +1111,53 @@ test("Save & print stickers opens the sticker popup and never prints by itself",
     .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
     .click();
   await expect(stickerDialog).toBeHidden();
+});
+
+test("a failed Save & print never arms the next plain Save to print", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide box cards keep the invalid box on screen.");
+  await capturePrints(page);
+  const { lotNo } = await seedMeasuredRawLot("KS-STICK-2");
+
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+  // Cones without a gross weight: printable, but not yet valid to save.
+  await packFirstBox(page, packingForm, isMobile, "", "10");
+  await page
+    .getByRole("button", { name: "Save & print stickers", exact: true })
+    .click();
+  // Validation stops the save on the form; nothing is saved or printed.
+  await expect(packingForm).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Print stickers", exact: true }),
+  ).toHaveCount(0);
+
+  await packFirstBox(page, packingForm, isMobile, "10", "10");
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(packingForm).toBeHidden();
+
+  // The plain save must not spend the failed print request.
+  await expect(
+    page.getByRole("dialog", { name: "Print stickers", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __capturedPrints?: string[] }).__capturedPrints
+          ?.length ?? 0,
+    ),
+  ).toBe(0);
 });
 
 test("packing remembers the tube tare picked last", async ({

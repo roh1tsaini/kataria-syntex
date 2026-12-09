@@ -49,11 +49,25 @@ export function useCameraScanner(
     },
   });
 
+  // A dead decoder never revives inside its session (`decode` throws), so
+  // retrying the camera also starts a fresh decoder; the thrown failure
+  // itself lands in the stream's error state with its alternative copy.
+  const retry = () => {
+    decoderRef.current?.dispose();
+    decoderRef.current = undefined;
+    if (active) {
+      const decoder = createQrDecoder();
+      decoderRef.current = decoder;
+      decoder.preload();
+    }
+    camera.retry();
+  };
+
   return {
     videoRef: camera.videoRef,
     guideRef: camera.guideRef,
     state: camera.state,
     unrecognized,
-    retry: camera.retry,
+    retry,
   };
 }

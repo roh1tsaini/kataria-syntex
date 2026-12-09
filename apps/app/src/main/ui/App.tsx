@@ -6,6 +6,7 @@ import {
   Suspense,
   useEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
@@ -19,12 +20,12 @@ import {
   canOpenNavItem,
   firstWorkPath,
 } from "@/ui/components/nav-config";
-import { initUpdateChecks, useUpdates } from "@/store/updates";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { hasCachedSession } from "@/ui/lib/session-hint";
-import { isNative, supportsWhatsAppTab } from "@/lib/platform";
+import { isNative } from "@/lib/platform";
+import { supportsWhatsAppTab } from "@/lib/platform-whatsapp";
 import {
   PERMISSIONS_SETUP_PATH,
   useDevicePermissionsSetupState,
@@ -67,6 +68,8 @@ import {
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { routeSkeleton, type ShellRoute } from "@/ui/components/page-skeletons";
+// Register styles stay eager: the boot frame's route skeletons wear them
+// before the shell chunk exists (see skeleton-styles.contract.test.ts).
 import "@/ui/styles/screens.css";
 
 const HomePage = lazyRoute(() =>
@@ -302,6 +305,31 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
+    case "/job-work/color-program":
+      if (!company) return;
+      void import("@/lib/job-sends-queries")
+        .then(({ colourProgramListQuery }) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchQuery(
+            colourProgramListQuery(account, { company, status: "all" }),
+          );
+        })
+        .catch(() => {});
+      return;
+    case "/job-work/reconciliation":
+      if (!company) return;
+      void Promise.all([
+        import("@/lib/job-sends-queries"),
+        import("@kataria-syntex/shared/worker-reconciliation-core"),
+      ])
+        .then(([{ workerReconciliationQuery }, { currentYearMonth }]) => {
+          if (!companyCurrent()) return;
+          return appQueryClient.prefetchQuery(
+            workerReconciliationQuery(account, company, currentYearMonth()),
+          );
+        })
+        .catch(() => {});
+      return;
     case "/raw-material":
       if (!company) return;
       void import("@/lib/raw-register-queries")
@@ -329,28 +357,58 @@ function routeKey(pathname: string): string {
 export function prefetchRoute(pathname: string): void {
   const key = routeKey(pathname);
   const { status } = useAuth.getState();
+  const guestRoute =
+    key === "/auth" || key === "/downloads" || key === "/login/scan/";
+  // A known guest never mounts a shell route, so its chunk is not worth
+  // downloading either; a boot still resolving auth keeps the preload below.
+  if (status === "guest" && !guestRoute) return;
   // Only a signed-in route mounts the workspace shell. A guest landing on
   // /downloads or /auth would otherwise download the whole shell chunk for a
   // screen it can never render, and a boot still resolving auth earns the
   // preload only when a cached session promises one — that is the cold-boot
   // call from main.tsx, which runs before bootstrap() hydrates the store.
   if (
-    key !== "/auth" &&
-    key !== "/downloads" &&
-    key !== "/login/scan/" &&
+    !guestRoute &&
     (status === "authed" || (status === "loading" && hasCachedSession()))
   ) {
     void AppShell.preload().catch(() => {});
   }
   void routePreloaders[key]?.().catch(() => {});
-  prefetchRouteData(pathname);
+  // Chunk preload only. Data seeding waits for a dwell or an activation
+  // (`prefetchRouteDataSoon` below; boot and sign-in call
+  // `prefetchRouteData` directly), so sweeping across the sidebar does not
+  // fire a register request per row passed over.
+}
+
+/** How long a hover or focus must rest on a route before its data seeds. */
+const ROUTE_DATA_DWELL_MS = 250;
+const routeDataTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Starts the chunk preload now, and the data seed after a short dwell. */
+export function prefetchRouteDataSoon(pathname: string): void {
+  const key = routeKey(pathname);
+  cancelRouteDataPrefetch(pathname);
+  const timer = setTimeout(() => {
+    routeDataTimers.delete(key);
+    prefetchRouteData(pathname);
+  }, ROUTE_DATA_DWELL_MS);
+  routeDataTimers.set(key, timer);
+}
+
+/** Cancels a dwell that pointer-leave or blur stopped before it fired. */
+export function cancelRouteDataPrefetch(pathname: string): void {
+  const key = routeKey(pathname);
+  const timer = routeDataTimers.get(key);
+  if (!timer) return;
+  clearTimeout(timer);
+  routeDataTimers.delete(key);
 }
 
 /**
  * Seeds the first query of the route a pathname lands on. Boot calls this once
- * `bootstrap()` has hydrated the cached profile: `prefetchRoute`'s own call ran
- * before that, when no account existed yet, and repeating it for the landing
- * route would only re-ask for chunks already downloading.
+ * `bootstrap()` has hydrated the cached profile, and sign-in calls it with the
+ * landing route's chunk preload; hover intent reaches it only through the
+ * dwell in `prefetchRouteDataSoon`.
  */
 export function prefetchRouteData(pathname: string): void {
   const { user } = useAuth.getState();
@@ -558,7 +616,27 @@ function DownloadOrAuth() {
 }
 
 function RequiredUpdate() {
-  const required = useUpdates((s) => s.requiredMinVersion !== null);
+  // The updates store loads after mount: its check runs from an effect, so
+  // parsing it before first paint only delayed the shell. Until it lands the
+  // force-update dialog simply has not been triggered yet.
+  const [required, setRequired] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void import("@/store/updates")
+      .then((mod) => {
+        if (!active) return;
+        setRequired(mod.useUpdates.getState().requiredMinVersion !== null);
+        unsubscribe = mod.useUpdates.subscribe((state) => {
+          if (active) setRequired(state.requiredMinVersion !== null);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
   if (!required) return null;
   return (
     <Suspense fallback={null}>
@@ -573,7 +651,9 @@ export function App() {
   const location = useLocation();
 
   useEffect(() => {
-    initUpdateChecks();
+    void import("@/store/updates")
+      .then((mod) => mod.initUpdateChecks())
+      .catch(() => {});
     // Every return to the tab used to run a full bootstrap. The store
     // throttles it to once a minute and shares the in-flight call instead.
     const refresh = () => {
@@ -604,6 +684,7 @@ export function App() {
     if (status !== "authed" || signedInPrefetch.current) return;
     signedInPrefetch.current = true;
     prefetchRoute(window.location.pathname);
+    prefetchRouteData(window.location.pathname);
   }, [status]);
 
   // An unknown URL lands on the lazy NotFoundPage inside the shell. Its

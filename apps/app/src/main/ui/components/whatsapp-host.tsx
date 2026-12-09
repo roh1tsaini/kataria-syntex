@@ -4,7 +4,7 @@ import {
   getWhatsAppState,
   onWhatsAppState,
   type WhatsAppState,
-} from "@/lib/platform";
+} from "@/lib/platform-whatsapp";
 
 let hostState: WhatsAppState | null = null;
 const hostListeners = new Set<() => void>();

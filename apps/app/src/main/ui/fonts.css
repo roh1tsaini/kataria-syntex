@@ -27,3 +27,23 @@
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
     U+2215, U+FEFF, U+FFFD;
 }
+
+/* The face painted while Inter loads, matched to Inter's own metrics so the
+   swap replaces glyphs instead of reflowing every line box. The numbers are
+   derived from the two faces, not guessed: Inter's ascent is 1984, descent
+   -494 and line gap 0 on a 2048 unit em, and its average character width is
+   978 against Arial's 913 and Roboto's 911, so size-adjust is the 978/913
+   width ratio (Roboto lands within 0.24% of the same adjustment) and each
+   override is Inter's vertical metric divided by that ratio. Roboto covers
+   Android, Arial Windows and macOS, Helvetica Neue older macOS, and the
+   metric-compatible Liberation Sans Linux; no file is downloaded. */
+@font-face {
+  font-family: "Inter Fallback";
+  src:
+    local("Roboto"), local("Arial"), local("Helvetica Neue"),
+    local("Liberation Sans");
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}

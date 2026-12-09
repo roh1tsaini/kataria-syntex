@@ -82,6 +82,10 @@ android {
     // deprecated `defaultConfig.resourceConfigurations` with this block.
     androidResources {
         localeFilters += ["en"]
+        // Serve the renderer's text assets straight from the APK: Capacitor
+        // reads them on every cold start, and deflating 2.4 MB of JS to read
+        // it back costs more than the download saves for an app installed once.
+        noCompress += ["js", "css", "html", "woff2", "svg"]
     }
     // Required by AGP 8 for the generated BuildConfig class the installer
     // plugin reads (APP_HOST).

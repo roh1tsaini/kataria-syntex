@@ -73,25 +73,39 @@ mastersRoute.get("/:kind", async (c) => {
           ),
   });
 });
-mastersRoute.get("/:kind/register", async (c) => {
-  const kind = masterKindSchema.safeParse(c.req.param("kind"));
-  const criteria = masterRegisterCriteriaSchema.safeParse(c.req.query());
-  if (!kind.success || !criteria.success) return apiError(c, "invalid_request");
-  const scope = await registerScope(
-    c.get("auth"),
-    `master:${kind.data}`,
-    criteria.data,
-  );
-  const cursor = readScopedCursor(
-    c.req.query("cursor"),
-    scope,
-    masterRegisterCursorSchema,
-  );
-  if (cursor === null) return apiError(c, "invalid_request");
-  return c.json(
-    await masterRegister(getDb(c.env), kind.data, criteria.data, scope, cursor),
-  );
-});
+// Register and history reads serve the Masters workspace, gated to View stock
+// or Manage masters; the picker lists and detail above stay reference reads so
+// assigned roles can use masters inside their own forms.
+mastersRoute.get(
+  "/:kind/register",
+  requireWorkPermission("masters.manage"),
+  async (c) => {
+    const kind = masterKindSchema.safeParse(c.req.param("kind"));
+    const criteria = masterRegisterCriteriaSchema.safeParse(c.req.query());
+    if (!kind.success || !criteria.success)
+      return apiError(c, "invalid_request");
+    const scope = await registerScope(
+      c.get("auth"),
+      `master:${kind.data}`,
+      criteria.data,
+    );
+    const cursor = readScopedCursor(
+      c.req.query("cursor"),
+      scope,
+      masterRegisterCursorSchema,
+    );
+    if (cursor === null) return apiError(c, "invalid_request");
+    return c.json(
+      await masterRegister(
+        getDb(c.env),
+        kind.data,
+        criteria.data,
+        scope,
+        cursor,
+      ),
+    );
+  },
+);
 mastersRoute.get("/:kind/:id", async (c) => {
   const params = paramsSchema.safeParse(c.req.param());
   if (!params.success) return apiError(c, "invalid_request");
@@ -123,16 +137,20 @@ mastersRoute.put("/:kind/:id", async (c) => {
     record: await saveMaster(getDb(c.env), body, c.get("auth"), params.data.id),
   });
 });
-mastersRoute.get("/:kind/:id/history", async (c) => {
-  const params = paramsSchema.safeParse(c.req.param());
-  if (!params.success) return apiError(c, "invalid_request");
-  const db = getDb(c.env);
-  if (!(await listMasters(db, params.data.kind, params.data.id))[0])
-    return apiError(c, "not_found", 404);
-  return c.json({
-    versions: await masterHistory(db, params.data.kind, params.data.id),
-  });
-});
+mastersRoute.get(
+  "/:kind/:id/history",
+  requireWorkPermission("masters.manage"),
+  async (c) => {
+    const params = paramsSchema.safeParse(c.req.param());
+    if (!params.success) return apiError(c, "invalid_request");
+    const db = getDb(c.env);
+    if (!(await listMasters(db, params.data.kind, params.data.id))[0])
+      return apiError(c, "not_found", 404);
+    return c.json({
+      versions: await masterHistory(db, params.data.kind, params.data.id),
+    });
+  },
+);
 mastersRoute.post("/:kind/:id/versions/:version/restore", async (c) => {
   const params = paramsSchema
     .extend({ version: coerce.number().int().positive() })

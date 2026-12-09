@@ -29,6 +29,7 @@ import {
   isAndroid,
   prewarmAndroidToken,
 } from "@/lib/platform";
+import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { prewarmDevicePermissions } from "@/lib/device-permissions";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
 import { installWorkShortcuts } from "@/ui/lib/work-shortcuts";
@@ -62,15 +63,27 @@ if (location.pathname.endsWith("/index.html")) {
 // query is seeded below, once bootstrap() has an account to scope it to.
 prefetchRoute(location.pathname);
 
+const rootEl = document.getElementById("root");
+if (!rootEl) throw new Error("Root element #root not found");
+const root = createRoot(rootEl);
+
 // Android's sync storage is a session map over async Preferences — hydrate it
-// before the first render so the offline engine never reads an empty store.
+// before the app renders so the offline engine never reads an empty store.
+// The boot skeleton paints first, though: it is the same frame the app shows
+// while auth resolves, so the swap below is invisible and first paint no
+// longer waits on the storage round-trip.
 if (isAndroid()) {
   // The saved token comes out of the keystore in a separate bridge call. Start
   // it before the storage read so both waits overlap instead of queueing.
   prewarmAndroidToken();
+  root.render(
+    <BrowserRouter useTransitions={false}>
+      <ShellBootSkeleton />
+    </BrowserRouter>,
+  );
   await hydrateAndroidStorage();
   // Deep links (kataria:// and the release origin's /login/scan/<id>) hand
-  // the app a URL on launch or resume. Wired before first render so a
+  // the app a URL on launch or resume. Wired before the app renders so a
   // cold-start link routes the initial location instead of arriving after the
   // router already painted the default route.
   void initAndroidDeepLinks();
@@ -140,10 +153,7 @@ window.addEventListener("vite:preloadError", (event) => {
   if (reloadOnStaleChunk(event.payload)) event.preventDefault();
 });
 
-const rootEl = document.getElementById("root");
-if (!rootEl) throw new Error("Root element #root not found");
-
-createRoot(rootEl).render(
+root.render(
   <StrictMode>
     <QueryClientProvider client={appQueryClient}>
       {/* Commit the location with shell controls. The shell defers page content itself. */}

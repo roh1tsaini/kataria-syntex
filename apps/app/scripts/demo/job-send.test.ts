@@ -57,7 +57,9 @@ async function stock(api: Demo) {
       ),
     })
     .parse(
-      await (await api.request("/api/job-work?company=demo-company")).json(),
+      await (
+        await api.request("/api/job-work/stock?company=demo-company")
+      ).json(),
     ).stock;
 }
 async function balance(api: Demo, id: string) {

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { SHARED_DOCS_ORIGIN } from "@kataria-syntex/shared";
+import { SHARED_DOCS_ORIGIN } from "@kataria-syntex/shared/shared-documents";
 import { themeColors } from "@/content/brand";
 import { copy } from "@/content/copy";
 import "./globals.css";
@@ -26,18 +26,33 @@ export const viewport: Viewport = {
   ],
 };
 
+/**
+ * Runs before first paint: applies a saved Light or Dark pick as
+ * `data-theme`. Inlined (and pinned by hash in the CSP at build time, like
+ * every other inline script here) so a document open never waits on a
+ * separate request for 300 bytes. No saved pick means System: the
+ * stylesheet then follows the device setting on its own.
+ */
+const THEME_INIT = `(function () {
+  try {
+    var saved = localStorage.getItem("kataria-theme");
+    if (saved === "light" || saved === "dark") {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch {
+    // Blocked storage: follow the device setting.
+  }
+})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // theme-init.js may set `data-theme` before React hydrates.
+    // The inline theme script above may set `data-theme` before React
+    // hydrates.
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* A same-origin file, not an inline script, so the saved Light or
-            Dark pick applies before first paint under a strict CSP. It must
-            block rendering, which is the point. */}
-        {/* eslint-disable-next-line @next/next/no-sync-scripts -- must run before first paint to avoid a theme flash */}
-        <script src="/theme-init.js" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
       </head>
       <body className="flex min-h-svh flex-col">{children}</body>
     </html>

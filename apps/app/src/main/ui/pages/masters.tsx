@@ -4,11 +4,11 @@ import {
   memo,
   Suspense,
   useCallback,
-  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
@@ -81,6 +81,7 @@ import {
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -106,6 +107,15 @@ const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
   color: "Search colors",
   quality: "Search denier or quality",
   tare_item: "Search tare items",
+};
+
+/** What each empty list will hold, shown to every reader of the list. */
+const EMPTY_DESCRIPTIONS: Record<MasterKind, string> = {
+  company: "Company details and challan terms appear here once added.",
+  party: "Suppliers, customers and job workers appear here once added.",
+  color: "Saved shades appear here once added.",
+  quality: "Denier and quality names appear here once added.",
+  tare_item: "Tube, box and bag weights appear here once added.",
 };
 
 type MasterLayer =
@@ -313,6 +323,141 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   );
 });
 
+/** Owns the phone card virtualizer so scrolling never re-renders MastersPage chrome. */
+const MasterCardList = memo(function MasterCardList({
+  records,
+  windowKey,
+  canManage,
+  detailsById,
+  startForm,
+  history,
+}: {
+  records: readonly MasterRecord[];
+  windowKey: string;
+  canManage: boolean;
+  detailsById: ReadonlyMap<string, MasterDetail>;
+  startForm: (record: MasterRecord | null) => void;
+  history: (record: MasterRecord) => void;
+}) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(records, listRef, 112, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <ul
+      ref={listRef}
+      className="receipt-cards register-virtual-list"
+      style={{ height: cardsHeight }}
+    >
+      {cardsItems.map((virtualRow) => {
+        const record = records[virtualRow.index];
+        return (
+          <MasterRegisterRow
+            key={record.id}
+            record={record}
+            index={virtualRow.index}
+            isLast={virtualRow.index === records.length - 1}
+            start={virtualRow.start}
+            measure={cardsWindow.measureElement}
+            canManage={canManage}
+            info={detailsById.get(record.id)}
+            startForm={startForm}
+            history={history}
+          />
+        );
+      })}
+    </ul>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders MastersPage chrome. */
+const MasterTableList = memo(function MasterTableList({
+  records,
+  windowKey,
+  label,
+  sort,
+  onSortChange,
+  canManage,
+  detailsById,
+  startForm,
+  history,
+  footer,
+}: {
+  records: readonly MasterRecord[];
+  windowKey: string;
+  label: string;
+  sort: RegisterSort<"name">;
+  onSortChange: (next: RegisterSort<"name">) => void;
+  canManage: boolean;
+  detailsById: ReadonlyMap<string, MasterDetail>;
+  startForm: (record: MasterRecord | null) => void;
+  history: (record: MasterRecord) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(records, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label={`${label} records`}
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table master-table">
+        <caption className="sr-only">{label}</caption>
+        <thead>
+          <tr>
+            <SortableHeading
+              column="name"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Name
+            </SortableHeading>
+            <th scope="col">Details</th>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={3}
+            renderRow={(virtualRow) => {
+              const record = records[virtualRow.index];
+              return (
+                <MasterRegisterRow
+                  key={record.id}
+                  record={record}
+                  index={virtualRow.index}
+                  isLast={virtualRow.index === records.length - 1}
+                  measure={tableWindow.measureElement}
+                  canManage={canManage}
+                  info={detailsById.get(record.id)}
+                  startForm={startForm}
+                  history={history}
+                />
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={3} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 function MasterLoadingLayer({
   width,
   hasDescription,
@@ -355,12 +500,13 @@ export function MastersPage() {
     setSearch("");
     setSort(SORTS[0].sort);
   }
-  const searchQuery = useDeferredValue(search);
+  const searchQuery = useDebouncedValue(search);
+  const registerCriteria = {
+    q: searchQuery.trim().slice(0, 1000) || undefined,
+    direction: sort.direction,
+  };
   const query = useInfiniteQuery({
-    ...masterRegisterPageQuery(account, requestedKind, {
-      q: searchQuery.trim().slice(0, 1000) || undefined,
-      direction: sort.direction,
-    }),
+    ...masterRegisterPageQuery(account, requestedKind, registerCriteria),
     enabled: account !== null,
     placeholderData: (previous, query) =>
       query?.queryKey[1] === account ? previous : undefined,
@@ -424,6 +570,9 @@ export function MastersPage() {
       .catch(() => undefined);
   }, [account]);
 
+  // Opening Masters prefetches the sibling lists once the active list has
+  // settled, so switching lists shows rows instead of a skeleton; the
+  // active read always finishes first and is never competed with.
   useEffect(() => {
     if (!account || !query.isSuccess || changingList) return;
     for (const { kind: sibling } of MASTER_LISTS) {
@@ -433,6 +582,19 @@ export function MastersPage() {
         );
     }
   }, [account, changingList, kind, query.isSuccess]);
+
+  // Chip hover/focus warms the sibling both at its default shape (what a
+  // switch lands on, since switching resets search and sort) and at the
+  // shape currently on screen, when that differs.
+  const warmSiblingList = (sibling: MasterKind) => {
+    void appQueryClient.prefetchInfiniteQuery(
+      masterRegisterPageQuery(account, sibling),
+    );
+    if (registerCriteria.q || registerCriteria.direction !== "asc")
+      void appQueryClient.prefetchInfiniteQuery(
+        masterRegisterPageQuery(account, sibling, registerCriteria),
+      );
+  };
 
   const partyNames = useMemo(
     () => new Map(parties.map((party) => [party.id, party.name])),
@@ -450,7 +612,10 @@ export function MastersPage() {
     );
   }, [pages, records, partyNames]);
   const filtered = records ?? [];
-  const viewKey = JSON.stringify([kind, searchQuery, sort]);
+  const viewKey = useMemo(
+    () => JSON.stringify([kind, searchQuery, sort]),
+    [kind, searchQuery, sort],
+  );
   const phone = useFormFactor();
   const listVisible = layers.length === 0;
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -474,20 +639,6 @@ export function MastersPage() {
       total={firstPage?.count ?? 0}
     />
   );
-  const tableWindow = useRegisterWindow(
-    filtered,
-    sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: !phone, windowKey: viewKey },
-  );
-  const cardsWindow = useRegisterWindow(filtered, sentinelRef, 112, {
-    enabled: phone,
-    windowKey: viewKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
   const missing = layers.findIndex((layer) => {
     const error = layer.id ? detailById.get(layer.id)?.error : null;
     return error instanceof ApiError && error.status === 404;
@@ -669,16 +820,8 @@ export function MastersPage() {
                     aria-current={
                       item.kind === requestedKind ? "page" : undefined
                     }
-                    onFocus={() =>
-                      void appQueryClient.prefetchInfiniteQuery(
-                        masterRegisterPageQuery(account, item.kind),
-                      )
-                    }
-                    onPointerEnter={() =>
-                      void appQueryClient.prefetchInfiniteQuery(
-                        masterRegisterPageQuery(account, item.kind),
-                      )
-                    }
+                    onFocus={() => warmSiblingList(item.kind)}
+                    onPointerEnter={() => warmSiblingList(item.kind)}
                     className="section-chip"
                   >
                     {item.label}
@@ -747,12 +890,9 @@ export function MastersPage() {
                         <BookOpen aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>{list.emptyTitle}</EmptyTitle>
-                      {canManage && (
-                        <EmptyDescription>
-                          Add a name now and fill in the other details when you
-                          have them.
-                        </EmptyDescription>
-                      )}
+                      <EmptyDescription>
+                        {EMPTY_DESCRIPTIONS[kind]}
+                      </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : filtered.length === 0 ? (
@@ -764,84 +904,27 @@ export function MastersPage() {
                   <>
                     {revealStart}
                     {!phone ? (
-                      <RegisterTable
-                        label={`${list.label} records`}
-                        criteriaKey={viewKey}
+                      <MasterTableList
+                        records={filtered}
+                        windowKey={viewKey}
+                        label={list.label}
+                        sort={sort}
+                        onSortChange={setSort}
+                        canManage={canManage}
+                        detailsById={detailsById}
+                        startForm={startForm}
+                        history={history}
                         footer={revealEnd}
-                      >
-                        <table className="data-table master-table">
-                          <caption className="sr-only">{list.label}</caption>
-                          <thead>
-                            <tr>
-                              <SortableHeading
-                                column="name"
-                                sort={sort}
-                                onSortChange={setSort}
-                              >
-                                Name
-                              </SortableHeading>
-                              <th scope="col">Details</th>
-                              <th
-                                scope="col"
-                                className="register-col-actions text-right"
-                              >
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <RegisterWindowRows
-                              items={tableItems}
-                              colSpan={3}
-                              renderRow={(virtualRow) => {
-                                const record = filtered[virtualRow.index];
-                                return (
-                                  <MasterRegisterRow
-                                    key={record.id}
-                                    record={record}
-                                    index={virtualRow.index}
-                                    isLast={
-                                      virtualRow.index === filtered.length - 1
-                                    }
-                                    measure={tableWindow.measureElement}
-                                    canManage={canManage}
-                                    info={detailsById.get(record.id)}
-                                    startForm={startForm}
-                                    history={history}
-                                  />
-                                );
-                              }}
-                            />
-                            <RegisterVirtualSpacer
-                              height={tableBottom}
-                              colSpan={3}
-                            />
-                          </tbody>
-                        </table>
-                      </RegisterTable>
+                      />
                     ) : (
-                      <ul
-                        className="receipt-cards register-virtual-list"
-                        style={{ height: cardsWindow.getTotalSize() }}
-                      >
-                        {cardsItems.map((virtualRow) => {
-                          const record = filtered[virtualRow.index];
-                          return (
-                            <MasterRegisterRow
-                              key={record.id}
-                              record={record}
-                              index={virtualRow.index}
-                              isLast={virtualRow.index === filtered.length - 1}
-                              start={virtualRow.start}
-                              measure={cardsWindow.measureElement}
-                              canManage={canManage}
-                              info={detailsById.get(record.id)}
-                              startForm={startForm}
-                              history={history}
-                            />
-                          );
-                        })}
-                      </ul>
+                      <MasterCardList
+                        records={filtered}
+                        windowKey={viewKey}
+                        canManage={canManage}
+                        detailsById={detailsById}
+                        startForm={startForm}
+                        history={history}
+                      />
                     )}
                     {phone && revealEnd}
                   </>

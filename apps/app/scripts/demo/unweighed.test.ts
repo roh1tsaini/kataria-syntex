@@ -33,23 +33,25 @@ const unweighedSnapshot: RawSnapshot = {
   creditNoteWithStock: false,
 };
 
+const jobStockSchema = z.array(
+  z.object({
+    id: z.string(),
+    receiptId: z.string(),
+    lotNo: z.string().nullable(),
+    denier: z.string().nullable(),
+    ownerId: z.string(),
+    ownerType: z.enum(["company", "party"]),
+    ownerName: z.string(),
+    availableKg: z.number().nullable(),
+    bags: z.number().int().nullable(),
+    cones: z.number().int().nullable(),
+    date: z.string(),
+  }),
+);
+
 const jobWorkDataSchema = z.object({
   sends: z.array(jobSendRecordSchema),
-  stock: z.array(
-    z.object({
-      id: z.string(),
-      receiptId: z.string(),
-      lotNo: z.string().nullable(),
-      denier: z.string().nullable(),
-      ownerId: z.string(),
-      ownerType: z.enum(["company", "party"]),
-      ownerName: z.string(),
-      availableKg: z.number().nullable(),
-      bags: z.number().int().nullable(),
-      cones: z.number().int().nullable(),
-      date: z.string(),
-    }),
-  ),
+  stock: jobStockSchema,
 }) satisfies z.ZodType<JobWorkData>;
 
 function sendInput(
@@ -77,9 +79,19 @@ function sendInput(
 }
 
 async function jobWorkData(api: ReturnType<typeof createDemoApi>) {
-  const response = await api.request("/api/job-work?company=demo-company");
-  expect(response.status).toBe(200);
-  return jobWorkDataSchema.parse(await response.json());
+  const [stockResponse, sendsResponse] = await Promise.all([
+    api.request("/api/job-work/stock?company=demo-company"),
+    api.request("/api/job-work/sends?company=demo-company"),
+  ]);
+  expect(stockResponse.status).toBe(200);
+  expect(sendsResponse.status).toBe(200);
+  const stock = z
+    .object({ stock: jobStockSchema })
+    .parse(await stockResponse.json()).stock;
+  const sends = z
+    .object({ sends: z.array(jobSendRecordSchema) })
+    .parse(await sendsResponse.json()).sends;
+  return jobWorkDataSchema.parse({ sends, stock });
 }
 
 describe("local demo unweighed stock", () => {

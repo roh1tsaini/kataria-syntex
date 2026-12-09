@@ -199,15 +199,19 @@ test("an actual partial send keeps unknown availability until explicit final clo
     await expect(details).toBeVisible();
     await page.getByRole("button", { name: "Back", exact: true }).click();
 
-    const response = await demoApi.request(
-      "http://demo/api/job-work?company=demo-company",
+    const stockResponse = await demoApi.request(
+      "http://demo/api/job-work/stock?company=demo-company",
     );
-    const data = (await response.json()) as JobWorkData;
-    const source = data.stock.find((item) => item.lotNo === "UNWEIGHED-SEND");
+    const { stock } = (await stockResponse.json()) as JobWorkData;
+    const sendsResponse = await demoApi.request(
+      "http://demo/api/job-work/sends?company=demo-company",
+    );
+    const { sends } = (await sendsResponse.json()) as JobWorkData;
+    const source = stock.find((item) => item.lotNo === "UNWEIGHED-SEND");
     if (final) expect(source).toBeUndefined();
     else expect(source).toMatchObject({ availableKg: null, bags: 5 });
     expect(
-      data.sends.find(
+      sends.find(
         (item) =>
           item.lotNo === "UNWEIGHED-SEND" && item.allMaterialMoved === final,
       ),

@@ -8,11 +8,11 @@ import {
   useState,
 } from "react";
 import { Printer, SlidersHorizontal } from "lucide-react";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import {
-  fmtDay,
   isSharedDeliveryChallan,
   type SharedChallan,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/shared-documents";
 import { ChallanDetails } from "@/components/challan-details";
 import { CopyButton } from "@/components/document/copy-button";
 import {

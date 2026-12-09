@@ -1,13 +1,14 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
+  memo,
   Suspense,
   useCallback,
-  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -73,6 +74,7 @@ import {
   RegisterServerEnd,
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -96,7 +98,6 @@ import {
   useRegisterView,
   type BoardCardContent,
 } from "@/ui/components/register-board";
-import { todayIso } from "@/ui/components/ui/date-field";
 import { WorkPage } from "@/ui/components/work-page";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import {
@@ -161,6 +162,243 @@ const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   },
 );
 
+type JobSendListProps = {
+  rows: readonly JobSend[];
+  windowKey: string;
+  pendingKg: (send: JobSend) => number | null;
+  status: (send: JobSend) => ReactNode;
+  actionsFor: (send: JobSend) => readonly RegisterAction[];
+  onOpen: (send: JobSend) => void;
+};
+
+/** Owns the phone card virtualizer so scrolling never re-renders JobWorkPage chrome. */
+const JobSendCardList = memo(function JobSendCardList({
+  rows,
+  windowKey,
+  pendingKg,
+  status,
+  actionsFor,
+  onOpen,
+}: JobSendListProps) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 140, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <ul
+      ref={listRef}
+      className="receipt-cards register-virtual-list"
+      style={{ height: cardsHeight }}
+    >
+      {cardsItems.map((virtualRow) => {
+        const send = rows[virtualRow.index];
+        return (
+          <li
+            className="receipt-card"
+            key={send.id}
+            data-index={virtualRow.index}
+            data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
+            ref={cardsWindow.measureElement}
+            style={{ transform: `translateY(${virtualRow.start}px)` }}
+          >
+            <RegisterCardHeader
+              quantity={
+                <div className="receipt-weight">
+                  <p className="receipt-weight-value">
+                    <span className="receipt-weight-number">
+                      {pendingKg(send) === null
+                        ? "Unknown"
+                        : fmtKg(pendingKg(send) ?? 0)}{" "}
+                      <span className="receipt-weight-unit">
+                        {pendingKg(send) === null ? "pending" : "kg pending"}
+                      </span>
+                    </span>
+                  </p>
+                  <p className="receipt-weight-stock">
+                    {fmtKg(send.netKg)} kg sent
+                  </p>
+                </div>
+              }
+            >
+              <button
+                type="button"
+                className="receipt-title text-left"
+                aria-label={`Details for ${send.number} · ${send.workerName}`}
+                onClick={() => onOpen(send)}
+              >
+                {send.workerName}
+              </button>
+            </RegisterCardHeader>
+            <RegisterCardFacts
+              facts={[
+                send.number,
+                fmtDay(send.date),
+                send.lotNo ? `Lot ${send.lotNo}` : "No lot",
+                send.denier ?? "No denier",
+                send.ownerName,
+              ]}
+            />
+            <RegisterCardActions status={status(send)}>
+              <RegisterActions
+                record={sendName(send)}
+                actions={actionsFor(send)}
+                layout="card"
+              />
+            </RegisterCardActions>
+          </li>
+        );
+      })}
+    </ul>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders JobWorkPage chrome. */
+const JobSendTableList = memo(function JobSendTableList({
+  rows,
+  windowKey,
+  pendingKg,
+  status,
+  actionsFor,
+  onOpen,
+  sort,
+  onSortChange,
+  footer,
+}: JobSendListProps & {
+  sort: RegisterSort<JobSendSortKey>;
+  onSortChange: (next: RegisterSort<JobSendSortKey>) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Job-work sends"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table job-table">
+        <thead>
+          <tr>
+            <SortableHeading
+              column="workerName"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Worker / challan
+            </SortableHeading>
+            <th scope="col" className="register-col-lot">
+              Lot / owner
+            </th>
+            <SortableHeading
+              column="date"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="register-col-date"
+            >
+              Sent on
+            </SortableHeading>
+            <th scope="col" className="register-col-weight text-right">
+              Sent kg
+            </th>
+            <SortableHeading
+              column="pendingKg"
+              sort={sort}
+              onSortChange={onSortChange}
+              numeric
+              className="register-col-weight text-right"
+            >
+              Pending kg
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={6}
+            renderRow={(virtualRow) => {
+              const send = rows[virtualRow.index];
+              return (
+                <tr
+                  key={send.id}
+                  data-index={virtualRow.index}
+                  data-opens-record=""
+                  ref={tableWindow.measureElement}
+                >
+                  <td>
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        className="record-link"
+                        aria-label={`Details for ${send.number} · ${send.workerName}`}
+                        onClick={() => onOpen(send)}
+                      >
+                        {send.workerName}
+                      </button>
+                      <div className="table-secondary">
+                        <span className="record-id">{send.number}</span>
+                      </div>
+                      <div className="mt-1">{status(send)}</div>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="min-w-0">
+                      <p className="record-id font-normal text-foreground">
+                        {send.lotNo ?? "No lot"}
+                      </p>
+                      {send.denier && (
+                        <p className="table-secondary">{send.denier}</p>
+                      )}
+                      <p className="table-secondary">{send.ownerName}</p>
+                    </div>
+                  </td>
+                  <td className="text-(length:--text-body) whitespace-nowrap tabular-nums text-muted-foreground">
+                    {fmtDay(send.date)}
+                  </td>
+                  <td className="text-right text-(length:--text-body) font-semibold tabular-nums text-foreground">
+                    {fmtKg(send.netKg)}
+                  </td>
+                  <td className="text-right text-(length:--text-body) font-semibold tabular-nums text-foreground">
+                    {pendingKg(send) === null
+                      ? "Unknown"
+                      : fmtKg(pendingKg(send) ?? 0)}
+                  </td>
+                  <td
+                    className="register-col-actions text-right"
+                    data-actions=""
+                  >
+                    <div className="register-row-actions">
+                      <RegisterActions
+                        record={sendName(send)}
+                        actions={actionsFor(send)}
+                        layout="row"
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={6} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 export function JobWorkPage() {
   const navigate = useNavigate();
   const user = useAuth((state) => state.user);
@@ -172,7 +410,7 @@ export function JobWorkPage() {
   const accountKey = registerAccountKey(user);
   const [mastersError, setMastersError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const searchQuery = useDeferredValue(search);
+  const searchQuery = useDebouncedValue(search);
   const initialFilters: JobWorkFilters = {
     workerId: "",
     status: "all",
@@ -335,13 +573,23 @@ export function JobWorkPage() {
       void appQueryClient.invalidateQueries({
         queryKey: ["job-sends", accountKey, activeCompanyId],
       });
+      // A send changed here is an arrival picker's choice there.
+      void appQueryClient.invalidateQueries({
+        queryKey: [
+          "worker-arrivals",
+          accountKey,
+          activeCompanyId,
+          "send-choices",
+        ],
+      });
       void invalidateOverviewQueries(accountKey, activeCompanyId);
     }
   }, [accountKey, activeCompanyId, loadMasters]);
 
   const rows = sends ?? [];
-  const viewKey = JSON.stringify(
-    jobSendsPageQuery(accountKey, criteria).queryKey,
+  const viewKey = useMemo(
+    () => JSON.stringify(jobSendsPageQuery(accountKey, criteria).queryKey),
+    [accountKey, criteria],
   );
   const phone = useFormFactor();
   const presentation = view === "board" ? "board" : phone ? "cards" : "table";
@@ -374,18 +622,6 @@ export function JobWorkPage() {
       total={summary?.count ?? 0}
     />
   );
-  const tableWindow = useRegisterWindow(rows, sentinelRef, TABLE_ROW_ESTIMATE, {
-    enabled: presentation === "table",
-    windowKey: viewKey,
-  });
-  const cardsWindow = useRegisterWindow(rows, sentinelRef, 140, {
-    enabled: presentation === "cards",
-    windowKey: viewKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
   const pendingKg = useCallback(
     (send: JobSend) => balances[send.id]?.quantities.pendingKg ?? null,
     [balances],
@@ -465,6 +701,15 @@ export function JobWorkPage() {
       void appQueryClient.invalidateQueries({
         queryKey: ["job-sends", accountKey, send.companyId],
       });
+      // A send changed here is an arrival picker's choice there.
+      void appQueryClient.invalidateQueries({
+        queryKey: [
+          "worker-arrivals",
+          accountKey,
+          send.companyId,
+          "send-choices",
+        ],
+      });
       void invalidateOverviewQueries(accountKey, send.companyId);
     }
     // The send page submitted; land on the fresh details page for the send.
@@ -514,12 +759,13 @@ export function JobWorkPage() {
         ]
       : []),
   ];
-  const today = todayIso();
   const status = useCallback(
     (send: JobSend, { board = false }: { board?: boolean } = {}) => {
       const balance = balances[send.id];
       const pending = balance?.quantities.closed === false;
-      const days = jobPendingDays(send.date, new Date(`${today}T00:00:00`));
+      // The helper takes the shop's IST day from the current instant;
+      // feeding it device-local midnight can shift the count by one.
+      const days = jobPendingDays(send.date);
       const isOverdue =
         pending && send.alertDays !== null && days > send.alertDays;
       if (board && balance?.quantities.closed) return null;
@@ -545,7 +791,7 @@ export function JobWorkPage() {
         </div>
       );
     },
-    [balances, today],
+    [balances],
   );
   const movesFor = useCallback(
     (send: JobSend) =>
@@ -601,6 +847,7 @@ export function JobWorkPage() {
           <button
             type="button"
             className="record-link"
+            aria-label={`Details for ${send.number} · ${send.workerName}`}
             onClick={() => openDetail(send)}
           >
             {send.workerName}
@@ -979,7 +1226,7 @@ export function JobWorkPage() {
                         </EmptyMedia>
                         <EmptyTitle>No sends yet</EmptyTitle>
                         <EmptyDescription>
-                          Send yarn from a raw receipt.
+                          Yarn sent to job workers appears here.
                         </EmptyDescription>
                       </EmptyHeader>
                       {!summary?.hasAvailableStock && (
@@ -1016,207 +1263,26 @@ export function JobWorkPage() {
                           renderCard={renderBoardCard}
                         />
                       ) : phone ? (
-                        <ul
-                          className="receipt-cards register-virtual-list"
-                          style={{ height: cardsWindow.getTotalSize() }}
-                        >
-                          {cardsItems.map((virtualRow) => {
-                            const send = rows[virtualRow.index];
-                            return (
-                              <li
-                                className="receipt-card"
-                                key={send.id}
-                                data-index={virtualRow.index}
-                                data-last={
-                                  virtualRow.index === rows.length - 1
-                                    ? ""
-                                    : undefined
-                                }
-                                ref={cardsWindow.measureElement}
-                                style={{
-                                  transform: `translateY(${virtualRow.start}px)`,
-                                }}
-                              >
-                                <RegisterCardHeader
-                                  quantity={
-                                    <div className="receipt-weight">
-                                      <p className="receipt-weight-value">
-                                        <span className="receipt-weight-number">
-                                          {pendingKg(send) === null
-                                            ? "Unknown"
-                                            : fmtKg(pendingKg(send) ?? 0)}{" "}
-                                          <span className="receipt-weight-unit">
-                                            {pendingKg(send) === null
-                                              ? "pending"
-                                              : "kg pending"}
-                                          </span>
-                                        </span>
-                                      </p>
-                                      <p className="receipt-weight-stock">
-                                        {fmtKg(send.netKg)} kg sent
-                                      </p>
-                                    </div>
-                                  }
-                                >
-                                  <button
-                                    type="button"
-                                    className="receipt-title text-left"
-                                    onClick={() => openDetail(send)}
-                                  >
-                                    {send.workerName}
-                                  </button>
-                                </RegisterCardHeader>
-                                <RegisterCardFacts
-                                  facts={[
-                                    send.number,
-                                    fmtDay(send.date),
-                                    send.lotNo ? `Lot ${send.lotNo}` : "No lot",
-                                    send.denier ?? "No denier",
-                                    send.ownerName,
-                                  ]}
-                                />
-                                <RegisterCardActions status={status(send)}>
-                                  <RegisterActions
-                                    record={sendName(send)}
-                                    actions={sendActionsList(send)}
-                                    layout="card"
-                                  />
-                                </RegisterCardActions>
-                              </li>
-                            );
-                          })}
-                        </ul>
+                        <JobSendCardList
+                          rows={rows}
+                          windowKey={viewKey}
+                          pendingKg={pendingKg}
+                          status={status}
+                          actionsFor={sendActionsList}
+                          onOpen={openDetail}
+                        />
                       ) : (
-                        <RegisterTable
-                          label="Job-work sends"
-                          criteriaKey={viewKey}
+                        <JobSendTableList
+                          rows={rows}
+                          windowKey={viewKey}
+                          pendingKg={pendingKg}
+                          status={status}
+                          actionsFor={sendActionsList}
+                          onOpen={openDetail}
+                          sort={sort}
+                          onSortChange={setSort}
                           footer={revealEnd}
-                        >
-                          <table className="data-table job-table">
-                            <thead>
-                              <tr>
-                                <SortableHeading
-                                  column="workerName"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                >
-                                  Worker / challan
-                                </SortableHeading>
-                                <th scope="col" className="register-col-lot">
-                                  Lot / owner
-                                </th>
-                                <SortableHeading
-                                  column="date"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  className="register-col-date"
-                                >
-                                  Sent on
-                                </SortableHeading>
-                                <th
-                                  scope="col"
-                                  className="register-col-weight text-right"
-                                >
-                                  Sent kg
-                                </th>
-                                <SortableHeading
-                                  column="pendingKg"
-                                  sort={sort}
-                                  onSortChange={setSort}
-                                  numeric
-                                  className="register-col-weight text-right"
-                                >
-                                  Pending kg
-                                </SortableHeading>
-                                <th
-                                  scope="col"
-                                  className="register-col-actions text-right"
-                                >
-                                  Actions
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <RegisterWindowRows
-                                items={tableItems}
-                                colSpan={6}
-                                renderRow={(virtualRow) => {
-                                  const send = rows[virtualRow.index];
-                                  return (
-                                    <tr
-                                      key={send.id}
-                                      data-index={virtualRow.index}
-                                      data-opens-record=""
-                                      ref={tableWindow.measureElement}
-                                    >
-                                      <td>
-                                        <div className="min-w-0">
-                                          <button
-                                            type="button"
-                                            className="record-link"
-                                            onClick={() => openDetail(send)}
-                                          >
-                                            {send.workerName}
-                                          </button>
-                                          <div className="table-secondary">
-                                            <span className="record-id">
-                                              {send.number}
-                                            </span>
-                                          </div>
-                                          <div className="mt-1">
-                                            {status(send)}
-                                          </div>
-                                        </div>
-                                      </td>
-                                      <td>
-                                        <div className="min-w-0">
-                                          <p className="record-id font-normal text-foreground">
-                                            {send.lotNo ?? "No lot"}
-                                          </p>
-                                          {send.denier && (
-                                            <p className="table-secondary">
-                                              {send.denier}
-                                            </p>
-                                          )}
-                                          <p className="table-secondary">
-                                            {send.ownerName}
-                                          </p>
-                                        </div>
-                                      </td>
-                                      <td className="text-(length:--text-body) whitespace-nowrap tabular-nums text-muted-foreground">
-                                        {fmtDay(send.date)}
-                                      </td>
-                                      <td className="text-right text-(length:--text-body) font-semibold tabular-nums text-foreground">
-                                        {fmtKg(send.netKg)}
-                                      </td>
-                                      <td className="text-right text-(length:--text-body) font-semibold tabular-nums text-foreground">
-                                        {pendingKg(send) === null
-                                          ? "Unknown"
-                                          : fmtKg(pendingKg(send) ?? 0)}
-                                      </td>
-                                      <td
-                                        className="register-col-actions text-right"
-                                        data-actions=""
-                                      >
-                                        <div className="register-row-actions">
-                                          <RegisterActions
-                                            record={sendName(send)}
-                                            actions={sendActionsList(send)}
-                                            layout="row"
-                                          />
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                }}
-                              />
-                              <RegisterVirtualSpacer
-                                height={tableBottom}
-                                colSpan={6}
-                              />
-                            </tbody>
-                          </table>
-                        </RegisterTable>
+                        />
                       )}
                       {presentation !== "table" && revealEnd}
                     </RegisterViewPanel>

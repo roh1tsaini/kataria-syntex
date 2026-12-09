@@ -1,6 +1,7 @@
 "use client";
 
-import { cn, products } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
+import { products } from "@kataria-syntex/shared/products";
 import {
   activeGroup,
   familyGroups,

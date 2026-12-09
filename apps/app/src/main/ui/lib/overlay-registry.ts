@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { createContext, useCallback, useRef, type RefObject } from "react";
 
 /**
  * Live shell overlays, registered by the components that mount them.
@@ -34,6 +34,19 @@ const dialogs = new Map<object, HTMLElement>();
 function isLive(element: HTMLElement): boolean {
   return element.isConnected && element.closest(HIDDEN) === null;
 }
+
+/** True while the element is on screen outside a hidden tab or inert layer. */
+export function isLiveElement(element: HTMLElement): boolean {
+  return isLive(element);
+}
+
+/**
+ * The nearest enclosing work page root, for hooks that must tell whether
+ * their own page is the visible one. WorkPage provides its root element's
+ * ref; pages without a WorkPage ancestor leave it null.
+ */
+export const WorkPageElementRefContext =
+  createContext<RefObject<HTMLElement | null> | null>(null);
 
 function anyLive(
   registry: Map<object, HTMLElement>,

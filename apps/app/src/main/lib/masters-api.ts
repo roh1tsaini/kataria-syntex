@@ -92,12 +92,21 @@ export function createQuality(name: string) {
  * The master list query lives here, not in register-queries, so the boot
  * graph (App shell into the masters store) never pulls the register chunk.
  */
-export function masterListQuery(account: string | null, kind: MasterKind) {
+export function masterListQuery(
+  account: string | null,
+  kind: MasterKind,
+  options?: { summary?: boolean },
+) {
+  const summary = options?.summary === true;
   return queryOptions({
-    queryKey: ["master-list", account, kind],
+    // The suffix keeps the summary shape (no recipe JSON) and the full
+    // shape in separate cache entries: one download can serve every
+    // picker that reads the same shape, and neither can leak into the
+    // other.
+    queryKey: ["master-list", account, kind, summary ? "summary" : "full"],
     queryFn: async ({ signal }) => ({
       kind,
-      ...(await listMasterRecords(kind, signal)),
+      ...(await listMasterRecords(kind, { summary, signal })),
     }),
   });
 }

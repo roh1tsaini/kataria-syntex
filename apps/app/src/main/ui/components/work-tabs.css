@@ -64,21 +64,20 @@
   }
 }
 /* The closing ghost holds the tab's exact measured width, then folds to
-   zero. The negative end margin absorbs the strip gap, so the tab behind the
-   ghost glides in without a snap when the ghost unmounts. */
+   zero. Only `max-width` folds: the slot's own 220px width already sits
+   above every measured closing width (a resting slot never exceeds it), so
+   the clamp is the used width at every frame, and `.work-tab-slot-closing`
+   already carries `min-width: 0`. Animating `width` and `flex-basis` to the
+   same numbers changed no geometry. The negative end margin absorbs the
+   strip gap, so the tab behind the ghost glides in without a snap when the
+   ghost unmounts. */
 @keyframes work-tab-close-slot {
   from {
-    width: var(--tab-closing-width, 220px);
-    min-width: 0;
     max-width: var(--tab-closing-width, 220px);
-    flex-basis: var(--tab-closing-width, 220px);
     margin-inline: 0;
   }
   to {
-    width: 0;
-    min-width: 0;
     max-width: 0;
-    flex-basis: 0;
     margin-inline-end: calc(-1 * var(--space-inline));
   }
 }
@@ -86,17 +85,11 @@
    before it: the + button glides onto the previous tab's resting edge. */
 @keyframes work-tab-close-slot-end {
   from {
-    width: var(--tab-closing-width, 220px);
-    min-width: 0;
     max-width: var(--tab-closing-width, 220px);
-    flex-basis: var(--tab-closing-width, 220px);
     margin-inline: 0;
   }
   to {
-    width: 0;
-    min-width: 0;
     max-width: 0;
-    flex-basis: 0;
     margin-inline-start: calc(-1 * var(--space-inline));
   }
 }
@@ -267,6 +260,12 @@
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     opacity var(--duration-fast) var(--ease-out);
+}
+/* A lone-close replacement mounts under the stationary pointer, so its
+   hover fill would fade in over the swap frame. Hold the transition off
+   for the slot's first frames; the fill then applies at once. */
+.work-tab-slot[data-fresh="true"] .work-tab-close {
+  transition: none;
 }
 /* A calm strip: with a mouse, an inactive tab shows its close button only
    while the pointer is over the tab or keyboard focus is in it. The button

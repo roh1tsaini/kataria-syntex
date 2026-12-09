@@ -358,7 +358,7 @@ export function DevicesPanel() {
             {showSkeleton ? (
               <DevicesPanelSkeleton phone={phone} />
             ) : ordered.length === 0 ? (
-              <Empty className="m-4 w-auto border-0">
+              <Empty className="m-3 border-0 md:m-4">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <MonitorSmartphone aria-hidden />

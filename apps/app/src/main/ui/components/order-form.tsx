@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash } from "lucide-react";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { colorPickerOption, qualityPickerOptions } from "@/lib/master-options";
@@ -39,6 +40,8 @@ import {
   saveMasterRecord,
   updateOrder,
 } from "@/lib/business-api";
+import { masterListQuery } from "@/lib/masters-api";
+import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import {
   Field,
@@ -71,6 +74,7 @@ import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
@@ -412,45 +416,45 @@ export function OrderForm({
   const locked = busy || blocked;
   usePendingSaveGuard(locked);
   const snapshot = useMemo(
-    () =>
-      JSON.stringify([
-        party,
-        date,
-        due,
-        location,
-        type,
-        reference,
-        notes,
-        lines,
-      ]),
+    () => [party, date, due, location, type, reference, notes, lines],
     [party, date, due, location, type, reference, notes, lines],
   );
   const [baseline, setBaseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
-    snapshot !== baseline,
+    isSnapshotDirty(baseline, snapshot),
     onBack,
   );
+  // Party and colour picks come from the shared cached master queries:
+  // parties stay full (the form reads their delivery locations) while
+  // colours are the summary shape, since the picker never reads recipes.
+  const account = registerAccountKey(user);
+  const partyQuery = useQuery({
+    ...masterListQuery(account, "party"),
+    enabled: Boolean(account),
+  });
+  const colorQuery = useQuery({
+    ...masterListQuery(account, "color", { summary: true }),
+    enabled: Boolean(account),
+  });
   useEffect(() => {
-    const load = new AbortController();
-    void Promise.all([
-      listMasterRecords("party", load.signal),
-      listMasterRecords("color", load.signal),
-    ])
-      .then(([p, c]) => {
-        if (!load.signal.aborted) {
-          recordsRef.current = p.records;
-          setRecords(p.records);
-          setColors(c.records);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!load.signal.aborted) setError(friendlyError(cause));
-      });
-    return () => {
-      load.abort();
+    if (partyQuery.data) {
+      recordsRef.current = partyQuery.data.records;
+      setRecords(partyQuery.data.records);
+    }
+  }, [partyQuery.data]);
+  useEffect(() => {
+    if (colorQuery.data) setColors(colorQuery.data.records);
+  }, [colorQuery.data]);
+  const mastersError = partyQuery.error ?? colorQuery.error;
+  useEffect(() => {
+    if (mastersError) setError(friendlyError(mastersError));
+  }, [mastersError]);
+  useEffect(
+    () => () => {
       controller.current?.dispose();
-    };
-  }, []);
+    },
+    [],
+  );
   useEffect(() => {
     setMatches([]);
     if (!party || !/^\d{4}-\d{2}-\d{2}$/.test(date) || invalidDate) return;
@@ -775,18 +779,16 @@ export function OrderForm({
                             status: line.status,
                           }));
                           setLines(reloadedLines);
-                          setBaseline(
-                            JSON.stringify([
-                              latest.partyId,
-                              latest.date,
-                              latest.dueDate ?? "",
-                              latest.deliveryLocationId,
-                              latest.orderType ?? "",
-                              latest.partyReference ?? "",
-                              latest.notes ?? "",
-                              reloadedLines,
-                            ]),
-                          );
+                          setBaseline([
+                            latest.partyId,
+                            latest.date,
+                            latest.dueDate ?? "",
+                            latest.deliveryLocationId,
+                            latest.orderType ?? "",
+                            latest.partyReference ?? "",
+                            latest.notes ?? "",
+                            reloadedLines,
+                          ]);
                           setErrors({});
                           setError(null);
                           setInvalidDate(false);

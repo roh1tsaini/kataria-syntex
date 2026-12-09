@@ -1,4 +1,4 @@
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 import { shadeColorName } from "@/components/shade/shade-name";
 import { StrandPaths } from "@/components/thread/thread-strand";

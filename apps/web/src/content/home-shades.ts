@@ -1,4 +1,4 @@
-import { shades, type Shade } from "@kataria-syntex/shared";
+import { shades, type Shade } from "@kataria-syntex/shared/shades";
 
 /**
  * Which real shades from the RAJ shade card (packages/shared shades.ts) the

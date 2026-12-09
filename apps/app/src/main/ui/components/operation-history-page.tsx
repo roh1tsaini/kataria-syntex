@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -101,33 +101,71 @@ export function OperationHistoryPage({
     enabled: Boolean(account && company),
     queryFn: ({ signal }) => readOperationHistory(kind, company, id, signal),
   });
+  const refetchHistory = query.refetch;
 
-  const restore = async (version: number) => {
-    if (!canRestore || restorePending.current) return;
-    restorePending.current = true;
-    const approved = await confirm({
-      title: `Restore version ${version}?`,
-      description:
-        "These saved details will become a new change and adjust linked stock if available.",
-      confirmLabel: "Restore version",
+  const restore = useCallback(
+    async (version: number) => {
+      if (!canRestore || restorePending.current) return;
+      restorePending.current = true;
+      const approved = await confirm({
+        title: `Restore version ${version}?`,
+        description:
+          "These saved details will become a new change and adjust linked stock if available.",
+        confirmLabel: "Restore version",
+      });
+      if (!approved) {
+        restorePending.current = false;
+        return;
+      }
+      setRestoring(version);
+      try {
+        await restoreOperationVersionEntry(kind, company, id, version);
+        toastUpdate("Version restored");
+        await invalidateOperations(company);
+        await refetchHistory();
+      } catch (error) {
+        toastError("Could not restore version", friendlyError(error));
+      } finally {
+        setRestoring(null);
+        restorePending.current = false;
+      }
+    },
+    [canRestore, confirm, kind, company, id, refetchHistory],
+  );
+
+  // Extract each version's diff fields once per loaded history, so a parent
+  // re-render (for example the restoring flag) does not re-parse every
+  // version on every card.
+  const cards = useMemo(() => {
+    const versions = query.data?.versions;
+    if (!versions) return [];
+    const extracted: {
+      version: number;
+      kind: HistoryKind;
+      at: string;
+      byName: string;
+      isCurrent: boolean;
+      before: DiffField[] | null | undefined;
+      after: DiffField[];
+    }[] = [];
+    versions.forEach((version, index) => {
+      const after = versionFields(kind, version.data);
+      if (!after) return;
+      extracted.push({
+        version: version.version,
+        kind: asHistoryKind(version.kind),
+        at: version.at,
+        byName: version.byName,
+        isCurrent: index === 0,
+        before:
+          version.before === undefined
+            ? undefined
+            : versionFields(kind, version.before),
+        after,
+      });
     });
-    if (!approved) {
-      restorePending.current = false;
-      return;
-    }
-    setRestoring(version);
-    try {
-      await restoreOperationVersionEntry(kind, company, id, version);
-      toastUpdate("Version restored");
-      await invalidateOperations(company);
-      await query.refetch();
-    } catch (error) {
-      toastError("Could not restore version", friendlyError(error));
-    } finally {
-      setRestoring(null);
-      restorePending.current = false;
-    }
-  };
+    return extracted;
+  }, [query.data, kind]);
 
   const latestVersion = query.data?.versions[0];
   const description = latestVersion
@@ -190,30 +228,22 @@ export function OperationHistoryPage({
           </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
-            {query.data.versions.map((version, index) => {
-              const after = versionFields(kind, version.data);
-              if (!after) return null;
-              return (
-                <HistoryVersionCard
-                  key={version.version}
-                  version={version.version}
-                  kind={asHistoryKind(version.kind)}
-                  at={version.at}
-                  byName={version.byName}
-                  isCurrent={index === 0}
-                  before={
-                    version.before === undefined
-                      ? undefined
-                      : versionFields(kind, version.before)
-                  }
-                  after={after}
-                  restoring={restoring === version.version}
-                  mutationPending={restoring !== null}
-                  canRestore={canRestore}
-                  onRestore={() => void restore(version.version)}
-                />
-              );
-            })}
+            {cards.map((card) => (
+              <HistoryVersionCard
+                key={card.version}
+                version={card.version}
+                kind={card.kind}
+                at={card.at}
+                byName={card.byName}
+                isCurrent={card.isCurrent}
+                before={card.before}
+                after={card.after}
+                restoring={restoring === card.version}
+                mutationPending={restoring !== null}
+                canRestore={canRestore}
+                onRestore={restore}
+              />
+            ))}
           </ol>
         )}
       </div>

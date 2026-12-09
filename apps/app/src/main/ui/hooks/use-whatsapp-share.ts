@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { supportsWorkTabs } from "@/lib/platform";
 import {
   supportsWhatsAppTab,
-  supportsWorkTabs,
   whatsAppShare,
   type WhatsAppShare,
   type WhatsAppShareResult,
-} from "@/lib/platform";
+} from "@/lib/platform-whatsapp";
 import { WHATSAPP_TAB_PATH, useWorkTabs } from "@/store/work-tabs";
 import { currentWorkspace, hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { hasPendingSave } from "@/ui/lib/save-guard";

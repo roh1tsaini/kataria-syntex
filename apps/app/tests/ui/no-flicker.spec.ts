@@ -130,10 +130,18 @@ test("navigation retains the visible register while a route chunk loads", async 
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
   const chunk = hold();
-  await page.route("**/src/main/ui/pages/masters.tsx*", async (route) => {
-    await chunk.promise;
-    await route.continue();
-  });
+  // The static UI-test build serves the page as a hashed asset chunk, not
+  // its dev-server source path; hold that chunk (not masters-api, which the
+  // boot already read) so the destination stays unloaded below.
+  await page.route(
+    (url) =>
+      /^\/assets\/masters-[^/]+\.js$/.test(url.pathname) &&
+      !url.pathname.includes("masters-api"),
+    async (route) => {
+      await chunk.promise;
+      await route.continue();
+    },
+  );
   const monitor = await observeContent(page);
   try {
     await sidebar(page, "Masters");

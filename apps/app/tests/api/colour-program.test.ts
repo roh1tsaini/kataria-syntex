@@ -156,6 +156,17 @@ function installColourProgramDb(
     }
 
     if (/^select /i.test(query)) {
+      // The list's company-total count answers from the stored entry row.
+      if (/count\(\*\)/i.test(query)) {
+        return Response.json(
+          {
+            rows: [[tables.colour_program_entries ? "1" : "0"]],
+            types: [{ name: "value", type: "INT" }],
+            rowsAffected: 1,
+          },
+          { headers: { "TiDB-Session": "colour-program-test-session" } },
+        );
+      }
       // The counter read answers the newest retained version from a scalar
       // subquery on `history`, so its own table is the outer one.
       const scalarCounter = /from `history_version_counters`/i.test(query);
@@ -584,5 +595,45 @@ describe("Color program entry delete", () => {
       false,
     );
     expect(queries.includes("ROLLBACK")).toBe(true);
+  });
+});
+
+describe("Color program reads", () => {
+  test("list carries the unfiltered company total beside filtered items", async () => {
+    installColourProgramDb(storedEntryRow);
+
+    const response = await app.request(
+      `/api/job-work/colour-program?company=${companyId}&q=nomatchword`,
+      { headers: jsonHeaders },
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      items: unknown[];
+      total: number;
+    };
+    expect(body.items).toHaveLength(0);
+    expect(body.total).toBe(1);
+  });
+
+  test("single entry reads back by id with its joined names", async () => {
+    installColourProgramDb(storedEntryRow);
+
+    const response = await app.request(
+      `/api/job-work/colour-program/${entryId}?company=${companyId}`,
+      { headers: jsonHeaders },
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      entry: { id: string; workerName: string; colorName: string };
+    };
+    expect(body.entry).toMatchObject({
+      id: entryId,
+      workerName: "Surat Dye Works",
+      colorName: "Navy",
+    });
   });
 });

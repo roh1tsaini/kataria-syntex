@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { Shade } from "@kataria-syntex/shared";
+import type { Shade } from "@kataria-syntex/shared/shades";
 import { SwatchWall } from "@/components/shade/swatch-wall";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 import { shadeColorName } from "@/components/shade/shade-name";

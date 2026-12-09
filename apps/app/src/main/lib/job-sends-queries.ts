@@ -6,14 +6,15 @@ import type {
 } from "@kataria-syntex/shared/job-work";
 import {
   fetchColourProgram,
-  fetchJobSend,
+  fetchColourProgramEntry,
+  fetchJobSendDetail,
   fetchJobStock,
   fetchWorkerQualityLedger,
   fetchWorkerReconciliation,
   listJobSendsPage,
-  listMasterRecords,
-  listWorkerSendBalances,
 } from "./business-api";
+import { masterListQuery } from "./masters-api";
+import { appQueryClient } from "./query";
 
 export function jobSendsPageQuery(
   account: string | null,
@@ -23,17 +24,10 @@ export function jobSendsPageQuery(
     queryKey: ["job-sends", account, criteria.company, "list", criteria],
     initialPageParam: undefined as JobSendCursor | undefined,
     maxPages: 5,
+    // Balances arrive with the page itself, so each batch is one request.
     queryFn: async ({ pageParam, signal }) => {
       const page = await listJobSendsPage(criteria, pageParam, signal);
-      const balances =
-        page.sends.length > 0
-          ? await listWorkerSendBalances(
-              criteria.company,
-              page.sends.map((send) => send.id),
-              signal,
-            )
-          : {};
-      return { page, balances };
+      return { page, balances: page.balances };
     },
     getNextPageParam: (entry) => entry.page.nextCursor ?? undefined,
     getPreviousPageParam: (entry) => entry.page.prevCursor ?? undefined,
@@ -48,15 +42,12 @@ export function jobSendDetailQuery(
   return queryOptions({
     queryKey: ["job-sends", account, companyId, "detail", id],
     queryFn: async ({ signal }) => {
-      const targetCompany = companyId ?? "";
-      const [send, balances] = await Promise.all([
-        fetchJobSend(targetCompany, id, signal),
-        listWorkerSendBalances(targetCompany, [id], signal),
-      ]);
-      return {
-        send,
-        balance: balances[id] ?? null,
-      };
+      const { send, balance } = await fetchJobSendDetail(
+        companyId ?? "",
+        id,
+        signal,
+      );
+      return { send, balance };
     },
   });
 }
@@ -70,16 +61,34 @@ export function jobSendFormDependenciesQuery(
     queryFn: async ({ signal }) => {
       const [stock, parties, colors, tare] = await Promise.all([
         fetchJobStock(companyId ?? "", signal),
-        listMasterRecords("party", signal),
-        // The send form only picks a shade; recipe JSON stays on the server.
-        listMasterRecords("color", { summary: true, signal }),
-        listMasterRecords("tare_item", signal),
+        // Party, colour and tare lists are the shared master queries, so
+        // every form opening them shares one cached download per shape.
+        appQueryClient.fetchQuery(masterListQuery(account, "party")),
+        appQueryClient.fetchQuery(
+          masterListQuery(account, "color", { summary: true }),
+        ),
+        appQueryClient.fetchQuery(masterListQuery(account, "tare_item")),
       ]);
       return {
         stock,
         masters: [...parties.records, ...colors.records, ...tare.records],
       };
     },
+  });
+}
+
+/** One colour-program entry by id, under the list's prefix so the
+ *  register refresh invalidates it together with the lists. */
+export function colourProgramEntryQuery(
+  account: string | null,
+  companyId: string | null,
+  id: string,
+) {
+  return queryOptions({
+    queryKey: ["job-work", account, companyId, "colour-program", "entry", id],
+    enabled: Boolean(account && companyId && id),
+    queryFn: ({ signal }) =>
+      fetchColourProgramEntry(companyId ?? "", id, signal),
   });
 }
 

@@ -142,16 +142,22 @@ export function FieldActionSheet({
     // Wait for the outer form to be shown again before focusing into it.
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
+      // The hosting sheet's own container and the closing choice's slot are
+      // no resting place either: the container only catches the focus the
+      // hidden form dropped, and every other return path skips both, so
+      // going back must land on the field that opened the choice.
       const lost =
         !active ||
         active === document.body ||
         !active.isConnected ||
-        active.getClientRects().length === 0;
+        active.getClientRects().length === 0 ||
+        active === trigger.closest('[role="dialog"]') ||
+        (parent?.slot.current?.contains(active) ?? false);
       if (lost && trigger.isConnected && trigger.getClientRects().length)
         trigger.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [nested]);
+  }, [nested, parent?.slot]);
 
   // Start on the first field, never on the bar's X, so Enter acts on the
   // island instead of dismissing it. Choice lists pass their selected option.

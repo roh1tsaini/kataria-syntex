@@ -560,7 +560,9 @@ describe("local demo physical stock checks", () => {
     expect(
       rawStockActionResultSchema.parse(await positive.json()).stock,
     ).toMatchObject({ allMaterialMoved: false, availableKg: 3 });
-    const sourceList = await api.request("/api/job-work?company=demo-company");
+    const sourceList = await api.request(
+      "/api/job-work/stock?company=demo-company",
+    );
     const jobWork = z
       .object({
         stock: z.array(

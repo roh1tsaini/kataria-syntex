@@ -90,14 +90,43 @@ test("both entries load the self-hosted Inter optical-size face once", () => {
 
   // We declare the faces ourselves because Fontsource's stylesheets cover every
   // script, and only latin and latin-ext are ever set. Both keep the
-  // optical-size axis, which is why they are the opsz files.
+  // optical-size axis, which is why they are the opsz files. The third face
+  // downloads nothing: it aliases the system sans under Inter's metrics, so
+  // the swap-in replaces glyphs instead of reflowing the page.
   const ownFaces = readSource("fonts.css");
   const faces = ruleBlocks(ownFaces, "@font-face");
-  expect(faces.length, "latin and latin-ext, nothing more").toBe(2);
+  expect(
+    faces.length,
+    "latin, latin-ext and one local metric-matched fallback",
+  ).toBe(3);
   expect(ownFaces).toContain("inter-latin-opsz-normal.woff2");
   expect(ownFaces).toContain("inter-latin-ext-opsz-normal.woff2");
   expect(ownFaces, "no other subset is bundled").not.toMatch(
     /cyrillic|greek|vietnamese/,
+  );
+  const fallback = faces.find((face) => face.includes('"Inter Fallback"'));
+  expect(
+    fallback,
+    "the metric-matched fallback face is declared",
+  ).toBeDefined();
+  expect(fallback, "the fallback aliases the system sans faces").toContain(
+    'local("Roboto")',
+  );
+  expect(fallback).toContain('local("Arial")');
+  // Derived in fonts.css from Inter's metrics over Arial's average width:
+  // size-adjust is the width ratio, each override Inter's vertical metric
+  // divided by it.
+  expect(fallback, "size-adjust matches Inter's average width").toContain(
+    "size-adjust: 107.12%;",
+  );
+  expect(fallback, "ascent matches Inter's ascent").toContain(
+    "ascent-override: 90.44%;",
+  );
+  expect(fallback, "descent matches Inter's descent").toContain(
+    "descent-override: 22.52%;",
+  );
+  expect(fallback, "Inter carries no line gap").toContain(
+    "line-gap-override: 0%;",
   );
 });
 
@@ -164,11 +193,16 @@ test("the type scale keeps body at 15px on both form factors", () => {
     );
   }
 
-  // Headings and body share one family.
+  // Headings and body share one family, with the metric-matched local
+  // fallback between Inter and the generic sans in both declarations.
   expect(
-    globals.split('--font-heading: "Inter Variable", sans-serif;').length,
+    globals.split(
+      '--font-heading: "Inter Variable", "Inter Fallback", sans-serif;',
+    ).length,
   ).toBe(3);
-  expect(globals).toContain('--font-sans: "Inter Variable", sans-serif;');
+  expect(globals).toContain(
+    '--font-sans: "Inter Variable", "Inter Fallback", sans-serif;',
+  );
 });
 
 test("body text states the weight, smoothing and numeral rules", () => {

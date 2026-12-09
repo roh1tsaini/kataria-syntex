@@ -12,7 +12,10 @@ import {
   sql,
 } from "drizzle-orm";
 import { buildRawQualityStockGroups } from "@kataria-syntex/shared/raw-stock";
-import type { RawQualityStockSourceInput } from "@kataria-syntex/shared/raw-stock";
+import type {
+  RawQualityStockSourceInput,
+  RawStockCheckSnapshot,
+} from "@kataria-syntex/shared/raw-stock";
 import type {
   RawRegisterCriteria,
   RegisterCursor,
@@ -112,9 +115,21 @@ export async function listQualityStock(db: Database, companyId: string) {
     .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
     .where(companyReceipts(companyId))
     .orderBy(desc(rawEntries.date), desc(rawEntries.createdAt));
-  const checks = await loadLatestRawStockChecks(
-    db,
-    rows.map((row) => row.batchId),
+  // Each chunk stays within one evidence-query batch; this is a top-level
+  // read, so the independent chunk loads run concurrently and merge by
+  // batch id (the same snapshot for any batch split across chunks).
+  const checks = new Map<string, RawStockCheckSnapshot>();
+  const chunks: (typeof rows)[] = [];
+  for (let start = 0; start < rows.length; start += 200)
+    chunks.push(rows.slice(start, start + 200));
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const loaded = await loadLatestRawStockChecks(
+        db,
+        chunk.map((row) => row.batchId),
+      );
+      for (const [batchId, snapshot] of loaded) checks.set(batchId, snapshot);
+    }),
   );
   const sources: RawQualityStockSourceInput[] = [];
   for (const row of rows) {
@@ -191,96 +206,106 @@ export async function listReceiptRegister(
     ownerName: sql<string | null>`nullif(lower(${ownerName}), '')`,
     supplierName: sql<string | null>`nullif(lower(${parties.name}), '')`,
   }[sort];
-  const [found, counts, suppliers, owners, deniers] = await Promise.all([
-    receiptRows(db, sql<string | number | null>`${sortField}`)
-      .where(
-        and(
-          matching,
-          cursor
-            ? (reverse ? receiptBefore : receiptAfter)(
-                sortField,
-                direction,
-                sort,
-                cursor,
-              )
-            : undefined,
-        ),
-      )
-      .orderBy(
-        ...(reverse
-          ? [
-              ...(sort !== "date" ? [desc(isNull(sortField))] : []),
-              ...registerOrder(sortField, oppositeDirection(direction)),
-              ...(sort === "date" ? [] : [asc(rawEntries.date)]),
-              asc(rawEntries.createdAt),
-              desc(rawEntries.id),
-            ]
-          : [
-              ...registerOrder(sortField, direction, sort !== "date"),
-              ...(sort === "date" ? [] : [desc(rawEntries.date)]),
-              desc(rawEntries.createdAt),
-              asc(rawEntries.id),
-            ]),
-      )
-      .limit(REGISTER_BATCH + 1),
-    db
-      .select({
-        total: count(),
-        count: sql<number>`count(case when ${matching} then 1 end)`.mapWith(
-          Number,
-        ),
-        knownKg:
-          sql<number>`round(coalesce(sum(case when ${matching} then ${batches.kg} end), 0), 3)`.mapWith(
-            Number,
+  // The total counts the whole company register; every other figure counts
+  // only matching rows, so the matching predicate belongs in WHERE, where
+  // the equality and date filters can shrink the scan before the word
+  // search runs. Both queries keep the original joins and aggregates.
+  const [found, totals, matches, suppliers, owners, deniers] =
+    await Promise.all([
+      receiptRows(db, sql<string | number | null>`${sortField}`)
+        .where(
+          and(
+            matching,
+            cursor
+              ? (reverse ? receiptBefore : receiptAfter)(
+                  sortField,
+                  direction,
+                  sort,
+                  cursor,
+                )
+              : undefined,
           ),
-        unweighedCount:
-          sql<number>`count(case when ${matching} and ${batches.kg} is null then 1 end)`.mapWith(
-            Number,
-          ),
-        supplierCount:
-          sql<number>`count(distinct case when ${matching} then ${rawEntries.supplierId} end)`.mapWith(
-            Number,
-          ),
-      })
-      .from(rawEntries)
-      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-      .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
-      .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
-      .where(companyFilter),
-    cursor
-      ? []
-      : db
-          .selectDistinct({ id: parties.id, name: parties.name })
-          .from(rawEntries)
-          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-          .innerJoin(parties, eq(parties.id, rawEntries.supplierId))
-          .where(
-            and(eq(batches.companyId, company), isNull(rawEntries.deletedAt)),
-          ),
-    cursor
-      ? []
-      : db
-          .selectDistinct({ id: batches.ownerId, name: ownerName })
-          .from(rawEntries)
-          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-          .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
-          .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
-          .where(companyFilter),
-    cursor
-      ? []
-      : db
-          .selectDistinct({ value: batches.denier })
-          .from(rawEntries)
-          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-          .where(
-            and(
-              eq(batches.companyId, company),
-              isNull(rawEntries.deletedAt),
-              isNotNull(batches.denier),
+        )
+        .orderBy(
+          ...(reverse
+            ? [
+                ...(sort !== "date" ? [desc(isNull(sortField))] : []),
+                ...registerOrder(sortField, oppositeDirection(direction)),
+                ...(sort === "date" ? [] : [asc(rawEntries.date)]),
+                asc(rawEntries.createdAt),
+                desc(rawEntries.id),
+              ]
+            : [
+                ...registerOrder(sortField, direction, sort !== "date"),
+                ...(sort === "date" ? [] : [desc(rawEntries.date)]),
+                desc(rawEntries.createdAt),
+                asc(rawEntries.id),
+              ]),
+        )
+        .limit(REGISTER_BATCH + 1),
+      db
+        .select({ total: count() })
+        .from(rawEntries)
+        .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+        .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+        .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+        .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+        .where(companyFilter),
+      db
+        .select({
+          count: count(),
+          knownKg:
+            sql<number>`round(coalesce(sum(${batches.kg}), 0), 3)`.mapWith(
+              Number,
             ),
-          ),
-  ]);
+          unweighedCount:
+            sql<number>`count(case when ${batches.kg} is null then 1 end)`.mapWith(
+              Number,
+            ),
+          supplierCount:
+            sql<number>`count(distinct ${rawEntries.supplierId})`.mapWith(
+              Number,
+            ),
+        })
+        .from(rawEntries)
+        .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+        .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+        .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+        .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+        .where(matching),
+      cursor
+        ? []
+        : db
+            .selectDistinct({ id: parties.id, name: parties.name })
+            .from(rawEntries)
+            .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+            .innerJoin(parties, eq(parties.id, rawEntries.supplierId))
+            .where(
+              and(eq(batches.companyId, company), isNull(rawEntries.deletedAt)),
+            ),
+      cursor
+        ? []
+        : db
+            .selectDistinct({ id: batches.ownerId, name: ownerName })
+            .from(rawEntries)
+            .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+            .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+            .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+            .where(companyFilter),
+      cursor
+        ? []
+        : db
+            .selectDistinct({ value: batches.denier })
+            .from(rawEntries)
+            .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+            .where(
+              and(
+                eq(batches.companyId, company),
+                isNull(rawEntries.deletedAt),
+                isNotNull(batches.denier),
+              ),
+            ),
+    ]);
   const hasMore = found.length > REGISTER_BATCH;
   const rows = reverse
     ? found.slice(0, REGISTER_BATCH).reverse()
@@ -289,12 +314,12 @@ export async function listReceiptRegister(
     const owner = entryOwner(row);
     return owner ? [toEntry(row, owner)] : [];
   });
-  const summary = counts[0] ?? {
-    total: 0,
-    count: 0,
-    knownKg: 0,
-    unweighedCount: 0,
-    supplierCount: 0,
+  const summary = {
+    total: totals[0]?.total ?? 0,
+    count: matches[0]?.count ?? 0,
+    knownKg: matches[0]?.knownKg ?? 0,
+    unweighedCount: matches[0]?.unweighedCount ?? 0,
+    supplierCount: matches[0]?.supplierCount ?? 0,
   };
   const firstRow = rows[0];
   const lastRow = rows.at(-1);

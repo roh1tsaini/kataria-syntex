@@ -61,7 +61,7 @@ describe("api aborts", () => {
     expect((failure as DOMException).name).toBe("AbortError");
   });
 
-  test("keeps the internal timeout abort as a network error", async () => {
+  test("classifies the internal timeout abort as a timeout network error", async () => {
     const { fetchImpl } = hangingFetch();
     configure(fetchImpl);
     const failure = await api("/orders", { timeoutMs: 5 }).then(
@@ -70,6 +70,9 @@ describe("api aborts", () => {
     );
     expect(failure).toBeInstanceOf(ApiError);
     expect((failure as ApiError).status).toBe(0);
-    expect((failure as ApiError).code).toBe("network_error");
+    expect((failure as ApiError).code).toBe("timeout");
+    // Still a transport failure, so uncertain writes reconcile the same way;
+    // only the read retry in the app query client skips this code.
+    expect((failure as ApiError).isNetworkError).toBe(true);
   });
 });

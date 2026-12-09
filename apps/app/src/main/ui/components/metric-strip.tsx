@@ -72,8 +72,20 @@ export const MetricStrip = memo(function MetricStrip({
                 <span>{value}</span>
               )}
               {/* The unit rides in both states, so the loaded figure never
-                  widens the line the placeholder left. */}
-              {unit && <span className="metric-unit">{unit}</span>}
+                  widens the line the placeholder left. While the value is a
+                  placeholder bar it centres instead of baseline-aligning:
+                  an empty bar's baseline is its bottom edge, which would
+                  grow the line past the loaded value's height. */}
+              {unit && (
+                <span
+                  className={cn(
+                    "metric-unit",
+                    value === undefined && "self-center",
+                  )}
+                >
+                  {unit}
+                </span>
+              )}
             </dd>
             {detail && (
               /* Wide clamps long notes to one line; the full text stays on

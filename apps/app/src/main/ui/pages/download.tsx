@@ -7,7 +7,10 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Download } from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core/api";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
-import { detectDownloadTarget, type DownloadTarget } from "@/lib/platform";
+import {
+  detectDownloadTarget,
+  type DownloadTarget,
+} from "@/lib/platform-download";
 import { BrandLockup } from "@/ui/components/brand";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { LoadingButton } from "@/ui/components/loading-button";

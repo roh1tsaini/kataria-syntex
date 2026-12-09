@@ -207,7 +207,18 @@ export const requireAuth = createMiddleware<{
           .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt))),
       );
     }
-    await Promise.all(writes);
+    // Presence and renewal are side effects of an already-authenticated
+    // request, not part of its answer: keep them off the request path so the
+    // first tap after a pause never waits for them. The revocation and expiry
+    // guards above still apply, so a late flush cannot resurrect a revoked
+    // session or device, and a failed flush leaves the stored values
+    // unchanged, so the next request retries it.
+    const flush = Promise.all(writes).catch(() => undefined);
+    try {
+      c.executionCtx.waitUntil(flush);
+    } catch {
+      void flush;
+    }
   }
   c.set("auth", auth);
   // Exact byte comparison: a stored id is the owner only when it equals this

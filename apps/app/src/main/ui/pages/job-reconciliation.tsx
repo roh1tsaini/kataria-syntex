@@ -40,13 +40,11 @@ import {
   WorkerSettlementSaveController,
   type WorkerSettlementSaveState,
 } from "@kataria-syntex/app-core/worker-settlement-save";
-import {
-  listMasterRecords,
-  saveDyerStatementComparison,
-} from "@/lib/business-api";
+import { saveDyerStatementComparison } from "@/lib/business-api";
 import { printJobReconciliation } from "@/lib/job-reconciliation-html";
 import { workerReconciliationQuery } from "@/lib/job-sends-queries";
-import { registerAccountKey } from "@/lib/query";
+import { masterListQuery } from "@/lib/masters-api";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { readWorkerActionContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
@@ -70,6 +68,13 @@ import {
   RegisterCardHeader,
   RegisterTable,
 } from "@/ui/components/register-card";
+import {
+  RegisterRevealEnd,
+  RegisterVirtualSpacer,
+  RegisterWindowRows,
+  TABLE_ROW_ESTIMATE,
+  useRegisterWindow,
+} from "@/ui/components/register-controls";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { Badge } from "@/ui/components/ui/badge";
@@ -1045,6 +1050,63 @@ function LedgerSection({
 }) {
   const [filter, setFilter] = useState<LedgerFilter>("all");
 
+  // Window the sent and returned lists like the registers: a busy
+  // worker-month can hold hundreds of rows, but only the rows near the
+  // scroll position mount. Each list anchors on its own reveal-end sentinel
+  // inside its register card, in the phone and the wide presentation alike.
+  const key = statementKey(statement);
+  const sendsSentinelRef = useRef<HTMLDivElement>(null);
+  const sendsTableWindow = useRegisterWindow(
+    statement.sends,
+    sendsSentinelRef,
+    TABLE_ROW_ESTIMATE,
+    {
+      enabled: !phone && filter !== "returns" && statement.sends.length > 0,
+      windowKey: `${key}|sends`,
+    },
+  );
+  const sendsCardsWindow = useRegisterWindow(
+    statement.sends,
+    sendsSentinelRef,
+    132,
+    {
+      enabled: phone && filter !== "returns" && statement.sends.length > 0,
+      windowKey: `${key}|sends`,
+    },
+  );
+  const sendsTableItems = sendsTableWindow.getVirtualItems();
+  const sendsTableBottom =
+    sendsTableWindow.getTotalSize() - (sendsTableItems.at(-1)?.end ?? 0);
+  const sendsCardsItems = sendsCardsWindow.getVirtualItems();
+
+  const returnRows = useMemo(
+    () => statement.returns.map((ret) => ({ id: ret.outputId, row: ret })),
+    [statement.returns],
+  );
+  const returnsSentinelRef = useRef<HTMLDivElement>(null);
+  const returnsTableWindow = useRegisterWindow(
+    returnRows,
+    returnsSentinelRef,
+    TABLE_ROW_ESTIMATE,
+    {
+      enabled: !phone && filter !== "sends" && returnRows.length > 0,
+      windowKey: `${key}|returns`,
+    },
+  );
+  const returnsCardsWindow = useRegisterWindow(
+    returnRows,
+    returnsSentinelRef,
+    132,
+    {
+      enabled: phone && filter !== "sends" && returnRows.length > 0,
+      windowKey: `${key}|returns`,
+    },
+  );
+  const returnsTableItems = returnsTableWindow.getVirtualItems();
+  const returnsTableBottom =
+    returnsTableWindow.getTotalSize() - (returnsTableItems.at(-1)?.end ?? 0);
+  const returnsCardsItems = returnsCardsWindow.getVirtualItems();
+
   const sends = (
     <div className="job-reconciliation-group">
       <div className="register-heading">
@@ -1060,44 +1122,82 @@ function LedgerSection({
       ) : (
         <RegisterCard>
           {phone ? (
-            <ul className="receipt-cards">
-              {statement.sends.map((send) => (
-                <li key={send.id} className="receipt-card">
-                  <RegisterCardHeader
-                    quantity={
-                      <div className="receipt-weight">
-                        <span className="receipt-weight-value">
-                          <span className="receipt-weight-number">
-                            {fmtKg(send.netKg)}
-                          </span>{" "}
-                          <span className="receipt-weight-unit">kg sent</span>
+            <>
+              <ul
+                className="receipt-cards register-virtual-list"
+                style={{ height: sendsCardsWindow.getTotalSize() }}
+              >
+                {sendsCardsItems.map((virtualRow) => {
+                  const send = statement.sends[virtualRow.index];
+                  return (
+                    <li
+                      key={send.id}
+                      data-index={virtualRow.index}
+                      data-last={
+                        virtualRow.index === statement.sends.length - 1
+                          ? ""
+                          : undefined
+                      }
+                      ref={sendsCardsWindow.measureElement}
+                      className="receipt-card"
+                      style={{
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    >
+                      <RegisterCardHeader
+                        quantity={
+                          <div className="receipt-weight">
+                            <span className="receipt-weight-value">
+                              <span className="receipt-weight-number">
+                                {fmtKg(send.netKg)}
+                              </span>{" "}
+                              <span className="receipt-weight-unit">
+                                kg sent
+                              </span>
+                            </span>
+                            <p className="receipt-weight-stock">
+                              {send.closed
+                                ? "Closed"
+                                : `${kgText(send.pendingKg)} pending`}
+                            </p>
+                          </div>
+                        }
+                      >
+                        <span className="receipt-title">
+                          {send.number} · {send.quality}
                         </span>
-                        <p className="receipt-weight-stock">
-                          {send.closed
-                            ? "Closed"
-                            : `${kgText(send.pendingKg)} pending`}
-                        </p>
-                      </div>
-                    }
-                  >
-                    <span className="receipt-title">
-                      {send.number} · {send.quality}
-                    </span>
-                  </RegisterCardHeader>
-                  <RegisterCardFacts
-                    facts={[
-                      fmtDay(send.date),
-                      send.lotNo ? `Lot ${send.lotNo}` : null,
-                      send.allowanceKg
-                        ? `Allowance +${kgText(send.allowanceKg)}`
-                        : null,
-                    ]}
-                  />
-                </li>
-              ))}
-            </ul>
+                      </RegisterCardHeader>
+                      <RegisterCardFacts
+                        facts={[
+                          fmtDay(send.date),
+                          send.lotNo ? `Lot ${send.lotNo}` : null,
+                          send.allowanceKg
+                            ? `Allowance +${kgText(send.allowanceKg)}`
+                            : null,
+                        ]}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+              <RegisterRevealEnd
+                shown={statement.sends.length}
+                total={statement.sends.length}
+                sentinelRef={sendsSentinelRef}
+              />
+            </>
           ) : (
-            <RegisterTable label="Sent to worker">
+            <RegisterTable
+              label="Sent to worker"
+              criteriaKey={key}
+              footer={
+                <RegisterRevealEnd
+                  shown={statement.sends.length}
+                  total={statement.sends.length}
+                  sentinelRef={sendsSentinelRef}
+                />
+              }
+            >
               <table className="data-table job-table">
                 <thead>
                   <tr>
@@ -1112,39 +1212,56 @@ function LedgerSection({
                   </tr>
                 </thead>
                 <tbody>
-                  {statement.sends.map((send) => (
-                    <tr key={send.id}>
-                      <td>
-                        <div className="font-medium text-foreground">
-                          {send.number}
-                        </div>
-                        <div className="table-secondary">{send.quality}</div>
-                      </td>
-                      <td>
-                        <div className="tabular-nums text-muted-foreground">
-                          {fmtDay(send.date)}
-                        </div>
-                        {(send.lotNo || send.allowanceKg) && (
-                          <div className="table-secondary">
-                            {[
-                              send.lotNo ? `Lot ${send.lotNo}` : null,
-                              send.allowanceKg
-                                ? `Allowance +${kgText(send.allowanceKg)}`
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </div>
-                        )}
-                      </td>
-                      <td className="numeric font-medium text-foreground">
-                        {fmtKg(send.netKg)}
-                      </td>
-                      <td className="numeric">
-                        {send.closed ? "Closed" : fmtKg(send.pendingKg)}
-                      </td>
-                    </tr>
-                  ))}
+                  <RegisterWindowRows
+                    items={sendsTableItems}
+                    colSpan={4}
+                    renderRow={(virtualRow) => {
+                      const send = statement.sends[virtualRow.index];
+                      return (
+                        <tr
+                          key={send.id}
+                          data-index={virtualRow.index}
+                          ref={sendsTableWindow.measureElement}
+                        >
+                          <td>
+                            <div className="font-medium text-foreground">
+                              {send.number}
+                            </div>
+                            <div className="table-secondary">
+                              {send.quality}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="tabular-nums text-muted-foreground">
+                              {fmtDay(send.date)}
+                            </div>
+                            {(send.lotNo || send.allowanceKg) && (
+                              <div className="table-secondary">
+                                {[
+                                  send.lotNo ? `Lot ${send.lotNo}` : null,
+                                  send.allowanceKg
+                                    ? `Allowance +${kgText(send.allowanceKg)}`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </div>
+                            )}
+                          </td>
+                          <td className="numeric font-medium text-foreground">
+                            {fmtKg(send.netKg)}
+                          </td>
+                          <td className="numeric">
+                            {send.closed ? "Closed" : fmtKg(send.pendingKg)}
+                          </td>
+                        </tr>
+                      );
+                    }}
+                  />
+                  <RegisterVirtualSpacer
+                    height={sendsTableBottom}
+                    colSpan={4}
+                  />
                 </tbody>
               </table>
             </RegisterTable>
@@ -1169,54 +1286,92 @@ function LedgerSection({
       ) : (
         <RegisterCard>
           {phone ? (
-            <ul className="receipt-cards">
-              {statement.returns.map((ret) => (
-                <li key={ret.outputId} className="receipt-card">
-                  <RegisterCardHeader
-                    quantity={
-                      <div className="receipt-weight">
-                        <span className="receipt-weight-value">
-                          {ret.netKg === null ? (
-                            <MutedValue>Unknown</MutedValue>
-                          ) : (
-                            <>
-                              <span className="receipt-weight-number">
-                                {fmtKg(ret.netKg)}
-                              </span>{" "}
-                              <span className="receipt-weight-unit">kg</span>
-                            </>
-                          )}
+            <>
+              <ul
+                className="receipt-cards register-virtual-list"
+                style={{ height: returnsCardsWindow.getTotalSize() }}
+              >
+                {returnsCardsItems.map((virtualRow) => {
+                  const ret = returnRows[virtualRow.index].row;
+                  return (
+                    <li
+                      key={ret.outputId}
+                      data-index={virtualRow.index}
+                      data-last={
+                        virtualRow.index === returnRows.length - 1
+                          ? ""
+                          : undefined
+                      }
+                      ref={returnsCardsWindow.measureElement}
+                      className="receipt-card"
+                      style={{
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    >
+                      <RegisterCardHeader
+                        quantity={
+                          <div className="receipt-weight">
+                            <span className="receipt-weight-value">
+                              {ret.netKg === null ? (
+                                <MutedValue>Unknown</MutedValue>
+                              ) : (
+                                <>
+                                  <span className="receipt-weight-number">
+                                    {fmtKg(ret.netKg)}
+                                  </span>{" "}
+                                  <span className="receipt-weight-unit">
+                                    kg
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                            <p className="receipt-weight-stock">
+                              {ret.gainKg !== null
+                                ? `Gain yarn ${kgText(ret.gainKg)}`
+                                : QC_LABEL[ret.qcStatus]}
+                            </p>
+                          </div>
+                        }
+                      >
+                        <span className="receipt-title">
+                          {ret.challanNo || "No challan"} · {ret.quality}
                         </span>
-                        <p className="receipt-weight-stock">
-                          {ret.gainKg !== null
-                            ? `Gain yarn ${kgText(ret.gainKg)}`
-                            : QC_LABEL[ret.qcStatus]}
-                        </p>
-                      </div>
-                    }
-                  >
-                    <span className="receipt-title">
-                      {ret.challanNo || "No challan"} · {ret.quality}
-                    </span>
-                  </RegisterCardHeader>
-                  <RegisterCardFacts
-                    facts={[
-                      fmtDay(ret.date),
-                      ret.shadeLabel,
-                      ret.lotNo ? `Lot ${ret.lotNo}` : null,
-                      ret.workerInvoiceNo
-                        ? `Invoice ${ret.workerInvoiceNo}`
-                        : null,
-                      ret.sendNumbers.length > 0
-                        ? `Against ${ret.sendNumbers.join(", ")}`
-                        : "Needs matching",
-                    ]}
-                  />
-                </li>
-              ))}
-            </ul>
+                      </RegisterCardHeader>
+                      <RegisterCardFacts
+                        facts={[
+                          fmtDay(ret.date),
+                          ret.shadeLabel,
+                          ret.lotNo ? `Lot ${ret.lotNo}` : null,
+                          ret.workerInvoiceNo
+                            ? `Invoice ${ret.workerInvoiceNo}`
+                            : null,
+                          ret.sendNumbers.length > 0
+                            ? `Against ${ret.sendNumbers.join(", ")}`
+                            : "Needs matching",
+                        ]}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+              <RegisterRevealEnd
+                shown={returnRows.length}
+                total={returnRows.length}
+                sentinelRef={returnsSentinelRef}
+              />
+            </>
           ) : (
-            <RegisterTable label="Returned by worker">
+            <RegisterTable
+              label="Returned by worker"
+              criteriaKey={key}
+              footer={
+                <RegisterRevealEnd
+                  shown={returnRows.length}
+                  total={returnRows.length}
+                  sentinelRef={returnsSentinelRef}
+                />
+              }
+            >
               <table className="data-table job-table">
                 <thead>
                   <tr>
@@ -1230,55 +1385,70 @@ function LedgerSection({
                   </tr>
                 </thead>
                 <tbody>
-                  {statement.returns.map((ret) => (
-                    <tr key={ret.outputId}>
-                      <td>
-                        <div className="font-medium text-foreground">
-                          {ret.challanNo || "No challan"}
-                        </div>
-                        {ret.workerInvoiceNo && (
-                          <div className="table-secondary">
-                            Invoice {ret.workerInvoiceNo}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <div className="text-foreground">{ret.quality}</div>
-                        {ret.shadeLabel && (
-                          <div className="table-secondary">
-                            {ret.shadeLabel}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <div className="tabular-nums text-muted-foreground">
-                          {fmtDay(ret.date)}
-                        </div>
-                        <div className="table-secondary">
-                          {[
-                            ret.lotNo ? `Lot ${ret.lotNo}` : null,
-                            ret.sendNumbers.length > 0
-                              ? `Against ${ret.sendNumbers.join(", ")}`
-                              : "Needs matching",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                      </td>
-                      <td className="numeric font-medium text-foreground">
-                        {ret.netKg === null ? (
-                          <MutedValue>Unknown</MutedValue>
-                        ) : (
-                          fmtKg(ret.netKg)
-                        )}
-                      </td>
-                      <td>
-                        {ret.gainKg !== null
-                          ? `Gain yarn ${kgText(ret.gainKg)}`
-                          : QC_LABEL[ret.qcStatus]}
-                      </td>
-                    </tr>
-                  ))}
+                  <RegisterWindowRows
+                    items={returnsTableItems}
+                    colSpan={5}
+                    renderRow={(virtualRow) => {
+                      const ret = returnRows[virtualRow.index].row;
+                      return (
+                        <tr
+                          key={ret.outputId}
+                          data-index={virtualRow.index}
+                          ref={returnsTableWindow.measureElement}
+                        >
+                          <td>
+                            <div className="font-medium text-foreground">
+                              {ret.challanNo || "No challan"}
+                            </div>
+                            {ret.workerInvoiceNo && (
+                              <div className="table-secondary">
+                                Invoice {ret.workerInvoiceNo}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="text-foreground">{ret.quality}</div>
+                            {ret.shadeLabel && (
+                              <div className="table-secondary">
+                                {ret.shadeLabel}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="tabular-nums text-muted-foreground">
+                              {fmtDay(ret.date)}
+                            </div>
+                            <div className="table-secondary">
+                              {[
+                                ret.lotNo ? `Lot ${ret.lotNo}` : null,
+                                ret.sendNumbers.length > 0
+                                  ? `Against ${ret.sendNumbers.join(", ")}`
+                                  : "Needs matching",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </div>
+                          </td>
+                          <td className="numeric font-medium text-foreground">
+                            {ret.netKg === null ? (
+                              <MutedValue>Unknown</MutedValue>
+                            ) : (
+                              fmtKg(ret.netKg)
+                            )}
+                          </td>
+                          <td>
+                            {ret.gainKg !== null
+                              ? `Gain yarn ${kgText(ret.gainKg)}`
+                              : QC_LABEL[ret.qcStatus]}
+                          </td>
+                        </tr>
+                      );
+                    }}
+                  />
+                  <RegisterVirtualSpacer
+                    height={returnsTableBottom}
+                    colSpan={5}
+                  />
                 </tbody>
               </table>
             </RegisterTable>
@@ -1471,6 +1641,33 @@ function SettlementsSection({
       </Badge>
     ) : null;
 
+  // Window the settlement list like the registers (phone cards and wide
+  // table share one reveal-end sentinel inside the register card).
+  const settlementsSentinelRef = useRef<HTMLDivElement>(null);
+  const settlementsTableWindow = useRegisterWindow(
+    statement.settlements,
+    settlementsSentinelRef,
+    TABLE_ROW_ESTIMATE,
+    {
+      enabled: !phone && statement.settlements.length > 0,
+      windowKey: `${statementKey(statement)}|settlements`,
+    },
+  );
+  const settlementsCardsWindow = useRegisterWindow(
+    statement.settlements,
+    settlementsSentinelRef,
+    132,
+    {
+      enabled: phone && statement.settlements.length > 0,
+      windowKey: `${statementKey(statement)}|settlements`,
+    },
+  );
+  const settlementsTableItems = settlementsTableWindow.getVirtualItems();
+  const settlementsTableBottom =
+    settlementsTableWindow.getTotalSize() -
+    (settlementsTableItems.at(-1)?.end ?? 0);
+  const settlementsCardsItems = settlementsCardsWindow.getVirtualItems();
+
   return (
     <section
       className="register-section"
@@ -1501,43 +1698,79 @@ function SettlementsSection({
       ) : (
         <RegisterCard>
           {phone ? (
-            <ul className="receipt-cards">
-              {statement.settlements.map((item) => (
-                <li key={item.id} className="receipt-card">
-                  <RegisterCardHeader
-                    quantity={
-                      <div className="receipt-weight">
-                        <span className="receipt-weight-value">
-                          <span className="receipt-weight-number">
-                            {fmtKg(item.kg)}
-                          </span>{" "}
-                          <span className="receipt-weight-unit">kg</span>
+            <>
+              <ul
+                className="receipt-cards register-virtual-list"
+                style={{ height: settlementsCardsWindow.getTotalSize() }}
+              >
+                {settlementsCardsItems.map((virtualRow) => {
+                  const item = statement.settlements[virtualRow.index];
+                  return (
+                    <li
+                      key={item.id}
+                      data-index={virtualRow.index}
+                      data-last={
+                        virtualRow.index === statement.settlements.length - 1
+                          ? ""
+                          : undefined
+                      }
+                      ref={settlementsCardsWindow.measureElement}
+                      className="receipt-card"
+                      style={{
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    >
+                      <RegisterCardHeader
+                        quantity={
+                          <div className="receipt-weight">
+                            <span className="receipt-weight-value">
+                              <span className="receipt-weight-number">
+                                {fmtKg(item.kg)}
+                              </span>{" "}
+                              <span className="receipt-weight-unit">kg</span>
+                            </span>
+                          </div>
+                        }
+                      >
+                        <span className="receipt-title">
+                          {item.quality}
+                          {item.shadeLabel ? ` · ${item.shadeLabel}` : ""}
                         </span>
-                      </div>
-                    }
-                  >
-                    <span className="receipt-title">
-                      {item.quality}
-                      {item.shadeLabel ? ` · ${item.shadeLabel}` : ""}
-                    </span>
-                  </RegisterCardHeader>
-                  <RegisterCardFacts
-                    facts={[
-                      SETTLEMENT_KIND[item.kind].label,
-                      fmtDateTime(item.updatedAt),
-                      item.notes,
-                    ]}
-                  />
-                  {(item.status === "reversed" || canReverseItem(item)) && (
-                    <RegisterCardActions status={reversedBadge(item)}>
-                      {reverseButton(item)}
-                    </RegisterCardActions>
-                  )}
-                </li>
-              ))}
-            </ul>
+                      </RegisterCardHeader>
+                      <RegisterCardFacts
+                        facts={[
+                          SETTLEMENT_KIND[item.kind].label,
+                          fmtDateTime(item.updatedAt),
+                          item.notes,
+                        ]}
+                      />
+                      {(item.status === "reversed" || canReverseItem(item)) && (
+                        <RegisterCardActions status={reversedBadge(item)}>
+                          {reverseButton(item)}
+                        </RegisterCardActions>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <RegisterRevealEnd
+                shown={statement.settlements.length}
+                total={statement.settlements.length}
+                sentinelRef={settlementsSentinelRef}
+              />
+            </>
           ) : (
-            <RegisterTable label="Shortage and surplus settlements">
+            <RegisterTable
+              label="Shortage and surplus settlements"
+              criteriaKey={statementKey(statement)}
+              footer={
+                <RegisterRevealEnd
+                  shown={statement.settlements.length}
+                  total={statement.settlements.length}
+                  sentinelRef={settlementsSentinelRef}
+                />
+              }
+            >
               <table className="data-table job-table">
                 <thead>
                   <tr>
@@ -1558,49 +1791,66 @@ function SettlementsSection({
                   </tr>
                 </thead>
                 <tbody>
-                  {statement.settlements.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        <div className="font-medium text-foreground">
-                          {item.quality}
-                        </div>
-                        {item.shadeLabel && (
-                          <div className="table-secondary">
-                            {item.shadeLabel}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <div className="flex flex-wrap items-center gap-(--space-inline)">
-                          <span className="text-foreground">
-                            {SETTLEMENT_KIND[item.kind].label}
-                          </span>
-                          {reversedBadge(item)}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="tabular-nums text-muted-foreground">
-                          {fmtDateTime(item.updatedAt)}
-                        </div>
-                        {item.notes && (
-                          <div className="table-secondary">{item.notes}</div>
-                        )}
-                      </td>
-                      <td className="numeric font-medium text-foreground">
-                        {fmtKg(item.kg)}
-                      </td>
-                      {canSettle && (
-                        <td
-                          className="register-col-actions text-right"
-                          data-actions=""
+                  <RegisterWindowRows
+                    items={settlementsTableItems}
+                    colSpan={canSettle ? 5 : 4}
+                    renderRow={(virtualRow) => {
+                      const item = statement.settlements[virtualRow.index];
+                      return (
+                        <tr
+                          key={item.id}
+                          data-index={virtualRow.index}
+                          ref={settlementsTableWindow.measureElement}
                         >
-                          <div className="register-row-actions">
-                            {reverseButton(item)}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
+                          <td>
+                            <div className="font-medium text-foreground">
+                              {item.quality}
+                            </div>
+                            {item.shadeLabel && (
+                              <div className="table-secondary">
+                                {item.shadeLabel}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="flex flex-wrap items-center gap-(--space-inline)">
+                              <span className="text-foreground">
+                                {SETTLEMENT_KIND[item.kind].label}
+                              </span>
+                              {reversedBadge(item)}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="tabular-nums text-muted-foreground">
+                              {fmtDateTime(item.updatedAt)}
+                            </div>
+                            {item.notes && (
+                              <div className="table-secondary">
+                                {item.notes}
+                              </div>
+                            )}
+                          </td>
+                          <td className="numeric font-medium text-foreground">
+                            {fmtKg(item.kg)}
+                          </td>
+                          {canSettle && (
+                            <td
+                              className="register-col-actions text-right"
+                              data-actions=""
+                            >
+                              <div className="register-row-actions">
+                                {reverseButton(item)}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    }}
+                  />
+                  <RegisterVirtualSpacer
+                    height={settlementsTableBottom}
+                    colSpan={canSettle ? 5 : 4}
+                  />
                 </tbody>
               </table>
             </RegisterTable>
@@ -2505,26 +2755,13 @@ export default function JobReconciliationPage() {
   );
   useWorkLayerMemory(rootRef, layers.length);
 
-  const masterDetails = useQuery({
-    queryKey: ["job-work", accountKey, "statement-masters"],
+  // Colours come from the canonical summary query (picker fields only);
+  // the company master is read at print time in handlePrintStatement,
+  // never as an eager page load for a report that may never print.
+  const colorsQuery = useQuery({
+    ...masterListQuery(accountKey, "color", { summary: true }),
     enabled: Boolean(accountKey),
-    queryFn: async ({ signal }) => {
-      const [colorRes, companyRes] = await Promise.all([
-        listMasterRecords("color", signal),
-        listMasterRecords("company", signal),
-      ]);
-      return {
-        colors: colorRes.records.filter((r) => r.kind === "color"),
-        companies: companyRes.records.filter((r) => r.kind === "company"),
-      };
-    },
   });
-  const activeCompanyMaster = useMemo(
-    () =>
-      masterDetails.data?.companies.find((c) => c.id === activeCompanyId) ??
-      null,
-    [masterDetails.data, activeCompanyId],
-  );
 
   const [month, setMonth] = useState(() => currentYearMonth());
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | undefined>(
@@ -2609,11 +2846,13 @@ export default function JobReconciliationPage() {
 
   const colorOptions = useMemo<PickerOption[]>(
     () =>
-      (masterDetails.data?.colors ?? []).map((c) => ({
-        id: c.id,
-        name: c.code ? `${c.code} ${c.name}` : c.name,
-      })),
-    [masterDetails.data],
+      (colorsQuery.data?.records ?? [])
+        .filter((c) => c.kind === "color")
+        .map((c) => ({
+          id: c.id,
+          name: c.code ? `${c.code} ${c.name}` : c.name,
+        })),
+    [colorsQuery.data],
   );
 
   const workerPickerOptions = useMemo<PickerOption[]>(
@@ -2643,6 +2882,11 @@ export default function JobReconciliationPage() {
   const handlePrintStatement = async () => {
     if (!statement) return;
     try {
+      const companyRes = await appQueryClient.fetchQuery(
+        masterListQuery(accountKey, "company"),
+      );
+      const activeCompanyMaster =
+        companyRes.records.find((c) => c.id === activeCompanyId) ?? null;
       await printJobReconciliation(
         statement,
         activeCompanyMaster,
@@ -3021,7 +3265,7 @@ export default function JobReconciliationPage() {
                           if (id) chooseWorker(id, true);
                         }}
                         options={workerPickerOptions}
-                        placeholder="Choose a worker"
+                        placeholder="Choose worker"
                       />
                     ) : workers.length > 0 ? (
                       <Field>

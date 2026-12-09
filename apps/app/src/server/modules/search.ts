@@ -25,10 +25,6 @@ import type {
 } from "@kataria-syntex/shared/search-core";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
-import {
-  challanRecordSchema,
-  packingRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
 import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
@@ -64,6 +60,22 @@ const likePattern = (q: string) =>
   `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
 type Person = { role: string; workRole: WorkRoleAccess | null };
 type Query = { company?: string; q: string; category?: ServerSearchCategory };
+
+/** Box numbers extracted as a JSON array text, read back as plain strings. */
+function parseBoxNos(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (value): value is string =>
+            typeof value === "string" && Boolean(value),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   delivery: "Delivery",
@@ -399,7 +411,26 @@ export async function searchWorkspaceData(
             .select({
               id: operationRecords.id,
               date: operationRecords.date,
-              data: operationRecords.data,
+              // Only the hit title, subtitle, and badge fields travel, so
+              // extract them instead of parsing the whole packing record.
+              lotNo: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.lotNo'))`,
+              denier: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.denier'))`,
+              colorLabel: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.colorLabel'))`,
+              rejectBoxes: sql<
+                number | null
+              >`cast(json_extract(${operationRecords.data}, '$.rejectBoxes') as signed)`,
+              totalBoxes: sql<
+                number | null
+              >`cast(json_extract(${operationRecords.data}, '$.totalBoxes') as signed)`,
+              boxNos: sql<
+                string | null
+              >`cast(json_extract(${operationRecords.data}, '$.boxes[*].boxNo') as char)`,
             })
             .from(operationRecords)
             .where(
@@ -422,28 +453,29 @@ export async function searchWorkspaceData(
             .orderBy(desc(operationRecords.date), desc(operationRecords.id))
             .limit(6);
           return rows.map((row) => {
-            const record = packingRecordSchema.parse(JSON.parse(row.data));
-            const boxes = record.boxes.map((box) => box.boxNo).filter(Boolean);
+            const boxes = parseBoxNos(row.boxNos);
             const firstBox = boxes[0] ?? "";
             const lastBox = boxes[boxes.length - 1] ?? firstBox;
             const boxSpan =
               firstBox === lastBox ? firstBox : `${firstBox}\u2013${lastBox}`;
+            const rejectBoxes = row.rejectBoxes ?? 0;
+            const totalBoxes = row.totalBoxes ?? 0;
             return {
               id: row.id,
               category: "packing",
-              title: record.lotNo || boxSpan || "Packing entry",
+              title: row.lotNo || boxSpan || "Packing entry",
               subtitle:
                 [
-                  record.lotNo && boxSpan ? boxSpan : null,
-                  record.denier || record.colorLabel || null,
+                  row.lotNo && boxSpan ? boxSpan : null,
+                  row.denier || row.colorLabel || null,
                   fmtDay(row.date),
                 ]
                   .filter(Boolean)
                   .join(" \u00b7 ") || undefined,
               badge:
-                record.rejectBoxes > 0
-                  ? `${record.rejectBoxes} ${record.rejectBoxes === 1 ? "reject" : "rejects"}`
-                  : `${record.totalBoxes} ${record.totalBoxes === 1 ? "box" : "boxes"}`,
+                rejectBoxes > 0
+                  ? `${rejectBoxes} ${rejectBoxes === 1 ? "reject" : "rejects"}`
+                  : `${totalBoxes} ${totalBoxes === 1 ? "box" : "boxes"}`,
               href: `/packing?task=view:${row.id}`,
             };
           });
@@ -457,7 +489,20 @@ export async function searchWorkspaceData(
             .select({
               id: operationRecords.id,
               date: operationRecords.date,
-              data: operationRecords.data,
+              // Only the hit title, subtitle, and badge fields travel, so
+              // extract them instead of parsing the whole challan record.
+              challanNo: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
+              partyName: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
+              challanType: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.challanType'))`,
+              customHeading: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
             })
             .from(operationRecords)
             .where(
@@ -496,19 +541,22 @@ export async function searchWorkspaceData(
             .orderBy(desc(operationRecords.date), desc(operationRecords.id))
             .limit(6);
           return rows.map((row) => {
-            const record = challanRecordSchema.parse(JSON.parse(row.data));
             return {
               id: row.id,
               category: "challans",
-              title: record.challanNo,
+              title: row.challanNo ?? "",
               subtitle:
-                [record.partyName, fmtDay(row.date)]
+                [row.partyName, fmtDay(row.date)]
                   .filter(Boolean)
                   .join(" \u00b7 ") || undefined,
               badge:
-                record.challanType === "custom"
-                  ? record.customHeading || CHALLAN_TYPE_LABELS.custom
-                  : CHALLAN_TYPE_LABELS[record.challanType],
+                row.challanType === "custom"
+                  ? row.customHeading || CHALLAN_TYPE_LABELS.custom
+                  : row.challanType
+                    ? CHALLAN_TYPE_LABELS[
+                        row.challanType as ChallanRecord["challanType"]
+                      ]
+                    : undefined,
               href: `/challans?task=view:${row.id}`,
             };
           });

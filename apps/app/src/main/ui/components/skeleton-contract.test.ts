@@ -181,10 +181,11 @@ test("loading sources stay on the shared skeleton contract", () => {
   );
 
   // The protected routes boot straight into the shared skeletons; no route
-  // defines its own splash screen.
+  // defines its own splash screen. The sign-in page renders its skeleton
+  // itself while auth resolves, so the boot mounts one skeleton tree.
   const protectedRoute = readSource("protected-route.tsx");
   expect(protectedRoute).not.toContain("Splash");
-  expect(protectedRoute).toContain("AuthSkeleton");
+  expect(readSource("..", "pages", "auth.tsx")).toContain("AuthSkeleton");
 
   // The Skeleton component's cycle and the CSS pulse are one value: a phase
   // computed against a stale cycle desynchronizes every remounted skeleton.

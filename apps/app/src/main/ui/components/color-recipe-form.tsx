@@ -66,6 +66,7 @@ import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
@@ -432,30 +433,28 @@ export function ColorRecipeForm({
   >({});
   const [itemSheet, setItemSheet] = useState<IngredientSheetState | null>(null);
 
-  // Serialized once per change instead of on every keystroke render.
   const snapshot = useMemo(
-    () =>
-      JSON.stringify([
-        colorId,
-        shadeName,
-        shadeCode,
-        isDark,
-        yarnName,
-        yarnType,
-        labDipRef,
-        timeMinutes,
-        temperatureC,
-        liquorRatio,
-        bathPh,
-        targetBatchKg,
-        steps,
-        // Compared as grams per kg, so switching the unit alone is not a change.
-        items.map((row) => [
-          row.name,
-          row.role,
-          gramsPerKgFromDoseText(row.dose, unit),
-        ]),
+    () => [
+      colorId,
+      shadeName,
+      shadeCode,
+      isDark,
+      yarnName,
+      yarnType,
+      labDipRef,
+      timeMinutes,
+      temperatureC,
+      liquorRatio,
+      bathPh,
+      targetBatchKg,
+      steps,
+      // Compared as grams per kg, so switching the unit alone is not a change.
+      items.map((row) => [
+        row.name,
+        row.role,
+        gramsPerKgFromDoseText(row.dose, unit),
       ]),
+    ],
     [
       colorId,
       shadeName,
@@ -476,7 +475,7 @@ export function ColorRecipeForm({
   );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
-    snapshot !== baseline,
+    isSnapshotDirty(baseline, snapshot),
     onBack,
   );
 
@@ -757,7 +756,7 @@ export function ColorRecipeForm({
             label="Denier / quality"
             value={yarnName.trim() || null}
             options={qualityOptions}
-            placeholder="Choose the quality"
+            placeholder="Choose quality"
             required
             addLabel="Add quality"
             onAdd={async (name) => (await addQuality(name)).name}

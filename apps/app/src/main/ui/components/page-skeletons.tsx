@@ -224,14 +224,18 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
  * here rather than imported so the boot chunk keeps the month picker's
  * popover modules out.
  */
+const MONTH_FORMAT = new Intl.DateTimeFormat("en-IN", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 function formatCurrentMonth(): string {
   const match = /^(\d{4})-(\d{2})$/.exec(currentYearMonth());
   if (!match) return "";
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  return MONTH_FORMAT.format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];

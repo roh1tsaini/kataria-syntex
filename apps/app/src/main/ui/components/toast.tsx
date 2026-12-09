@@ -71,6 +71,9 @@ const SWIPE_DISTANCE = 72;
 const SWIPE_VELOCITY = 0.5;
 /** A mouse leaving the stack collapses it only after this pause. */
 const LEAVE_DELAY = 150;
+/** Hover opens the deck after this pause, so a click that lands first pins
+ *  the stack instead of chasing the footer button the hover just swapped. */
+const ENTER_DELAY = 120;
 /** A tapped-open stack folds back by itself after this long untouched. */
 const PINNED_IDLE = 10000;
 /** Deck layers drawn beneath the visible notices. */
@@ -335,6 +338,13 @@ export const Toaster = memo(function Toaster() {
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  // A tap's compatibility mouse events arrive right after its touchend. An
+  // emulated mouseenter there would expand the deck on hover and swap the
+  // footer button under the tap, so the tap folds instead of opening.
+  const lastTouchEndRef = useRef(0);
+  const enterTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
   const limit = docked ? MAX_DOCKED_TOASTS : MAX_VISIBLE_TOASTS;
   const live = items.filter((notice) => !notice.closing);
@@ -369,6 +379,7 @@ export const Toaster = memo(function Toaster() {
   useEffect(
     () => () => {
       clearTimeout(leaveTimer.current);
+      clearTimeout(enterTimer.current);
       (["pointer", "focus", "pinned", "drag"] as const).forEach((reason) =>
         setToastPaused(reason, false),
       );
@@ -615,13 +626,22 @@ export const Toaster = memo(function Toaster() {
           className="toast-region"
           data-docked={docked || undefined}
           onKeyDown={onKeyDown}
+          onTouchEndCapture={() => {
+            lastTouchEndRef.current = performance.now();
+          }}
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse") return;
+            if (performance.now() - lastTouchEndRef.current < 600) return;
             clearTimeout(leaveTimer.current);
-            holdPointer(true);
+            clearTimeout(enterTimer.current);
+            enterTimer.current = setTimeout(
+              () => holdPointer(true),
+              ENTER_DELAY,
+            );
           }}
           onPointerLeave={(event) => {
             if (event.pointerType !== "mouse") return;
+            clearTimeout(enterTimer.current);
             clearTimeout(leaveTimer.current);
             leaveTimer.current = setTimeout(
               () => holdPointer(false),

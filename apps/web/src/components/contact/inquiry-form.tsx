@@ -9,13 +9,13 @@ import {
   type ReactNode,
 } from "react";
 import { CircleCheck } from "lucide-react";
+import { cn } from "@kataria-syntex/shared/cn";
 import {
-  cn,
   INQUIRY_MAX_BYTES,
   inquirySchema,
-  products,
   type InquiryInput,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/validation";
+import { products } from "@kataria-syntex/shared/products";
 import { ShadeSample } from "@/components/contact/shade-sample";
 import { Button } from "@/components/ui/button";
 import { copy } from "@/content/copy";

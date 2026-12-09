@@ -1,7 +1,7 @@
 import {
   SHARED_LINK_CODE_PATTERN,
   type SharedChallan,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/shared-documents";
 import { z } from "zod";
 
 /**

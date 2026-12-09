@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { Container } from "@/components/ui/container";
 
 type Tone = "default" | "surface" | "sunken" | "dark";

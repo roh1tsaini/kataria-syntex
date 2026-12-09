@@ -1,24 +1,24 @@
-import { lazy, memo, Suspense, useMemo, useState } from "react";
-import { Building2, ChevronDown, Plus } from "lucide-react";
-import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { lazy, memo, Suspense, useMemo, useRef, useState } from "react";
+import { Building2, ChevronDown } from "lucide-react";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
-import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
-const loadThinCreateDialog = () =>
-  import("@/ui/components/ui/picker").then((m) => ({
-    default: m.ThinCreateDialog,
-  }));
-const ThinCreateDialog = lazy(loadThinCreateDialog);
-// The company form opens from the list's footer, so its chunk warms on the
-// hover or focus that precedes the tap.
-const prefetchThinCreateDialog = () => {
-  void loadThinCreateDialog().catch(() => {});
-};
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { cn } from "@/ui/lib/cn";
-import { blockWorkNavigation } from "@/ui/lib/save-guard";
+
+// The company list menu (the select overlay family) mounts only when the
+// switcher first opens, so it stays off the shell's first paint. The trigger
+// pill below is the static fallback while the chunk loads, warmed on the
+// hover or focus that precedes the tap.
+const loadCompanySelect = () =>
+  import("@/ui/components/company-select").then((m) => ({
+    default: m.CompanySelect,
+  }));
+const prefetchCompanySelect = () => {
+  void loadCompanySelect().catch(() => {});
+};
 
 /**
  * The active company, switched from the sidebar or phone navigation menu.
@@ -36,7 +36,13 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
   const addCompany = useMasters((s) => s.addCompany);
   const [open, setOpen] = useState(false);
-  const [thinOpen, setThinOpen] = useState(false);
+  const [wantMenu, setWantMenu] = useState(false);
+  // A failed chunk drops back to the pill and retries on the next press,
+  // under a fresh lazy component (a rejected lazy never re-imports).
+  const [CompanySelect, setCompanySelect] = useState(() =>
+    lazy(loadCompanySelect),
+  );
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const companyItems = useMemo(
     () => companies.map(({ id, name }) => ({ value: id, label: name })),
     [companies],
@@ -48,16 +54,35 @@ export const CompanySwitcher = memo(function CompanySwitcher({
 
   const trigger = (
     <Button
+      ref={triggerRef}
       variant={drawer ? "outline" : "ghost"}
       shape={drawer ? "capsule" : "control"}
       // The pill truncates a long name, so the tooltip always carries the full
       // one, matching the accessible label in both the sidebar and the drawer.
       title={`Company: ${label}`}
       aria-label={`Company: ${label}`}
+      // Until the select chunk lands this pill is the trigger, so it carries
+      // the combobox contract the loaded trigger owns; the primitive takes
+      // these over once it renders the same element.
+      role="combobox"
+      aria-haspopup="listbox"
+      aria-expanded={false}
       className={cn(
         "company-switcher",
         drawer ? "company-switcher-drawer" : "company-switcher-sidebar",
       )}
+      onPointerEnter={prefetchCompanySelect}
+      onFocus={prefetchCompanySelect}
+      onClick={() => {
+        setWantMenu(true);
+        setOpen(true);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        setWantMenu(true);
+        setOpen(true);
+      }}
     >
       <span className="company-switcher-mark" aria-hidden>
         <Building2 />
@@ -69,74 +94,32 @@ export const CompanySwitcher = memo(function CompanySwitcher({
     </Button>
   );
 
+  if (!wantMenu) return trigger;
   return (
-    <>
-      <Select
-        items={companyItems}
-        value={active?.id ?? null}
-        open={open}
-        onOpenChange={setOpen}
-        sheetTitle="Choose company"
-        sheetForceOverlay={drawer}
-        onValueChange={(next) => {
-          // Switching is fine with no unfinished work; a pending save or an
-          // open work page keeps the current company and its draft.
-          if (blockWorkNavigation()) return;
-          setOpen(false);
-          if (next) setActiveCompany(next);
-        }}
-      >
-        <SelectPrimitive.Trigger render={trigger} />
-        <SelectContent
-          align={drawer ? "end" : "start"}
-          alignItemWithTrigger={false}
-          footer={
-            <div className="mt-1 border-t border-border pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                shape="control"
-                className="w-full justify-start gap-2 rounded-(--radius-menu-item) px-3 font-medium text-foreground"
-                onPointerEnter={prefetchThinCreateDialog}
-                onFocus={prefetchThinCreateDialog}
-                onClick={() => {
-                  // A newly created company becomes the active one; keep
-                  // unfinished work from losing its context with this switch.
-                  if (blockWorkNavigation()) return;
-                  setOpen(false);
-                  setThinOpen(true);
-                }}
-              >
-                <Plus aria-hidden />
-                Add company
-              </Button>
-            </div>
-          }
-        >
-          {companies.length === 0 && (
-            <p className="px-3 py-2 text-muted-foreground">
-              No company yet. Add one to start entering stock.
-            </p>
-          )}
-          {companies.map((company) => (
-            <SelectItem key={company.id} value={company.id}>
-              {company.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {thinOpen && (
-        <Suspense fallback={null}>
-          <ThinCreateDialog
-            open={thinOpen}
-            onOpenChange={setThinOpen}
-            title="Add company"
-            onSubmit={async (name) => {
-              await addCompany(name);
-            }}
-          />
-        </Suspense>
-      )}
-    </>
+    <LazyLoadBoundary
+      fallback={trigger}
+      onError={() => {
+        setOpen(false);
+        setWantMenu(false);
+        setCompanySelect(() => lazy(loadCompanySelect));
+      }}
+    >
+      <Suspense fallback={trigger}>
+        <CompanySelect
+          open={open}
+          onOpenChange={setOpen}
+          trigger={trigger}
+          triggerRef={triggerRef}
+          drawer={drawer}
+          companies={companies}
+          companyItems={companyItems}
+          activeId={active?.id ?? null}
+          onPick={setActiveCompany}
+          onAddCompany={async (name) => {
+            await addCompany(name);
+          }}
+        />
+      </Suspense>
+    </LazyLoadBoundary>
   );
 });

@@ -1,16 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Download } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
 import type { AuthConfig, SignInRequest } from "@kataria-syntex/shared/auth";
-import { openDemoSession } from "@/lib/business-api";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
-import { OwnerEnrollmentForm } from "@/ui/components/owner-enrollment-form";
-import { QrLoginPanel } from "@/ui/components/qr-login-panel";
 import { StaffSignIn } from "@/ui/components/staff-sign-in";
+// The owner steps paint only after the staff step hands over, so their
+// chunks (the QR panel's select, the enrollment form) stay off the staff
+// sign-in's first paint; the step buttons below warm them on hover/focus.
+const loadOwnerEnrollmentForm = () =>
+  import("@/ui/components/owner-enrollment-form").then((m) => ({
+    default: m.OwnerEnrollmentForm,
+  }));
+const OwnerEnrollmentForm = lazy(loadOwnerEnrollmentForm);
+const loadQrLoginPanel = () =>
+  import("@/ui/components/qr-login-panel").then((m) => ({
+    default: m.QrLoginPanel,
+  }));
+const QrLoginPanel = lazy(loadQrLoginPanel);
+const preloadOwnerSteps = () => {
+  void loadOwnerEnrollmentForm().catch(() => {});
+  void loadQrLoginPanel().catch(() => {});
+};
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -24,6 +38,7 @@ import {
   CardTitle,
 } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
+import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import "@/ui/styles/signed-out.css";
 
 type AuthStep = "staff" | "owner" | "setup";
@@ -49,6 +64,7 @@ export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
   const start = useAuth((s) => s.startQrLogin);
   const user = useAuth((s) => s.user);
+  const authLoading = useAuth((s) => s.status === "loading");
   const authed = useAuth((s) => s.status === "authed");
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -111,6 +127,9 @@ export function AuthPage() {
     setBusy(true);
     setError(null);
     try {
+      // The API client loads only when the sample workspace actually opens,
+      // so the sign-in screen never parses it (or its schemas) to paint.
+      const { openDemoSession } = await import("@/lib/business-api");
       await openDemoSession();
       await useAuth.getState().bootstrap();
       navigate(safeNextPath(params.get("next")), { replace: true });
@@ -142,6 +161,22 @@ export function AuthPage() {
     }
   }
   const copy = STEP_COPY[page];
+  // The lazy owner steps borrow the settings row's shape while their chunk
+  // loads, so the keyed step keeps a body (and its entrance) instead of
+  // animating an empty box and jumping height when the panel lands.
+  const stepLoading = (
+    <div
+      className="flex flex-col items-center justify-center gap-3 py-6 text-center text-muted-foreground"
+      role="status"
+    >
+      <Spinner className="size-5" aria-hidden />
+      <p className="text-(length:--text-body)">Loading…</p>
+    </div>
+  );
+  // Auth still resolving: the shared sign-in skeleton is the page's own
+  // first frame, so the boot mounts one skeleton tree, not the Suspense
+  // fallback's tree beside a second one from the route guard.
+  if (authLoading) return <AuthSkeleton />;
   return (
     <main className="auth-page">
       <header className="public-page-header">
@@ -191,20 +226,24 @@ export function AuthPage() {
                   ) : page === "staff" ? (
                     <StaffSignIn siteKey={config.turnstileSiteKey} />
                   ) : page === "setup" ? (
-                    <OwnerEnrollmentForm
-                      siteKey={config.turnstileSiteKey}
-                      onBusyChange={setBusy}
-                      onConfirmed={() =>
-                        navigate(safeNextPath(params.get("next")), {
-                          replace: true,
-                        })
-                      }
-                    />
+                    <Suspense fallback={stepLoading}>
+                      <OwnerEnrollmentForm
+                        siteKey={config.turnstileSiteKey}
+                        onBusyChange={setBusy}
+                        onConfirmed={() =>
+                          navigate(safeNextPath(params.get("next")), {
+                            replace: true,
+                          })
+                        }
+                      />
+                    </Suspense>
                   ) : request ? (
-                    <QrLoginPanel
-                      request={request}
-                      onRestart={() => changePage("owner")}
-                    />
+                    <Suspense fallback={stepLoading}>
+                      <QrLoginPanel
+                        request={request}
+                        onRestart={() => changePage("owner")}
+                      />
+                    </Suspense>
                   ) : (
                     <>
                       <AuthChallenge
@@ -238,6 +277,8 @@ export function AuthPage() {
                     <Button
                       variant="ghost"
                       disabled={busy}
+                      onPointerEnter={preloadOwnerSteps}
+                      onFocus={preloadOwnerSteps}
                       onClick={() => changePage("owner")}
                     >
                       Owner sign in
@@ -254,6 +295,8 @@ export function AuthPage() {
                       <Button
                         variant="ghost"
                         disabled={busy}
+                        onPointerEnter={preloadOwnerSteps}
+                        onFocus={preloadOwnerSteps}
                         onClick={() => changePage("setup")}
                       >
                         Owner setup or recovery

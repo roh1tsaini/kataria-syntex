@@ -646,6 +646,7 @@
  * instead of pushing the card wider. */
 .job-detail-section > .table-wrap {
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
   scrollbar-width: thin;
 }
 .job-ledger-opening {

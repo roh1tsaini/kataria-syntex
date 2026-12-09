@@ -1,4 +1,4 @@
-import { COMPANY_DETAILS } from "@kataria-syntex/shared";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 
 // The core identity (name, tagline, established year, location, phone,
 // email) comes from packages/shared — the single source of truth for

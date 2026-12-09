@@ -63,6 +63,7 @@ import {
   resolveBatchRawStockSummary,
 } from "./raw-stock";
 import { JobWorkError, jobConeBatches } from "./job-work-calculations";
+import { resolveSendBalance } from "./worker-send-balance";
 
 export { JobWorkError } from "./job-work-calculations";
 
@@ -108,11 +109,58 @@ async function findAvailableJobBatches(db: Database, companyId: string) {
   });
 }
 
+/**
+ * Boolean twin of findAvailableJobBatches: the Sent register only needs to
+ * know whether any factory batch is available, so it reads just the columns
+ * the stock resolver needs and stops at the first available batch instead
+ * of resolving checks for the company's whole history.
+ */
 export async function hasAvailableJobStock(
   db: Database,
   companyId: string,
 ): Promise<boolean> {
-  return (await findAvailableJobBatches(db, companyId)).length > 0;
+  const rows = await db
+    .select({
+      id: batches.id,
+      kg: batches.kg,
+      allocatedKg: batches.allocatedKg,
+      stockRevision: batches.stockRevision,
+      quantityReviewRequired: batches.quantityReviewRequired,
+      allMaterialMoved: batches.allMaterialMoved,
+    })
+    .from(batches)
+    .innerJoin(rawEntries, eq(rawEntries.batchId, batches.id))
+    .where(
+      and(
+        eq(batches.companyId, companyId),
+        eq(batches.holderType, "factory"),
+        eq(batches.holderId, companyId),
+        eq(batches.stage, "raw"),
+        isNull(batches.deletedAt),
+        isNull(rawEntries.deletedAt),
+      ),
+    )
+    .orderBy(desc(rawEntries.date));
+  for (let start = 0; start < rows.length; start += 200) {
+    const chunk = rows.slice(start, start + 200);
+    const checks = await loadLatestRawStockChecks(
+      db,
+      chunk.map((row) => row.id),
+    );
+    for (const row of chunk) {
+      const summary = resolveBatchRawStockSummary(
+        row,
+        checks.get(row.id) ?? null,
+      );
+      if (
+        !summary.allMaterialMoved &&
+        !summary.requiresCheck &&
+        summary.availableKg !== 0
+      )
+        return true;
+    }
+  }
+  return false;
 }
 
 /** Top-level register read: the two owner-name lookups run together. */
@@ -200,18 +248,6 @@ export async function readJobSend(
   return row ? jobSendRecordSchema.parse(JSON.parse(row.data)) : null;
 }
 
-export async function listJobSends(
-  db: Db,
-  companyId: string,
-): Promise<JobSend[]> {
-  const rows = await db
-    .select({ data: jobSends.data })
-    .from(jobSends)
-    .where(eq(jobSends.companyId, companyId))
-    .orderBy(desc(jobSends.date), desc(jobSends.createdAt));
-  return rows.map((row) => jobSendRecordSchema.parse(JSON.parse(row.data)));
-}
-
 export async function listJobSendsRegister(
   db: Database,
   criteria: JobSendListCriteria,
@@ -251,7 +287,6 @@ export async function listJobSendsRegister(
       ),
     ),
   );
-  const criteriaCondition = criteriaFilter ?? sql`true`;
   const sortField = {
     date: jobSends.date,
     workerName: sql<string>`lower(${workerNameExpr})`,
@@ -280,7 +315,11 @@ export async function listJobSendsRegister(
       : registerAfter(sortField, direction, value, tie, sort === "pendingKg");
   })();
 
-  const [found, counts, workers, stockAvailable] = await Promise.all([
+  // The total counts the whole company register; every other figure counts
+  // only rows passing worker, status, and search, so that predicate belongs
+  // in WHERE. Both queries keep the original joins and aggregates, with the
+  // criteria gate dropped from the matching one.
+  const [found, totals, matched, workers, stockAvailable] = await Promise.all([
     db
       .select({
         data: jobSends.data,
@@ -306,38 +345,39 @@ export async function listJobSendsRegister(
       )
       .limit(REGISTER_BATCH + 1),
     db
+      .select({ total: count() })
+      .from(jobSends)
+      .leftJoin(parties, eq(parties.id, jobSends.workerId))
+      .leftJoin(workerSendBalances, eq(workerSendBalances.sendId, jobSends.id))
+      .where(companyFilter),
+    db
       .select({
-        total: count(),
-        count: criteriaFilter
-          ? sql<number>`count(case when ${criteriaCondition} then 1 end)`.mapWith(
-              Number,
-            )
-          : count(),
+        count: count(),
         openCount:
-          sql<number>`count(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null then 1 end)`.mapWith(
+          sql<number>`count(case when ${workerSendBalances.closedAt} is null then 1 end)`.mapWith(
             Number,
           ),
         closedCount:
-          sql<number>`count(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is not null then 1 end)`.mapWith(
+          sql<number>`count(case when ${workerSendBalances.closedAt} is not null then 1 end)`.mapWith(
             Number,
           ),
         knownPendingKg:
-          sql<number>`round(coalesce(sum(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null and ${pendingGramsExpr} is not null then ${pendingGramsExpr} end), 0) / 1000, 3)`.mapWith(
+          sql<number>`round(coalesce(sum(case when ${workerSendBalances.closedAt} is null and ${pendingGramsExpr} is not null then ${pendingGramsExpr} end), 0) / 1000, 3)`.mapWith(
             Number,
           ),
         unweighedPending:
-          sql<number>`count(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null and ${pendingGramsExpr} is null then 1 end)`.mapWith(
+          sql<number>`count(case when ${workerSendBalances.closedAt} is null and ${pendingGramsExpr} is null then 1 end)`.mapWith(
             Number,
           ),
         openWorkers:
-          sql<number>`count(distinct case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null then ${jobSends.workerId} end)`.mapWith(
+          sql<number>`count(distinct case when ${workerSendBalances.closedAt} is null then ${jobSends.workerId} end)`.mapWith(
             Number,
           ),
       })
       .from(jobSends)
       .leftJoin(parties, eq(parties.id, jobSends.workerId))
       .leftJoin(workerSendBalances, eq(workerSendBalances.sendId, jobSends.id))
-      .where(companyFilter),
+      .where(and(companyFilter, criteriaFilter)),
     cursor
       ? []
       : db
@@ -369,17 +409,40 @@ export async function listJobSendsRegister(
     ...(sort === "date" ? {} : { value: item.cursorValue }),
     ...(edge ? { edge } : {}),
   });
-  const stats = counts[0] ?? {
-    total: 0,
-    count: 0,
-    openCount: 0,
-    closedCount: 0,
-    knownPendingKg: 0,
-    unweighedPending: 0,
-    openWorkers: 0,
+  const stats = {
+    total: totals[0]?.total ?? 0,
+    count: matched[0]?.count ?? 0,
+    openCount: matched[0]?.openCount ?? 0,
+    closedCount: matched[0]?.closedCount ?? 0,
+    knownPendingKg: matched[0]?.knownPendingKg ?? 0,
+    unweighedPending: matched[0]?.unweighedPending ?? 0,
+    openWorkers: matched[0]?.openWorkers ?? 0,
   };
+  // Balances ride along with the page: the sends are already parsed above,
+  // so only the projection rows load here and no send row is read twice.
+  // The register then spends one round trip per page, not a waterfall.
+  const projections =
+    parsed.length > 0
+      ? await db
+          .select()
+          .from(workerSendBalances)
+          .where(
+            inArray(
+              workerSendBalances.sendId,
+              parsed.map((item) => item.send.id),
+            ),
+          )
+      : [];
+  const projectionById = new Map(projections.map((row) => [row.sendId, row]));
+  const balances = Object.fromEntries(
+    parsed.map((item) => [
+      item.send.id,
+      resolveSendBalance(item.send, projectionById.get(item.send.id) ?? null),
+    ]),
+  );
   return {
     sends: parsed.map((item) => item.send),
+    balances,
     summary: { ...stats, hasAvailableStock: stockAvailable },
     workers: cursor
       ? undefined

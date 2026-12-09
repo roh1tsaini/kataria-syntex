@@ -117,7 +117,7 @@ for (const theme of ["light", "dark"] as const) {
       const search = page.getByRole("searchbox", { name: "Search orders" });
       await search.fill("ORD-1");
       await expect(
-        page.getByRole("button", { name: /^ORD-1/ }).first(),
+        page.getByRole("button", { name: /^Details for ORD-1/ }).first(),
       ).toBeVisible();
       await search.fill("zzzz-no-order");
       await expect(page.locator(".register-result-count")).toContainText(
@@ -271,7 +271,7 @@ test("order viewers can inspect details and history without mutation controls", 
   await page.goto("/orders");
   await expect(page.getByRole("button", { name: "New order" })).toHaveCount(0);
   await page
-    .getByRole("button", { name: /^ORD-1/ })
+    .getByRole("button", { name: /^Details for ORD-1/ })
     .first()
     .click();
   const detail = page.locator('[data-work-page="order-details"]');
@@ -493,7 +493,9 @@ test("stock-only staff cannot access orders", async ({
   await expect(
     page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^ORD-/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Details for ORD-/ }),
+  ).toHaveCount(0);
 });
 
 test("edit conflict reloads, then history restores and recycle bin restores the order", async ({
@@ -585,7 +587,9 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await page.goto("/orders");
   await expect(
     page
-      .getByRole("button", { name: new RegExp(`^ORD-${order.number}`) })
+      .getByRole("button", {
+        name: new RegExp(`^Details for ORD-${order.number}`),
+      })
       .first(),
   ).toBeVisible();
 });
@@ -1039,7 +1043,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
       .click();
   }
   await expect(
-    page.getByRole("button", { name: /^ORD-1 ·/ }).first(),
+    page.getByRole("button", { name: /^Details for ORD-1 ·/ }).first(),
   ).toBeVisible();
   await expect(page.getByText(/scroll to load remaining orders/i)).toHaveCount(
     0,
@@ -1080,7 +1084,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
   ]);
   await scrollTopToZero();
   await expect(
-    page.getByRole("button", { name: /^ORD-1 ·/ }).first(),
+    page.getByRole("button", { name: /^Details for ORD-1 ·/ }).first(),
   ).toBeVisible({
     timeout: 10_000,
   });

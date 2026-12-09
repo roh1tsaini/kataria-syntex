@@ -311,7 +311,11 @@ export function ShellBootSkeleton() {
              * and moves it onto the tab page (16px top, gutter inline), so
              * the boot frame wears the same pair and the wide page holds
              * its boxes through the handoff. */}
-            <main className={cn("shell-main", tabbed && "shell-main-tabbed")}>
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className={cn("shell-main", tabbed && "shell-main-tabbed")}
+            >
               <div
                 className={cn("shell-page-stage", tabbed && "shell-tab-page")}
                 aria-hidden

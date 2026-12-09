@@ -3,7 +3,8 @@
  * Single source for page headings, body text, form labels, errors and metadata.
  */
 
-import { COMPANY_DETAILS, type YarnFamily } from "@kataria-syntex/shared";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
+import { type YarnFamily } from "@kataria-syntex/shared/products";
 
 /** The year the business started; every "since" line derives from it. */
 const established = COMPANY_DETAILS.established;

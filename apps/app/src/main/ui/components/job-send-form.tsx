@@ -19,6 +19,10 @@ import {
   roundJobKg,
 } from "@kataria-syntex/shared/job-work-core";
 import {
+  isTooPreciseWeight,
+  weightPrecisionError,
+} from "@kataria-syntex/shared/raw-measurements";
+import {
   jobSendSchema,
   type JobSend,
   type JobSendColorPlanInput,
@@ -54,6 +58,7 @@ import { RegisterFilterField } from "./register-controls";
 import { WorkPage } from "./work-page";
 import { LoadingButton } from "./loading-button";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -246,31 +251,30 @@ export function JobSendForm({
   );
   const [error, setError] = useState<string | null>(null);
   const snapshot = useMemo(
-    () =>
-      JSON.stringify([
-        sourceId,
-        allMaterialMoved,
-        workerId,
-        date,
-        material,
-        gross,
-        cones,
-        bags,
-        unit,
-        manualLess,
-        less,
-        tubeId,
-        bagId,
-        allowance,
-        colorId,
-        plannedKg,
-        deliveryPartyId,
-        brokerId,
-        individual,
-        colors,
-        batchPlans,
-        remarks,
-      ]),
+    () => [
+      sourceId,
+      allMaterialMoved,
+      workerId,
+      date,
+      material,
+      gross,
+      cones,
+      bags,
+      unit,
+      manualLess,
+      less,
+      tubeId,
+      bagId,
+      allowance,
+      colorId,
+      plannedKg,
+      deliveryPartyId,
+      brokerId,
+      individual,
+      colors,
+      batchPlans,
+      remarks,
+    ],
     [
       sourceId,
       allMaterialMoved,
@@ -298,8 +302,16 @@ export function JobSendForm({
   );
   const [baseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
-    snapshot !== baseline,
+    isSnapshotDirty(baseline, snapshot),
     onBack,
+    // Back from Review returns to the editable fields with the draft intact;
+    // only Back from the fields themselves asks about discarding.
+    () => {
+      if (pending.current || locked || !reviewing) return false;
+      setReviewing(false);
+      setReviewInput(null);
+      return true;
+    },
   );
   const requestBack = () => {
     if (pending.current || locked) return;
@@ -584,7 +596,7 @@ export function JobSendForm({
             : null;
           return {
             colorId: resolvedColorIds[index] ?? null,
-            plannedKg: pkg !== null && pkg > 0 ? roundJobKg(pkg) : null,
+            plannedKg: pkg !== null && pkg > 0 ? pkg : null,
             deliveryPartyId: draft.deliveryPartyId,
             brokerId: draft.brokerId,
           };
@@ -594,7 +606,7 @@ export function JobSendForm({
             colorId,
             plannedKg:
               plannedKg.trim() && (jobNumber(plannedKg) ?? 0) > 0
-                ? roundJobKg(jobNumber(plannedKg) ?? 0)
+                ? (jobNumber(plannedKg) ?? 0)
                 : null,
             deliveryPartyId,
             brokerId,
@@ -618,9 +630,7 @@ export function JobSendForm({
       ...(allowance.trim()
         ? {
             allowanceKg:
-              allowanceKg !== null && allowanceKg >= 0
-                ? roundJobKg(allowanceKg)
-                : -1,
+              allowanceKg !== null && allowanceKg >= 0 ? allowanceKg : -1,
           }
         : {}),
       cones: coneCount,
@@ -645,7 +655,12 @@ export function JobSendForm({
         "Net weight must be above zero. Check gross and tare.";
     if (source && source.availableKg !== null && netKg > source.availableKg)
       fieldErrors.grossKg = `Only ${fmtKg(source.availableKg)} kg is available.`;
-    if (
+    // Allowance and planned weights reject extra precision like every other
+    // weight on the form; rounding them here would save a different amount
+    // than the one typed.
+    if (allowance.trim() && isTooPreciseWeight(allowance))
+      fieldErrors.allowanceKg = weightPrecisionError();
+    else if (
       allowance.trim() &&
       (allowanceKg === null || !Number.isFinite(allowanceKg) || allowanceKg < 0)
     )
@@ -654,13 +669,17 @@ export function JobSendForm({
       for (let i = 0; i < safeBatchCount; i++) {
         const raw = batchPlans[i]?.plannedKg.trim() ?? "";
         const val = raw ? jobNumber(raw) : null;
-        if (raw && (val === null || !Number.isFinite(val) || val < 0.001))
+        if (raw && isTooPreciseWeight(raw))
+          fieldErrors[`plan.${i}.plannedKg`] = weightPrecisionError();
+        else if (raw && (val === null || !Number.isFinite(val) || val < 0.001))
           fieldErrors[`plan.${i}.plannedKg`] =
             "Enter a planned weight above zero.";
       }
     } else if (plannedKg.trim()) {
       const val = jobNumber(plannedKg);
-      if (val === null || !Number.isFinite(val) || val < 0.001)
+      if (isTooPreciseWeight(plannedKg))
+        fieldErrors.plannedKg = weightPrecisionError();
+      else if (val === null || !Number.isFinite(val) || val < 0.001)
         fieldErrors.plannedKg = "Enter a planned weight above zero.";
     }
     if (
@@ -862,9 +881,7 @@ export function JobSendForm({
                 onChange={changeWorker}
                 options={recentWorkerOptions}
                 placeholder={
-                  canManageMasters
-                    ? "Choose or add a worker"
-                    : "Choose a worker"
+                  canManageMasters ? "Choose or add worker" : "Choose worker"
                 }
                 onAdd={canManageMasters ? addWorker : undefined}
                 addLabel="Add job worker"

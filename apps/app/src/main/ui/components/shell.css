@@ -200,6 +200,7 @@
   flex-direction: column;
   gap: var(--space-5);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 var(--surface-padding) var(--space-grid);
   scrollbar-width: thin;
 }
@@ -672,6 +673,10 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Vertical scrolling stays native; horizontal moves are the drawer's
+     dismiss swipe, so the browser hands them to JS at once instead of
+     holding the first move for scroll arbitration. */
+  touch-action: pan-y;
   scrollbar-width: none;
   scroll-padding-top: calc(
     var(--surface-padding) +
@@ -835,6 +840,10 @@
 .shell-drawer-close[data-slot="button"] {
   opacity: 0;
   pointer-events: auto;
+  /* Invisible until settled, so its glass costs no blur pass while hidden;
+     the settled rule below restores it on the same frame opacity returns. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* Settled open: the drawer is fully out, the page has landed on the drawer's
    own width and no finger owns the gesture. `app-shell.tsx` mirrors that one
@@ -849,6 +858,8 @@
   .shell-nav-drawer[data-has-back="true"]
     .shell-drawer-close[data-slot="button"] {
     opacity: 1;
+    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+    backdrop-filter: var(--navigation-control-backdrop-filter);
   }
 }
 /* The drawer's own circle fills its left band as the drawer settles, so the one
@@ -1078,6 +1089,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   padding: var(--overlay-padding);
 }
@@ -2639,13 +2651,17 @@
   }
   /* Settled open hands the spot to the drawer's Close on one frame. Placing it
      after the Search handoff at (0,5,0) guarantees the atomic swap drops any
-     morph-length opacity transition instead of cross-fading two circles. */
+     morph-length opacity transition instead of cross-fading two circles. The
+     trigger is invisible on this frame, so its blur is off too; the base
+     glass returns with it in every other state. */
   .app-shell-root[data-drawer-settled="true"]
     .mobile-nav-host
     .mobile-nav-trigger[data-slot="button"] {
     opacity: 0;
     pointer-events: none;
     transition: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   /* The bottom-left search circle is the top-left navigation circle's twin:
      the same 44px frosted circle fixed at the bottom edge, level with the

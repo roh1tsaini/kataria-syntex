@@ -36,7 +36,10 @@ test("PVC tubes register, new item, ledger movement and correction work across w
     page.getByRole("heading", { name: "PVC tubes", level: 1 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Shreeji Yarns", exact: true }),
+    page.getByRole("button", {
+      name: "Details for Shreeji Yarns 57x170",
+      exact: true,
+    }),
   ).toBeVisible();
 
   await page

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { yarnFamilyLabels, YARN_FAMILIES } from "@kataria-syntex/shared";
+import {
+  yarnFamilyLabels,
+  YARN_FAMILIES,
+} from "@kataria-syntex/shared/products";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";
 import { Reveal } from "@/components/ui/reveal";

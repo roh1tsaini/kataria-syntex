@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, exists, inArray, isNull, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  or,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import {
   colourProgramEntrySchema,
@@ -338,12 +348,26 @@ export async function listColourProgram(
   query: ColourProgramQuery,
 ): Promise<ColourProgramListResponse> {
   const words = registerWords(query.q);
-  const entries = await loadColourProgramEntries(db, query.company, {
-    workerId: query.workerId,
-    deliveryPartyId: query.deliveryPartyId,
-    brokerId: query.brokerId,
-    words,
-  });
+  const [entries, totalRows] = await Promise.all([
+    loadColourProgramEntries(db, query.company, {
+      workerId: query.workerId,
+      deliveryPartyId: query.deliveryPartyId,
+      brokerId: query.brokerId,
+      words,
+    }),
+    // The company's whole entry count, before any narrowing above, so the
+    // register shows its unfiltered total from this same response.
+    db
+      .select({ value: count() })
+      .from(colourProgramEntries)
+      .where(
+        and(
+          eq(colourProgramEntries.companyId, query.company),
+          isNull(colourProgramEntries.deletedAt),
+        ),
+      ),
+  ]);
+  const total = totalRows[0]?.value ?? 0;
   const filtered = entries.filter((entry) => {
     if (query.status === "pending" && entry.status === "delivered")
       return false;
@@ -384,6 +408,7 @@ export async function listColourProgram(
 
   return colourProgramListResponseSchema.parse({
     items: filtered,
+    total,
     summary: {
       plannedKg: roundJobKg(plannedGrams / 1000),
       deliveredKg: roundJobKg(deliveredGrams / 1000),
@@ -392,6 +417,19 @@ export async function listColourProgram(
       deliveredCount,
     },
   });
+}
+
+/** One entry by id, for save recovery and layer restore: the loader's
+ *  entry filter keeps this to a single entry instead of the whole list. */
+export async function getColourProgramEntry(
+  db: Database,
+  companyId: string,
+  id: string,
+): Promise<ColourProgramEntry | null> {
+  const [entry] = await loadColourProgramEntries(db, companyId, {
+    entryId: id,
+  });
+  return entry ?? null;
 }
 
 export async function createColourProgramEntry(

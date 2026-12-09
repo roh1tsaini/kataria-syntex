@@ -1,11 +1,14 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
+  memo,
   Suspense,
+  useCallback,
   useDeferredValue,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calculator, FlaskConical, RotateCcwClock, Plus } from "lucide-react";
@@ -128,8 +131,11 @@ const DEFAULT_SORT: RegisterSort<RecipeSortKey> = {
 const SORT_OPTIONS: RegisterSortOption<RecipeSortKey>[] = [
   { label: "Name: A to Z", sort: DEFAULT_SORT },
   { label: "Name: Z to A", sort: { key: "name", direction: "desc" } },
-  { label: "Most recipes", sort: { key: "recipes", direction: "desc" } },
-  { label: "Fewest recipes", sort: { key: "recipes", direction: "asc" } },
+  { label: "Recipes: most first", sort: { key: "recipes", direction: "desc" } },
+  {
+    label: "Recipes: fewest first",
+    sort: { key: "recipes", direction: "asc" },
+  },
 ];
 
 /** Module scope so the filter sheet's option list keeps one identity: it
@@ -155,6 +161,234 @@ const TONE_OPTIONS: readonly {
 const nameOrder = new Intl.Collator("en-IN", {
   numeric: true,
   sensitivity: "base",
+});
+
+type ColorRecipeListProps = {
+  rows: readonly ColorRecord[];
+  windowKey: string;
+  partyNames: ReadonlyMap<string, string>;
+  actionsFor: (color: ColorRecord) => readonly RegisterAction[];
+  onOpen: (color: ColorRecord) => void;
+  footer: ReactNode;
+};
+
+/** Owns the phone card virtualizer so scrolling never re-renders ColorRecipesPage chrome. */
+const ColorRecipeCardList = memo(function ColorRecipeCardList({
+  rows,
+  windowKey,
+  partyNames,
+  actionsFor,
+  onOpen,
+  footer,
+}: ColorRecipeListProps) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="receipt-cards register-virtual-list"
+        style={{ height: cardsHeight }}
+      >
+        {cardsItems.map((virtualRow) => {
+          const color = rows[virtualRow.index];
+          const first = color.recipes[0];
+          const party = color.partyId ? partyNames.get(color.partyId) : null;
+          return (
+            <li
+              key={color.id}
+              data-index={virtualRow.index}
+              data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
+              ref={cardsWindow.measureElement}
+              className="receipt-card"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <RegisterCardHeader>
+                <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
+                  <button
+                    type="button"
+                    className="receipt-title min-w-0 text-left"
+                    aria-label={`Details for ${colorDisplayName(color)}`}
+                    onClick={() => onOpen(color)}
+                  >
+                    {colorDisplayName(color)}
+                  </button>
+                  {color.isDark && (
+                    <Badge
+                      variant="info"
+                      className="status-badge shade-tone-badge"
+                    >
+                      Dark
+                    </Badge>
+                  )}
+                </div>
+              </RegisterCardHeader>
+              <RegisterCardFacts
+                facts={[
+                  party ?? "Shared shade",
+                  color.recipes.length
+                    ? `${color.recipes.length} ${color.recipes.length === 1 ? "recipe" : "recipes"}`
+                    : "No recipe yet",
+                  first ? first.yarnName : null,
+                ]}
+              />
+              <RegisterCardActions>
+                <RegisterActions
+                  record={color.name}
+                  actions={actionsFor(color)}
+                  layout="card"
+                />
+              </RegisterCardActions>
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders ColorRecipesPage chrome. */
+const ColorRecipeTableList = memo(function ColorRecipeTableList({
+  rows,
+  windowKey,
+  partyNames,
+  actionsFor,
+  onOpen,
+  footer,
+  sort,
+  onSortChange,
+}: ColorRecipeListProps & {
+  sort: RegisterSort<RecipeSortKey>;
+  onSortChange: (next: RegisterSort<RecipeSortKey>) => void;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Color book shades"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <thead>
+          <tr>
+            <SortableHeading
+              column="name"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Color / shade
+            </SortableHeading>
+            <th scope="col">Party</th>
+            <SortableHeading
+              column="recipes"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Saved recipes
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={4}
+            renderRow={(virtualRow) => {
+              const color = rows[virtualRow.index];
+              const party = color.partyId
+                ? partyNames.get(color.partyId)
+                : null;
+              return (
+                <tr
+                  key={color.id}
+                  data-index={virtualRow.index}
+                  data-opens-record=""
+                  data-last={
+                    virtualRow.index === rows.length - 1 ? "" : undefined
+                  }
+                  ref={tableWindow.measureElement}
+                >
+                  <td>
+                    <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
+                      <button
+                        type="button"
+                        className="record-link min-w-0"
+                        aria-label={`Details for ${colorDisplayName(color)}`}
+                        onClick={() => onOpen(color)}
+                      >
+                        {colorDisplayName(color)}
+                      </button>
+                      {color.isDark && (
+                        <Badge
+                          variant="info"
+                          className="status-badge shade-tone-badge"
+                        >
+                          Dark
+                        </Badge>
+                      )}
+                    </div>
+                  </td>
+                  <td className="text-foreground">{party ?? "Shared shade"}</td>
+                  <td>
+                    {color.recipes.length > 0 ? (
+                      <>
+                        <div className="tabular-nums text-foreground">
+                          {color.recipes.length}{" "}
+                          {color.recipes.length === 1 ? "recipe" : "recipes"}
+                        </div>
+                        {color.recipes.map((recipe, recipeIndex) => (
+                          <div key={recipe.id} className="table-secondary">
+                            {color.recipes.length > 1 &&
+                              `Recipe ${recipeIndex + 1}: `}
+                            {recipe.yarnName || "Yarn not set"} ·{" "}
+                            {recipe.items.length}{" "}
+                            {recipe.items.length === 1
+                              ? "ingredient"
+                              : "ingredients"}
+                          </div>
+                        ))}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        No recipe yet
+                      </span>
+                    )}
+                  </td>
+                  <td className="register-col-actions" data-actions="">
+                    <div className="register-row-actions">
+                      <RegisterActions
+                        record={color.name}
+                        actions={actionsFor(color)}
+                        layout="row"
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
 });
 
 export function ColorRecipesPage() {
@@ -293,7 +527,10 @@ export function ColorRecipesPage() {
     setFilters(EMPTY_FILTERS);
   };
 
-  const viewKey = JSON.stringify([account, filters, deferredSearch, sort]);
+  const viewKey = useMemo(
+    () => JSON.stringify([account, filters, deferredSearch, sort]),
+    [account, filters, deferredSearch, sort],
+  );
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(filtered, viewKey, presentation);
   const registerSectionRef = useRef<HTMLElement>(null);
@@ -304,20 +541,15 @@ export function ColorRecipesPage() {
   );
   suppressLayerFocusRef.current = hasPendingRowFocus;
   const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: !phone && reveal.rows.length > 0, windowKey: viewKey },
+  const openColor = useCallback(
+    (color: ColorRecord) =>
+      appendLayer({
+        kind: "color",
+        colorId: color.id,
+        recipeId: color.recipes[0]?.id,
+      }),
+    [appendLayer],
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
-    enabled: phone && reveal.rows.length > 0,
-    windowKey: viewKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
 
   const colorActionsFor = (color: ColorRecord): RegisterAction[] => [
     ...color.recipes.map((recipe, index) => ({
@@ -340,7 +572,7 @@ export function ColorRecipesPage() {
       : []),
     {
       label: "History",
-      name: `History for ${color.name}`,
+      name: `Change history for ${color.name}`,
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: color.id }),
     },
@@ -495,213 +727,25 @@ export function ColorRecipesPage() {
               ) : filtered.length === 0 ? (
                 <RegisterNoMatches onClear={clearAll} />
               ) : phone ? (
-                <>
-                  <ul
-                    className="receipt-cards register-virtual-list"
-                    style={{ height: cardsWindow.getTotalSize() }}
-                  >
-                    {cardsItems.map((virtualRow) => {
-                      const color = reveal.rows[virtualRow.index];
-                      const first = color.recipes[0];
-                      const party = color.partyId
-                        ? partyNames.get(color.partyId)
-                        : null;
-                      return (
-                        <li
-                          key={color.id}
-                          data-index={virtualRow.index}
-                          data-last={
-                            virtualRow.index === reveal.rows.length - 1
-                              ? ""
-                              : undefined
-                          }
-                          ref={cardsWindow.measureElement}
-                          className="receipt-card"
-                          style={{
-                            transform: `translateY(${virtualRow.start}px)`,
-                          }}
-                        >
-                          <RegisterCardHeader>
-                            <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
-                              <button
-                                type="button"
-                                className="receipt-title min-w-0 text-left"
-                                onClick={() =>
-                                  appendLayer({
-                                    kind: "color",
-                                    colorId: color.id,
-                                    recipeId: first?.id,
-                                  })
-                                }
-                              >
-                                {colorDisplayName(color)}
-                              </button>
-                              {color.isDark && (
-                                <Badge
-                                  variant="info"
-                                  className="status-badge shade-tone-badge"
-                                >
-                                  Dark
-                                </Badge>
-                              )}
-                            </div>
-                          </RegisterCardHeader>
-                          <RegisterCardFacts
-                            facts={[
-                              party ?? "Shared shade",
-                              color.recipes.length
-                                ? `${color.recipes.length} ${color.recipes.length === 1 ? "recipe" : "recipes"}`
-                                : "No recipe yet",
-                              first ? first.yarnName : null,
-                            ]}
-                          />
-                          <RegisterCardActions>
-                            <RegisterActions
-                              record={color.name}
-                              actions={colorActionsFor(color)}
-                              layout="card"
-                            />
-                          </RegisterCardActions>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {revealEnd}
-                </>
-              ) : (
-                <RegisterTable
-                  label="Color book shades"
-                  criteriaKey={viewKey}
+                <ColorRecipeCardList
+                  rows={reveal.rows}
+                  windowKey={viewKey}
+                  partyNames={partyNames}
+                  actionsFor={colorActionsFor}
+                  onOpen={openColor}
                   footer={revealEnd}
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <SortableHeading
-                          column="name"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Color / shade
-                        </SortableHeading>
-                        <th scope="col">Party</th>
-                        <SortableHeading
-                          column="recipes"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Saved recipes
-                        </SortableHeading>
-                        <th
-                          scope="col"
-                          className="register-col-actions text-right"
-                        >
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <RegisterWindowRows
-                        items={tableItems}
-                        colSpan={4}
-                        renderRow={(virtualRow) => {
-                          const color = reveal.rows[virtualRow.index];
-                          const first = color.recipes[0];
-                          const party = color.partyId
-                            ? partyNames.get(color.partyId)
-                            : null;
-                          return (
-                            <tr
-                              key={color.id}
-                              data-index={virtualRow.index}
-                              data-opens-record=""
-                              data-last={
-                                virtualRow.index === reveal.rows.length - 1
-                                  ? ""
-                                  : undefined
-                              }
-                              ref={tableWindow.measureElement}
-                            >
-                              <td>
-                                <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
-                                  <button
-                                    type="button"
-                                    className="record-link min-w-0"
-                                    onClick={() =>
-                                      appendLayer({
-                                        kind: "color",
-                                        colorId: color.id,
-                                        recipeId: first?.id,
-                                      })
-                                    }
-                                  >
-                                    {colorDisplayName(color)}
-                                  </button>
-                                  {color.isDark && (
-                                    <Badge
-                                      variant="info"
-                                      className="status-badge shade-tone-badge"
-                                    >
-                                      Dark
-                                    </Badge>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="text-foreground">
-                                {party ?? "Shared shade"}
-                              </td>
-                              <td>
-                                {color.recipes.length > 0 ? (
-                                  <>
-                                    <div className="tabular-nums text-foreground">
-                                      {color.recipes.length}{" "}
-                                      {color.recipes.length === 1
-                                        ? "recipe"
-                                        : "recipes"}
-                                    </div>
-                                    {color.recipes.map(
-                                      (recipe, recipeIndex) => (
-                                        <div
-                                          key={recipe.id}
-                                          className="table-secondary"
-                                        >
-                                          {color.recipes.length > 1 &&
-                                            `Recipe ${recipeIndex + 1}: `}
-                                          {recipe.yarnName || "Yarn not set"} ·{" "}
-                                          {recipe.items.length}{" "}
-                                          {recipe.items.length === 1
-                                            ? "ingredient"
-                                            : "ingredients"}
-                                        </div>
-                                      ),
-                                    )}
-                                  </>
-                                ) : (
-                                  <span className="text-muted-foreground">
-                                    No recipe yet
-                                  </span>
-                                )}
-                              </td>
-                              <td
-                                className="register-col-actions"
-                                data-actions=""
-                              >
-                                <div className="register-row-actions">
-                                  <RegisterActions
-                                    record={color.name}
-                                    actions={colorActionsFor(color)}
-                                    layout="row"
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        }}
-                      />
-                      <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
-                    </tbody>
-                  </table>
-                </RegisterTable>
+                />
+              ) : (
+                <ColorRecipeTableList
+                  rows={reveal.rows}
+                  windowKey={viewKey}
+                  partyNames={partyNames}
+                  actionsFor={colorActionsFor}
+                  onOpen={openColor}
+                  footer={revealEnd}
+                  sort={sort}
+                  onSortChange={setSort}
+                />
               )}
             </RegisterCard>
           </section>

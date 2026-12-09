@@ -56,7 +56,7 @@ describe("real Hono API boundary without database credentials", () => {
     ["POST", "/api/raw-material/record-id/physical-check"],
     ["POST", "/api/raw-material/record-id/weight-correction"],
     ["POST", "/api/raw-material/record-id/versions/1/restore"],
-    ["GET", "/api/job-work?company=company-id"],
+    ["GET", "/api/job-work/sends?company=company-id"],
     ["GET", "/api/job-work/balances?company=company-id&sendId=send-id"],
     ["POST", "/api/job-work/complete"],
     ["POST", "/api/job-work/responsibility"],

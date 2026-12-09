@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { useOpenStatus } from "@/lib/use-open-status";
 
 /**

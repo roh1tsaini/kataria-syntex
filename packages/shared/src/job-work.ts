@@ -8,6 +8,7 @@ import {
   literal,
   number,
   object,
+  record,
   strictObject,
   string,
   union,
@@ -17,20 +18,36 @@ import {
 } from "zod";
 import type { infer as ZodInfer, output as ZodOutput, ZodType } from "zod";
 import type { HistoryKind, OwnerType } from "./business";
+import { workerSendBalanceRecordSchema } from "./worker-send-balance";
 
 const id = string().trim().min(1).max(36);
 const text = (max: number) => string().trim().max(max).nullable();
-const kg = number().finite().min(0.001).max(100_000_000);
+
+// Weighed kg stops at whole grams (three decimals), the same limit the raw
+// receipt and worker-arrival inputs enforce: a finer value is rejected here
+// instead of being silently rounded when the send is stored.
+function hasGramPrecision(value: number): boolean {
+  const grams = value * 1000;
+  return (
+    Math.abs(grams - Math.round(grams)) <=
+    Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
+  );
+}
+const kg = number()
+  .finite()
+  .min(0.001)
+  .max(100_000_000)
+  .refine(hasGramPrecision, "Use no more than three decimal places.");
+const nonNegativeKg = number()
+  .finite()
+  .min(0)
+  .max(100_000_000)
+  .refine(hasGramPrecision, "Use no more than three decimal places.");
 const count = number().int().positive().max(10_000_000);
 
 export const jobSendColorPlanInputSchema = object({
   colorId: id.nullable(),
-  plannedKg: number()
-    .finite()
-    .min(0.001)
-    .max(100_000_000)
-    .nullable()
-    .default(null),
+  plannedKg: kg.nullable().default(null),
   deliveryPartyId: id.nullable().default(null),
   brokerId: id.nullable().default(null),
 });
@@ -46,8 +63,8 @@ export const jobSendSchema = object({
   sourceBatchId: id,
   material: zEnum(["raw", "soft"]),
   grossKg: kg,
-  manualLessKg: number().finite().min(0).max(100_000_000).nullable(),
-  allowanceKg: number().finite().min(0).max(100_000_000).nullable().optional(),
+  manualLessKg: nonNegativeKg.nullable(),
+  allowanceKg: nonNegativeKg.nullable().optional(),
   cones: count.nullable(),
   bags: number().int().min(0).max(1_000_000),
   allMaterialMoved: boolean().default(false),
@@ -292,6 +309,9 @@ export const jobSendsSummarySchema = object({
 
 export const jobSendsPageSchema = object({
   sends: array(jobSendRecordSchema),
+  // One balance per send on this page, resolved by the server so the
+  // register needs one request per page instead of a page plus balances.
+  balances: record(string(), workerSendBalanceRecordSchema),
   summary: jobSendsSummarySchema,
   workers: array(object({ id, name: string() })).optional(),
   nextCursor: jobSendCursorSchema.nullable(),

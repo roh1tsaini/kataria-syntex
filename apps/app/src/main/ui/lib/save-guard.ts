@@ -1,9 +1,10 @@
-/** Keep unresolved saves mounted during browser/Android history travel. In-app navigation uses the same guard. No extra history entry is added. */
+/** Keep unresolved saves and dirty drafts mounted during browser/Android history travel. In-app navigation uses the same guard. No extra history entry is added. */
 
 import { toastError } from "@kataria-syntex/app-core/toast";
 
 import {
   hasVisibleWorkPage,
+  isLiveElement,
   visibleWorkPages,
 } from "@/ui/lib/overlay-registry";
 
@@ -20,11 +21,29 @@ export function subscribePendingSave(listener: () => void) {
 function notifyPendingSave() {
   for (const listener of listeners) listener();
 }
-let protectedLocation: {
+type GuardedLocation = {
   href: string;
   state: unknown;
   index: number | null;
-} | null = null;
+};
+
+let protectedLocation: GuardedLocation | null = null;
+
+/**
+ * Browser/Android Back traps for dirty entry forms. The most recently armed
+ * trap whose page is on screen owns Back; a trap from a page hidden under a
+ * newer layer or in another tab never answers, and an untracked page (no
+ * WorkPage ancestor) only answers when no tracked page is visible.
+ */
+type DiscardTrap = {
+  ask: () => Promise<boolean>;
+  element: HTMLElement | null;
+  location: GuardedLocation;
+};
+
+const discardTraps = new Map<object, DiscardTrap>();
+let restoringDiscard = false;
+let askingOwner: object | null = null;
 
 function historyIndex(state: unknown): number | null {
   return state !== null &&
@@ -36,30 +55,140 @@ function historyIndex(state: unknown): number | null {
     : null;
 }
 
-function rememberLocation() {
+function currentLocation(): GuardedLocation {
   const state: unknown = window.history.state;
-  protectedLocation = {
+  return {
     href: window.location.href,
     state,
     index: historyIndex(state),
   };
 }
 
+function rememberLocation() {
+  protectedLocation = currentLocation();
+}
+
+/**
+ * Every armed trap tracks the current entry, so a trap armed under a child
+ * page measures its next Back from the parent page it returns to.
+ */
+function refreshDiscardLocations() {
+  if (discardTraps.size === 0 || typeof window === "undefined") return;
+  const location = currentLocation();
+  for (const trap of discardTraps.values()) trap.location = location;
+}
+
+function pickDiscardTrap(): { owner: object; trap: DiscardTrap } | null {
+  const entries = [...discardTraps.entries()];
+  // A trap rooted at a work page answers only while that page is on screen:
+  // a clean child page above a dirty parent must pop back to the parent
+  // without asking, and a dirty child answers for itself.
+  for (let position = entries.length - 1; position >= 0; position -= 1) {
+    const picked = entries[position];
+    const element = picked?.[1].element;
+    if (
+      picked &&
+      element?.hasAttribute("data-work-page") &&
+      isLiveElement(element)
+    )
+      return { owner: picked[0], trap: picked[1] };
+  }
+  // An untracked form (no WorkPage ancestor; its marker stands in for the
+  // page) answers only while no tracked work page is visible above it.
+  if (!hasVisibleWorkPage()) {
+    for (let position = entries.length - 1; position >= 0; position -= 1) {
+      const picked = entries[position];
+      const element = picked?.[1].element;
+      if (
+        picked &&
+        element &&
+        !element.hasAttribute("data-work-page") &&
+        isLiveElement(element)
+      )
+        return { owner: picked[0], trap: picked[1] };
+    }
+  }
+  // A trap that captured no element at all (its dialog never rendered) is
+  // the last resort, most recently armed first.
+  for (let position = entries.length - 1; position >= 0; position -= 1) {
+    const picked = entries[position];
+    if (picked && !picked[1].element)
+      return { owner: picked[0], trap: picked[1] };
+  }
+  return null;
+}
+
 function onPopState(event: PopStateEvent) {
-  if (depth === 0 || !protectedLocation || !event.isTrusted) return;
-  // Prevent even a brief router render of the popped page: it would dispose
-  // the original save controller before the history correction returns.
-  event.stopImmediatePropagation();
-  const index = historyIndex(window.history.state);
-  if (index !== null && protectedLocation.index !== null) {
-    const delta = protectedLocation.index - index;
-    if (delta !== 0) window.history.go(delta);
+  if (!event.isTrusted) return;
+  if (restoringDiscard) {
+    // Our own correction returning to the guarded entry; let it through.
+    restoringDiscard = false;
+    refreshDiscardLocations();
     return;
   }
-  window.history.replaceState(
-    protectedLocation.state,
-    "",
-    protectedLocation.href,
+  if (depth > 0) {
+    if (!protectedLocation) return;
+    // Prevent even a brief router render of the popped page: it would dispose
+    // the original save controller before the history correction returns.
+    event.stopImmediatePropagation();
+    const index = historyIndex(window.history.state);
+    if (index !== null && protectedLocation.index !== null) {
+      const delta = protectedLocation.index - index;
+      if (delta !== 0) window.history.go(delta);
+      return;
+    }
+    window.history.replaceState(
+      protectedLocation.state,
+      "",
+      protectedLocation.href,
+    );
+    return;
+  }
+  const picked = pickDiscardTrap();
+  if (!picked) {
+    refreshDiscardLocations();
+    return;
+  }
+  const { owner, trap } = picked;
+  const index = historyIndex(window.history.state);
+  const delta =
+    trap.location.index !== null && index !== null
+      ? trap.location.index - index
+      : null;
+  if (delta === 0) {
+    refreshDiscardLocations();
+    return;
+  }
+  // Hold the form URL while the discard question is open, exactly as the
+  // pending-save trap above holds it: the router must not render the popped
+  // page and unmount the draft before the person answers.
+  event.stopImmediatePropagation();
+  if (delta !== null) {
+    restoringDiscard = true;
+    window.history.go(delta);
+  } else {
+    window.history.replaceState(trap.location.state, "", trap.location.href);
+    refreshDiscardLocations();
+  }
+  // A second Back while the question stands only re-holds the URL above.
+  if (askingOwner !== null) return;
+  askingOwner = owner;
+  void trap.ask().then(
+    (discard) => {
+      if (askingOwner === owner) askingOwner = null;
+      if (!discard) return;
+      // The trap was released while the question stood (the form closed
+      // some other way), so the navigation it asked about already happened.
+      if (discardTraps.get(owner) !== trap) return;
+      discardTraps.delete(owner);
+      // Complete the Back the person asked for, from the restored entry
+      // back to the one they popped to.
+      if (delta !== null) window.history.go(-delta);
+      else window.history.back();
+    },
+    () => {
+      if (askingOwner === owner) askingOwner = null;
+    },
   );
 }
 
@@ -75,9 +204,33 @@ export function retainSaveGuard() {
   notifyPendingSave();
 }
 
-/** Refresh the protected location after a confirmed in-app task transition. */
+/**
+ * Arms the browser/Android Back trap for one dirty form: Back restores the
+ * form URL and asks through `ask`, which resolves true only when the person
+ * confirms discarding. `element` is the form's work page root when it has
+ * one, so a trap hidden under a newer layer stays silent.
+ */
+export function retainDiscardTrap(
+  owner: object,
+  ask: () => Promise<boolean>,
+  element: HTMLElement | null,
+): () => void {
+  if (typeof window !== "undefined") {
+    discardTraps.delete(owner);
+    discardTraps.set(owner, { ask, element, location: currentLocation() });
+  }
+  return () => {
+    if (discardTraps.get(owner)?.ask !== ask) return;
+    discardTraps.delete(owner);
+    if (askingOwner === owner) askingOwner = null;
+  };
+}
+
+/** Refresh the protected locations after a confirmed in-app task transition. */
 export function reestablishSaveTrap() {
-  if (depth > 0 && typeof window !== "undefined") rememberLocation();
+  if (typeof window === "undefined") return;
+  if (depth > 0) rememberLocation();
+  refreshDiscardLocations();
 }
 
 export function releaseSaveGuard() {

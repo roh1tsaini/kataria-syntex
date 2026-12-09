@@ -466,7 +466,14 @@ export function StaffFormPage({
   if (loading && baseline !== null) setBaseline(null);
   else if (!loading && baseline === null) setBaseline(snapshot);
   const dirty = !loading && baseline !== null && snapshot !== baseline;
-  const { requestBack: confirmBack, dialog } = useDiscardGuard(dirty, onBack);
+  // The draft lives in the security panel, so browser Back steps back to
+  // the index with it intact instead of asking to discard it.
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    dirty,
+    onBack,
+    undefined,
+    { askOnBrowserBack: false },
+  );
   const requestBack = () => {
     if (busy) return;
     confirmBack();

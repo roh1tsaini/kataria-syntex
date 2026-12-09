@@ -102,7 +102,7 @@ afterEach(() => mock.restore());
 test("create lookup validates query and returns only scoped immutable proof", async () => {
   const demo = createDemoApi();
   const result = (await (
-    await demo.request("/api/job-work?company=demo-company")
+    await demo.request("/api/job-work/sends?company=demo-company")
   ).json()) as { sends: unknown[] };
   const saved = {
     ...jobSendRecordSchema.parse(result.sends[0]),

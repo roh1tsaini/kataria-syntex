@@ -255,7 +255,7 @@ export function DyeSuggestionField({
           aria-describedby={error ? `${id}-help` : undefined}
         />
         <ComboboxContent>
-          <Autocomplete.Empty className="text-sm text-muted-foreground">
+          <Autocomplete.Empty className="text-(length:--text-body) text-muted-foreground">
             <span className="block px-3 py-2">{status}</span>
           </Autocomplete.Empty>
           {options}

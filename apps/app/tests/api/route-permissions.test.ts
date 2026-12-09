@@ -67,6 +67,16 @@ const BUSINESS_RULES: readonly BusinessRule[] = [
   { prefix: "/api/qualities", write: ["masters.manage"], read: null },
   { prefix: "/api/masters", write: ["masters.manage"], read: null },
   {
+    prefix: "/api/masters/:kind/register",
+    write: ["masters.manage"],
+    read: ["stock.view", "masters.manage"],
+  },
+  {
+    prefix: "/api/masters/:kind/:id/history",
+    write: ["masters.manage"],
+    read: ["stock.view", "masters.manage"],
+  },
+  {
     prefix: "/api/raw-material",
     write: ["receipts.manage"],
     read: ["stock.view", "receipts.manage"],

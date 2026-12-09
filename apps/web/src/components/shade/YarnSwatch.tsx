@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { yarnBackground } from "@/components/shade/woven";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * A wound-yarn swatch — the texture plus the physical wrap: rounded

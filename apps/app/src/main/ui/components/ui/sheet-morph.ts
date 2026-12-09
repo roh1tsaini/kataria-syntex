@@ -105,7 +105,25 @@ function swappedElements(records: MutationRecord[]): boolean {
  * the island under the keyboard, and that includes the `hidden` flags a filter
  * sets on the options it just hid.
  */
+/**
+ * True when every record landed inside a picker virtual list. Rows recycle
+ * there while the list scrolls: the island's height, scroller and bars do
+ * not move, so such a batch is neither a structure change nor a reason to
+ * drop cached lift geometry.
+ */
+function onlyVirtualListRecords(records: MutationRecord[]): boolean {
+  return (
+    records.length > 0 &&
+    records.every(
+      (record) =>
+        record.target instanceof Element &&
+        record.target.closest(".register-virtual-list, [data-virtual-list]"),
+    )
+  );
+}
+
 function changedStructure(records: MutationRecord[], element: HTMLElement) {
+  if (onlyVirtualListRecords(records)) return false;
   let hasHiddenAttr = false;
   for (const record of records) {
     if (record.type === "attributes") {
@@ -173,6 +191,25 @@ function nearestSheetScroller(
 }
 
 /**
+ * The keyboard lift's static geometry for one field and viewport: the
+ * sheet tokens, the resolved scroller and the scan/top bar heights. The
+ * IME animation calls the lift per frame, and most of these reads cannot
+ * change while the keyboard moves; keying the cache on the field and the
+ * viewport height, and dropping it on structure, resize-observer and
+ * reset events (the observers the hook already owns), keeps the arithmetic
+ * identical while the per-frame path only re-reads rects and scroll metrics.
+ */
+type LiftGeometryCache = {
+  field: HTMLElement | null;
+  viewportHeight: number;
+  minSheetTop: number;
+  baseBottom: number;
+  scroller: HTMLElement | null;
+  scanBarHeight: number;
+  topBarHeight: number;
+};
+
+/**
  * Refit an open sheet before a change to its content can paint at a new
  * size, and keep the focused field readable above a soft keyboard with the
  * least motion: the field's scroller scrolls first, the island lifts only
@@ -194,12 +231,14 @@ export function useSheetResizeMotion(enabled: boolean) {
     let animFrom = 0;
     let animTo = 0;
     let unlock = 0;
+    let liftGeometry: LiftGeometryCache | null = null;
 
     const syncTargetFrame = createLayoutFrame(() => {
       if (!animation) target = isOpen() ? height() : null;
     });
 
     function reset() {
+      liftGeometry = null;
       if (unlock) cancelAnimationFrame(unlock);
       unlock = 0;
       syncTargetFrame.cancel();
@@ -254,6 +293,10 @@ export function useSheetResizeMotion(enabled: boolean) {
     }
 
     const content = new MutationObserver((records) => {
+      // Any structural batch outside the virtual list can move the scan
+      // slot, the top bar or the scroller the lift resolved, so the cached
+      // geometry is stale.
+      if (!onlyVirtualListRecords(records)) liftGeometry = null;
       if (!isOpen() || reducedMotion?.matches) {
         reset();
         return;
@@ -277,6 +320,10 @@ export function useSheetResizeMotion(enabled: boolean) {
     // while the keyboard covers the viewport they also resync the lift and
     // covered height to the new geometry.
     const size = new ResizeObserver((entries) => {
+      // Any resize can move the bar heights or scroller the lift resolved,
+      // including one that lands mid-morph, so drop the cache for every
+      // batch; only the resting-size sync waits for an animation-free resize.
+      liftGeometry = null;
       if (!animation) {
         if (!isOpen()) {
           target = null;
@@ -330,6 +377,7 @@ export function useSheetResizeMotion(enabled: boolean) {
     };
 
     const clearKeyboardAdjustment = () => {
+      liftGeometry = null;
       currentLift = 0;
       currentPad = 0;
       lastLiftedField = null;
@@ -366,21 +414,50 @@ export function useSheetResizeMotion(enabled: boolean) {
       // mid-transition would double-count the lift this function just
       // wrote; resting coordinates make t=0, mid-transition and settled
       // recomputes all read the exact same inputs.
-      const styles = getComputedStyle(element);
-      const topGap = sheetToken(
-        styles,
-        "--sheet-top-gap",
-        SHEET_TOP_GAP_FALLBACK,
-      );
-      const safeTop = sheetToken(styles, "--safe-area-inset-top", 0);
-      const minSheetTop = topGap + safeTop;
-      const islandGap = sheetToken(
-        styles,
-        "--sheet-island-gap",
-        SHEET_ISLAND_GAP_FALLBACK,
-      );
-      const safeBottom = sheetToken(styles, "--safe-area-inset-bottom", 0);
-      const baseBottom = Math.max(islandGap, safeBottom);
+      // The tokens, scroller and bar heights cannot change while the IME
+      // animates, so they are resolved once per field and viewport; the
+      // structure, resize and reset paths above drop the cache when they
+      // can. Rects and scroll metrics below still read live every frame.
+      if (
+        !liftGeometry ||
+        liftGeometry.field !== field ||
+        liftGeometry.viewportHeight !== window.innerHeight
+      ) {
+        const styles = getComputedStyle(element);
+        const topGap = sheetToken(
+          styles,
+          "--sheet-top-gap",
+          SHEET_TOP_GAP_FALLBACK,
+        );
+        const safeTop = sheetToken(styles, "--safe-area-inset-top", 0);
+        const islandGap = sheetToken(
+          styles,
+          "--sheet-island-gap",
+          SHEET_ISLAND_GAP_FALLBACK,
+        );
+        const safeBottom = sheetToken(styles, "--safe-area-inset-bottom", 0);
+        const scanSlot = element.querySelector<HTMLElement>(
+          '[data-slot="sheet-scan-slot"]',
+        );
+        liftGeometry = {
+          field,
+          viewportHeight: window.innerHeight,
+          minSheetTop: topGap + safeTop,
+          baseBottom: Math.max(islandGap, safeBottom),
+          scroller: field
+            ? nearestSheetScroller(field, element)
+            : element.querySelector<HTMLElement>(KNOWN_SHEET_SCROLLERS),
+          // An empty slot collapses to nothing, so its height counts only
+          // once the scan pill fills it; the focused field clears that bar
+          // too, not just the keys.
+          scanBarHeight: scanSlot ? scanSlot.offsetHeight : 0,
+          topBarHeight:
+            element.querySelector<HTMLElement>(".sheet-top-bar")
+              ?.offsetHeight ?? 0,
+        };
+      }
+      const { minSheetTop, baseBottom, scroller, scanBarHeight, topBarHeight } =
+        liftGeometry;
       const maxAtRest = Math.max(
         0,
         window.innerHeight - minSheetTop - baseBottom,
@@ -389,18 +466,6 @@ export function useSheetResizeMotion(enabled: boolean) {
 
       const popupRect = element.getBoundingClientRect();
       const fieldRect = field ? field.getBoundingClientRect() : null;
-      const scanSlot = element.querySelector<HTMLElement>(
-        '[data-slot="sheet-scan-slot"]',
-      );
-      // An empty slot collapses to nothing, so its height counts only once
-      // the scan pill fills it; the focused field clears that bar too,
-      // not just the keys.
-      const scanBarHeight = scanSlot ? scanSlot.offsetHeight : 0;
-      const topBarHeight =
-        element.querySelector<HTMLElement>(".sheet-top-bar")?.offsetHeight ?? 0;
-      const scroller = field
-        ? nearestSheetScroller(field, element)
-        : element.querySelector<HTMLElement>(KNOWN_SHEET_SCROLLERS);
       const elementScrollHeight =
         scroller === element ? element.scrollHeight : 0;
       const scrollerClientHeight = scroller ? scroller.clientHeight : 0;

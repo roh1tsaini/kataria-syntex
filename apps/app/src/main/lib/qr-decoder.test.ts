@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createQrDecoder, loginCode, loginRequestId } from "./qr-decoder";
+import {
+  createQrDecoder,
+  loginCode,
+  loginRequestId,
+  QrDecoderUnavailableError,
+} from "./qr-decoder";
 import type {
   QrCrop,
   QrWorkerRequest,
@@ -40,6 +45,17 @@ function restoreGlobals() {
 
 function flush() {
   return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+/** A dead decoder surfaces instead of silently finding no values. */
+async function expectUnavailable(promise: Promise<unknown>) {
+  let caught: unknown;
+  try {
+    await promise;
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(QrDecoderUnavailableError);
 }
 
 function fakeBitmap(width: number, height: number) {
@@ -429,7 +445,7 @@ describe("jsqr worker", () => {
     decoder.dispose();
   });
 
-  test("scans on this thread when the worker reports a failed decoder load", async () => {
+  test("throws when the worker reports a failed decoder load", async () => {
     Reflect.deleteProperty(globalThis, "BarcodeDetector");
     let scanned = 0;
     setGlobal("document", {
@@ -443,8 +459,9 @@ describe("jsqr worker", () => {
       },
     });
     // The worker loaded no jsqr chunk, so it answers with an error instead of
-    // values; the session falls back to the main thread for this and later
-    // frames rather than waiting on a worker that can never decode.
+    // values; the worker owns the only decoder copy, so the caller is told
+    // no decoder can scan, and later frames do not even capture one for the
+    // dead worker.
     FakeWorker.reply = (worker, request) =>
       worker.onmessage?.({
         data: { id: request.id, error: true },
@@ -453,34 +470,33 @@ describe("jsqr worker", () => {
     const decoder = createQrDecoder();
     decoder.preload();
     const controller = new AbortController();
-    const values = await decoder.decode(video, region, controller.signal);
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
 
-    expect(values).toEqual([]);
-    expect(scanned).toBeGreaterThan(0);
+    // One raster was captured for the worker frame; no second raster is drawn
+    // for a main-thread scan that no longer exists.
+    expect(scanned).toBe(1);
     const worker = onlyWorker();
     expect(worker.terminated).toBe(true);
     expect(worker.requests).toHaveLength(1);
-    expect(await decoder.decode(video, region, controller.signal)).toEqual([]);
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
+    expect(scanned).toBe(1);
     expect(worker.requests).toHaveLength(1);
     expect(FakeWorker.instances).toHaveLength(1);
     decoder.dispose();
   });
 
-  test("falls back to main-thread jsqr when the worker crashes", async () => {
+  test("throws when the worker crashes", async () => {
     Reflect.deleteProperty(globalThis, "BarcodeDetector");
     FakeWorker.reply = (worker) => worker.crash();
 
     const decoder = createQrDecoder();
     decoder.preload();
     const controller = new AbortController();
-    const first = await decoder.decode(video, region, controller.signal);
-    const second = await decoder.decode(video, region, controller.signal);
-
-    expect(first).toEqual([]);
-    expect(second).toEqual([]);
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
     const worker = onlyWorker();
     expect(worker.terminated).toBe(true);
-    // A dead worker is not restarted; the main thread keeps scanning.
+    // A dead worker is not restarted and no main-thread scan replaces it.
     expect(worker.requests).toHaveLength(1);
     expect(FakeWorker.instances).toHaveLength(1);
     decoder.dispose();
@@ -499,10 +515,10 @@ describe("jsqr worker", () => {
     const decoder = createQrDecoder();
     decoder.preload();
     const controller = new AbortController();
-    expect(await decoder.decode(video, region, controller.signal)).toEqual([]);
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
     expect(captures).toBe(1);
     // The crashed worker is never used again, so no frame is captured for it.
-    expect(await decoder.decode(video, region, controller.signal)).toEqual([]);
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
     expect(captures).toBe(1);
     expect(onlyWorker().requests).toHaveLength(1);
     decoder.dispose();
@@ -519,9 +535,9 @@ describe("jsqr worker", () => {
     });
 
     const decoder = createQrDecoder();
-    expect(
-      await decoder.decode(video, region, new AbortController().signal),
-    ).toEqual([]);
+    await expectUnavailable(
+      decoder.decode(video, region, new AbortController().signal),
+    );
     expect(captures).toBe(0);
     expect(FakeWorker.instances).toHaveLength(0);
     decoder.dispose();
@@ -561,26 +577,23 @@ describe("jsqr worker", () => {
       throw new Error("the worker is shutting down");
     };
 
-    expect(
-      await decoder.decode(video, region, new AbortController().signal),
-    ).toEqual([]);
+    await expectUnavailable(
+      decoder.decode(video, region, new AbortController().signal),
+    );
     expect(bitmap.closed).toBe(true);
     expect(worker.terminated).toBe(true);
     decoder.dispose();
   });
 
-  test("terminates a silent worker on timeout and keeps scanning", async () => {
+  test("terminates a silent worker on timeout and throws", async () => {
     Reflect.deleteProperty(globalThis, "BarcodeDetector");
     FakeWorker.reply = () => {};
 
     const decoder = createQrDecoder({ workerTimeoutMs: 10 });
     decoder.preload();
     const controller = new AbortController();
-    const first = await decoder.decode(video, region, controller.signal);
-    const second = await decoder.decode(video, region, controller.signal);
-
-    expect(first).toEqual([]);
-    expect(second).toEqual([]);
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
+    await expectUnavailable(decoder.decode(video, region, controller.signal));
     const worker = onlyWorker();
     expect(worker.terminated).toBe(true);
     expect(worker.requests).toHaveLength(1);

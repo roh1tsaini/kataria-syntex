@@ -13,7 +13,7 @@ import { RotateCcw } from "lucide-react";
 import {
   SHARED_LINK_CODE_PATTERN,
   type SharedChallan,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/shared-documents";
 import { ChallanDocument } from "@/components/challan-document";
 import { ChallanSkeleton } from "@/components/challan-skeleton";
 import { StatePanel } from "@/components/state-panel";

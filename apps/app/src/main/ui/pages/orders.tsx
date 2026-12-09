@@ -1,3 +1,4 @@
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
@@ -513,7 +514,7 @@ export function OrdersPage() {
   const phone = useFormFactor();
   const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const query = useDebouncedValue(search).trim();
   const [status, setStatus] = useState("");
   const [party, setParty] = useState("");
   const [denier, setDenier] = useState("");
@@ -541,10 +542,6 @@ export function OrdersPage() {
       .then(() => setMastersError(null))
       .catch((e: unknown) => setMastersError(friendlyError(e)));
   }, []);
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(search.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [search]);
   const hasFilterCriteria = Boolean(status || party || denier || query);
   const criteria = useMemo(
     () => ({
@@ -897,7 +894,7 @@ export function OrdersPage() {
       <button
         type="button"
         className="record-link"
-        aria-label={`${formatOrderNumber(row.number)} · ${row.partyName}`}
+        aria-label={`Details for ${formatOrderNumber(row.number)} · ${row.partyName}`}
         onClick={() => open(row.id)}
       >
         {row.partyName}
@@ -942,7 +939,7 @@ export function OrdersPage() {
       }
       list.push({
         label: "History",
-        name: `History for ${num}`,
+        name: `Change history for ${num}`,
         icon: RotateCcwClock,
         onSelect: () => history(row.id),
       });
@@ -1200,8 +1197,8 @@ export function OrdersPage() {
                           </EmptyMedia>
                           <EmptyTitle>No orders yet</EmptyTitle>
                           <EmptyDescription>
-                            Record a party order to track denier, color and
-                            targets.
+                            Party orders with denier, color and targets appear
+                            here.
                           </EmptyDescription>
                         </EmptyHeader>
                       </Empty>

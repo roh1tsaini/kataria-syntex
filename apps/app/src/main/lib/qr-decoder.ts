@@ -24,7 +24,12 @@ type BarcodeDetectorClass = {
 export type QrDecoder = {
   /** Runs capability detection and warms the jsqr worker before frame 1. */
   preload: () => void;
-  /** Raw values of every QR code inside the guide region. */
+  /**
+   * Raw values of every QR code inside the guide region. Rejects with
+   * `QrDecoderUnavailableError` when no decoder can scan (the platform
+   * detector is absent or broken and the worker is dead or unsupported), so
+   * the caller can end the scan instead of previewing forever.
+   */
   decode: (
     video: HTMLVideoElement,
     region: QrCrop,
@@ -32,6 +37,14 @@ export type QrDecoder = {
   ) => Promise<readonly string[]>;
   dispose: () => void;
 };
+
+/** No decoder can scan a frame: every path to a code is broken. */
+export class QrDecoderUnavailableError extends Error {
+  constructor() {
+    super("QR decoder unavailable");
+    this.name = "QrDecoderUnavailableError";
+  }
+}
 
 /** QR-login request id in a scanned payload, or null for any other code. */
 export function loginRequestId(data: string): string | null {
@@ -142,8 +155,11 @@ type Frame = { request: QrWorkerRequest; transfer: Transferable[] };
 
 /**
  * Scans live camera frames with the platform `BarcodeDetector` and keeps the
- * `jsqr` worker as the fallback. One decoder per scan session: it caches the
- * capability result, the worker and its canvases.
+ * `jsqr` worker as the fallback. The worker owns the only jsQR copy in the
+ * bundle, so a worker that cannot start or crashes ends the scan (a thrown
+ * `QrDecoderUnavailableError`) instead of decoding on the main thread. One
+ * decoder per scan session: it caches the capability result, the worker and
+ * its canvases.
  */
 export function createQrDecoder(
   options: { workerTimeoutMs?: number } = {},
@@ -161,7 +177,6 @@ export function createQrDecoder(
         timer: ReturnType<typeof setTimeout>;
       }
     | undefined;
-  let jsqr: typeof import("jsqr").default | undefined;
   let disposed = false;
   // Scan frames arrive continuously, so both canvases are reused.
   let canvas: HTMLCanvasElement | undefined;
@@ -184,7 +199,7 @@ export function createQrDecoder(
     request.resolve(values);
   }
 
-  /** A broken worker is dropped for the session; the main thread takes over. */
+  /** A broken worker is dropped for the session; `decode` then throws. */
   function failWorker() {
     workerFailed = true;
     const current = worker;
@@ -204,7 +219,7 @@ export function createQrDecoder(
     if (data.id !== pending?.id) return;
     if ("error" in data) {
       // The worker could not load its decoder at all, so it is no use for
-      // this session: scan here (or surface the retry copy) instead.
+      // this session: fail the frame, and `decode` surfaces the failure.
       failWorker();
       return;
     }
@@ -225,7 +240,7 @@ export function createQrDecoder(
       worker.onerror = failWorker;
       worker.onmessageerror = failWorker;
     } catch {
-      // No worker support: the dynamic jsqr import decodes instead.
+      // No worker support: the worker owns the only decoder, so no scan runs.
       workerFailed = true;
       return;
     }
@@ -330,7 +345,7 @@ export function createQrDecoder(
     if (frame && "bitmap" in frame.request) frame.request.bitmap.close();
   }
 
-  /** undefined means the worker is unusable, so the caller decodes here. */
+  /** undefined means the worker is unusable, which `decode` surfaces. */
   function postWorkerFrame(
     frame: Frame,
   ): Promise<readonly string[] | undefined> {
@@ -353,29 +368,6 @@ export function createQrDecoder(
         failWorker();
       }
     });
-  }
-
-  async function loadJsqr(): Promise<typeof import("jsqr").default> {
-    if (jsqr) return jsqr;
-    try {
-      const module = await import("jsqr");
-      jsqr = module.default;
-    } catch {
-      // The camera error panel offers a retry that loads the decoder again.
-      throw new Error("The QR decoder did not load.");
-    }
-    return jsqr;
-  }
-
-  async function mainThreadValues(
-    video: HTMLVideoElement,
-    region: QrCrop,
-  ): Promise<readonly string[]> {
-    const pixels = raster(video, region);
-    if (!pixels) return [];
-    const decode = await loadJsqr();
-    const qr = decode(pixels.pixels, pixels.width, pixels.height);
-    return qr?.data ? [qr.data] : [];
   }
 
   return {
@@ -406,19 +398,28 @@ export function createQrDecoder(
         }
       }
       // A dead worker or missing worker support skips the capture altogether,
-      // so no bitmap is made and dropped on every frame.
+      // so no bitmap is made and dropped on every frame. The worker owns the
+      // only decoder copy, so there is no main-thread scan behind it.
       if (!workerUnavailable()) {
         const frame = await workerFrame(video, region);
         if (signal.aborted) {
           discard(frame);
           return [];
         }
-        const values = frame ? await postWorkerFrame(frame) : undefined;
+        // No raster this frame (a crop too small to hold a code) is a miss,
+        // not a failure: nothing was ever posted to the worker.
+        if (!frame) return [];
+        const values = await postWorkerFrame(frame);
         if (disposed || signal.aborted) return [];
         if (values) return values;
+        // The worker died on this frame (crash, timeout or a decoder it
+        // could not load): fall through to the throw below.
       }
-      if (disposed) return [];
-      return await mainThreadValues(video, region);
+      // No decoder can scan: the platform detector is absent or broken and
+      // the worker is dead or unsupported. Throwing ends the camera stream
+      // into its error state instead of previewing forever over a scanner
+      // that can never read a code.
+      throw new QrDecoderUnavailableError();
     },
 
     dispose() {

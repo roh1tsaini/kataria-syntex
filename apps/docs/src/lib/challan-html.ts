@@ -1,10 +1,10 @@
+import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
+import { jobChallanHtml } from "@kataria-syntex/shared/job-challan";
 import {
-  deliveryChallanHtml,
   isSharedDeliveryChallan,
-  jobChallanHtml,
   type SharedChallan,
   type SharedJobChallan,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/shared-documents";
 
 export type SheetSpec = { widthMm: number; heightMm: number; marginMm: number };
 export const DELIVERY_SHEET: SheetSpec = {

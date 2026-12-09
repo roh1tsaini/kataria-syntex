@@ -482,11 +482,6 @@ export async function listWorkerArrivals(
           ]),
     )
     .limit(51);
-  const matchingCountQuery = db
-    .select({ total: count() })
-    .from(workerArrivals)
-    .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
-    .where(matching);
   const companyCountQuery = db
     .select({ total: count() })
     .from(workerArrivals)
@@ -512,16 +507,17 @@ export async function listWorkerArrivals(
           .as("needs_matching_count"),
     })
     .from(workerArrivals)
+    // The matching predicate reads the worker name, so the summary needs
+    // the same party join the rows query uses.
+    .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
     .leftJoin(portionTotals, eq(portionTotals.arrivalId, workerArrivals.id))
     .where(matching);
 
-  const [rows, matchingCountRows, companyCountRows, summaryRows] =
-    await Promise.all([
-      rowsQuery,
-      criteria ? matchingCountQuery : Promise.resolve([]),
-      criteria && words.length ? companyCountQuery : Promise.resolve(null),
-      criteria ? summaryQuery : Promise.resolve([]),
-    ]);
+  const [rows, companyCountRows, summaryRows] = await Promise.all([
+    rowsQuery,
+    criteria && words.length ? companyCountQuery : Promise.resolve(null),
+    criteria ? summaryQuery : Promise.resolve([]),
+  ]);
   const headers = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
   const portions = headers.length
     ? await db
@@ -596,8 +592,10 @@ export async function listWorkerArrivals(
     ...(sort === "worker" ? { worker: row.workerName } : {}),
     ...(cursorEdge ? { edge: cursorEdge } : {}),
   });
+  // The summary aggregate already counts the matching rows, so the page
+  // total comes from it instead of a second identical count query.
   const totalMatching = criteria
-    ? (matchingCountRows[0]?.total ?? 0)
+    ? (summaryRows[0]?.totalMatching ?? 0)
     : undefined;
   const total = criteria
     ? companyCountRows

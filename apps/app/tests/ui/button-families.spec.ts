@@ -172,6 +172,12 @@ test.describe("full motion", () => {
   }) => {
     await page.goto(FIXTURE);
     const section = page.getByRole("region", { name: "Destructive" });
+    // Hover fills sit under the (hover: hover) guard by design, so on a
+    // touch-primary project there is no hover fill to settle into; the
+    // press fill still has to differ from resting there.
+    const canHover = await page.evaluate(
+      () => matchMedia("(hover: hover)").matches,
+    );
 
     for (const name of ["Plain outline", "Delete"]) {
       const control = section.getByRole("button", { name });
@@ -182,7 +188,7 @@ test.describe("full motion", () => {
       // Let the hover fill settle so the press fill is a separate change.
       await page.waitForTimeout(160);
       const hovered = await style(control, "background-color");
-      expect(hovered).not.toBe(resting);
+      if (canHover) expect(hovered).not.toBe(resting);
 
       await page.mouse.down();
       // The press reads through the semantic fill, never through size.

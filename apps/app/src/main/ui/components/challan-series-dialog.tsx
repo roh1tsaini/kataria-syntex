@@ -122,7 +122,7 @@ export function ChallanSeriesDialog({
             titleRef={titleRef}
             title="Challan series settings"
             hint={rows[0]?.financialYear}
-            back={{ label: "Close", onClick: onClose, disabled: saving }}
+            back={{ label: "Cancel", onClick: onClose, disabled: saving }}
             action={{
               label: "Save settings",
               onClick: () => void save(),

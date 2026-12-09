@@ -11,6 +11,7 @@ import {
   subscribeKeyboardInset,
   type KeyboardInsetSample,
 } from "@/lib/platform";
+import { reducedMotionList } from "@/ui/lib/motion";
 
 export type KeyboardInsetState = {
   /** Soft keyboard occlusion from layout viewport bottom in CSS px (0 when closed). */
@@ -126,16 +127,6 @@ const FIELD_CLEARANCE = 12;
 const FLOATING_ISLAND_SELECTOR =
   '[data-slot="dialog-content"], [data-slot="field-action-sheet-content"], [data-slot="alert-dialog-content"]';
 
-/** True when the OS asks for reduced motion; safe wherever no window
- *  exists, so importing this module in a DOM-less test never crashes. */
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 /**
  * The phone's Search page bar is fixed to the bottom edge and lifts itself
  * above `--keyboard-inset`, so the field inside it never asks the page behind
@@ -222,7 +213,9 @@ function revealFocusedField(field: Element | null): void {
   if (delta === 0) return;
   scroller.scrollBy({
     top: delta,
-    behavior: prefersReducedMotion() ? "auto" : "smooth",
+    // The shared cached list: safe with no window, so importing this module
+    // in a DOM-less test never crashes.
+    behavior: (reducedMotionList()?.matches ?? false) ? "auto" : "smooth",
   });
 }
 

@@ -1,29 +1,98 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import {
+  useOverlayOwner,
+  WorkPageElementRefContext,
+} from "@/ui/lib/overlay-registry";
+import { retainDiscardTrap } from "@/ui/lib/save-guard";
 
 /**
  * Back from a form with unsaved changes asks before throwing them away.
  * Render `dialog` inside the page; wire `requestBack` to its Back action.
+ * Browser and Android Back arm the same question through the history trap,
+ * so the gesture cannot discard the draft behind the dialog's back.
+ *
+ * `onStepBack` handles Back that only steps back inside the form (such as
+ * leaving a review step): returning true means the step happened, so no
+ * discard question is asked and the form stays open.
+ *
+ * `askOnBrowserBack: false` suits a form whose draft lives in a parent that
+ * stays mounted when the page pops (the staff editor): browser Back then
+ * steps back with the draft intact instead of asking. The page's own Back
+ * button still asks through `requestBack`.
  */
-export function useDiscardGuard(dirty: boolean, onBack: () => void) {
+export function useDiscardGuard(
+  dirty: boolean,
+  onBack: () => void,
+  onStepBack?: () => boolean,
+  options?: { askOnBrowserBack?: boolean },
+) {
+  const askOnBrowserBack = options?.askOnBrowserBack ?? true;
   const { confirm, dialog } = useConfirm();
   const asking = useRef(false);
-  const requestBack = useCallback(() => {
-    if (!dirty) {
-      onBack();
-      return;
-    }
-    if (asking.current) return;
+  const owner = useOverlayOwner();
+  const pageRef = useContext(WorkPageElementRefContext);
+  // Callers call this hook in the component that renders their WorkPage, so
+  // the hook sits above the page it guards and the context above reads null.
+  // The dialog renders inside the page, so its hidden marker names the page
+  // element (or, with no WorkPage ancestor, the marker's own surroundings)
+  // for the history trap's visibility check.
+  const markerRef = useRef<HTMLSpanElement | null>(null);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  const stepBackRef = useRef(onStepBack);
+  stepBackRef.current = onStepBack;
+
+  const confirmDiscard = useCallback((): Promise<boolean> => {
+    if (asking.current) return Promise.resolve(false);
     asking.current = true;
-    void confirm({
+    return confirm({
       title: "Discard unsaved changes?",
       description: "The changes on this page are not saved yet.",
       confirmLabel: "Discard",
       destructive: true,
     }).then((discard) => {
       asking.current = false;
-      if (discard) onBack();
+      return discard;
     });
-  }, [confirm, dirty, onBack]);
-  return { requestBack, dialog };
+  }, [confirm]);
+
+  const requestBack = useCallback(() => {
+    if (stepBackRef.current?.()) return;
+    if (!dirty) {
+      onBackRef.current();
+      return;
+    }
+    void confirmDiscard().then((discard) => {
+      if (discard) onBackRef.current();
+    });
+  }, [confirmDiscard, dirty]);
+
+  useEffect(() => {
+    if (!dirty || !askOnBrowserBack) return;
+    return retainDiscardTrap(
+      owner,
+      () => {
+        if (stepBackRef.current?.()) return Promise.resolve(false);
+        return confirmDiscard();
+      },
+      pageRef?.current ??
+        markerRef.current?.closest<HTMLElement>("[data-work-page]") ??
+        markerRef.current,
+    );
+  }, [askOnBrowserBack, confirmDiscard, dirty, owner, pageRef]);
+
+  return {
+    requestBack,
+    dialog: (
+      <>
+        <span
+          ref={markerRef}
+          data-discard-guard-marker=""
+          style={{ display: "none" }}
+        />
+        {dialog}
+      </>
+    ),
+  };
 }

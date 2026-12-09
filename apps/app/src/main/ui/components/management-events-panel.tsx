@@ -1,9 +1,13 @@
+import { memo, useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import { MANAGEMENT_ACTION_LABELS } from "@kataria-syntex/shared/security-admin-core";
-import { managementEventsPageSchema } from "@kataria-syntex/shared/security-admin";
+import {
+  managementEventsPageSchema,
+  type ManagementEvent,
+} from "@kataria-syntex/shared/security-admin";
 import { Button } from "./ui/button";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";
@@ -37,7 +41,12 @@ export function ManagementEventsPanel({
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
   });
-  const rows = events.data?.pages.flatMap((page) => page.items) ?? [];
+  // Flatten once per loaded data change: appending a page reuses the rows
+  // already on screen instead of reallocating the whole list per render.
+  const rows = useMemo(
+    () => events.data?.pages.flatMap((page) => page.items) ?? [],
+    [events.data],
+  );
 
   return (
     <section
@@ -78,25 +87,12 @@ export function ManagementEventsPanel({
       {events.data && (
         <div className="settings-list">
           {rows.map((event) => (
-            <article key={event.id} className="settings-list-row">
-              <div className="settings-list-main">
-                <p className="settings-list-title">
-                  {MANAGEMENT_ACTION_LABELS[event.action]}
-                </p>
-                <p className="break-all text-(length:--text-dense)">
-                  Target <span className="tabular-nums">{event.subjectId}</span>
-                </p>
-                <p className="settings-list-meta">
-                  <time dateTime={event.at}>{fmtDateTime(event.at)}</time>
-                  {" · "}
-                  <span className="break-all">
-                    {event.actorSource === "telegram"
-                      ? `Telegram · ${event.actorId}`
-                      : `App · ${event.actorId === currentActorId ? currentActorName : event.actorId}`}
-                  </span>
-                </p>
-              </div>
-            </article>
+            <ManagementEventRow
+              key={event.id}
+              event={event}
+              currentActorId={currentActorId}
+              currentActorName={currentActorName}
+            />
           ))}
           {rows.length === 0 && !events.hasNextPage && (
             <p className="settings-list-empty">
@@ -133,3 +129,35 @@ export function ManagementEventsPanel({
     </section>
   );
 }
+
+const ManagementEventRow = memo(function ManagementEventRow({
+  event,
+  currentActorId,
+  currentActorName,
+}: {
+  event: ManagementEvent;
+  currentActorId: string;
+  currentActorName: string;
+}) {
+  return (
+    <article className="settings-list-row">
+      <div className="settings-list-main">
+        <p className="settings-list-title">
+          {MANAGEMENT_ACTION_LABELS[event.action]}
+        </p>
+        <p className="break-all text-(length:--text-dense)">
+          Target <span className="tabular-nums">{event.subjectId}</span>
+        </p>
+        <p className="settings-list-meta">
+          <time dateTime={event.at}>{fmtDateTime(event.at)}</time>
+          {" · "}
+          <span className="break-all">
+            {event.actorSource === "telegram"
+              ? `Telegram · ${event.actorId}`
+              : `App · ${event.actorId === currentActorId ? currentActorName : event.actorId}`}
+          </span>
+        </p>
+      </div>
+    </article>
+  );
+});

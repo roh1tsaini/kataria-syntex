@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { SharedChallan } from "@kataria-syntex/shared";
+import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import {
   A4_COPY_MAX_MM,
   A4_HALF_MM,

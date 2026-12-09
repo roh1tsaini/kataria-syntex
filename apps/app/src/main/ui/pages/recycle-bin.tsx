@@ -1,10 +1,10 @@
 import {
   memo,
   useCallback,
-  useDeferredValue,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -58,6 +58,7 @@ import {
   RegisterServerEnd,
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -113,8 +114,14 @@ const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
   },
   { label: "Record: A to Z", sort: { key: "title", direction: "asc" } },
   { label: "Record: Z to A", sort: { key: "title", direction: "desc" } },
-  { label: "Expiring soonest", sort: { key: "purgeAt", direction: "asc" } },
-  { label: "Expiring latest", sort: { key: "purgeAt", direction: "desc" } },
+  {
+    label: "Restore until: soonest first",
+    sort: { key: "purgeAt", direction: "asc" },
+  },
+  {
+    label: "Restore until: latest first",
+    sort: { key: "purgeAt", direction: "desc" },
+  },
 ];
 const DEADLINE_OPTIONS = [
   { value: "all", label: "Any deadline" },
@@ -231,6 +238,151 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   );
 });
 
+type RecycleListProps = {
+  rows: readonly RecycleItem[];
+  windowKey: string;
+  canRestore: (item: RecycleItem) => boolean;
+  restoringId: string | null;
+  onRestore: (item: RecycleItem) => Promise<void>;
+};
+
+/** Owns the phone card virtualizer so scrolling never re-renders RecycleBinPage chrome. */
+const RecycleCardList = memo(function RecycleCardList({
+  rows,
+  windowKey,
+  canRestore,
+  restoringId,
+  onRestore,
+}: RecycleListProps) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  const relativeTimeOptions = { now: new Date(), freshLabel: "just now" };
+  return (
+    <ul
+      ref={listRef}
+      className="receipt-cards register-virtual-list"
+      style={{ height: cardsHeight }}
+    >
+      {cardsItems.map((virtualRow) => {
+        const item = rows[virtualRow.index];
+        return (
+          <RecycleRegisterRow
+            key={`${item.entity}:${item.id}`}
+            item={item}
+            index={virtualRow.index}
+            isLast={virtualRow.index === rows.length - 1}
+            start={virtualRow.start}
+            measure={cardsWindow.measureElement}
+            disabled={!canRestore(item) || restoringId !== null}
+            loading={restoringId === item.id}
+            deletedLabel={fmtRelative(item.deletedAt, relativeTimeOptions)}
+            onRestore={onRestore}
+          />
+        );
+      })}
+    </ul>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders RecycleBinPage chrome. */
+const RecycleTableList = memo(function RecycleTableList({
+  rows,
+  windowKey,
+  sort,
+  onSortChange,
+  canRestore,
+  restoringId,
+  onRestore,
+  footer,
+}: RecycleListProps & {
+  sort: RegisterSort<RecycleSortKey>;
+  onSortChange: (next: RegisterSort<RecycleSortKey>) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const relativeTimeOptions = { now: new Date(), freshLabel: "just now" };
+  return (
+    <RegisterTable
+      label="Deleted records"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <caption className="sr-only">Deleted records</caption>
+        <thead>
+          <tr>
+            <SortableHeading
+              column="title"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Record
+            </SortableHeading>
+            <SortableHeading
+              column="deletedAt"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="w-36"
+            >
+              Deleted
+            </SortableHeading>
+            <SortableHeading
+              column="purgeAt"
+              sort={sort}
+              onSortChange={onSortChange}
+              className="w-40"
+            >
+              Restore until
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={4}
+            renderRow={(virtualRow) => {
+              const item = rows[virtualRow.index];
+              return (
+                <RecycleRegisterRow
+                  key={`${item.entity}:${item.id}`}
+                  item={item}
+                  index={virtualRow.index}
+                  measure={tableWindow.measureElement}
+                  disabled={!canRestore(item) || restoringId !== null}
+                  loading={restoringId === item.id}
+                  deletedLabel={fmtRelative(
+                    item.deletedAt,
+                    relativeTimeOptions,
+                  )}
+                  onRestore={onRestore}
+                />
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 function periodIsoBounds(period: RecycleFilters["period"]) {
   const bounds = registerPeriodBounds(period);
   if (!bounds) return {};
@@ -253,7 +405,7 @@ export function RecycleBinPage() {
     canWork(user, "history.restore") &&
     canWork(user, restorePermission(item.entity));
   const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
+  const deferredSearch = useDebouncedValue(search);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState(DEFAULT_SORT);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -333,7 +485,10 @@ export function RecycleBinPage() {
     [recoverRowFocus],
   );
 
-  const viewKey = JSON.stringify([deferredSearch.trim(), filters, sort]);
+  const viewKey = useMemo(
+    () => JSON.stringify([deferredSearch.trim(), filters, sort]),
+    [deferredSearch, filters, sort],
+  );
   const phone = useFormFactor();
   const presentation = phone ? "cards" : "table";
   const listVisible = Boolean(query.data && rows.length > 0);
@@ -358,19 +513,6 @@ export function RecycleBinPage() {
       total={summary?.count ?? rows.length}
     />
   );
-  const tableWindow = useRegisterWindow(rows, sentinelRef, TABLE_ROW_ESTIMATE, {
-    enabled: !phone,
-    windowKey: viewKey,
-  });
-  const cardsWindow = useRegisterWindow(rows, sentinelRef, 132, {
-    enabled: phone,
-    windowKey: viewKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
-  const relativeTimeOptions = { now: new Date(), freshLabel: "just now" };
   const activeFilters = [
     ...(filters.period !== "all"
       ? [
@@ -501,104 +643,24 @@ export function RecycleBinPage() {
               <>
                 {revealStart}
                 {!phone ? (
-                  <RegisterTable
-                    label="Deleted records"
-                    criteriaKey={viewKey}
+                  <RecycleTableList
+                    rows={rows}
+                    windowKey={viewKey}
+                    sort={sort}
+                    onSortChange={setSort}
+                    canRestore={canRestore}
+                    restoringId={restoringId}
+                    onRestore={onRestore}
                     footer={revealEnd}
-                  >
-                    <table className="data-table">
-                      <caption className="sr-only">Deleted records</caption>
-                      <thead>
-                        <tr>
-                          <SortableHeading
-                            column="title"
-                            sort={sort}
-                            onSortChange={setSort}
-                          >
-                            Record
-                          </SortableHeading>
-                          <SortableHeading
-                            column="deletedAt"
-                            sort={sort}
-                            onSortChange={setSort}
-                            className="w-36"
-                          >
-                            Deleted
-                          </SortableHeading>
-                          <SortableHeading
-                            column="purgeAt"
-                            sort={sort}
-                            onSortChange={setSort}
-                            className="w-40"
-                          >
-                            Restore until
-                          </SortableHeading>
-                          <th
-                            scope="col"
-                            className="register-col-actions text-right"
-                          >
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <RegisterWindowRows
-                          items={tableItems}
-                          colSpan={4}
-                          renderRow={(virtualRow) => {
-                            const item = rows[virtualRow.index];
-                            return (
-                              <RecycleRegisterRow
-                                key={`${item.entity}:${item.id}`}
-                                item={item}
-                                index={virtualRow.index}
-                                measure={tableWindow.measureElement}
-                                disabled={
-                                  !canRestore(item) || restoringId !== null
-                                }
-                                loading={restoringId === item.id}
-                                deletedLabel={fmtRelative(
-                                  item.deletedAt,
-                                  relativeTimeOptions,
-                                )}
-                                onRestore={onRestore}
-                              />
-                            );
-                          }}
-                        />
-                        <RegisterVirtualSpacer
-                          height={tableBottom}
-                          colSpan={4}
-                        />
-                      </tbody>
-                    </table>
-                  </RegisterTable>
+                  />
                 ) : (
-                  <ul
-                    className="receipt-cards register-virtual-list"
-                    style={{ height: cardsWindow.getTotalSize() }}
-                  >
-                    {cardsItems.map((virtualRow) => {
-                      const item = rows[virtualRow.index];
-                      return (
-                        <RecycleRegisterRow
-                          key={`${item.entity}:${item.id}`}
-                          item={item}
-                          index={virtualRow.index}
-                          isLast={virtualRow.index === rows.length - 1}
-                          start={virtualRow.start}
-                          measure={cardsWindow.measureElement}
-                          disabled={!canRestore(item) || restoringId !== null}
-                          loading={restoringId === item.id}
-                          deletedLabel={fmtRelative(
-                            item.deletedAt,
-                            relativeTimeOptions,
-                          )}
-                          onRestore={onRestore}
-                        />
-                      );
-                    })}
-                  </ul>
+                  <RecycleCardList
+                    rows={rows}
+                    windowKey={viewKey}
+                    canRestore={canRestore}
+                    restoringId={restoringId}
+                    onRestore={onRestore}
+                  />
                 )}
                 {presentation !== "table" && revealEnd}
               </>

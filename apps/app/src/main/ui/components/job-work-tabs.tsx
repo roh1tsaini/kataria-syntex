@@ -1,5 +1,9 @@
 import { Link } from "react-router-dom";
-import { prefetchRoute } from "@/ui/App";
+import {
+  cancelRouteDataPrefetch,
+  prefetchRoute,
+  prefetchRouteDataSoon,
+} from "@/ui/App";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { blockWorkNavigation } from "@/ui/lib/save-guard";
 
@@ -27,8 +31,16 @@ export function JobWorkTabs({ active }: { active: JobWorkTab }) {
           to={path}
           className="section-chip"
           aria-current={active === label ? "page" : undefined}
-          onPointerEnter={() => prefetchRoute(path)}
-          onFocus={() => prefetchRoute(path)}
+          onPointerEnter={() => {
+            prefetchRoute(path);
+            prefetchRouteDataSoon(path);
+          }}
+          onPointerLeave={() => cancelRouteDataPrefetch(path)}
+          onFocus={() => {
+            prefetchRoute(path);
+            prefetchRouteDataSoon(path);
+          }}
+          onBlur={() => cancelRouteDataPrefetch(path)}
           onClick={(event) => {
             if (active === label || blockWorkNavigation())
               event.preventDefault();

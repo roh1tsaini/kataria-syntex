@@ -2,7 +2,6 @@ import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
   useCallback,
-  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -27,9 +26,10 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   arrivalFormDependenciesQuery,
-  jobSendDetailQuery,
   workerArrivalDetailQuery,
+  workerArrivalSourcesQuery,
   workerArrivalsPageQuery,
+  workerSendQuery,
 } from "@/lib/worker-arrivals-queries";
 import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -63,6 +63,7 @@ import {
   RegisterViewPanel,
   useRegisterView,
 } from "@/ui/components/register-board";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
@@ -179,12 +180,14 @@ function SeededArrival({
   onReload: (id: string) => void;
 }) {
   const sendQuery = useQuery({
-    ...jobSendDetailQuery(account, companyId, sendId ?? ""),
+    ...workerSendQuery(account, companyId, sendId ?? ""),
     enabled: Boolean(account && sendId),
   });
+  // The dependencies do not depend on the send result, so both loads run
+  // in parallel instead of one waiting for the other to finish.
   const depsQuery = useQuery({
     ...arrivalFormDependenciesQuery(account, companyId),
-    enabled: Boolean(account && sendId && sendQuery.isSuccess),
+    enabled: Boolean(account && companyId && sendId),
   });
   const notFound =
     !sendId ||
@@ -368,15 +371,12 @@ function ArrivalDetailLayer({
     () => [...new Set(record.sources.map((source) => source.sendId))],
     [record.sources],
   );
-  const sendQueries = useQueries({
-    queries: sendIds.map((id) => ({
-      ...jobSendDetailQuery(account, companyId, id),
-      enabled: Boolean(account),
-    })),
-  });
+  const sourcesQuery = useQuery(
+    workerArrivalSourcesQuery(account, companyId, sendIds),
+  );
   const sends = useMemo(
-    () => sendQueries.flatMap((query) => (query.data ? [query.data] : [])),
-    [sendQueries],
+    () => sourcesQuery.data?.sends ?? [],
+    [sourcesQuery.data],
   );
   return (
     <WorkerArrivalDetails
@@ -476,6 +476,11 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
           <button
             type="button"
             className="receipt-title text-left"
+            aria-label={
+              row.challanNo
+                ? `Details for ${workerName} · ${row.challanNo}`
+                : `Details for ${workerName}`
+            }
             onClick={() => openDetail(row)}
           >
             {workerName}
@@ -505,6 +510,11 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
           <button
             type="button"
             className="record-link"
+            aria-label={
+              row.challanNo
+                ? `Details for ${workerName} · ${row.challanNo}`
+                : `Details for ${workerName}`
+            }
             onClick={() => openDetail(row)}
           >
             {workerName}
@@ -537,6 +547,132 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
         </div>
       </td>
     </tr>
+  );
+});
+
+type ArrivalListProps = {
+  rows: readonly ArrivalRow[];
+  windowKey: string;
+  workerName: (id: string, display?: string) => string;
+  recordName: (row: ArrivalRow) => string;
+  openDetail: (row: ArrivalRow) => void;
+  actionsFor: (row: ArrivalRow) => readonly RegisterAction[];
+};
+
+/** Owns the phone card virtualizer so scrolling never re-renders WorkerArrivalsPage chrome. */
+const ArrivalCardList = memo(function ArrivalCardList({
+  rows,
+  windowKey,
+  workerName,
+  recordName,
+  openDetail,
+  actionsFor,
+}: ArrivalListProps) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 124, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <ul
+      ref={listRef}
+      className="receipt-cards register-virtual-list"
+      style={{ height: cardsHeight }}
+    >
+      {cardsItems.map((virtualRow) => {
+        const row = rows[virtualRow.index];
+        return (
+          <ArrivalRegisterRow
+            key={row.id}
+            row={row}
+            index={virtualRow.index}
+            isLast={virtualRow.index === rows.length - 1}
+            start={virtualRow.start}
+            measure={cardsWindow.measureElement}
+            workerName={workerName(row.workerId, row.workerName)}
+            recordName={recordName(row)}
+            openDetail={openDetail}
+            actionsFor={actionsFor}
+          />
+        );
+      })}
+    </ul>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders WorkerArrivalsPage chrome. */
+const ArrivalTableList = memo(function ArrivalTableList({
+  rows,
+  windowKey,
+  tableCriteriaKey,
+  workerName,
+  recordName,
+  openDetail,
+  actionsFor,
+  footer,
+}: ArrivalListProps & {
+  tableCriteriaKey: string;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Received yarn"
+      criteriaKey={tableCriteriaKey}
+      footer={footer}
+    >
+      <table className="data-table job-table">
+        <thead>
+          <tr>
+            <th scope="col">Job worker / challan</th>
+            <th scope="col" className="register-col-date">
+              Date
+            </th>
+            <th scope="col" className="register-col-weight text-right">
+              Net received
+            </th>
+            <th scope="col">Matching / quality</th>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={5}
+            renderRow={(virtualRow) => {
+              const row = rows[virtualRow.index];
+              return (
+                <ArrivalRegisterRow
+                  key={row.id}
+                  row={row}
+                  index={virtualRow.index}
+                  isLast={virtualRow.index === rows.length - 1}
+                  measure={tableWindow.measureElement}
+                  workerName={workerName(row.workerId, row.workerName)}
+                  recordName={recordName(row)}
+                  openDetail={openDetail}
+                  actionsFor={actionsFor}
+                />
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
+        </tbody>
+      </table>
+    </RegisterTable>
   );
 });
 
@@ -581,7 +717,7 @@ export function WorkerArrivalsPage() {
     key: "date",
     direction: "desc",
   });
-  const searchQuery = useDeferredValue(search);
+  const searchQuery = useDebouncedValue(search);
   const criteria = useMemo(
     () => ({
       q: searchQuery.trim().slice(0, 1000) || undefined,
@@ -590,7 +726,14 @@ export function WorkerArrivalsPage() {
     }),
     [searchQuery, sort],
   );
-  const windowKey = JSON.stringify([scope, criteria]);
+  const windowKey = useMemo(
+    () => JSON.stringify([scope, criteria]),
+    [scope, criteria],
+  );
+  const tableCriteriaKey = useMemo(
+    () => JSON.stringify([scope, searchQuery, sort]),
+    [scope, searchQuery, sort],
+  );
   const [mastersError, setMastersError] = useState<string | null>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
   // open pages, and a reload restores them.
@@ -757,6 +900,8 @@ export function WorkerArrivalsPage() {
   }, [canManage, layers, closeLayers]);
   const invalidateArrivalQueries = (id: string) => {
     if (account && companyId) {
+      // The send-choice picker nests under this prefix ("send-choices"), so
+      // it refreshes with every arrival save that closes or creates a send.
       void appQueryClient.invalidateQueries({
         queryKey: ["worker-arrivals", account, companyId],
       });
@@ -869,6 +1014,11 @@ export function WorkerArrivalsPage() {
         <button
           type="button"
           className="record-link"
+          aria-label={
+            row.challanNo
+              ? `Details for ${workerName(row.workerId, row.workerName)} · ${row.challanNo}`
+              : `Details for ${workerName(row.workerId, row.workerName)}`
+          }
           onClick={() => openDetail(row)}
         >
           {workerName(row.workerId, row.workerName)}
@@ -1100,20 +1250,6 @@ export function WorkerArrivalsPage() {
     );
   };
   const windowSentinel = useRef<HTMLDivElement>(null);
-  const tableWindow = useRegisterWindow(
-    arrivals,
-    windowSentinel,
-    TABLE_ROW_ESTIMATE,
-    { enabled: registerView === "list" && !phone, windowKey },
-  );
-  const cardsWindow = useRegisterWindow(arrivals, windowSentinel, 124, {
-    enabled: registerView === "list" && phone,
-    windowKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const cardsItems = cardsWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const listVisible = layers.length === 0;
   const listHeader = (
     <RegisterServerStart
@@ -1299,92 +1435,25 @@ export function WorkerArrivalsPage() {
                         renderCard={renderBoardCard}
                       />
                     ) : phone ? (
-                      <ul
-                        className="receipt-cards register-virtual-list"
-                        style={{ height: cardsWindow.getTotalSize() }}
-                      >
-                        {cardsItems.map((virtualRow) => {
-                          const row = arrivals[virtualRow.index];
-                          return (
-                            <ArrivalRegisterRow
-                              key={row.id}
-                              row={row}
-                              index={virtualRow.index}
-                              isLast={virtualRow.index === arrivals.length - 1}
-                              start={virtualRow.start}
-                              measure={cardsWindow.measureElement}
-                              workerName={workerName(
-                                row.workerId,
-                                row.workerName,
-                              )}
-                              recordName={recordName(row)}
-                              openDetail={openDetail}
-                              actionsFor={actionsFor}
-                            />
-                          );
-                        })}
-                      </ul>
+                      <ArrivalCardList
+                        rows={arrivals}
+                        windowKey={windowKey}
+                        workerName={workerName}
+                        recordName={recordName}
+                        openDetail={openDetail}
+                        actionsFor={actionsFor}
+                      />
                     ) : (
-                      <RegisterTable
-                        label="Received yarn"
-                        criteriaKey={JSON.stringify([scope, searchQuery, sort])}
+                      <ArrivalTableList
+                        rows={arrivals}
+                        windowKey={windowKey}
+                        tableCriteriaKey={tableCriteriaKey}
+                        workerName={workerName}
+                        recordName={recordName}
+                        openDetail={openDetail}
+                        actionsFor={actionsFor}
                         footer={arrivalsFooter}
-                      >
-                        <table className="data-table job-table">
-                          <thead>
-                            <tr>
-                              <th scope="col">Job worker / challan</th>
-                              <th scope="col" className="register-col-date">
-                                Date
-                              </th>
-                              <th
-                                scope="col"
-                                className="register-col-weight text-right"
-                              >
-                                Net received
-                              </th>
-                              <th scope="col">Matching / quality</th>
-                              <th
-                                scope="col"
-                                className="register-col-actions text-right"
-                              >
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <RegisterWindowRows
-                              items={tableItems}
-                              colSpan={5}
-                              renderRow={(virtualRow) => {
-                                const row = arrivals[virtualRow.index];
-                                return (
-                                  <ArrivalRegisterRow
-                                    key={row.id}
-                                    row={row}
-                                    index={virtualRow.index}
-                                    isLast={
-                                      virtualRow.index === arrivals.length - 1
-                                    }
-                                    measure={tableWindow.measureElement}
-                                    workerName={workerName(
-                                      row.workerId,
-                                      row.workerName,
-                                    )}
-                                    recordName={recordName(row)}
-                                    openDetail={openDetail}
-                                    actionsFor={actionsFor}
-                                  />
-                                );
-                              }}
-                            />
-                            <RegisterVirtualSpacer
-                              height={tableBottom}
-                              colSpan={5}
-                            />
-                          </tbody>
-                        </table>
-                      </RegisterTable>
+                      />
                     )}
                   </RegisterViewPanel>
                 )}

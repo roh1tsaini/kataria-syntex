@@ -2,7 +2,6 @@ import { type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
-import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -21,10 +20,11 @@ export function GuestRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const [params] = useSearchParams();
   const role = useAuth((s) => s.user?.role);
-  // The sign-in skeleton mirrors the page's own first frame, matching the
-  // /auth Suspense fallback this route renders inside.
+  // While auth resolves, the page itself renders the sign-in skeleton, so
+  // the boot shows one skeleton tree: a second skeleton here would keep the
+  // Suspense fallback tree mounted beside it during the reveal.
   if (status === "loading") {
-    return <AuthSkeleton />;
+    return <>{children}</>;
   }
   if (
     status === "authed" &&

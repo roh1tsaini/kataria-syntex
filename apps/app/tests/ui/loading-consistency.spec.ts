@@ -97,9 +97,10 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
     summary: true,
     // The demo seeds no sends, so the board paints its normal two columns
     // (open and closed) while the list loads; only real missing balances
-    // add the third.
+    // add the third. The register toolbar stays mounted through the swap:
+    // it carries the loading state itself.
     boardColumns: 2,
-    keepsToolbar: false,
+    keepsToolbar: true,
   },
   {
     path: "/receive-from-job-worker",

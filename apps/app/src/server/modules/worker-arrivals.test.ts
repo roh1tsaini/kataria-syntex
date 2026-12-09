@@ -1190,16 +1190,12 @@ test("arrival list computes company total vs matching count and paginates backwa
       },
     },
     {
-      query: /^select count\(\*\) from `worker_arrivals`.*left join `parties`/,
-      rows: [{ "count(*)": 2 }],
-    },
-    {
       query: /^select count\(\*\) from `worker_arrivals`/,
       rows: [{ "count(*)": 7 }],
     },
     {
       query:
-        /^select .* from `worker_arrivals` left join \(select .* from `worker_return_outputs`/,
+        /^select .* from `worker_arrivals` left join `parties` .*left join \(select .* from `worker_return_outputs`/,
       rows: [
         {
           "count(*)": 2,

@@ -94,9 +94,6 @@ async function applySession(
   // A fresh login supersedes any in-flight bootstrap reconciliation.
   const generation = ++bootstrapGeneration;
   ++sessionGeneration;
-  // A different account (or the same one signing in again) must be checked
-  // against the server on the next foreground return.
-  lastReconcileAt = 0;
   await persistToken(token);
   if (generation !== bootstrapGeneration) return;
   invalidateDataCaches();
@@ -113,11 +110,6 @@ let bootstrapFlight: { generation: number; promise: Promise<void> } | null =
   null;
 // Own-device reads survive permission reconciliation, but never a session change.
 let sessionGeneration = 0;
-// When the last /auth/me reconcile succeeded. Foreground returns within the
-// window reuse that answer, because a tab switch is not new information about
-// the session and every page read it would race is already in flight.
-let lastReconcileAt = 0;
-const FOREGROUND_RECONCILE_INTERVAL_MS = 60_000;
 let tokenWrite: Promise<void> = Promise.resolve();
 function persistToken(token: string | null): Promise<void> {
   const adapter = core();
@@ -140,7 +132,6 @@ async function signOut(set: SetAuthState): Promise<void> {
   // the server call is in flight can reconcile a session that is already gone.
   ++bootstrapGeneration;
   ++sessionGeneration;
-  lastReconcileAt = 0;
   try {
     await api("/auth/logout", { method: "POST" });
   } catch {
@@ -157,7 +148,6 @@ async function signOut(set: SetAuthState): Promise<void> {
       ++bootstrapGeneration;
       ++sessionGeneration;
       bootstrapFlight = null;
-      lastReconcileAt = 0;
       clearSessionCache();
       invalidateDataCaches();
       set({ status: "guest", user: null, devices: [] });
@@ -184,9 +174,6 @@ async function reconcileSession(generation: number): Promise<void> {
     if (generation !== bootstrapGeneration) return;
     const user = parseAuthUser(me.user);
     if (!user) throw new ApiError(401, "unauthorized");
-    // The server confirmed this session, so a foreground return right after
-    // this one has nothing new to ask.
-    lastReconcileAt = Date.now();
     const previous = useAuth.getState().user;
     if (previous && sameProfile(previous, user)) return;
     if (
@@ -205,7 +192,6 @@ async function reconcileSession(generation: number): Promise<void> {
     if (generation !== bootstrapGeneration) return;
     if (err instanceof ApiError && err.status === 401) {
       ++sessionGeneration;
-      lastReconcileAt = 0;
       clearSessionCache();
       invalidateDataCaches();
       useAuth.setState({ status: "guest", user: null, devices: [] });
@@ -264,17 +250,17 @@ export const useAuth = create<AuthState>()((set, get) => ({
 
   reconcileForeground: async () => {
     // Coming back to the tab is the moment a revoked session or a changed
-    // work role should surface. bootstrap() performs that check and keeps the
-    // in-memory profile when the server cannot answer; a check that already
-    // succeeded a moment ago is reused so a quick tab switch never spends a
-    // round trip on the question it just answered.
+    // work role should surface, so every return re-checks: bootstrap()
+    // performs that check, shares its in-flight call, and keeps the
+    // in-memory profile when the server cannot answer. Reusing a check from
+    // a moment ago would leave a permission change made since the last
+    // answer undiscovered until some later return.
     //
     // A sign-out owns the session from its first line, while `status` is still
     // "authed" until it finishes: re-checking here would ask the server to
     // confirm a session the user is already leaving.
     if (logoutFlight) return;
     if (get().status !== "authed") return;
-    if (Date.now() - lastReconcileAt < FOREGROUND_RECONCILE_INTERVAL_MS) return;
     await get().bootstrap();
   },
 
@@ -455,7 +441,6 @@ setPermissionHandlers(
     ++bootstrapGeneration;
     ++sessionGeneration;
     bootstrapFlight = null;
-    lastReconcileAt = 0;
     clearSessionCache();
     invalidateDataCaches();
     useAuth.setState({ status: "guest", user: null, devices: [] });

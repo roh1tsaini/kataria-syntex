@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";
 import type { ThreadTones } from "@/components/thread/tones";
 

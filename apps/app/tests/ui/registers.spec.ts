@@ -859,7 +859,7 @@ test("recycle bin combines date/deadline filters and retains a working restore a
   // Only wide narrows the bin in place; phone reads the same rows unfiltered.
   if (!isPhoneViewport(page)) await search.fill("shreeji  ks-");
   await expect(visibleRows(page)).toHaveCount(1);
-  await chooseSort(page, "Expiring soonest");
+  await chooseSort(page, "Restore until: soonest first");
   await filterTrigger(page).click();
   await expect(filterSurface(page)).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(

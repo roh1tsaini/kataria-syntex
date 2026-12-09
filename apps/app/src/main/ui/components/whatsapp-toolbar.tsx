@@ -22,7 +22,7 @@ import {
   type WhatsAppAccountResult,
   type WhatsAppPaneState,
   type WhatsAppState,
-} from "@/lib/platform";
+} from "@/lib/platform-whatsapp";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";

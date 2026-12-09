@@ -329,12 +329,16 @@ export function useDevicePermissionsSupported(): boolean {
   return useStore(permissionsStore(), (state) => state.supported);
 }
 
-/** The camera's status, or null until the first read answers. */
+/** The camera's status, or null until the first read answers. Connects like
+ *  the full hook does, so a weight field mounted without the shell's
+ *  permissions setup (a fixture page, a standalone sheet) still loads the
+ *  statuses it reads instead of waiting on a connection nobody opened. */
 export function useCameraPermissionStatus(): DevicePermissionStatus | null {
-  return useStore(
-    permissionsStore(),
-    (state) => state.statuses?.camera ?? null,
-  );
+  const store = permissionsStore();
+  const status = useStore(store, (state) => state.statuses?.camera ?? null);
+  const connect = store.getState().connect;
+  useEffect(() => connect(), [connect]);
+  return status;
 }
 
 export type DevicePermissionsSetupState = {

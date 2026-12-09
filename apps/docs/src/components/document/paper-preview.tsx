@@ -9,7 +9,7 @@ import {
   useState,
   type Ref,
 } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { documentCopy } from "@/content/document-copy";
 import { A4_HALF_MM, type PaperSize, type SheetSpec } from "@/lib/challan-html";
 import { MM, sheetPixels } from "@/lib/document-view";

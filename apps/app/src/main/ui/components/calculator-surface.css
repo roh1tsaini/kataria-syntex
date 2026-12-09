@@ -127,6 +127,7 @@
   margin: calc(-1 * var(--focus-room));
   padding: var(--focus-room);
   overflow: auto;
+  overscroll-behavior: contain;
   scroll-padding-block: var(--focus-room);
 }
 

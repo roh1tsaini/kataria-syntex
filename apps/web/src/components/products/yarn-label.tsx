@@ -1,4 +1,4 @@
-import type { YarnProduct } from "@kataria-syntex/shared";
+import type { YarnProduct } from "@kataria-syntex/shared/products";
 import { StrandPaths } from "@/components/thread/thread-strand";
 import { threadTones } from "@/components/thread/tones";
 import { copy } from "@/content/copy";

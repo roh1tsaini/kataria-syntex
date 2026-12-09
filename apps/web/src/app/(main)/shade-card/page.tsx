@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { shadePages, shades } from "@kataria-syntex/shared";
+import { shadePages, shades } from "@kataria-syntex/shared/shades";
 import { ShadeExplorer } from "@/components/shade/shade-explorer";
 import { ShadeWarp } from "@/components/shade/shade-warp";
 import { Container } from "@/components/ui/container";

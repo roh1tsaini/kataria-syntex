@@ -3,7 +3,7 @@ import {
   yarnFamilyLabels,
   YARN_FAMILIES,
   type YarnFamily,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/products";
 
 export type { YarnFamily };
 

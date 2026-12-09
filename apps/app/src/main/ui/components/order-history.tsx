@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { toastUpdate } from "@kataria-syntex/app-core/toast";
@@ -63,40 +63,59 @@ export function OrderHistoryPage({
       alive = false;
     };
   }, [order.id, reload]);
-  async function restore(version: number) {
-    if (!canRestore || pending.current) return;
-    pending.current = true;
-    const approved = await confirm({
-      title: `Restore version ${version}?`,
-      description:
-        "These details will become a new version. The full history stays available.",
-      confirmLabel: "Restore version",
-    });
-    if (!approved) {
-      pending.current = false;
-      return;
-    }
-    setRestoring(version);
-    setError(null);
-    try {
-      const restored = await restoreOrderVersion(order.id, version);
-      onRestored(restored);
-      setHistory(null);
-      toastUpdate("Version restored");
-      try {
-        setHistory(await fetchOrderHistory(order.id));
-      } catch (cause) {
-        setError(
-          `Version restored. Could not refresh history. ${friendlyError(cause)}`,
-        );
+  const restore = useCallback(
+    async (version: number) => {
+      if (!canRestore || pending.current) return;
+      pending.current = true;
+      const approved = await confirm({
+        title: `Restore version ${version}?`,
+        description:
+          "These details will become a new version. The full history stays available.",
+        confirmLabel: "Restore version",
+      });
+      if (!approved) {
+        pending.current = false;
+        return;
       }
-    } catch (cause) {
-      setError(friendlyError(cause));
-    } finally {
-      pending.current = false;
-      setRestoring(null);
-    }
-  }
+      setRestoring(version);
+      setError(null);
+      try {
+        const restored = await restoreOrderVersion(order.id, version);
+        onRestored(restored);
+        setHistory(null);
+        toastUpdate("Version restored");
+        try {
+          setHistory(await fetchOrderHistory(order.id));
+        } catch (cause) {
+          setError(
+            `Version restored. Could not refresh history. ${friendlyError(cause)}`,
+          );
+        }
+      } catch (cause) {
+        setError(friendlyError(cause));
+      } finally {
+        pending.current = false;
+        setRestoring(null);
+      }
+    },
+    [canRestore, confirm, order.id, onRestored],
+  );
+
+  // Extract each version's diff fields once per loaded history, so a parent
+  // re-render does not re-extract every card.
+  const cards = useMemo(() => {
+    if (!history) return [];
+    return history.versions.map((version, index) => ({
+      version: version.version,
+      kind: version.kind,
+      at: version.at,
+      byName: version.byName,
+      isCurrent: index === 0,
+      before:
+        version.before == null ? version.before : orderFields(version.before),
+      after: orderFields(version.data),
+    }));
+  }, [history]);
   return (
     <WorkPage
       id="order-history"
@@ -158,24 +177,20 @@ export function OrderHistoryPage({
           </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
-            {history?.versions.map((version, index) => (
+            {cards.map((card) => (
               <HistoryVersionCard
-                key={version.version}
-                version={version.version}
-                kind={version.kind}
-                at={version.at}
-                byName={version.byName}
-                isCurrent={index === 0}
-                before={
-                  version.before == null
-                    ? version.before
-                    : orderFields(version.before)
-                }
-                after={orderFields(version.data)}
+                key={card.version}
+                version={card.version}
+                kind={card.kind}
+                at={card.at}
+                byName={card.byName}
+                isCurrent={card.isCurrent}
+                before={card.before}
+                after={card.after}
                 canRestore={canRestore}
-                restoring={restoring === version.version}
+                restoring={restoring === card.version}
                 mutationPending={saving}
-                onRestore={() => void restore(version.version)}
+                onRestore={restore}
               />
             ))}
           </ol>

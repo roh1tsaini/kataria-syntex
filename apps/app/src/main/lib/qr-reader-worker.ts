@@ -3,11 +3,10 @@ import { cropBounds, MAX_SCAN_WIDTH } from "./qr-decoder";
 /**
  * jsqr, loaded on the first frame instead of with the worker.
  *
- * A static import here put a second full copy of jsqr inside the worker bundle
- * while the main-thread fallback in `qr-decoder` also pulled one in, and the
- * overlap made the bundler warn that the dynamic import could not be split.
- * Loading it dynamically from both sides leaves one shared chunk and keeps the
- * decoder off the worker's start-up path.
+ * The worker owns the only jsQR copy in the bundle: `qr-decoder` has no
+ * main-thread fallback (the worker is a separate module graph, so a second
+ * dynamic import shipped a second full copy). Loading it dynamically keeps
+ * the decoder off the worker's start-up path.
  */
 let decoder: Promise<typeof import("jsqr").default> | undefined;
 
@@ -48,7 +47,7 @@ export type QrWorkerRequest = { id: number } & (
 export type QrWorkerResponse =
   | { id: number; values: readonly string[] }
   // The decoder chunk itself could not be loaded, so this frame and every
-  // later one belong to the main thread.
+  // later one find no values and the caller shows its retry copy.
   | { id: number; error: true }
   | { ready: true };
 
@@ -115,7 +114,7 @@ self.addEventListener(
     try {
       // The decoder is awaited outside the frame `try`: a missing jsqr chunk
       // is the worker's own failure, not a bad frame, and the main thread has
-      // to hear about it so this session can decode there instead.
+      // to hear about it so the session stops instead of waiting on it.
       const scan = await loadDecoder();
       response = { id: request.id, values: scanFrame(scan, request) };
     } catch {

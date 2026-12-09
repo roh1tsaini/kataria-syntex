@@ -18,9 +18,14 @@ function phoneLayout(page: Page) {
 /** The store is a Vite module, so the page imports it from the dev server. */
 async function openApp(page: Page) {
   await page.goto("/raw-material");
+  // The boot skeleton's disabled copy of the circle is visible before the
+  // shell mounts, so wait for the real, enabled circle: focusing the
+  // skeleton copy would be lost when it unmounts.
   await expect(
     phoneLayout(page)
-      ? page.locator('.mobile-search-circle[aria-label="Search"]')
+      ? page.locator(
+          '.mobile-search-circle[aria-label="Search"]:not(:disabled)',
+        )
       : page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeVisible();
   await page.evaluate(async () => {

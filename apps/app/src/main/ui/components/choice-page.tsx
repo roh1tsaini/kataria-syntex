@@ -1,6 +1,8 @@
 import {
   createContext,
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -50,12 +52,34 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
-import { searchWorkspace } from "@/lib/business-api";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
+// The wide Search dialog mounts only when Search opens, so its overlay
+// family stays off the shell's first paint. Search triggers preload it on
+// hover/focus (the app shell copies the Calculator pattern), and the wide
+// branch suspends behind a null fallback until the chunk lands.
+const loadSearchDialog = () =>
+  import("@/ui/components/ui/dialog").then((module) => ({
+    Dialog: module.Dialog,
+    DialogContent: module.DialogContent,
+    DialogTitle: module.DialogTitle,
+  }));
+const Dialog = lazy(() =>
+  loadSearchDialog().then((module) => ({ default: module.Dialog })),
+);
+const DialogContent = lazy(() =>
+  loadSearchDialog().then((module) => ({ default: module.DialogContent })),
+);
+const DialogTitle = lazy(() =>
+  loadSearchDialog().then((module) => ({ default: module.DialogTitle })),
+);
+
+/** Warms the wide Search dialog chunk before Search opens. */
+export function preloadSearchDialog(): void {
+  void loadSearchDialog().catch(() => {});
+}
 import { Button } from "@/ui/components/ui/button";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import "./choice-page.css";
@@ -633,34 +657,36 @@ export function PageLauncher() {
       />
     );
   return (
-    <Dialog
-      key={displayed.id}
-      open={Boolean(current)}
-      onOpenChange={(open) => {
-        if (!open) closeChoice();
-      }}
-      onOpenChangeComplete={(open) => {
-        if (!open) finishClose();
-      }}
-    >
-      <DialogContent
-        className="page-launcher"
-        showCloseButton={false}
-        initialFocus={wideInputRef}
-        finalFocus={false}
+    <Suspense fallback={null}>
+      <Dialog
+        key={displayed.id}
+        open={Boolean(current)}
+        onOpenChange={(open) => {
+          if (!open) closeChoice();
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) finishClose();
+        }}
       >
-        <DialogTitle className="sr-only">Search</DialogTitle>
-        <RouteSearchList
-          key={displayed.id}
-          request={displayed.request}
-          close={closeChoice}
-          phone={false}
-          closing={!current}
-          inputRef={wideInputRef}
-          state={state}
-        />
-      </DialogContent>
-    </Dialog>
+        <DialogContent
+          className="page-launcher"
+          showCloseButton={false}
+          initialFocus={wideInputRef}
+          finalFocus={false}
+        >
+          <DialogTitle className="sr-only">Search</DialogTitle>
+          <RouteSearchList
+            key={displayed.id}
+            request={displayed.request}
+            close={closeChoice}
+            phone={false}
+            closing={!current}
+            inputRef={wideInputRef}
+            state={state}
+          />
+        </DialogContent>
+      </Dialog>
+    </Suspense>
   );
 }
 
@@ -953,13 +979,17 @@ function RouteSearchList({
         .fetchQuery({
           queryKey,
           staleTime: 30_000,
-          queryFn: () =>
-            searchWorkspace({
+          // The API client (and its zod schemas) loads with the first typed
+          // search, not with the shell: this module is on the shell graph.
+          queryFn: async () => {
+            const { searchWorkspace } = await import("@/lib/business-api");
+            return searchWorkspace({
               companyId: companyId ?? undefined,
               q: trimmed,
               category: serverCategory,
               signal: controller.signal,
-            }),
+            });
+          },
         })
         .then((response) => {
           if (!controller.signal.aborted)

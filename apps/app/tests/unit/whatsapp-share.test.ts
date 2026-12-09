@@ -1339,7 +1339,9 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     backend?.closeWhatsApp();
     guests.clear();
     backend?.preloadWhatsApp();
-    await Bun.sleep(3_100);
+    // The warm guest waits for a five-second API-quiet window, not a fixed
+    // three-second delay after launch.
+    await Bun.sleep(5_100);
     await state();
     const view = guests.get(partition);
     expect(view?.visible).toBe(false);
@@ -1349,5 +1351,5 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     await state();
     expect(guest(partition)).toBe(contents);
     expect(guests.get(partition)?.visible).toBe(true);
-  }, 8_000);
+  }, 12_000);
 });

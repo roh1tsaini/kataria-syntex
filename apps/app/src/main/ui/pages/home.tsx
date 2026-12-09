@@ -1,12 +1,6 @@
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
@@ -115,7 +109,7 @@ export function HomePage() {
   const [masterError, setMasterError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search).trim();
+  const deferredSearch = useDebouncedValue(search).trim();
   const [companyOpen, setCompanyOpen] = useState(false);
   const navigate = useNavigate();
   const [params, setParams] = useLiveSearchParams();
@@ -350,35 +344,37 @@ export function HomePage() {
     void appQueryClient.invalidateQueries({
       queryKey: overviewKeys.scoped(accountKey, companyId),
     });
+    // Overview tasks save sends and arrivals whose picks the arrival form
+    // reads; keep its send choices from serving the pre-save list.
+    if (accountKey && companyId) {
+      void appQueryClient.invalidateQueries({
+        queryKey: ["worker-arrivals", accountKey, companyId, "send-choices"],
+      });
+    }
   }, [accountKey, companyId]);
 
-  const laneControllers = useMemo(
-    () => [
-      ...(ordersAllowed ? [ordersLane] : []),
-      ...(rawAllowed && !rawInvalid ? [stockLane] : []),
-      ...(jobAllowed ? [jobLane, returnsLane] : []),
-    ],
-    [
-      ordersAllowed,
-      rawAllowed,
-      rawInvalid,
-      jobAllowed,
-      ordersLane,
-      stockLane,
-      jobLane,
-      returnsLane,
-    ],
-  );
+  // The lane results change identity on every render, so the loaders read
+  // the latest lanes through a ref and keep one stable identity: the
+  // auto-load observers key off the loader and must not recreate (and
+  // re-fire) on every Home render.
+  const laneControllers = [
+    ...(ordersAllowed ? [ordersLane] : []),
+    ...(rawAllowed && !rawInvalid ? [stockLane] : []),
+    ...(jobAllowed ? [jobLane, returnsLane] : []),
+  ];
+  const lanesRef = useRef(laneControllers);
+  lanesRef.current = laneControllers;
   const hasNextPage = laneControllers.some((q) => q.hasNextPage);
   const isFetchingNextPage = laneControllers.some((q) => q.isFetchingNextPage);
   const fetchNextError =
     laneControllers.find((q) => q.isFetchNextPageError)?.error ?? null;
   const loadNext = useCallback(async () => {
+    const lanes = lanesRef.current;
     const target =
-      laneControllers.find((q) => q.isFetchNextPageError) ??
-      laneControllers.find((q) => q.hasNextPage);
+      lanes.find((q) => q.isFetchNextPageError) ??
+      lanes.find((q) => q.hasNextPage);
     if (target) await target.fetchNextPage();
-  }, [laneControllers]);
+  }, []);
 
   const hasPreviousPage = laneControllers.some((q) => q.hasPreviousPage);
   const isFetchingPreviousPage = laneControllers.some(
@@ -387,11 +383,12 @@ export function HomePage() {
   const fetchPreviousError =
     laneControllers.find((q) => q.isFetchPreviousPageError)?.error ?? null;
   const loadPrevious = useCallback(async () => {
+    const lanes = lanesRef.current;
     const target =
-      laneControllers.find((q) => q.isFetchPreviousPageError) ??
-      laneControllers.find((q) => q.hasPreviousPage);
+      lanes.find((q) => q.isFetchPreviousPageError) ??
+      lanes.find((q) => q.hasPreviousPage);
     if (target) await target.fetchPreviousPage();
-  }, [laneControllers]);
+  }, []);
 
   const totalMatching =
     (ordersAllowed

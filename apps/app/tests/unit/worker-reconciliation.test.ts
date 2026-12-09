@@ -247,7 +247,7 @@ describe("WP-4 Gain yarn & Monthly job work reconciliation contracts", () => {
   test("demo API supports gain yarn arrivals, dyer comparison, shortage settlement, replay/conflict, and reversal", async () => {
     const demo = createDemoApi();
     const sendsPage = (await (
-      await demo.request("/api/job-work?company=demo-company")
+      await demo.request("/api/job-work/sends?company=demo-company")
     ).json()) as {
       sends: { id: string; date: string; workerId: string; netKg: number }[];
     };

@@ -1,4 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { reducedMotionList } from "@/ui/lib/motion";
 import {
   memo,
   useCallback,
@@ -165,7 +166,7 @@ const DEFAULT_SORT: RegisterSort<PvcSortKey> = {
 const SORT_OPTIONS: RegisterSortOption<PvcSortKey>[] = [
   { label: "Supplier: A to Z", sort: DEFAULT_SORT },
   { label: "Supplier: Z to A", sort: { key: "supplier", direction: "desc" } },
-  { label: "Tube size", sort: { key: "size", direction: "asc" } },
+  { label: "Tube size: A to Z", sort: { key: "size", direction: "asc" } },
   {
     label: "Balance: high to low",
     sort: { key: "balance", direction: "desc" },
@@ -391,6 +392,234 @@ function PvcFacts({ facts }: { facts: readonly PvcFact[] }) {
   );
 }
 
+type PvcTubeListProps = {
+  rows: readonly PvcTubeItem[];
+  windowKey: string;
+  actionsFor: (item: PvcTubeItem) => readonly RegisterAction[];
+  onOpen: (item: PvcTubeItem) => void;
+  footer: ReactNode;
+};
+
+/** Owns the phone card virtualizer so scrolling never re-renders PvcTubesPage chrome. */
+const PvcTubeCardList = memo(function PvcTubeCardList({
+  rows,
+  windowKey,
+  actionsFor,
+  onOpen,
+  footer,
+}: PvcTubeListProps) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="receipt-cards register-virtual-list"
+        style={{ height: cardsHeight }}
+      >
+        {cardsItems.map((virtualRow) => {
+          const item = rows[virtualRow.index];
+          return (
+            <li
+              key={item.id}
+              data-index={virtualRow.index}
+              data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
+              ref={cardsWindow.measureElement}
+              className="receipt-card"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <RegisterCardHeader
+                quantity={
+                  <div className="receipt-weight">
+                    <p className="receipt-weight-value">
+                      <span className="receipt-weight-number">
+                        {fmtKg(item.totals.balanceKg)}
+                      </span>
+                      <span className="receipt-weight-unit">kg balance</span>
+                    </p>
+                  </div>
+                }
+              >
+                <button
+                  type="button"
+                  className="receipt-title text-left"
+                  aria-label={`Details for ${item.supplierName} ${item.size}`}
+                  onClick={() => onOpen(item)}
+                >
+                  {item.supplierName}
+                </button>
+              </RegisterCardHeader>
+              <RegisterCardFacts
+                facts={[
+                  // The same first fact the wide row puts under the supplier,
+                  // so both layouts say where the balance starts.
+                  `Opening ${kgLabel(item.totals.openingKg)} · ${item.openingYear}`,
+                  item.size,
+                  `${countFormat.format(item.piecesPerBag)} pieces per bag`,
+                  item.totals.weightPerPieceKg === null
+                    ? "Tube weight not counted"
+                    : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg per tube`,
+                  `${allowanceLabel(item.lossPercent)} allowance`,
+                ]}
+              />
+              <RegisterCardActions>
+                <RegisterActions
+                  record={`${item.supplierName} ${item.size}`}
+                  actions={actionsFor(item)}
+                  layout="card"
+                />
+              </RegisterCardActions>
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders PvcTubesPage chrome. */
+const PvcTubeTableList = memo(function PvcTubeTableList({
+  rows,
+  windowKey,
+  actionsFor,
+  onOpen,
+  footer,
+  sort,
+  onSortChange,
+}: PvcTubeListProps & {
+  sort: RegisterSort<PvcSortKey>;
+  onSortChange: (next: RegisterSort<PvcSortKey>) => void;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="PVC tube items"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <thead>
+          <tr>
+            <SortableHeading
+              column="supplier"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Supplier
+            </SortableHeading>
+            <SortableHeading
+              column="size"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Tube size
+            </SortableHeading>
+            <th scope="col" className="numeric">
+              Pieces / bag
+            </th>
+            <th scope="col" className="numeric">
+              Weight / tube kg
+            </th>
+            <th scope="col" className="numeric">
+              Allowance
+            </th>
+            <SortableHeading
+              column="balance"
+              numeric
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Balance kg
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={7}
+            renderRow={(virtualRow) => {
+              const item = rows[virtualRow.index];
+              return (
+                <tr
+                  key={item.id}
+                  data-index={virtualRow.index}
+                  data-opens-record=""
+                  data-last={
+                    virtualRow.index === rows.length - 1 ? "" : undefined
+                  }
+                  ref={tableWindow.measureElement}
+                >
+                  <td>
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        className="record-link"
+                        aria-label={`Details for ${item.supplierName} ${item.size}`}
+                        onClick={() => onOpen(item)}
+                      >
+                        {item.supplierName}
+                      </button>
+                      <div className="table-secondary">
+                        Opening {kgLabel(item.totals.openingKg)} ·{" "}
+                        {item.openingYear}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="text-foreground">{item.size}</td>
+                  <td className="numeric text-foreground">
+                    {countFormat.format(item.piecesPerBag)}
+                  </td>
+                  <td className="numeric text-foreground">
+                    {item.totals.weightPerPieceKg === null ? (
+                      <span className="text-muted-foreground">Not counted</span>
+                    ) : (
+                      formatPvcPieceWeight(item.totals.weightPerPieceKg)
+                    )}
+                  </td>
+                  <td className="numeric">
+                    {allowanceLabel(item.lossPercent)}
+                  </td>
+                  <td className="numeric font-semibold text-foreground">
+                    {fmtKg(item.totals.balanceKg)}
+                  </td>
+                  <td className="register-col-actions" data-actions="">
+                    <div className="register-row-actions">
+                      <RegisterActions
+                        record={`${item.supplierName} ${item.size}`}
+                        actions={actionsFor(item)}
+                        layout="row"
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={7} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 export function PvcTubesPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -416,19 +645,29 @@ export function PvcTubesPage() {
   });
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data]);
 
+  // One folded haystack per item, rebuilt only when the tube book changes,
+  // so a keystroke never re-joins and re-folds every row.
+  const searchKeys = useMemo(
+    () =>
+      new Map(
+        items.map((item) => [
+          item.id,
+          foldSearch(`${item.supplierName} ${item.size} ${item.openingYear}`),
+        ]),
+      ),
+    [items],
+  );
+
   const filtered = useMemo(() => {
-    const words = deferredSearch
-      .trim()
-      .toLowerCase()
+    const words = foldSearch(deferredSearch.trim())
       .split(/\s+/)
       .filter(Boolean);
-    const list = items.filter((item) => {
-      if (!words.length) return true;
-      const haystack = [item.supplierName, item.size, item.openingYear]
-        .join(" ")
-        .toLowerCase();
-      return words.every((word) => haystack.includes(word));
-    });
+    const list = words.length
+      ? items.filter((item) => {
+          const haystack = searchKeys.get(item.id) ?? "";
+          return words.every((word) => haystack.includes(word));
+        })
+      : items;
     const direction = sort.direction === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
       if (sort.key === "balance")
@@ -437,7 +676,7 @@ export function PvcTubesPage() {
         return nameOrder.compare(a.size, b.size) * direction;
       return nameOrder.compare(a.supplierName, b.supplierName) * direction;
     });
-  }, [deferredSearch, items, sort]);
+  }, [deferredSearch, items, searchKeys, sort]);
 
   const totals = useMemo(
     () =>
@@ -454,24 +693,17 @@ export function PvcTubesPage() {
   );
 
   const loading = itemsQuery.isPending || itemsQuery.isError;
-  const viewKey = JSON.stringify([account, deferredSearch, sort]);
+  const viewKey = useMemo(
+    () => JSON.stringify([account, deferredSearch, sort]),
+    [account, deferredSearch, sort],
+  );
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(filtered, viewKey, presentation);
   const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: !phone && reveal.rows.length > 0, windowKey: viewKey },
+  const openItem = useCallback(
+    (item: PvcTubeItem) => appendLayer({ kind: "ledger", itemId: item.id }),
+    [appendLayer],
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
-    enabled: phone && reveal.rows.length > 0,
-    windowKey: viewKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
 
   const refresh = () =>
     void appQueryClient
@@ -619,209 +851,23 @@ export function PvcTubesPage() {
                   onClear={() => setSearch("")}
                 />
               ) : phone ? (
-                <>
-                  <ul
-                    className="receipt-cards register-virtual-list"
-                    style={{ height: cardsWindow.getTotalSize() }}
-                  >
-                    {cardsItems.map((virtualRow) => {
-                      const item = reveal.rows[virtualRow.index];
-                      return (
-                        <li
-                          key={item.id}
-                          data-index={virtualRow.index}
-                          data-last={
-                            virtualRow.index === reveal.rows.length - 1
-                              ? ""
-                              : undefined
-                          }
-                          ref={cardsWindow.measureElement}
-                          className="receipt-card"
-                          style={{
-                            transform: `translateY(${virtualRow.start}px)`,
-                          }}
-                        >
-                          <RegisterCardHeader
-                            quantity={
-                              <div className="receipt-weight">
-                                <p className="receipt-weight-value">
-                                  <span className="receipt-weight-number">
-                                    {fmtKg(item.totals.balanceKg)}
-                                  </span>
-                                  <span className="receipt-weight-unit">
-                                    kg balance
-                                  </span>
-                                </p>
-                              </div>
-                            }
-                          >
-                            <button
-                              type="button"
-                              className="receipt-title text-left"
-                              onClick={() =>
-                                appendLayer({
-                                  kind: "ledger",
-                                  itemId: item.id,
-                                })
-                              }
-                            >
-                              {item.supplierName}
-                            </button>
-                          </RegisterCardHeader>
-                          <RegisterCardFacts
-                            facts={[
-                              // The same first fact the wide row puts under
-                              // the supplier, so both layouts say where the
-                              // balance starts.
-                              `Opening ${kgLabel(item.totals.openingKg)} · ${item.openingYear}`,
-                              item.size,
-                              `${countFormat.format(item.piecesPerBag)} pieces per bag`,
-                              item.totals.weightPerPieceKg === null
-                                ? "Tube weight not counted"
-                                : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg per tube`,
-                              `${allowanceLabel(item.lossPercent)} allowance`,
-                            ]}
-                          />
-                          <RegisterCardActions>
-                            <RegisterActions
-                              record={`${item.supplierName} ${item.size}`}
-                              actions={actionsFor(item)}
-                              layout="card"
-                            />
-                          </RegisterCardActions>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {revealEnd}
-                </>
-              ) : (
-                <RegisterTable
-                  label="PVC tube items"
-                  criteriaKey={viewKey}
+                <PvcTubeCardList
+                  rows={reveal.rows}
+                  windowKey={viewKey}
+                  actionsFor={actionsFor}
+                  onOpen={openItem}
                   footer={revealEnd}
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <SortableHeading
-                          column="supplier"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Supplier
-                        </SortableHeading>
-                        <SortableHeading
-                          column="size"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Tube size
-                        </SortableHeading>
-                        <th scope="col" className="numeric">
-                          Pieces / bag
-                        </th>
-                        <th scope="col" className="numeric">
-                          Weight / tube kg
-                        </th>
-                        <th scope="col" className="numeric">
-                          Allowance
-                        </th>
-                        <SortableHeading
-                          column="balance"
-                          numeric
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Balance kg
-                        </SortableHeading>
-                        <th
-                          scope="col"
-                          className="register-col-actions text-right"
-                        >
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <RegisterWindowRows
-                        items={tableItems}
-                        colSpan={7}
-                        renderRow={(virtualRow) => {
-                          const item = reveal.rows[virtualRow.index];
-                          return (
-                            <tr
-                              key={item.id}
-                              data-index={virtualRow.index}
-                              data-opens-record=""
-                              data-last={
-                                virtualRow.index === reveal.rows.length - 1
-                                  ? ""
-                                  : undefined
-                              }
-                              ref={tableWindow.measureElement}
-                            >
-                              <td>
-                                <div className="min-w-0">
-                                  <button
-                                    type="button"
-                                    className="record-link"
-                                    onClick={() =>
-                                      appendLayer({
-                                        kind: "ledger",
-                                        itemId: item.id,
-                                      })
-                                    }
-                                  >
-                                    {item.supplierName}
-                                  </button>
-                                  <div className="table-secondary">
-                                    Opening {kgLabel(item.totals.openingKg)} ·{" "}
-                                    {item.openingYear}
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="text-foreground">{item.size}</td>
-                              <td className="numeric text-foreground">
-                                {countFormat.format(item.piecesPerBag)}
-                              </td>
-                              <td className="numeric text-foreground">
-                                {item.totals.weightPerPieceKg === null ? (
-                                  <span className="text-muted-foreground">
-                                    Not counted
-                                  </span>
-                                ) : (
-                                  formatPvcPieceWeight(
-                                    item.totals.weightPerPieceKg,
-                                  )
-                                )}
-                              </td>
-                              <td className="numeric">
-                                {allowanceLabel(item.lossPercent)}
-                              </td>
-                              <td className="numeric font-semibold text-foreground">
-                                {fmtKg(item.totals.balanceKg)}
-                              </td>
-                              <td
-                                className="register-col-actions"
-                                data-actions=""
-                              >
-                                <div className="register-row-actions">
-                                  <RegisterActions
-                                    record={`${item.supplierName} ${item.size}`}
-                                    actions={actionsFor(item)}
-                                    layout="row"
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        }}
-                      />
-                      <RegisterVirtualSpacer height={tableBottom} colSpan={7} />
-                    </tbody>
-                  </table>
-                </RegisterTable>
+                />
+              ) : (
+                <PvcTubeTableList
+                  rows={reveal.rows}
+                  windowKey={viewKey}
+                  actionsFor={actionsFor}
+                  onOpen={openItem}
+                  footer={revealEnd}
+                  sort={sort}
+                  onSortChange={setSort}
+                />
               )}
             </RegisterCard>
           </section>
@@ -1270,7 +1316,7 @@ function PvcItemForm({
                 id="pvc-size"
                 value={size}
                 maxLength={40}
-                placeholder="57x170"
+                placeholder="e.g. 57x170"
                 autoComplete="off"
                 required
                 aria-invalid={Boolean(errors.size) || undefined}
@@ -1619,10 +1665,7 @@ function PvcLedgerPage({
       operation.current = null;
       lastPayloadKey.current = null;
       requestAnimationFrame(() => {
-        const reduced =
-          typeof window !== "undefined" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const reduced = reducedMotionList()?.matches ?? false;
         formRef.current?.scrollIntoView({
           behavior: reduced ? "auto" : "smooth",
           block: "nearest",
@@ -2092,7 +2135,7 @@ function PvcLedgerPage({
                   suffix="pieces"
                   inputMode="numeric"
                   value={pieces}
-                  placeholder={direction === "in" ? "7000" : undefined}
+                  placeholder={direction === "in" ? "e.g. 7000" : undefined}
                   required={direction === "in"}
                   aria-invalid={Boolean(errors.pieces) || undefined}
                   onChange={(value) => {
@@ -2110,7 +2153,7 @@ function PvcLedgerPage({
                   showUnit
                   unit="kg"
                   value={kg}
-                  placeholder="000.000"
+                  placeholder="0.000"
                   required
                   aria-invalid={Boolean(errors.kg) || undefined}
                   onChange={(value) => {

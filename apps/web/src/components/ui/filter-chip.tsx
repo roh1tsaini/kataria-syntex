@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * Pill toggle for quick filters (product types, shade card pages). The

@@ -1,4 +1,4 @@
-import { useMemo, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -23,6 +23,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/masters.css";
 
@@ -48,10 +49,9 @@ export function MasterFormPage({
   const pending = useRef(false);
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
-  const snapshot = useMemo(() => JSON.stringify(draft), [draft]);
-  const [baseline] = useState(snapshot);
+  const [baseline] = useState(draft);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
-    canManage && snapshot !== baseline,
+    canManage && isSnapshotDirty(baseline, draft),
     onBack,
   );
   // The Back action leaves only when no save is in flight.

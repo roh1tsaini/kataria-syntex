@@ -1,17 +1,19 @@
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { reducedMotionList } from "@/ui/lib/motion";
 import {
   memo,
   useCallback,
-  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
   useState,
   lazy,
   Suspense,
+  type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   Building2,
   FileQuestionMark,
@@ -50,12 +52,15 @@ import { toast } from "@/ui/components/toast";
 import {
   createColourProgramEntry,
   deleteColourProgramEntry,
-  fetchColourProgram,
-  listMasterRecords,
+  fetchColourProgramEntry,
   recordColourProgramDelivery,
   updateColourProgramEntry,
 } from "@/lib/business-api";
-import { colourProgramListQuery } from "@/lib/job-sends-queries";
+import {
+  colourProgramEntryQuery,
+  colourProgramListQuery,
+} from "@/lib/job-sends-queries";
+import { masterListQuery } from "@/lib/masters-api";
 import { qualityPickerOptions } from "@/lib/master-options";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
@@ -131,7 +136,10 @@ type ColourProgramSortKey = "date" | "pendingKg";
 const SORT_OPTIONS: RegisterSortOption<ColourProgramSortKey>[] = [
   { label: "Newest first", sort: { key: "date", direction: "desc" } },
   { label: "Oldest first", sort: { key: "date", direction: "asc" } },
-  { label: "Most pending kg", sort: { key: "pendingKg", direction: "desc" } },
+  {
+    label: "Pending kg: high to low",
+    sort: { key: "pendingKg", direction: "desc" },
+  },
 ];
 
 /** Module scope: the filter sheet re-maps its rows whenever the option array
@@ -148,6 +156,17 @@ const STATUS_FILTER_OPTIONS: readonly {
 /** The register's scope line, shared by its toolbar and its placeholder. */
 const REGISTER_SCOPE =
   "Planned weight against deliveries per shade, delivery party and broker.";
+
+/** One entry by id for save recovery, or null when it is not there (yet):
+ *  the single-entry read replaces downloading the whole list to find it. */
+async function findColourProgramEntry(companyId: string, id: string) {
+  try {
+    return await fetchColourProgramEntry(companyId, id);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) return null;
+    throw cause;
+  }
+}
 
 type ColourProgramLayer =
   | { kind: "new" }
@@ -570,10 +589,10 @@ function NewColourProgramForm({
     setSavePhase(checking ? "checking" : "saving");
     try {
       if (checking) {
-        const list = await fetchColourProgram({
-          company: attempt.payload.companyId,
-          status: "all",
-        });
+        const found = await findColourProgramEntry(
+          attempt.payload.companyId,
+          attempt.payload.id,
+        );
         if (!mountedRef.current) return;
         if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
           setInRecovery(false);
@@ -581,7 +600,6 @@ function NewColourProgramForm({
           setSavePhase("invalidated");
           return;
         }
-        const found = list.items.find((item) => item.id === attempt.payload.id);
         if (found && matchesColourProgramCreate(attempt.payload, found)) {
           commitCreated(found);
           return;
@@ -968,12 +986,8 @@ function EditColourProgramEntry({
     setPhase("checking");
     setError(null);
     try {
-      const list = await fetchColourProgram({
-        company: entry.companyId,
-        status: "all",
-      });
+      const latest = await findColourProgramEntry(entry.companyId, entry.id);
       if (!mountedRef.current) return;
-      const latest = list.items.find((item) => item.id === entry.id);
       if (!latest) {
         setError(
           "This entry is no longer in the color program. Go back and check the register.",
@@ -1135,16 +1149,15 @@ function EditColourProgramEntry({
           }
         }
       }
-      const list = await fetchColourProgram({
-        company: attempt.payload.companyId,
-        status: "all",
-      });
+      const found = await findColourProgramEntry(
+        attempt.payload.companyId,
+        attempt.payload.id,
+      );
       if (!mountedRef.current) return;
       if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
         setPhase("invalidated");
         return;
       }
-      const found = list.items.find((item) => item.id === attempt.payload.id);
       if (found && matchesColourProgramUpdate(attempt.payload, found)) {
         attemptRef.current = null;
         setInRecovery(false);
@@ -1536,12 +1549,8 @@ function ColourProgramDetails({
     if (mode === "check") {
       setDeliveryPhase("checking");
       try {
-        const list = await fetchColourProgram({
-          company: entry.companyId,
-          status: "all",
-        });
+        const found = await findColourProgramEntry(entry.companyId, entry.id);
         if (!deliveryMountedRef.current) return;
-        const found = list.items.find((item) => item.id === entry.id);
         if (found && deliverySaved(found, attempt)) {
           commitDeliverySaved();
           return;
@@ -1624,10 +1633,7 @@ function ColourProgramDetails({
   const focusDeliveryField = useCallback(() => {
     const section = deliverySectionRef.current;
     if (!section) return;
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = reducedMotionList()?.matches ?? false;
     section.scrollIntoView({
       behavior: reduced ? "auto" : "smooth",
       block: "nearest",
@@ -2015,6 +2021,7 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
           <button
             type="button"
             className="receipt-title text-left"
+            aria-label={`Details for ${shadeDisplay(entry)}`}
             onClick={() => openDetail(entry)}
           >
             {shadeDisplay(entry)}
@@ -2054,6 +2061,7 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
           <button
             type="button"
             className="record-link"
+            aria-label={`Details for ${shadeDisplay(entry)}`}
             onClick={() => openDetail(entry)}
           >
             {shadeDisplay(entry)}
@@ -2107,6 +2115,154 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
   );
 });
 
+type ColourProgramListProps = {
+  rows: readonly ColourProgramEntry[];
+  windowKey: string;
+  canManage: boolean;
+  openDetail: (entry: ColourProgramEntry, deliver?: boolean) => void;
+  actionsFor: (entry: ColourProgramEntry) => readonly RegisterAction[];
+};
+
+/** Owns the phone card virtualizer so scrolling never re-renders ColourProgramPage chrome. */
+const ColourProgramCardList = memo(function ColourProgramCardList({
+  rows,
+  windowKey,
+  canManage,
+  openDetail,
+  actionsFor,
+  footer,
+}: ColourProgramListProps & { footer: ReactNode }) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(rows, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="receipt-cards register-virtual-list"
+        style={{ height: cardsHeight }}
+      >
+        {cardsItems.map((virtualRow) => {
+          const entry = rows[virtualRow.index];
+          if (!entry) return null;
+          return (
+            <ColourProgramRegisterRow
+              key={entry.id}
+              entry={entry}
+              index={virtualRow.index}
+              isLast={virtualRow.index === rows.length - 1}
+              start={virtualRow.start}
+              measure={cardsWindow.measureElement}
+              canManage={canManage}
+              openDetail={openDetail}
+              actionsFor={actionsFor}
+            />
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders ColourProgramPage chrome. */
+const ColourProgramTableList = memo(function ColourProgramTableList({
+  rows,
+  windowKey,
+  canManage,
+  openDetail,
+  actionsFor,
+  footer,
+  colSpan,
+  sort,
+  onSortChange,
+}: ColourProgramListProps & {
+  footer: ReactNode;
+  colSpan: number;
+  sort: RegisterSort<ColourProgramSortKey>;
+  onSortChange: (next: RegisterSort<ColourProgramSortKey>) => void;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Color program"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table job-table">
+        <thead>
+          <tr>
+            <th scope="col">Shade / quality</th>
+            <th scope="col">Delivery party / broker</th>
+            <SortableHeading
+              column="date"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Worker / date
+            </SortableHeading>
+            <th scope="col" className="numeric">
+              Planned kg
+            </th>
+            <th scope="col" className="numeric">
+              Delivered kg
+            </th>
+            <SortableHeading
+              column="pendingKg"
+              sort={sort}
+              onSortChange={onSortChange}
+              numeric
+            >
+              Pending kg
+            </SortableHeading>
+            {canManage && (
+              <th scope="col" className="register-col-actions text-right">
+                Actions
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={colSpan}
+            renderRow={(virtualRow) => {
+              const entry = rows[virtualRow.index];
+              if (!entry) return null;
+              return (
+                <ColourProgramRegisterRow
+                  key={entry.id}
+                  entry={entry}
+                  index={virtualRow.index}
+                  isLast={virtualRow.index === rows.length - 1}
+                  measure={tableWindow.measureElement}
+                  canManage={canManage}
+                  openDetail={openDetail}
+                  actionsFor={actionsFor}
+                />
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={colSpan} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 export function ColourProgramPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -2116,8 +2272,9 @@ export function ColourProgramPage() {
   const qualities = useMasters((state) => state.qualities);
   const addQuality = useMasters((state) => state.addQuality);
   const colorsQuery = useQuery({
-    queryKey: ["masters", "color", account],
-    queryFn: ({ signal }) => listMasterRecords("color", signal),
+    // The canonical summary colour query: picker fields only, and master
+    // saves invalidate it together with every other colour picker.
+    ...masterListQuery(account, "color", { summary: true }),
     enabled: Boolean(account),
   });
   const canManage = canWork(user, "job_work.manage");
@@ -2127,7 +2284,7 @@ export function ColourProgramPage() {
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   const [params, setParams] = useLiveSearchParams();
   const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
+  const deferredSearch = useDebouncedValue(search);
   const [sort, setSort] = useState<RegisterSort<ColourProgramSortKey>>({
     key: "date",
     direction: "desc",
@@ -2193,16 +2350,9 @@ export function ColourProgramPage() {
         ? previous
         : undefined,
   });
-  // The unfiltered list is the same request as the register when no criteria
-  // apply, so it only fetches on its own while a search or filter is active.
-  const totalQuery = useQuery({
-    ...colourProgramListQuery(account, {
-      company: companyId ?? "",
-      status: "all",
-    }),
-    enabled: Boolean(account && companyId),
-  });
-  const companyTotal = totalQuery.data?.items.length;
+  // The unfiltered count rides along in the list response itself, so a
+  // filtered view never downloads the whole register a second time.
+  const companyTotal = listQuery.data?.total;
   const refreshing = listQuery.isPlaceholderData && listQuery.isFetching;
 
   const invalidate = () => {
@@ -2327,20 +2477,6 @@ export function ColourProgramPage() {
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(items, viewKey, presentation);
   const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: !phone && reveal.rows.length > 0, windowKey: viewKey },
-  );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
-    enabled: phone && reveal.rows.length > 0,
-    windowKey: viewKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
   const tableColSpan = canManage ? 7 : 6;
   const filtered = Boolean(
     search.trim() ||
@@ -2418,6 +2554,20 @@ export function ColourProgramPage() {
     [canManage, openDetail],
   );
 
+  // Open layers resolve their entry by id (below the filtered rows when a
+  // search excludes it) instead of through a second unfiltered list.
+  const layerIds = layers.flatMap((layer) =>
+    layer.kind === "new" ? [] : [layer.id],
+  );
+  const layerEntryQueries = useQueries({
+    queries: layerIds.map((id) =>
+      colourProgramEntryQuery(account, companyId, id),
+    ),
+  });
+  const layerEntryById = new Map(
+    layerIds.map((id, index) => [id, layerEntryQueries[index]]),
+  );
+
   const renderLayer = (layer: ColourProgramLayer, index: number) => {
     const top = index === layers.length - 1;
     const key =
@@ -2474,15 +2624,15 @@ export function ColourProgramPage() {
         </div>
       );
     }
+    const layerEntry = layerEntryById.get(layer.id);
     const found =
-      items.find((item) => item.id === layer.id) ??
-      totalQuery.data?.items.find((item) => item.id === layer.id);
+      items.find((item) => item.id === layer.id) ?? layerEntry?.data;
     if (
       !found &&
       (listQuery.isPending ||
         listQuery.isFetching ||
-        totalQuery.isPending ||
-        totalQuery.isFetching)
+        layerEntry?.isPending ||
+        layerEntry?.isFetching)
     ) {
       return (
         <div key={key} {...layerProps}>
@@ -2796,105 +2946,26 @@ export function ColourProgramPage() {
                   ) : !items.length ? (
                     <RegisterNoMatches onClear={clearAllFilters} />
                   ) : phone ? (
-                    <>
-                      <ul
-                        className="receipt-cards register-virtual-list"
-                        style={{ height: cardsWindow.getTotalSize() }}
-                      >
-                        {cardsItems.map((virtualRow) => {
-                          const entry = reveal.rows[virtualRow.index];
-                          if (!entry) return null;
-                          return (
-                            <ColourProgramRegisterRow
-                              key={entry.id}
-                              entry={entry}
-                              index={virtualRow.index}
-                              isLast={
-                                virtualRow.index === reveal.rows.length - 1
-                              }
-                              start={virtualRow.start}
-                              measure={cardsWindow.measureElement}
-                              canManage={canManage}
-                              openDetail={openDetail}
-                              actionsFor={actionsFor}
-                            />
-                          );
-                        })}
-                      </ul>
-                      {revealEnd}
-                    </>
-                  ) : (
-                    <RegisterTable
-                      label="Color program"
-                      criteriaKey={viewKey}
+                    <ColourProgramCardList
+                      rows={reveal.rows}
+                      windowKey={viewKey}
+                      canManage={canManage}
+                      openDetail={openDetail}
+                      actionsFor={actionsFor}
                       footer={revealEnd}
-                    >
-                      <table className="data-table job-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">Shade / quality</th>
-                            <th scope="col">Delivery party / broker</th>
-                            <SortableHeading
-                              column="date"
-                              sort={sort}
-                              onSortChange={setSort}
-                            >
-                              Worker / date
-                            </SortableHeading>
-                            <th scope="col" className="numeric">
-                              Planned kg
-                            </th>
-                            <th scope="col" className="numeric">
-                              Delivered kg
-                            </th>
-                            <SortableHeading
-                              column="pendingKg"
-                              sort={sort}
-                              onSortChange={setSort}
-                              numeric
-                            >
-                              Pending kg
-                            </SortableHeading>
-                            {canManage && (
-                              <th
-                                scope="col"
-                                className="register-col-actions text-right"
-                              >
-                                Actions
-                              </th>
-                            )}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <RegisterWindowRows
-                            items={tableItems}
-                            colSpan={tableColSpan}
-                            renderRow={(virtualRow) => {
-                              const entry = reveal.rows[virtualRow.index];
-                              if (!entry) return null;
-                              return (
-                                <ColourProgramRegisterRow
-                                  key={entry.id}
-                                  entry={entry}
-                                  index={virtualRow.index}
-                                  isLast={
-                                    virtualRow.index === reveal.rows.length - 1
-                                  }
-                                  measure={tableWindow.measureElement}
-                                  canManage={canManage}
-                                  openDetail={openDetail}
-                                  actionsFor={actionsFor}
-                                />
-                              );
-                            }}
-                          />
-                          <RegisterVirtualSpacer
-                            height={tableBottom}
-                            colSpan={tableColSpan}
-                          />
-                        </tbody>
-                      </table>
-                    </RegisterTable>
+                    />
+                  ) : (
+                    <ColourProgramTableList
+                      rows={reveal.rows}
+                      windowKey={viewKey}
+                      canManage={canManage}
+                      openDetail={openDetail}
+                      actionsFor={actionsFor}
+                      footer={revealEnd}
+                      colSpan={tableColSpan}
+                      sort={sort}
+                      onSortChange={setSort}
+                    />
                   )}
                 </RegisterCard>
               </section>

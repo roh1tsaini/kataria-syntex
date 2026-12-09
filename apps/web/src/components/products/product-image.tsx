@@ -1,5 +1,6 @@
 import { preload } from "react-dom";
-import { cn, type YarnProduct } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
+import { type YarnProduct } from "@kataria-syntex/shared/products";
 import { productImages } from "@/content/product-images";
 
 /**

@@ -1,17 +1,20 @@
 import type { JSX, ReactNode } from "react";
 import {
-  boxCell,
   challanExtras,
   challanTotals,
-  fmtDay,
-  fmtKg,
-  isSharedDeliveryChallan,
+} from "@kataria-syntex/shared/delivery-challan-html";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import {
+  boxCell,
   printKg,
   printShortDate,
+} from "@kataria-syntex/shared/print-format";
+import {
+  isSharedDeliveryChallan,
   type SharedChallan,
   type SharedDeliveryChallan,
   type SharedJobChallan,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/shared-documents";
 
 /**
  * Phone "Details" view: the printed challan read as labelled rows instead of a

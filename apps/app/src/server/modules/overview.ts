@@ -495,7 +495,8 @@ async function queryRawLane(
   words: string[],
   scope: string,
   limit: number,
-  cursor?: Extract<OverviewCursor, { lane: "stock" }>,
+  cursor: Extract<OverviewCursor, { lane: "stock" }> | undefined,
+  includeSummary: boolean,
 ) {
   const reverse = Boolean(cursor && cursor.edge === "prev");
   const companyFilter = and(
@@ -549,27 +550,34 @@ async function queryRawLane(
       : rawLaneOlderThan(cursor)
     : undefined;
 
+  // Only the initial overview reads the whole-register summary figures;
+  // lane pages read just the actionable count below, so they skip the
+  // aggregation instead of computing and discarding it.
   const [summaryRows, countRows, rows] = await Promise.all([
-    db
-      .select({
-        total: count(),
-        knownKg:
-          sql<number>`round(coalesce(sum(round(${batches.kg} * 1000)), 0) / 1000, 3)`.mapWith(
-            Number,
-          ),
-        unweighedCount:
-          sql<number>`count(case when ${batches.kg} is null then 1 end)`.mapWith(
-            Number,
-          ),
-        supplierCount:
-          sql<number>`count(distinct ${rawEntries.supplierId})`.mapWith(Number),
-      })
-      .from(rawEntries)
-      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-      .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
-      .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
-      .where(companyFilter),
+    includeSummary
+      ? db
+          .select({
+            total: count(),
+            knownKg:
+              sql<number>`round(coalesce(sum(round(${batches.kg} * 1000)), 0) / 1000, 3)`.mapWith(
+                Number,
+              ),
+            unweighedCount:
+              sql<number>`count(case when ${batches.kg} is null then 1 end)`.mapWith(
+                Number,
+              ),
+            supplierCount:
+              sql<number>`count(distinct ${rawEntries.supplierId})`.mapWith(
+                Number,
+              ),
+          })
+          .from(rawEntries)
+          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+          .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+          .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+          .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+          .where(companyFilter)
+      : [],
     // Home and the lane header count every actionable receipt, so one grouped
     // query replaces a scan of the whole register.
     db
@@ -1051,6 +1059,7 @@ export async function readOverview(
         scope,
         OVERVIEW_LANE_BATCH,
         cursor?.lane === "stock" ? cursor : undefined,
+        false,
       );
       return {
         lane: "stock",
@@ -1099,7 +1108,15 @@ export async function readOverview(
         )
       : Promise.resolve(null),
     allowed.raw
-      ? queryRawLane(db, criteria.company, words, scope, OVERVIEW_INITIAL_BATCH)
+      ? queryRawLane(
+          db,
+          criteria.company,
+          words,
+          scope,
+          OVERVIEW_INITIAL_BATCH,
+          undefined,
+          true,
+        )
       : Promise.resolve(null),
     allowed.job
       ? queryJobLane(db, criteria.company, words, scope, OVERVIEW_INITIAL_BATCH)

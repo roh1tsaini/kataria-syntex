@@ -589,16 +589,6 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       })
       .filter((entry) => entry.availableKg === null || entry.availableKg > 0)
       .sort((a, b) => b.date.localeCompare(a.date));
-  app.get("/", (c) => {
-    const company = c.req.query("company");
-    if (!company) return c.json({ error: "invalid_request" }, 400);
-    return c.json({
-      sends: sends
-        .filter((send) => send.companyId === company)
-        .map((send) => jobSendRecordSchema.parse(send)),
-      stock: stockFor(company),
-    });
-  });
   app.get("/stock", (c) => {
     const company = c.req.query("company");
     if (!company) return c.json({ error: "invalid_request" }, 400);
@@ -752,6 +742,12 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
         ].sort((a, b) => a.name.localeCompare(b.name));
     return c.json({
       sends: page.map((send) => jobSendRecordSchema.parse(send)),
+      balances: Object.fromEntries(
+        page.flatMap((send) => {
+          const balance = balanceOf.get(send.id);
+          return balance ? [[send.id, balance]] : [];
+        }),
+      ),
       summary: {
         count: matching.length,
         total: companySends.length,
@@ -775,7 +771,10 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       (item) => item.id === id && item.companyId === company,
     );
     if (!send) return c.json({ error: "not_found" }, 404);
-    return c.json({ send: jobSendRecordSchema.parse(send) });
+    return c.json({
+      send: jobSendRecordSchema.parse(send),
+      balance: workerArrivalsApi.balanceForSend(send.id),
+    });
   });
   app.post("/send", async (c) => {
     const parsed = jobSendSchema.safeParse(await c.req.json<unknown>());
@@ -951,6 +950,9 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
     return c.json(
       colourProgramListResponseSchema.parse({
         items: filtered,
+        total: colourProgram.filter(
+          (entry) => entry.companyId === query.company,
+        ).length,
         summary: {
           plannedKg: roundJobKg(plannedGrams / 1000),
           deliveredKg: roundJobKg(deliveredGrams / 1000),
@@ -1129,6 +1131,17 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       rememberColourProgramVersion(current, "create", null);
     rememberColourProgramVersion(updated, "edit", current);
     return c.json({ entry: updated });
+  });
+
+  app.get("/colour-program/:id", (c) => {
+    const id = c.req.param("id");
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    const entry = colourProgram.find(
+      (item) => item.id === id && item.companyId === company,
+    );
+    if (!entry) return c.json({ error: "not_found" }, 404);
+    return c.json({ entry: colourProgramEntrySchema.parse(entry) });
   });
 
   app.get("/colour-program/:id/history", (c) => {

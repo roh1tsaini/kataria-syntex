@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  colourProgramCreateSchema,
+  colourProgramDeliveryCreateSchema,
   colourProgramStatus,
+  colourProgramUpdateSchema,
   computeColourProgramPendingKg,
   computeWorkerQualityLedger,
   jobChallanHtml,
@@ -47,6 +50,88 @@ describe("WP-3 shared contracts", () => {
     });
     expect(parsed.allowanceKg).toBe(20);
     expect(parsed.colorPlans?.[0]?.plannedKg).toBe(120);
+  });
+
+  test("job send and colour program kg inputs reject more than three decimals", () => {
+    const sendInput = {
+      id: crypto.randomUUID(),
+      companyId: "company-1",
+      date: "2026-11-26",
+      workerId: "worker-1",
+      sourceBatchId: "batch-1",
+      material: "raw" as const,
+      grossKg: 100,
+      manualLessKg: 0,
+      cones: null,
+      bags: 0,
+      tubeTareId: null,
+      bagTareId: null,
+      colorIds: ["color-1"],
+      remarks: null,
+    };
+    expect(jobSendSchema.safeParse(sendInput).success).toBe(true);
+    expect(
+      jobSendSchema.safeParse({ ...sendInput, grossKg: 10.1234 }).success,
+    ).toBe(false);
+    expect(
+      jobSendSchema.safeParse({ ...sendInput, manualLessKg: 0.0004 }).success,
+    ).toBe(false);
+    expect(
+      jobSendSchema.safeParse({ ...sendInput, allowanceKg: 1.2345 }).success,
+    ).toBe(false);
+    expect(
+      jobSendSchema.safeParse({
+        ...sendInput,
+        colorPlans: [
+          {
+            colorId: "color-1",
+            plannedKg: 5.0005,
+            deliveryPartyId: null,
+            brokerId: null,
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobSendSchema.safeParse({ ...sendInput, grossKg: 10.123 }).success,
+    ).toBe(true);
+
+    const entryInput = {
+      id: crypto.randomUUID(),
+      companyId: "company-1",
+      date: "2026-11-26",
+      plannedKg: 5,
+    };
+    expect(colourProgramCreateSchema.safeParse(entryInput).success).toBe(true);
+    expect(
+      colourProgramCreateSchema.safeParse({ ...entryInput, plannedKg: 5.0005 })
+        .success,
+    ).toBe(false);
+    expect(
+      colourProgramUpdateSchema.safeParse({
+        ...entryInput,
+        revision: 1,
+        plannedKg: 5.0005,
+      }).success,
+    ).toBe(false);
+    expect(
+      colourProgramDeliveryCreateSchema.safeParse({
+        id: crypto.randomUUID(),
+        companyId: "company-1",
+        entryId: crypto.randomUUID(),
+        date: "2026-11-26",
+        kg: 1.2345,
+      }).success,
+    ).toBe(false);
+    expect(
+      colourProgramDeliveryCreateSchema.safeParse({
+        id: crypto.randomUUID(),
+        companyId: "company-1",
+        entryId: crypto.randomUUID(),
+        date: "2026-11-26",
+        kg: 1.234,
+      }).success,
+    ).toBe(true);
   });
 
   test("color program pending calculation keeps signed pending and status", () => {

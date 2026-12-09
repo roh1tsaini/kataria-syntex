@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
+import { reducedMotionList } from "@/ui/lib/motion";
 
 const ACTIVE_CHIP_SELECTOR =
   '.section-chip:is([aria-current="page"], [aria-selected="true"], [aria-pressed="true"])';
@@ -45,10 +46,7 @@ function scrollChipIntoView(
     0,
     Math.min(maxScroll, container.scrollLeft + delta),
   );
-  const reducedMotion =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = reducedMotionList()?.matches ?? false;
   const behavior: ScrollBehavior =
     animate && !reducedMotion ? "smooth" : "instant";
 
@@ -91,13 +89,22 @@ export function useSectionChipsScroll(
     // Chip widths settle after fonts load and the page finishes laying out, so
     // keep the selected chip in view until the person scrolls the row.
     let touched = false;
+    let lastPointerAt = Number.NEGATIVE_INFINITY;
     const onTouch = () => {
       touched = true;
     };
+    const onPointer = () => {
+      lastPointerAt = performance.now();
+    };
     // Keyboard focus moves independently of the row's own scrolling, so a
     // chip tabbed to can sit clipped at the row's edge. It is brought in
-    // without animation and without touching the page vertically.
+    // without animation and without touching the page vertically. A tap or
+    // click is exempt: focus lands between pointerdown and the click, and
+    // scrolling the row there moves the chip out from under the pointer, so
+    // the browser retargets the click to the row and the tap is lost. The
+    // selection change that follows scrolls the active chip in anyway.
     const onFocusIn = (event: FocusEvent) => {
+      if (performance.now() - lastPointerAt < 1000) return;
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
       const chip = target.closest<HTMLElement>(".section-chip");
@@ -107,6 +114,8 @@ export function useSectionChipsScroll(
     node.addEventListener("focusin", onFocusIn);
     node.addEventListener("pointerdown", onTouch, { passive: true });
     node.addEventListener("wheel", onTouch, { passive: true });
+    node.addEventListener("pointerdown", onPointer, { passive: true });
+    node.addEventListener("pointerup", onPointer, { passive: true });
     const layoutFrame = createLayoutFrame(() => {
       if (!touched) scrollActiveChipIntoView(node, false);
     });
@@ -116,6 +125,8 @@ export function useSectionChipsScroll(
       node.removeEventListener("focusin", onFocusIn);
       node.removeEventListener("pointerdown", onTouch);
       node.removeEventListener("wheel", onTouch);
+      node.removeEventListener("pointerdown", onPointer);
+      node.removeEventListener("pointerup", onPointer);
     };
 
     if (typeof ResizeObserver === "undefined") {

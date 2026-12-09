@@ -1,3 +1,4 @@
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useNavigate } from "react-router-dom";
 import {
@@ -6,7 +7,6 @@ import {
   memo,
   Suspense,
   useCallback,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -45,12 +45,8 @@ import {
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 
-import {
-  deleteRawEntry,
-  fetchJobStock,
-  fetchRawReceipt,
-  listMasterRecords,
-} from "@/lib/business-api";
+import { deleteRawEntry, fetchRawReceipt } from "@/lib/business-api";
+import { jobSendFormDependenciesQuery } from "@/lib/job-sends-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
@@ -679,7 +675,7 @@ export function RawMaterialPage() {
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   const { confirm, dialog } = useConfirm();
   const account = registerAccountKey(user);
-  const searchQuery = useDeferredValue(search);
+  const searchQuery = useDebouncedValue(search);
   const period = registerPeriodBounds(filters.period);
   const options = rawRegisterPageQuery(account, activeCompanyId, {
     q: searchQuery.trim().slice(0, 1000) || undefined,
@@ -1167,7 +1163,7 @@ export function RawMaterialPage() {
         },
         {
           label: "History",
-          name: `History for ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}`,
+          name: `Change history for ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}`,
           icon: RotateCcwClock,
           title: "Entry history",
           onSelect: () => appendLayer({ kind: "history", id: entry.id }),
@@ -1430,6 +1426,17 @@ export function RawMaterialPage() {
             onBack={() => closeLayers(index)}
             onSaved={(send) => {
               void refreshEntries();
+              // A send changed here is an arrival picker's choice there.
+              if (account) {
+                void appQueryClient.invalidateQueries({
+                  queryKey: [
+                    "worker-arrivals",
+                    account,
+                    send.companyId,
+                    "send-choices",
+                  ],
+                });
+              }
               closeLayers(index);
               toast.success(
                 `${send.number} issued. Yarn moved to ${send.workerName}.`,
@@ -1783,12 +1790,17 @@ function RawSendTask({
     }
     Promise.all([
       fetchRawReceipt(companyId, receiptId),
-      fetchJobStock(companyId),
-      listMasterRecords("party"),
-      listMasterRecords("color"),
-      listMasterRecords("tare_item"),
+      // The shared cached deps query (stock plus party, summary colour
+      // and tare lists) instead of three uncached master downloads.
+      appQueryClient.fetchQuery(
+        jobSendFormDependenciesQuery(
+          registerAccountKey(useAuth.getState().user),
+          companyId,
+        ),
+      ),
     ])
-      .then(([raw, jobStock, parties, colors, tare]) => {
+      .then(([raw, deps]) => {
+        const jobStock = deps.stock;
         if (
           !live ||
           useMasters.getState().activeCompanyId !== companyId ||
@@ -1811,7 +1823,7 @@ function RawSendTask({
         setResult({
           source: matches[0],
           stock: jobStock,
-          masters: [...parties.records, ...colors.records, ...tare.records],
+          masters: deps.masters,
         });
       })
       .catch((failure: unknown) => {

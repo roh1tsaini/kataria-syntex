@@ -23,7 +23,7 @@ function parse(value: string | null | undefined): Preference {
   return value === "light" || value === "dark" ? value : "system";
 }
 
-/** public/theme-init.js sets `data-theme` before paint; React reads it back. */
+/** The inline theme script in the root layout sets `data-theme` before paint; React reads it back. */
 function currentPreference(): Preference {
   return parse(document.documentElement.dataset.theme);
 }

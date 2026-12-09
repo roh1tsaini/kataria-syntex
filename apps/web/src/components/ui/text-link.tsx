@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
 import { ArrowRight } from "lucide-react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * Quiet inline action with an arrow: accent on light, dark accent on dark

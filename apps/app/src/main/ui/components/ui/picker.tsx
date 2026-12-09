@@ -442,6 +442,7 @@ function VirtualPickerList({
       {rows.length > 0 && (
         <div
           role="presentation"
+          data-virtual-list="picker"
           className="relative shrink-0"
           style={{ height: virtualizer.getTotalSize() }}
         >
@@ -539,11 +540,18 @@ export function PickerField({
         groups: optional ? null : optionIndex.groups,
       };
 
+    // Words match in any order, as in the registers: "syntex kataria" still
+    // finds KATARIA SYNTEX instead of offering to create it as a duplicate.
+    const searchWords = search.split(/\s+/).filter(Boolean);
     const matching: PickerOption[] = [];
-    if (optional && foldSearch(clearLabel).includes(search))
+    if (
+      optional &&
+      searchWords.every((word) => foldSearch(clearLabel).includes(word))
+    )
       matching.push(clearOption);
     for (const { option, searchName } of optionIndex.entries) {
-      if (searchName.includes(search)) matching.push(option);
+      if (searchWords.every((word) => searchName.includes(word)))
+        matching.push(option);
     }
     const ids = matching.map((option) => option.id);
     if (canCreate) ids.push(CREATE_ID);
@@ -611,6 +619,8 @@ export function PickerField({
     setCreateError(null);
     try {
       const id = await onAdd(typedName);
+      // The new pick becomes the value a later close would restore.
+      previousValueRef.current = id;
       onChange(id);
       setQuery(null);
       setOpen(false);
@@ -814,7 +824,10 @@ export function PickerField({
         open={open}
         onItemHighlighted={highlight}
         onOpenChange={(next, details) => {
-          if (!next && details.reason === "escape-key" && query !== null) {
+          // Closing without picking restores the value the field opened
+          // with, whatever dismissed the list; searching alone never clears
+          // it, so dependent defaults stay put while staff type.
+          if (!next && query !== null && details.reason !== "item-press") {
             onChange(previousValueRef.current);
           }
           handleOpenChange(next);
@@ -828,7 +841,6 @@ export function PickerField({
             return;
           setQuery(text);
           setCreateError(null);
-          if (value) onChange(null);
         }}
         itemToStringLabel={itemToStringLabel}
         onValueChange={(next, details) => {

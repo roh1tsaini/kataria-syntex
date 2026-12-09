@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * Content column with the design.md Section 2.2 page gutters. `wide` uses

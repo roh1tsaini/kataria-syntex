@@ -202,7 +202,10 @@ export async function listOperationRecords<K extends OperationKind>(
       )
     : undefined;
 
-  const [rows, counts] = await Promise.all([
+  // The total counts the whole company register; every other figure counts
+  // only matching rows, so the matching predicate belongs in WHERE. The
+  // split keeps the original aggregates, with the CASE gate dropped.
+  const [rows, totals, matched] = await Promise.all([
     db
       .select({
         row: operationRecords,
@@ -216,54 +219,50 @@ export async function listOperationRecords<K extends OperationKind>(
         desc(operationRecords.id),
       )
       .limit(REGISTER_BATCH + 1),
+    db.select({ total: count() }).from(operationRecords).where(base),
     kind === "packing"
       ? db
           .select({
-            total: count(),
-            count: sql<number>`count(case when ${matching} then 1 end)`.mapWith(
-              Number,
-            ),
+            count: count(),
             totalBoxes:
-              sql<number>`coalesce(sum(case when ${matching} then cast(coalesce(json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed) else 0 end), 0)`.mapWith(
+              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0)`.mapWith(
                 Number,
               ),
             rejectBoxes:
-              sql<number>`coalesce(sum(case when ${matching} then cast(coalesce(json_extract(${operationRecords.data}, '$.rejectBoxes'), 0) as signed) else 0 end), 0)`.mapWith(
+              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.rejectBoxes'), 0) as signed)), 0)`.mapWith(
                 Number,
               ),
             totalNetKg:
-              sql<number>`round(coalesce(sum(case when ${matching} then ${netKgExpr} else 0 end), 0), 3)`.mapWith(
+              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
                 Number,
               ),
           })
           .from(operationRecords)
-          .where(base)
+          .where(matching)
       : db
           .select({
-            total: count(),
-            count: sql<number>`count(case when ${matching} then 1 end)`.mapWith(
-              Number,
-            ),
+            count: count(),
             totalRows:
-              sql<number>`coalesce(sum(case when ${matching} then cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed) else 0 end), 0)`.mapWith(
+              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
                 Number,
               ),
             totalNetKg:
-              sql<number>`round(coalesce(sum(case when ${matching} then ${netKgExpr} else 0 end), 0), 3)`.mapWith(
+              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
                 Number,
               ),
           })
           .from(operationRecords)
-          .where(base),
+          .where(matching),
   ]);
 
   const page = rows.slice(0, REGISTER_BATCH);
   const last = page.at(-1);
   const summary =
-    counts[0] ??
-    (kind === "packing"
-      ? { total: 0, count: 0, totalBoxes: 0, rejectBoxes: 0, totalNetKg: 0 }
-      : { total: 0, count: 0, totalRows: 0, totalNetKg: 0 });
+    totals[0] && matched[0]
+      ? { total: totals[0].total, ...matched[0] }
+      : kind === "packing"
+        ? { total: 0, count: 0, totalBoxes: 0, rejectBoxes: 0, totalNetKg: 0 }
+        : { total: 0, count: 0, totalRows: 0, totalNetKg: 0 };
   return {
     records: page.map((item) => decode(kind, item.row)),
     summary,

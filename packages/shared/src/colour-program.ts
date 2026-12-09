@@ -12,8 +12,27 @@ import type { input as ZodInput, output as ZodOutput } from "zod";
 import { roundJobKg } from "./job-work-core";
 
 const id = string().trim().min(1).max(36);
-const kg = number().finite().min(0.001).max(100_000_000);
-const nonNegativeKg = number().finite().min(0).max(100_000_000);
+
+// Planned and delivered kg stop at whole grams (three decimals), the same
+// limit the raw receipt and worker-arrival inputs enforce: a finer value is
+// rejected here instead of being silently rounded when the entry is stored.
+function hasGramPrecision(value: number): boolean {
+  const grams = value * 1000;
+  return (
+    Math.abs(grams - Math.round(grams)) <=
+    Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
+  );
+}
+const kg = number()
+  .finite()
+  .min(0.001)
+  .max(100_000_000)
+  .refine(hasGramPrecision, "Use no more than three decimal places.");
+const nonNegativeKg = number()
+  .finite()
+  .min(0)
+  .max(100_000_000)
+  .refine(hasGramPrecision, "Use no more than three decimal places.");
 const positiveInt = number().int().safe().positive();
 const text = (max: number) =>
   string()
@@ -154,6 +173,9 @@ export const colourProgramSummarySchema = object({
 
 export const colourProgramListResponseSchema = object({
   items: array(colourProgramEntrySchema),
+  // Every entry the company holds, before search and filter narrowing, so
+  // the register can show its unfiltered count from the same response.
+  total: number().int().nonnegative(),
   summary: colourProgramSummarySchema,
 });
 export type ColourProgramListResponse = ZodOutput<

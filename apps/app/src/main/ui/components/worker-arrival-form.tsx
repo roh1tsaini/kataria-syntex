@@ -27,7 +27,14 @@ import { useJobWorkPicks } from "@kataria-syntex/app-core/job-work";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess } from "@kataria-syntex/app-core/toast";
 import { WorkerArrivalSaveController } from "@kataria-syntex/app-core/worker-arrival-save";
+import { useQuery } from "@tanstack/react-query";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import {
+  arrivalSendChoicesQuery,
+  workerArrivalSourcesQuery,
+} from "@/lib/worker-arrivals-queries";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
@@ -154,6 +161,12 @@ function applySendDefaults(
     },
   };
 }
+function sendOption(send: JobSend): PickerOption {
+  return {
+    id: send.id,
+    name: `${send.number} · ${send.lotNo ?? "No lot"} · ${send.ownerName}`,
+  };
+}
 function buildArrivalSnapshot(values: {
   workerId: string | null;
   date: string;
@@ -164,7 +177,7 @@ function buildArrivalSnapshot(values: {
   portions: Portion[];
   reason: string;
 }) {
-  return JSON.stringify([
+  return [
     values.workerId,
     values.date,
     values.challan,
@@ -173,7 +186,7 @@ function buildArrivalSnapshot(values: {
     values.overall,
     values.portions.map(({ inherited: _inherited, ...rest }) => rest),
     values.reason,
-  ]);
+  ];
 }
 const newPortion = (send: JobSend | null = null): Portion => {
   const defaults = sendDefaults(send);
@@ -456,6 +469,7 @@ type PortionFieldProps = {
   denierOptions: PickerOption[];
   addDenier?: (name: string) => Promise<string>;
   sendOptions: PickerOption[];
+  recoveredSendOptions: PickerOption[];
   sendChoicesMap: ReadonlyMap<string, JobSend>;
   errors: Record<string, string>;
   focusOnReset?: boolean;
@@ -523,6 +537,7 @@ function PortionInputs({
   denierOptions,
   addDenier,
   sendOptions,
+  recoveredSendOptions,
   sendChoicesMap,
   errors,
   focusOnReset = false,
@@ -535,6 +550,10 @@ function PortionInputs({
 }) {
   const prefix = `Portion ${index + 1}`;
   const path = `outputs.${index}`;
+  // A recovered portion may name its original send after that send closed.
+  const pickerSendOptions = portion.recovered
+    ? recoveredSendOptions
+    : sendOptions;
   const unshown = unshownPortionErrors(portion, index, errors);
   const denierChoices = useMemo(
     () => withCurrentDenier(denierOptions, portion.denier),
@@ -610,7 +629,7 @@ function PortionInputs({
             clearLabel="Original send not known"
             value={firstLink?.sendId ?? null}
             onChange={setFirstSend}
-            options={sendOptions}
+            options={pickerSendOptions}
             placeholder="Choose original send"
             description={
               firstLink
@@ -745,7 +764,7 @@ function PortionInputs({
                   label="Original send"
                   value={link.sendId}
                   onChange={(sendId) => patchLink(position, { sendId })}
-                  options={sendOptions}
+                  options={pickerSendOptions}
                   placeholder="Choose original send"
                   error={errors[`${path}.sourceLinks.${position}.sendId`]}
                   required
@@ -1056,7 +1075,6 @@ export function WorkerArrivalForm({
     save.status === "committed" ||
     Boolean(fresh);
   usePendingSaveGuard(locked);
-  // Serialized once per change instead of on every keystroke render.
   const snapshot = useMemo(
     () =>
       buildArrivalSnapshot({
@@ -1082,7 +1100,7 @@ export function WorkerArrivalForm({
   );
   const [baseline, setBaseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
-    snapshot !== baseline,
+    isSnapshotDirty(baseline, snapshot),
     onBack,
   );
   const requestBack = () => {
@@ -1117,29 +1135,111 @@ export function WorkerArrivalForm({
       ...workers.filter((option) => !recent.has(option.id)),
     ];
   }, [workers, recentWorkerIds]);
+  const account = registerAccountKey(user);
+  const anyRecovered = portions.some((portion) => portion.recovered);
+  const pendingSendsQuery = useQuery(
+    arrivalSendChoicesQuery(account, companyId, workerId, "pending"),
+  );
+  const allSendsQuery = useQuery({
+    ...arrivalSendChoicesQuery(account, companyId, workerId, "all"),
+    enabled: Boolean(workerId) && anyRecovered,
+  });
   // The form opens on one send, which may have closed since the list loaded,
   // so its picker keeps naming that send instead of showing an empty field.
-  const sendChoices = useMemo(
-    () =>
-      initialSend && !sends.some((send) => send.id === initialSend.id)
-        ? [...sends, initialSend]
-        : sends,
-    [sends, initialSend],
-  );
+  // The worker's own lists lead once loaded; the company-wide first page
+  // handed in as `sends` fills in while they are still arriving.
+  const sendChoices = useMemo(() => {
+    const choices: JobSend[] = [];
+    const seen = new Set<string>();
+    const pushAll = (list: readonly JobSend[]) => {
+      for (const send of list) {
+        if (seen.has(send.id)) continue;
+        seen.add(send.id);
+        choices.push(send);
+      }
+    };
+    pushAll(allSendsQuery.data?.sends ?? []);
+    pushAll(pendingSendsQuery.data?.sends ?? []);
+    pushAll(sends);
+    if (initialSend) pushAll([initialSend]);
+    return choices;
+  }, [allSendsQuery.data, pendingSendsQuery.data, sends, initialSend]);
   const sendChoicesMap = useMemo(
     () => new Map(sendChoices.map((send) => [send.id, send])),
     [sendChoices],
   );
+  const pendingSendChoices = pendingSendsQuery.data?.sends ?? sends;
   const sendOptions = useMemo(
     () =>
-      sendChoices
+      pendingSendChoices
         .filter((send) => send.workerId === workerId)
-        .map((send) => ({
-          id: send.id,
-          name: `${send.number} · ${send.lotNo ?? "No lot"} · ${send.ownerName}`,
-        })),
-    [sendChoices, workerId],
+        .map(sendOption),
+    [pendingSendChoices, workerId],
   );
+  // Recovered portions may reference their original send after it closed,
+  // so their picker reads the worker's sends of every status. While that
+  // history is still walking, the record's own linked sends (read directly
+  // below) seed the options, so the field always names its value instead
+  // of flashing an empty picker.
+  const recordLinkedSendIds = useMemo(
+    () =>
+      record?.arrival.outputs.flatMap((output) =>
+        output.sourceLinks.map((link) => link.sendId),
+      ) ?? [],
+    [record],
+  );
+  const linkedSendsQuery = useQuery(
+    workerArrivalSourcesQuery(account, companyId, recordLinkedSendIds),
+  );
+  const recoveredSendOptions = useMemo(() => {
+    const byId = new Map<string, PickerOption>();
+    const add = (send: JobSend) => {
+      if (send.workerId === workerId) byId.set(send.id, sendOption(send));
+    };
+    for (const send of allSendsQuery.data?.sends ?? pendingSendChoices)
+      add(send);
+    for (const send of linkedSendsQuery.data?.sends ?? []) add(send);
+    for (const portion of portions)
+      for (const link of portion.links) {
+        const send = link.sendId ? sendChoicesMap.get(link.sendId) : undefined;
+        if (send) add(send);
+      }
+    return [...byId.values()];
+  }, [
+    allSendsQuery.data,
+    pendingSendChoices,
+    workerId,
+    linkedSendsQuery.data,
+    portions,
+    sendChoicesMap,
+  ]);
+  // Exactly one open send pre-selects itself once that worker's complete
+  // open list has loaded; the picker handler arms this for the worker it
+  // just chose, and a portion that already names a send is never replaced.
+  const autoPickWorkerRef = useRef<string | null>(record ? null : workerId);
+  useEffect(() => {
+    // Editing an existing arrival never auto-links a send: a saved
+    // needs_matching portion must stay unlinked until staff choose.
+    if (record) return;
+    const openSends = pendingSendsQuery.data?.sends;
+    if (!workerId || !openSends || autoPickWorkerRef.current !== workerId)
+      return;
+    autoPickWorkerRef.current = null;
+    const soleOpenSend = openSends.length === 1 ? openSends[0] : null;
+    if (!soleOpenSend) return;
+    setPortions((current) =>
+      current.map((portion, index) => {
+        if (index !== 0 || portion.links.some((link) => link.sendId))
+          return portion;
+        return {
+          ...portion,
+          ...applySendDefaults(portion, soleOpenSend),
+          links: [newLink(soleOpenSend.id)],
+          incomplete: false,
+        };
+      }),
+    );
+  }, [pendingSendsQuery.data, workerId, record]);
   const colors = useMemo(() => colorPickerOptions(masters), [masters]);
   const denierOptions = useMemo(
     () => qualityPickerOptions(qualities),
@@ -1157,6 +1257,21 @@ export function WorkerArrivalForm({
     () => new Map(sendOptions.map(({ id, name }) => [id, name])),
     [sendOptions],
   );
+  // Editing one field clears only its own messages, so the errors on fields
+  // still waiting stay on screen while the first one is fixed.
+  const clearErrors = useCallback((matches: (key: string) => boolean) => {
+    setErrors((current) => {
+      const keys = Object.keys(current).filter(matches);
+      if (!keys.length) return current;
+      const next = { ...current };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  }, []);
+  const patchOverall = (value: Measurements) => {
+    clearErrors((key) => key.startsWith("measurements."));
+    setOverall(value);
+  };
   const patchDraft = useCallback(
     (change: PortionPatch) =>
       setPortionSheet((current) =>
@@ -1184,20 +1299,26 @@ export function WorkerArrivalForm({
       })),
     [patchDraft],
   );
-  const patch = useCallback((index: number, change: PortionPatch) => {
-    setErrors(NO_ERRORS);
-    setError(null);
-    setPortions((current) =>
-      current.map((portion, position) =>
-        position === index
-          ? {
-              ...portion,
-              ...(typeof change === "function" ? change(portion) : change),
-            }
-          : portion,
-      ),
-    );
-  }, []);
+  const patch = useCallback(
+    (index: number, change: PortionPatch) => {
+      clearErrors(
+        (key) =>
+          key === `outputs.${index}` || key.startsWith(`outputs.${index}.`),
+      );
+      setError(null);
+      setPortions((current) =>
+        current.map((portion, position) =>
+          position === index
+            ? {
+                ...portion,
+                ...(typeof change === "function" ? change(portion) : change),
+              }
+            : portion,
+        ),
+      );
+    },
+    [clearErrors],
+  );
   const patchLink = useCallback(
     (index: number, position: number, change: Partial<Link>) => {
       patch(index, (portion) => ({
@@ -1208,11 +1329,17 @@ export function WorkerArrivalForm({
     },
     [patch],
   );
-  const removePortion = useCallback((id: string) => {
-    setErrors(NO_ERRORS);
-    setError(null);
-    setPortions((current) => current.filter((portion) => portion.id !== id));
-  }, []);
+  const removePortion = useCallback(
+    (id: string) => {
+      const index = portions.findIndex((portion) => portion.id === id);
+      setError(null);
+      // Later portions move up one place, so their messages move with them.
+      if (index >= 0)
+        setErrors((current) => removeIndexedErrors(current, "outputs", index));
+      setPortions((current) => current.filter((portion) => portion.id !== id));
+    },
+    [portions],
+  );
   const finish = (controller: WorkerArrivalSaveController) => {
     if (controllerRef.current !== controller) return;
     const current = controller.getState();
@@ -1345,7 +1472,7 @@ export function WorkerArrivalForm({
       setPortionSheet({ ...portionSheet, errors: rowErrors });
       return false;
     }
-    setErrors(NO_ERRORS);
+    clearErrors((key) => key === own || key.startsWith(`${own}.`));
     setError(null);
     setPortions(next);
     return true;
@@ -1440,10 +1567,6 @@ export function WorkerArrivalForm({
         ref={formRef}
         className="work-page-form"
         noValidate
-        onChangeCapture={() => {
-          setErrors(NO_ERRORS);
-          setError(null);
-        }}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -1461,7 +1584,7 @@ export function WorkerArrivalForm({
                 label="Arrival date"
                 value={date}
                 onChange={(next) => {
-                  setErrors(NO_ERRORS);
+                  clearErrors((key) => key === "date");
                   setError(null);
                   setDate(next);
                 }}
@@ -1476,18 +1599,16 @@ export function WorkerArrivalForm({
                   options={recentWorkerOptions}
                   placeholder="Choose worker"
                   onChange={(worker) => {
-                    setErrors(NO_ERRORS);
+                    clearErrors((key) => key === "workerId");
                     setError(null);
                     setWorkerId(worker);
-                    const openWorkerSends = worker
-                      ? sends.filter((send) => send.workerId === worker)
-                      : [];
-                    const soleOpenSend =
-                      openWorkerSends.length === 1 ? openWorkerSends[0] : null;
+                    autoPickWorkerRef.current = worker;
                     setPortions((current) =>
-                      current.map((portion, index) => {
+                      current.map((portion) => {
                         // Keep links to this worker's sends; drop only links
-                        // that belonged to the previous worker.
+                        // that belonged to the previous worker. A sole open
+                        // send is picked by the effect once this worker's
+                        // complete open list has loaded.
                         const kept = portion.links.filter(
                           (link) =>
                             Boolean(worker) &&
@@ -1496,11 +1617,10 @@ export function WorkerArrivalForm({
                         );
                         if (kept.length > 0)
                           return { ...portion, links: kept, incomplete: false };
-                        const autoSend = index === 0 ? soleOpenSend : null;
                         return {
                           ...portion,
-                          ...applySendDefaults(portion, autoSend),
-                          links: autoSend ? [newLink(autoSend.id)] : [],
+                          ...applySendDefaults(portion, null),
+                          links: [],
                           incomplete: false,
                         };
                       }),
@@ -1526,6 +1646,7 @@ export function WorkerArrivalForm({
                 denierOptions={denierOptions}
                 addDenier={canManageMasters ? addDenier : undefined}
                 sendOptions={sendOptions}
+                recoveredSendOptions={recoveredSendOptions}
                 sendChoicesMap={sendChoicesMap}
                 errors={errors}
                 focusOnReset
@@ -1602,6 +1723,7 @@ export function WorkerArrivalForm({
                           denierOptions={denierOptions}
                           addDenier={canManageMasters ? addDenier : undefined}
                           sendOptions={sendOptions}
+                          recoveredSendOptions={recoveredSendOptions}
                           sendChoicesMap={sendChoicesMap}
                           errors={errors}
                           patch={patch}
@@ -1632,8 +1754,6 @@ export function WorkerArrivalForm({
                         });
                         return;
                       }
-                      setErrors(NO_ERRORS);
-                      setError(null);
                       setPortions((current) => [...current, nextPortion]);
                     }}
                   >
@@ -1648,7 +1768,7 @@ export function WorkerArrivalForm({
                   <MeasurementFields
                     prefix="Combined arrival"
                     value={overall}
-                    setValue={setOverall}
+                    setValue={patchOverall}
                     path="measurements"
                     errors={errors}
                   />
@@ -1670,7 +1790,10 @@ export function WorkerArrivalForm({
                     label="Worker challan no"
                     accessibleLabel="Worker challan no"
                     value={challan}
-                    onChange={setChallan}
+                    onChange={(value) => {
+                      clearErrors((key) => key === "challanNo");
+                      setChallan(value);
+                    }}
                     maxLength={60}
                     error={errors.challanNo}
                   />
@@ -1678,7 +1801,10 @@ export function WorkerArrivalForm({
                     label="Worker invoice no"
                     accessibleLabel="Worker invoice no"
                     value={workerInvoiceNo}
-                    onChange={setWorkerInvoiceNo}
+                    onChange={(value) => {
+                      clearErrors((key) => key === "workerInvoiceNo");
+                      setWorkerInvoiceNo(value);
+                    }}
                     maxLength={60}
                     error={errors.workerInvoiceNo}
                   />
@@ -1687,7 +1813,10 @@ export function WorkerArrivalForm({
                   label="Notes"
                   accessibleLabel="Notes"
                   value={notes}
-                  onChange={setNotes}
+                  onChange={(value) => {
+                    clearErrors((key) => key === "notes");
+                    setNotes(value);
+                  }}
                   maxLength={1000}
                   error={errors.notes}
                 />
@@ -1733,6 +1862,7 @@ export function WorkerArrivalForm({
                     denierOptions={denierOptions}
                     addDenier={canManageMasters ? addDenier : undefined}
                     sendOptions={sendOptions}
+                    recoveredSendOptions={recoveredSendOptions}
                     sendChoicesMap={sendChoicesMap}
                     errors={portionSheet.errors}
                     patch={patchDraft}

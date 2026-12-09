@@ -198,7 +198,10 @@ test("settlement-only staff cannot move or receive a send", async ({
   await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
   // The worker name in the card title stays the one way into the send.
   await expect(
-    card.getByRole("button", { name: send.workerName, exact: true }),
+    card.getByRole("button", {
+      name: `Details for ${send.number} · ${send.workerName}`,
+      exact: true,
+    }),
   ).toBeVisible();
 });
 
@@ -208,9 +211,25 @@ test("a missing balance stays unknown in both views and offers no move", async (
   isMobile,
 }) => {
   const send = await seed(demoApi);
-  await page.route("**/api/job-work/balances?**", (route) =>
-    route.fulfill({ json: { balances: {} } }),
-  );
+  // Balances travel with the sends page now, so a missing entry there is
+  // what leaves this send's balance unknown. The page's API calls are
+  // fulfilled from the demo fixture's own instance, so read through it
+  // rather than fetching the page server (a different, unseeded state).
+  await page.route("**/api/job-work/sends?**", async (route) => {
+    const request = route.request();
+    const response = await demoApi.request(request.url(), {
+      method: request.method(),
+      headers: { "Content-Type": "application/json" },
+    });
+    const body = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      status: response.status,
+      contentType: "application/json",
+      body: JSON.stringify(
+        Array.isArray(body.sends) ? { ...body, balances: {} } : body,
+      ),
+    });
+  });
   await page.goto("/send-to-job-worker");
   if (isMobile) {
     // Phone has no register field any more, so the row keeps its own text
@@ -426,6 +445,7 @@ test("job sends bounds cache to five pages, skips send-form dependencies on init
     await route.fulfill({
       json: {
         sends,
+        balances: {},
         summary: {
           total: allSends.length,
           count: allSends.length,
@@ -457,10 +477,6 @@ test("job sends bounds cache to five pages, skips send-form dependencies on init
     });
   });
 
-  await page.route("**/api/job-work/balances?*", (route) =>
-    route.fulfill({ json: { balances: {} } }),
-  );
-
   await page.goto("/send-to-job-worker");
   const end = page.locator(".register-server-end");
   await expect(end).toHaveAttribute("data-shown", "50");
@@ -474,12 +490,34 @@ test("job sends bounds cache to five pages, skips send-form dependencies on init
 
   const scrollRegion = page.locator(".shell-scroll:visible").first();
   for (const shown of ["100", "150", "200", "250", "214"]) {
-    await scrollRegion.evaluate((node) => {
-      node.scrollTop = node.scrollHeight;
-    });
-    await expect(end).toHaveAttribute("data-shown", shown);
+    // Return to the bottom until the next page loads: once the virtualized
+    // rows measure in, one jump can land short of the reached bottom
+    // (narrowest phones). Headless Chromium also recalculates the reveal
+    // observer only after a layout change, so each return toggles a
+    // padding nudge on the register content to force that recalculation.
+    await expect
+      .poll(
+        async () => {
+          await scrollRegion.evaluate((node) => {
+            const parent = node.querySelector(".register-server-end")
+              ?.parentElement as HTMLElement | null;
+            if (parent)
+              parent.style.paddingBottom =
+                parent.style.paddingBottom === "20px" ? "" : "20px";
+            node.scrollTop = node.scrollHeight;
+          });
+          return end.getAttribute("data-shown");
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(shown);
     await expect(end).toHaveAttribute("data-total", "264");
   }
+  await scrollRegion.evaluate((node) => {
+    const parent = node.querySelector(".register-server-end")
+      ?.parentElement as HTMLElement | null;
+    if (parent) parent.style.paddingBottom = "";
+  });
 
   const prevResponse = page.waitForResponse(
     (res) =>

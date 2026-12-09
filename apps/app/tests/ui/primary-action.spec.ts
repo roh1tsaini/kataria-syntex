@@ -396,6 +396,7 @@ test("empty registers keep their one create action outside the empty state", asy
         await route.fulfill({
           json: {
             sends: [],
+            balances: {},
             summary: {
               count: 0,
               total: 0,

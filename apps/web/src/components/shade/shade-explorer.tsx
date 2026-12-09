@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
-import { shadePages, shades, type Shade } from "@kataria-syntex/shared";
+import { shadePages, shades, type Shade } from "@kataria-syntex/shared/shades";
 import { SwatchWall } from "@/components/shade/swatch-wall";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 import { shadeColorName } from "@/components/shade/shade-name";

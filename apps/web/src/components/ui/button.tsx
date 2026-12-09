@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 export type ButtonVariant = "primary" | "on-dark" | "ghost";
 export type ButtonSize = "md" | "lg";

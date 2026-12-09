@@ -219,7 +219,7 @@ describe("business role enforcement through actual Hono routes", () => {
     ["POST", "/api/raw-material/record/versions/1/restore"],
     ["GET", "/api/masters/company"],
     ["POST", "/api/masters/company"],
-    ["GET", "/api/job-work?company=company"],
+    ["GET", "/api/job-work/sends?company=company"],
     ["GET", "/api/job-work/balances?company=company&sendId=send-id"],
     ["POST", "/api/job-work/complete"],
     ["POST", "/api/job-work/responsibility"],

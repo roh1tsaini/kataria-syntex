@@ -1,4 +1,4 @@
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";
 import { ThreadBead } from "@/components/thread/thread-bead";
 import { Reveal } from "@/components/ui/reveal";

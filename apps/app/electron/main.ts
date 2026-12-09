@@ -594,6 +594,9 @@ function invalidRequest() {
 }
 
 async function handleApi(raw: unknown) {
+  // The warm WhatsApp guest waits for an API-quiet window, so every call
+  // through this funnel pushes its start back (see whatsapp/window.ts).
+  wa?.noteWhatsAppApiActivity();
   const req = parseApiRequest(raw);
   if (!req) return invalidRequest();
   const origin = apiOrigin();
@@ -660,7 +663,13 @@ async function handleApi(raw: unknown) {
     }
     return { status: res.status, body, headers: authorityHeaders };
   } catch {
-    return { status: 0, body: { error: "network_error" }, headers: {} };
+    // The renderer's client names its own timeout the same way the fetch
+    // transport does, so read retries skip a request that already waited.
+    return {
+      status: 0,
+      body: { error: ctrl.signal.aborted ? "timeout" : "network_error" },
+      headers: {},
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -874,15 +883,9 @@ function createWindow(): void {
     if (details.isMainFrame && !details.isSameDocument) wa?.closeWhatsAppTab();
   });
   win.webContents.on("render-process-gone", () => wa?.closeWhatsAppTab());
-  // The warm guest (spec.md:1037) starts here: the module loads once the app
-  // is on screen and schedules its own three-second wait before the guest
-  // opens, so neither cost lands on the first paint.
-  win.webContents.on("did-finish-load", () => {
-    void loadWhatsApp().then(
-      (mod) => mod.preloadWhatsApp(),
-      (error: unknown) => console.error("whatsapp_load_failed", error),
-    );
-  });
+  // The warm guest (spec.md:1037) starts from the ready-to-show handler
+  // below: the module loads after the shell's first frame, not in the same
+  // moment React mounts, and the guest itself waits for an API-quiet window.
   trackWindow(win);
   if (initialState.maximized) win.maximize();
 
@@ -924,7 +927,15 @@ function createWindow(): void {
     if (["+", "=", "-", "_", "0"].includes(input.key)) event.preventDefault();
   });
 
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    win.show();
+    setTimeout(() => {
+      void loadWhatsApp().then(
+        (mod) => mod.preloadWhatsApp(),
+        (error: unknown) => console.error("whatsapp_load_failed", error),
+      );
+    }, 1_000);
+  });
 
   // Desktop grammar: right-click offers the standard editing commands on
   // editable fields and selections — and nothing else gets a menu.

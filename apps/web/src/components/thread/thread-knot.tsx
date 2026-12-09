@@ -1,4 +1,4 @@
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 import { StrandPaths } from "@/components/thread/thread-strand";
 import { threadTones } from "@/components/thread/tones";
 import { shadeColors, threadShade } from "@/content/home-shades";

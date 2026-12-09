@@ -1,4 +1,8 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import type {
   OverviewCursor,
   OverviewLane,
@@ -88,10 +92,17 @@ export function overviewInitialQuery(
       for (const lane of ["orders", "stock", "job", "returns"] as const) {
         const seed = toOverviewLaneSeed(lane, data);
         if (!seed) continue;
-        appQueryClient.setQueryData(
-          overviewKeys.lane(account, companyId, lane, q),
-          { pages: [seed], pageParams: [undefined] },
-        );
+        const laneKey = overviewKeys.lane(account, companyId, lane, q);
+        const existing =
+          appQueryClient.getQueryData<InfiniteData<OverviewLanePage>>(laneKey);
+        // A lane the user already scrolled keeps its loaded batches: only
+        // an untouched lane takes the seed, so a refetch never shrinks a
+        // column under the reader. A new search term keys a fresh lane.
+        if (existing && existing.pages.length > 1) continue;
+        appQueryClient.setQueryData(laneKey, {
+          pages: [seed],
+          pageParams: [undefined],
+        });
       }
       return data;
     },

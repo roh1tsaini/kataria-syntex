@@ -734,7 +734,7 @@ stateDiagram-v2
 
 ### Foreground reconcile and reachability probe
 
-- A foreground return within 60 seconds of a successful `/auth/me` reuses that answer; the window is `FOREGROUND_RECONCILE_INTERVAL_MS`.
+- Every foreground return re-checks `/auth/me` through `bootstrap()` (in-flight calls are shared), so a revoked session or changed work role surfaces on the first return after it happens.
 - A foreground return while a sign-out is in flight returns immediately: `logoutFlight` owns the session from its first line, while the store still reads `authed`.
 - `probeServer` in [sync-state.ts](../../packages/app-core/src/offline/sync-state.ts) hits the health endpoint. An HTTP error still counts as reachable, because a 5xx on health is not a dead network.
 - Platform online and offline events feed the same store as separate fields, so one signal cannot mask the other.

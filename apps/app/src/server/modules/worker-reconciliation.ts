@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
 import { colorDisplayName } from "@kataria-syntex/shared/master-normalize";
 import type { ShadeSystem } from "@kataria-syntex/shared/master-normalize";
@@ -113,49 +113,85 @@ function parseQualityFigures(raw: string): DyerQualityFigure[] {
   }
 }
 
-function parseSendData(
-  rowId: string,
-  rowWorkerId: string,
-  batchDenier: string | null,
-  rawJson: string,
-): ParsedSend | null {
-  try {
-    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-    const date = typeof parsed.date === "string" ? parsed.date : "";
-    const netKg =
-      typeof parsed.netKg === "number" && Number.isFinite(parsed.netKg)
-        ? parsed.netKg
-        : 0;
-    if (!date || netKg <= 0) return null;
-    const denier =
-      typeof parsed.denier === "string" && parsed.denier.trim()
-        ? parsed.denier.trim()
-        : (batchDenier?.trim() ?? null);
-    const allowanceKg =
-      typeof parsed.allowanceKg === "number" &&
-      Number.isFinite(parsed.allowanceKg)
-        ? parsed.allowanceKg
-        : null;
-    return {
-      id: rowId,
-      workerId: rowWorkerId,
-      number:
-        typeof parsed.number === "string" && parsed.number.trim()
-          ? parsed.number.trim()
-          : rowId.slice(0, 8),
-      date,
-      lotNo:
-        typeof parsed.lotNo === "string" && parsed.lotNo.trim()
-          ? parsed.lotNo.trim()
-          : null,
-      denier: denier || null,
-      material: parsed.material === "soft" ? "soft" : "raw",
-      netKg,
-      allowanceKg,
-    };
-  } catch {
-    return null;
-  }
+/**
+ * The scalars reconciliation reads out of a send, extracted in SQL so the
+ * full send document (rows included) never travels to the Worker. Send
+ * documents are schema-validated on write, so these paths always hold the
+ * recorded types. A stored JSON null must stay SQL null: plain
+ * `json_unquote` returns the text 'null' for it, which would hide the
+ * batch-denier fallback and surface as a literal lot number.
+ */
+const reconciliationSendFields = {
+  id: jobSends.id,
+  workerId: jobSends.workerId,
+  date: sql<
+    string | null
+  >`case when json_type(json_extract(${jobSends.data}, '$.date')) is null or json_type(json_extract(${jobSends.data}, '$.date')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.date')) end`,
+  netKg: sql<
+    number | null
+  >`cast(json_extract(${jobSends.data}, '$.netKg') as double)`,
+  number: sql<
+    string | null
+  >`case when json_type(json_extract(${jobSends.data}, '$.number')) is null or json_type(json_extract(${jobSends.data}, '$.number')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.number')) end`,
+  lotNo: sql<
+    string | null
+  >`case when json_type(json_extract(${jobSends.data}, '$.lotNo')) is null or json_type(json_extract(${jobSends.data}, '$.lotNo')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.lotNo')) end`,
+  denier: sql<
+    string | null
+  >`case when json_type(json_extract(${jobSends.data}, '$.denier')) is null or json_type(json_extract(${jobSends.data}, '$.denier')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.denier')) end`,
+  material: sql<
+    string | null
+  >`case when json_type(json_extract(${jobSends.data}, '$.material')) is null or json_type(json_extract(${jobSends.data}, '$.material')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.material')) end`,
+  // A stored JSON null must stay null, not cast to 0.
+  allowanceKg: sql<
+    number | null
+  >`case when json_type(json_extract(${jobSends.data}, '$.allowanceKg')) is null or json_type(json_extract(${jobSends.data}, '$.allowanceKg')) = 'NULL' then null else cast(json_extract(${jobSends.data}, '$.allowanceKg') as double) end`,
+  batchDenier: batches.denier,
+};
+
+type ExtractedSendRow = {
+  id: string;
+  workerId: string;
+  date: string | null;
+  netKg: number | null;
+  number: string | null;
+  lotNo: string | null;
+  denier: string | null;
+  material: string | null;
+  allowanceKg: number | null;
+  batchDenier: string | null;
+};
+
+function parseSendData(row: ExtractedSendRow): ParsedSend | null {
+  const date = typeof row.date === "string" ? row.date : "";
+  const netKg =
+    typeof row.netKg === "number" && Number.isFinite(row.netKg) ? row.netKg : 0;
+  if (!date || netKg <= 0) return null;
+  const denier =
+    typeof row.denier === "string" && row.denier.trim()
+      ? row.denier.trim()
+      : (row.batchDenier?.trim() ?? null);
+  const allowanceKg =
+    typeof row.allowanceKg === "number" && Number.isFinite(row.allowanceKg)
+      ? row.allowanceKg
+      : null;
+  return {
+    id: row.id,
+    workerId: row.workerId,
+    number:
+      typeof row.number === "string" && row.number.trim()
+        ? row.number.trim()
+        : row.id.slice(0, 8),
+    date,
+    lotNo:
+      typeof row.lotNo === "string" && row.lotNo.trim()
+        ? row.lotNo.trim()
+        : null,
+    denier: denier || null,
+    material: row.material === "soft" ? "soft" : "raw",
+    netKg,
+    allowanceKg,
+  };
 }
 
 function formatShadeLabel(
@@ -234,23 +270,28 @@ export async function readMonthlyWorkerReconciliation(
     label: monthLabel,
   } = reconciliationMonthBounds(month);
 
-  const [companyRow] = await db
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
-    .limit(1);
-  if (!companyRow) throw new JobWorkError("not_found");
-
+  // Sends and arrivals at or after the month end cannot change this
+  // month's opening or closing figures, so they stay out of the reads
+  // below; their workers are still listed through the two distinct
+  // worker reads, exactly as a worker with only future activity is today.
   const [
+    companyRows,
     partyRows,
     colorRows,
     openingRows,
     sendRows,
+    futureSendRows,
     arrivalRows,
+    futureArrivalWorkerRows,
     settlementRows,
     statementRows,
     balanceRows,
   ] = await Promise.all([
+    db
+      .select({ id: companies.id })
+      .from(companies)
+      .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
+      .limit(1),
     db
       .select({
         id: parties.id,
@@ -280,15 +321,32 @@ export async function readMonthlyWorkerReconciliation(
       .from(workerQualityOpenings)
       .where(eq(workerQualityOpenings.companyId, companyId)),
     db
-      .select({
-        id: jobSends.id,
-        workerId: jobSends.workerId,
-        data: jobSends.data,
-        batchDenier: batches.denier,
-      })
+      .select(reconciliationSendFields)
       .from(jobSends)
       .leftJoin(batches, eq(batches.id, jobSends.sourceBatchId))
-      .where(eq(jobSends.companyId, companyId)),
+      .where(
+        and(
+          eq(jobSends.companyId, companyId),
+          lt(jobSends.date, endDateExclusive),
+        ),
+      ),
+    db
+      .select({
+        workerId: jobSends.workerId,
+        date: sql<
+          string | null
+        >`case when json_type(json_extract(${jobSends.data}, '$.date')) is null or json_type(json_extract(${jobSends.data}, '$.date')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.date')) end`,
+        netKg: sql<
+          number | null
+        >`cast(json_extract(${jobSends.data}, '$.netKg') as double)`,
+      })
+      .from(jobSends)
+      .where(
+        and(
+          eq(jobSends.companyId, companyId),
+          gte(jobSends.date, endDateExclusive),
+        ),
+      ),
     db
       .select({
         arrivalId: workerArrivals.id,
@@ -312,11 +370,29 @@ export async function readMonthlyWorkerReconciliation(
         workerArrivals,
         eq(workerArrivals.id, workerReturnOutputs.arrivalId),
       )
-      .where(eq(workerArrivals.companyId, companyId))
+      .where(
+        and(
+          eq(workerArrivals.companyId, companyId),
+          lt(workerArrivals.date, endDateExclusive),
+        ),
+      )
       .orderBy(
         asc(workerArrivals.date),
         asc(workerReturnOutputs.position),
         asc(workerReturnOutputs.id),
+      ),
+    db
+      .selectDistinct({ workerId: workerArrivals.workerId })
+      .from(workerReturnOutputs)
+      .innerJoin(
+        workerArrivals,
+        eq(workerArrivals.id, workerReturnOutputs.arrivalId),
+      )
+      .where(
+        and(
+          eq(workerArrivals.companyId, companyId),
+          gte(workerArrivals.date, endDateExclusive),
+        ),
       ),
     db
       .select({
@@ -380,6 +456,8 @@ export async function readMonthlyWorkerReconciliation(
       .where(eq(workerSendBalances.companyId, companyId)),
   ]);
 
+  if (!companyRows[0]) throw new JobWorkError("not_found");
+
   const partyById = new Map<string, ParsedParty>();
   for (const row of partyRows) {
     const tags = parseTags(row.tags);
@@ -413,12 +491,7 @@ export async function readMonthlyWorkerReconciliation(
   const sendById = new Map<string, ParsedSend>();
   const sendsByWorker = new Map<string, ParsedSend[]>();
   for (const row of sendRows) {
-    const parsed = parseSendData(
-      row.id,
-      row.workerId,
-      row.batchDenier,
-      row.data,
-    );
+    const parsed = parseSendData(row);
     if (!parsed) continue;
     sendById.set(parsed.id, parsed);
     const list = sendsByWorker.get(parsed.workerId) ?? [];
@@ -437,7 +510,21 @@ export async function readMonthlyWorkerReconciliation(
     if (row.isJobWorker) workerIdsWithActivity.add(row.id);
   for (const row of openingRows) workerIdsWithActivity.add(row.workerId);
   for (const row of sendById.values()) workerIdsWithActivity.add(row.workerId);
+  // A worker whose only sends are at or after the month end still appears
+  // with zero figures, under the same validity gate the send parse applies.
+  for (const row of futureSendRows) {
+    if (
+      typeof row.date === "string" &&
+      row.date &&
+      typeof row.netKg === "number" &&
+      Number.isFinite(row.netKg) &&
+      row.netKg > 0
+    )
+      workerIdsWithActivity.add(row.workerId);
+  }
   for (const row of arrivalRows) workerIdsWithActivity.add(row.workerId);
+  for (const row of futureArrivalWorkerRows)
+    workerIdsWithActivity.add(row.workerId);
   for (const row of settlementRows) workerIdsWithActivity.add(row.workerId);
   for (const row of statementRows) workerIdsWithActivity.add(row.workerId);
   if (requestedWorkerId) workerIdsWithActivity.add(requestedWorkerId);
@@ -611,47 +698,9 @@ export async function readMonthlyWorkerReconciliation(
   const selectedParty = partyById.get(selectedWorkerId);
   if (!selectedParty) throw new JobWorkError("not_found");
 
-  // Return-source links serve only the selected worker's statement rows.
-  const selectedOutputIds = (arrivalsByWorker.get(selectedWorkerId) ?? []).map(
-    (row) => row.outputId,
-  );
-  const linkRows: { outputId: string; sendId: string }[] = [];
-  // Chunked so a long output history cannot exceed the placeholder limit.
-  for (let index = 0; index < selectedOutputIds.length; index += 500) {
-    const chunk = selectedOutputIds.slice(index, index + 500);
-    const rows = await db
-      .select({
-        outputId: workerReturnSources.outputId,
-        sendId: workerReturnSources.sendId,
-      })
-      .from(workerReturnSources)
-      .where(inArray(workerReturnSources.outputId, chunk))
-      .orderBy(
-        asc(workerReturnSources.outputId),
-        asc(workerReturnSources.sendId),
-      );
-    linkRows.push(...rows);
-  }
-  const linkedSendIdsByOutput = new Map<string, string[]>();
-  for (const link of linkRows) {
-    const list = linkedSendIdsByOutput.get(link.outputId) ?? [];
-    list.push(link.sendId);
-    linkedSendIdsByOutput.set(link.outputId, list);
-  }
-  const resolveOutputQuality = (
-    outputDenier: string | null,
-    outputId: string,
-  ): string => {
-    const direct = outputDenier?.trim() ?? "";
-    if (direct) return reconciliationQualityLabel(direct);
-    for (const sendId of linkedSendIdsByOutput.get(outputId) ?? []) {
-      const send = sendById.get(sendId);
-      if (send?.denier) return reconciliationQualityLabel(send.denier);
-    }
-    return "Unspecified";
-  };
-
-  const settlementEventRows = await db
+  // Settlement events do not depend on the return-source links below, so
+  // start that read now and await it after the link loads finish.
+  const settlementEventsPromise = db
     .select({
       id: workerMonthlySettlementEvents.id,
       settlementId: workerMonthlySettlementEvents.settlementId,
@@ -679,6 +728,71 @@ export async function readMonthlyWorkerReconciliation(
       desc(workerMonthlySettlementEvents.id),
     )
     .limit(100);
+  void settlementEventsPromise.catch(() => undefined);
+
+  // Return-source links serve only the selected worker's statement rows.
+  const selectedOutputIds = (arrivalsByWorker.get(selectedWorkerId) ?? []).map(
+    (row) => row.outputId,
+  );
+  const linkRows: { outputId: string; sendId: string }[] = [];
+  // Chunked so a long output history cannot exceed the placeholder limit.
+  for (let index = 0; index < selectedOutputIds.length; index += 500) {
+    const chunk = selectedOutputIds.slice(index, index + 500);
+    const rows = await db
+      .select({
+        outputId: workerReturnSources.outputId,
+        sendId: workerReturnSources.sendId,
+      })
+      .from(workerReturnSources)
+      .where(inArray(workerReturnSources.outputId, chunk))
+      .orderBy(
+        asc(workerReturnSources.outputId),
+        asc(workerReturnSources.sendId),
+      );
+    linkRows.push(...rows);
+  }
+  const linkedSendIdsByOutput = new Map<string, string[]>();
+  for (const link of linkRows) {
+    const list = linkedSendIdsByOutput.get(link.outputId) ?? [];
+    list.push(link.sendId);
+    linkedSendIdsByOutput.set(link.outputId, list);
+  }
+  // A return in or before the month can link to a send dated after the
+  // month end, which the bounded send read above left out. Those sends
+  // still name the return's quality and number, so fetch just the linked
+  // ones the balance read did not already load. They join only the lookup
+  // map, never the per-worker send lists the figures are summed from.
+  const missingLinkedSendIds = [
+    ...new Set(linkRows.map((link) => link.sendId)),
+  ].filter((sendId) => !sendById.has(sendId));
+  for (let index = 0; index < missingLinkedSendIds.length; index += 500) {
+    const chunk = missingLinkedSendIds.slice(index, index + 500);
+    const rows = await db
+      .select(reconciliationSendFields)
+      .from(jobSends)
+      .leftJoin(batches, eq(batches.id, jobSends.sourceBatchId))
+      .where(
+        and(eq(jobSends.companyId, companyId), inArray(jobSends.id, chunk)),
+      );
+    for (const row of rows) {
+      const parsed = parseSendData(row);
+      if (parsed && !sendById.has(parsed.id)) sendById.set(parsed.id, parsed);
+    }
+  }
+  const resolveOutputQuality = (
+    outputDenier: string | null,
+    outputId: string,
+  ): string => {
+    const direct = outputDenier?.trim() ?? "";
+    if (direct) return reconciliationQualityLabel(direct);
+    for (const sendId of linkedSendIdsByOutput.get(outputId) ?? []) {
+      const send = sendById.get(sendId);
+      if (send?.denier) return reconciliationQualityLabel(send.denier);
+    }
+    return "Unspecified";
+  };
+
+  const settlementEventRows = await settlementEventsPromise;
 
   const workerSends = sendsByWorker.get(selectedWorkerId) ?? [];
   const selectedArrivals = arrivalsByWorker.get(selectedWorkerId) ?? [];

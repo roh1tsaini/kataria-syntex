@@ -1,14 +1,18 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
+  memo,
   Suspense,
-  useDeferredValue,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
+import { Link } from "react-router-dom";
 import {
+  Building2,
   Copy,
   FileSpreadsheet,
   Link2Off,
@@ -105,12 +109,14 @@ import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
@@ -189,15 +195,266 @@ const CHALLAN_TYPE_OPTIONS: readonly {
   })),
 ];
 
+/** Owns the phone card virtualizer so scrolling never re-renders ChallansPage chrome. */
+const ChallanCardList = memo(function ChallanCardList({
+  records,
+  windowKey,
+  actionsFor,
+  onOpen,
+  footer,
+}: {
+  records: readonly ChallanDraft[];
+  windowKey: string;
+  actionsFor: (row: ChallanDraft) => readonly RegisterAction[];
+  onOpen: (row: ChallanDraft) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const cardsWindow = useRegisterWindow(records, listRef, 132, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const cardsItems = cardsWindow.getVirtualItems();
+  const cardsHeight = cardsWindow.getTotalSize();
+  return (
+    <>
+      <ul
+        ref={listRef}
+        className="receipt-cards register-virtual-list"
+        style={{ height: cardsHeight }}
+      >
+        {cardsItems.map((virtualRow) => {
+          const row = records[virtualRow.index];
+          return (
+            <li
+              key={row.id}
+              data-index={virtualRow.index}
+              data-last={
+                virtualRow.index === records.length - 1 ? "" : undefined
+              }
+              ref={cardsWindow.measureElement}
+              className="receipt-card"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <RegisterCardHeader
+                quantity={
+                  <div className="receipt-weight">
+                    <span className="receipt-weight-value">
+                      {fmtKg(row.totalNetKg)}
+                      <span className="receipt-weight-unit">kg</span>
+                    </span>
+                    <p className="receipt-weight-stock">
+                      {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
+                    </p>
+                  </div>
+                }
+              >
+                <button
+                  type="button"
+                  className="receipt-title text-left"
+                  aria-label={`Details for ${row.challanNo}`}
+                  onClick={() => onOpen(row)}
+                >
+                  <span className="record-id">{row.challanNo}</span> ·{" "}
+                  {row.partyName}
+                </button>
+              </RegisterCardHeader>
+              <RegisterCardFacts
+                facts={[
+                  fmtDay(row.date),
+                  row.financialYear || financialYearLabel(row.date),
+                  challanTypeTitle(row),
+                  row.vehicleNo || null,
+                  row.totalCones > 0 ? `${row.totalCones} cones` : null,
+                ]}
+              />
+              <RegisterCardActions>
+                <RegisterActions
+                  record={row.challanNo}
+                  actions={actionsFor(row)}
+                  layout="card"
+                />
+              </RegisterCardActions>
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </>
+  );
+});
+
+/** Owns the wide table virtualizer so scrolling never re-renders ChallansPage chrome. */
+const ChallanTableList = memo(function ChallanTableList({
+  records,
+  windowKey,
+  sort,
+  onSortChange,
+  actionsFor,
+  onOpen,
+  footer,
+}: {
+  records: readonly ChallanDraft[];
+  windowKey: string;
+  sort: RegisterSort<ChallanSortKey>;
+  onSortChange: (next: RegisterSort<ChallanSortKey>) => void;
+  actionsFor: (row: ChallanDraft) => readonly RegisterAction[];
+  onOpen: (row: ChallanDraft) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(records, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  return (
+    <RegisterTable
+      label="Challan records"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <thead>
+          <tr>
+            <SortableHeading
+              column="challanNo"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Challan / Party
+            </SortableHeading>
+            <SortableHeading
+              column="date"
+              sort={sort}
+              onSortChange={onSortChange}
+            >
+              Type / Date
+            </SortableHeading>
+            <th scope="col">Items / Counts</th>
+            <SortableHeading
+              column="netKg"
+              sort={sort}
+              onSortChange={onSortChange}
+              numeric
+              className="register-col-weight text-right"
+            >
+              Net kg
+            </SortableHeading>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={5}
+            renderRow={(virtualRow) => {
+              const row = records[virtualRow.index];
+              return (
+                <tr
+                  key={row.id}
+                  data-index={virtualRow.index}
+                  data-opens-record=""
+                  data-last={
+                    virtualRow.index === records.length - 1 ? "" : undefined
+                  }
+                  ref={tableWindow.measureElement}
+                >
+                  <td>
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        className="record-link"
+                        aria-label={`Details for ${row.challanNo}`}
+                        onClick={() => onOpen(row)}
+                      >
+                        <span className="record-id">{row.challanNo}</span> ·{" "}
+                        {row.partyName}
+                      </button>
+                      {(row.deliveryLocationLabel || row.vehicleNo) && (
+                        <div className="table-secondary">
+                          {[
+                            row.deliveryLocationLabel || null,
+                            row.vehicleNo || null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                  <td>
+                    <div>{challanTypeTitle(row)}</div>
+                    <div className="table-secondary tabular-nums">
+                      {[
+                        fmtDay(row.date),
+                        row.financialYear || financialYearLabel(row.date),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </td>
+                  <td className="tabular-nums">
+                    {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
+                    {(row.totalBags > 0 || row.totalCones > 0) && (
+                      <div className="table-secondary">
+                        {[
+                          row.totalBags > 0 && `${fmtInt(row.totalBags)} bags`,
+                          row.totalCones > 0 &&
+                            `${fmtInt(row.totalCones)} cones`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    )}
+                  </td>
+                  <td className="text-right font-semibold tabular-nums text-foreground">
+                    {fmtKg(row.totalNetKg)}
+                    <div className="table-secondary font-normal">
+                      Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
+                      {fmtKg(row.totalLessKg)}
+                    </div>
+                  </td>
+                  <td className="register-col-actions" data-actions="">
+                    <div className="register-row-actions">
+                      <RegisterActions
+                        record={row.challanNo}
+                        actions={actionsFor(row)}
+                        layout="row"
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
 export function ChallansPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  const noCompany = companiesLoaded && !companyId;
+  const canAddCompany = useAuth((state) =>
+    canWork(state.user, "masters.manage"),
+  );
   const canSave = useAuth((state) =>
     canWork(state.user, operationPermissions.challan),
   );
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<ChallanFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<RegisterSort<ChallanSortKey>>(DEFAULT_SORT);
-  const deferredSearch = useDeferredValue(search);
+  const deferredSearch = useDebouncedValue(search);
   const periodBounds = useMemo(
     () => registerPeriodBounds(filters.period),
     [filters.period],
@@ -306,23 +563,14 @@ export function ChallansPage() {
       total={matchingCount}
     />
   );
-  const tableWindow = useRegisterWindow(
-    records,
-    sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    {
-      enabled: !phone && records.length > 0 && !recordsQuery.isError,
-      windowKey: JSON.stringify([companyId, criteria]),
-    },
+  const windowKey = useMemo(
+    () => JSON.stringify([companyId, criteria]),
+    [companyId, criteria],
   );
-  const cardsWindow = useRegisterWindow(records, sentinelRef, 132, {
-    enabled: phone && records.length > 0 && !recordsQuery.isError,
-    windowKey: JSON.stringify([companyId, criteria]),
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const cardsItems = cardsWindow.getVirtualItems();
+  const openRow = useCallback(
+    (row: ChallanDraft) => appendLayer({ kind: "view", id: row.id }),
+    [appendLayer],
+  );
 
   // Print code loads on first use, keeping it out of the register chunk.
   const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
@@ -474,7 +722,7 @@ export function ChallansPage() {
       : []),
     {
       label: "History",
-      name: "History for " + row.challanNo,
+      name: "Change history for " + row.challanNo,
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
@@ -664,235 +912,58 @@ export function ChallansPage() {
                 <Empty className="m-3 border-0 md:m-4">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
-                      <FileSpreadsheet aria-hidden />
+                      {noCompany ? (
+                        <Building2 aria-hidden />
+                      ) : (
+                        <FileSpreadsheet aria-hidden />
+                      )}
                     </EmptyMedia>
                     <EmptyTitle>
-                      {companyId ? "No challans yet" : "Choose a company first"}
+                      {noCompany
+                        ? "Add a company first"
+                        : companyId
+                          ? "No challans yet"
+                          : "Choose a company first"}
                     </EmptyTitle>
                     <EmptyDescription>
-                      {companyId
-                        ? "Saved challans with their party, item rows and transport details appear here."
-                        : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
+                      {noCompany
+                        ? "Challan records and their numbers belong to one company."
+                        : companyId
+                          ? "Saved challans with their party, item rows and transport details appear here."
+                          : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
                     </EmptyDescription>
                   </EmptyHeader>
+                  {noCompany && canAddCompany && (
+                    <EmptyContent>
+                      <Button
+                        nativeButton={false}
+                        render={<Link to="/masters?list=company" />}
+                      >
+                        Add company
+                      </Button>
+                    </EmptyContent>
+                  )}
                 </Empty>
               ) : records.length === 0 ? (
                 <RegisterNoMatches onClear={clearAll} />
               ) : phone ? (
-                <>
-                  <ul
-                    className="receipt-cards register-virtual-list"
-                    style={{ height: cardsWindow.getTotalSize() }}
-                  >
-                    {cardsItems.map((virtualRow) => {
-                      const row = records[virtualRow.index];
-                      return (
-                        <li
-                          key={row.id}
-                          data-index={virtualRow.index}
-                          data-last={
-                            virtualRow.index === records.length - 1
-                              ? ""
-                              : undefined
-                          }
-                          ref={cardsWindow.measureElement}
-                          className="receipt-card"
-                          style={{
-                            transform: `translateY(${virtualRow.start}px)`,
-                          }}
-                        >
-                          <RegisterCardHeader
-                            quantity={
-                              <div className="receipt-weight">
-                                <span className="receipt-weight-value">
-                                  {fmtKg(row.totalNetKg)}
-                                  <span className="receipt-weight-unit">
-                                    kg
-                                  </span>
-                                </span>
-                                <p className="receipt-weight-stock">
-                                  {row.totalRows}{" "}
-                                  {row.totalRows === 1 ? "row" : "rows"}
-                                </p>
-                              </div>
-                            }
-                          >
-                            <button
-                              type="button"
-                              className="receipt-title text-left"
-                              onClick={() =>
-                                appendLayer({ kind: "view", id: row.id })
-                              }
-                            >
-                              <span className="record-id">{row.challanNo}</span>{" "}
-                              · {row.partyName}
-                            </button>
-                          </RegisterCardHeader>
-                          <RegisterCardFacts
-                            facts={[
-                              fmtDay(row.date),
-                              row.financialYear || financialYearLabel(row.date),
-                              challanTypeTitle(row),
-                              row.vehicleNo || null,
-                              row.totalCones > 0
-                                ? `${row.totalCones} cones`
-                                : null,
-                            ]}
-                          />
-                          <RegisterCardActions>
-                            <RegisterActions
-                              record={row.challanNo}
-                              actions={actionsFor(row)}
-                              layout="card"
-                            />
-                          </RegisterCardActions>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {serverEnd}
-                </>
-              ) : (
-                <RegisterTable
-                  label="Challan records"
-                  criteriaKey={JSON.stringify([companyId, criteria])}
+                <ChallanCardList
+                  records={records}
+                  windowKey={windowKey}
+                  actionsFor={actionsFor}
+                  onOpen={openRow}
                   footer={serverEnd}
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <SortableHeading
-                          column="challanNo"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Challan / Party
-                        </SortableHeading>
-                        <SortableHeading
-                          column="date"
-                          sort={sort}
-                          onSortChange={setSort}
-                        >
-                          Type / Date
-                        </SortableHeading>
-                        <th scope="col">Items / Counts</th>
-                        <SortableHeading
-                          column="netKg"
-                          sort={sort}
-                          onSortChange={setSort}
-                          numeric
-                          className="register-col-weight text-right"
-                        >
-                          Net kg
-                        </SortableHeading>
-                        <th
-                          scope="col"
-                          className="register-col-actions text-right"
-                        >
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <RegisterWindowRows
-                        items={tableItems}
-                        colSpan={5}
-                        renderRow={(virtualRow) => {
-                          const row = records[virtualRow.index];
-                          return (
-                            <tr
-                              key={row.id}
-                              data-index={virtualRow.index}
-                              data-opens-record=""
-                              data-last={
-                                virtualRow.index === records.length - 1
-                                  ? ""
-                                  : undefined
-                              }
-                              ref={tableWindow.measureElement}
-                            >
-                              <td>
-                                <div className="min-w-0">
-                                  <button
-                                    type="button"
-                                    className="record-link"
-                                    onClick={() =>
-                                      appendLayer({ kind: "view", id: row.id })
-                                    }
-                                  >
-                                    <span className="record-id">
-                                      {row.challanNo}
-                                    </span>{" "}
-                                    · {row.partyName}
-                                  </button>
-                                  {(row.deliveryLocationLabel ||
-                                    row.vehicleNo) && (
-                                    <div className="table-secondary">
-                                      {[
-                                        row.deliveryLocationLabel || null,
-                                        row.vehicleNo || null,
-                                      ]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                    </div>
-                                  )}
-                                </div>
-                              </td>
-                              <td>
-                                <div>{challanTypeTitle(row)}</div>
-                                <div className="table-secondary tabular-nums">
-                                  {[
-                                    fmtDay(row.date),
-                                    row.financialYear ||
-                                      financialYearLabel(row.date),
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </div>
-                              </td>
-                              <td className="tabular-nums">
-                                {row.totalRows}{" "}
-                                {row.totalRows === 1 ? "row" : "rows"}
-                                {(row.totalBags > 0 || row.totalCones > 0) && (
-                                  <div className="table-secondary">
-                                    {[
-                                      row.totalBags > 0 &&
-                                        `${fmtInt(row.totalBags)} bags`,
-                                      row.totalCones > 0 &&
-                                        `${fmtInt(row.totalCones)} cones`,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="text-right font-semibold tabular-nums text-foreground">
-                                {fmtKg(row.totalNetKg)}
-                                <div className="table-secondary font-normal">
-                                  Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
-                                  {fmtKg(row.totalLessKg)}
-                                </div>
-                              </td>
-                              <td
-                                className="register-col-actions"
-                                data-actions=""
-                              >
-                                <div className="register-row-actions">
-                                  <RegisterActions
-                                    record={row.challanNo}
-                                    actions={actionsFor(row)}
-                                    layout="row"
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        }}
-                      />
-                      <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
-                    </tbody>
-                  </table>
-                </RegisterTable>
+                />
+              ) : (
+                <ChallanTableList
+                  records={records}
+                  windowKey={windowKey}
+                  sort={sort}
+                  onSortChange={setSort}
+                  actionsFor={actionsFor}
+                  onOpen={openRow}
+                  footer={serverEnd}
+                />
               )}
             </RegisterCard>
           </section>
@@ -918,8 +989,9 @@ export function ChallansPage() {
                 onBack={back}
               >
                 <ScreenNotice tone="info">
-                  Challan entries belong to one company. Choose it from the
-                  company switcher, then start again.
+                  {noCompany
+                    ? "Add a company in Masters, then start again."
+                    : "Pick a company in the company switcher, then start again."}
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" ? (

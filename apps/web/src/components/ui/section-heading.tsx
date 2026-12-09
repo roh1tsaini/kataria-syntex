@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * Section h2 with an optional intro. `size="display"` uses the editorial

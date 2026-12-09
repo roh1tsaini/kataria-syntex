@@ -712,7 +712,7 @@ describe("TiDB job-work transactions", () => {
   test("an exact retry returns the saved send without allocating stock or a number again", async () => {
     const body = input(true);
     const response = await createDemoApi().request(
-      "http://demo/api/job-work?company=demo-company",
+      "http://demo/api/job-work/sends?company=demo-company",
     );
     const raw: unknown = await response.json();
     if (
@@ -760,7 +760,7 @@ describe("TiDB job-work transactions", () => {
   test("create lookup is scoped by user, company and id, and distinguishes conflict from unknown", async () => {
     const body = input();
     const response = await createDemoApi().request(
-      "/api/job-work?company=demo-company",
+      "/api/job-work/sends?company=demo-company",
     );
     const data = (await response.json()) as { sends: unknown[] };
     const saved = {

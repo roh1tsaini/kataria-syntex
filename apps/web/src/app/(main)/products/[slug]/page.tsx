@@ -5,9 +5,9 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   getProduct,
   products,
-  shadeBand,
   yarnFamilyLabels,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/products";
+import { shadeBand } from "@kataria-syntex/shared/shades";
 import { HankStrip } from "@/components/products/hank-strip";
 import { ProductImage } from "@/components/products/product-image";
 import { YarnLabel } from "@/components/products/yarn-label";

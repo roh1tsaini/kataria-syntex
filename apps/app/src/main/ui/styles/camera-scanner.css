@@ -135,6 +135,7 @@
   align-items: center;
   gap: var(--space-grid);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-group);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-overlay);

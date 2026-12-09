@@ -1,6 +1,8 @@
 import {
+  memo,
   useId,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -70,6 +72,20 @@ type RowSheet<Row> = {
 };
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_ERRORS: Errors = {};
+const identityText = (item: string) => item;
+/** Fields whose typed text is stored uppercased, applied by the stable
+ *  per-field handlers in MasterFields and QualityDetailFields. */
+const UPPERCASE_MASTER_FIELDS: ReadonlySet<string> = new Set([
+  "shortCode",
+  "gstin",
+  "pan",
+  "qualityName",
+]);
+/** One stable handler shape for every leaf field: wider than any single
+ *  field's value type, so it assigns to each field's onChange. */
+type MasterFieldHandler = (
+  fieldValue: string | number | boolean | readonly string[] | null,
+) => void;
 
 /** Plain wording for a master validation issue. */
 export function masterIssueMessage(
@@ -108,7 +124,7 @@ function hasError(errors: Errors, ...fields: string[]) {
   );
 }
 
-function TextField({
+const TextField = memo(function TextField({
   label,
   value,
   onChange,
@@ -160,14 +176,14 @@ function TextField({
       ) : null}
     </Field>
   );
-}
+});
 
 function numberText(value: number | null): string {
   return value === null || !Number.isFinite(value) ? "" : String(value);
 }
 
 /** A numeric field that keeps partial typing like "12." or "0.50" intact. */
-function NumberField({
+const NumberField = memo(function NumberField({
   label,
   value,
   onChange,
@@ -218,13 +234,13 @@ function NumberField({
       required={required}
     />
   );
-}
+});
 
 /**
  * A recipe dose kept as typed percent text, so "0.500" never loses its
  * trailing zeros through a number round-trip. Stored as grams per kg.
  */
-function DoseField({
+const DoseField = memo(function DoseField({
   label,
   gramsPerKg,
   onGramsPerKg,
@@ -277,10 +293,10 @@ function DoseField({
       required={required}
     />
   );
-}
+});
 
 /** A numeric weight that staff may type or scan; keeps partial typing like "1.". */
-function WeightNumberField({
+const WeightNumberField = memo(function WeightNumberField({
   label,
   value,
   onChange,
@@ -332,9 +348,9 @@ function WeightNumberField({
       ) : null}
     </Field>
   );
-}
+});
 
-function Toggle({
+const Toggle = memo(function Toggle({
   children,
   checked,
   onChange,
@@ -373,7 +389,7 @@ function Toggle({
       </p>
     </div>
   );
-}
+});
 
 function RemovePartButton({
   label,
@@ -448,13 +464,13 @@ function PartyRolesField({
 }
 
 /** Comma-separated words such as other names; keeps half-typed commas while typing. */
-function ListTextField({
+const ListTextField = memo(function ListTextField({
   label,
   value,
   onChange,
   hint,
   error,
-  normalize = (item) => item,
+  normalize = identityText,
 }: {
   label: string;
   value: readonly string[];
@@ -487,7 +503,7 @@ function ListTextField({
       error={error}
     />
   );
-}
+});
 
 type QualityValue = Extract<MasterInput, { kind: "quality" }>;
 const NO_CHOICE = "none";
@@ -552,6 +568,46 @@ function QualityDetailFields({
         : next,
     );
   };
+  // Stable per-field handlers over the latest draft (through refs), so
+  // typing in one quality field does not re-render the others. The fused
+  // fields keep the name-following rule above; the rest patch directly.
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const fieldHandlers = useRef(new Map<string, MasterFieldHandler>());
+  const fieldHandler = (field: string): MasterFieldHandler => {
+    let handler = fieldHandlers.current.get(field);
+    if (!handler) {
+      handler = (fieldValue) => {
+        const current = valueRef.current;
+        const nextValue =
+          typeof fieldValue === "string" && UPPERCASE_MASTER_FIELDS.has(field)
+            ? fieldValue.toUpperCase()
+            : fieldValue;
+        if (
+          field === "hsnCode" ||
+          field === "tubeColor" ||
+          field === "aliases"
+        ) {
+          onChangeRef.current({
+            ...current,
+            [field]: nextValue,
+          } as MasterInput);
+          return;
+        }
+        const next = { ...current, [field]: nextValue } as QualityValue;
+        const name = current.name.trim();
+        onChangeRef.current(
+          !name || name === "Untitled" || name === qualityFusedName(current)
+            ? { ...next, name: qualityFusedName(next) || current.name }
+            : next,
+        );
+      };
+      fieldHandlers.current.set(field, handler);
+    }
+    return handler;
+  };
   return (
     <>
       <div className="master-field-grid">
@@ -569,9 +625,7 @@ function QualityDetailFields({
         <TextField
           label="Quality word"
           value={value.qualityName}
-          onChange={(qualityName) =>
-            change({ qualityName: qualityName.toUpperCase() })
-          }
+          onChange={fieldHandler("qualityName")}
           maxLength={40}
           placeholder="e.g. LICHI"
           autoCapitalize="characters"
@@ -583,14 +637,14 @@ function QualityDetailFields({
         <NumberField
           label={value.family === "spun" ? "Count" : "Denier"}
           value={value.denierOrCount}
-          onChange={(denierOrCount) => change({ denierOrCount })}
+          onChange={fieldHandler("denierOrCount")}
           error={errors.denierOrCount}
         />
         {value.family === "spun" && (
           <NumberField
             label="Ply"
             value={value.ply}
-            onChange={(ply) => change({ ply })}
+            onChange={fieldHandler("ply")}
             min={1}
             max={12}
             hint="2 for 2/40, 1 for 40/1"
@@ -610,7 +664,7 @@ function QualityDetailFields({
             <TextField
               label="HSN code"
               value={value.hsnCode}
-              onChange={(hsnCode) => onChange({ ...value, hsnCode })}
+              onChange={fieldHandler("hsnCode")}
               inputMode="numeric"
               maxLength={8}
               placeholder="e.g. 54023300"
@@ -619,7 +673,7 @@ function QualityDetailFields({
             <TextField
               label="Tube nose color"
               value={value.tubeColor}
-              onChange={(tubeColor) => onChange({ ...value, tubeColor })}
+              onChange={fieldHandler("tubeColor")}
               maxLength={30}
               hint="The ring or dot that marks this quality in the shed."
               error={errors.tubeColor}
@@ -628,7 +682,7 @@ function QualityDetailFields({
           <ListTextField
             label="Other names"
             value={value.aliases}
-            onChange={(aliases) => onChange({ ...value, aliases })}
+            onChange={fieldHandler("aliases")}
             hint="Separate with commas. 2-40, 40s and 300D already find 2/40, 40/1 and 300."
             error={errors.aliases ?? firstRowError(errors, "aliases")}
           />
@@ -1065,12 +1119,36 @@ export function MasterFields({
     markFixed(draft.id);
     return true;
   };
+  // Stable per-field handlers over the latest draft (through refs), so a
+  // keystroke re-renders only the field being edited, not every picker
+  // and text field in the form. Code fields are uppercased as typed.
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const fieldHandlers = useRef(new Map<string, MasterFieldHandler>());
+  const fieldHandler = (field: string): MasterFieldHandler => {
+    let handler = fieldHandlers.current.get(field);
+    if (!handler) {
+      handler = (fieldValue) => {
+        onChangeRef.current({
+          ...valueRef.current,
+          [field]:
+            typeof fieldValue === "string" && UPPERCASE_MASTER_FIELDS.has(field)
+              ? fieldValue.toUpperCase()
+              : fieldValue,
+        } as MasterInput);
+      };
+      fieldHandlers.current.set(field, handler);
+    }
+    return handler;
+  };
   const sectionId = useId();
   const nameField = (
     <TextField
       label="Name"
       value={value.name}
-      onChange={(name) => onChange({ ...value, name })}
+      onChange={fieldHandler("name")}
       readOnly={inHouse}
       data-readonly={inHouse || undefined}
       maxLength={value.kind === "quality" ? 60 : 120}
@@ -1100,9 +1178,7 @@ export function MasterFields({
           <TextField
             label="Short code"
             value={value.shortCode}
-            onChange={(shortCode) =>
-              onChange({ ...value, shortCode: shortCode.toUpperCase() })
-            }
+            onChange={fieldHandler("shortCode")}
             maxLength={12}
             autoCapitalize="characters"
             spellCheck={false}
@@ -1125,7 +1201,7 @@ export function MasterFields({
           <TextField
             label="Address"
             value={value.address}
-            onChange={(address) => onChange({ ...value, address })}
+            onChange={fieldHandler("address")}
             multiline
             maxLength={1000}
             error={errors.address}
@@ -1134,9 +1210,7 @@ export function MasterFields({
             <TextField
               label="GSTIN"
               value={value.gstin}
-              onChange={(gstin) =>
-                onChange({ ...value, gstin: gstin.toUpperCase() })
-              }
+              onChange={fieldHandler("gstin")}
               maxLength={15}
               autoCapitalize="characters"
               spellCheck={false}
@@ -1145,7 +1219,7 @@ export function MasterFields({
             <TextField
               label="Mobile number"
               value={value.mobile}
-              onChange={(mobile) => onChange({ ...value, mobile })}
+              onChange={fieldHandler("mobile")}
               type="tel"
               maxLength={24}
               error={errors.mobile}
@@ -1153,7 +1227,7 @@ export function MasterFields({
             <TextField
               label="PAN"
               value={value.pan}
-              onChange={(pan) => onChange({ ...value, pan: pan.toUpperCase() })}
+              onChange={fieldHandler("pan")}
               maxLength={10}
               autoCapitalize="characters"
               spellCheck={false}
@@ -1163,7 +1237,7 @@ export function MasterFields({
           <TextField
             label="Challan terms"
             value={value.terms}
-            onChange={(terms) => onChange({ ...value, terms })}
+            onChange={fieldHandler("terms")}
             multiline
             maxLength={4000}
             error={errors.terms}
@@ -1228,16 +1302,14 @@ export function MasterFields({
                 <TextField
                   label="Booking station"
                   value={value.bookingStation}
-                  onChange={(bookingStation) =>
-                    onChange({ ...value, bookingStation })
-                  }
+                  onChange={fieldHandler("bookingStation")}
                   maxLength={120}
                   error={errors.bookingStation}
                 />
                 <NumberField
                   label="Distance (km)"
                   value={value.distanceKm}
-                  onChange={(distanceKm) => onChange({ ...value, distanceKm })}
+                  onChange={fieldHandler("distanceKm")}
                   min={1}
                   error={errors.distanceKm}
                 />
@@ -1245,9 +1317,7 @@ export function MasterFields({
               <TextField
                 label="Godown address"
                 value={value.godownAddress}
-                onChange={(godownAddress) =>
-                  onChange({ ...value, godownAddress })
-                }
+                onChange={fieldHandler("godownAddress")}
                 multiline
                 maxLength={1000}
                 error={errors.godownAddress}
@@ -1302,7 +1372,7 @@ export function MasterFields({
           <TextField
             label="Address"
             value={value.address}
-            onChange={(address) => onChange({ ...value, address })}
+            onChange={fieldHandler("address")}
             multiline
             maxLength={1000}
             error={errors.address}
@@ -1311,23 +1381,21 @@ export function MasterFields({
             <TextField
               label="City"
               value={value.city}
-              onChange={(city) => onChange({ ...value, city })}
+              onChange={fieldHandler("city")}
               maxLength={60}
               error={errors.city}
             />
             <TextField
               label="State"
               value={value.state}
-              onChange={(state) => onChange({ ...value, state })}
+              onChange={fieldHandler("state")}
               maxLength={60}
               error={errors.state}
             />
             <TextField
               label="GSTIN"
               value={value.gstin}
-              onChange={(gstin) =>
-                onChange({ ...value, gstin: gstin.toUpperCase() })
-              }
+              onChange={fieldHandler("gstin")}
               maxLength={15}
               autoCapitalize="characters"
               spellCheck={false}
@@ -1336,7 +1404,7 @@ export function MasterFields({
             <TextField
               label="Mobile number"
               value={value.mobile}
-              onChange={(mobile) => onChange({ ...value, mobile })}
+              onChange={fieldHandler("mobile")}
               type="tel"
               maxLength={24}
               error={errors.mobile}
@@ -1344,9 +1412,7 @@ export function MasterFields({
           </div>
           <Toggle
             checked={value.printNameOnDocument}
-            onChange={(printNameOnDocument) =>
-              onChange({ ...value, printNameOnDocument })
-            }
+            onChange={fieldHandler("printNameOnDocument")}
             hint={
               value.printNameOnDocument
                 ? undefined
@@ -1622,10 +1688,7 @@ export function MasterFields({
               />
             </div>
           )}
-          <Toggle
-            checked={value.isDark}
-            onChange={(isDark) => onChange({ ...value, isDark })}
-          >
+          <Toggle checked={value.isDark} onChange={fieldHandler("isDark")}>
             Dark color
           </Toggle>
           <div className="master-field-grid">
@@ -1822,14 +1885,14 @@ export function MasterFields({
               <ListTextField
                 label="Other names"
                 value={value.aliases}
-                onChange={(aliases) => onChange({ ...value, aliases })}
+                onChange={fieldHandler("aliases")}
                 hint="Hindi names and other spellings, separated by commas (लाल, MEHANDI)."
                 error={errors.aliases ?? firstRowError(errors, "aliases")}
               />
               <TextField
                 label="Notes"
                 value={value.notes}
-                onChange={(notes) => onChange({ ...value, notes })}
+                onChange={fieldHandler("notes")}
                 multiline
                 maxLength={4000}
                 error={errors.notes}
@@ -1869,7 +1932,7 @@ export function MasterFields({
           </div>
           <Toggle
             checked={value.active}
-            onChange={(active) => onChange({ ...value, active })}
+            onChange={fieldHandler("active")}
             hint={
               value.active
                 ? undefined

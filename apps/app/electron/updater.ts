@@ -184,7 +184,7 @@ export function initUpdater(
 
   let checkInFlight: Promise<UpdateStatus> | null = null;
   ipcMain.handle("kc:update:check", (event): Promise<UpdateStatus> => {
-    if (!isTrusted(event)) return Promise.resolve({ kind: "idle" });
+    if (!isTrusted(event)) rejectUntrustedSender();
     if (checkInFlight) return checkInFlight;
     const flight = (async (): Promise<UpdateStatus> => {
       try {
@@ -221,7 +221,7 @@ export function initUpdater(
   ipcMain.handle(
     "kc:update:restart",
     async (event): Promise<UpdateRestartResult> => {
-      if (!isTrusted(event)) return nothingStaged();
+      if (!isTrusted(event)) rejectUntrustedSender();
       // Restart only into a staged build. Without this a restart raced with a
       // failed or superseded download just quits into the same old build —
       // on a force-update floor that reads as "the update button closed my

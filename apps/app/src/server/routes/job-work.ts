@@ -28,7 +28,6 @@ import { readJson } from "../lib/validate";
 import {
   issueJobSend,
   findJobSendCreate,
-  listJobSends,
   listJobSendsRegister,
   listJobStock,
   jobHistory,
@@ -59,6 +58,7 @@ import {
 import {
   createColourProgramEntry,
   deleteColourProgramEntry,
+  getColourProgramEntry,
   getColourProgramHistory,
   listColourProgram,
   recordColourProgramDelivery,
@@ -113,16 +113,6 @@ jobWorkRoute.onError((error, c) => {
           : 400,
     );
   throw error;
-});
-jobWorkRoute.get("/", async (c) => {
-  const query = querySchema.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request");
-  const db = getDb(c.env);
-  const [stock, sends] = await Promise.all([
-    listJobStock(db, query.data.company),
-    listJobSends(db, query.data.company),
-  ]);
-  return c.json({ stock, sends });
 });
 jobWorkRoute.get("/stock", async (c) => {
   const query = querySchema.safeParse(c.req.query());
@@ -267,7 +257,13 @@ jobWorkRoute.get("/sends/:id", async (c) => {
     parsed.data.id,
   );
   if (!send) return apiError(c, "not_found", 404);
-  return c.json({ send });
+  // The balance rides along so a detail needs one request, not a waterfall.
+  const balances = await readWorkerSendBalances(
+    getDb(c.env),
+    parsed.data.company,
+    [send.id],
+  );
+  return c.json({ send, balance: balances[send.id] ?? null });
 });
 
 jobWorkRoute.post("/sends/:id/share-link", async (c) => {
@@ -292,6 +288,20 @@ jobWorkRoute.get("/colour-program", async (c) => {
   const parsed = colourProgramQuerySchema.safeParse(c.req.query());
   if (!parsed.success) return apiError(c, "invalid_request");
   return c.json(await listColourProgram(getDb(c.env), parsed.data));
+});
+
+jobWorkRoute.get("/colour-program/:id", async (c) => {
+  const parsed = querySchema
+    .extend({ id: string().trim().min(1).max(36) })
+    .safeParse({ ...c.req.query(), id: c.req.param("id") });
+  if (!parsed.success) return apiError(c, "invalid_request");
+  const entry = await getColourProgramEntry(
+    getDb(c.env),
+    parsed.data.company,
+    parsed.data.id,
+  );
+  if (!entry) return apiError(c, "not_found", 404);
+  return c.json({ entry });
 });
 
 jobWorkRoute.post("/colour-program", async (c) => {

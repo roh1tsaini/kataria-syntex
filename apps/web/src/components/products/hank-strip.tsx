@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { cn, type Shade } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
+import { type Shade } from "@kataria-syntex/shared/shades";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 import { shadeColors } from "@/content/home-shades";
 

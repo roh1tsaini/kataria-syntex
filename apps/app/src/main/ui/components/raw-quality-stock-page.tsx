@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Scale, Search, X } from "lucide-react";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
@@ -9,7 +9,10 @@ import { rawQualityStockQuery } from "@/lib/raw-register-queries";
 import { useMasters } from "@/store/masters";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { Skeleton } from "@/ui/components/motion";
-import { RegisterNoMatches } from "@/ui/components/register-controls";
+import {
+  RegisterNoMatches,
+  useRegisterWindow,
+} from "@/ui/components/register-controls";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { KgValue } from "@/ui/components/detail-values";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
@@ -135,6 +138,24 @@ export function RawQualityStockPage({
       return words.every((word) => haystack.includes(word));
     });
   }, [groups, filter, deferredSearch]);
+
+  // Window the tall group cards to the scroll area like the registers do:
+  // each card keeps its measured height and the group spacing rides inside
+  // the measured row (padding below every card except the last).
+  const groupRows = useMemo(
+    () =>
+      visibleGroups.map((group) => ({
+        id: `${group.denier ?? ""}:${group.ownerId}`,
+        group,
+      })),
+    [visibleGroups],
+  );
+  const listRef = useRef<HTMLUListElement>(null);
+  const groupsWindow = useRegisterWindow(groupRows, listRef, 300, {
+    anchorIsList: true,
+    enabled: groupRows.length > 0,
+    windowKey: `${activeCompanyId}|${filter}|${deferredSearch}`,
+  });
 
   return (
     <WorkPage
@@ -309,172 +330,197 @@ export function RawQualityStockPage({
           />
         )}
 
-        {visibleGroups.map((group) => {
-          const groupKey = `${group.denier ?? ""}:${group.ownerId}`;
-          const countedText = countedByGroup[groupKey] ?? "";
-          const countedGrams = parseCountedGrams(countedText);
-          const varianceGrams =
-            countedGrams === null
-              ? null
-              : countedGrams - toGrams(group.availableKg);
+        {visibleGroups.length > 0 && (
+          <ul
+            ref={listRef}
+            className="register-virtual-list"
+            style={{ height: groupsWindow.getTotalSize() }}
+          >
+            {groupsWindow.getVirtualItems().map((virtualRow) => {
+              const groupRow = groupRows[virtualRow.index];
+              const group = groupRow.group;
+              const groupKey = groupRow.id;
+              const countedText = countedByGroup[groupKey] ?? "";
+              const countedGrams = parseCountedGrams(countedText);
+              const varianceGrams =
+                countedGrams === null
+                  ? null
+                  : countedGrams - toGrams(group.availableKg);
 
-          return (
-            <section
-              key={groupKey}
-              className="ui-surface space-y-(--space-grid)"
-              aria-label={`${group.denier ?? "No denier recorded"} · ${group.ownerName}`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-(--space-inline)">
-                <div className="min-w-0 space-y-1">
-                  <h2 className="job-detail-title">
-                    {group.denier ?? "No denier recorded"}
-                  </h2>
-                  <p className="text-(length:--text-meta) text-muted-foreground">
-                    {group.ownerName}
-                    {group.ownerType === "party" ? " (Party)" : ""} ·{" "}
-                    {group.receiptCount}{" "}
-                    {group.receiptCount === 1 ? "entry" : "entries"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-(--space-inline)">
-                  {group.openingCount > 0 && (
-                    <Badge variant="secondary" className="status-badge">
-                      {group.openingCount} opening
-                    </Badge>
-                  )}
-                  {group.checkRequiredCount > 0 && (
-                    <Badge variant="destructive" className="status-badge">
-                      {group.checkRequiredCount}{" "}
-                      {group.checkRequiredCount === 1
-                        ? "check needed"
-                        : "checks needed"}
-                    </Badge>
-                  )}
-                  {group.unweighedCount > 0 && (
-                    <Badge variant="warning" className="status-badge">
-                      {group.unweighedCount} unweighed
-                    </Badge>
-                  )}
-                </div>
-              </div>
-
-              <dl className="job-facts">
-                <div className="min-w-0">
-                  <dt>On receipt</dt>
-                  <dd className="tabular-nums">
-                    <KgValue kg={group.knownReceiptKg} />
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt>Already moved</dt>
-                  <dd className="tabular-nums">
-                    <KgValue kg={group.allocatedKg} />
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt>Expected available</dt>
-                  <dd className="tabular-nums font-semibold">
-                    <KgValue kg={group.availableKg} />
-                  </dd>
-                </div>
-                {group.differenceKg !== 0 && (
-                  <div className="min-w-0">
-                    <dt>Check vs paper</dt>
-                    <dd className="tabular-nums">
-                      {group.differenceKg > 0 ? "+" : ""}
-                      <KgValue kg={group.differenceKg} />
-                    </dd>
-                  </div>
-                )}
-              </dl>
-
-              <div className="grid items-end gap-(--space-grid) md:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor={`count-${groupKey}`}>
-                    Physical count
-                  </FieldLabel>
-                  <WeightInput
-                    id={`count-${groupKey}`}
-                    label="Physical count"
-                    unit="kg"
-                    showUnit
-                    value={countedText}
-                    onChange={(next) =>
-                      setCountedByGroup((prev) => ({
-                        ...prev,
-                        [groupKey]: next,
-                      }))
-                    }
-                  />
-                </Field>
-                {varianceGrams !== null && (
-                  <p
-                    role="status"
-                    className="text-(length:--text-body) tabular-nums"
+              return (
+                <li
+                  key={groupKey}
+                  data-index={virtualRow.index}
+                  ref={groupsWindow.measureElement}
+                  className={
+                    virtualRow.index === groupRows.length - 1
+                      ? undefined
+                      : "pb-(--space-group)"
+                  }
+                  style={{
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                >
+                  <section
+                    className="ui-surface space-y-(--space-grid)"
+                    aria-label={`${group.denier ?? "No denier recorded"} · ${group.ownerName}`}
                   >
-                    {varianceGrams === 0
-                      ? "Matches expected available stock."
-                      : varianceGrams < 0
-                        ? `Shortage: ${fmtKg(varianceGrams / 1000)} kg vs expected.`
-                        : `Surplus: +${fmtKg(varianceGrams / 1000)} kg vs expected.`}
-                  </p>
-                )}
-              </div>
-
-              {group.sources.length > 0 && (
-                <div className="space-y-(--space-inline) border-t border-border pt-(--surface-padding)">
-                  {group.sources.map((source) => {
-                    const label =
-                      source.entryKind === "opening_stock"
-                        ? "Opening stock"
-                        : (source.supplierName ?? "No sender recorded");
-                    const refs = [
-                      source.lotNo && referenceLabel("Lot", source.lotNo).text,
-                      source.doNo && referenceLabel("DO", source.doNo).text,
-                      source.challanNo &&
-                        referenceLabel("Challan", source.challanNo).text,
-                      source.invoiceNo &&
-                        referenceLabel("Inv", source.invoiceNo).text,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
-                    return (
-                      <div
-                        key={source.entryId}
-                        className="flex flex-wrap items-center justify-between gap-(--space-inline) py-1"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-(length:--text-body) font-medium">
-                            {label} · {fmtDay(source.date)}
-                          </p>
-                          <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
-                            {refs ? `${refs} · ` : ""}
-                            {source.stock.requiresCheck
-                              ? "Count needed"
-                              : source.stock.availableKg === null
-                                ? "Available: Unknown"
-                                : `Available: ${fmtKg(source.stock.availableKg)} kg`}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-(--space-inline)">
-                          <RawStockStatus stock={source.stock} />
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => onOpenStock(source.entryId)}
-                          >
-                            Stock
-                          </Button>
-                        </div>
+                    <div className="flex flex-wrap items-start justify-between gap-(--space-inline)">
+                      <div className="min-w-0 space-y-1">
+                        <h2 className="job-detail-title">
+                          {group.denier ?? "No denier recorded"}
+                        </h2>
+                        <p className="text-(length:--text-meta) text-muted-foreground">
+                          {group.ownerName}
+                          {group.ownerType === "party" ? " (Party)" : ""} ·{" "}
+                          {group.receiptCount}{" "}
+                          {group.receiptCount === 1 ? "entry" : "entries"}
+                        </p>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          );
-        })}
+                      <div className="flex flex-wrap gap-(--space-inline)">
+                        {group.openingCount > 0 && (
+                          <Badge variant="secondary" className="status-badge">
+                            {group.openingCount} opening
+                          </Badge>
+                        )}
+                        {group.checkRequiredCount > 0 && (
+                          <Badge variant="destructive" className="status-badge">
+                            {group.checkRequiredCount}{" "}
+                            {group.checkRequiredCount === 1
+                              ? "check needed"
+                              : "checks needed"}
+                          </Badge>
+                        )}
+                        {group.unweighedCount > 0 && (
+                          <Badge variant="warning" className="status-badge">
+                            {group.unweighedCount} unweighed
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <dl className="job-facts">
+                      <div className="min-w-0">
+                        <dt>On receipt</dt>
+                        <dd className="tabular-nums">
+                          <KgValue kg={group.knownReceiptKg} />
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt>Already moved</dt>
+                        <dd className="tabular-nums">
+                          <KgValue kg={group.allocatedKg} />
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt>Expected available</dt>
+                        <dd className="tabular-nums font-semibold">
+                          <KgValue kg={group.availableKg} />
+                        </dd>
+                      </div>
+                      {group.differenceKg !== 0 && (
+                        <div className="min-w-0">
+                          <dt>Check vs paper</dt>
+                          <dd className="tabular-nums">
+                            {group.differenceKg > 0 ? "+" : ""}
+                            <KgValue kg={group.differenceKg} />
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    <div className="grid items-end gap-(--space-grid) md:grid-cols-2">
+                      <Field>
+                        <FieldLabel htmlFor={`count-${groupKey}`}>
+                          Physical count
+                        </FieldLabel>
+                        <WeightInput
+                          id={`count-${groupKey}`}
+                          label="Physical count"
+                          unit="kg"
+                          showUnit
+                          value={countedText}
+                          onChange={(next) =>
+                            setCountedByGroup((prev) => ({
+                              ...prev,
+                              [groupKey]: next,
+                            }))
+                          }
+                        />
+                      </Field>
+                      {varianceGrams !== null && (
+                        <p
+                          role="status"
+                          className="text-(length:--text-body) tabular-nums"
+                        >
+                          {varianceGrams === 0
+                            ? "Matches expected available stock."
+                            : varianceGrams < 0
+                              ? `Shortage: ${fmtKg(varianceGrams / 1000)} kg vs expected.`
+                              : `Surplus: +${fmtKg(varianceGrams / 1000)} kg vs expected.`}
+                        </p>
+                      )}
+                    </div>
+
+                    {group.sources.length > 0 && (
+                      <div className="space-y-(--space-inline) border-t border-border pt-(--surface-padding)">
+                        {group.sources.map((source) => {
+                          const label =
+                            source.entryKind === "opening_stock"
+                              ? "Opening stock"
+                              : (source.supplierName ?? "No sender recorded");
+                          const refs = [
+                            source.lotNo &&
+                              referenceLabel("Lot", source.lotNo).text,
+                            source.doNo &&
+                              referenceLabel("DO", source.doNo).text,
+                            source.challanNo &&
+                              referenceLabel("Challan", source.challanNo).text,
+                            source.invoiceNo &&
+                              referenceLabel("Inv", source.invoiceNo).text,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
+                          return (
+                            <div
+                              key={source.entryId}
+                              className="flex flex-wrap items-center justify-between gap-(--space-inline) py-1"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-(length:--text-body) font-medium">
+                                  {label} · {fmtDay(source.date)}
+                                </p>
+                                <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
+                                  {refs ? `${refs} · ` : ""}
+                                  {source.stock.requiresCheck
+                                    ? "Count needed"
+                                    : source.stock.availableKg === null
+                                      ? "Available: Unknown"
+                                      : `Available: ${fmtKg(source.stock.availableKg)} kg`}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-(--space-inline)">
+                                <RawStockStatus stock={source.stock} />
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onOpenStock(source.entryId)}
+                                >
+                                  Stock
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </WorkPage>
   );

@@ -249,7 +249,20 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       .getByRole("button", { name: "Close", exact: true })
       .click();
   } else {
-    await expectCentersAligned(heading, create);
+    // A tabbed wide workspace clips the page title to a one-pixel label (the
+    // work tab names the page), so the heading carries no visible centre to
+    // align: the create action then aligns with the header row itself.
+    const headingBox = await heading.boundingBox();
+    if (!headingBox) throw new Error("Expected the page heading to be painted");
+    if (headingBox.height > 2) {
+      await expectCentersAligned(heading, create);
+    } else {
+      expect(headingBox.height).toBeLessThanOrEqual(1.5);
+      await expectCentersAligned(
+        page.locator(".page-header-main:visible").first(),
+        create,
+      );
+    }
     await expectCentersAligned(sort, filters);
     const radius = await filters.evaluate(
       (el) => getComputedStyle(el).borderRadius,

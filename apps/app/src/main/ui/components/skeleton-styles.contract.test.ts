@@ -929,13 +929,13 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     tightPhone,
     "the pinned trigger gives the spot up only while the drawer is settled open, on one atomic frame",
   ).toContain(
-    '.app-shell-root[data-drawer-settled="true"].mobile-nav-host.mobile-nav-trigger[data-slot="button"]{opacity:0;pointer-events:none;transition:none;}',
+    '.app-shell-root[data-drawer-settled="true"].mobile-nav-host.mobile-nav-trigger[data-slot="button"]{opacity:0;pointer-events:none;transition:none;-webkit-backdrop-filter:none;backdrop-filter:none;}',
   );
   expect(
     tightPhone,
     "the drawer's Close takes the same spot on that one boolean (or on a work page with Back), with no fade, inside the phone block",
   ).toContain(
-    '.shell-nav-drawer[data-settled="true"].shell-drawer-close[data-slot="button"],.shell-nav-drawer[data-has-back="true"].shell-drawer-close[data-slot="button"]{opacity:1;}',
+    '.shell-nav-drawer[data-settled="true"].shell-drawer-close[data-slot="button"],.shell-nav-drawer[data-has-back="true"].shell-drawer-close[data-slot="button"]{opacity:1;-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
   );
   // Every other state leaves the drawer's Close invisible, so exactly one circle
   // is painted on every frame of an open, a close and an edge swipe.
@@ -2043,29 +2043,19 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     '.mobile-nav-trigger[data-slot="button"]{-webkit-backdrop-filter:none;',
   );
 
-  // The page transition still marks its own stage on `data-transitioning`, so a
-  // heavy board or settings page above the clone cap leaves no ghost while it
-  // slides, and the mark clears with the slide, its cancel and the unmount. The
-  // mark no longer pauses any glass: it is a scroll-timeline and ghost host hook
-  // only, and the frosted chrome keeps blurring through the slide.
+  // Page slides mark nothing on the stage: the old `data-transitioning`
+  // flag paused no glass and hooked no scroll timeline, so it was removed
+  // instead of wired up. Frosted chrome keeps blurring through the slide,
+  // as asserted above, and a page above the clone cap still slides with
+  // no ghost under it.
   const motion = readSource("..", "components", "ui", "motion-helpers.tsx");
-  const marks = motion.match(/stage\.dataset\.transitioning = "true";/g) ?? [];
-  expect(marks.length, "push and pop both mark the stage").toBe(2);
-  const clearAt = motion.indexOf("private clearTransition() {");
-  expect(clearAt, "the transition stage clears itself").toBeGreaterThan(0);
-  const clear = motion.slice(clearAt, motion.indexOf("override", clearAt));
-  expect(
-    clear,
-    "the mark clears with the slide, its cancel and the unmount",
-  ).toContain("delete this.stageRef.current?.dataset.transitioning;");
-  const noClone = motion.slice(
-    motion.indexOf("if (!snapshot.clone) {"),
-    motion.indexOf("if (!ghostHost) return;"),
+  expect(motion, "no page-transition mark is written or cleared").not.toContain(
+    "transitioning",
   );
   expect(
-    noClone,
-    "a page above the clone cap still marks the stage while it slides",
-  ).toContain('stage.dataset.transitioning = "true";');
+    motion.indexOf("if (!snapshot.clone) {"),
+    "the clone-less slide branch is still there",
+  ).toBeGreaterThan(0);
   // The moving flag only ever steps controls aside: a transform, radius or
   // shadow added to the page column would start a second, phantom transition.
   // Both spellings are scanned, closing the blind spot a class-only check left
@@ -2192,11 +2182,18 @@ test("MetricStrip keeps its phone geometry fixed between loading and loaded figu
     value.slice(ternaryAt, ternaryEnd),
     "the loading branch is a one-line skeleton bar",
   ).toContain('<Skeleton className="h-lh w-20 max-w-full md:w-28" />');
-  const unitAt = value.indexOf('className="metric-unit"');
+  const unitAt = value.indexOf('"metric-unit"');
   expect(
     unitAt,
     "the unit span is a sibling of the loading/loaded branches, so both render it",
   ).toBeGreaterThan(ternaryEnd);
+  // While loading, the unit centres instead of baseline-aligning against the
+  // empty bar (whose baseline is its bottom edge and would grow the line
+  // past the loaded value's height).
+  expect(
+    value.slice(ternaryEnd),
+    "the unit centres while the value is a placeholder bar",
+  ).toContain("self-center");
 
   // Phone gathers its notes on one line under the figures; a summary whose
   // metrics carry no note reserves the same line instead of dropping it.

@@ -127,23 +127,35 @@ function refreshMasterList(kind: MasterKind, record?: MasterRecord) {
     appQueryClient.setQueryData(["master-detail", account, kind, record.id], {
       record,
     });
-  const { queryKey } = masterListQuery(account, kind);
-  const filters = { queryKey, exact: true };
+  // Both shapes (full and summary) sit under this prefix. With the saved
+  // record in hand, patch each cached shape instead of refetching both:
+  // the summary copy carries no recipes, exactly as its server read does,
+  // so one colour save costs no colour download. Without a record (a list
+  // changed elsewhere) both shapes invalidate and refetch as before.
+  const filters = { queryKey: ["master-list", account, kind], exact: false };
   void appQueryClient.cancelQueries(filters);
   if (record) {
-    appQueryClient.setQueryData(
-      queryKey,
-      (current) =>
-        current && {
-          ...current,
-          records: [
-            ...current.records.filter((row) => row.id !== record.id),
-            record,
-          ],
-        },
-    );
+    const summaryRecord: MasterRecord =
+      record.kind === "color" ? { ...record, recipes: [] } : record;
+    for (const shape of ["full", "summary"] as const) {
+      const { queryKey } = masterListQuery(account, kind, {
+        summary: shape === "summary",
+      });
+      appQueryClient.setQueryData(queryKey, (current) =>
+        current
+          ? {
+              ...current,
+              records: [
+                ...current.records.filter((row) => row.id !== record.id),
+                shape === "summary" ? summaryRecord : record,
+              ],
+            }
+          : current,
+      );
+    }
+  } else {
+    void appQueryClient.invalidateQueries(filters);
   }
-  void appQueryClient.invalidateQueries(filters);
   // Embedded form pickers cache party, color and tare masters of their own;
   // a master save must refresh them too or the next form offers stale picks.
   void appQueryClient.invalidateQueries({

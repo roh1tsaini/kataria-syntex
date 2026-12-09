@@ -87,7 +87,7 @@ export function ColourProgramFields({
             onChange={onPlannedKg}
             aria-invalid={Boolean(errors.plannedKg)}
             aria-describedby={errors.plannedKg ? plannedKgErrorId : undefined}
-            placeholder="240"
+            placeholder="e.g. 240"
           />
           {errors.plannedKg && (
             <FieldError id={plannedKgErrorId}>{errors.plannedKg}</FieldError>

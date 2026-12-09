@@ -22,6 +22,12 @@ function useEdgeAutoLoad(
     version: number;
   },
 ) {
+  // The latest loader always runs, but a fresh loader identity must not tear
+  // down and recreate the observer: several callers rebuild their load
+  // callback on every render, and each recreation re-fires an intersection
+  // the scroll never asked for.
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     const node = nodeRef.current;
     if (!node || !active || loading || error) return;
@@ -32,7 +38,7 @@ function useEdgeAutoLoad(
           node.getClientRects().length
         ) {
           observer.unobserve(node);
-          void load().catch(() => undefined);
+          void loadRef.current().catch(() => undefined);
         }
       },
       { root: nearestScrollContainer(node), rootMargin },
@@ -52,7 +58,7 @@ function useEdgeAutoLoad(
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
     };
-  }, [active, error, load, loading, nodeRef, rootMargin, version]);
+  }, [active, error, loading, nodeRef, rootMargin, version]);
 }
 
 export function RegisterServerStart({

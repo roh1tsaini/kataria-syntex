@@ -129,8 +129,12 @@ const CLOSE_TIMEOUT_MS = 5_000;
 /** Surfaces no work tab owns yet: WhatsApp loads hidden ahead of the first
  *  share. Never a valid tab id (`parseTabPresentation` needs 1 character). */
 const WARM_ID = "";
-/** Lets the business app finish its own start-up before WhatsApp loads. */
-const PRELOAD_DELAY_MS = 3_000;
+/** The warm guest waits for this long without a business-API call, so its
+ *  load never competes with sign-in, masters or the landing register. */
+const PRELOAD_QUIET_MS = 5_000;
+/** Even a busy app warms the guest by this cap: an idle-but-open window
+ *  still gets its preloaded tab instead of waiting forever. */
+const PRELOAD_MAX_WAIT_MS = 30_000;
 
 type WhatsAppHost = {
   /** URL of an app-bundle page, e.g. `whatsapp.html`. */
@@ -237,6 +241,8 @@ let pollTimer: NodeJS.Timeout | null = null;
 /** One pending layout while a resize burst runs; see scheduleLayout. */
 let layoutTimer: NodeJS.Timeout | null = null;
 let preloadTimer: NodeJS.Timeout | null = null;
+/** The warm guest's latest allowed start, set when it is first scheduled. */
+let preloadDeadline: number | null = null;
 /** Changes whenever a tab closes, so requests from a closed tab go stale even
  *  though its preloaded surfaces carry on. */
 let tabGeneration = 0;
@@ -843,6 +849,13 @@ function pushState(): void {
 // ── Presentation ────────────────────────────────────────────────────────────
 
 function createSurfaces(win: BrowserWindow, id: string): Surfaces {
+  // A tab presented before the warm timer fired owns the surfaces now, so
+  // the pending warm guest is done either way.
+  if (preloadTimer) {
+    clearTimeout(preloadTimer);
+    preloadTimer = null;
+  }
+  preloadDeadline = null;
   const next: Surfaces = {
     win,
     id,
@@ -2142,17 +2155,38 @@ export function setWhatsAppBackgroundColor(color: string): void {
   }
 }
 
-/** Loads the active account's WhatsApp hidden in the background, so sharing
- *  opens an already-loaded tab. Call after the business app has loaded. */
-export function preloadWhatsApp(): void {
+/** Schedules the warm guest for the quiet window: five seconds after the
+ *  last API activity, capped so a busy start still warms within half a
+ *  minute. Presenting the tab before then loads on demand as before. */
+function scheduleWarmGuest(): void {
+  if (surfaces) return;
+  const now = Date.now();
+  preloadDeadline ??= now + PRELOAD_MAX_WAIT_MS;
   if (preloadTimer) clearTimeout(preloadTimer);
+  const delay = Math.min(PRELOAD_QUIET_MS, Math.max(0, preloadDeadline - now));
   preloadTimer = setTimeout(() => {
     preloadTimer = null;
+    preloadDeadline = null;
     const win = host?.getWindow();
     if (surfaces || !win || win.isDestroyed() || win.webContents.isDestroyed())
       return;
     createSurfaces(win, WARM_ID);
-  }, PRELOAD_DELAY_MS);
+  }, delay);
+}
+
+/** Loads the active account's WhatsApp hidden in the background, so sharing
+ *  opens an already-loaded tab. Call after the business app has loaded; the
+ *  guest itself waits for an API-quiet window (see scheduleWarmGuest). */
+export function preloadWhatsApp(): void {
+  scheduleWarmGuest();
+}
+
+/** The shell reports every business-API call here, so the warm guest can
+ *  wait for a quiet window instead of a fixed delay after launch. Only a
+ *  pending warm guest reschedules; activity before any preload is ignored. */
+export function noteWhatsAppApiActivity(): void {
+  if (preloadDeadline === null || surfaces) return;
+  scheduleWarmGuest();
 }
 
 /** Closes the work tab and its queued files but keeps the active account's
@@ -2193,6 +2227,7 @@ export function closeWhatsApp(): void {
     clearTimeout(preloadTimer);
     preloadTimer = null;
   }
+  preloadDeadline = null;
   cancelShare();
   stopPolling();
   logoFetch?.abort();

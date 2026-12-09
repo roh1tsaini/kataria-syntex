@@ -60,7 +60,12 @@ function appOrigin(): Plugin {
         return html.replace(" https://CHANGE_ME_APP_ORIGIN", "");
       }
       const origin = `https://${raw.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
-      return html.replaceAll("https://CHANGE_ME_APP_ORIGIN", origin);
+      const hint =
+        `  <link rel="preconnect" href="${origin}" crossorigin />\n` +
+        `  <link rel="dns-prefetch" href="${origin}" />\n`;
+      return html
+        .replaceAll("https://CHANGE_ME_APP_ORIGIN", origin)
+        .replace("</head>", `${hint}</head>`);
     },
   };
 }
@@ -246,9 +251,9 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       dedupe: ["react", "react-dom"],
     },
     clearScreen: false,
-    // The QR reader runs in a module worker whose jsqr import is dynamic, so an
-    // ES worker lets the worker share that emitted chunk with the page graph
-    // instead of inlining a second copy into the worker bundle.
+    // The QR reader runs in a module worker whose jsqr import is dynamic. The
+    // worker owns the only jsQR copy: the page graph imports no jsqr, because
+    // a second dynamic import shipped a second full copy of the decoder.
     worker: { format: "es" },
     server: {
       // A browser journey must not lose an open form to a development reload.
@@ -294,7 +299,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
         output: {
           ...(uiTest ? { entryFileNames: uiTestEntryFileNames } : {}),
           codeSplitting: {
-            minSize: 15000,
+            minSize: 0,
             groups: [
               {
                 name: "vendor-react",
@@ -318,14 +323,37 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 20,
               },
               {
-                // Every remaining base-ui and floating-ui module: dialog,
-                // alert-dialog, drawer, select, menu, combobox, popover,
-                // autocomplete and the positioning core they share. They used
-                // to be pulled into `ui-forms` by dependency capture, which
-                // made that chunk hold every overlay even for a page that
-                // opened none. `vendor-ui-core` has already claimed the eager
-                // modules, so this chunk is reachable only from lazy route and
-                // sheet chunks.
+                // One overlay family per chunk, claimed ahead of the catch-all
+                // below. A page that opens only a picker downloads the select
+                // family instead of every overlay the app owns, and the shell
+                // never statically reaches a family it only mounts on demand.
+                name: "vendor-overlay-dialog",
+                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:dialog|alert-dialog)[\\/]/,
+                priority: 18,
+              },
+              {
+                name: "vendor-overlay-drawer",
+                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:drawer)[\\/]/,
+                priority: 17,
+              },
+              {
+                name: "vendor-overlay-select",
+                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:select|combobox|autocomplete)[\\/]/,
+                priority: 16,
+              },
+              {
+                name: "vendor-overlay-menu",
+                test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:menu|context-menu|menubar|popover|tooltip|preview-card)[\\/]/,
+                priority: 15,
+              },
+              {
+                // Every remaining base-ui and floating-ui module and the
+                // positioning core they share. They used to be pulled into
+                // `ui-forms` by dependency capture, which made that chunk
+                // hold every overlay even for a page that opened none.
+                // `vendor-ui-core` has already claimed the eager modules, so
+                // this chunk is reachable only from lazy route and sheet
+                // chunks.
                 name: "vendor-ui-overlays",
                 test: /node_modules[\\/](?:@base-ui|@floating-ui)[\\/]/,
                 priority: 10,
@@ -361,14 +389,24 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // before the first paint, so naming them here reaches the
                 // browser inside this one chunk instead of four more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions|work-route)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
+                priority: 30,
               },
               {
-                // Form primitives only. dye-suggestion-field asks business-api
-                // for suggestions, so it rides with the pages that use it and
-                // this chunk never reaches for zod.
+                // Fields only a dialog or a form screen mounts: pickers, date
+                // and month fields, the calendar, the weight keypad and the
+                // history cards. Nothing the sign-in screen or the shell
+                // paints first reads them, so they stay off that path while
+                // the small primitives below ride with their importers.
+                name: "ui-form-fields",
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|month-field|calendar|select)|weight-input|job-work-fields|history-comparison|history-version-card)\./,
+                priority: 12,
+              },
+              {
+                // Small form primitives. dye-suggestion-field asks business-api
+                // for suggestions, so it rides with the pages that use it.
                 name: "ui-forms",
-                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|history-comparison|history-version-card|job-work-fields|weight-input|ui[\\/](?:badge|checkbox|combobox|date-field|picker|textarea))))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|ui[\\/](?:badge|checkbox|textarea))))\./,
               },
               {
                 // The register query modules a route prefetches as soon as it

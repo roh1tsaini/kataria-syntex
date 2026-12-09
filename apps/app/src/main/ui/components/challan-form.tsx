@@ -87,6 +87,7 @@ import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   convertWeightText,
@@ -726,7 +727,10 @@ function PackedBoxPicker({
     );
   const confirm = () => {
     if (!checked.length) return;
-    onPick(checked);
+    // Rows land in checklist order, not the order boxes were ticked in.
+    onPick(
+      boxes.filter((item) => checked.includes(item.id)).map((item) => item.id),
+    );
     change(false);
   };
   const confirmLabel = count
@@ -792,7 +796,7 @@ function PackedBoxPicker({
           >
             <SheetTopBar
               title="Pick packed boxes"
-              back={{ label: "Close", onClick: () => change(false) }}
+              back={{ label: "Cancel", onClick: () => change(false) }}
               action={{
                 label: confirmLabel,
                 onClick: confirm,
@@ -879,7 +883,8 @@ export function ChallanForm({
     enabled: Boolean(account),
   });
   const colorsQuery = useQuery({
-    ...masterListQuery(account, "color"),
+    // Picker only: the summary shape leaves recipe JSON on the server.
+    ...masterListQuery(account, "color", { summary: true }),
     enabled: Boolean(account),
   });
 
@@ -997,34 +1002,33 @@ export function ChallanForm({
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
   const snapshot = useMemo(
-    () =>
-      JSON.stringify([
-        challanType,
-        customHeading,
-        customSeries,
-        date,
-        partyId,
-        deliveryLocationId,
-        consigneePartyId,
-        consigneeName,
-        consigneeAddress,
-        throughPartyId,
-        through,
-        ppRrMrNo,
-        lrNo,
-        vehicleNo,
-        driver,
-        ewayBillNo,
-        brokerId,
-        broker,
-        buyersOrderNo,
-        invoiceNo,
-        hsnCode,
-        remarks,
-        rows,
-        unit,
-        reason,
-      ]),
+    () => [
+      challanType,
+      customHeading,
+      customSeries,
+      date,
+      partyId,
+      deliveryLocationId,
+      consigneePartyId,
+      consigneeName,
+      consigneeAddress,
+      throughPartyId,
+      through,
+      ppRrMrNo,
+      lrNo,
+      vehicleNo,
+      driver,
+      ewayBillNo,
+      brokerId,
+      broker,
+      buyersOrderNo,
+      invoiceNo,
+      hsnCode,
+      remarks,
+      rows,
+      unit,
+      reason,
+    ],
     [
       challanType,
       customHeading,
@@ -1055,7 +1059,7 @@ export function ChallanForm({
   );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
-    snapshot !== baseline,
+    isSnapshotDirty(baseline, snapshot),
     onBack,
   );
 
@@ -1401,6 +1405,9 @@ export function ChallanForm({
   };
 
   const handleSubmit = () => {
+    // Bind the print request to this submit: spend it now so a failed
+    // validation (or a locked form) never leaves it armed for a later
+    // plain Save.
     const print = printAfterSave.current;
     printAfterSave.current = false;
     if (!canSave || locked) return;
@@ -1683,7 +1690,7 @@ export function ChallanForm({
                 enterKeyHint="next"
                 maxLength={80}
                 required
-                placeholder="Sample dispatch challan"
+                placeholder="e.g. Sample dispatch challan"
                 aria-invalid={Boolean(headerErrors.customHeading) || undefined}
                 aria-describedby={
                   headerErrors.customHeading ? `${headingId}-error` : undefined
@@ -2026,7 +2033,7 @@ export function ChallanForm({
                   value={vehicleNo}
                   enterKeyHint="next"
                   maxLength={24}
-                  placeholder="GJ-05-AB-1234"
+                  placeholder="e.g. GJ-05-AB-1234"
                   className="tabular-nums"
                   onChange={(event) =>
                     setVehicleNo(event.target.value.toUpperCase())
@@ -2276,6 +2283,9 @@ export function ChallanForm({
               form="challan-form-fields"
               loading={operationSave.busy === "write"}
               disabled={locked}
+              onClick={() => {
+                printAfterSave.current = false;
+              }}
             >
               {initialDraft ? "Save changes" : "Save challan"}
             </LoadingButton>

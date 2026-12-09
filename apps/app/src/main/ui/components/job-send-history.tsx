@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { JobSend, JobVersion } from "@kataria-syntex/shared/job-work";
@@ -15,6 +15,9 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
+
+/** Sends have no restore, so cards never call this. */
+const noopRestore = () => undefined;
 
 /**
  * Job-work send change history: the shared version cards, newest first, each
@@ -47,6 +50,25 @@ export function JobSendHistoryPage({
       alive = false;
     };
   }, [send.companyId, send.id, reload]);
+
+  // Extract each version's diff fields once per loaded history, so a parent
+  // re-render does not re-extract every card.
+  const cards = useMemo(
+    () =>
+      (versions ?? []).map((version, index) => ({
+        version: version.version,
+        kind: version.kind,
+        at: version.at,
+        byName: version.byName,
+        isCurrent: index === 0,
+        before:
+          version.before == null
+            ? version.before
+            : jobSendFields(version.before),
+        after: jobSendFields(version.data),
+      })),
+    [versions],
+  );
 
   return (
     <WorkPage
@@ -105,24 +127,20 @@ export function JobSendHistoryPage({
           </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
-            {versions?.map((version, index) => (
+            {cards.map((card) => (
               <HistoryVersionCard
-                key={version.version}
-                version={version.version}
-                kind={version.kind}
-                at={version.at}
-                byName={version.byName}
-                isCurrent={index === 0}
-                before={
-                  version.before == null
-                    ? version.before
-                    : jobSendFields(version.before)
-                }
-                after={jobSendFields(version.data)}
+                key={card.version}
+                version={card.version}
+                kind={card.kind}
+                at={card.at}
+                byName={card.byName}
+                isCurrent={card.isCurrent}
+                before={card.before}
+                after={card.after}
                 canRestore={false}
                 restoring={false}
                 mutationPending={false}
-                onRestore={() => {}}
+                onRestore={noopRestore}
               />
             ))}
           </ol>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { SharedChallan } from "@kataria-syntex/shared";
+import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import worker, { type Bindings } from "../worker";
 import {
   API_HEADERS,

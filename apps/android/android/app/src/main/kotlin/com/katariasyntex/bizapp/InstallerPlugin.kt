@@ -357,9 +357,15 @@ class InstallerPlugin : Plugin() {
             call.reject(CODE_INTEGRITY_FAILED)
             return
         }
-        // The published size drives the free-space pre-flight and the exact
-        // byte count. Absent on an old feed, so it stays optional.
+        // The published size drives the free-space pre-flight, bounds the
+        // download stream, and pins the exact byte count. The publish
+        // pipeline always records it, so a feed without one is refused here
+        // instead of streaming unbounded bytes into the cache.
         val size = call.getLong("size")?.takeIf { it > 0 }
+        if (size == null) {
+            call.reject(CODE_ARTIFACT_MISSING)
+            return
+        }
         if (!claimOp(call)) return
         // Plugin.execute runs on the bridge background executor - the method
         // itself was called on the main thread, which must never block.
@@ -539,14 +545,14 @@ class InstallerPlugin : Plugin() {
         url: String,
         filename: String,
         expectedSha: String,
-        expectedSize: Long?,
+        expectedSize: Long,
     ): File {
         val dir = updatesDir()
         if (!dir.exists() && !dir.mkdirs()) {
             throw InstallerFailure(CODE_STORAGE_FULL)
         }
         // Room for the staged copy plus the installer's own copy of it.
-        if (expectedSize != null && dir.usableSpace < expectedSize * 2 + STAGING_RESERVE) {
+        if (dir.usableSpace < expectedSize * 2 + STAGING_RESERVE) {
             throw InstallerFailure(CODE_STORAGE_FULL)
         }
         val target = File(dir, filename)
@@ -555,7 +561,7 @@ class InstallerPlugin : Plugin() {
         val partial = File(dir, "$filename.${System.nanoTime()}.part")
         try {
             val written = try {
-                streamToFile(url, partial)
+                streamToFile(url, partial, expectedSize)
             } catch (e: IOException) {
                 // ENOSPC arrives as an IOException from write() or open().
                 // Without this mapping the UI never reaches its storage copy.
@@ -565,7 +571,7 @@ class InstallerPlugin : Plugin() {
             if (written <= 0) throw InstallerFailure(CODE_DOWNLOAD_FAILED)
             // Content-Length is the wire size; the manifest size is the
             // published APK. Both must agree with what landed on disk.
-            if (expectedSize != null && written != expectedSize) {
+            if (written != expectedSize) {
                 throw InstallerFailure(CODE_DOWNLOAD_FAILED)
             }
             if (!verifySha256(partial, expectedSha)) {
@@ -620,11 +626,13 @@ class InstallerPlugin : Plugin() {
 
     /**
      * Streams url into target, reporting progress; returns the bytes written.
-     * Redirects are followed by hand so each hop is checked against
-     * isReleaseUrl - HttpURLConnection would otherwise follow a cross-host
-     * redirect without asking.
+     * The stream aborts as soon as the running total passes the manifest
+     * size, so an oversized body never fills the cache before the integrity
+     * checks run. Redirects are followed by hand so each hop is checked
+     * against isReleaseUrl - HttpURLConnection would otherwise follow a
+     * cross-host redirect without asking.
      */
-    private fun streamToFile(url: String, target: File): Long {
+    private fun streamToFile(url: String, target: File, expectedSize: Long): Long {
         if (!isReleaseUrl(url)) throw InstallerFailure(CODE_HOST_MISMATCH)
         var current = url
         var redirects = 0
@@ -668,8 +676,11 @@ class InstallerPlugin : Plugin() {
                         while (true) {
                             val read = input.read(buffer)
                             if (read == -1) break
-                            output.write(buffer, 0, read)
                             written += read
+                            if (written > expectedSize) {
+                                throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+                            }
+                            output.write(buffer, 0, read)
                             val now = System.currentTimeMillis()
                             if (now - lastEmit >= PROGRESS_THROTTLE_MS) {
                                 lastEmit = now

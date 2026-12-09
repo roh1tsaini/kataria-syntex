@@ -18,6 +18,10 @@ type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
   sheetTitle?: string;
   sheetKeepMounted?: boolean;
   sheetForceOverlay?: boolean;
+  /** The opener element, for a select that mounts already open (a lazy
+   *  trigger swapped for the real one): `onOpenChange` never fires for that
+   *  first open, so the sheet would have nowhere to return focus to. */
+  triggerRef?: React.RefObject<HTMLElement | null>;
 };
 
 function nodeText(node: React.ReactNode): string {
@@ -98,6 +102,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   sheetTitle,
   sheetKeepMounted,
   sheetForceOverlay,
+  triggerRef: externalTriggerRef,
   open: openProp,
   defaultOpen = false,
   onOpenChange,
@@ -107,8 +112,19 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   const smallScreen = useSmallScreen();
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
   const [query, setQuery] = React.useState("");
-  const triggerRef = React.useRef<HTMLElement | null>(null);
+  const internalTriggerRef = React.useRef<HTMLElement | null>(null);
+  const triggerRef = externalTriggerRef ?? internalTriggerRef;
   const open = openProp ?? internalOpen;
+
+  // A select that mounts already open never sees the opening event that
+  // records its trigger, so seed the ref from the expanded trigger in the
+  // DOM. The caller-supplied ref (when given) is already attached.
+  React.useLayoutEffect(() => {
+    if (!open || triggerRef.current) return;
+    triggerRef.current = document.querySelector<HTMLElement>(
+      '[data-slot="select-trigger"][aria-expanded="true"]',
+    );
+  }, [open, triggerRef]);
   const selectedLabel = selectedOptionLabel(
     props.items,
     props.value ?? props.defaultValue,
@@ -132,7 +148,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       if (openProp === undefined) setInternalOpen(nextOpen);
       onOpenChange?.(nextOpen);
     },
-    [openProp, onOpenChange],
+    [openProp, onOpenChange, triggerRef],
   );
 
   // One context value per change: a fresh object per render re-rendered every
@@ -159,6 +175,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       sheetForceOverlay,
       selectedLabel,
       query,
+      triggerRef,
     ],
   );
 
@@ -267,11 +284,27 @@ function SelectContent({
               event.stopPropagation();
               if (event.key === "ArrowDown" || event.key === "Enter") {
                 event.preventDefault();
-                const first = listRef.current?.querySelector<HTMLElement>(
+                const list = listRef.current;
+                const first = list?.querySelector<HTMLElement>(
                   '[role="option"]:not([aria-disabled="true"])',
                 );
                 if (event.key === "Enter") first?.click();
-                else first?.focus();
+                else if (list && first) {
+                  // While the popup is still opening, Base UI takes a
+                  // programmatic item focus back to the list container, so
+                  // Enter would land on the container and do nothing. Move
+                  // through the list's own keyboard navigation instead:
+                  // focus the container, then let its ArrowDown step focus
+                  // the first item, which sticks.
+                  list.focus();
+                  list.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                      key: "ArrowDown",
+                      bubbles: true,
+                      cancelable: true,
+                    }),
+                  );
+                }
               }
             }}
           />

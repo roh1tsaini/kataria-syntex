@@ -819,7 +819,7 @@ describe("local demo worker arrivals", () => {
     const jobWork = demoJobWorkApi(data);
     const sendsSchema = z.object({ sends: z.array(jobSendRecordSchema) });
     const before = sendsSchema.parse(
-      await (await jobWork.app.request("/?company=demo-company")).json(),
+      await (await jobWork.app.request("/sends?company=demo-company")).json(),
     ).sends;
     const input = arrival([
       output({ matchingStatus: "needs_matching", sourceLinks: [] }),
@@ -835,7 +835,7 @@ describe("local demo worker arrivals", () => {
       workerArrivalPageSchema.parse(await page.json()).arrivals,
     ).toHaveLength(1);
     const after = sendsSchema.parse(
-      await (await jobWork.app.request("/?company=demo-company")).json(),
+      await (await jobWork.app.request("/sends?company=demo-company")).json(),
     ).sends;
     expect(after).toEqual(before);
   });

@@ -596,9 +596,14 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   if (isMobile) {
-    // Phone steps back through the shell's bottom-left search circle before
-    // the header's own back circle: the page's back nav is wide only.
+    // Phone steps back through the shell's bottom-left search circle and
+    // the header's Calculator circle before the header's own back circle:
+    // the page's back nav is wide only.
     await expect(page.locator(".mobile-search-circle")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      page.getByRole("button", { name: "Calculator", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Shift+Tab");
   }
   await expect(

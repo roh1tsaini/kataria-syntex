@@ -6,7 +6,7 @@ import {
   jobSendRecordSchema,
 } from "@kataria-syntex/shared/job-work";
 import type { JobSend } from "@kataria-syntex/shared/job-work";
-import { listJobSendsRegister } from "./job-work";
+import { hasAvailableJobStock, listJobSendsRegister } from "./job-work";
 
 type SqlRecord = Record<string, string | number | null>;
 
@@ -99,9 +99,8 @@ function makeMockDb(handler: (query: string, args: unknown) => SqlRecord[]) {
       return Response.json(
         {
           rows: rows.map((row) =>
-            query.includes("count(*)")
+            query.includes("count(case")
               ? [
-                  row.total,
                   row.count,
                   row.openCount,
                   row.closedCount,
@@ -109,26 +108,32 @@ function makeMockDb(handler: (query: string, args: unknown) => SqlRecord[]) {
                   row.unweighedPending,
                   row.openWorkers,
                 ].map((v) => (v === undefined || v === null ? null : String(v)))
-              : query.includes("select distinct")
-                ? [row.id, row.name].map((v) =>
+              : query.includes("count(*)")
+                ? [row.total].map((v) =>
                     v === undefined || v === null ? null : String(v),
                   )
-                : fields.map((field) => {
-                    const camel = field.replace(/_([a-z])/g, (_, ch: string) =>
-                      ch.toUpperCase(),
-                    );
-                    const value =
-                      row[field] ??
-                      row[camel] ??
-                      (fields.length === 1 ? Object.values(row)[0] : undefined);
-                    return value === undefined || value === null
-                      ? null
-                      : String(value);
-                  }),
+                : query.includes("select distinct")
+                  ? [row.id, row.name].map((v) =>
+                      v === undefined || v === null ? null : String(v),
+                    )
+                  : fields.map((field) => {
+                      const camel = field.replace(
+                        /_([a-z])/g,
+                        (_, ch: string) => ch.toUpperCase(),
+                      );
+                      const value =
+                        row[field] ??
+                        row[camel] ??
+                        (fields.length === 1
+                          ? Object.values(row)[0]
+                          : undefined);
+                      return value === undefined || value === null
+                        ? null
+                        : String(value);
+                    }),
           ),
-          types: (query.includes("count(*)")
+          types: (query.includes("count(case")
             ? [
-                "total",
                 "count",
                 "openCount",
                 "closedCount",
@@ -136,9 +141,11 @@ function makeMockDb(handler: (query: string, args: unknown) => SqlRecord[]) {
                 "unweighedPending",
                 "openWorkers",
               ]
-            : query.includes("select distinct")
-              ? ["id", "name"]
-              : fields
+            : query.includes("count(*)")
+              ? ["total"]
+              : query.includes("select distinct")
+                ? ["id", "name"]
+                : fields
           ).map((name) => {
             const camel = name.replace(/_([a-z])/g, (_, ch: string) =>
               ch.toUpperCase(),
@@ -214,6 +221,9 @@ describe("listJobSendsRegister", () => {
         ];
       }
       if (query.includes("from `raw_stock_evidence`")) return [];
+      // No projection rows: every send on the page reads as a fresh,
+      // open balance, which is what the page response must carry.
+      if (query.includes("from `worker_send_balances`")) return [];
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -246,6 +256,13 @@ describe("listJobSendsRegister", () => {
       { id: "w2", name: "Anil Process" },
       { id: "w1", name: "Ramesh Dying" },
     ]);
+    const firstSendId = records[0]?.id ?? "";
+    expect(Object.keys(page1.balances)).toHaveLength(50);
+    expect(page1.balances[firstSendId]).toMatchObject({
+      sendId: firstSendId,
+      revision: 0,
+      quantities: { closed: false },
+    });
 
     const mainQuery = queries.find(
       ({ query }) =>
@@ -256,6 +273,28 @@ describe("listJobSendsRegister", () => {
       "`worker_send_balances`.`closed_at` is null",
     );
     expect(mainQuery?.query).toContain("json_extract");
+
+    // The summary splits into a company total and a matching aggregate
+    // with the search and status predicate in WHERE, not in a CASE gate.
+    const aggregateQueries = queries.filter(
+      ({ query }) =>
+        query.includes("count(*)") && query.includes("from `job_sends`"),
+    );
+    expect(aggregateQueries).toHaveLength(2);
+    const totalQuery = aggregateQueries.find(({ query }) =>
+      /^select count\(\*\) from/is.test(query),
+    );
+    const matchedQuery = aggregateQueries.find(
+      ({ query }) => query !== totalQuery?.query,
+    );
+    const whereOf = (query: string) =>
+      query.slice(query.lastIndexOf(" where "));
+    expect(whereOf(totalQuery?.query ?? "")).not.toContain("instr");
+    expect(whereOf(matchedQuery?.query ?? "")).toContain("instr");
+    expect(whereOf(matchedQuery?.query ?? "")).toContain(
+      "`worker_send_balances`.`closed_at` is null",
+    );
+    expect(matchedQuery?.query.split(" from ")[0]).not.toContain("instr");
 
     const reverse = await listJobSendsRegister(
       db,
@@ -271,5 +310,36 @@ describe("listJobSendsRegister", () => {
     expect(reverse.sends[0]?.id).toBe(records[49]?.id);
     expect(reverse.workers).toBeUndefined();
     expect(reverse.prevCursor?.edge).toBe("prev");
+  });
+
+  test("hasAvailableJobStock stops loading checks at the first available batch", async () => {
+    const batchRow = (index: number, moved: boolean) => ({
+      id: `batch-${index}`,
+      kg: 400,
+      allocatedKg: 100,
+      stockRevision: 1,
+      quantityReviewRequired: 0,
+      allMaterialMoved: moved ? 1 : 0,
+    });
+    const { db, queries } = makeMockDb((query) => {
+      if (query.includes("from `batches`")) {
+        return [
+          ...Array.from({ length: 200 }, (_, index) => batchRow(index, true)),
+          batchRow(200, false),
+          ...Array.from({ length: 50 }, (_, index) =>
+            batchRow(201 + index, true),
+          ),
+        ];
+      }
+      if (query.includes("from `raw_stock_evidence`")) return [];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    await expect(hasAvailableJobStock(db, "c1")).resolves.toBe(true);
+    // Two 200-id check loads: the first chunk is fully moved, the second
+    // chunk's first batch is available, so the third chunk is never read.
+    expect(
+      queries.filter(({ query }) => query.includes("raw_stock_evidence")),
+    ).toHaveLength(2);
   });
 });

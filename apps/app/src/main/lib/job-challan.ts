@@ -1,7 +1,10 @@
 import { jobChallanHtml } from "@kataria-syntex/shared/job-challan";
 import type { JobSend } from "@kataria-syntex/shared/job-work";
 import { printDocument } from "@kataria-syntex/app-core/adapter";
-import type { WhatsAppShare, WhatsAppShareResult } from "@/lib/platform";
+import type {
+  WhatsAppShare,
+  WhatsAppShareResult,
+} from "@/lib/platform-whatsapp";
 import { jobChallanQrSvg } from "@/lib/challan-qr";
 
 /** Whether the challan carried its QR code; false means the link or the

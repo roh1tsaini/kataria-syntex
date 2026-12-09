@@ -433,7 +433,9 @@ test("page navigation runs a sequenced fade without overlapping text", async ({
     });
 
   expect(transition.reachedDestination).toBe(true);
-  expect(transition.sawExitGhost).toBe(true);
+  // Route changes swap instantly at full opacity (design.md Section 3.2):
+  // no outgoing ghost is copied, so the two pages never paint together.
+  expect(transition.sawExitGhost).toBe(false);
   expect(transition.doubleExposed).toBe(false);
   await expect(
     page.getByRole("heading", { name: "Masters", exact: true }),
@@ -456,11 +458,19 @@ test("a delayed destination keeps the shell visible while loading", async ({
   const requestStarted = new Promise<void>((resolve) => {
     requested = resolve;
   });
-  await page.route("**/src/main/ui/pages/masters.tsx*", async (route) => {
-    requested();
-    await gate;
-    await route.continue();
-  });
+  // The static UI-test build serves the page as a hashed asset chunk, not
+  // its dev-server source path; hold that chunk (not masters-api, which the
+  // boot already read) so the destination stays unloaded below.
+  await page.route(
+    (url) =>
+      /^\/assets\/masters-[^/]+\.js$/.test(url.pathname) &&
+      !url.pathname.includes("masters-api"),
+    async (route) => {
+      requested();
+      await gate;
+      await route.continue();
+    },
+  );
   const shell = page.locator(".app-shell-col");
   await shell.evaluate((element) => {
     (window as Window & { savedShellPage?: Element }).savedShellPage = element;
@@ -943,20 +953,16 @@ test("every phone close keeps one navigation circle and lands on the plain page"
   const width = await open();
   await startNavLog(page);
   await touch(cdp, width - 2, "touchStart");
-  // The first move has to clear Base UI's 6px `AXIS_LOCK_SLOP` from the touch
-  // origin to attribute the drawer axis, even though `.shell-nav-drawer` can
-  // overflow vertically at this size: an 8px nudge does that on the very first
-  // move, and `trackDrag` then resets its origin there, so the travel counts
-  // from the open edge instead of from the first jump, which left the page
-  // short of its closed edge.
-  await touch(cdp, width - 10);
-  await nextFrames(page);
-  for (const part of [0.75, 0.5, 0.25, 0]) {
-    await touch(cdp, width * part);
+  // A real finger reports many small moves. Chrome holds the first touchmove
+  // until the touch slop passes, and Base UI resets its drag origin at that
+  // first delivered move (absorbing the slop travel so the page does not
+  // jump), so coarse synthetic jumps would strand the page short of its
+  // closed edge by the whole jump. Walk in 8px steps, as a finger does, and
+  // carry the finger past the edge by more than the slop it absorbs.
+  for (let x = width - 10; x >= -32; x -= 8) {
+    await touch(cdp, x);
     await nextFrames(page);
   }
-  await touch(cdp, -10);
-  await nextFrames(page);
   // The page is home before the finger lifts, so this route is the swipe-dismiss
   // branch rather than a drag released short of the closed edge.
   expect(await pageOffset(page)).toBeLessThanOrEqual(1);

@@ -134,7 +134,7 @@ export async function openReceiptHistory(
   page: Page,
   row: ReturnType<typeof receiptRows>,
 ) {
-  const history = { name: /^History for / };
+  const history = { name: /^Change history for / };
   if ((page.viewportSize()?.width ?? 1440) < 768) {
     await row.getByRole("button", { name: /^More actions for / }).click();
     await page.getByRole("button", history).click();

@@ -33,6 +33,7 @@ import { ReceiptWeightField } from "./raw-material-form";
 import { LoadingButton } from "./loading-button";
 import { nearestScrollContainer, WorkPage } from "./work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { QueryMore } from "./query-more";
 import { useRegisterWindow } from "./register-controls";
 import { ScreenNotice } from "./screen-notice";
@@ -198,6 +199,13 @@ export function RawStockPage({
   const [gross, setGross] = useState("");
   const [tare, setTare] = useState("");
   const [reason, setReason] = useState("");
+  const [baseline, setBaseline] = useState({
+    remaining: "",
+    net: "",
+    gross: "",
+    tare: "",
+    reason: "",
+  });
   const [save, setSave] = useState<RawStockSaveState>({ status: "idle" });
   const controller = useRef<RawStockSaveController | null>(null);
   const sequence = useRef(0);
@@ -261,9 +269,23 @@ export function RawStockPage({
       if (request !== sequence.current) return;
       setPage(fresh);
       if (mode === "weight-correction") {
-        setNet(weightText(fresh.measurements.netKg));
-        setGross(weightText(fresh.measurements.grossKg));
-        setTare(weightText(fresh.measurements.tareKg));
+        const loadedWeights = {
+          net: weightText(fresh.measurements.netKg),
+          gross: weightText(fresh.measurements.grossKg),
+          tare: weightText(fresh.measurements.tareKg),
+        };
+        setNet(loadedWeights.net);
+        setGross(loadedWeights.gross);
+        setTare(loadedWeights.tare);
+        setBaseline({ remaining: "", ...loadedWeights, reason: "" });
+      } else {
+        setBaseline({
+          remaining: "",
+          net: "",
+          gross: "",
+          tare: "",
+          reason: "",
+        });
       }
       setLoaded({ mode, entryId: entry.id });
     } catch (failure) {
@@ -453,10 +475,22 @@ export function RawStockPage({
     }
   }, [entry.id, page?.nextRevision]);
 
-  const requestBack = () => {
-    if (locked) return;
+  const dirty =
+    mode !== "view" &&
+    ready &&
+    canManage &&
+    (remaining !== baseline.remaining ||
+      net !== baseline.net ||
+      gross !== baseline.gross ||
+      tare !== baseline.tare ||
+      reason !== baseline.reason);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(dirty, () => {
     if (mode === "view" || directCheck) onBack();
     else setStockAction("view");
+  });
+  const requestBack = () => {
+    if (locked) return;
+    confirmBack();
   };
   const title =
     mode === "view"
@@ -482,6 +516,7 @@ export function RawStockPage({
       backDisabled={locked}
       headingRef={titleRef}
     >
+      {dialog}
       <div ref={formRef} className="work-page-form">
         {loading && !hasPage && (
           <span role="status" className="sr-only">

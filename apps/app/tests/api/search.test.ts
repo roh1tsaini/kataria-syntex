@@ -88,7 +88,23 @@ type RegisterValues = Record<string, string | number | null>;
 function selectedNames(query: string): string[] {
   const list = /^select (.+?) from /i.exec(query)?.[1];
   if (!list) return [];
-  return list.split(", ").map((part) => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < list.length; index++) {
+    if (list[index] === "(") depth++;
+    else if (list[index] === ")") depth--;
+    else if (depth === 0 && list.startsWith(", ", index)) {
+      parts.push(list.slice(start, index));
+      start = index + 2;
+      index++;
+    }
+  }
+  parts.push(list.slice(start));
+  return parts.map((part) => {
+    // JSON-extracted scalars answer by their document path.
+    const path = /'\$\.[^']+'/.exec(part)?.[0].slice(1, -1);
+    if (path) return path;
     const alias = / as `([^`]+)`$/i.exec(part)?.[1];
     if (alias) return alias;
     return [...part.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? part;
@@ -106,87 +122,6 @@ function rowReply(query: string, values: RegisterValues) {
     { headers: { "TiDB-Session": "test-session" } },
   );
 }
-
-const packingData = JSON.stringify({
-  id: "pack-1",
-  companyId: "company",
-  sourceBatchId: "raw-1",
-  date: "2026-11-26",
-  lotNo: "YELLOW-LOT",
-  colorId: null,
-  colorLabel: "",
-  denier: "150D/48",
-  tubeTareId: null,
-  tubeTareLabel: "None (0 g)",
-  tubeGrams: 0,
-  boxTareId: null,
-  boxTareLabel: "None (0 g)",
-  boxGrams: 0,
-  remarks: "",
-  boxes: ["KS-BOX-1", "KS-BOX-2"].map((boxNo) => ({
-    key: boxNo,
-    boxNo,
-    batchId: `batch-${boxNo}`,
-    unit: "kg",
-    gross: "10",
-    cones: "10",
-    manualLess: false,
-    less: "",
-    isReject: false,
-    rejectNote: "",
-  })),
-  updatedAt: new Date().toISOString(),
-  revision: 1,
-  totalBoxes: 2,
-  rejectBoxes: 0,
-  totalCones: 20,
-  totalGrossKg: 20,
-  totalLessKg: 0,
-  totalNetKg: 20,
-});
-
-const challanData = JSON.stringify({
-  id: "ch-1",
-  companyId: "company",
-  challanType: "custom",
-  seriesCode: "SMP",
-  customHeading: "Sample Pass",
-  date: "2026-11-26",
-  partyId: "party-1",
-  partyName: "Yellow Traders",
-  deliveryLocationId: null,
-  deliveryLocationLabel: "",
-  vehicleNo: "",
-  driver: "",
-  ewayBillNo: "",
-  hsnCode: "",
-  remarks: "",
-  rows: [
-    {
-      key: "row-1",
-      sourceBatchId: null,
-      boxNo: "",
-      lotNo: "KS-101",
-      denier: "150D/48",
-      colorId: null,
-      colorLabel: "",
-      bags: "1",
-      cones: "10",
-      grossKg: "10",
-      lessKg: "0",
-    },
-  ],
-  updatedAt: new Date().toISOString(),
-  revision: 1,
-  reason: "",
-  challanNo: "DC1-7",
-  totalRows: 1,
-  totalBags: 1,
-  totalCones: 10,
-  totalGrossKg: 10,
-  totalLessKg: 0,
-  totalNetKg: 10,
-});
 
 const recipeData = JSON.stringify([
   {
@@ -216,13 +151,21 @@ function mockRegisterRows(permissions: string[] = ["stock.view"]) {
           return rowReply(query, {
             id: "pack-1",
             date: "2026-11-26",
-            data: packingData,
+            "$.lotNo": "YELLOW-LOT",
+            "$.denier": "150D/48",
+            "$.colorLabel": "",
+            "$.rejectBoxes": 0,
+            "$.totalBoxes": 2,
+            "$.boxes[*].boxNo": JSON.stringify(["KS-BOX-1", "KS-BOX-2"]),
           });
         if (query.includes("$.challanNo"))
           return rowReply(query, {
             id: "ch-1",
             date: "2026-11-26",
-            data: challanData,
+            "$.challanNo": "DC1-7",
+            "$.partyName": "Yellow Traders",
+            "$.challanType": "custom",
+            "$.customHeading": "Sample Pass",
           });
         return databaseReply();
       }

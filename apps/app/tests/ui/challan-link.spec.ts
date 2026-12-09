@@ -126,7 +126,7 @@ test("the challan QR draws the challan's link as a printable SVG", async ({
     const { jobChallanQrSvg } = (await import(url)) as {
       jobChallanQrSvg: (sendId: string) => Promise<string | null>;
     };
-    const listed = await fetch("/api/job-work?company=demo-company");
+    const listed = await fetch("/api/job-work/sends?company=demo-company");
     const { sends } = (await listed.json()) as {
       sends: { id: string; number: string }[];
     };

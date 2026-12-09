@@ -24,34 +24,34 @@
 
 ## 3. Source map
 
-| Path                                   | Owns                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------- |
-| `src/app/layout.tsx`                   | Page metadata, `noindex`, `no-referrer`, light and dark browser colours               |
-| `src/app/page.tsx`                     | The one page: header, viewer region and footer                                        |
-| `src/app/not-found.tsx`                | Static 404 page                                                                       |
-| `src/app/globals.css`                  | Colour, type, radius, shadow, container and motion tokens, `@font-face` rules         |
-| `src/app/fonts/`                       | 4 self-hosted WOFF2 files (Inter and Geist; latin and latin-ext)                      |
-| `src/app/icon.svg`                     | Favicon (the business app's K mark)                                                   |
-| `src/components/challan-viewer.tsx`    | Reads the URL fragment and drives landing, loading, ready, not available and error    |
-| `src/components/challan-details.tsx`   | Phone Details view: the printed challan read as grouped list cards                    |
-| `src/components/challan-document.tsx`  | Title rows, wide toolbar, phone view bar, action bar and options sheet contents       |
-| `src/components/document/`             | Paper frame, zoom, options sheet, copy button, motion and layout hooks                |
-| `src/components/challan-skeleton.tsx`  | Loading skeleton shaped like the toolbar and sheet, or the phone detail rows          |
-| `src/components/state-panel.tsx`       | Shared centred column for landing, not available, connection error and 404            |
-| `src/components/shell/`                | Sticky brand header, Appearance switch, skip link and footer                          |
-| `src/components/ui/button.tsx`         | Button and button-styled link                                                         |
-| `src/components/ui/segmented.tsx`      | Segmented control with the sliding pill                                               |
-| `src/lib/fetch-challan.ts`             | One POST per open and the reply check                                                 |
-| `src/lib/challan-html.ts`              | Calls the shared layout without private fields and adds the screen and paper rules    |
-| `src/lib/document-view.ts`             | Sheet sizes in pixels, fit width, zoom steps and the remembered paper size            |
-| `src/server/challan.ts`                | `/api/challan`: body cap, code check, service-binding call and the one failure answer |
-| `src/worker.ts`                        | Routes `/api/*` to the handler and everything else to static assets                   |
-| `src/content/`                         | Visible copy and browser theme colours                                                |
-| `public/_headers`, `public/robots.txt` | Security headers and the no-index robots file                                         |
-| `public/theme-init.js`                 | Applies a saved Light or Dark pick before first paint                                 |
-| `scripts/csp-hashes.ts`                | Post-build step: pins every inline script hash in the policy in `out/_headers`        |
-| `scripts/static-output.test.ts`        | Checks the exported HTML, headers, robots file and Worker config                      |
-| `wrangler.jsonc`                       | Worker name, static assets and the `APP` service binding                              |
+| Path                                   | Owns                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/app/layout.tsx`                   | Page metadata, `noindex`, `no-referrer`, light and dark browser colours                      |
+| `src/app/page.tsx`                     | The one page: header, viewer region and footer                                               |
+| `src/app/not-found.tsx`                | Static 404 page                                                                              |
+| `src/app/globals.css`                  | Colour, type, radius, shadow, container and motion tokens, `@font-face` rules                |
+| `src/app/fonts/`                       | 4 self-hosted WOFF2 files (Inter and Geist; latin and latin-ext)                             |
+| `src/app/icon.svg`                     | Favicon (the business app's K mark)                                                          |
+| `src/components/challan-viewer.tsx`    | Reads the URL fragment and drives landing, loading, ready, not available and error           |
+| `src/components/challan-details.tsx`   | Phone Details view: the printed challan read as grouped list cards                           |
+| `src/components/challan-document.tsx`  | Title rows, wide toolbar, phone view bar, action bar and options sheet contents              |
+| `src/components/document/`             | Paper frame, zoom, options sheet, copy button, motion and layout hooks                       |
+| `src/components/challan-skeleton.tsx`  | Loading skeleton shaped like the toolbar and sheet, or the phone detail rows                 |
+| `src/components/state-panel.tsx`       | Shared centred column for landing, not available, connection error and 404                   |
+| `src/components/shell/`                | Sticky brand header, Appearance switch, skip link and footer                                 |
+| `src/components/ui/button.tsx`         | Button and button-styled link                                                                |
+| `src/components/ui/segmented.tsx`      | Segmented control with the sliding pill                                                      |
+| `src/lib/fetch-challan.ts`             | One POST per open and the reply check                                                        |
+| `src/lib/challan-html.ts`              | Calls the shared layout without private fields and adds the screen and paper rules           |
+| `src/lib/document-view.ts`             | Sheet sizes in pixels, fit width, zoom steps and the remembered paper size                   |
+| `src/server/challan.ts`                | `/api/challan`: body cap, code check, service-binding call and the one failure answer        |
+| `src/worker.ts`                        | Routes `/api/*` to the handler and everything else to static assets                          |
+| `src/content/`                         | Visible copy and browser theme colours                                                       |
+| `public/_headers`, `public/robots.txt` | Security headers and the no-index robots file                                                |
+| `src/app/layout.tsx` (`THEME_INIT`)    | Inline script, hash-pinned in the CSP, applies a saved Light or Dark pick before first paint |
+| `scripts/csp-hashes.ts`                | Post-build step: pins every inline script hash in the policy in `out/_headers`               |
+| `scripts/static-output.test.ts`        | Checks the exported HTML, headers, robots file and Worker config                             |
+| `wrangler.jsonc`                       | Worker name, static assets and the `APP` service binding                                     |
 
 ## 4. Routes
 
@@ -244,7 +244,7 @@ Raw values live only in `src/app/globals.css`; components use semantic tokens. T
 - **Skeleton:** blocks pulse between 100% and 50% opacity.
 - **Scrolling:** smooth only when reduced motion is not requested. Scroll padding keeps anchors and focused controls clear of the sticky header.
 - **Reduced motion** turns off every animation, transition, view transition and smooth scroll.
-- **Appearance:** System is the default and follows the device. Light or Dark is remembered in this browser under `kataria-theme` (the business app's key and values); blocked storage still works for the open window, and a change in another tab follows at once. `public/theme-init.js`, a same-origin file rather than an inline script, applies a saved pick before first paint. A switch eases the live colour tokens over 200 ms (never a page snapshot) and pauses control colour transitions meanwhile. The browser `theme-color` follows the pick. The challan paper stays white in both schemes because it prints.
+- **Appearance:** System is the default and follows the device. Light or Dark is remembered in this browser under `kataria-theme` (the business app's key and values); blocked storage still works for the open window, and a change in another tab follows at once. The inline `THEME_INIT` script in `src/app/layout.tsx`, pinned by hash in the content security policy at build time, applies a saved pick before first paint. A switch eases the live colour tokens over 200 ms (never a page snapshot) and pauses control colour transitions meanwhile. The browser `theme-color` follows the pick. The challan paper stays white in both schemes because it prints.
 - **Contrast and forced colours:** with more contrast, hairlines and soft text use `ink`. In forced colours the picked segment gets a `Highlight` outline in place of the pill, and skeleton blocks get an edge.
 - **Viewport:** content runs under notches with safe-area insets (`viewport-fit=cover`), and no width from 320 to 2560 scrolls sideways.
 - The fragment stays in the address bar, so a refresh opens the same document.

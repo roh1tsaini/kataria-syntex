@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { products } from "@kataria-syntex/shared";
+import { products } from "@kataria-syntex/shared/products";
 import { ProductFilter } from "@/components/products/product-filter";
 import { ProductIndex } from "@/components/products/product-index";
 import { ThreadRule } from "@/components/thread/thread-rule";

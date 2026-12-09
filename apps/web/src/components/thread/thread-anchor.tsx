@@ -1,4 +1,4 @@
-import { cn } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
 
 /**
  * An invisible point the home thread passes through. ThreadStory joins all

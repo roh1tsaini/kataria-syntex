@@ -464,6 +464,8 @@ export function workspaceSearchCatalog(
   query = "",
 ): SearchHit[] {
   const needle = query.trim().toLowerCase();
+  // Words match in any order, as the workspace search rules require.
+  const words = needle.split(/\s+/).filter(Boolean);
   const recipeReadPermission: WorkPermission = canWork(user, "stock.view")
     ? "stock.view"
     : "masters.manage";
@@ -480,6 +482,6 @@ export function workspaceSearchCatalog(
       (!entry.owner || user?.role === "super_admin") &&
       (!entry.company || Boolean(companyId)) &&
       (!entry.permission || canWork(user, entry.permission)) &&
-      entry.haystack.includes(needle),
+      words.every((word) => entry.haystack.includes(word)),
   );
 }

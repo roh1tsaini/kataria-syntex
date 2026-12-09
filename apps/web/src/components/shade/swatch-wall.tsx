@@ -7,7 +7,8 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { cn, type Shade } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
+import { type Shade } from "@kataria-syntex/shared/shades";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 
 /** Breathing room kept above and below the focused tile. */

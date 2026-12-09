@@ -1,4 +1,4 @@
-import { shades, type Shade } from "@kataria-syntex/shared";
+import { shades, type Shade } from "@kataria-syntex/shared/shades";
 import { threadShade } from "@/content/home-shades";
 
 /**

@@ -21,23 +21,25 @@ import {
 } from "@kataria-syntex/app-core/api";
 import {
   androidResumeVersion,
-  clearStagedApkVersion,
   desktopBridge,
-  ensureAndroidStaging,
-  fetchInstallerManifest,
-  installStagedAndroidApk,
   isAndroid,
   isPlainBrowser,
-  pluginErrorCode,
-  readNativeAndroidVersion,
-  readStagedApkVersion,
-  reloadOnStaleAndroidBundle,
   retryUpdateUsesAction,
   usesManifestUpdateFlow,
   watchAndroidResume,
   watchUpdateCheckTriggers,
   type UpdateAction,
 } from "@/lib/platform";
+import {
+  clearStagedApkVersion,
+  ensureAndroidStaging,
+  fetchInstallerManifest,
+  installStagedAndroidApk,
+  pluginErrorCode,
+  readNativeAndroidVersion,
+  readStagedApkVersion,
+  reloadOnStaleAndroidBundle,
+} from "@/lib/platform-android";
 
 /**
  * Which step of an update attempt failed. One vocabulary for every shell —

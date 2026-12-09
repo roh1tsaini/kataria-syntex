@@ -2,7 +2,7 @@ import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { ApiError } from "./api";
 
 /** Codes this layer generates itself — never emitted by the server. */
-type ClientCode = "network_error" | "http_500" | "http_502";
+type ClientCode = "network_error" | "timeout" | "http_500" | "http_502";
 
 /** The same server-side failure, reached two ways: http_500 when a route
  *  crashed before naming a code, internal_server_error when it named one. */
@@ -12,6 +12,7 @@ const SERVER_FAULT_MESSAGE =
 const CLIENT_MESSAGES = {
   network_error:
     "Could not reach the server. Check your connection and try again.",
+  timeout: "The server took too long to respond. Try again.",
   http_500: SERVER_FAULT_MESSAGE,
   http_502: "The server is not responding right now. Try again in a moment.",
 } satisfies Record<ClientCode, string>;

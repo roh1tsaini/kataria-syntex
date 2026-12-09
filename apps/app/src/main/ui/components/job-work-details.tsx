@@ -731,7 +731,7 @@ export function JobWorkDetails({
                   className="tabular-nums"
                   value={openingInput}
                   onChange={(event) => setOpeningInput(event.target.value)}
-                  placeholder="0"
+                  placeholder="0.000"
                 />
                 {openingError && <FieldError>{openingError}</FieldError>}
               </Field>

@@ -104,7 +104,11 @@ import { array, literal, record, strictObject, string } from "zod";
 const jobStockEnvelopeSchema = strictObject({
   stock: array(jobSourceSchema),
 });
-const jobSendEnvelopeSchema = strictObject({ send: jobSendRecordSchema });
+const jobSendEnvelopeSchema = strictObject({
+  send: jobSendRecordSchema,
+  // Rides along with the single-send read so a detail needs one request.
+  balance: workerSendBalanceRecordSchema.nullable(),
+});
 const workerSendBalancesEnvelopeSchema = strictObject({
   balances: record(string(), workerSendBalanceRecordSchema),
 });
@@ -158,6 +162,20 @@ export async function fetchJobSend(
       { signal },
     ),
   ).send;
+}
+
+/** The send with its balance, from the one single-send request. */
+export async function fetchJobSendDetail(
+  companyId: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  return jobSendEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/sends/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+      { signal },
+    ),
+  );
 }
 export async function listWorkerResponsibility(
   companyId: string,
@@ -263,8 +281,27 @@ export async function fetchColourProgram(
     params.set("deliveryPartyId", query.deliveryPartyId);
   if (query.brokerId) params.set("brokerId", query.brokerId);
   return colourProgramListResponseSchema.parse(
-    await api<unknown>(`/job-work/colour-program?${params}`, { signal }),
+    // The full-history list is the slowest read on a factory link, so it
+    // gets longer than the uniform request timeout before failing.
+    await api<unknown>(`/job-work/colour-program?${params}`, {
+      signal,
+      timeoutMs: 60_000,
+    }),
   );
+}
+
+/** One entry by id, so save recovery never reloads the whole list. */
+export async function fetchColourProgramEntry(
+  companyId: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  return colourProgramEntryEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/colour-program/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+      { signal },
+    ),
+  ).entry;
 }
 
 export async function createColourProgramEntry(
@@ -357,7 +394,12 @@ export async function fetchWorkerReconciliation(
   const params = new URLSearchParams({ company: companyId, month });
   if (workerId) params.set("workerId", workerId);
   return workerReconciliationResponseSchema.parse(
-    await api<unknown>(`/job-work/reconciliation?${params}`, { signal }),
+    // The monthly statement aggregates the company's history server-side,
+    // so it gets longer than the uniform request timeout before failing.
+    await api<unknown>(`/job-work/reconciliation?${params}`, {
+      signal,
+      timeoutMs: 60_000,
+    }),
   );
 }
 
@@ -748,7 +790,7 @@ export async function fetchOverview(
   const params = new URLSearchParams({ company: companyId });
   if (q) params.set("q", q);
   return overviewResponseSchema.parse(
-    await api<unknown>(`/overview?${params}`, { signal }),
+    await api<unknown>(`/overview?${params}`, { signal, timeoutMs: 60_000 }),
   );
 }
 
@@ -761,6 +803,9 @@ export async function fetchOverviewLane(
   if (options?.q) params.set("q", options.q);
   if (options?.cursor) params.set("cursor", JSON.stringify(options.cursor));
   return overviewLanePageSchema.parse(
-    await api<unknown>(`/overview?${params}`, { signal: options?.signal }),
+    await api<unknown>(`/overview?${params}`, {
+      signal: options?.signal,
+      timeoutMs: 60_000,
+    }),
   );
 }

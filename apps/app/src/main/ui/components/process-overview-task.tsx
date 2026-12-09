@@ -9,15 +9,13 @@ import type { RawEntry } from "@kataria-syntex/shared/business";
 import type { WorkerArrivalRecord } from "@kataria-syntex/shared/worker-arrival";
 import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
 import {
-  fetchJobSend,
-  fetchJobStock,
+  fetchJobSendDetail,
   fetchRawReceipt,
   fetchWorkerArrival,
-  listJobSendsPage,
-  listWorkerSendBalances,
 } from "@/lib/business-api";
+import { jobSendFormDependenciesQuery } from "@/lib/job-sends-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import { arrivalFormDependenciesQuery } from "@/lib/worker-arrivals-queries";
 import { useMasters } from "@/store/masters";
 import { JobSendForm } from "./job-send-form";
 import { JobSendHistoryPage } from "./job-send-history";
@@ -119,11 +117,6 @@ export function ProcessOverviewTask({
       };
     }
     const activeCompany = companyId;
-    const readMasters = (kind: "party" | "color" | "tare_item") =>
-      appQueryClient.fetchQuery({
-        ...masterListQuery(accountKey, kind),
-        staleTime: 0,
-      });
     async function load(): Promise<TaskData> {
       if (task.kind === "check") {
         let detail;
@@ -146,17 +139,19 @@ export function ProcessOverviewTask({
       if (task.kind === "send") {
         let detail;
         let stock: JobSource[];
-        let parties;
-        let colors;
-        let tare;
+        let masters: MasterRecord[];
         try {
-          [detail, stock, parties, colors, tare] = await Promise.all([
+          const [receipt, deps] = await Promise.all([
             fetchRawReceipt(activeCompany, task.id, signal),
-            fetchJobStock(activeCompany, signal),
-            readMasters("party"),
-            readMasters("color"),
-            readMasters("tare_item"),
+            // The shared cached deps query: stock plus party, summary
+            // colour and tare lists already read by the send form.
+            appQueryClient.fetchQuery(
+              jobSendFormDependenciesQuery(accountKey, activeCompany),
+            ),
           ]);
+          detail = receipt;
+          stock = deps.stock;
+          masters = deps.masters;
         } catch (err) {
           if (err instanceof ApiError && err.status === 404) {
             throw new TaskUnavailable(
@@ -181,13 +176,21 @@ export function ProcessOverviewTask({
           kind: "send",
           stock,
           source: sources[0],
-          masters: [...parties.records, ...colors.records, ...tare.records],
+          masters,
         };
       }
       if (task.kind === "receive" || task.kind === "review") {
         let send: JobSend;
+        let balance: WorkerSendBalanceRecord | null;
         try {
-          send = await fetchJobSend(activeCompany, task.id, signal);
+          // One request carries the send and its balance together.
+          const detail = await fetchJobSendDetail(
+            activeCompany,
+            task.id,
+            signal,
+          );
+          send = detail.send;
+          balance = detail.balance;
         } catch (err) {
           if (err instanceof ApiError && err.status === 404) {
             throw new TaskUnavailable(
@@ -196,12 +199,6 @@ export function ProcessOverviewTask({
           }
           throw err;
         }
-        const balances = await listWorkerSendBalances(
-          activeCompany,
-          [send.id],
-          signal,
-        );
-        const balance = balances[send.id];
         if (
           !balance ||
           balance.quantities.closed ||
@@ -211,45 +208,25 @@ export function ProcessOverviewTask({
             "This send's open responsibility is unavailable. Return to the overview and refresh.",
           );
         if (task.kind === "review") return { kind: "review", send, balance };
-        const [sendsPage, parties, colors] = await Promise.all([
-          listJobSendsPage(
-            {
-              company: activeCompany,
-              status: "pending",
-              sort: "date",
-              direction: "desc",
-            },
-            undefined,
-            signal,
-          ),
-          readMasters("party"),
-          readMasters("color"),
-        ]);
+        const deps = await appQueryClient.fetchQuery(
+          arrivalFormDependenciesQuery(accountKey, activeCompany),
+        );
         const sends = [
           send,
-          ...sendsPage.sends.filter((item) => item.id !== send.id),
+          ...deps.sends.filter((item) => item.id !== send.id),
         ];
         return {
           kind: "receive",
           sends,
           send,
-          masters: [...parties.records, ...colors.records],
+          masters: deps.masters,
         };
       }
-      const [sendsPage, arrival, parties, colors] = await Promise.all([
-        listJobSendsPage(
-          {
-            company: activeCompany,
-            status: "pending",
-            sort: "date",
-            direction: "desc",
-          },
-          undefined,
-          signal,
+      const [deps, arrival] = await Promise.all([
+        appQueryClient.fetchQuery(
+          arrivalFormDependenciesQuery(accountKey, activeCompany),
         ),
         fetchWorkerArrival(activeCompany, task.id, signal),
-        readMasters("party"),
-        readMasters("color"),
       ]);
       if (
         arrival.record.arrival.companyId !== activeCompany ||
@@ -260,9 +237,9 @@ export function ProcessOverviewTask({
         );
       return {
         kind: "match",
-        sends: sendsPage.sends,
+        sends: deps.sends,
         record: arrival.record,
-        masters: [...parties.records, ...colors.records],
+        masters: deps.masters,
       };
     }
     void load()

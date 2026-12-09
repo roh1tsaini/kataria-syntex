@@ -190,7 +190,13 @@ class PermissionsPlugin : Plugin() {
     @ActivityCallback
     @Suppress("UNUSED_PARAMETER")
     private fun onSettingsReturn(call: PluginCall?, result: ActivityResult) {
-        if (call == null) return
+        // After process recreation Capacitor can deliver the result with no
+        // call. The slot is owned by this thread, so clear it here; leaving
+        // it set would wedge every later permission action in progress.
+        if (call == null) {
+            activeCall = null
+            return
+        }
         finish(call) {
             // Android settings do not supply the permission status in the result.
             if (call.methodName == "request") {

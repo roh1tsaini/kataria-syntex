@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -69,41 +69,63 @@ export function MasterHistoryPage({
     };
   }, [record.id, record.kind, reload]);
 
-  async function restore(version: number) {
-    if (!canRestore || pending.current) return;
-    pending.current = true;
-    const approved = await confirm({
-      title: `Restore version ${version}?`,
-      description:
-        "These details will become a new version. The full history stays available.",
-      confirmLabel: "Restore version",
-    });
-    if (!approved) {
-      pending.current = false;
-      return;
-    }
-    setRestoringVersion(version);
-    setError(null);
-    try {
-      const result = await restoreMasterVersion(record, version);
-      onRestored(result.record);
-      setVersions(null);
-      toastUpdate("Version restored");
-      try {
-        const history = await fetchMasterHistory(result.record);
-        setVersions(history.versions);
-      } catch (cause) {
-        setError(
-          `Version restored. Could not refresh history. ${friendlyError(cause)}`,
-        );
+  const restore = useCallback(
+    async (version: number) => {
+      if (!canRestore || pending.current) return;
+      pending.current = true;
+      const approved = await confirm({
+        title: `Restore version ${version}?`,
+        description:
+          "These details will become a new version. The full history stays available.",
+        confirmLabel: "Restore version",
+      });
+      if (!approved) {
+        pending.current = false;
+        return;
       }
-    } catch (cause) {
-      setError(friendlyError(cause));
-    } finally {
-      pending.current = false;
-      setRestoringVersion(null);
-    }
-  }
+      setRestoringVersion(version);
+      setError(null);
+      try {
+        const result = await restoreMasterVersion(record, version);
+        onRestored(result.record);
+        setVersions(null);
+        toastUpdate("Version restored");
+        try {
+          const history = await fetchMasterHistory(result.record);
+          setVersions(history.versions);
+        } catch (cause) {
+          setError(
+            `Version restored. Could not refresh history. ${friendlyError(cause)}`,
+          );
+        }
+      } catch (cause) {
+        setError(friendlyError(cause));
+      } finally {
+        pending.current = false;
+        setRestoringVersion(null);
+      }
+    },
+    [canRestore, confirm, record, onRestored],
+  );
+
+  // Extract each version's diff fields once per loaded history and lookup
+  // change, so a parent re-render does not re-extract every card.
+  const cards = useMemo(
+    () =>
+      (versions ?? []).map((version, index) => ({
+        version: version.version,
+        kind: version.kind,
+        at: version.at,
+        byName: version.byName,
+        isCurrent: index === 0,
+        before:
+          version.before == null
+            ? version.before
+            : masterFields(version.before, parties, qualities),
+        after: masterFields(version.data, parties, qualities),
+      })),
+    [versions, parties, qualities],
+  );
   const requestBack = () => {
     if (pending.current) return;
     onBack();
@@ -167,24 +189,20 @@ export function MasterHistoryPage({
           </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
-            {versions?.map((version, index) => (
+            {cards.map((card) => (
               <HistoryVersionCard
-                key={version.version}
-                version={version.version}
-                kind={version.kind}
-                at={version.at}
-                byName={version.byName}
-                isCurrent={index === 0}
-                before={
-                  version.before == null
-                    ? version.before
-                    : masterFields(version.before, parties, qualities)
-                }
-                after={masterFields(version.data, parties, qualities)}
+                key={card.version}
+                version={card.version}
+                kind={card.kind}
+                at={card.at}
+                byName={card.byName}
+                isCurrent={card.isCurrent}
+                before={card.before}
+                after={card.after}
                 canRestore={canRestore}
-                restoring={restoringVersion === version.version}
+                restoring={restoringVersion === card.version}
                 mutationPending={saving}
-                onRestore={() => void restore(version.version)}
+                onRestore={restore}
               />
             ))}
           </ol>

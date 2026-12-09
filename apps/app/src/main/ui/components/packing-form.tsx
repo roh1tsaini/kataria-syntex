@@ -73,6 +73,7 @@ import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   convertWeightText,
@@ -619,7 +620,8 @@ export function PackingForm({
   );
 
   const colorsQuery = useQuery({
-    ...masterListQuery(account, "color"),
+    // Picker only: the summary shape leaves recipe JSON on the server.
+    ...masterListQuery(account, "color", { summary: true }),
     enabled: Boolean(account),
   });
   const taresQuery = useQuery({
@@ -790,21 +792,19 @@ export function PackingForm({
     if (autoOpenDetails) setDetailsOpen(true);
   }
 
-  // Serialized once per change instead of on every keystroke render.
   const snapshot = useMemo(
-    () =>
-      JSON.stringify([
-        sourceBatchId,
-        date,
-        lotNo,
-        customerId,
-        colorId,
-        denier,
-        tube.id,
-        boxTare.id,
-        remarks,
-        boxes,
-      ]),
+    () => [
+      sourceBatchId,
+      date,
+      lotNo,
+      customerId,
+      colorId,
+      denier,
+      tube.id,
+      boxTare.id,
+      remarks,
+      boxes,
+    ],
     [
       sourceBatchId,
       date,
@@ -820,7 +820,7 @@ export function PackingForm({
   );
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
-    snapshot !== baseline,
+    isSnapshotDirty(baseline, snapshot),
     onBack,
   );
 
@@ -1005,6 +1005,9 @@ export function PackingForm({
   };
 
   const handleSubmit = () => {
+    // Bind the print request to this submit: spend it now so a failed
+    // validation (or a locked form) never leaves it armed for a later
+    // plain Save.
     const printStickers = printStickersAfterSave.current;
     printStickersAfterSave.current = false;
     if (!canSave || locked) return;
@@ -1792,6 +1795,9 @@ export function PackingForm({
               form="packing-form-fields"
               loading={operationSave.busy === "write"}
               disabled={locked}
+              onClick={() => {
+                printStickersAfterSave.current = false;
+              }}
             >
               {initialDraft ? "Save changes" : "Save packing"}
             </LoadingButton>

@@ -322,14 +322,59 @@ describe("requireAuth burst integration", () => {
       okUpdate(),
       okUpdate(),
     ]);
-    const { ctx } = executionContext();
+    const { ctx, pending } = executionContext();
     const response = await app.request("/api/probe", { headers }, env, ctx);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
     expect(calls()).toBe(1);
+    // Renewal and presence ride waitUntil instead of blocking the request;
+    // both writes still land with their revocation guards.
+    expect(pending).toHaveLength(1);
+    await Promise.all(pending);
     expect(queries).toHaveLength(3);
     expect(queries[1]).toMatch(/^update `sessions`/i);
+    expect(queries[1]).toContain("`revoked_at` is null");
     expect(queries[2]).toMatch(/^update `devices`/i);
+    expect(queries[2]).toContain("`revoked_at` is null");
+  });
+
+  test("a failed renewal write does not fail the authenticated request", async () => {
+    const id = deviceId("renew-fail");
+    const { app, calls } = authenticatedApp();
+    const queries: string[] = [];
+    const fakeFetch: typeof fetch = Object.assign(
+      async (
+        _input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1],
+      ) => {
+        const raw = init?.body;
+        const body: unknown = JSON.parse(typeof raw === "string" ? raw : "{}");
+        const query =
+          typeof body === "object" &&
+          body !== null &&
+          "query" in body &&
+          typeof body.query === "string"
+            ? body.query
+            : "";
+        queries.push(query);
+        if (/^select /i.test(query))
+          return authResponse({
+            deviceId: id,
+            lastSeenAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+          });
+        throw new Error("database unavailable");
+      },
+      { preconnect: () => undefined },
+    );
+    spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
+    const { ctx, pending } = executionContext();
+    const response = await app.request("/api/probe", { headers }, env, ctx);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(calls()).toBe(1);
+    expect(pending).toHaveLength(1);
+    await expect(Promise.all(pending)).resolves.toEqual([undefined]);
+    expect(queries.filter((query) => /^update /i.test(query))).toHaveLength(2);
   });
 
   test("staff with no expiry stays authenticated without renewing a session", async () => {
@@ -344,10 +389,12 @@ describe("requireAuth burst integration", () => {
       }),
       okUpdate(),
     ]);
-    const { ctx } = executionContext();
+    const { ctx, pending } = executionContext();
     const response = await app.request("/api/probe", { headers }, env, ctx);
 
     expect(response.status).toBe(200);
+    expect(pending).toHaveLength(1);
+    await Promise.all(pending);
     expect(queries).toHaveLength(2);
     expect(queries[1]).toMatch(/^update `devices`/i);
   });

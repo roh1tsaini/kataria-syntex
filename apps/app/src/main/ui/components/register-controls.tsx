@@ -1311,13 +1311,25 @@ export function useRegisterWindow<T extends { id: string }>(
     },
     [estimateSize],
   );
+  // Overscan covers at least one extra viewport beyond the visible window:
+  // a fixed item count leaves the tail of a short list (tall phone cards,
+  // a list starting halfway down the screen) unrendered until the person
+  // scrolls, even when the whole list is only a screenful of rows.
+  const overscan = useMemo(
+    () =>
+      8 +
+      (geometry.root && estimateSize > 0
+        ? Math.ceil(geometry.root.clientHeight / estimateSize)
+        : 0),
+    [geometry.root, estimateSize],
+  );
   const virtualizer = useVirtualizer({
     enabled: enabled && geometry.root !== null,
     count: rows.length,
     getScrollElement,
     scrollMargin: geometry.margin,
     estimateSize: getEstimateSize,
-    overscan: 8,
+    overscan,
     // Leave the scroll event free to finish before rendering the next window.
     useFlushSync: false,
     useAnimationFrameWithResizeObserver: true,

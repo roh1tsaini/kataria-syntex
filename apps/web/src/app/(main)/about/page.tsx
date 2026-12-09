@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { cn, products, yarnFamilyLabels } from "@kataria-syntex/shared";
+import { cn } from "@kataria-syntex/shared/cn";
+import { products, yarnFamilyLabels } from "@kataria-syntex/shared/products";
 import { DyeSteps } from "@/components/about/dye-steps";
 import { YearRail } from "@/components/about/year-rail";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";

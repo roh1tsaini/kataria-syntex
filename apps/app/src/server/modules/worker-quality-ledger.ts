@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
 import {
@@ -32,15 +32,23 @@ export async function readWorkerQualityLedger(
   companyId: string,
   workerId: string,
 ): Promise<WorkerQualityLedgerResponse> {
-  const [worker] = await db
-    .select({ id: parties.id, name: parties.name })
-    .from(parties)
-    .where(and(eq(parties.id, workerId), isNull(parties.deletedAt)));
-  const [company] = await db
-    .select({ id: companies.id })
-    .from(companies)
-    .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
-    .limit(1);
+  // Existence first, so an unknown or cross-company worker costs only the
+  // two cheap lookups and never the unbounded send and arrival reads.
+  const [workerRows, companyRows] = await Promise.all([
+    db
+      .select({ id: parties.id, name: parties.name })
+      .from(parties)
+      .where(and(eq(parties.id, workerId), isNull(parties.deletedAt)))
+      .limit(1),
+    db
+      .select({ id: companies.id })
+      .from(companies)
+      .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
+      .limit(1),
+  ]);
+
+  const [worker] = workerRows;
+  const [company] = companyRows;
   if (!company || !worker) throw new JobWorkError("not_found");
 
   const [openingsRows, sendRows, arrivalOutputRows] = await Promise.all([
@@ -59,7 +67,16 @@ export async function readWorkerQualityLedger(
     db
       .select({
         id: jobSends.id,
-        data: jobSends.data,
+        // Only the quality and weight are read, so extract those scalars
+        // instead of shipping the whole send document. A stored JSON null
+        // denier must stay SQL null (plain `json_unquote` returns the text
+        // 'null'), so the batch denier fallback below still applies.
+        denier: sql<
+          string | null
+        >`case when json_type(json_extract(${jobSends.data}, '$.denier')) is null or json_type(json_extract(${jobSends.data}, '$.denier')) = 'NULL' then null else json_unquote(json_extract(${jobSends.data}, '$.denier')) end`,
+        netKg: sql<
+          number | null
+        >`cast(json_extract(${jobSends.data}, '$.netKg') as double)`,
         batchDenier: batches.denier,
       })
       .from(jobSends)
@@ -91,19 +108,11 @@ export async function readWorkerQualityLedger(
   const sendDenierById = new Map<string, string | null>();
   const sends: { quality: string | null; netKg: number }[] = [];
   for (const row of sendRows) {
-    let parsedDenier: string | null = row.batchDenier ?? null;
-    let parsedNetKg = 0;
-    try {
-      const parsed = JSON.parse(row.data) as {
-        denier?: string | null;
-        netKg?: number;
-      };
-      parsedDenier = parsed.denier ?? parsedDenier;
-      if (typeof parsed.netKg === "number" && Number.isFinite(parsed.netKg))
-        parsedNetKg = parsed.netKg;
-    } catch {
-      parsedNetKg = 0;
-    }
+    const parsedDenier: string | null = row.denier ?? row.batchDenier ?? null;
+    const parsedNetKg =
+      typeof row.netKg === "number" && Number.isFinite(row.netKg)
+        ? row.netKg
+        : 0;
     sendDenierById.set(row.id, parsedDenier);
     if (parsedNetKg > 0) {
       sends.push({ quality: parsedDenier, netKg: parsedNetKg });

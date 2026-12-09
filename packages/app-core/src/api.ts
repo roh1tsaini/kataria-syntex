@@ -30,6 +30,7 @@ export class ApiError extends Error {
   get isNetworkError(): boolean {
     return (
       this.code === "network_error" ||
+      this.code === "timeout" ||
       ((this.status === 502 || this.status === 504) &&
         this.code === `http_${this.status}`)
     );
@@ -174,9 +175,16 @@ async function clientHeaders(
   };
 }
 
-/** Network-level failure (server unreachable) → ApiError(0, "network_error"). */
-function networkError(): ApiError {
-  return new ApiError(0, "network_error");
+/**
+ * Transport-level failure (server unreachable, or the request's own timeout
+ * fired) → ApiError(0, code). "timeout" stays a network error for write
+ * reconciliation, but reads can tell it apart and skip the silent retry:
+ * a dropped packet fails fast, a timed-out read already waited once.
+ */
+function networkError(
+  code: "network_error" | "timeout" = "network_error",
+): ApiError {
+  return new ApiError(0, code);
 }
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -308,10 +316,10 @@ export async function api<T>(
   } catch {
     // A caller's own abort is not a network failure. Reporting it as one shows
     // an offline message and invites a retry for work the caller cancelled.
-    // The internal timeout below aborts a different signal, so it still
-    // classifies as network_error.
+    // The internal timeout aborts a different signal; it classifies as
+    // "timeout" so read retries skip a request that already waited in full.
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    throw networkError();
+    throw networkError(ctrl.signal.aborted ? "timeout" : "network_error");
   } finally {
     clearTimeout(timer);
   }

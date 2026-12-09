@@ -20,7 +20,11 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
-import { prefetchRoute } from "@/ui/App";
+import {
+  cancelRouteDataPrefetch,
+  prefetchRoute,
+  prefetchRouteDataSoon,
+} from "@/ui/App";
 import { useCloseOnChoiceOpen } from "./choice-page";
 import "./work-tabs.css";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -38,7 +42,7 @@ import {
   supportsWhatsAppTab,
   whatsAppAccounts,
   type WhatsAppTabBounds,
-} from "@/lib/platform";
+} from "@/lib/platform-whatsapp";
 import { toast } from "@/ui/components/toast";
 import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -291,6 +295,22 @@ export function WorkTabBar({
     knownIds.current = new Set(tabs.map((tab) => tab.id));
   }
   const [closingGhosts, setClosingGhosts] = useState<ClosingTabGhost[]>([]);
+  // The tab that replaces a closed lone tab mounts under the pointer that
+  // just clicked Close. Its first frames carry `data-fresh`, which holds the
+  // close button's hover transition off so the swap stays still; the marker
+  // clears after two frames, once the hover fill has applied instantly.
+  const [freshId, setFreshId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!freshId) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setFreshId(null));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second) cancelAnimationFrame(second);
+    };
+  }, [freshId]);
   const [dropCommitted, setDropCommitted] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -650,6 +670,7 @@ export function WorkTabBar({
     const replacement = useWorkTabs.getState().activeId;
     if (!replacement) return;
     knownIds.current?.add(replacement);
+    setFreshId(replacement);
   }
 
   const renderClosingGhost = (ghost: ClosingTabGhost) => {
@@ -720,6 +741,7 @@ export function WorkTabBar({
               className="work-tab-slot"
               data-work-tab-slot={tab.id}
               data-entering={entering || undefined}
+              data-fresh={tab.id === freshId || undefined}
               data-drag-origin={lifted || undefined}
               onAnimationEnd={(event) => {
                 if (event.target === event.currentTarget)
@@ -897,8 +919,16 @@ export function WorkTabBar({
                       <Menu.Item
                         key={item.to}
                         className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
-                        onMouseEnter={() => prefetchRoute(item.to)}
-                        onFocus={() => prefetchRoute(item.to)}
+                        onMouseEnter={() => {
+                          prefetchRoute(item.to);
+                          prefetchRouteDataSoon(item.to);
+                        }}
+                        onMouseLeave={() => cancelRouteDataPrefetch(item.to)}
+                        onFocus={() => {
+                          prefetchRoute(item.to);
+                          prefetchRouteDataSoon(item.to);
+                        }}
+                        onBlur={() => cancelRouteDataPrefetch(item.to)}
                         onClick={() => {
                           if (atTabLimit || tabWorkBlocked()) return;
                           useWorkTabs
@@ -988,8 +1018,10 @@ function releaseWhatsApp(hosted: RefObject<string | null>) {
   void setWhatsAppTab(null).catch(() => undefined);
 }
 
-// Attribute changes that can show or hide a menu, popup or dialog, or move
-// the sidebar. Pane size and position changes reach the resize observers.
+// Attribute changes that can show or hide a menu, popup or dialog. The
+// sidebar attribute is watched on the shell root itself below instead of
+// through this body-wide list (which stays its fallback if no shell root is
+// mounted). Pane size and position changes reach the resize observers.
 const WATCHED_ATTRIBUTES = [
   "hidden",
   "inert",
@@ -1349,12 +1381,26 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     // The dock slot follows the account name and the waiting note.
     if (pill) resize.observe(pill);
     if (context) resize.observe(context);
+    // The sidebar flag lives on one root element, so watch that element
+    // directly instead of waking the body-wide frame for every sidebar
+    // toggle. `onSidebarChange` runs as a microtask either way; the body
+    // observer below keeps the attribute only as a no-root fallback.
+    const shellRoot = document.querySelector(".app-shell-root");
+    const sidebarMutations = new MutationObserver(onSidebarChange);
+    if (shellRoot) {
+      sidebarMutations.observe(shellRoot, {
+        attributes: true,
+        attributeFilter: ["data-sidebar"],
+      });
+    }
     const mutations = new MutationObserver(mutationFrame.schedule);
     mutations.observe(document.body, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: WATCHED_ATTRIBUTES,
+      attributeFilter: shellRoot
+        ? WATCHED_ATTRIBUTES.filter((name) => name !== "data-sidebar")
+        : WATCHED_ATTRIBUTES,
     });
     window.addEventListener("resize", schedule);
     window.addEventListener("keydown", onKeyDown, true);
@@ -1369,6 +1415,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       mutationFrame.cancel();
       window.clearTimeout(holdTimer);
       resize.disconnect();
+      sidebarMutations.disconnect();
       mutations.disconnect();
       stopFocusReturn();
       window.removeEventListener("resize", schedule);

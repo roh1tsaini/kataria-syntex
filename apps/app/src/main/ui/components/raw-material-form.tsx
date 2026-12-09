@@ -28,6 +28,7 @@ import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Button } from "@/ui/components/ui/button";
@@ -235,7 +236,6 @@ function buildReceiptSnapshot(values: {
   ownerId: string | null;
   lotNo: string;
   notes: string;
-  unit: WeightUnit;
   netText: string;
   grossText: string;
   tareText: string;
@@ -249,13 +249,14 @@ function buildReceiptSnapshot(values: {
   invoiceNo: string;
   creditNoteWithStock: boolean;
 }) {
-  return JSON.stringify([
+  // The kg/g switch is a display choice, not saved data: switching units on
+  // blank weights leaves the saved record identical, so it stays out.
+  return [
     values.date,
     values.supplierId,
     values.ownerId,
     values.lotNo,
     values.notes,
-    values.unit,
     values.netText,
     values.grossText,
     values.tareText,
@@ -268,7 +269,7 @@ function buildReceiptSnapshot(values: {
     values.challanNo,
     values.invoiceNo,
     values.creditNoteWithStock,
-  ]);
+  ];
 }
 
 export function RawMaterialFormPage({
@@ -629,7 +630,6 @@ export function RawMaterialFormPage({
             ownerId: nextOwnerId,
             lotNo: "",
             notes: "",
-            unit,
             netText: "",
             grossText: "",
             tareText: "",
@@ -869,29 +869,50 @@ export function RawMaterialFormPage({
     }
   };
 
-  const snapshot = buildReceiptSnapshot({
-    date,
-    supplierId,
-    ownerId,
-    lotNo,
-    notes,
-    unit,
-    netText,
-    grossText,
-    tareText,
-    bagsText,
-    eachBagText,
-    conesText,
-    boxesText,
-    denier,
-    doNo,
-    challanNo,
-    invoiceNo,
-    creditNoteWithStock,
-  });
+  const snapshot = useMemo(
+    () =>
+      buildReceiptSnapshot({
+        date,
+        supplierId,
+        ownerId,
+        lotNo,
+        notes,
+        netText,
+        grossText,
+        tareText,
+        bagsText,
+        eachBagText,
+        conesText,
+        boxesText,
+        denier,
+        doNo,
+        challanNo,
+        invoiceNo,
+        creditNoteWithStock,
+      }),
+    [
+      date,
+      supplierId,
+      ownerId,
+      lotNo,
+      notes,
+      netText,
+      grossText,
+      tareText,
+      bagsText,
+      eachBagText,
+      conesText,
+      boxesText,
+      denier,
+      doNo,
+      challanNo,
+      invoiceNo,
+      creditNoteWithStock,
+    ],
+  );
   const [baseline, setBaseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
-    canManage && snapshot !== baseline,
+    canManage && isSnapshotDirty(baseline, snapshot),
     onBack,
   );
   const requestBack = () => {

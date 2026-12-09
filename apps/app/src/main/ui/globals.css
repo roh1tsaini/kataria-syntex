@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -135,8 +134,8 @@
 /* Geometry and density belong to the system; skins only change color. */
 :root {
   color-scheme: light;
-  --font-sans: "Inter Variable", sans-serif;
-  --font-heading: "Inter Variable", sans-serif;
+  --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
+  --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
   /* System monospace only: login codes and IDs need distinct 0/O and 1/l
      glyphs, and no extra font download. */
   --font-code:
@@ -905,8 +904,8 @@
 @theme inline {
   --breakpoint-md: 768px;
   --breakpoint-xl: 1280px;
-  --font-sans: "Inter Variable", sans-serif;
-  --font-heading: "Inter Variable", sans-serif;
+  --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
+  --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
   --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
@@ -1050,6 +1049,7 @@
   textarea,
   select {
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   :is(a[href], button, input, select, textarea, [tabindex]):focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);

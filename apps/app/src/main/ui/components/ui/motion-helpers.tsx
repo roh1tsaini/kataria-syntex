@@ -12,15 +12,12 @@ import { cn } from "@/ui/lib/cn";
 import {
   getMotionTiming,
   planPageTransition,
+  reducedMotionList,
   useLiveReducedMotion,
 } from "@/ui/lib/motion";
 
 function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return reducedMotionList()?.matches ?? false;
 }
 
 /**
@@ -33,33 +30,37 @@ function prefersReducedMotion(): boolean {
 const SMALL_VIEW_NODES_PHONE = 400;
 const SMALL_VIEW_NODES_WIDE = 1500;
 
-function isSmallTransitionTarget(element: HTMLElement): boolean {
+/**
+ * The outgoing subtree copied for a transition, or null when it is at or
+ * over the cap (the live collection counts it without cloning). Identity
+ * stripping and the primary-action trim share one selector pass over the
+ * clone: this runs inside the commit that paints the incoming page, so
+ * each extra pass is paid before that frame paints. The list is static,
+ * so removing an action mid-pass cannot skip a later match.
+ */
+function prepareGhostClone(source: HTMLElement): HTMLElement | null {
   const limit = isPhonePresentation()
     ? SMALL_VIEW_NODES_PHONE
     : SMALL_VIEW_NODES_WIDE;
-  return element.getElementsByTagName("*").length < limit;
-}
-
-/** Strips interactive identity from a decorative transition snapshot. */
-function prepareGhostClone(source: HTMLElement): HTMLElement {
+  if (source.getElementsByTagName("*").length >= limit) return null;
   const clone = source.cloneNode(true) as HTMLElement;
   clone.removeAttribute("id");
   clone.removeAttribute("data-work-page");
   clone.setAttribute("aria-hidden", "true");
   clone.inert = true;
-  for (const el of clone.querySelectorAll<HTMLElement>("[id]")) {
-    el.removeAttribute("id");
-  }
-  for (const el of clone.querySelectorAll<HTMLElement>("[data-work-page]")) {
-    el.removeAttribute("data-work-page");
-  }
-  for (const el of clone.querySelectorAll<HTMLElement>("input[name]")) {
-    el.removeAttribute("name");
-  }
-  for (const action of clone.querySelectorAll<HTMLElement>(
-    ".page-primary-action, .page-primary-action-anchor",
+  for (const el of clone.querySelectorAll<HTMLElement>(
+    "[id], [data-work-page], input[name], .page-primary-action, .page-primary-action-anchor",
   )) {
-    action.remove();
+    if (
+      el.classList.contains("page-primary-action") ||
+      el.classList.contains("page-primary-action-anchor")
+    ) {
+      el.remove();
+    } else {
+      el.removeAttribute("id");
+      el.removeAttribute("data-work-page");
+      if (el instanceof HTMLInputElement) el.removeAttribute("name");
+    }
   }
   return clone;
 }
@@ -98,8 +99,6 @@ type PageTransitionStageProps = {
  *   opacity.
  * - A page at or above the element cap (`SMALL_VIEW_NODES_PHONE`) is not
  *   copied: the incoming page slides in at full opacity with no underlay.
- * - Both slides mark the stage with `data-transitioning`, which pauses the
- *   phone header glass while the page moves.
  * - Reduced motion: instant swap.
  */
 export class PageTransitionStage extends Component<PageTransitionStageProps> {
@@ -115,10 +114,8 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
   };
 
   override componentDidMount() {
-    if (typeof window !== "undefined" && window.matchMedia) {
-      this.reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-      this.reducedQuery.addEventListener("change", this.handleReducedChange);
-    }
+    this.reducedQuery = reducedMotionList();
+    this.reducedQuery?.addEventListener("change", this.handleReducedChange);
   }
 
   override componentWillUnmount() {
@@ -133,7 +130,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     this.animations = [];
     this.activeGhost?.remove();
     this.activeGhost = null;
-    delete this.stageRef.current?.dataset.transitioning;
     const frame = this.frameRef.current;
     if (frame) {
       frame.classList.remove("shell-page-push-in");
@@ -164,7 +160,7 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     return {
       kind: plan.kind,
       resetScroll: plan.resetScroll,
-      clone: isSmallTransitionTarget(frame) ? prepareGhostClone(frame) : null,
+      clone: prepareGhostClone(frame),
       prevTopOffset: scrollRect ? frameRect.top - scrollRect.top : 0,
       prevLeftOffset: scrollRect ? frameRect.left - scrollRect.left : 0,
       prevFrameWidth: frameRect.width,
@@ -202,7 +198,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
         snapshot.kind === "push"
           ? "translate3d(18%, 0, 0)"
           : "translate3d(-12%, 0, 0)";
-      stage.dataset.transitioning = "true";
       const frameAnim = frame.animate(
         [{ transform: slideFrom }, { transform: "translate3d(0, 0, 0)" }],
         navTiming,
@@ -243,11 +238,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
       this.clearTransition();
       return;
     }
-
-    // Copied slides mark the stage exactly as the clone-less slide above does,
-    // so `shell.css` pauses the header glass for every phone push and pop.
-    // `clearTransition()` drops the mark.
-    stage.dataset.transitioning = "true";
 
     if (snapshot.kind === "push") {
       ghost.style.zIndex = "1";
@@ -344,11 +334,25 @@ type ViewSwitchSnapshot = {
   animateHeight: boolean;
 };
 
-/** The phone presentation applies below 768px, as CSS and `useFormFactor` do. */
+/**
+ * The phone presentation applies below 768px, as CSS and `useFormFactor`
+ * do. The query list is cached on the `matchMedia` reference, as
+ * `reducedMotionList` does: this runs in the same commit as the clone, and
+ * a fresh list per call is pure allocation.
+ */
+let cachedMatchMediaFn: typeof window.matchMedia | null = null;
+let cachedPhoneList: MediaQueryList | null = null;
+
 function isPhonePresentation(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
-    return false;
-  return !window.matchMedia("(min-width: 768px)").matches;
+  const matchMedia =
+    typeof window === "undefined" || typeof window.matchMedia !== "function"
+      ? null
+      : window.matchMedia;
+  if (matchMedia !== cachedMatchMediaFn) {
+    cachedMatchMediaFn = matchMedia;
+    cachedPhoneList = matchMedia ? matchMedia("(min-width: 768px)") : null;
+  }
+  return cachedPhoneList ? !cachedPhoneList.matches : false;
 }
 
 /**
@@ -373,10 +377,8 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
   };
 
   override componentDidMount() {
-    if (typeof window !== "undefined" && window.matchMedia) {
-      this.reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-      this.reducedQuery.addEventListener("change", this.handleReducedChange);
-    }
+    this.reducedQuery = reducedMotionList();
+    this.reducedQuery?.addEventListener("change", this.handleReducedChange);
   }
 
   private clearTransition() {
@@ -410,12 +412,12 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     // crossfade clone, and only a small wide view also holds its outgoing
     // height for the morph.
     const phone = isPhonePresentation();
-    const small = isSmallTransitionTarget(content);
+    const clone = prepareGhostClone(content);
     return {
-      clone: small ? prepareGhostClone(content) : null,
+      clone,
       height: host.getBoundingClientRect().height,
       scrollTop: scroll ? scroll.scrollTop : null,
-      animateHeight: !phone && small,
+      animateHeight: !phone && clone !== null,
     };
   }
 

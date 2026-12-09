@@ -21,7 +21,11 @@ import {
   type ReactNode,
 } from "react";
 import { Drawer } from "@base-ui/react/drawer";
-import { prefetchRoute } from "@/ui/App";
+import {
+  cancelRouteDataPrefetch,
+  prefetchRoute,
+  prefetchRouteDataSoon,
+} from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { Calculator, Search } from "lucide-react";
 import { useNetworkState } from "@kataria-syntex/app-core/network";
@@ -30,12 +34,14 @@ import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import {
   desktopWindow,
-  onWhatsAppCommand,
   supportsFloatingCalculator,
-  supportsWhatsAppTab,
   supportsWorkTabs,
-  type WhatsAppCommand,
 } from "@/lib/platform";
+import {
+  onWhatsAppCommand,
+  supportsWhatsAppTab,
+  type WhatsAppCommand,
+} from "@/lib/platform-whatsapp";
 import { useShell } from "@/store/shell";
 import { WHATSAPP_TAB_PATH, useWorkTabs } from "@/store/work-tabs";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
@@ -87,6 +93,7 @@ import {
 import {
   ChoiceScope,
   PageLauncher,
+  preloadSearchDialog,
   useChoiceHost,
   useCloseOnChoiceOpen,
   type SearchFilterId,
@@ -158,8 +165,16 @@ const RouteLinks = memo(function RouteLinks({
         key={item.to}
         to={item.to}
         end={item.end}
-        onPointerEnter={() => prefetchRoute(item.to)}
-        onFocus={() => prefetchRoute(item.to)}
+        onPointerEnter={() => {
+          prefetchRoute(item.to);
+          prefetchRouteDataSoon(item.to);
+        }}
+        onPointerLeave={() => cancelRouteDataPrefetch(item.to)}
+        onFocus={() => {
+          prefetchRoute(item.to);
+          prefetchRouteDataSoon(item.to);
+        }}
+        onBlur={() => cancelRouteDataPrefetch(item.to)}
         onClick={(event) => {
           if (blockWorkNavigation()) {
             event.preventDefault();
@@ -897,6 +912,7 @@ function Shell({
     trigger?: HTMLElement | null,
     initialFilter: SearchFilterId = "all",
   ) {
+    preloadSearchDialog();
     if (hasPendingSave()) {
       toastError(PENDING_SAVE_BLOCK_COPY);
       return;
@@ -1633,6 +1649,8 @@ function Shell({
                       <button
                         type="button"
                         onClick={(event) => openSearch(event.currentTarget)}
+                        onPointerEnter={preloadSearchDialog}
+                        onFocus={preloadSearchDialog}
                         aria-label="Search"
                         title="Search (Ctrl or Cmd + K)"
                         className="shell-search-trigger"
@@ -2083,6 +2101,8 @@ function Shell({
                             className="shell-search-trigger"
                             aria-label="Search"
                             onClick={(event) => openSearch(event.currentTarget)}
+                            onPointerEnter={preloadSearchDialog}
+                            onFocus={preloadSearchDialog}
                           >
                             <Search aria-hidden />
                             <span>Search</span>
