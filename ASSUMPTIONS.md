@@ -19,6 +19,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** Rohit asked to remove extra complexity and make the app easier to use without waiting for answers.
   - **Undo:** each individual simplification is listed separately below.
 - **Decision:** when one model hits its usage limit, its unfinished work moves to the fallback model at the highest thinking level and is checked by the next review pass instead of pausing.
+  - **No longer applies:** the model roster in [AI models](AI-MODELS.md) has one model and no fallback, so work pauses and Rohit is asked when it hits its usage limit.
   - **Why:** Rohit asked for uninterrupted progress without stopping to ask about model switches.
   - **Undo:** pause work whenever a model hits its limit.
 
