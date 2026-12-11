@@ -1,7 +1,13 @@
 import babelParser from "@babel/eslint-parser";
+import next from "@next/eslint-plugin-next";
+import react from "eslint-plugin-react";
+import reactHooks from "eslint-plugin-react-hooks";
+import jsxA11y from "eslint-plugin-jsx-a11y";
+import globals from "globals";
 
-export const javascriptFiles = "**/*.{js,mjs,cjs}";
-export const typescriptFiles = "**/*.{ts,tsx}";
+const javascriptFiles = "**/*.{js,mjs,cjs}";
+const typescriptFiles = "**/*.{ts,tsx}";
+const sourceFiles = [javascriptFiles, typescriptFiles];
 
 const sourceRules = {
   "no-debugger": "error",
@@ -9,7 +15,7 @@ const sourceRules = {
   "no-unsafe-finally": "error",
 };
 
-export const javascript = {
+const javascript = {
   files: [javascriptFiles],
   rules: {
     ...sourceRules,
@@ -21,7 +27,7 @@ export const javascript = {
 // Babel parses TypeScript syntax independently of the compiler.
 // ESLint's core scope rules miss TypeScript type references with this parser.
 // `bun run typecheck` owns type checking and TypeScript name resolution.
-export const typescript = {
+const typescript = {
   files: [typescriptFiles],
   languageOptions: {
     parser: babelParser,
@@ -37,7 +43,7 @@ export const typescript = {
   rules: sourceRules,
 };
 
-export const tsx = {
+const tsx = {
   files: ["**/*.tsx"],
   languageOptions: {
     parserOptions: {
@@ -100,5 +106,81 @@ export const appCorePackage = {
     ],
   },
 };
+
+// Browser globals, the automatic JSX runtime and the detected React version,
+// which every React preset below starts from.
+function reactEnvironment(plugins) {
+  return {
+    files: sourceFiles,
+    plugins,
+    languageOptions: {
+      ecmaVersion: "latest",
+      globals: { ...globals.browser, ...globals.node },
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+      },
+    },
+    settings: {
+      react: { version: "detect" },
+    },
+  };
+}
+
+// The presets every workspace config extends: a config passes only what
+// differs, so no two apps repeat a rule body. ESLint resolves the plugins
+// imported above from this file, which sits at the root where `bunfig.toml`
+// hoists them.
+export function baseApp({ ignores = [] } = {}) {
+  return [{ ignores }, javascript, typescript];
+}
+
+// A browser React app: the base preset, the TSX parser, then the React and
+// jsx-a11y rule sets. `rules` holds the app's own overrides, applied last.
+export function reactApp({ ignores = [], rules = {} } = {}) {
+  return [
+    ...baseApp({ ignores }),
+    tsx,
+    {
+      ...reactEnvironment({ react, "jsx-a11y": jsxA11y }),
+      rules: {
+        ...react.configs.flat.recommended.rules,
+        ...jsxA11y.configs.recommended.rules,
+        "react/react-in-jsx-scope": "off",
+        ...rules,
+      },
+    },
+  ];
+}
+
+// A Next.js app: the base preset, the TSX parser, then the Next, React,
+// react-hooks and jsx-a11y rule sets.
+export function nextApp({ ignores = [] } = {}) {
+  return [
+    ...baseApp({ ignores }),
+    tsx,
+    {
+      ...reactEnvironment({
+        "@next/next": next,
+        react,
+        "react-hooks": reactHooks,
+        "jsx-a11y": jsxA11y,
+      }),
+      rules: {
+        ...next.configs.recommended.rules,
+        ...next.configs["core-web-vitals"].rules,
+        ...react.configs.flat.recommended.rules,
+        ...reactHooks.configs.flat.recommended.rules,
+        ...jsxA11y.configs.recommended.rules,
+        "react/react-in-jsx-scope": "off",
+      },
+    },
+    // prop-types checks runtime values, which the TypeScript sources have by
+    // signature.
+    {
+      files: [typescriptFiles],
+      rules: { "react/prop-types": "off" },
+    },
+  ];
+}
 
 export default [javascript, typescript, tsx, sharedPackage, appCorePackage];

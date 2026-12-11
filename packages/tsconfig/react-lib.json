@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "React Library",
+  "extends": "./base.json",
+  "compilerOptions": {
+    // fetch, Blob, AbortController and timers for the shared client, which
+    // leaves window, document and storage to its platform adapter. The Android
+    // build scripts run on the same set under Bun.
+    "lib": ["dom", "esnext"],
+    // Bun types cover the package tests and the Android build scripts.
+    "types": ["bun"],
+    "jsx": "react-jsx",
+    "verbatimModuleSyntax": true
+  }
+}

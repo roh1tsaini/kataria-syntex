@@ -1,13 +1,4 @@
 {
-  "extends": "@kataria-syntex/tsconfig/base.json",
-  "compilerOptions": {
-    // The shared client uses fetch, Blob, AbortController and timers.
-    // The platform adapter owns window, document and storage access.
-    "lib": ["dom", "esnext"],
-    // Bun types also cover the package's tests.
-    "types": ["bun"],
-    "jsx": "react-jsx",
-    "verbatimModuleSyntax": true
-  },
+  "extends": "@kataria-syntex/tsconfig/react-lib.json",
   "include": ["src/**/*"]
 }

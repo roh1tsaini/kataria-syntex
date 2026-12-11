@@ -1,7 +1,6 @@
 {
-  "extends": "@kataria-syntex/tsconfig/nextjs.json",
+  "extends": "@kataria-syntex/tsconfig/next-app.json",
   "compilerOptions": {
-    "types": ["bun"],
     "paths": {
       "@/*": ["./src/*"]
     }

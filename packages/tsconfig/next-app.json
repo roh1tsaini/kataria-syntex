@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Next.js App",
+  "extends": "./nextjs.json",
+  // `paths` and `include` stay in each app: TypeScript resolves both against
+  // the file that declares them, so a shared preset cannot carry them.
+  "compilerOptions": {
+    // The site scripts and tests run under Bun.
+    "types": ["bun"]
+  }
+}
