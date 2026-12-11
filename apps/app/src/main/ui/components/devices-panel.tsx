@@ -18,7 +18,6 @@ import {
 } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   Empty,
   EmptyDescription,
@@ -26,6 +25,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -233,35 +233,6 @@ function DevicesPanelSkeleton({ phone }: { phone: boolean }) {
   );
 }
 
-/** Keeps a standalone retry above any sessions already on screen. */
-function LoadErrorNotice({
-  message,
-  loading,
-  onRetry,
-}: {
-  message: string;
-  loading: boolean;
-  onRetry: () => void;
-}) {
-  return (
-    <ScreenNotice
-      tone="error"
-      action={
-        <LoadingButton
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          loading={loading}
-        >
-          Try again
-        </LoadingButton>
-      }
-    >
-      {message}
-    </ScreenNotice>
-  );
-}
-
 /** Signed-in devices list for the Devices page, the surface's one home. */
 export function DevicesPanel() {
   const phone = useFormFactor();
@@ -349,7 +320,7 @@ export function DevicesPanel() {
         {loadError && (
           <LoadErrorNotice
             message={loadError}
-            loading={loading}
+            busy={loading}
             onRetry={() => void load()}
           />
         )}

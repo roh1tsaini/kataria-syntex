@@ -647,8 +647,22 @@ test("vite splits boot from overlays and hashes the theme script", () => {
   // The record-history cards own their chunk, so a form that mounts one
   // picker never downloads the diff and version code.
   const historyView = enclosingBlock(viteConfig, 'name: "history-view"');
-  expect(historyView).toContain("history-(?:diff|comparison|version-card)");
+  expect(historyView).toContain(
+    "history-(?:diff|comparison|version-card|empty)",
+  );
   expect(historyView).toContain("minSize: 0");
+  // Only those three modules ride in the chunk. Capturing their dependencies
+  // put a shared format helper and one icon inside it, so every page that read
+  // them imported the history chunk.
+  expect(historyView).toContain("includeDependenciesRecursively: false");
+  // The motion primitives the history card reads have their own chunk, claimed
+  // ahead of the history group, because the shell, Home, the board and the
+  // form chunks all read them.
+  const shellMotion = enclosingBlock(viteConfig, 'name: "shell-motion"');
+  expect(shellMotion).toContain("motion-helpers");
+  expect(viteConfig.indexOf('name: "shell-motion"')).toBeLessThan(
+    viteConfig.indexOf('name: "history-view"'),
+  );
   const formFields = enclosingBlock(viteConfig, 'name: "ui-form-fields"');
   expect(formFields).not.toContain("history-");
 

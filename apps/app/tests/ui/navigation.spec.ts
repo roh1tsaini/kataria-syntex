@@ -6,6 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
+import { serveDemoApi } from "./fixtures/demo-api";
 
 test.use({ reducedMotion: "no-preference" });
 
@@ -259,19 +260,7 @@ function expectSettledClose(frames: NavFrame[]) {
 
 test.beforeEach(async ({ page }) => {
   const api = createDemoApi();
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const response = await api.request(request.url(), {
-      method: request.method(),
-      headers: { "Content-Type": "application/json" },
-      body: request.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: response.status,
-      contentType: "application/json",
-      body: await response.text(),
-    });
-  });
+  await serveDemoApi(page, api);
   await page.goto("/raw-material");
   await expect(
     page.getByRole("heading", { name: "Raw material", exact: true }),

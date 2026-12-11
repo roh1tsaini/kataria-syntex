@@ -220,7 +220,7 @@ jobs:
           else
             echo "No scripts/ci tests to run."
           fi
-          bunx eslint scripts/ci
+          bunx eslint scripts
           bun scripts/ci/check-workflow-yaml.ts
 
       # The guard reads every tracked file, so it runs before the format steps
@@ -329,7 +329,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.run_status == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -345,6 +345,17 @@ jobs:
       - name: Build the status app
         working-directory: apps/status
         run: bun run build
+
+      - name: Install Chromium for the status page checks
+        uses: ./.github/actions/setup-playwright
+        with:
+          working-directory: apps/status
+
+      # The suite serves the page itself with Vite on port 1430, so it needs no
+      # deployed Worker.
+      - name: Status page browser checks
+        working-directory: apps/status
+        run: bun --no-env-file run test:ui
 
   app-tests:
     name: "App unit, API and database contracts"

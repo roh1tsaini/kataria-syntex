@@ -582,7 +582,7 @@ export function PickerField({
           className="picker-create-option"
           data-only-option={ids.length === 1 || undefined}
         >
-          {creating ? <Spinner aria-label="Adding" /> : <Plus aria-hidden />}
+          {creating ? <Spinner aria-label="Adding…" /> : <Plus aria-hidden />}
           <span className="min-w-0 flex-1 whitespace-normal wrap-anywhere">
             {creating ? "Adding…" : `Add “${typedName}”`}
           </span>

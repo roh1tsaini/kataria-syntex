@@ -267,6 +267,10 @@ type ClosingTabGhost = {
   isLast: boolean;
 };
 
+/** The fallback that retires a closing ghost when its `animationend` never
+ *  arrives, for example in a backgrounded window. */
+const TAB_GHOST_FALLBACK_MS = 150;
+
 export function WorkTabBar({
   tabs,
   activeId,
@@ -644,7 +648,10 @@ export function WorkTabBar({
         // animationend, for example in a backgrounded window.
         ghostTimers.current.set(
           ghost.id,
-          window.setTimeout(() => removeGhost(ghost.id), duration + 150),
+          window.setTimeout(
+            () => removeGhost(ghost.id),
+            duration + TAB_GHOST_FALLBACK_MS,
+          ),
         );
       }
     }

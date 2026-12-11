@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   readOperationHistory,
@@ -22,15 +21,9 @@ import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Skeleton } from "@/ui/components/motion";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { challanFields, packingFields, type DiffField } from "./history-diff";
+import { HistoryEmpty } from "./history-empty";
 import { HistoryVersionCard } from "./history-version-card";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
@@ -219,17 +212,7 @@ export function OperationHistoryPage({
             ))}
           </div>
         ) : query.data.versions.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <RotateCcwClock aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>No saved changes yet</EmptyTitle>
-              <EmptyDescription>
-                Changes to this record appear here as they are saved.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <HistoryEmpty />
         ) : (
           <ol className="flex flex-col gap-3">
             {cards.map((card) => (

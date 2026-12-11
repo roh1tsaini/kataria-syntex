@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastUpdate } from "@kataria-syntex/app-core/toast";
@@ -12,18 +11,12 @@ import { fetchMasterHistory, restoreMasterVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { WorkPage } from "@/ui/components/work-page";
 import { masterFields } from "./history-diff";
+import { HistoryEmpty } from "./history-empty";
 import { HistoryVersionCard } from "./history-version-card";
 import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
 export function MasterHistoryPage({
@@ -180,17 +173,7 @@ export function MasterHistoryPage({
             ))}
           </div>
         ) : versions?.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <RotateCcwClock aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>No saved changes yet</EmptyTitle>
-              <EmptyDescription>
-                Changes to this record appear here as they are saved.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <HistoryEmpty />
         ) : (
           <ol className="flex flex-col gap-3">
             {cards.map((card) => (

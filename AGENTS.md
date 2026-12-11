@@ -165,7 +165,7 @@
 - Run full root gates (`bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`) for releases or broad changes.
 - Run builds, browser tests and other heavy checks locally whenever the change needs them, alongside sub-agents.
 - Check changed-file formatting with `bunx prettier --check`; report unrelated failures.
-- Android sync and APK builds (`apps/android`), Electron packaging (`electron:package`), and Playwright browser suites (`test:e2e`, `test:ui`, `test:all`) run locally on this machine. Install the Playwright Chromium browser, Android SDK and Electron packaging tools a run needs, and report anything that cannot run here.
+- Android sync and APK builds (`apps/android`), Electron packaging (`electron:package`), and the Playwright browser suites (`bun run test:e2e` and `bun run test:all` at the root, `test:ui` in `apps/status`) run locally on this machine. Install the Playwright Chromium browser, Android SDK and Electron packaging tools a run needs, and report anything that cannot run here.
 - When Electron or Android shells are affected, run local `typecheck`, `lint`, `apps/app` `build:electron` (for Electron main and preload bundles), packaging, Android sync and APK assembly, and the Playwright browser tests for those shells.
 - Device motion, camera, install and physical layout: report `user-verified pending`.
 - Docs-only: check formatting, scope and edited tooling config, and verify that:
@@ -179,44 +179,47 @@
 
 **3. Commands**
 
-| Directory      | Command                                                                 | Purpose                                         |
-| -------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
-| Root           | `bun install`                                                           | Install and refresh lockfile                    |
-| Root           | `bun run dev`                                                           | All dev servers                                 |
-| Root           | `bun run dev:web` / `bun run dev:app`                                   | Targeted dev server                             |
-| Root           | `bun run dev:docs` / `bun run build:docs`                               | Shared-document site dev server / build         |
-| Root           | `bun run dev:demo`                                                      | Local app UI demo without sign-in               |
-| Root           | `bun run build`                                                         | Production build gate                           |
-| Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                  |
-| Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                             |
-| Root           | `bun run test` / `bun run test:coverage`                                | Every workspace suite / app unit, API, coverage |
-| Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests                       |
-| Root           | `bun run format:check`                                                  | Formatting gate                                 |
-| Root           | `bun run format`                                                        | Format repo; only when scope permits            |
-| Root           | `bun run check:text`                                                    | Reject the em dash (U+2014) in tracked files    |
-| Root           | `bun run check:updates`                                                 | Check for package updates when requested        |
-| Root           | `bun run prepare`                                                       | Install Husky hooks                             |
-| `apps/app`     | `bun run dev`                                                           | Vite port 1420; API proxy port 3000             |
-| `apps/app`     | `bun run dev:demo`                                                      | Sample-data UI demo, port 1421                  |
-| `apps/app`     | `bun run dev:server`                                                    | Workerd API port 3000                           |
-| `apps/app`     | `bun run electron:dev`                                                  | Electron with Vite                              |
-| `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in  |
-| `apps/app`     | `bun run build`                                                         | Renderer bundle                                 |
-| `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                        |
-| `apps/app`     | `bun run electron:package`                                              | Desktop installers                              |
-| `apps/app`     | `bun run typecheck` / `bun run lint`                                    | App, server and Electron checks                 |
-| `apps/app`     | `bun run db:generate` / `bun run db:migrate`                            | Generate or apply TiDB migrations               |
-| `apps/app`     | `bun run test:db`                                                       | Database and auth driver contract tests         |
-| `apps/app`     | `bun run test:e2e`                                                      | Playwright UI and E2E checks                    |
-| `apps/app`     | `bun run icons`                                                         | Generate app icons                              |
-| `apps/web`     | `bun run dev` / `bun run preview`                                       | Next.js dev port 3000 / Wrangler Worker preview |
-| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` / `bun run test` | Website static export, gates and tests          |
-| `apps/android` | `bun run build:web:apk`                                                 | Renderer with APK API origin                    |
-| `apps/android` | `bun run build:web`                                                     | Plain renderer build                            |
-| `apps/android` | `bun run sync`                                                          | APK renderer build and sync                     |
-| `apps/android` | `bun run open`                                                          | Android Studio                                  |
-| `apps/android` | `bun run build:apk`                                                     | Sync and release Gradle APK build               |
-| `apps/android` | `bun run typecheck` / `bun run lint`                                    | Android shell checks                            |
+| Directory      | Command                                                                 | Purpose                                                         |
+| -------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Root           | `bun install`                                                           | Install and refresh lockfile                                    |
+| Root           | `bun run dev`                                                           | All dev servers                                                 |
+| Root           | `bun run dev:web` / `bun run dev:app`                                   | Targeted dev server                                             |
+| Root           | `bun run dev:docs` / `bun run build:docs`                               | Shared-document site dev server / build                         |
+| Root           | `bun run dev:demo`                                                      | Local app UI demo without sign-in                               |
+| Root           | `bun run build`                                                         | Production build gate                                           |
+| Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                                  |
+| Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                                             |
+| Root           | `bun run test` / `bun run test:coverage`                                | Every workspace suite / app unit, API, coverage                 |
+| Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests                                       |
+| Root           | `bun run format:check`                                                  | Formatting gate                                                 |
+| Root           | `bun run format`                                                        | Format repo; only when scope permits                            |
+| Root           | `bun run check:text`                                                    | Reject the em dash (U+2014) in tracked files                    |
+| Root           | `bun run check:updates`                                                 | Check for package updates when requested                        |
+| Root           | `bun run prepare`                                                       | Install Husky hooks                                             |
+| `apps/app`     | `bun run dev`                                                           | Vite port 1420; API proxy port 3000                             |
+| `apps/app`     | `bun run dev:demo`                                                      | Sample-data UI demo, port 1421                                  |
+| `apps/app`     | `bun run dev:server`                                                    | Workerd API port 3000                                           |
+| `apps/app`     | `bun run electron:dev`                                                  | Electron with Vite                                              |
+| `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in                  |
+| `apps/app`     | `bun run build`                                                         | Renderer bundle                                                 |
+| `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                                        |
+| `apps/app`     | `bun run electron:package`                                              | Desktop installers                                              |
+| `apps/app`     | `bun run typecheck` / `bun run lint`                                    | App, server and Electron checks                                 |
+| `apps/app`     | `bun run db:generate` / `bun run db:migrate`                            | Generate or apply TiDB migrations                               |
+| `apps/app`     | `bun run test:db`                                                       | Database and auth driver contract tests                         |
+| `apps/app`     | `bun run test:e2e`                                                      | Playwright UI and E2E checks                                    |
+| `apps/app`     | `bun run icons`                                                         | Generate app icons                                              |
+| `apps/web`     | `bun run dev` / `bun run preview`                                       | Next.js dev port 3000 / Wrangler Worker preview                 |
+| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` / `bun run test` | Website static export, gates and tests                          |
+| `apps/status`  | `bun run dev` / `bun run build`                                         | Status page dev server / static build                           |
+| `apps/status`  | `bun run test` / `bun run test:ui`                                      | Collector, summary, Worker and D1 tests / Playwright page tests |
+| `apps/status`  | `bun run typecheck` / `bun run lint`                                    | Worker, page and test project checks                            |
+| `apps/android` | `bun run build:web:apk`                                                 | Renderer with APK API origin                                    |
+| `apps/android` | `bun run build:web`                                                     | Plain renderer build                                            |
+| `apps/android` | `bun run sync`                                                          | APK renderer build and sync                                     |
+| `apps/android` | `bun run open`                                                          | Android Studio                                                  |
+| `apps/android` | `bun run build:apk`                                                     | Sync and release Gradle APK build                               |
+| `apps/android` | `bun run typecheck` / `bun run lint`                                    | Android shell checks                                            |
 
 - Website and API dev servers share a port; run separately when needed.
 - Husky pre-commit: the em dash guard, lint-staged; typecheck unless only Markdown or hook scripts changed.
@@ -333,7 +336,7 @@
 
 - Imports: the business app and the API import `@kataria-syntex/shared` code by subpath (`@kataria-syntex/shared/orders`), never the root barrel; the business app imports `@kataria-syntex/app-core` the same way. Import Zod by name (`object`, `string`, `enum as zEnum`), never the `z` namespace, so unused schema helpers tree-shake. ESLint enforces both.
 - `packages/shared`: Keep `"sideEffects": false` accurate. Put client-used pure helpers and constants in Zod-free modules separate from top-level schemas so unused schemas tree-shake from app and website bundles.
-- Business app boot: the base-ui and floating-ui modules the first paint reaches ride inside `shell-shared`; the overlay families (`vendor-overlay-dialog`, `vendor-overlay-drawer`, `vendor-overlay-select`, `vendor-overlay-menu`), their catch-all `vendor-ui-overlays`, `ui-form-fields`, `history-view`, `ui-forms`, `vendor-zod` and the `register-queries` group stay off the sign-in first paint (the shell may still statically reach the drawer family and the form-fields chunk), and `vendor-data` holds queries and Zustand only, never a virtualizer. `shell-shared` (priority 30, so its eager modules claim their dependencies before the field groups) carries the boot core only: the Android installer and download-target detection live in the adapter-owned lazy modules `lib/platform-android.ts` and `lib/platform-download.ts` (the WhatsApp bridge in `lib/platform-whatsapp.ts` rides the shell graph via `supportsWhatsAppTab`), and the updates store loads after mount. Nav hover/focus preloads chunks immediately but seeds register data only after a 250 ms dwell (`prefetchRouteDataSoon` in `ui/App.tsx`). `public/theme-init.js` ships as a hashed `assets/theme-init-*.js` injected at the end of `<head>` (the `public/` copy stays as the source the dev server and the test fixtures read, and a production build drops it from the output), and a build with `APP_URL` set also emits API-origin `preconnect`/`dns-prefetch` hints. `worker: { format: "es" }` plus the dynamic `jsqr` import in `qr-reader-worker.ts` keeps one copy of the decoder (the worker owns it; there is no main-thread fallback). Keep the Rolldown chunk groups in `apps/app/vite.config.ts` (`minSize: 0`, so helpers and icons inline instead of becoming many tiny requests). Lazy-load secondary dialogs, including update, thin creation, QR tools, the wide Search dialog, the company and appearance menus, keep them out of initial modulepreload tags, and keep `keyboard-inset` in `shell-shared`.
+- Business app boot: the base-ui and floating-ui modules the first paint reaches ride inside `shell-shared`; the overlay families (`vendor-overlay-dialog`, `vendor-overlay-drawer`, `vendor-overlay-select`, `vendor-overlay-menu`), their catch-all `vendor-ui-overlays`, `ui-form-fields`, `shell-motion`, `history-view`, `ui-forms`, `vendor-zod` and the `register-queries` group stay off the sign-in first paint (the shell may still statically reach the drawer family and the form-fields chunk), and `vendor-data` holds queries and Zustand only, never a virtualizer. `shell-shared` (priority 30, so its eager modules claim their dependencies before the field groups) carries the boot core only: the Android installer and download-target detection live in the adapter-owned lazy modules `lib/platform-android.ts` and `lib/platform-download.ts` (the WhatsApp bridge in `lib/platform-whatsapp.ts` rides the shell graph via `supportsWhatsAppTab`), and the updates store loads after mount. Nav hover/focus preloads chunks immediately but seeds register data only after a 250 ms dwell (`prefetchRouteDataSoon` in `ui/App.tsx`). `public/theme-init.js` ships as a hashed `assets/theme-init-*.js` injected at the end of `<head>` (the `public/` copy stays as the source the dev server and the test fixtures read, and a production build drops it from the output), and a build with `APP_URL` set also emits API-origin `preconnect`/`dns-prefetch` hints. `worker: { format: "es" }` plus the dynamic `jsqr` import in `qr-reader-worker.ts` keeps one copy of the decoder (the worker owns it; there is no main-thread fallback). Keep the Rolldown chunk groups in `apps/app/vite.config.ts` (`minSize: 0`, so helpers and icons inline instead of becoming many tiny requests). Lazy-load secondary dialogs, including update, thin creation, QR tools, the wide Search dialog, the company and appearance menus, keep them out of initial modulepreload tags, and keep `keyboard-inset` in `shell-shared`.
 - Business app: Declare only the required `latin` and `latin-ext` font subsets with explicit `@font-face` rules. Do not import full multi-script Fontsource stylesheets into the bundle or APK.
 - Business app: Follow the shared CSS/WAAPI motion contract in `apps/app/design.md` Section 3.2; do not add `motion/react` or other heavy animation runtimes.
 - Business app: Keep overlay and floating-chrome backdrop blur bounded to visible controls and disabled when hidden or under reduced transparency or contrast; see `apps/app/design.md` Sections 2.0 and 3.0 for exact blur values.

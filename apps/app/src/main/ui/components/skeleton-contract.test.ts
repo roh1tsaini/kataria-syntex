@@ -793,6 +793,22 @@ test("public pages and the Android permission list keep their chrome real", () =
       `the sign-in frame mirrors the ${step} step copy`,
     ).toBe(loaded.description);
   }
+  // The waiting line is the page's own first frame, so the spinner size and
+  // the token spacing are the loaded block's, not a second style that jumps on
+  // handoff.
+  const waitingBlock =
+    'className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"';
+  for (const [frame, source] of [
+    ["the sign-in frame", auth],
+    ["the loaded sign-in page", loadedSteps],
+  ] as const) {
+    expect(source, `${frame} waits in the shared status block`).toContain(
+      waitingBlock,
+    );
+    expect(source, `${frame} waits with the default spinner`).toContain(
+      "<Spinner aria-hidden />",
+    );
+  }
 
   const download = componentSource(
     publicSource,

@@ -90,18 +90,13 @@ import {
   searchAndSettle,
 } from "./fixtures/app";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
-import { switchView } from "./fixtures/kanban";
+import { openColumn as openBoardColumn, switchView } from "./fixtures/kanban";
 import { signInAsStaff } from "./fixtures/staff-route";
 import type { Page } from "@playwright/test";
 
-async function openColumn(page: Page, isMobile: boolean, name: string) {
-  const board = page.getByRole("region", { name: "Raw material board" });
-  if (isMobile) {
-    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
-    return board.getByRole("tabpanel", { name, exact: true });
-  }
-  return board.getByRole("region", { name, exact: true });
-}
+/** Binds this board's name so call sites read the column by heading. */
+const openColumn = (page: Page, isMobile: boolean, name: string) =>
+  openBoardColumn(page, isMobile, "Raw material board", name);
 
 test("board and list keep criteria and show recorded stock states", async ({
   page,

@@ -375,7 +375,9 @@ function applyPath(draft: EffectsDraft, file: string): void {
     draft.checkHooks = true;
     return;
   }
-  if (file.startsWith(".github/") || file.startsWith("scripts/ci/")) {
+  // The root scripts folder is the CI toolchain, and the `checks` job lints
+  // and tests it, so a change anywhere in it reruns those lanes.
+  if (file.startsWith(".github/") || file.startsWith("scripts/")) {
     applyCiPath(draft, file);
     return;
   }

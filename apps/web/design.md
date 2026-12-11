@@ -243,7 +243,7 @@ Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from 
 
 ## 8. Public status page
 
-- Behavior, public access and monitored services are owned by [spec.md](../app/spec.md) Section 7. The implementation lives in [apps/status](../status); deployment and provider verification remain pending.
+- Behavior, public access and monitored services are owned by [spec.md](../app/spec.md#part-2---tech). The implementation lives in [apps/status](../status); deployment and provider verification remain pending.
 - Use Kataria Syntex branding and the shared brand/type tokens: quiet grouped service panels with clear visitor-facing service names (never repo paths) and 90-day uptime bars. Do not add external status SaaS providers or integrations.
 - Tokens: [style.css](../status/src/style.css) repeats the `ink-blue` values from [brand.css](src/app/brand.css) and the type scale from [globals.css](src/app/globals.css) under the same names (`--font-body`, `--text-body`, `--color-bg`, `--color-surface`, `--color-ink`, `--color-ink-soft`, `--color-line`, `--color-accent`) plus the `--radius-chip`, `--radius-control` and `--radius-card` ladder, because the status app builds on its own. Manrope ships as the same two self-hosted WOFF2 subsets in `apps/status/public/fonts/`. Change both files together. The one step it adds is `--text-meta` (`0.85rem`) for legends, notes, states and the footer.
 - Status colours stay separate from brand colours: `--good` and `--bad` use the brand success and danger values, `--partial` and `--unknown` are their own tones, and every bar carries a text or state cue beside its colour.

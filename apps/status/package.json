@@ -14,6 +14,7 @@
     "drizzle-orm": "^1.0.0-rc.4"
   },
   "devDependencies": {
+    "@kataria-syntex/tsconfig": "*",
     "@playwright/test": "1.64.1",
     "@cloudflare/workers-types": "^5.20260830.1",
     "typescript": "^7.0.2",

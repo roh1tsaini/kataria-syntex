@@ -928,8 +928,7 @@ function bakedApiOrigin(): string {
     // a build that can never reach the server.
     // Electron in development sends every API call through main's bridge,
     // which reads its own origin at runtime, so the renderer base is unused.
-    const electronDev = import.meta.env.DEV && detectHost() === "electron";
-    if (detectHost() !== "web" && !electronDev) {
+    if (detectHost() !== "web" && !electronDev()) {
       throw new Error(
         `VITE_API_URL is not baked into this ${detectHost()} build, so the app cannot reach the API. Rebuild with VITE_API_URL set (the Android step is bun run build:web:apk with the env exported; see apps/app/spec.md Section 5.1).`,
       );
@@ -950,17 +949,78 @@ export function httpsApiOrigin(raw: string): string {
   return `https://${target.replace(/\/+$/, "")}`;
 }
 
+/** A URL parser's canonical origin, or "" when the value is not one. */
+function canonicalOrigin(value: string): string {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return "";
+  }
+}
+
+/** The workerd API port the dev servers proxy to (vite.config.ts, electron/dev.ts). */
+const DEV_API_PORT = 3000;
+
+/** Electron in development: no baked origin, and its API calls go through main. */
+function electronDev(): boolean {
+  return Boolean(import.meta.env.DEV) && detectHost() === "electron";
+}
+
 /**
  * The origin a sign-in QR code must carry. The web shell prints its own page
  * origin; Android and Electron serve their page from a local bundle, so their
  * codes carry the baked API origin instead (the host the Android App Link
  * filter claims). Electron in development bakes no origin because its API
  * calls go through main, so it can only compare with the page origin.
+ *
+ * Both sides of that comparison are URL-parser output, so the value is
+ * normalized here: a baked `https://App.Example.com:443` must match the
+ * `https://app.example.com` the server prints, because the validators that
+ * accept APP_URL allow capitals and an explicit default port.
  */
 export function loginQrOrigin(): string {
   const api = bakedApiOrigin();
-  if (api) return api;
-  return typeof window === "undefined" ? "" : window.location.origin;
+  if (api) return canonicalOrigin(api);
+  return canonicalOrigin(
+    typeof window === "undefined" ? "" : window.location.origin,
+  );
+}
+
+/**
+ * Every origin a sign-in code may carry. The page origin is the usual one; a
+ * development build also accepts the API origin on the same loopback host,
+ * because the Electron dev shell is served on Vite's port while the
+ * development API prints its codes for its own port. A production build is
+ * never widened: the origin is always baked there, so nothing is added.
+ */
+export function acceptedLoginQrOrigins(input: {
+  readonly origin: string;
+  readonly pageOrigin: string;
+  readonly dev: boolean;
+}): readonly string[] {
+  const page = canonicalOrigin(input.pageOrigin);
+  const own = canonicalOrigin(input.origin) || page;
+  const origins = own ? [own] : [];
+  if (!input.dev || !page) return origins;
+  const url = new URL(page);
+  const loopback =
+    url.hostname === "localhost" ||
+    url.hostname === "127.0.0.1" ||
+    url.hostname === "[::1]" ||
+    url.hostname === "::1";
+  if (!loopback) return origins;
+  const devApi = `${url.protocol}//${url.hostname}:${DEV_API_PORT}`;
+  if (!origins.includes(devApi)) origins.push(devApi);
+  return origins;
+}
+
+/** The origins `loginCode` accepts, read from this shell's own values. */
+export function loginQrOrigins(): readonly string[] {
+  return acceptedLoginQrOrigins({
+    origin: loginQrOrigin(),
+    pageOrigin: typeof window === "undefined" ? "" : window.location.origin,
+    dev: Boolean(import.meta.env.DEV),
+  });
 }
 
 type DocumentPrintPlugin = {

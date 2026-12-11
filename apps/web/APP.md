@@ -4,7 +4,7 @@
 
 - Owns public pages, buyer inquiry flow, static images/fonts and SEO.
 - Design values and status-page presentation: [design.md](design.md).
-- Monitored status contract: [spec.md](../app/spec.md) Section 7 (implemented in [apps/status](../status); deployment pending).
+- Monitored status contract: [spec.md](../app/spec.md#part-2---tech) (implemented in [apps/status](../status); deployment pending).
 - Deployment and D1 setup: [DEPLOY.md](../../DEPLOY.md). Agent rules and commands: [AGENTS.md](../../AGENTS.md). Workspace map: [README.md](../../README.md).
 - Open website decisions and rollout items: [backlog.md](../app/backlog.md).
 
@@ -21,6 +21,7 @@
 - Independent Cloudflare Worker and D1 database, separate from the internal business app.
 - **Framework and styling:** Next.js 16 App Router, React 19, Tailwind v4 and self-hosted fonts.
 - **Build:** Next.js static export (`next build` with `output: "export"` in [next.config.ts](next.config.ts)), exporting 13 public pages plus `/404` (14 static HTML routes) into `out/`, then [scripts/normalize-export-segments.ts](scripts/normalize-export-segments.ts) moves the router prefetch payloads into the flat file names a Windows build writes as directories (a no-op on Linux). Root `turbo.json` build outputs include `out/**`.
+- **Content security policy:** [public/_headers](public/_headers) carries `script-src 'self' https://challenges.cloudflare.com` with no `'unsafe-inline'`. `bun run build` runs [../../scripts/csp-hashes.ts](../../scripts/csp-hashes.ts) with `--out out --require-hashes` after `next build`, which adds one SHA-256 hash per inline script to `script-src`, refuses an inline handler or a `javascript:` URL, and fails the build when an inline script has no hash, so a page that changes its inline script cannot ship unhashed.
 - **Runtime:** Cloudflare Workers static assets from `out/`; [src/worker.ts](src/worker.ts) handles `/api/inquiry` and `/api/health/ready` (returning 404 for unknown `/api/*`) before asset routing (`run_worker_first`). `/api/*` only runs under the Worker (`bun run preview` via `bunx wrangler dev`), not `next dev`.
 - **Tests and types:** `bun run test` runs `bun test src scripts` (script tests in `scripts/` require a completed `out/` build). Both `build` and `typecheck` generate Workers runtime types (`--include-env=false`). Binding contracts live in `src/worker.ts` and `src/server/*`.
 - **Data and content:** D1 `ks-web-db` (`inquiries` table); static content in `src/content/*` and `packages/shared`.

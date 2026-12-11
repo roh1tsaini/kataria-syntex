@@ -1552,7 +1552,6 @@ async function useDesktopBridge(
           }
           return { status: response.status, body, headers: {} };
         },
-        getToken: async () => null,
         setToken: async () => undefined,
         setThemeBackground: async () => undefined,
         checkForUpdate: async () => ({ kind: "not-available" }),

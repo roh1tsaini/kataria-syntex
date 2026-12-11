@@ -1,6 +1,6 @@
 # Static responses only; src/server/inquiry.ts and src/server/health.ts set the
 # API headers themselves. `bun run build` adds the SHA-256 hash of every inline
-# Next.js script to script-src (scripts/csp-hashes.ts), so scripts never need
+# Next.js script to script-src (../../scripts/csp-hashes.ts), so scripts never
 # 'unsafe-inline'. Pages revalidate on every visit; the two rules below replace
 # that Cache-Control with their own.
 /*

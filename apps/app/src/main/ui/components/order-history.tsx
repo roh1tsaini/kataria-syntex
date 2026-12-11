@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { toastUpdate } from "@kataria-syntex/app-core/toast";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
@@ -10,17 +9,11 @@ import type {
 import { fetchOrderHistory, restoreOrderVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { orderFields } from "@/ui/components/history-diff";
+import { HistoryEmpty } from "@/ui/components/history-empty";
 import { HistoryVersionCard } from "@/ui/components/history-version-card";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
@@ -168,17 +161,7 @@ export function OrderHistoryPage({
             ))}
           </div>
         ) : history?.versions.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <RotateCcwClock aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>No saved changes yet</EmptyTitle>
-              <EmptyDescription>
-                Changes to this record appear here as they are saved.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <HistoryEmpty />
         ) : (
           <ol className="flex flex-col gap-3">
             {cards.map((card) => (

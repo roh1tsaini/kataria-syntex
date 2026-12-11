@@ -183,6 +183,47 @@ describe("qr login ids", () => {
       "AbCdEf1234",
     );
   });
+
+  test("matches a baked origin written with capitals and a default port", () => {
+    // The server prints `new URL(...).origin`, so a baked value that the
+    // APP_URL validators accept but the parser rewrites must still match it.
+    const saved = process.env.VITE_API_URL;
+    process.env.VITE_API_URL = "https://App.Kataria.Test:443";
+    try {
+      expect(loginRequestId(LOGIN_URL)).toBe("AbCdEf1234");
+      expect(
+        loginRequestId("https://App.Kataria.Test:443/login/scan/ZyXwVu9876"),
+      ).toBe("ZyXwVu9876");
+    } finally {
+      if (saved === undefined) delete process.env.VITE_API_URL;
+      else process.env.VITE_API_URL = saved;
+    }
+  });
+
+  test("accepts the development API origin in a development build only", () => {
+    // Electron in development bakes no origin, so its page sits on the Vite
+    // port while the development API prints codes for its own port.
+    const savedUrl = process.env.VITE_API_URL;
+    const savedDev = process.env.DEV;
+    delete process.env.VITE_API_URL;
+    process.env.DEV = "true";
+    setGlobal("window", {
+      desktop: { api: () => Promise.reject(new Error("unused")) },
+      location: { origin: "http://localhost:1420", hostname: "localhost" },
+    });
+    const devCode = "http://localhost:3000/login/scan/AbCdEf1234";
+    try {
+      expect(loginRequestId(devCode)).toBe("AbCdEf1234");
+      delete process.env.DEV;
+      // A production build bakes its origin, so nothing is widened there.
+      expect(loginRequestId(devCode)).toBeNull();
+    } finally {
+      if (savedUrl === undefined) delete process.env.VITE_API_URL;
+      else process.env.VITE_API_URL = savedUrl;
+      if (savedDev === undefined) delete process.env.DEV;
+      else process.env.DEV = savedDev;
+    }
+  });
 });
 
 describe("platform BarcodeDetector", () => {

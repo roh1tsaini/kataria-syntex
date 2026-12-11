@@ -6,6 +6,7 @@ import {
 } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { createDemoRecords } from "../../scripts/demo/content/records";
+import { serveDemoApi } from "./fixtures/demo-api";
 
 const test = base.extend<{ demoApi: ReturnType<typeof createDemoApi> }>({
   demoApi: async ({}, use) => use(createDemoApi()),
@@ -109,19 +110,7 @@ async function expectTextFits(locator: Locator) {
 }
 
 test.beforeEach(async ({ page, demoApi }) => {
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const result = await demoApi.request(request.url(), {
-      method: request.method(),
-      headers: { "Content-Type": "application/json" },
-      body: request.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: result.status,
-      contentType: "application/json",
-      body: await result.text(),
-    });
-  });
+  await serveDemoApi(page, demoApi);
 });
 
 test("register controls, page actions and phone sheet headers stay aligned", async ({

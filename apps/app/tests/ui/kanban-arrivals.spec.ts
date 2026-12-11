@@ -10,8 +10,12 @@ import {
 import type { Page } from "@playwright/test";
 import type { createDemoApi } from "../../scripts/demo/api";
 import { dragCard } from "./fixtures/pointer-drag";
-import { switchView } from "./fixtures/kanban";
+import { openColumn as openBoardColumn, switchView } from "./fixtures/kanban";
 import { signInAsStaff } from "./fixtures/staff-route";
+
+/** Binds this board's name so call sites read the column by heading. */
+const openColumn = (page: Page, isMobile: boolean, name: string) =>
+  openBoardColumn(page, isMobile, "Received yarn board", name);
 
 type Demo = ReturnType<typeof createDemoApi>;
 const emptyWeight = { grossKg: null, tareKg: null, netKg: null };
@@ -102,15 +106,6 @@ function watchWrites(page: Page) {
       writes.push(request.method());
   });
   return writes;
-}
-
-async function openColumn(page: Page, isMobile: boolean, name: string) {
-  const board = page.getByRole("region", { name: "Received yarn board" });
-  if (isMobile) {
-    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
-    return board.getByRole("tabpanel", { name, exact: true });
-  }
-  return board.getByRole("region", { name, exact: true });
 }
 
 test("list and board show the same arrivals with matching, failed quality and recovery separate", async ({

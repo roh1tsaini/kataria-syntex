@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { JobSend, JobVersion } from "@kataria-syntex/shared/job-work";
 import { fetchJobHistory } from "@/lib/business-api";
 import { jobSendFields } from "@/ui/components/history-diff";
+import { HistoryEmpty } from "@/ui/components/history-empty";
 import { HistoryVersionCard } from "@/ui/components/history-version-card";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
 
 /** Sends have no restore, so cards never call this. */
@@ -118,17 +111,7 @@ export function JobSendHistoryPage({
             ))}
           </div>
         ) : versions?.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <RotateCcwClock aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>No saved changes yet</EmptyTitle>
-              <EmptyDescription>
-                Changes to this record appear here as they are saved.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <HistoryEmpty />
         ) : (
           <ol className="flex flex-col gap-3">
             {cards.map((card) => (

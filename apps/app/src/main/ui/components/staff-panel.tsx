@@ -12,6 +12,7 @@ import type { WorkRole } from "@kataria-syntex/shared/work-role";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { LoadErrorNotice } from "./ui/load-error-notice";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import {
   Select,
@@ -59,35 +60,6 @@ export function staffDraftFrom(person: StaffAccount): StaffDraft {
 type Page<T> = { nextCursor: string | null } & T;
 export type StaffPage = Page<{ staff: StaffAccount[] }>;
 export type StaffDevicesQueryPage = Page<{ devices: StaffDevice[] }>;
-
-/** A failed first load names the problem and offers one way to retry. */
-function LoadErrorNotice({
-  error,
-  retrying,
-  onRetry,
-}: {
-  error: unknown;
-  retrying: boolean;
-  onRetry: () => void;
-}) {
-  return (
-    <ScreenNotice
-      tone="error"
-      action={
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={retrying}
-          onClick={onRetry}
-        >
-          Try again
-        </Button>
-      }
-    >
-      {friendlyError(error)}
-    </ScreenNotice>
-  );
-}
 
 function staffStatusLabel(status: StaffAccount["status"]): string {
   return status === "active" ? "Active" : "Disabled";
@@ -187,8 +159,8 @@ export function StaffSections({
         )}
         {staff.isError && !staff.isFetchNextPageError && (
           <LoadErrorNotice
-            error={staff.error}
-            retrying={staff.isFetching}
+            message={friendlyError(staff.error)}
+            busy={staff.isFetching}
             onRetry={() => void staff.refetch()}
           />
         )}
@@ -280,8 +252,8 @@ export function StaffSections({
         )}
         {roles.isError && (
           <LoadErrorNotice
-            error={roles.error}
-            retrying={roles.isFetching}
+            message={friendlyError(roles.error)}
+            busy={roles.isFetching}
             onRetry={() => void roles.refetch()}
           />
         )}
@@ -668,8 +640,8 @@ export function StaffDevicesPage({
       )}
       {devices.isError && !devices.isFetchNextPageError && (
         <LoadErrorNotice
-          error={devices.error}
-          retrying={devices.isFetching}
+          message={friendlyError(devices.error)}
+          busy={devices.isFetching}
           onRetry={() => void devices.refetch()}
         />
       )}

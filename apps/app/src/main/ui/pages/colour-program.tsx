@@ -62,7 +62,11 @@ import {
 } from "@/lib/job-sends-queries";
 import { masterListQuery } from "@/lib/masters-api";
 import { qualityPickerOptions } from "@/lib/master-options";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import {
+  appQueryClient,
+  registerAccountKey,
+  registerScopeKey,
+} from "@/lib/query";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
 import { JobWorkTabs } from "@/ui/components/job-work-tabs";
@@ -2308,7 +2312,7 @@ export function ColourProgramPage() {
     suppressLayerFocusRef.current(),
   );
 
-  const scope = `${account ?? ""}:${companyId ?? ""}`;
+  const scope = registerScopeKey(account, companyId);
   const lastScope = useRef(scope);
   const hadCompanyScope = useRef(Boolean(companyId));
   useEffect(() => {

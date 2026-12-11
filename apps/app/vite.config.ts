@@ -422,15 +422,36 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 30,
               },
               {
-                // The record-history cards and their field catalog. Only the
-                // history sheets of a saved record read them, and they used to
-                // be captured into `ui-form-fields` by dependency, so every
-                // form that mounted one picker downloaded the diff and version
-                // code too. Their own chunk keeps both sides small.
+                // The shell's shared motion primitives: page transition, view
+                // switch, expand/collapse. The signed-in shell, Home, the board
+                // and the form chunks all read them, so no page group may claim
+                // them: the one history card that imports them used to drag
+                // this module, and with it the whole shell closure, into the
+                // history chunk. It stays out of `shell-shared` because only
+                // the signed-in shell needs it and that chunk is preloaded on
+                // the sign-in first paint.
+                name: "shell-motion",
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/]ui[\\/]motion-helpers\./,
+                minSize: 0,
+                priority: 20,
+              },
+              {
+                // The record-history cards, their field catalog and their
+                // empty state. Only the history sheets of a saved record read
+                // them, and they used to be captured into `ui-form-fields` by
+                // dependency, so every form that mounted one picker downloaded
+                // the diff and version code too. Their own chunk keeps both
+                // sides small, and the shipped bundle takes no dependencies
+                // with it: the formatting helpers and the icon it reads belong
+                // to nearly every page, so capturing them here made all of
+                // those pages import the history chunk. The demo bundle keeps
+                // the capture because Rolldown refuses this option together
+                // with the `preserveEntrySignatures: "strict"` its specs need.
                 name: "history-view",
-                test: /src[\\/]main[\\/]ui[\\/]components[\\/]history-(?:diff|comparison|version-card)\./,
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/]history-(?:diff|comparison|version-card|empty)\./,
                 minSize: 0,
                 priority: 13,
+                ...(uiTest ? {} : { includeDependenciesRecursively: false }),
               },
               {
                 // Fields only a dialog or a form screen mounts: pickers, date

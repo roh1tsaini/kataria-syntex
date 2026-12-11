@@ -22,7 +22,11 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import {
+  appQueryClient,
+  registerAccountKey,
+  registerScopeKey,
+} from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   arrivalFormDependenciesQuery,
@@ -683,7 +687,7 @@ export function WorkerArrivalsPage() {
   const mastersLoaded = useMasters((state) => state.loaded);
   const parties = useMasters((state) => state.parties);
   const canManage = canWork(user, "job_work.manage");
-  const scope = `${account ?? ""}:${companyId ?? ""}`;
+  const scope = registerScopeKey(account, companyId);
   const [params, setParams] = useLiveSearchParams();
   const location = useLocation();
   const navigate = useNavigate();

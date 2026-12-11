@@ -77,7 +77,7 @@ Review date: 29 October 2026. Status: advisory inventory and triage; targeted se
 ### next
 
 - Locked: `16.3.4`.
-- Triage: The website runs through Vinext, not next start. images.unoptimized is enabled; inspected source has no ImageResponse endpoint, Server Actions or use-cache functions. The critical Next.js image/cache advisories therefore have no established route here. Some Next APIs and Vinext transitive dependencies still exist: inspect actual production imports before closing findings. Updating next alone does not prove the independent Vinext implementation is patched.
+- Triage: The website is a Next.js static export (`output: "export"`) deployed as Worker static assets, not `next start`. images.unoptimized is enabled; inspected source has no ImageResponse endpoint, Server Actions or use-cache functions. The critical Next.js image/cache advisories therefore have no established route here. Some Next APIs and transitive dependencies still exist: inspect actual production imports before closing findings. Updating next alone does not prove the exported client bundle is patched.
 
 | Reported severity | Advisory                                                                                                                                                                             | Reported affected range |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
@@ -182,5 +182,5 @@ Review date: 29 October 2026. Status: advisory inventory and triage; targeted se
 ## Proposed acceptance after approval
 
 - Update the smallest compatible supported dependency set, including nested toolchain owners and the sharp override; rerun the audit and document any accepted non-reachable findings with evidence.
-- Typecheck/lint affected workspaces, test actual auth and stock behavior, and run release gates/native builds for shipped runtime changes. Verify production website output through the installed Vinext adapter rather than assuming upstream Next.js runtime behavior.
+- Typecheck/lint affected workspaces, test actual auth and stock behavior, and run release gates/native builds for shipped runtime changes. Verify production website output from the static export and its deployed `_headers` rather than assuming upstream Next.js runtime behavior.
 - A dependency result with no advisory matches is not proof that authorization, rate limits or recovery are correct. Keep the code findings in the main review in scope.

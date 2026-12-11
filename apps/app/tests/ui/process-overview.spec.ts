@@ -18,6 +18,12 @@ import {
 } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import { dragCard } from "./fixtures/pointer-drag";
+import type { Page } from "@playwright/test";
+import { openColumn as openBoardColumn } from "./fixtures/kanban";
+
+/** Binds this board's name so call sites read the column by heading. */
+const openColumn = (page: Page, isMobile: boolean, name: string) =>
+  openBoardColumn(page, isMobile, "Company process board", name);
 
 type Demo = ReturnType<typeof createDemoApi>;
 
@@ -101,19 +107,6 @@ async function seedProcess(
     arrival: workerArrivalSaveResultSchema.parse(await arrivalResponse.json())
       .record,
   };
-}
-
-async function openColumn(
-  page: import("@playwright/test").Page,
-  isMobile: boolean,
-  name: string,
-) {
-  const board = page.getByRole("region", { name: "Company process board" });
-  if (isMobile) {
-    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
-    return board.getByRole("tabpanel", { name, exact: true });
-  }
-  return board.getByRole("region", { name, exact: true });
 }
 
 for (const theme of ["light", "dark"] as const) {

@@ -488,6 +488,14 @@ describe("tooling changes", () => {
     expect(deploys(result)).toEqual([]);
   });
 
+  test("a root CI script reruns the checks that lint it", () => {
+    // The root scripts folder is the CI toolchain: the checks job lints and
+    // tests it, so a change there must rerun those lanes.
+    const result = plan(["scripts/csp-hashes.ts"]);
+    expect(lanes(result)).toEqual(["checks", "ci"]);
+    expect(deploys(result)).toEqual([]);
+  });
+
   test("Prettier configuration runs the full format check", () => {
     for (const file of [".prettierrc", ".prettierrc.json", ".prettierignore"]) {
       const result = plan([file]);

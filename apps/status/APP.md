@@ -3,7 +3,7 @@
 ## Scope
 
 - Owns the public status page, the five-minute probe Worker, the published summary and the diagnostics tables.
-- Business rules for diagnostics and the public status page: [spec.md](../app/spec.md) Section 7. Provisioning and secrets: [DEPLOY.md](../../DEPLOY.md) Database setup.
+- Business rules for diagnostics and the public status page: [spec.md](../app/spec.md#part-2---tech) (the Diagnostics and Public service status bullets). Provisioning and secrets: [DEPLOY.md](../../DEPLOY.md) Database setup.
 - Agent rules: [AGENTS.md](../../AGENTS.md). Workspace map: [README.md](../../README.md).
 
 ## 1. What the page shows
@@ -100,5 +100,5 @@ Static files take their headers from `public/_headers`:
 
 - `src/collector.test.ts`, `src/summary.test.ts`, `src/read-summary.test.ts`, `src/worker.test.ts` and `src/test-d1.test.ts` cover the slot rules, retention batches, summary validation, reply caps, probe failures and the migration list.
 - `tests/status.spec.ts` runs in the three projects of `playwright.config.ts` (wide, phone, narrow-phone) against `http://127.0.0.1:1430`, with `/api/status` stubbed, in Light and Dark.
-- Any code change under `apps/status/` runs the `status-ci` job with the status filter ([pipeline.yml](../../.github/workflows/pipeline.yml), `scripts/ci/plan-pipeline.ts`). That job runs `bun run test` and `bun run build`; the Playwright suite runs locally ([AGENTS.md](../../AGENTS.md) Section 2.4).
+- Any code change under `apps/status/` runs the `status-ci` job with the status filter ([pipeline.yml](../../.github/workflows/pipeline.yml), `scripts/ci/plan-pipeline.ts`). That job runs `bun run test`, `bun run build` and the Playwright suite (`bun run test:ui`), with Chromium from the shared `setup-playwright` action.
 - The workspace has no deploy job, and the rollout stays paused until the owner authorizes it.

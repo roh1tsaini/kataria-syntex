@@ -5,23 +5,25 @@
  * Usage: bun scripts/test-suite.ts [coverage]
  *
  * `coverage` adds the coverage and JUnit reporters the `app-tests` lane
- * uploads, and widens the run to the API contracts and the shared packages:
- * CI has always received one combined report, and the packages keep no separate
- * lane of their own.
+ * uploads, and widens the run to the API contracts: CI has always received one
+ * combined report, and those contracts keep no separate lane of their own.
  */
 import { join } from "node:path";
 
 const APP_DIRECTORY = join(import.meta.dir, "..");
 
-/** Suites every run covers. */
-const UNIT_PATHS = ["./src", "./electron", "./scripts/demo", "./tests/unit"];
-
-/** Added for the coverage run. */
-const COVERAGE_PATHS = [
-  "./tests/api",
+/** Suites every run covers, the shared packages included. */
+const UNIT_PATHS = [
+  "./src",
+  "./electron",
+  "./scripts/demo",
+  "./tests/unit",
   "../../packages/app-core/src",
   "../../packages/shared/src",
 ];
+
+/** Added for the coverage run. */
+const COVERAGE_PATHS = ["./tests/api"];
 
 const COVERAGE_FLAGS = [
   "--coverage",

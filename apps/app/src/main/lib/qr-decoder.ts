@@ -1,5 +1,5 @@
 import { parseQrScanId } from "@kataria-syntex/shared/next-path";
-import { loginQrOrigin } from "./platform";
+import { loginQrOrigins } from "./platform";
 import type {
   QrCrop,
   QrRaster,
@@ -58,7 +58,7 @@ export function loginRequestId(data: string): string | null {
     if (
       !/^https?:$/.test(url.protocol) ||
       !/^\/login\/scan\/[^/]+\/?$/.test(url.pathname) ||
-      url.origin !== loginQrOrigin()
+      !loginQrOrigins().includes(url.origin)
     )
       return null;
     return parseQrScanId(data);

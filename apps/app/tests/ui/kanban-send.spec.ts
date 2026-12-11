@@ -3,7 +3,11 @@ import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
 import { dragCard } from "./fixtures/pointer-drag";
-import { switchView } from "./fixtures/kanban";
+import { openColumn as openBoardColumn, switchView } from "./fixtures/kanban";
+
+/** Binds this board's name so call sites read the column by heading. */
+const openColumn = (page: Page, isMobile: boolean, name: string) =>
+  openBoardColumn(page, isMobile, "Job-work sends", name);
 
 async function seed(api: ReturnType<typeof createDemoApi>) {
   const date = new Date().toISOString().slice(0, 10);
@@ -78,18 +82,6 @@ async function seed(api: ReturnType<typeof createDemoApi>) {
 async function choose(page: Page, field: string, option: RegExp | string) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
   await page.getByRole("option", { name: option }).click();
-}
-
-async function openColumn(page: Page, isMobile: boolean, name: string) {
-  const board = page.getByRole("region", {
-    name: "Job-work sends",
-    exact: true,
-  });
-  if (isMobile) {
-    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
-    return board.getByRole("tabpanel", { name, exact: true });
-  }
-  return board.getByRole("region", { name, exact: true });
 }
 
 for (const theme of ["light", "dark"] as const) {

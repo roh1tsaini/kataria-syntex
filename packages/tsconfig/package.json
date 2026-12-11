@@ -5,7 +5,10 @@
   "license": "MIT",
   "files": [
     "base.json",
+    "next-app.json",
     "nextjs.json",
-    "vite-app.json"
+    "react-lib.json",
+    "vite-app.json",
+    "worker.json"
   ]
 }
