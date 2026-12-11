@@ -145,23 +145,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # A concurrent run may delete the same artifact first. That is
-          # housekeeping finishing early, not a failure.
-          delete_artifact() {
-            local artifact_id="$1" output
-            if output=$(gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" 2>&1); then
-              return 0
-            fi
-            case "$output" in
-              *"HTTP 404"*|*"Not Found"*)
-                echo "::notice::Artifact $artifact_id was already deleted."
-                ;;
-              *)
-                printf '::error::Artifact %s could not be deleted: %s\n' "$artifact_id" "$output"
-                return 1
-                ;;
-            esac
-          }
+          source "$GITHUB_WORKSPACE/scripts/ci/delete-github-path.sh"
 
           RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
@@ -176,7 +160,7 @@ jobs:
           while IFS=$'\t' read -r artifact_id run_id; do
             [ -n "$artifact_id" ] || continue
             if [ -n "$run_id" ] && [ -n "${completed_run_ids[$run_id]+x}" ]; then
-              delete_artifact "$artifact_id"
+              delete_github_path "/actions/artifacts/$artifact_id" "Artifact $artifact_id"
             fi
           done < "$ARTIFACTS_FILE"
 
@@ -237,14 +221,7 @@ jobs:
             echo "No scripts/ci tests to run."
           fi
           bunx eslint scripts/ci
-          # Bun parses YAML natively, so this needs no Python image quirk and
-          # no package download: one command validates the workflow and both
-          # composite actions the pipeline calls.
-          bun -e 'const paths = [".github/workflows/pipeline.yml", ".github/actions/setup-workspace/action.yml", ".github/actions/setup-playwright/action.yml"];
-            for (const path of paths) {
-              Bun.YAML.parse(await Bun.file(path).text());
-              console.log(`${path} parses as YAML.`);
-            }'
+          bun scripts/ci/check-workflow-yaml.ts
 
       # The guard reads every tracked file, so it runs before the format steps
       # and fails the job when any file carries the em dash (U+2014).
@@ -256,27 +233,11 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.format_full == 'true' }}
         run: bun run format:check
 
-      # Prettier over the changed files only: deleted paths are filtered out
-      # and Bun passes the list as arguments, so names with spaces or special
-      # characters stay intact.
       - name: Check changed-file formatting
         if: ${{ !cancelled() && needs.plan.outputs.format_full != 'true' }}
-        shell: bash
         env:
           CHANGED_FILES_JSON: ${{ needs.plan.outputs.changed_files_json }}
-        run: |
-          set -euo pipefail
-          bun -e 'const { existsSync } = await import("node:fs");
-            const files = JSON.parse(process.env.CHANGED_FILES_JSON || "[]").filter((path) => existsSync(path));
-            if (files.length === 0) {
-              console.log("No changed files to format-check.");
-              process.exit(0);
-            }
-            const result = Bun.spawnSync(
-              ["bunx", "prettier", "--check", "--ignore-unknown", ...files],
-              { stdio: ["inherit", "inherit", "inherit"] },
-            );
-            process.exit(result.exitCode ?? 1);'
+        run: bun scripts/ci/format-changed.ts
 
   web-ci:
     name: "Website build and tests"
@@ -1198,30 +1159,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Test results stay until their one-day retention expires. A
-          # concurrent cleanup may already have removed an artifact; that is
-          # the job finishing early, not a failure.
-          delete_artifact() {
-            local artifact_id="$1" output
-            if output=$(gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" 2>&1); then
-              return 0
-            fi
-            case "$output" in
-              *"HTTP 404"*|*"Not Found"*)
-                echo "::notice::Artifact $artifact_id was already deleted."
-                ;;
-              *)
-                printf '::error::Artifact %s could not be deleted: %s\n' "$artifact_id" "$output"
-                return 1
-                ;;
-            esac
-          }
+          # Test results stay until their one-day retention expires.
+          source "$GITHUB_WORKSPACE/scripts/ci/delete-github-path.sh"
 
           ARTIFACT_IDS_FILE="$RUNNER_TEMP/current-run-artifact-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/runs/$CURRENT_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("ks-app-test-results") | not) | .id' > "$ARTIFACT_IDS_FILE"
           while IFS= read -r artifact_id; do
             [ -n "$artifact_id" ] || continue
-            delete_artifact "$artifact_id"
+            delete_github_path "/actions/artifacts/$artifact_id" "Artifact $artifact_id"
           done < "$ARTIFACT_IDS_FILE"
 
       - name: Keep the latest five Pipeline runs
@@ -1233,22 +1178,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Deleting a run that another cleanup already removed is harmless.
-          delete_run() {
-            local run_id="$1" output
-            if output=$(gh api --method DELETE "repos/$GH_REPO/actions/runs/$run_id" 2>&1); then
-              return 0
-            fi
-            case "$output" in
-              *"HTTP 404"*|*"Not Found"*)
-                echo "::notice::Run $run_id was already deleted."
-                ;;
-              *)
-                printf '::error::Run %s could not be deleted: %s\n' "$run_id" "$output"
-                return 1
-                ;;
-            esac
-          }
+          source "$GITHUB_WORKSPACE/scripts/ci/delete-github-path.sh"
 
           RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
           gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
@@ -1264,5 +1194,5 @@ jobs:
               kept_count=$((kept_count + 1))
               continue
             fi
-            delete_run "$run_id"
+            delete_github_path "/actions/runs/$run_id" "Run $run_id"
           done

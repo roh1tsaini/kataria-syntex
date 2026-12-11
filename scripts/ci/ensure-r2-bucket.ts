@@ -3,6 +3,7 @@
  * deploys the app Worker (its /releases/* route binds the bucket). Requires
  * Workers R2 Storage Edit; a token without it fails here with Cloudflare's 403.
  */
+import { errorMessage, fail } from "./script-utils";
 
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
 const TOKEN = process.env.CLOUDFLARE_API_TOKEN ?? "";
@@ -15,16 +16,6 @@ if (!ACCOUNT || !TOKEN) {
 
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/r2/buckets`;
 const AUTH = { Authorization: `Bearer ${TOKEN}` };
-
-function fail(message: string): never {
-  console.error(message);
-  process.exit(1);
-}
-
-/** Message from an unknown thrown value for failure reporting. */
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** Throws on an API failure so both call sites decide how to react. */
 async function bucketExists(): Promise<boolean> {

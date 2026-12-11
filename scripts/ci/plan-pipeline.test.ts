@@ -25,6 +25,7 @@ import {
   parseDispatchTarget,
   parseEvent,
   planOutputs,
+  pushIgnorePaths,
   readAppDirectories,
   readAppDirectoriesFromGit,
   readAppManifest,
@@ -148,6 +149,31 @@ describe("ignored and documentation-only changes", () => {
   test("an empty change list stays idle", () => {
     expect(plan([]).runChecks).toBe(false);
     expect(plan([]).changedFilesJson).toBe("[]");
+  });
+});
+
+describe("workflow trigger", () => {
+  // A YAML trigger cannot import the planner's lists, so this test is what
+  // keeps the push filter and the planner's ignored paths in step: a path on
+  // one side only is either a wasted run or a skipped gate.
+  const workflow = Bun.YAML.parse(
+    readFileSync(join(REPO_ROOT, ".github/workflows/pipeline.yml"), "utf8"),
+  ) as {
+    on?: {
+      push?: { "paths-ignore"?: string[] };
+      pull_request?: Record<string, unknown>;
+    };
+  };
+
+  test("the push trigger ignores exactly the paths the planner ignores", () => {
+    const pathsIgnore = workflow.on?.push?.["paths-ignore"] ?? [];
+    expect([...pathsIgnore].sort()).toEqual([...pushIgnorePaths()].sort());
+  });
+
+  test("pull requests keep every path so the gate always resolves", () => {
+    const pullRequest = workflow.on?.pull_request ?? {};
+    expect(Object.keys(pullRequest)).not.toContain("paths");
+    expect(Object.keys(pullRequest)).not.toContain("paths-ignore");
   });
 });
 

@@ -29,6 +29,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { errorMessage } from "./script-utils";
 
 export type PipelineEvent = "push" | "pull_request" | "workflow_dispatch";
 
@@ -265,6 +266,19 @@ export function isIgnoredPath(path: string): boolean {
     (directory) =>
       path === directory.slice(0, -1) || path.startsWith(directory),
   );
+}
+
+/**
+ * The same paths in the shape the workflow's `push` trigger lists them. A YAML
+ * trigger cannot import this, so plan-pipeline.test.ts compares the two and
+ * fails when one side gains a path the other never learned.
+ */
+export function pushIgnorePaths(): string[] {
+  return [
+    "**/*.md",
+    ...IGNORED_DIRECTORIES.map((directory) => `${directory}**`),
+    ...IGNORED_FILES,
+  ];
 }
 
 /** Ignored changes still need a format check when Prettier would read them. */
@@ -1326,10 +1340,6 @@ export type LiveReleaseFetch = {
   timeoutMs?: number;
   retryDelayMs?: number;
 };
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /**
  * Reads the published app version from R2. A 404 is a first release; a

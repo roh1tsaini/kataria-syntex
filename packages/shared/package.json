@@ -41,7 +41,6 @@
     "./pvc-tubes-core": "./src/pvc-tubes-core.ts",
     "./raw-material": "./src/raw-material.ts",
     "./raw-material-core": "./src/raw-material-core.ts",
-    "./raw-measurements": "./src/raw-measurements.ts",
     "./raw-stock": "./src/raw-stock.ts",
     "./raw-stock-operation": "./src/raw-stock-operation.ts",
     "./raw-stock-operation-core": "./src/raw-stock-operation-core.ts",
@@ -76,7 +75,8 @@
     "./worker-send-balance-core": "./src/worker-send-balance-core.ts"
   },
   "scripts": {
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test src"
   },
   "devDependencies": {
     "@kataria-syntex/tsconfig": "*",

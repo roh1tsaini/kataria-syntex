@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3000",
-    "build": "bun run types:worker && next build && bun scripts/normalize-export-segments.ts && bun scripts/csp-hashes.ts",
+    "build": "bun run types:worker && next build && bun scripts/normalize-export-segments.ts && bun ../../scripts/csp-hashes.ts --out out --require-hashes",
     "preview": "bunx wrangler dev",
     "lint": "eslint .",
     "test": "bun test src scripts",

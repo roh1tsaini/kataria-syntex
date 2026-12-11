@@ -38,7 +38,8 @@
     "./worker-settlement-save": "./src/worker-settlement-save.ts"
   },
   "scripts": {
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test src"
   },
   "dependencies": {
     "@kataria-syntex/shared": "*",

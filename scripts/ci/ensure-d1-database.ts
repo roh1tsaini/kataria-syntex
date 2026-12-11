@@ -8,6 +8,7 @@
  * Usage: bun scripts/ci/ensure-d1-database.ts <database-name>
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { fail } from "./script-utils";
 
 const PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
@@ -26,11 +27,6 @@ if (!NAME) {
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database`;
 const AUTH = { Authorization: `Bearer ${TOKEN}` };
 const WRANGLER = "wrangler.jsonc";
-
-function fail(message: string): never {
-  console.error(message);
-  process.exit(1);
-}
 
 function readDatabaseId(body: unknown): string | undefined {
   if (body === null || typeof body !== "object") return undefined;

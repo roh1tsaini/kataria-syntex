@@ -10,7 +10,7 @@ import {
   scriptHash,
   unhashableScript,
   withScriptHashes,
-} from "./csp-hashes";
+} from "../../../scripts/csp-hashes";
 
 const read = (path: string) => Bun.file(new URL(path, import.meta.url)).text();
 const exists = (path: string) =>

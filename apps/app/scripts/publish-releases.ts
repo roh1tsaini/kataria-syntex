@@ -74,6 +74,7 @@ import {
   semverVersion,
   type ReleaseManifest,
 } from "@kataria-syntex/shared";
+import { errorMessage, fail } from "../../../scripts/ci/script-utils";
 
 const ACCOUNT = process.env.CF_ACCOUNT_ID ?? "";
 const TOKEN = process.env.CF_API_TOKEN ?? "";
@@ -90,16 +91,6 @@ if (!ACCOUNT || !TOKEN || !VERSION) {
     "CF_ACCOUNT_ID, CF_API_TOKEN and VERSION are required to publish releases.",
   );
   process.exit(1);
-}
-
-function fail(message: string): never {
-  console.error(message);
-  process.exit(1);
-}
-
-/** Message from an unknown thrown value for best-effort logging. */
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 if (!/^\d+\.\d+$/.test(VERSION)) {

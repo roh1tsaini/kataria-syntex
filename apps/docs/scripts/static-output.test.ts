@@ -8,7 +8,7 @@ import {
   scriptHash,
   unhashableScript,
   withScriptHashes,
-} from "./csp-hashes";
+} from "../../../scripts/csp-hashes";
 
 const OUT = join(import.meta.dir, "..", "out");
 const read = (path: string) => Bun.file(join(import.meta.dir, path)).text();
