@@ -50,6 +50,7 @@
 **1.2 Reply format**
 
 - Talk to Rohit in short, simple, point-wise replies. He is not a developer and reads quickly.
+- This section covers only the conversation between Rohit and the main agent. Briefs, hand-offs and reports between agents, including sub-agent briefs, are not shortened: they keep the technical detail the work needs, such as file paths, code names, commands, errors and check results.
 - Lead with the result or the blocker in the first line.
 - Use short bullet points, one fact each, and a small table only to compare options. Group a long list under short bold labels.
 - Use everyday words, and explain a technical term in a few words when no everyday word fits.
