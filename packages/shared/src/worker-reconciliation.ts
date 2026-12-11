@@ -9,6 +9,7 @@ import {
   enum as zEnum,
 } from "zod";
 import type { output as ZodOutput } from "zod";
+import { hasSafeGramPrecision } from "./grams";
 import { roundJobKg } from "./job-work-core";
 import {
   computeStatementClosingKg,
@@ -45,16 +46,6 @@ const calendarDate = string()
 const yearMonthSchema = string()
   .trim()
   .refine(isYearMonth, "Use month format YYYY-MM.");
-
-function hasSafeGramPrecision(value: number): boolean {
-  const grams = value * 1000;
-  const roundedGrams = Math.round(grams);
-  return (
-    Number.isSafeInteger(roundedGrams) &&
-    Math.abs(grams - roundedGrams) <=
-      Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
-  );
-}
 
 const nonnegativeKg = number()
   .finite()
@@ -298,9 +289,6 @@ export const workerReconciliationQuerySchema = strictObject({
   month: yearMonthSchema,
   workerId: id.optional(),
 });
-export type WorkerReconciliationQuery = ZodOutput<
-  typeof workerReconciliationQuerySchema
->;
 
 export const dyerComparisonUpsertSchema = strictObject({
   companyId: id,
@@ -325,9 +313,6 @@ export type DyerComparisonUpsertInput = ZodOutput<
 export const dyerComparisonSaveResultSchema = strictObject({
   statement: workerMonthlyStatementSchema,
 });
-export type DyerComparisonSaveResult = ZodOutput<
-  typeof dyerComparisonSaveResultSchema
->;
 
 export const workerMonthlySettlementActionSchema = discriminatedUnion("kind", [
   strictObject({

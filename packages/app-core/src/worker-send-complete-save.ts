@@ -7,7 +7,7 @@ import {
 } from "@kataria-syntex/shared/worker-send-balance";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
-import { parseUserRole } from "@kataria-syntex/shared/auth-core";
+import { exactKeys, hasText, normalizeSaveContext } from "./save-guards";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
@@ -103,42 +103,6 @@ const LOOKUP_FAILED: WorkerSendCompleteError = {
   code: "lookup_failed",
   message: UNKNOWN_SAVE_MESSAGE,
 };
-
-function hasText(value: string, maxLength: number): boolean {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= maxLength &&
-    value.trim().length > 0
-  );
-}
-
-function normalizeContext(
-  value: WorkerSendCompleteContext | null,
-): WorkerSendCompleteContext | null {
-  if (!value || typeof value !== "object") return null;
-  const role = parseUserRole(value.role);
-  if (
-    !role ||
-    (role !== "staff" && role !== "super_admin") ||
-    !Number.isSafeInteger(value.workRoleVersion) ||
-    value.workRoleVersion < 0 ||
-    (role === "staff" && value.workRoleVersion < 1) ||
-    !hasText(value.userId, 64) ||
-    !hasText(value.companyId, 64) ||
-    !Number.isSafeInteger(value.permissionVersion) ||
-    value.permissionVersion < 1 ||
-    value.permissionVersion > 2_147_483_647
-  )
-    return null;
-  return {
-    userId: value.userId,
-    companyId: value.companyId,
-    permissionVersion: value.permissionVersion,
-    role,
-    workRoleVersion: value.workRoleVersion,
-  };
-}
 
 // Identity only: a permission or role bump for the same user and company
 // must not orphan a save.
@@ -237,15 +201,6 @@ function matchesResult(
     isCanonicalTimestamp(balance.closedAt) &&
     balance.physicalCompleteAt !== null &&
     isCanonicalTimestamp(balance.physicalCompleteAt)
-  );
-}
-
-function exactKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return (
-    actual.length === expected.length &&
-    actual.every((key, index) => key === expected[index])
   );
 }
 
@@ -383,7 +338,7 @@ export class WorkerSendCompleteSaveController {
 
   private currentContext(): WorkerSendCompleteContext | null {
     try {
-      return normalizeContext(this.readCurrentContext());
+      return normalizeSaveContext(this.readCurrentContext());
     } catch {
       return null;
     }

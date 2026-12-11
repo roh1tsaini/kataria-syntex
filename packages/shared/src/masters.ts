@@ -13,8 +13,10 @@ import type { HistoryKind } from "./business";
 import type { MasterKind } from "./master-kinds";
 import {
   colorSpellings,
+  MASTER_NAME_MAX_LENGTH,
   QUALITY_FAMILIES,
   QUALITY_FAMILY_LABELS,
+  QUALITY_NAME_MAX_LENGTH,
   qualitySpellings,
   SHADE_DEPTHS,
   SHADE_SYSTEM_LABELS,
@@ -41,7 +43,12 @@ export const masterKindSchema = zEnum([
 export const IN_HOUSE_PARTY_ID = "00000000-0000-4000-8000-000000000001";
 /** Fixed name of the built-in in-house job worker. */
 export const IN_HOUSE_PARTY_NAME = "In-house";
-const name = string().trim().min(1, "Enter a name.").max(120);
+/** The one master-name rule: the form field, this schema and the routes share it. */
+export const masterNameSchema = string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(MASTER_NAME_MAX_LENGTH);
+const name = masterNameSchema;
 const optionalText = (max: number) => string().trim().max(max).default("");
 const gstin = optionalText(15)
   .transform((s) => s.toUpperCase())
@@ -197,7 +204,7 @@ export const colorMasterInputSchema = object({
 const qualitySchema = object({
   kind: literal("quality"),
   /** The fused name staff write and pick ("300 LICHI", "2/40 SPUN"). */
-  name: name.max(60),
+  name: name.max(QUALITY_NAME_MAX_LENGTH),
   family: zEnum(QUALITY_FAMILIES).nullable().default(null),
   denierOrCount: number()
     .positive("Enter a denier or count above zero.")

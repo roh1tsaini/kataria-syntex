@@ -17,8 +17,6 @@ import {
   CHALLAN_SERIES,
   challanRowWeights,
   packingBoxWeights,
-  type ChallanSummary,
-  type PackingSummary,
 } from "./packing-challan-core";
 
 export const operationIdSchema = string().trim().min(1).max(36).toLowerCase();
@@ -228,21 +226,6 @@ export type ChallanSeriesSettingsSave = ZodInfer<
   typeof challanSeriesSettingsSaveSchema
 >;
 
-export const challanSeriesSettingSchema = object({
-  series: challanSeriesSchema,
-  challanType: zEnum(["delivery", "job_send", "return", "custom"]),
-  label: text(120),
-  resetOnFinancialYear: boolean(),
-  financialYear: text(16),
-  nextNumber: text(32),
-});
-
-export const challanNextNumberSchema = object({
-  challanNo: text(32).min(1),
-  financialYear: text(16),
-  resetOnFinancialYear: boolean(),
-});
-
 export const operationCursorSchema = strictObject({
   scope: string().min(1).max(128),
   id,
@@ -279,8 +262,4 @@ export type ChallanSave = ZodInfer<typeof challanSaveSchema>;
 export type OperationRecords = {
   packing: PackingRecord;
   challan: ChallanRecord;
-};
-export type OperationSummaries = {
-  packing: PackingSummary;
-  challan: ChallanSummary;
 };

@@ -9,20 +9,11 @@ import {
   enum as zEnum,
 } from "zod";
 import type { input as ZodInput, output as ZodOutput } from "zod";
+import { hasGramPrecision } from "./grams";
 import { roundJobKg } from "./job-work-core";
 
 const id = string().trim().min(1).max(36);
 
-// Planned and delivered kg stop at whole grams (three decimals), the same
-// limit the raw receipt and worker-arrival inputs enforce: a finer value is
-// rejected here instead of being silently rounded when the entry is stored.
-function hasGramPrecision(value: number): boolean {
-  const grams = value * 1000;
-  return (
-    Math.abs(grams - Math.round(grams)) <=
-    Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
-  );
-}
 const kg = number()
   .finite()
   .min(0.001)
@@ -70,9 +61,6 @@ export const colourProgramDeliverySchema = object({
   byName: string(),
   createdAt: string(),
 });
-export type ColourProgramDelivery = ZodOutput<
-  typeof colourProgramDeliverySchema
->;
 
 export const colourProgramEntrySchema = object({
   id: uuid().toLowerCase(),

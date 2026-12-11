@@ -7,7 +7,7 @@ import {
 } from "@kataria-syntex/shared/worker-reconciliation";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
-import { parseUserRole } from "@kataria-syntex/shared/auth-core";
+import { hasText, normalizeSaveContext } from "./save-guards";
 import { api, ApiError } from "./api";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
@@ -96,43 +96,6 @@ const LOOKUP_FAILED: WorkerSettlementSaveError = {
   code: "lookup_failed",
   message: UNKNOWN_SAVE_MESSAGE,
 };
-
-function hasText(value: string, maxLength: number): boolean {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= maxLength &&
-    value.trim().length > 0
-  );
-}
-
-function normalizeContext(
-  value: WorkerSettlementSaveContext | null,
-): WorkerSettlementSaveContext | null {
-  if (!value || typeof value !== "object") return null;
-  const role = parseUserRole(value.role);
-  if (
-    !role ||
-    (role !== "staff" && role !== "super_admin") ||
-    !Number.isSafeInteger(value.workRoleVersion) ||
-    value.workRoleVersion < 0 ||
-    (role === "staff" && value.workRoleVersion < 1) ||
-    !hasText(value.userId, 64) ||
-    !hasText(value.companyId, 64) ||
-    typeof value.permissionVersion !== "number" ||
-    !Number.isSafeInteger(value.permissionVersion) ||
-    value.permissionVersion < 1 ||
-    value.permissionVersion > 2_147_483_647
-  )
-    return null;
-  return {
-    userId: value.userId,
-    companyId: value.companyId,
-    permissionVersion: value.permissionVersion,
-    role,
-    workRoleVersion: value.workRoleVersion,
-  };
-}
 
 // Identity only: a permission or role bump for the same user and company
 // must not orphan a save.
@@ -264,7 +227,7 @@ export class WorkerSettlementSaveController {
   submit(rawInput: unknown): Promise<WorkerSettlementSaveState> {
     if (this.disposed) return Promise.resolve(this.state);
     const input = normalizeInput(rawInput);
-    const context = normalizeContext(this.readCurrentContext());
+    const context = normalizeSaveContext(this.readCurrentContext());
     if (!input)
       return Promise.resolve(this.reject("invalid_input", INVALID_INPUT));
     if (!context || input.companyId !== context.companyId)
@@ -333,7 +296,7 @@ export class WorkerSettlementSaveController {
       this.intent !== intent
     )
       return false;
-    const context = normalizeContext(this.readCurrentContext());
+    const context = normalizeSaveContext(this.readCurrentContext());
     return context !== null && sameContext(context, intent.context);
   }
 

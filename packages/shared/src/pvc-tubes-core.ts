@@ -5,7 +5,15 @@
  * Section 6.1). Rules: spec.md "Raw yarn, PVC cones and dyeing".
  */
 
+import { GRAMS_PER_KG, fromGrams, toGrams } from "./grams";
 import { istCalendarParts } from "./job-work-core";
+
+/**
+ * The PVC module's own names for the shared kilogram and gram conversion, kept
+ * for the raw-tube readers that still import them from here. Remove them once
+ * every caller imports `@kataria-syntex/shared/grams` directly.
+ */
+export { fromGrams as gramsToKg, toGrams as kgToGrams } from "./grams";
 
 export const PVC_LEDGER_DIRECTIONS = ["in", "out", "return"] as const;
 export type PvcLedgerDirection = (typeof PVC_LEDGER_DIRECTIONS)[number];
@@ -21,8 +29,6 @@ export const PVC_DIRECTION_LABELS: Record<PvcLedgerDirection, string> = {
   return: "Returned",
 };
 
-const GRAMS_PER_KG = 1000;
-
 /** A financial year runs 1 April to 31 March and reads as `2026-27`. */
 export const PVC_OPENING_YEAR_PATTERN = /^\d{4}-\d{2}$/;
 
@@ -32,21 +38,13 @@ export function pvcFinancialYear(date = new Date()): string {
   return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
 }
 
-export function kgToGrams(kg: number): number {
-  return Math.round(kg * GRAMS_PER_KG);
-}
-
-export function gramsToKg(grams: number): number {
-  return grams / GRAMS_PER_KG;
-}
-
 /** The outward loss allowance is a share of the tubes issued out. */
 export function pvcAllowanceGrams(kg: number, lossPercent: number): number {
-  return Math.round((kgToGrams(kg) * lossPercent) / 100);
+  return Math.round((toGrams(kg) * lossPercent) / 100);
 }
 
 export function pvcAllowanceKg(kg: number, lossPercent: number): number {
-  return gramsToKg(pvcAllowanceGrams(kg, lossPercent));
+  return fromGrams(pvcAllowanceGrams(kg, lossPercent));
 }
 
 export function pvcWeightPerPieceKg(kg: number, pieces: number): number | null {
@@ -57,11 +55,7 @@ export function pvcWeightPerPieceKg(kg: number, pieces: number): number | null {
     pieces <= 0
   )
     return null;
-  return Math.round((kgToGrams(kg) / pieces) * 10) / 10 / GRAMS_PER_KG;
-}
-
-export function hasAtMostThreeDecimals(value: number): boolean {
-  return value === Math.round(value * 1000) / 1000;
+  return Math.round((toGrams(kg) / pieces) * 10) / 10 / GRAMS_PER_KG;
 }
 
 export type PvcTubeEntry = {
@@ -122,8 +116,6 @@ export type PvcTubeLedger = {
   rows: PvcTubeLedgerRow[];
 };
 
-export type PvcTubeItemList = { items: PvcTubeItem[] };
-
 /** Keyset position in ledger order (date, createdAt, id), newest first. */
 export type PvcTubeLedgerCursor = {
   beforeDate: string;
@@ -151,33 +143,33 @@ export function pvcTubeTotals(
   let allowanceGrams = 0;
   let returnGrams = 0;
   for (const entry of entries) {
-    const grams = kgToGrams(entry.kg);
+    const grams = toGrams(entry.kg);
     if (entry.direction === "in") {
       inGrams += grams;
       inBags += entry.bags ?? 0;
       inPieces += entry.pieces ?? 0;
     } else if (entry.direction === "out") {
       outGrams += grams;
-      allowanceGrams += kgToGrams(entry.allowanceKg);
+      allowanceGrams += toGrams(entry.allowanceKg);
     } else {
       returnGrams += grams;
     }
   }
-  const openingGrams = kgToGrams(item.openingKg);
+  const openingGrams = toGrams(item.openingKg);
   return {
-    inKg: gramsToKg(inGrams),
+    inKg: fromGrams(inGrams),
     inBags,
     inPieces,
-    outKg: gramsToKg(outGrams),
-    allowanceKg: gramsToKg(allowanceGrams),
-    netOutKg: gramsToKg(outGrams - allowanceGrams),
-    returnKg: gramsToKg(returnGrams),
-    openingKg: gramsToKg(openingGrams),
-    balanceKg: gramsToKg(
+    outKg: fromGrams(outGrams),
+    allowanceKg: fromGrams(allowanceGrams),
+    netOutKg: fromGrams(outGrams - allowanceGrams),
+    returnKg: fromGrams(returnGrams),
+    openingKg: fromGrams(openingGrams),
+    balanceKg: fromGrams(
       openingGrams + inGrams + returnGrams - (outGrams - allowanceGrams),
     ),
     weightPerPieceKg:
-      inPieces > 0 ? pvcWeightPerPieceKg(gramsToKg(inGrams), inPieces) : null,
+      inPieces > 0 ? pvcWeightPerPieceKg(fromGrams(inGrams), inPieces) : null,
   };
 }
 
@@ -192,14 +184,14 @@ export function pvcLedgerRows(
   item: { openingKg: number },
   entries: readonly PvcTubeEntry[],
 ): PvcTubeLedgerRow[] {
-  let balance = kgToGrams(item.openingKg);
+  let balance = toGrams(item.openingKg);
   return [...entries].sort(ledgerOrder).map((entry) => {
-    const grams = kgToGrams(entry.kg);
+    const grams = toGrams(entry.kg);
     if (entry.direction === "in") balance += grams;
     else if (entry.direction === "out")
-      balance -= grams - kgToGrams(entry.allowanceKg);
+      balance -= grams - toGrams(entry.allowanceKg);
     else balance += grams;
-    return { ...entry, balanceKg: gramsToKg(balance) };
+    return { ...entry, balanceKg: fromGrams(balance) };
   });
 }
 

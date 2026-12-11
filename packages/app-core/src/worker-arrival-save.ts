@@ -12,7 +12,7 @@ import {
 } from "@kataria-syntex/shared/worker-arrival";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
-import { parseUserRole } from "@kataria-syntex/shared/auth-core";
+import { exactKeys, hasText, normalizeSaveContext } from "./save-guards";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
@@ -116,43 +116,6 @@ const LOOKUP_FAILED: WorkerArrivalSaveError = {
   code: "lookup_failed",
   message: UNKNOWN_SAVE_MESSAGE,
 };
-
-function hasText(value: string, maxLength: number): boolean {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= maxLength &&
-    value.trim().length > 0
-  );
-}
-
-function normalizeContext(
-  value: WorkerArrivalSaveContext | null,
-): WorkerArrivalSaveContext | null {
-  if (!value || typeof value !== "object") return null;
-  const role = parseUserRole(value.role);
-  if (
-    !role ||
-    (role !== "staff" && role !== "super_admin") ||
-    !Number.isSafeInteger(value.workRoleVersion) ||
-    value.workRoleVersion < 0 ||
-    (role === "staff" && value.workRoleVersion < 1) ||
-    !hasText(value.userId, 64) ||
-    !hasText(value.companyId, 64) ||
-    typeof value.permissionVersion !== "number" ||
-    !Number.isSafeInteger(value.permissionVersion) ||
-    value.permissionVersion < 1 ||
-    value.permissionVersion > 2_147_483_647
-  )
-    return null;
-  return {
-    userId: value.userId,
-    companyId: value.companyId,
-    permissionVersion: value.permissionVersion,
-    role,
-    workRoleVersion: value.workRoleVersion,
-  };
-}
 
 // Identity only: a permission or role bump for the same user and company
 // must not orphan a save.
@@ -281,15 +244,6 @@ function matchesResult(
     result.record.revision === expectedRevision &&
     result.record.arrival.companyId === intent.context.companyId &&
     JSON.stringify(result.record.arrival) === JSON.stringify(arrival)
-  );
-}
-
-function exactKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return (
-    actual.length === expected.length &&
-    actual.every((key, index) => key === expected[index])
   );
 }
 
@@ -443,7 +397,7 @@ export class WorkerArrivalSaveController {
 
   private currentContext(): WorkerArrivalSaveContext | null {
     try {
-      return normalizeContext(this.readCurrentContext());
+      return normalizeSaveContext(this.readCurrentContext());
     } catch {
       return null;
     }

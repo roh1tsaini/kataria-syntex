@@ -1,16 +1,6 @@
 import { boolean, number, strictObject, enum as zEnum } from "zod";
 import type { output as ZodOutput } from "zod";
-
-function hasSafeGramPrecision(value: number): boolean {
-  const grams = value * 1000;
-  const roundedGrams = Math.round(grams);
-
-  return (
-    Number.isSafeInteger(roundedGrams) &&
-    Math.abs(grams - roundedGrams) <=
-      Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
-  );
-}
+import { fromGrams, hasSafeGramPrecision, toGrams } from "./grams";
 
 const nonnegativeKg = number()
   .finite()
@@ -45,14 +35,6 @@ export const workerBalanceResultSchema = strictObject({
   varianceKg: signedKg.nullable(),
 });
 type WorkerBalanceResult = ZodOutput<typeof workerBalanceResultSchema>;
-
-function toGrams(kg: number): number {
-  return Math.round(kg * 1000);
-}
-
-function fromGrams(grams: number): number {
-  return grams / 1000;
-}
 
 /** Resolve measured worker returns without inferring missing weights or closure. */
 export function resolveWorkerBalance(

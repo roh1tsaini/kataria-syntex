@@ -46,7 +46,6 @@ export const orderLineInputSchema = strictObject({
 export const orderCreateLineInputSchema = orderLineInputSchema.omit({
   id: true,
 });
-export type OrderLineInput = ZodOutput<typeof orderLineInputSchema>;
 export const orderInputFieldsSchema = strictObject({
   date: iso.date(),
   dueDate: iso
@@ -133,7 +132,6 @@ export const orderLineRecordSchema = strictObject({
   statusReason: nullableString,
   statusChangedAt: nullableString,
 });
-export type OrderLineRecord = ZodOutput<typeof orderLineRecordSchema>;
 export const orderRecordSchema = strictObject({
   id,
   companyId: id,
@@ -164,7 +162,6 @@ export const orderSummarySchema = strictObject({
   completedCount: number().int().nonnegative(),
   cancelledCount: number().int().nonnegative(),
 });
-export type OrderSummary = ZodOutput<typeof orderSummarySchema>;
 export const orderSortKeySchema = zEnum(["date", "due", "party", "number"]);
 export type OrderSortKey = ZodOutput<typeof orderSortKeySchema>;
 
@@ -220,7 +217,6 @@ export const orderRegisterQuerySchema = object({
     orderRegisterCursorValue(query.sort, query.beforeValue) !== null
   );
 });
-export type OrderRegisterQuery = ZodOutput<typeof orderRegisterQuerySchema>;
 export const orderCursorSchema = strictObject({
   date: iso.date(),
   id,
@@ -260,9 +256,7 @@ export type OrderDuplicateMatch = ZodOutput<typeof orderDuplicateMatchSchema>;
 export const orderDuplicateCheckResponseSchema = strictObject({
   matches: array(orderDuplicateMatchSchema),
 });
-export const orderLineSnapshotSchema = orderLineRecordSchema;
 export const orderSnapshotSchema = orderRecordSchema;
-export type OrderSnapshot = ZodOutput<typeof orderSnapshotSchema>;
 export const orderHistoryVersionSchema = strictObject({
   version: positiveInt,
   kind: zEnum(["create", "edit", "delete", "restore"]),

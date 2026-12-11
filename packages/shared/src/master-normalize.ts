@@ -58,6 +58,16 @@ export const TUBE_MATERIAL_LABELS: Record<TubeMaterial, string> = {
   pvc: "PVC",
 };
 
+/**
+ * Name limits for a master record. The form field and the route schema read the
+ * same number, so a longer name is refused before it is typed and again when it
+ * is sent.
+ */
+export const MASTER_NAME_MAX_LENGTH = 120;
+
+/** A quality name stays short because staff pick it from a list all day. */
+export const QUALITY_NAME_MAX_LENGTH = 60;
+
 /** Preset party roles; staff may add their own tags beside them. */
 export const PARTY_ROLE_TAGS = [
   "supplier",

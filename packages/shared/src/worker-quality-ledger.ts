@@ -156,9 +156,6 @@ export const workerQualityLedgerQuerySchema = object({
   company: id,
   workerId: id,
 });
-export type WorkerQualityLedgerQuery = ZodOutput<
-  typeof workerQualityLedgerQuerySchema
->;
 
 export const workerQualityLedgerRowSchema = object({
   quality: string(),

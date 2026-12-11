@@ -8,6 +8,7 @@ import {
   enum as zEnum,
 } from "zod";
 import type { output as ZodOutput } from "zod";
+import { fromGrams, hasGramPrecision, toGrams } from "./grams";
 import {
   checkRawMeasurements,
   deriveRawNet,
@@ -18,14 +19,6 @@ import {
 
 const databaseId = string().min(1).max(36);
 const revision = number().int().positive().max(Number.MAX_SAFE_INTEGER);
-
-function hasGramPrecision(value: number): boolean {
-  const grams = value * 1000;
-  return (
-    Math.abs(grams - Math.round(grams)) <=
-    Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
-  );
-}
 
 const stockKg = rawStockKg.refine(
   hasGramPrecision,
@@ -158,14 +151,6 @@ export type ResolveRawStockSummaryInput = {
   quantityReviewRequired: boolean;
   latestCheck: RawStockCheckSnapshot | null;
 };
-
-function toGrams(kg: number): number {
-  return Math.round(kg * 1000);
-}
-
-function fromGrams(grams: number): number {
-  return grams / 1000;
-}
 
 /**
  * Resolve usable stock separately from the receipt's paper balance. All

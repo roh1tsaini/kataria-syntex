@@ -18,21 +18,12 @@ import {
 } from "zod";
 import type { infer as ZodInfer, output as ZodOutput, ZodType } from "zod";
 import type { HistoryKind, OwnerType } from "./business";
+import { hasGramPrecision } from "./grams";
 import { workerSendBalanceRecordSchema } from "./worker-send-balance";
 
 const id = string().trim().min(1).max(36);
 const text = (max: number) => string().trim().max(max).nullable();
 
-// Weighed kg stops at whole grams (three decimals), the same limit the raw
-// receipt and worker-arrival inputs enforce: a finer value is rejected here
-// instead of being silently rounded when the send is stored.
-function hasGramPrecision(value: number): boolean {
-  const grams = value * 1000;
-  return (
-    Math.abs(grams - Math.round(grams)) <=
-    Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
-  );
-}
 const kg = number()
   .finite()
   .min(0.001)

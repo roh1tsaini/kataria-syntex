@@ -1,7 +1,3 @@
-import {
-  WORKER_ARRIVAL_CREATE_SCOPE,
-  WORKER_ARRIVAL_UPDATE_SCOPE,
-} from "./worker-arrival-core";
 export * from "./worker-arrival-core";
 import {
   array,
@@ -339,9 +335,6 @@ export const workerArrivalRegisterQuerySchema = strictObject({
       Boolean(query.beforeId && query.sort === "worker") &&
     (query.edge === undefined || query.beforeId !== undefined),
 );
-export type WorkerArrivalRegisterQuery = ZodOutput<
-  typeof workerArrivalRegisterQuerySchema
->;
 export const workerArrivalListItemSchema = strictObject({
   id: uuid(),
   companyId: reference,
@@ -374,9 +367,6 @@ export const workerArrivalsSummarySchema = strictObject({
   partlyMatchedCount: number().int().nonnegative(),
   needsMatchingCount: number().int().nonnegative(),
 });
-export type WorkerArrivalsSummary = ZodOutput<
-  typeof workerArrivalsSummarySchema
->;
 export const workerArrivalPageSchema = strictObject({
   arrivals: array(workerArrivalListItemSchema).max(50),
   nextCursor: workerArrivalCursorSchema.nullable(),

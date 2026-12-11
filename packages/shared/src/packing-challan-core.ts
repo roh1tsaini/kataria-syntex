@@ -25,12 +25,6 @@ export type ChallanSeriesSetting = {
   nextNumber: string;
 };
 
-export type ChallanNextNumber = {
-  challanNo: string;
-  financialYear: string;
-  resetOnFinancialYear: boolean;
-};
-
 export type PackingSortKey = "date" | "lotNo" | "netKg";
 export type ChallanSortKey = "date" | "challanNo" | "partyName" | "netKg";
 

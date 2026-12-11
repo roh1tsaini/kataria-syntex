@@ -75,7 +75,6 @@ export const overviewRawSummarySchema = strictObject({
   unweighedCount: number().int().nonnegative(),
   supplierCount: number().int().nonnegative(),
 });
-export type OverviewRawSummary = ZodOutput<typeof overviewRawSummarySchema>;
 
 export const overviewSummarySchema = strictObject({
   raw: overviewRawSummarySchema.nullable(),
@@ -84,7 +83,6 @@ export const overviewSummarySchema = strictObject({
   returnsCount: number().int().nonnegative().nullable(),
   missingBalances: number().int().nonnegative(),
 });
-export type OverviewSummary = ZodOutput<typeof overviewSummarySchema>;
 
 export const overviewOrdersSliceSchema = strictObject({
   items: array(orderRecordSchema),

@@ -208,12 +208,3 @@ export const shadePages = Object.keys(pages)
 export function shadeBand(limit: number): Shade[] {
   return shades.filter((_, index) => index % 6 === 0).slice(0, limit);
 }
-
-/** Relative luminance, used to pick readable text over a swatch. */
-export function isLightShade(hex: string): boolean {
-  const r = parseInt(hex.slice(1, 3), 16) / 255;
-  const g = parseInt(hex.slice(3, 5), 16) / 255;
-  const b = parseInt(hex.slice(5, 7), 16) / 255;
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.55;
-}

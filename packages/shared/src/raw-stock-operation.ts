@@ -137,6 +137,3 @@ export const rawQualityStockGroupSchema = strictObject({
 export const rawQualityStockReportSchema = strictObject({
   groups: array(rawQualityStockGroupSchema),
 });
-export type RawQualityStockReport = ZodInfer<
-  typeof rawQualityStockReportSchema
->;

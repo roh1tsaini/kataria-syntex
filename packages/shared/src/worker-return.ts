@@ -11,20 +11,10 @@ import type {
   input as ZodInput,
   output as ZodOutput,
 } from "zod";
+import { fromGrams, hasSafeGramPrecision, toGrams } from "./grams";
 
 const MAX_RETURN_KG = 100_000_000;
 const id = string().trim().min(1).max(36).toLowerCase();
-
-function hasSafeGramPrecision(value: number): boolean {
-  const grams = value * 1000;
-  const roundedGrams = Math.round(grams);
-
-  return (
-    Number.isSafeInteger(roundedGrams) &&
-    Math.abs(grams - roundedGrams) <=
-      Number.EPSILON * Math.max(1, Math.abs(grams)) * 4
-  );
-}
 
 const positiveKg = number()
   .finite()
@@ -46,14 +36,6 @@ type MeasurementValues = {
   tareKg: number | null;
   netKg: number | null;
 };
-
-function toGrams(kg: number): number {
-  return Math.round(kg * 1000);
-}
-
-function fromGrams(grams: number): number {
-  return grams / 1000;
-}
 
 function measurementIssue(value: MeasurementValues) {
   const netGrams = value.netKg === null ? null : toGrams(value.netKg);

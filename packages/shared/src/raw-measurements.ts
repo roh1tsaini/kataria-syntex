@@ -1,4 +1,5 @@
 import { number } from "zod";
+import { hasAtMostThreeDecimals } from "./grams";
 import type { RefinementCtx } from "zod";
 
 export type RawMeasurements = {
@@ -6,10 +7,6 @@ export type RawMeasurements = {
   grossKg: number | null;
   tareKg: number | null;
 };
-
-function hasAtMostThreeDecimals(value: number): boolean {
-  return value === Math.round(value * 1000) / 1000;
-}
 
 export const rawStockKg = number().finite().min(0).max(100_000_000);
 export const rawMeasurementKg = rawStockKg.refine(

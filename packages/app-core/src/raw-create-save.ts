@@ -18,20 +18,14 @@ import {
 import type { RawEntry } from "@kataria-syntex/shared/business";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
-import { parseUserRole, type UserRole } from "@kataria-syntex/shared/auth-core";
+import { type SaveContextFields, normalizeSaveContext } from "./save-guards";
 import { api, ApiError } from "./api";
 import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
 
 /** The identity and company a save belongs to. */
-export type RawCreateSaveContext = {
-  userId: string;
-  companyId: string;
-  permissionVersion: number;
-  role: UserRole;
-  workRoleVersion: number;
-};
+export type RawCreateSaveContext = SaveContextFields;
 
 type RawCreateSaveError = {
   /** A stable, sanitized code, never a server stack or raw message. */
@@ -130,40 +124,6 @@ const LOOKUP_FAILED: RawCreateSaveError = {
   code: "lookup_failed",
   message: "The save could not be confirmed yet. Check again before retrying.",
 };
-
-function normalizeContext(
-  value: RawCreateSaveContext | null,
-): RawCreateSaveContext | null {
-  if (!value || typeof value !== "object") return null;
-  const role = parseUserRole(value.role);
-  if (
-    !role ||
-    (role !== "staff" && role !== "super_admin") ||
-    !Number.isSafeInteger(value.workRoleVersion) ||
-    value.workRoleVersion < 0 ||
-    (role === "staff" && value.workRoleVersion < 1) ||
-    typeof value.userId !== "string" ||
-    value.userId.length === 0 ||
-    value.userId.length > 64 ||
-    value.userId.trim().length === 0 ||
-    typeof value.companyId !== "string" ||
-    value.companyId.length === 0 ||
-    value.companyId.length > 64 ||
-    value.companyId.trim().length === 0 ||
-    typeof value.permissionVersion !== "number" ||
-    !Number.isSafeInteger(value.permissionVersion) ||
-    value.permissionVersion < 1 ||
-    value.permissionVersion > 2_147_483_647
-  )
-    return null;
-  return {
-    userId: value.userId,
-    companyId: value.companyId,
-    permissionVersion: value.permissionVersion,
-    role,
-    workRoleVersion: value.workRoleVersion,
-  };
-}
 
 // Identity only: a permission or role bump for the same user and company
 // must not orphan a save. Losing the permission entirely still invalidates,
@@ -383,7 +343,7 @@ export class RawCreateSaveController {
 
   private currentContext(): RawCreateSaveContext | null {
     try {
-      return normalizeContext(this.readCurrentContext());
+      return normalizeSaveContext(this.readCurrentContext());
     } catch {
       return null;
     }

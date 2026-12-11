@@ -20,6 +20,7 @@
     "./dye-catalog": "./src/dye-catalog.ts",
     "./errors": "./src/errors.ts",
     "./format": "./src/format.ts",
+    "./grams": "./src/grams.ts",
     "./job-challan": "./src/job-challan.ts",
     "./job-reconciliation-html": "./src/job-reconciliation-html.ts",
     "./job-work": "./src/job-work.ts",

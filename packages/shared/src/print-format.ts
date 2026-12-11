@@ -15,6 +15,14 @@ export function escapeHtml(value: string | number | null | undefined): string {
   );
 }
 
+/**
+ * Escaped cell text for a printed table, where a blank field shows a dash so an
+ * empty column reads as "not recorded" rather than as a missing cell.
+ */
+export function printText(value: string | number | null | undefined): string {
+  return escapeHtml(value ?? "-");
+}
+
 /** Paper weights always show three decimals ("36.650"), like the real pads. */
 export function printKg(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value))

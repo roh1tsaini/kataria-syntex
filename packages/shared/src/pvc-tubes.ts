@@ -10,12 +10,12 @@ import {
   enum as zEnum,
 } from "zod";
 import type { output as ZodOutput } from "zod";
+import { hasAtMostThreeDecimals } from "./grams";
 import {
   PVC_LEDGER_DIRECTIONS,
   PVC_OPENING_YEAR_PATTERN,
   PVC_TUBE_ENTRY_OPERATION_SCOPE,
   PVC_TUBE_ITEM_OPERATION_SCOPE,
-  hasAtMostThreeDecimals,
   pvcFinancialYear,
 } from "./pvc-tubes-core";
 export * from "./pvc-tubes-core";
@@ -170,9 +170,6 @@ export const pvcTubeLedgerCursorSchema = strictObject({
   beforeCreatedAt: iso.datetime().optional(),
   beforeId: id,
 });
-export type PvcTubeLedgerCursorResponse = ZodOutput<
-  typeof pvcTubeLedgerCursorSchema
->;
 
 /** One 50-row ledger page with the cursor for the next older page. */
 export const pvcTubeLedgerPageSchema = strictObject({
@@ -181,9 +178,6 @@ export const pvcTubeLedgerPageSchema = strictObject({
   hasMore: boolean(),
   nextCursor: pvcTubeLedgerCursorSchema.nullable(),
 });
-export type PvcTubeLedgerPageResponse = ZodOutput<
-  typeof pvcTubeLedgerPageSchema
->;
 
 /**
  * Receipt lookup for one tube-create operation: still unknown, proven not

@@ -30,12 +30,8 @@ export const recycleBinItemSchema = object({
 }) satisfies ZodType<RecycleItem>;
 
 export const recycleBinSortSchema = zEnum(["deletedAt", "title", "purgeAt"]);
-export type RecycleBinSortKey = ZodOutput<typeof recycleBinSortSchema>;
 
 export const recycleBinDeadlineSchema = zEnum(["all", "week"]);
-export type RecycleBinDeadlineFilter = ZodOutput<
-  typeof recycleBinDeadlineSchema
->;
 
 export const recycleBinCriteriaSchema = object({
   q: string().trim().max(1000).optional(),
