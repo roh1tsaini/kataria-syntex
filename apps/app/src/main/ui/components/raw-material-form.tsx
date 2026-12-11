@@ -9,7 +9,7 @@ import type { RawEntry, RawEntryKind } from "@kataria-syntex/shared/business";
 import {
   isTooPreciseWeight,
   weightPrecisionError,
-} from "@kataria-syntex/shared/raw-measurements";
+} from "@kataria-syntex/shared/grams";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   RawCreateSaveController,

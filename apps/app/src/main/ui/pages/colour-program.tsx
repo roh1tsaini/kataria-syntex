@@ -38,7 +38,7 @@ import {
   type ColourProgramUpdateInput,
 } from "@kataria-syntex/shared/colour-program";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -2920,7 +2920,7 @@ export function ColourProgramPage() {
                       <RegisterRowsSkeleton
                         kind="colorProgram"
                         rows={3}
-                        label="Loading color program"
+                        label="Loading color program…"
                       />
                     ) : (
                       // The card keeps its room through the loading delay

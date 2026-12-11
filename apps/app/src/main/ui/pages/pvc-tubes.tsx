@@ -827,7 +827,7 @@ export function PvcTubesPage() {
                   <RegisterRowsSkeleton
                     kind="pvc"
                     rows={3}
-                    label="Loading PVC tube items"
+                    label="Loading PVC tube items…"
                   />
                 </DelayedSkeleton>
               ) : items.length === 0 ? (

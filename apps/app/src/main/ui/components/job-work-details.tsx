@@ -13,13 +13,13 @@ import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
   isTooPreciseWeight,
   weightPrecisionError,
-} from "@kataria-syntex/shared/raw-measurements";
+} from "@kataria-syntex/shared/grams";
 import {
   jobSendAllowanceDifferenceKg,
   jobSendExpectedReturnKg,
+  normalizeQualityKey,
   roundJobKg,
 } from "@kataria-syntex/shared/job-work-core";
-import { normalizeQualityKey } from "@kataria-syntex/shared/worker-quality-ledger";
 import type { JobSend } from "@kataria-syntex/shared/job-work";
 import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -299,7 +299,7 @@ export function JobWorkDetails({
     setSharing(true);
     // One notification: the loading notice turns into the result, or closes
     // quietly when a newer share or a workspace reset replaced this one.
-    const notice = toast.loading("Preparing challan PDF");
+    const notice = toast.loading("Preparing challan PDF…");
     try {
       const shared = await shareOnWhatsApp((whatsApp) =>
         shareJobChallan(whatsApp, send, printRows === "batches"),

@@ -81,7 +81,11 @@ export function preloadSearchDialog(): void {
   void loadSearchDialog().catch(() => {});
 }
 import { Button } from "@/ui/components/ui/button";
-import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
+import {
+  EXIT_SETTLE_SLACK_MS,
+  getMotionTiming,
+  reducedMotionList,
+} from "@/ui/lib/motion";
 import { CHOICE_OPEN_EVENT } from "@/ui/lib/choice-open";
 import "./choice-page.css";
 
@@ -818,7 +822,7 @@ function RouteSearchList({
       setPhase("closed");
       const timer = window.setTimeout(
         () => closeCompleteRef.current?.(),
-        getMotionTiming("exit").duration + 50,
+        getMotionTiming("exit").duration + EXIT_SETTLE_SLACK_MS,
       );
       return () => window.clearTimeout(timer);
     }
@@ -1248,7 +1252,7 @@ function RouteSearchList({
       )}
       {trimmed && (loading || pending) && (
         <p className="search-status" role="status">
-          Searching...
+          Searching…
         </p>
       )}
       {trimmed && error && (

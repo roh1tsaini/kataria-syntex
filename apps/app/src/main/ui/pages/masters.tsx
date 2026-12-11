@@ -880,7 +880,7 @@ export function MastersPage() {
                   >
                     <RegisterRowsSkeleton
                       kind="masters"
-                      label={`Loading ${list.label.toLowerCase()}`}
+                      label={`Loading ${list.label.toLowerCase()}…`}
                     />
                   </DelayedSkeleton>
                 ) : firstPage?.total === 0 ? (

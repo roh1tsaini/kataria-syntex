@@ -1400,7 +1400,7 @@ export function WorkerArrivalsPage() {
                       kind="arrivals"
                       view={registerView}
                       rows={3}
-                      label="Loading received yarn"
+                      label="Loading received yarn…"
                     />
                   </DelayedSkeleton>
                 ) : !companyTotal && !search.trim() ? (

@@ -277,9 +277,11 @@
   cursor: grabbing;
 }
 
+/* Above the app chrome, below the phone Search page, dialogs and
+   notifications, so a notice or a dialog always covers a card in flight. */
 .register-board-drag-preview {
   position: fixed;
-  z-index: 110;
+  z-index: 44;
   top: 0;
   left: 0;
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));

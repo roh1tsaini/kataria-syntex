@@ -327,7 +327,7 @@ export function PendingRegisterToolbar({
     <div className="register-view-control">
       <SlidingChoiceGroup
         role="group"
-        aria-label="View"
+        aria-label="List or board"
         className="register-view-choices segmented-choice"
       >
         <Button

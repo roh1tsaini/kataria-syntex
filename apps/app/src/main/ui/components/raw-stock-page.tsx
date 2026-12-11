@@ -520,13 +520,13 @@ export function RawStockPage({
       <div ref={formRef} className="work-page-form">
         {loading && !hasPage && (
           <span role="status" className="sr-only">
-            Loading current stock
+            Loading current stock…
           </span>
         )}
         {(hasPage || loading) && <RawStockFigures stock={page?.stock} />}
         {busy && (
           <span role="status" className="sr-only">
-            {save.status === "checking" ? "Checking save status" : "Saving"}
+            {save.status === "checking" ? "Checking save status…" : "Saving…"}
           </span>
         )}
         {error && (

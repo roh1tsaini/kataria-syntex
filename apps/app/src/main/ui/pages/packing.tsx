@@ -784,7 +784,7 @@ export function PackingPage() {
                   <RegisterRowsSkeleton
                     kind="packing"
                     rows={3}
-                    label="Loading packing"
+                    label="Loading packing…"
                   />
                 </DelayedSkeleton>
               ) : !companyId || totalSaved === 0 ? (

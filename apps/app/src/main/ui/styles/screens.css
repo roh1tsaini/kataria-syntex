@@ -301,7 +301,7 @@
   border: var(--border-w) solid
     color-mix(in srgb, currentColor 16%, transparent);
   border-radius: var(--shape-sm);
-  padding: 2px var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1-5);
   background-clip: padding-box;
   font-size: var(--text-meta);
   font-weight: 500;
@@ -1373,7 +1373,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px var(--space-inline);
+  gap: var(--space-0-5) var(--space-inline);
 }
 
 /* Owner gets its own column once the table itself is wide enough for it

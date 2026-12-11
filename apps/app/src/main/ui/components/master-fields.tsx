@@ -9,11 +9,11 @@ import {
 } from "react";
 import { Check, Plus, X } from "lucide-react";
 import {
-  IN_HOUSE_PARTY_ID,
   masterInputSchema,
   type MasterInput,
   type MasterRecipe,
 } from "@kataria-syntex/shared/masters";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import {
   doseTextFromGramsPerKg,
   gramsPerKgFromDoseText,

@@ -140,7 +140,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         page
           .getByRole("dialog", { name: "Filter and sort", exact: true })
-          .getByRole("group", { name: "View", exact: true }),
+          .getByRole("group", { name: "List or board", exact: true }),
       ).toHaveCount(0);
       await closeFilterSheet(page);
     } else {

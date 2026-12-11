@@ -1666,7 +1666,7 @@ export function RawMaterialPage() {
                         kind="raw"
                         view={view}
                         rows={5}
-                        label="Loading entries"
+                        label="Loading entries…"
                       />
                     </DelayedSkeleton>
                   ) : noCompany ? (

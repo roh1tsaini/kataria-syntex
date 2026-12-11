@@ -47,7 +47,7 @@
   align-items: stretch;
 }
 
-@media (min-width: 30rem) {
+@media (width >= 30rem) {
   .error-fallback-actions {
     flex-direction: row;
     justify-content: center;

@@ -479,7 +479,7 @@ function SecurityPane({
     <Suspense
       fallback={
         <DelayedSkeleton>
-          <SettingsRowsSkeleton rows={5} twoLine label="Loading security" />
+          <SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />
         </DelayedSkeleton>
       }
     >
@@ -502,7 +502,7 @@ function PaneBody({ id }: { id: SectionId }) {
               <SettingsRowsSkeleton
                 rows={4}
                 twoLine
-                label="Loading permissions"
+                label="Loading permissions…"
               />
             </DelayedSkeleton>
           }

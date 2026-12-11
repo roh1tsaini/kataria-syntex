@@ -103,7 +103,7 @@ export function RegisterRowsSkeleton({
   kind,
   view = "list",
   rows = 4,
-  label = "Loading records",
+  label = "Loading records…",
   boardColumns,
 }: {
   kind: RegisterKind;

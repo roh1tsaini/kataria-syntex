@@ -167,6 +167,12 @@ export function getLoadingSkeletonDelay(): number {
 }
 
 /**
+ * Covers the frame between a CSS exit transition ending and React removing
+ * the element, so a timed handoff never unmounts mid-transition.
+ */
+export const EXIT_SETTLE_SLACK_MS = 50;
+
+/**
  * Tracks live changes to `prefers-reduced-motion` media query.
  */
 export function useLiveReducedMotion(): boolean {

@@ -569,6 +569,8 @@ legend.contrast-group-title + * {
   font-weight: var(--sample-weight);
   line-height: 1;
 }
+/* A miniature of the sample text, so its 3px lines and gaps sit below the
+   smallest spacing token, as the mini workspace previews do. */
 .contrast-sample-lines {
   display: flex;
   width: 36%;

@@ -1122,7 +1122,7 @@ export function ProcessOverview({
                   <RegisterRowsSkeleton
                     kind="overview"
                     view="list"
-                    label="Loading process records"
+                    label="Loading process records…"
                   />
                 </DelayedSkeleton>
               ) : emptyTotal && !searching && anyReady ? (

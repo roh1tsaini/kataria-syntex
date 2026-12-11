@@ -1207,7 +1207,7 @@ export function JobWorkPage() {
                         kind="sends"
                         view={view}
                         rows={3}
-                        label="Loading sent yarn"
+                        label="Loading sent yarn…"
                         boardColumns={
                           (missingBalanceCount > 0
                             ? SEND_COLUMNS_WITH_UNKNOWN

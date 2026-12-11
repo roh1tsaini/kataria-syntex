@@ -280,7 +280,7 @@ export function RawQualityStockPage({
           <DelayedSkeleton>
             <div
               role="status"
-              aria-label="Loading quality stock"
+              aria-label="Loading quality stock…"
               className="flex flex-col gap-(--space-grid)"
             >
               {Array.from({ length: 3 }, (_, row) => (

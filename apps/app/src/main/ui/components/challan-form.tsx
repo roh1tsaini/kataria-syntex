@@ -12,7 +12,7 @@ import { fmtKg } from "@kataria-syntex/shared/format";
 import {
   isTooPreciseWeight,
   weightPrecisionError,
-} from "@kataria-syntex/shared/raw-measurements";
+} from "@kataria-syntex/shared/grams";
 import { randomId } from "@kataria-syntex/app-core/id";
 import {
   readNextChallanNumber,

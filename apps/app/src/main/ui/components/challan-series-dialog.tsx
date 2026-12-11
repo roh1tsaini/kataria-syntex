@@ -163,7 +163,7 @@ export function ChallanSeriesDialog({
           <DelayedSkeleton>
             <div
               role="status"
-              aria-label="Loading series"
+              aria-label="Loading series…"
               className="flex flex-col gap-(--space-2-5)"
             >
               {Array.from({ length: 3 }, (_, row) => (

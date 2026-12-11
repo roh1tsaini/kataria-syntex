@@ -55,7 +55,9 @@ export function LoadingButton({
         >
           <Spinner
             className={
-              size === "xs" || size === "icon-xs" ? "size-3" : undefined
+              size === "xs" || size === "icon-xs"
+                ? "size-(--icon-size-sm)"
+                : undefined
             }
           />
         </span>

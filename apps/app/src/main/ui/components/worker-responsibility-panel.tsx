@@ -398,7 +398,7 @@ export function WorkerResponsibilityPanel({
       )}
       {!page && !error && (
         <div role="status" className="job-list-skeleton">
-          <span className="sr-only">Loading missing yarn</span>
+          <span className="sr-only">Loading missing yarn…</span>
           <Skeleton className="h-5 w-48 max-w-full" />
           <div className="job-facts">
             <Skeleton className="h-10 w-full" />
@@ -707,7 +707,7 @@ export function WorkerResponsibilityPanel({
               {historyBusy && !history && (
                 <div role="status" className="job-list-skeleton">
                   <span className="sr-only">
-                    Loading responsibility history
+                    Loading responsibility history…
                   </span>
                   <Skeleton className="h-5 w-52 max-w-full" />
                   <Skeleton className="h-5 w-40 max-w-full" />

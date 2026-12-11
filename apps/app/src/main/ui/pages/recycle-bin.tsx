@@ -621,7 +621,7 @@ export function RecycleBinPage() {
                 <RegisterRowsSkeleton
                   kind="recycle"
                   rows={3}
-                  label="Loading deleted records"
+                  label="Loading deleted records…"
                 />
               </DelayedSkeleton>
             ) : (summary?.total ?? 0) === 0 ? (

@@ -9,11 +9,8 @@ import {
 } from "react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  IN_HOUSE_PARTY_ID,
-  newMaster,
-  type MasterRecord,
-} from "@kataria-syntex/shared/masters";
+import { newMaster, type MasterRecord } from "@kataria-syntex/shared/masters";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import {
   jobSendExpectedReturnKg,
   roundJobKg,
@@ -21,7 +18,7 @@ import {
 import {
   isTooPreciseWeight,
   weightPrecisionError,
-} from "@kataria-syntex/shared/raw-measurements";
+} from "@kataria-syntex/shared/grams";
 import {
   jobSendSchema,
   type JobSend,

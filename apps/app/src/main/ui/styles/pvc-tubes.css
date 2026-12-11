@@ -86,7 +86,7 @@
   justify-content: flex-end;
 }
 
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .pvc-facts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -140,7 +140,7 @@
   backdrop-filter: none;
 }
 
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .pvc-field-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

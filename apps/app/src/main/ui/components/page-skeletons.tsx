@@ -293,7 +293,7 @@ function HomeSkeleton() {
   const { boardColumns, rawAllowed } = useOverviewAccess();
   const canCreate = useActionAllowed("receipts.manage");
   return (
-    <PageLayout width="wide" role="status" aria-label="Loading overview">
+    <PageLayout width="wide" role="status" aria-label="Loading overview…">
       <StaticPageHeader
         title="Overview"
         action={canCreate ? { icon: Plus, label: "New receipt" } : undefined}
@@ -340,7 +340,7 @@ function HomeSkeleton() {
               <div className="register-view-control">
                 <SlidingChoiceGroup
                   role="group"
-                  aria-label="View"
+                  aria-label="List or board"
                   className="register-view-choices segmented-choice"
                 >
                   <Button
@@ -391,7 +391,7 @@ function HomeSkeleton() {
             kind="overview"
             view={view}
             boardColumns={boardColumns}
-            label="Loading process records"
+            label="Loading process records…"
           />
         </RegisterCard>
       </section>
@@ -444,7 +444,7 @@ function DevicesSkeleton() {
   // the header action; the resolving boot keeps the optimistic owner shape.
   const isOwner = user ? user.role === "super_admin" : true;
   return (
-    <PageLayout role="status" aria-label="Loading devices">
+    <PageLayout role="status" aria-label="Loading devices…">
       <StaticPageHeader
         title="Devices"
         action={
@@ -475,7 +475,7 @@ function DevicesSkeleton() {
             <RegisterRowsSkeleton
               kind="devices"
               rows={3}
-              label="Loading devices"
+              label="Loading devices…"
             />
           )}
         </RegisterCard>
@@ -498,11 +498,11 @@ function SettingsSectionRowsSkeleton({
   return (
     <div aria-hidden>
       {section === "security" ? (
-        <SettingsRowsSkeleton rows={5} twoLine label="Loading security" />
+        <SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />
       ) : section === "permissions" ? (
-        <SettingsRowsSkeleton rows={4} twoLine label="Loading permissions" />
+        <SettingsRowsSkeleton rows={4} twoLine label="Loading permissions…" />
       ) : (
-        <SettingsRowsSkeleton rows={3} label="Loading settings" />
+        <SettingsRowsSkeleton rows={3} label="Loading settings…" />
       )}
     </div>
   );
@@ -595,7 +595,7 @@ function SettingsSectionPageSkeleton({
       width="compact"
       className="settings-page"
       role="status"
-      aria-label="Loading Settings section"
+      aria-label="Loading Settings section…"
     >
       <div className="settings-page-heading" aria-hidden>
         <nav
@@ -629,7 +629,7 @@ function SettingsSkeleton() {
   const active = sections.find((id) => id === params.get("section")) ?? null;
   if (!phone) {
     return (
-      <div role="status" aria-label="Loading Settings">
+      <div role="status" aria-label="Loading Settings…">
         <SettingsWindowSkeleton
           sections={sections}
           selected={active ?? "appearance"}
@@ -643,7 +643,7 @@ function SettingsSkeleton() {
       width="compact"
       className="settings-page"
       role="status"
-      aria-label="Loading Settings"
+      aria-label="Loading Settings…"
     >
       <div className="settings-page-heading" aria-hidden>
         <PageHeader title="Settings" />
@@ -685,7 +685,7 @@ function RawMaterialSkeleton() {
   const { view } = useRegisterView();
   const canManage = useActionAllowed("receipts.manage");
   return (
-    <PageLayout role="status" aria-label="Loading raw material">
+    <PageLayout role="status" aria-label="Loading raw material…">
       {/* The More menu stays for every role; the New receipt capsule is the
        * manager's alone. */}
       <StaticPageHeader
@@ -714,7 +714,7 @@ function RawMaterialSkeleton() {
             kind="raw"
             view={view}
             rows={5}
-            label="Loading entries"
+            label="Loading entries…"
           />
         </RegisterCard>
       </section>
@@ -724,7 +724,7 @@ function RawMaterialSkeleton() {
 
 function RecycleBinSkeleton() {
   return (
-    <PageLayout role="status" aria-label="Loading recycle bin">
+    <PageLayout role="status" aria-label="Loading recycle bin…">
       <StaticPageHeader title="Recycle bin" />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
@@ -748,7 +748,7 @@ function RecycleBinSkeleton() {
           <RegisterRowsSkeleton
             kind="recycle"
             rows={3}
-            label="Loading deleted records"
+            label="Loading deleted records…"
           />
         </RegisterCard>
       </section>
@@ -811,7 +811,7 @@ function OrdersSkeleton() {
   const { view } = useRegisterView("list");
   const canManage = useActionAllowed("orders.manage");
   return (
-    <PageLayout role="status" aria-label="Loading orders">
+    <PageLayout role="status" aria-label="Loading orders…">
       <StaticPageHeader
         title="Orders"
         action={canManage ? { icon: Plus, label: "New order" } : undefined}
@@ -837,7 +837,7 @@ function OrdersSkeleton() {
           <RegisterRowsSkeleton
             kind="orders"
             view={view}
-            label="Loading orders"
+            label="Loading orders…"
           />
         </RegisterCard>
       </section>
@@ -849,7 +849,7 @@ function JobWorkSkeleton() {
   const { view } = useRegisterView();
   const canManage = useActionAllowed("job_work.manage");
   return (
-    <PageLayout role="status" aria-label="Loading job work">
+    <PageLayout role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
         action={
@@ -889,7 +889,7 @@ function JobWorkSkeleton() {
             kind="sends"
             view={view}
             rows={3}
-            label="Loading sent yarn"
+            label="Loading sent yarn…"
           />
         </RegisterCard>
       </section>
@@ -902,7 +902,7 @@ function WorkerArrivalsSkeleton() {
   const { view } = useRegisterView();
   const canManage = useActionAllowed("job_work.manage");
   return (
-    <PageLayout role="status" aria-label="Loading received yarn">
+    <PageLayout role="status" aria-label="Loading received yarn…">
       <StaticPageHeader
         title="Job work"
         action={
@@ -935,7 +935,7 @@ function WorkerArrivalsSkeleton() {
             kind="arrivals"
             view={view}
             rows={3}
-            label="Loading received yarn"
+            label="Loading received yarn…"
           />
         </RegisterCard>
       </section>
@@ -946,7 +946,7 @@ function WorkerArrivalsSkeleton() {
 function PackingSkeleton() {
   const canSave = useActionAllowed("packing.manage");
   return (
-    <PageLayout role="status" aria-label="Loading packing">
+    <PageLayout role="status" aria-label="Loading packing…">
       <StaticPageHeader
         title="Packing"
         action={canSave ? { icon: Plus, label: "New packing" } : undefined}
@@ -970,7 +970,7 @@ function PackingSkeleton() {
           <RegisterRowsSkeleton
             kind="packing"
             rows={3}
-            label="Loading packing rows"
+            label="Loading packing rows…"
           />
         </RegisterCard>
       </section>
@@ -981,7 +981,7 @@ function PackingSkeleton() {
 function ChallansSkeleton() {
   const canSave = useActionAllowed("challans.manage");
   return (
-    <PageLayout role="status" aria-label="Loading challans">
+    <PageLayout role="status" aria-label="Loading challans…">
       {/* The More menu stays for every role; the New challan capsule is the
        * saver's alone. */}
       <StaticPageHeader
@@ -1012,7 +1012,7 @@ function ChallansSkeleton() {
           <RegisterRowsSkeleton
             kind="challan"
             rows={3}
-            label="Loading challan rows"
+            label="Loading challan rows…"
           />
         </RegisterCard>
       </section>
@@ -1023,7 +1023,7 @@ function ChallansSkeleton() {
 function ColorRecipesSkeleton() {
   const canSave = useActionAllowed("masters.manage");
   return (
-    <PageLayout role="status" aria-label="Loading color recipes">
+    <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
         title="Color recipes"
         action={canSave ? { icon: Plus, label: "New recipe" } : undefined}
@@ -1048,7 +1048,7 @@ function ColorRecipesSkeleton() {
           <RegisterRowsSkeleton
             kind="colorRecipes"
             rows={3}
-            label="Loading Color book shades"
+            label="Loading Color book shades…"
           />
         </RegisterCard>
       </section>
@@ -1059,7 +1059,7 @@ function ColorRecipesSkeleton() {
 function PvcTubesSkeleton() {
   const canManage = useActionAllowed("pvc.manage");
   return (
-    <PageLayout role="status" aria-label="Loading PVC tubes">
+    <PageLayout role="status" aria-label="Loading PVC tubes…">
       <StaticPageHeader
         title="PVC tubes"
         action={canManage ? { icon: Plus, label: "New tube item" } : undefined}
@@ -1085,7 +1085,7 @@ function PvcTubesSkeleton() {
           <RegisterRowsSkeleton
             kind="pvc"
             rows={3}
-            label="Loading PVC tube items"
+            label="Loading PVC tube items…"
           />
         </RegisterCard>
       </section>
@@ -1104,7 +1104,7 @@ function ColourProgramSkeleton() {
   // still loading the action stays optimistic, like the owner boot.
   const noCompany = companiesLoaded && !companyId;
   return (
-    <PageLayout role="status" aria-label="Loading color program">
+    <PageLayout role="status" aria-label="Loading color program…">
       <StaticPageHeader
         title="Job work"
         action={
@@ -1157,7 +1157,7 @@ function ColourProgramSkeleton() {
               <RegisterRowsSkeleton
                 kind="colorProgram"
                 rows={3}
-                label="Loading color program"
+                label="Loading color program…"
               />
             </RegisterCard>
           </section>
@@ -1312,7 +1312,7 @@ function ReconciliationSkeleton() {
   const phone = useFormFactor();
   const canSettle = useActionAllowed("job_work.settle");
   return (
-    <PageLayout role="status" aria-label="Loading reconciliation">
+    <PageLayout role="status" aria-label="Loading reconciliation…">
       <StaticPageHeader
         title="Job work"
         action={
@@ -1429,7 +1429,7 @@ function MastersSkeleton() {
     MASTER_LISTS.find((item) => item.kind === params.get("list")) ??
     MASTER_LISTS[0];
   return (
-    <PageLayout role="status" aria-label="Loading Masters">
+    <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader
         title="Masters"
         action={
@@ -1461,7 +1461,7 @@ function MastersSkeleton() {
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton
             kind="masters"
-            label={`Loading ${list.label.toLowerCase()}`}
+            label={`Loading ${list.label.toLowerCase()}…`}
           />
         </RegisterCard>
       </section>

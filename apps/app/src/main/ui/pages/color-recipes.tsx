@@ -708,7 +708,7 @@ export function ColorRecipesPage() {
                   <RegisterRowsSkeleton
                     kind="colorRecipes"
                     rows={3}
-                    label="Loading Color book shades"
+                    label="Loading Color book shades…"
                   />
                 </DelayedSkeleton>
               ) : colors.length === 0 ? (

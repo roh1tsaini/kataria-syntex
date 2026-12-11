@@ -84,7 +84,7 @@ export function AuthSkeleton() {
   const copy = AUTH_STEP_COPY[step];
   const demo = import.meta.env.MODE === "demo";
   return (
-    <main className="auth-page" role="status" aria-label="Loading sign-in">
+    <main className="auth-page" role="status" aria-label="Loading sign-in…">
       <PublicHeaderSkeleton />
       <div className="auth-body">
         <div className="auth-frame">
@@ -157,7 +157,11 @@ export function AuthSkeleton() {
 
 export function ScanApproveSkeleton() {
   return (
-    <main role="status" aria-label="Loading approval" className="approval-page">
+    <main
+      role="status"
+      aria-label="Loading approval…"
+      className="approval-page"
+    >
       <header className="public-page-header">
         <div className="flex min-w-0 items-center gap-2">
           {/* The real header leads with the Go home circle before the brand. */}
@@ -265,7 +269,7 @@ export function DownloadSkeleton() {
     <main
       className="download-page"
       role="status"
-      aria-label="Loading downloads"
+      aria-label="Loading downloads…"
     >
       <PublicHeaderSkeleton />
       <div className="download-content">

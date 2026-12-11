@@ -239,6 +239,8 @@
   --weight-scan-dialog-w: 560px;
   --weight-scan-stage-h: 300px;
   --content-max-auth: 448px;
+  /* The downloads page: wider than a sign-in card, narrower than a register. */
+  --content-max-download: 960px;
   --content-max-compact: 800px;
   --content-max-form: 720px;
   --content-max: 1120px;
@@ -916,6 +918,9 @@
   --radius-xl: var(--shape-xl);
   --radius-2xl: var(--radius-surface);
   --radius-3xl: var(--radius-overlay);
+  /* Tailwind's own 4px step is the app's spacing unit, so one scale serves the
+     token utilities and the numeric ones alike. */
+  --spacing: var(--space-unit);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

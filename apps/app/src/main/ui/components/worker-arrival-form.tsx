@@ -9,10 +9,8 @@ import {
 } from "react";
 import { Plus, Trash } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
-import {
-  IN_HOUSE_PARTY_ID,
-  type MasterRecord,
-} from "@kataria-syntex/shared/masters";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import {
   workerArrivalCreateSchema,
   workerArrivalUpdateSchema,
@@ -1885,15 +1883,17 @@ export function WorkerArrivalForm({
         </fieldset>
       </form>
       {unmappedErrors.length > 0 && (
-        <div role="alert" tabIndex={-1} ref={validationSummary}>
-          <p className="text-(length:--text-body) font-medium text-destructive">
-            Check the following before saving:
-          </p>
-          <ul className="text-(length:--text-meta) text-destructive">
-            {unmappedErrors.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
+        <div ref={validationSummary} tabIndex={-1}>
+          <ScreenNotice tone="error">
+            <span className="font-medium">
+              Check the following before saving:
+            </span>
+            <ul className="mt-(--space-1) ps-(--space-4) text-(length:--text-meta) list-disc">
+              {unmappedErrors.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          </ScreenNotice>
         </div>
       )}
       <div className="work-page-actions">

@@ -19,6 +19,7 @@ import { Skeleton } from "@/ui/components/motion";
 import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -162,7 +163,7 @@ export function HistoryPage({
           </ScreenNotice>
         ) : payload === null ? (
           <div role="status" aria-live="polite" className="flex flex-col gap-3">
-            <span className="sr-only">Loading history</span>
+            <span className="sr-only">Loading history…</span>
             {Array.from({ length: 3 }, (_, index) => (
               <div key={index} aria-hidden className="history-version">
                 <div className="flex items-center gap-2">
@@ -182,6 +183,9 @@ export function HistoryPage({
                 <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
+              <EmptyDescription>
+                Changes to this record appear here as they are saved.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (

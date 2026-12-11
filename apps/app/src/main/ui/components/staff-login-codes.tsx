@@ -55,7 +55,7 @@ export function StaffLoginCodes() {
       </div>
       {codes.isPending && (
         <DelayedSkeleton>
-          <SettingsRowsSkeleton label="Loading codes" />
+          <SettingsRowsSkeleton label="Loading codes…" />
         </DelayedSkeleton>
       )}
       {codes.isError && !codes.isFetchNextPageError && (

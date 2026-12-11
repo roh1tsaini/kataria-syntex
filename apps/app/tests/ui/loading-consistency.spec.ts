@@ -77,7 +77,7 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
   {
     path: "/",
     request: "**/api/overview?*",
-    label: "Loading process records",
+    label: "Loading process records…",
     summary: true,
     boardColumns: 4,
     keepsToolbar: true,
@@ -85,7 +85,7 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
   {
     path: "/raw-material",
     request: "**/api/raw-material/register?**",
-    label: "Loading entries",
+    label: "Loading entries…",
     summary: true,
     boardColumns: 3,
     keepsToolbar: true,
@@ -93,7 +93,7 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
   {
     path: "/send-to-job-worker",
     request: "**/api/job-work/sends?**",
-    label: "Loading sent yarn",
+    label: "Loading sent yarn…",
     summary: true,
     // The demo seeds no sends, so the board paints its normal two columns
     // (open and closed) while the list loads; only real missing balances
@@ -105,7 +105,7 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
   {
     path: "/receive-from-job-worker",
     request: "**/api/job-work/arrivals?**",
-    label: "Loading received yarn",
+    label: "Loading received yarn…",
     summary: true,
     boardColumns: 3,
     keepsToolbar: false,

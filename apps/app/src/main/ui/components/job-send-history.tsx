@@ -10,6 +10,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -101,7 +102,7 @@ export function JobSendHistoryPage({
         {versions === null && !error ? (
           <div
             role="status"
-            aria-label="Loading history"
+            aria-label="Loading history…"
             className="flex flex-col gap-3"
           >
             {Array.from({ length: 2 }, (_, index) => (
@@ -123,6 +124,9 @@ export function JobSendHistoryPage({
                 <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
+              <EmptyDescription>
+                Changes to this record appear here as they are saved.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (

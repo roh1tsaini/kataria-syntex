@@ -225,7 +225,8 @@
   line-height: 1.4;
 }
 /* A section with nothing to list yet keeps one quiet muted note. */
-.job-detail-empty {
+.job-detail-empty,
+.job-reconciliation-empty {
   padding-inline: var(--space-unit);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
@@ -785,18 +786,12 @@
   .job-reconciliation-chip-figure {
   color: inherit;
 }
-.job-reconciliation-more,
-.job-reconciliation-empty {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
 .job-reconciliation-more {
   align-self: center;
   padding-inline: var(--space-unit);
-}
-.job-reconciliation-empty {
-  padding-inline: var(--space-unit);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
 }
 /* An empty lower section keeps its note inside the same card the filled
  * section uses, so the page stays one column of surfaces. */

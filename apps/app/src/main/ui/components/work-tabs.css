@@ -279,14 +279,17 @@
     opacity: 1;
   }
 }
+/* The close target reaches the documented touch minimum on every pointer,
+   inside the tab's own 52px (56px coarse) height. */
 .work-tab-close {
-  width: var(--space-6);
-  height: var(--space-6);
+  width: var(--touch-min);
+  height: var(--touch-min);
   margin-inline-end: var(--space-1-5);
 }
+/* Small circles cap their glyph at 20px, so enlarged text never crowds it. */
 .work-tab-close svg {
-  width: calc(var(--icon-size) * 0.875);
-  height: calc(var(--icon-size) * 0.875);
+  width: min(var(--icon-size), 20px);
+  height: min(var(--icon-size), 20px);
 }
 .work-tab-add {
   border-color: var(--control-border);
@@ -383,10 +386,6 @@
   }
   .work-tab-close {
     margin-inline-end: 0;
-  }
-  .work-tab-close svg {
-    width: var(--icon-size);
-    height: var(--icon-size);
   }
 }
 @media (forced-colors: active) {

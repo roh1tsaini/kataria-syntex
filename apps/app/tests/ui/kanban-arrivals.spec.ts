@@ -503,7 +503,7 @@ test("empty arrivals register keeps one create action and hides view controls", 
     page.getByText("No yarn received yet", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("group", { name: "View", exact: true }),
+    page.getByRole("group", { name: "List or board", exact: true }),
   ).toHaveCount(0);
   const receive = page.getByRole("button", {
     name: "Receive yarn",

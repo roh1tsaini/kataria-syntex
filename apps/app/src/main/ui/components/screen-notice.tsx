@@ -25,7 +25,7 @@ export function ScreenNotice({
       className={cn("screen-notice", tone === "error" && "screen-notice-error")}
     >
       <Icon className="size-(--icon-size) shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1">{children}</p>
+      <div className="min-w-0 flex-1">{children}</div>
       {action}
     </div>
   );

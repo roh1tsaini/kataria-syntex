@@ -180,7 +180,7 @@
 
 .download-content {
   width: 100%;
-  max-width: 960px;
+  max-width: var(--content-max-download);
   margin: var(--space-16) auto var(--space-8);
 }
 
@@ -303,7 +303,7 @@
 }
 
 .download-page .public-page-header {
-  max-width: 960px;
+  max-width: var(--content-max-download);
 }
 
 @media (width < 768px) {

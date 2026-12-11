@@ -25,6 +25,15 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: unknown, info: unknown) {
+    // A production console keeps one short line: the crash screen already
+    // shows the message, so the full error and React's component stack stay a
+    // development diagnostic.
+    if (!import.meta.env.DEV) {
+      const name = error instanceof Error ? error.name : "UnknownError";
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("unhandled_error", name, message);
+      return;
+    }
     console.error("unhandled_error", error, info);
   }
 

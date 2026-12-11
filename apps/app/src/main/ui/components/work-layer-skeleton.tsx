@@ -59,7 +59,7 @@ export function WorkLayerSkeleton({
 }) {
   return (
     <PageLayout width={width} className="work-page" role="status">
-      <span className="sr-only">Loading page</span>
+      <span className="sr-only">Loading page…</span>
       <div className="work-page-heading">
         <div className="work-page-topline settings-back-wide">
           <SkeletonBack onBack={onBack} label={backLabel} />

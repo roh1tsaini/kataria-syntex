@@ -106,7 +106,7 @@ export function ShellBootSkeleton() {
   return (
     <div
       role="status"
-      aria-label="Loading app"
+      aria-label="Loading app…"
       data-sidebar={sidebarOpen ? "open" : "closed"}
       className="app-shell-root"
     >

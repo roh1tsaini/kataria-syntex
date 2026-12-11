@@ -64,7 +64,7 @@ export function ManagementEventsPanel({
       </div>
       {events.isPending && (
         <DelayedSkeleton>
-          <SettingsRowsSkeleton label="Loading management history" />
+          <SettingsRowsSkeleton label="Loading management history…" />
         </DelayedSkeleton>
       )}
       {events.isError && !events.isFetchNextPageError && (

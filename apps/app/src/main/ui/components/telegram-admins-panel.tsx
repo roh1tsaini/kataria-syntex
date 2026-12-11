@@ -133,7 +133,7 @@ export function TelegramAdminsPanel({
       {admins.isPending && (
         <DelayedSkeleton>
           <SettingsRowsSkeleton
-            label="Loading Telegram administrators"
+            label="Loading Telegram administrators…"
             rows={2}
           />
         </DelayedSkeleton>

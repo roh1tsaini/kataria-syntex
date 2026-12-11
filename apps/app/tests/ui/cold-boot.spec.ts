@@ -101,7 +101,7 @@ for (const { path, viewSwitch } of [
     );
 
     await page.goto(path);
-    const boot = page.locator('[role="status"][aria-label="Loading app"]');
+    const boot = page.locator('[role="status"][aria-label="Loading app…"]');
     await expect(boot).toBeVisible();
     expect(
       held,

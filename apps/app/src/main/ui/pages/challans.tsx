@@ -905,7 +905,7 @@ export function ChallansPage() {
                   <RegisterRowsSkeleton
                     kind="challan"
                     rows={3}
-                    label="Loading challans"
+                    label="Loading challans…"
                   />
                 </DelayedSkeleton>
               ) : !companyId || totalSaved === 0 ? (

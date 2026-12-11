@@ -68,7 +68,7 @@ export function RegisterViewControl({
     <div className="register-view-control">
       <SlidingChoiceGroup
         role="group"
-        aria-label="View"
+        aria-label="List or board"
         className="register-view-choices segmented-choice"
       >
         {(["list", "board"] as const).map((option) => (
@@ -503,7 +503,7 @@ export function RegisterBoard<T extends { id: string }>({
               <div
                 className="register-board-loading"
                 role="status"
-                aria-label={`Loading ${column.label.toLowerCase()}`}
+                aria-label={`Loading ${column.label.toLowerCase()}…`}
               >
                 {[0, 1].map((slot) => (
                   <div key={slot} className="register-board-item" aria-hidden>

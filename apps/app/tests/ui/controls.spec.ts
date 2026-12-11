@@ -236,7 +236,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     // The view switch lives on the page now, so the sheet holds sort and the
     // filter fields only.
     await expect(
-      filterSheet.getByRole("group", { name: "View", exact: true }),
+      filterSheet.getByRole("group", { name: "List or board", exact: true }),
     ).toHaveCount(0);
     await expect(
       filterSheet.getByText("Sort by", { exact: true }),
@@ -272,7 +272,10 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       "border-radius",
       radius,
     );
-    const view = page.getByRole("group", { name: "View", exact: true });
+    const view = page.getByRole("group", {
+      name: "List or board",
+      exact: true,
+    });
     const filterHeight = await filters.evaluate(
       (element) => getComputedStyle(element).height,
     );

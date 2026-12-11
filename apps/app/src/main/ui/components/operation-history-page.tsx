@@ -24,6 +24,7 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Skeleton } from "@/ui/components/motion";
 import {
   Empty,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -204,7 +205,7 @@ export function OperationHistoryPage({
           </ScreenNotice>
         ) : query.isPending ? (
           <div role="status" aria-live="polite" className="flex flex-col gap-3">
-            <span className="sr-only">Loading history</span>
+            <span className="sr-only">Loading history…</span>
             {Array.from({ length: 3 }, (_, index) => (
               <div key={index} aria-hidden className="history-version">
                 <div className="flex items-center gap-2">
@@ -224,6 +225,9 @@ export function OperationHistoryPage({
                 <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
+              <EmptyDescription>
+                Changes to this record appear here as they are saved.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (

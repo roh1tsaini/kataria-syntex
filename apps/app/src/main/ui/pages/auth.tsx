@@ -166,10 +166,10 @@ export function AuthPage() {
   // animating an empty box and jumping height when the panel lands.
   const stepLoading = (
     <div
-      className="flex flex-col items-center justify-center gap-3 py-6 text-center text-muted-foreground"
+      className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
       role="status"
     >
-      <Spinner className="size-5" aria-hidden />
+      <Spinner aria-hidden />
       <p className="text-(length:--text-body)">Loading…</p>
     </div>
   );
@@ -214,10 +214,10 @@ export function AuthPage() {
                       </div>
                     ) : (
                       <div
-                        className="flex flex-col items-center justify-center gap-3 py-6 text-center text-muted-foreground"
+                        className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
                         role="status"
                       >
-                        <Spinner className="size-5" aria-hidden />
+                        <Spinner aria-hidden />
                         <p className="text-(length:--text-body)">
                           Loading sign-in settings…
                         </p>

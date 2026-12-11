@@ -37,9 +37,9 @@ export { UPDATE_ACTION_COPY };
 
 /** What the in-flight status line says, one line per step it can be in. */
 const STATUS_COPY = {
-  checking: "Checking for the update",
-  downloading: "Downloading the update",
-  installing: "Installing the update",
+  checking: "Checking for the update…",
+  downloading: "Downloading the update…",
+  installing: "Installing the update…",
 } as const;
 
 export function UpdateDialog() {

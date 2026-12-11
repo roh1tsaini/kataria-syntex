@@ -209,10 +209,10 @@ test("loading sources stay on the shared skeleton contract", () => {
     skeletons.indexOf("function SettingsWindowSkeleton", start),
   );
   expect(sectionRows).toContain(
-    '<SettingsRowsSkeleton rows={5} twoLine label="Loading security" />',
+    '<SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />',
   );
   expect(sectionRows).toContain(
-    '<SettingsRowsSkeleton rows={4} twoLine label="Loading permissions" />',
+    '<SettingsRowsSkeleton rows={4} twoLine label="Loading permissions…" />',
   );
 });
 

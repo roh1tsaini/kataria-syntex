@@ -602,10 +602,10 @@ function StatementLoading({
         <RegisterCard>
           <div
             role="status"
-            aria-label="Loading reconciliation"
+            aria-label="Loading reconciliation…"
             className="register-loading"
           >
-            <span className="sr-only">Loading reconciliation</span>
+            <span className="sr-only">Loading reconciliation…</span>
             {phone ? (
               <ul className="receipt-cards" aria-hidden>
                 {[0, 1].map((card) => (
