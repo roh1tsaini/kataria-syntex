@@ -1449,7 +1449,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 **Session storage**
 
 - Web: browser (revalidated HTML); HttpOnly cookie.
-- Desktop: Electron 43 (`app://` protocol); OS keychain via IPC + `safeStorage`.
+- Desktop: Electron 43 (`app://` protocol); the main process keeps the token encrypted with `safeStorage` and attaches the bearer to every API request, so the renderer never reads it.
 - Android: Capacitor 8 WebView; AES-GCM under Android Keystore (`SecureTokenPlugin`).
 - Native credentials never persist in plaintext; invalid credentials require sign-in.
 

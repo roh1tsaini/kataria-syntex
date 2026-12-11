@@ -31,6 +31,10 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Orders and Process board:** stock reservation, linking orders to job-work sends and arrivals, and sales and dispatch rules. Combined stock and order card identity, linked boards and production columns are deferred (Question 83).
 - **Online correctness:** rules for atomic concurrent allocation, duplicate-safe saves, committed saves with lost responses, reconnect checks and revoked or stale sessions.
 
+**Worker reconciliation statements** ([Worker return balances](spec.md#worker-return-balances))
+
+- **Reading by a stock-only role:** decide whether a staff member whose role allows only viewing stock should read monthly worker reconciliation statements. The server allows the read and refuses the write today: `GET /api/job-work/reconciliation` accepts `stock.view` through the default read permission, while `PUT /api/job-work/reconciliation/statement` accepts only `job_work.manage` or `job_work.settle`. The behavior stays as it is until the owner answers.
+
 **Shared documents** ([Shared documents](spec.md#shared-documents))
 
 - Sharing documents other than job-work sends and operation challans, including Excel exports.
@@ -117,6 +121,10 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 - **Shared UI and work pages:** finish shared UI polish and work-page migration and verification under [design.md](design.md) and [spec.md](spec.md#page-workflows-and-small-popups).
 - **Staff work permissions:** establish future action grants alongside each confirmed workflow and verify the reusable-role boundary and Settings staff management in packaged shells.
 
+**Register and query performance**
+
+- **Job sends register query plan:** the register searches and sorts inside the JSON `data` column: `listJobSendsRegister` in `apps/app/src/server/modules/job-work.ts` runs `json_extract` over worker name, lot number, owner, denier, row color names, delivery parties, brokers and remarks, and sorts by the same expressions. Check the query plan on the live database and decide whether an index is needed.
+
 **Tests, tooling and release preparation**
 
 - **Client version floor on release:** when a release is explicitly authorized, raise `minAppVersion` to cover breaking auth and profile, work-role, Electron IPC and arrival recovery-flag changes ([spec.md](spec.md) Section 12).
@@ -125,6 +133,7 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, job work, stock checks, worker arrivals, responsibility, color program & worker quality ledger, Orders) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, concurrent sends and receipts, retry idempotency, partial returns, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production (`spec.md` Section 6).
+- **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent staff sign-in and live revocation across web, Electron and Android.
 - **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (animated insets) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets and the in-card **Scan weight** strip ([Soft keyboard](design.md#soft-keyboard)).
 - **Weight scan on real scales:** check reading accuracy, lock speed and glare advice with the factory's green and red LED scales on Android phones and any office webcam, in normal and bright light; record misreads before changing the lock rule.

@@ -33,6 +33,7 @@
 | [Assumptions](ASSUMPTIONS.md)                                | Decisions taken without the owner, for later review                               |
 | [Website reference](apps/web/APP.md)                         | Pages, inquiries, content and SEO                                                 |
 | [Document viewer reference](apps/docs/APP.md)                | Shared challan links, headers and the app Worker binding                          |
+| [Status page reference](apps/status/APP.md)                  | Probes, schedule, bindings and cache headers                                      |
 | [Website design](apps/web/design.md)                         | Public-site identity and responsive rules                                         |
 | [Brand and print comparison index](design-compare/README.md) | Scratch identity, visiting-card and print galleries                               |
 

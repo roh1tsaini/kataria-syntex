@@ -9,6 +9,7 @@
 | Business app, screens, API, auth, Electron, Android | `apps/app` plus `apps/android` parity |
 | Public website, SEO, inquiries                      | `apps/web`                            |
 | Shared document links site                          | `apps/docs`                           |
+| Service status page, probes, status schedule        | `apps/status`                         |
 | Docs or tooling                                     | Repo root                             |
 | Unclear target                                      | `apps/app`                            |
 
@@ -188,7 +189,7 @@
 | Root           | `bun run build`                                                         | Production build gate                           |
 | Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                  |
 | Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                             |
-| Root           | `bun run test` / `bun run test:coverage`                                | Business-app unit, API and database contracts   |
+| Root           | `bun run test` / `bun run test:coverage`                                | Every workspace suite / app unit, API, coverage |
 | Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests                       |
 | Root           | `bun run format:check`                                                  | Formatting gate                                 |
 | Root           | `bun run format`                                                        | Format repo; only when scope permits            |
@@ -206,7 +207,7 @@
 | `apps/app`     | `bun run typecheck` / `bun run lint`                                    | App, server and Electron checks                 |
 | `apps/app`     | `bun run db:generate` / `bun run db:migrate`                            | Generate or apply TiDB migrations               |
 | `apps/app`     | `bun run test:db`                                                       | Database and auth driver contract tests         |
-| `apps/app`     | `bun run test:ui` / `bun run test:e2e`                                  | Playwright UI and E2E checks                    |
+| `apps/app`     | `bun run test:e2e`                                                      | Playwright UI and E2E checks                    |
 | `apps/app`     | `bun run icons`                                                         | Generate app icons                              |
 | `apps/web`     | `bun run dev` / `bun run preview`                                       | Next.js dev port 3000 / Wrangler Worker preview |
 | `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` / `bun run test` | Website static export, gates and tests          |
@@ -219,7 +220,7 @@
 
 - Website and API dev servers share a port; run separately when needed.
 - Husky pre-commit: the em dash guard, lint-staged; typecheck unless only Markdown or hook scripts changed.
-- Validate changed hook scripts with `sh -n`. Pre-push: unit/API/database tests, lint and build; stop on the first failure.
+- Validate changed hook scripts with `sh -n`. Pre-push: every workspace suite (`turbo test`, after each workspace build), lint and build; stop on the first failure.
 - Never bypass hooks with `--no-verify`.
 - Before Turbo config edits, resolve installed `turbo` and read its bundled docs.
 
@@ -288,13 +289,18 @@
 | `AGENTS.md`                  | Agent rules and business context                                                  |
 | `AI-MODELS.md`               | Coordinator and sub-agent roles, model selection, concurrency and thinking levels |
 | `README.md`                  | Workspace map and doc index                                                       |
+| `SECURITY-REVIEW.md`         | Security findings, free-tier limits and implementation coverage                   |
+| `SECURITY-DEPENDENCIES.md`   | Lockfile advisory inventory and runtime applicability                             |
 | `apps/app/spec.md`           | Business contract and technical behavior                                          |
 | `apps/app/design.md`         | Business-app UI values and screen recipes                                         |
 | `apps/app/state-machines.md` | App state machines, invariants, transition tables and concurrency/retry findings  |
 | `apps/app/backlog.md`        | Planned work and open decisions                                                   |
+| `ASSUMPTIONS.md`             | Decisions taken without the owner, for later review                               |
 | `apps/web/APP.md`            | Website routes, content, inquiry flow and SEO                                     |
 | `apps/web/design.md`         | Website UI values and identity                                                    |
 | `apps/docs/APP.md`           | Shared-document site routes and headers                                           |
+| `apps/status/APP.md`         | Status page probes, routes, bindings and cache headers                            |
+| `design-compare/README.md`   | Scratch identity, visiting-card and print galleries                               |
 | `DEPLOY.md`                  | Operations, CI, secrets setup and backups                                         |
 
 - Finish each task before starting dependent work. Keep docs and behavior aligned.
