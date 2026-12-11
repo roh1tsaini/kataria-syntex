@@ -993,3 +993,42 @@ test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and
     "html drops optimizeLegibility so Latin text shaping stays on Blink's fast path",
   ).not.toContain("text-rendering: optimizeLegibility");
 });
+
+test("a register frame states its own layout, reveal band and scroll state", () => {
+  // A register frame wraps every mounted row, so a `:has()` on it re-checks the
+  // whole register on each virtual window change. Each state is an attribute
+  // instead, and one component owns each attribute.
+  for (const css of [
+    readApp("src/main/ui/styles/screens.css"),
+    readApp("src/main/ui/components/register-board.css"),
+  ])
+    expect(
+      cssRules(css)
+        .filter(
+          (rule) =>
+            /\.ui-register\b/.test(rule.selector) &&
+            rule.selector.includes(":has("),
+        )
+        .map((rule) => rule.selector),
+      "a register frame answers its own state with an attribute, never a :has()",
+    ).toEqual([]);
+
+  const ui = appSources("src/main/ui");
+  const writers = (attribute: string) =>
+    ui
+      .filter(
+        ({ source }) =>
+          source.includes(`setAttribute("${attribute}"`) ||
+          source.includes(`dataset.${attribute.slice("data-".length)} =`),
+      )
+      .map(({ file }) => file);
+  expect(writers("data-layout"), "one writer owns data-layout").toEqual([
+    "src/main/ui/hooks/use-register-layout.ts",
+  ]);
+  expect(writers("data-reveal"), "one writer owns data-reveal").toEqual([
+    "src/main/ui/components/register-server-end.tsx",
+  ]);
+  expect(writers("data-scrolling"), "one writer owns data-scrolling").toEqual([
+    "src/main/ui/components/register-card.tsx",
+  ]);
+});

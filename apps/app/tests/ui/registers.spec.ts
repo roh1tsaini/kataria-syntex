@@ -1064,3 +1064,180 @@ test("a register without filter fields names its phone toolbar button Sort", asy
     await expect(sheet).toHaveCount(0);
   }
 });
+
+/**
+ * A register long enough to scroll the page and, at a narrow wide-layout
+ * window, wide enough to scroll the table sideways.
+ */
+function wideRegisterEntries(count: number): RawEntry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `wide-${index}`,
+    entryKind: "receipt",
+    date: "2026-10-28",
+    supplierId: "wide-supplier",
+    supplierName: "Shreeji Yarns",
+    ownerId: "demo-company",
+    ownerType: "company",
+    ownerName: "Kataria Syntex",
+    netKg: index + 1,
+    grossKg: null,
+    tareKg: null,
+    bags: null,
+    eachBagKg: null,
+    cones: null,
+    boxes: null,
+    notes: null,
+    lotNo: `LOT-${index + 1}`,
+    denier: "150/48",
+    doNo: null,
+    challanNo: `CH-${index + 1}`,
+    invoiceNo: null,
+    creditNoteWithStock: false,
+    createdAt: new Date(2026, 9, 28, 12, index).toISOString(),
+  }));
+}
+
+function wideRegisterStock(entries: RawEntry[]) {
+  return Object.fromEntries(
+    entries.map((entry) => [
+      entry.id,
+      resolveRawStockSummary({
+        stockRevision: 1,
+        receiptKg: entry.netKg,
+        allocatedKg: 0,
+        allMaterialMoved: false,
+        quantityReviewRequired: false,
+        latestCheck: null,
+      }),
+    ]),
+  );
+}
+
+/** The transition durations the table's cells apply right now. */
+function cellDurations(scroller: Locator) {
+  return scroller.evaluate((element) => {
+    const duration = (selector: string) => {
+      const cell = element.querySelector(selector);
+      return cell ? getComputedStyle(cell).transitionDuration : "";
+    };
+    return {
+      body: duration("tbody td:last-child"),
+      divider: duration("tbody td:first-child"),
+    };
+  });
+}
+
+const FAST_FADE = { body: "0.1s", divider: "0.1s, 0.1s" };
+
+test("a sideways table scroll keeps the divider fade, and a page scroll stands the fades down", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "Phone renders register cards, not a table");
+  // The suite runs with reduced motion, which drops every transition app-wide.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 800, height: 900 });
+  const entries = wideRegisterEntries(40);
+  await page.route("**/api/raw-material/register?**", async (route) =>
+    fulfillRawRegisterPage(route, entries, wideRegisterStock(entries)),
+  );
+  await page.goto("/raw-material");
+  const scroller = page.locator(".register-table-scroll");
+  await expect(scroller).toHaveAttribute("data-overflow", "scroll");
+  await expect(visibleRows(page).first()).toBeVisible();
+  expect(await cellDurations(scroller)).toEqual(FAST_FADE);
+
+  // A sideways scroll fades the divider in with the shade, so the cells keep
+  // their timing while the table states its own scrolled edge.
+  const sideways = await scroller.evaluate(async (element) => {
+    const frame = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    element.scrollLeft = 60;
+    await frame();
+    await frame();
+    return {
+      scrolled: element.hasAttribute("data-scrolled"),
+      scrolling: element.hasAttribute("data-scrolling"),
+    };
+  });
+  expect(sideways).toEqual({ scrolled: true, scrolling: false });
+  expect(await cellDurations(scroller)).toEqual(FAST_FADE);
+
+  // A page scroll keeps rows from restarting a fade on each scroll frame. Each
+  // scrolling frame is sampled, so the check holds however the frames land.
+  const samples = await scroller.evaluate(async (element) => {
+    const page = element.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
+    if (!page) throw new Error("The register needs a page scroller.");
+    const cell = element.querySelector("tbody td:last-child");
+    const frame = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const sample = () => ({
+      scrolling: element.hasAttribute("data-scrolling"),
+      duration: cell ? getComputedStyle(cell).transitionDuration : "",
+    });
+    const seen: ReturnType<typeof sample>[] = [];
+    for (let step = 0; step < 6; step += 1) {
+      page.scrollTop += 60;
+      await frame();
+      seen.push(sample());
+    }
+    return seen;
+  });
+  const scrollingFrames = samples.filter((sample) => sample.scrolling);
+  expect(scrollingFrames.length).toBeGreaterThan(0);
+  for (const sample of scrollingFrames) expect(sample.duration).toBe("0s");
+
+  // The state trails the last scroll frame by two frames, so a resting pointer
+  // meets a fade again as soon as the page stops.
+  await expect(scroller).not.toHaveAttribute("data-scrolling", "");
+  expect(await cellDurations(scroller)).toEqual(FAST_FADE);
+});
+
+test("new criteria bring a scrolled-past table back to its top", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "The phone header never scrolls past");
+  await page.setViewportSize({ width: 800, height: 900 });
+  const entries = wideRegisterEntries(60);
+  await page.route("**/api/raw-material/register?**", async (route) =>
+    fulfillRawRegisterPage(route, entries, wideRegisterStock(entries)),
+  );
+  await page.goto("/raw-material");
+  const scroller = page.locator(".register-table-scroll");
+  await expect(scroller).toHaveAttribute("data-overflow", "scroll");
+  await expect(visibleRows(page).first()).toBeVisible();
+
+  // Scroll the page 300 px past the table top, and wait for the scroll frames
+  // that record that offset.
+  const scrolled = await scroller.evaluate(async (element) => {
+    const page = element.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
+    if (!page) throw new Error("The register needs a page scroller.");
+    page.scrollTop += 300;
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    return page.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+
+  // Sorting is a new criteria set: the register brings a scrolled-past table
+  // back to its own top, measured live so a notice or a line that disappeared
+  // above it cannot leave the correction skipped.
+  await page
+    .getByRole("button", { name: "Sort by Net kg", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      scroller.evaluate((element) => {
+        const page = element.closest<HTMLElement>(
+          ".shell-tab-pane, .shell-scroll",
+        );
+        if (!page) throw new Error("The register needs a page scroller.");
+        return Math.round(
+          element.getBoundingClientRect().top -
+            page.getBoundingClientRect().top -
+            page.clientTop,
+        );
+      }),
+    )
+    .toBe(0);
+});

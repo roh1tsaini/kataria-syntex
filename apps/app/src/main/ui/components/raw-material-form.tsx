@@ -1,6 +1,6 @@
 import { readReceiptSaveContext } from "@/lib/receipt-save-context";
 import { qualityPickerOptions } from "@/lib/master-options";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { TriangleAlert, Trash } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
@@ -272,7 +272,12 @@ function buildReceiptSnapshot(values: {
   ];
 }
 
-export function RawMaterialFormPage({
+/**
+ * Memoized because the layer stack re-renders on its own: a deferred route
+ * update, a sibling layer or a toast redraws the page around an open form, and
+ * the form's fifteen field primitives are the most expensive subtree here.
+ */
+export const RawMaterialFormPage = memo(function RawMaterialFormPage({
   editing,
   initialKind = "receipt",
   onBack,
@@ -425,7 +430,9 @@ export function RawMaterialFormPage({
     commitHandledRef.current = false;
     sessionRef.current += 1;
     wasLockedRef.current = false;
-    setCreateState({ status: "idle" });
+    setCreateState((current) =>
+      current.status === "idle" ? current : { status: "idle" },
+    );
   }, []);
 
   const onBackRef = useRef(onBack);
@@ -445,7 +452,9 @@ export function RawMaterialFormPage({
     setSaveMode("close");
     sessionRef.current += 1;
     wasLockedRef.current = false;
-    setCreateState({ status: "idle" });
+    setCreateState((current) =>
+      current.status === "idle" ? current : { status: "idle" },
+    );
     onBackRef.current();
   }, [contextKey]);
 
@@ -1372,4 +1381,4 @@ export function RawMaterialFormPage({
       </div>
     </WorkPage>
   );
-}
+});

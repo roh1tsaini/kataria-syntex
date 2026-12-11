@@ -908,13 +908,15 @@
 }
 
 /* Virtualized phone cards lose :last-child as the window moves; every mounted
- * card keeps its divider unless it is the final card with no reveal-end footer. */
+ * card keeps its divider unless it is the final card with no reveal-end band.
+ * RegisterServerEnd states that band as `data-reveal`, so the register never
+ * answers it with a `:has()` walk over every virtual window change. */
 .register-virtual-list > li.receipt-card,
 .register-virtual-list > article.receipt-card {
   border-bottom: var(--border-w) solid var(--border);
 }
 
-.ui-register:not(:has(.register-reveal-end))
+.ui-register:not([data-reveal="end"])
   .register-virtual-list
   > :is(li, article).receipt-card[data-last] {
   border-bottom: 0;
@@ -923,7 +925,7 @@
 /* With a loading or error band beneath, the last card's divider is the line
  * that closes the list, so it takes the light divider a wide table closes on
  * instead of the stronger edge that separates two records. */
-.ui-register:has(.register-reveal-end)
+.ui-register[data-reveal="end"]
   .register-virtual-list
   > :is(li, article).receipt-card[data-last] {
   border-bottom-color: var(--register-divider);
@@ -942,11 +944,7 @@
  * list's end, so only then is `tr:last-child` the final record. At rest its
  * divider would double the register frame's own bottom hairline, so it drops
  * the same way the final phone card does. */
-.ui-register:not(:has(.register-reveal-end))
-  .data-table
-  tbody
-  > tr:last-child
-  > td {
+.ui-register:not([data-reveal="end"]) .data-table tbody > tr:last-child > td {
   border-bottom: 0;
 }
 
@@ -972,8 +970,9 @@
 }
 
 /* Wide tables sit in one quiet framed container with the summary's corners.
- * The scroller inherits the radius so its focus ring follows. */
-.ui-register:has(.register-table-scroll) {
+ * The scroller inherits the radius so its focus ring follows. RegisterTable
+ * states its own presentation, so no `:has()` lookup runs per scroll frame. */
+.ui-register[data-layout="table"] {
   border-radius: var(--radius-surface);
   background: var(--card);
 }
@@ -1070,17 +1069,17 @@
 /* One shade for the whole table instead of a blurred shadow on every sticky
  * cell: a single gradient strip pinned at the identity column's right edge,
  * faded in and out on the shared fast timing. RegisterTable measures the
- * column width and the table height into these variables. */
-.register-table-scroll::before {
-  content: "";
+ * column width and the table height onto the strip itself, so a scroll frame
+ * restyles one box instead of every row through an inherited variable. */
+.register-table-shade {
   position: sticky;
   inset-block-start: 0;
-  inset-inline-start: var(--register-identity-width, 0px);
+  inset-inline-start: var(--register-shade-start, 0px);
   z-index: 1;
   display: block;
   inline-size: var(--space-3);
-  block-size: var(--register-identity-height, 0px);
-  margin-block-end: calc(-1 * var(--register-identity-height, 0px));
+  block-size: var(--register-shade-height, 0px);
+  margin-block-end: calc(-1 * var(--register-shade-height, 0px));
   background: linear-gradient(
     to right,
     color-mix(in srgb, var(--foreground) 8%, transparent),
@@ -1091,7 +1090,7 @@
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 
-.register-table-scroll[data-scrolled]::before {
+.register-table-scroll[data-scrolled] .register-table-shade {
   opacity: 1;
 }
 
@@ -1099,7 +1098,7 @@
  * and forced-colors and the app's High, Maximum and Solid surfaces settings
  * draw no shade. */
 @media (prefers-contrast: more), (forced-colors: active) {
-  .register-table-scroll::before {
+  .register-table-shade {
     display: none;
   }
 }
@@ -1109,7 +1108,7 @@
     [data-contrast="high"],
     [data-contrast="max"]
   )
-  .register-table-scroll::before {
+  .register-table-shade {
   display: none;
 }
 
@@ -1323,6 +1322,16 @@
   .data-table tbody tr:hover td {
     background: var(--surface-hover);
   }
+}
+
+/* While the page scrolls, rows slide under a resting pointer and each row
+ * crossing it restarts a fresh colour fade on its cells and action labels.
+ * The highlight snaps during a scroll and fades as before once it stops:
+ * RegisterTable states `data-scrolling` between the first scroll frame and
+ * the scroll's end. */
+.register-table-scroll[data-scrolling] .data-table :is(td, th:first-child),
+.register-table-scroll[data-scrolling] .register-row-actions > .ui-button {
+  transition: none;
 }
 
 /* Pressing a row that opens details confirms the press before the page paints.
@@ -2233,7 +2242,7 @@ button.receipt-title {
   /* The phone cards sit inside the view panel wrapper, so the sibling rule
      above never reaches them. A virtual card list keeps the divider under its
      last card, so the band closes the list with one hairline only. */
-  .ui-register:has(.register-virtual-list) .register-reveal-end {
+  .register-virtual-list ~ .register-server-end .register-reveal-end {
     border-top: 0;
   }
   .data-table,

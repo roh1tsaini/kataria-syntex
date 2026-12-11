@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { Skeleton } from "@/ui/components/motion";
 import type { RegisterKind } from "@/ui/components/register-loading";
+import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 import "./register-board.css";
 
 /**
@@ -30,8 +32,12 @@ export function RegisterBoardSkeleton({
 }) {
   const count = columns ?? BOARD_COLUMN_COUNT[kind] ?? DEFAULT_BOARD_COLUMNS;
   const boardColumns = Array.from({ length: count }, (_, index) => index);
+  // The register around a loading board drops its frame exactly as it does
+  // around the loaded board, so the same attribute states it here.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useRegisterLayout(rootRef, "board");
   return phone ? (
-    <div aria-hidden>
+    <div aria-hidden ref={rootRef}>
       <div className="section-chips register-board-tabs">
         {boardColumns.map((tab) => (
           <Skeleton
@@ -75,7 +81,7 @@ export function RegisterBoardSkeleton({
       </div>
     </div>
   ) : (
-    <div className="register-loading-board" aria-hidden>
+    <div ref={rootRef} className="register-loading-board" aria-hidden>
       {boardColumns.map((column) => (
         <div
           key={column}

@@ -21,6 +21,7 @@ import {
 import { GripVertical } from "lucide-react";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
+import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import {
   usePointerDrag,
@@ -203,6 +204,8 @@ export function RegisterBoard<T extends { id: string }>({
   const [preview, setPreview] = useState<BoardDragPreview | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  // The register around a board drops its frame; the board states that here.
+  useRegisterLayout(boardRef, "board");
   // A wide board scrolls sideways like a wide table, so it keeps its place
   // across work-tab switches through the same shared hook.
   useHorizontalScrollRestore(boardRef);

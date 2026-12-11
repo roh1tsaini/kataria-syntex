@@ -112,6 +112,9 @@ import {
   RegisterWindowRows,
   SortableHeading,
   TABLE_ROW_ESTIMATE,
+  sameRegisterRecords,
+  sameRegisterRows,
+  useKeptRegisterRead,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
@@ -718,7 +721,10 @@ export function RawMaterialPage() {
   const activeFacets =
     pageFacets ??
     (cachedFacets?.key === facetCompanyKey ? cachedFacets.facets : undefined);
-  const registerRows = useMemo(() => {
+  // A read that reloads repeats most of the rows already on screen. Keeping
+  // the array is what keeps the mounted rows and their stock summaries in
+  // place across a refresh that changed nothing visible.
+  const loadedRows = useMemo(() => {
     if (!pages) return null;
     return [
       ...new Map(
@@ -726,10 +732,11 @@ export function RawMaterialPage() {
       ).values(),
     ];
   }, [pages]);
+  const registerRows = useKeptRegisterRead(loadedRows, sameRegisterRows);
   const entries =
     registerRows ??
     (companiesLoaded && !activeCompanyId ? EMPTY_ENTRIES : null);
-  const stock = useMemo(
+  const loadedStock = useMemo(
     () =>
       pages
         ? (Object.assign(
@@ -739,6 +746,7 @@ export function RawMaterialPage() {
         : EMPTY_STOCK,
     [pages],
   );
+  const stock = useKeptRegisterRead(loadedStock, sameRegisterRecords);
   const loadError =
     register.error && !register.isFetchNextPageError
       ? friendlyError(register.error, "Could not load entries.")
@@ -753,13 +761,16 @@ export function RawMaterialPage() {
     }
   }, []);
 
-  const refreshEntries = async () => {
+  const refreshEntries = useCallback(async () => {
     if (registerAccountKey(useAuth.getState().user) !== account) return;
     const filters = { queryKey: ["raw-material", account, activeCompanyId] };
     await appQueryClient.cancelQueries(filters);
     await appQueryClient.invalidateQueries(filters);
     void invalidateOverviewQueries(account, activeCompanyId);
-  };
+  }, [account, activeCompanyId]);
+  const entriesSaved = useCallback(() => {
+    void refreshEntries();
+  }, [refreshEntries]);
 
   // Reference data once per visit; a failure keeps its message until retry.
   useEffect(() => {
@@ -930,37 +941,6 @@ export function RawMaterialPage() {
     [appendLayer],
   );
 
-  const onDelete = async (entry: RawEntry) => {
-    if (deletingRef.current) return;
-    deletingRef.current = true;
-    try {
-      await confirm({
-        title: `Delete ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}${entry.lotNo ? ` · Lot ${entry.lotNo}` : ""} · ${formatReceiptWeight(entry.netKg)}?`,
-        description:
-          "It moves to the Recycle bin for 30 days, and its stock leaves with it.",
-        confirmLabel: "Delete",
-        destructive: true,
-        onConfirm: async () => {
-          setDeleting(true);
-          try {
-            await deleteRawEntry(entry.id);
-            recoverRowFocus(entry.id);
-            toastSuccess("Entry deleted");
-            closeLayers(0);
-            void refreshEntries();
-          } catch (err) {
-            toastError("Could not delete entry", friendlyError(err));
-            throw err;
-          } finally {
-            setDeleting(false);
-          }
-        },
-      });
-    } finally {
-      deletingRef.current = false;
-    }
-  };
-
   const filteredEntries = entries ?? EMPTY_ENTRIES;
   const registerSectionRef = useRef<HTMLElement>(null);
   const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
@@ -969,6 +949,58 @@ export function RawMaterialPage() {
     { paused: layers.length > 0 },
   );
   suppressLayerFocusRef.current = hasPendingRowFocus;
+  const onDelete = useCallback(
+    async (entry: RawEntry) => {
+      if (deletingRef.current) return;
+      deletingRef.current = true;
+      try {
+        await confirm({
+          title: `Delete ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}${entry.lotNo ? ` · Lot ${entry.lotNo}` : ""} · ${formatReceiptWeight(entry.netKg)}?`,
+          description:
+            "It moves to the Recycle bin for 30 days, and its stock leaves with it.",
+          confirmLabel: "Delete",
+          destructive: true,
+          onConfirm: async () => {
+            setDeleting(true);
+            try {
+              await deleteRawEntry(entry.id);
+              recoverRowFocus(entry.id);
+              toastSuccess("Entry deleted");
+              closeLayers(0);
+              void refreshEntries();
+            } catch (err) {
+              toastError("Could not delete entry", friendlyError(err));
+              throw err;
+            } finally {
+              setDeleting(false);
+            }
+          },
+        });
+      } finally {
+        deletingRef.current = false;
+      }
+    },
+    [closeLayers, confirm, recoverRowFocus, refreshEntries],
+  );
+  const deleteEntry = useCallback(
+    (entry: RawEntry) => {
+      void onDelete(entry);
+    },
+    [onDelete],
+  );
+  // The form page is memoized, so every callback it receives keeps its
+  // identity while the layer stack re-renders around it.
+  const layerBacks = useMemo(
+    () => layers.map((_, index) => () => closeLayers(index)),
+    [closeLayers, layers],
+  );
+  const openStockFor = useCallback(
+    (entry: RawEntry) => {
+      appendLayer({ kind: "stock", id: entry.id });
+    },
+    [appendLayer],
+  );
+
   const viewKey = JSON.stringify(options.queryKey);
   const phone = useFormFactor();
   const presentation = view === "board" ? "board" : phone ? "cards" : "table";
@@ -1407,13 +1439,11 @@ export function RawMaterialPage() {
           <RawMaterialFormPage
             editing={editingEntry}
             initialKind={layer.mode === "opening" ? "opening_stock" : "receipt"}
-            onBack={() => closeLayers(index)}
-            onSaved={() => void refreshEntries()}
-            onDelete={(entry) => void onDelete(entry)}
+            onBack={layerBacks[index]}
+            onSaved={entriesSaved}
+            onDelete={deleteEntry}
             deleting={deleting}
-            onOpenStock={(entry) =>
-              appendLayer({ kind: "stock", id: entry.id })
-            }
+            onOpenStock={openStockFor}
           />
         </div>
       );

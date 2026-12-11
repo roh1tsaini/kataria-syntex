@@ -579,16 +579,45 @@ export function WorkTabBar({
   // outside the strip's own window has anywhere to glide to, so a lone tab -
   // including the replacement a lone-tab close puts in its slot - stays put.
   const stripScrollKey = useRef<string | null>(null);
+  // A strip whose tabs still fit the window cannot scroll to a tab, so the
+  // rect reads below would only force layout straight after the incoming
+  // page's render for an answer that cannot change the frame. The observer
+  // records whether the strip can scroll at all after layout has run, where
+  // the read costs nothing; the switch effect re-checks the cheap overflow
+  // question itself when the flag still says no.
+  const stripScrolls = useRef(false);
   useLayoutEffect(() => {
     const strip = stripRef.current;
-    const selected = strip?.querySelector<HTMLElement>(
-      '[aria-selected="true"]',
-    );
+    if (!strip) return;
+    const measure = () => {
+      stripScrolls.current = strip.scrollWidth > strip.clientWidth + 1;
+    };
+    const frame = createLayoutFrame(measure);
+    const observer = new ResizeObserver(frame.schedule);
+    observer.observe(strip);
+    for (const slot of strip.children) observer.observe(slot);
+    return () => {
+      observer.disconnect();
+      frame.cancel();
+    };
+  }, [tabs]);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
     const key = `${activeId ?? ""}|${tabs.length}`;
     const settle =
       stripScrollKey.current !== null && stripScrollKey.current !== key;
     stripScrollKey.current = key;
-    if (!strip || !selected) return;
+    if (!strip) return;
+    // The observer lands a frame after layout, so a strip that only started to
+    // overflow when the window narrowed still answers false here. Two integer
+    // reads settle it: no rect, no scroll, and the answer decides whether the
+    // box reads below are needed at all.
+    if (!stripScrolls.current) {
+      stripScrolls.current = strip.scrollWidth > strip.clientWidth + 1;
+    }
+    if (!stripScrolls.current) return;
+    const selected = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!selected) return;
     const stripBox = strip.getBoundingClientRect();
     const selectedBox = selected.getBoundingClientRect();
     const outside =

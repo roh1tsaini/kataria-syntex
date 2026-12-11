@@ -17,6 +17,7 @@ import {
 } from "@/ui/components/ui/popover";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
+import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 export {
   CountPill,
   RegisterBar,
@@ -196,6 +197,15 @@ const ROW_CONTROLS =
   "a, button, input, select, textarea, label, summary, [role='button'], [role='menuitem'], [role='checkbox'], [contenteditable='true']";
 
 /**
+ * How long a table keeps its feedback fades off after the last page scroll
+ * frame. Two frames at 60 Hz cover the gap between a wheel's steps, and end
+ * well inside one `--duration-fast` fade, so a pointer resting on a row
+ * boundary once the page stops still sees its highlight fade instead of
+ * snapping.
+ */
+const SCROLL_IDLE_MS = 32;
+
+/**
  * A click anywhere on a body row opens the record the way its name does,
  * unless it lands on another control or ends a text selection.
  */
@@ -222,18 +232,75 @@ export function RegisterTable({
   footer?: ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
+  const shade = useRef<HTMLDivElement>(null);
+  // The page's own scroll offset, remembered from its scroll frames, so a
+  // settled search never reads layout to learn where the table sits.
+  const pageScroll = useRef(0);
   const previousCriteria = useRef(criteriaKey);
+
+  // The register answers the frame's questions with attributes instead of a
+  // `:has()` walk, which would re-check the register's whole ancestor chain
+  // on every virtual window change.
+  useRegisterLayout(viewport, "table");
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const page = nearestScrollContainer(element);
+    if (page) pageScroll.current = page.scrollTop;
+    // Rows slide under a resting pointer while the page scrolls, so the frame
+    // skips its feedback fades for the span of one scroll and keeps the
+    // scroll offset current without a layout read. Wheel steps arrive a
+    // frame apart, so the state trails the last frame instead of stopping at
+    // each `scrollend`.
+    let scrolling = false;
+    let idle = 0;
+    const end = () => {
+      scrolling = false;
+      element.removeAttribute("data-scrolling");
+    };
+    const onScroll = () => {
+      if (!page) return;
+      pageScroll.current = page.scrollTop;
+      if (!scrolling) element.setAttribute("data-scrolling", "");
+      scrolling = true;
+      window.clearTimeout(idle);
+      idle = window.setTimeout(end, SCROLL_IDLE_MS);
+    };
+    // Only the page scroller is watched. A sideways scroll moves no row under
+    // the pointer, and it must leave the identity divider on its own timing so
+    // the divider and the shade still fade in and out together.
+    page?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(idle);
+      page?.removeEventListener("scroll", onScroll);
+      element.removeAttribute("data-scrolling");
+    };
+  }, []);
+
   // The page scrolls the rows. New criteria show the first rows: when the
-  // page has scrolled past the table top, bring the table back to it.
+  // page has scrolled past the table top, bring the table back to it. A page
+  // that is not scrolled cannot have scrolled past the table, so a search
+  // typed at the top reads no layout, and a scrolled page measures the live
+  // offset, because a notice or a line disappearing above the table moves it
+  // after the observer pass that would have cached it.
   useLayoutEffect(() => {
     const element = viewport.current;
     const page = nearestScrollContainer(element);
-    if (previousCriteria.current !== criteriaKey && element && page) {
+    if (
+      previousCriteria.current !== criteriaKey &&
+      element &&
+      page &&
+      pageScroll.current > 0
+    ) {
       const offset =
         element.getBoundingClientRect().top -
         page.getBoundingClientRect().top -
         page.clientTop;
-      if (offset < 0) page.scrollTop += offset;
+      if (offset < 0) {
+        page.scrollTop += offset;
+        pageScroll.current = page.scrollTop;
+      }
     }
     previousCriteria.current = criteriaKey;
   }, [criteriaKey]);
@@ -241,14 +308,14 @@ export function RegisterTable({
   const layoutCache = useRef<{
     mode: "scroll" | "fit" | null;
     travel: string | null;
-    identityWidth: string | null;
-    identityHeight: string | null;
+    shadeStart: string | null;
+    shadeHeight: string | null;
     scrolled: boolean | null;
   }>({
     mode: null,
     travel: null,
-    identityWidth: null,
-    identityHeight: null,
+    shadeStart: null,
+    shadeHeight: null,
     scrolled: null,
   });
 
@@ -274,7 +341,6 @@ export function RegisterTable({
         const identityCellWidth = identityCell
           ? identityCell.getBoundingClientRect().width
           : 0;
-
         // A table that fits is clipped instead of scrolled, so its header can
         // stick to the page. A wider one scrolls sideways and its header
         // follows the page through the scroll-linked rule in screens.css.
@@ -284,28 +350,31 @@ export function RegisterTable({
           ? `${Math.max(0, tableHeight - headHeight)}px`
           : "";
         // The scrolled shade is one strip at the sticky first column's edge, so
-        // it needs that column's width and the table's height.
-        const identityWidth = `${identityCellWidth}px`;
-        const identityHeight = `${tableHeight}px`;
+        // it needs that column's width and the table's height. Both are
+        // written onto the strip, never onto the scroller: an inherited
+        // variable there would restyle every mounted row.
+        const shadeStart = `${identityCellWidth}px`;
+        const shadeHeight = `${tableHeight}px`;
 
         if (mode !== cache.mode) {
           cache.mode = mode;
           element.dataset.overflow = mode;
         }
-        if (travel !== cache.travel) {
+        // The header's scroll timeline reads its travel from the element it
+        // animates, which is the header row, not the scroller.
+        const head = table.tHead;
+        if (head && travel !== cache.travel) {
           cache.travel = travel;
-          element.style.setProperty("--register-head-travel", travel);
+          head.style.setProperty("--register-head-travel", travel);
         }
-        if (identityWidth !== cache.identityWidth) {
-          cache.identityWidth = identityWidth;
-          element.style.setProperty("--register-identity-width", identityWidth);
+        const marker = shade.current;
+        if (marker && shadeStart !== cache.shadeStart) {
+          cache.shadeStart = shadeStart;
+          marker.style.setProperty("--register-shade-start", shadeStart);
         }
-        if (identityHeight !== cache.identityHeight) {
-          cache.identityHeight = identityHeight;
-          element.style.setProperty(
-            "--register-identity-height",
-            identityHeight,
-          );
+        if (marker && shadeHeight !== cache.shadeHeight) {
+          cache.shadeHeight = shadeHeight;
+          marker.style.setProperty("--register-shade-height", shadeHeight);
         }
       },
       onScroll: (element: HTMLElement) => {
@@ -335,6 +404,7 @@ export function RegisterTable({
       tabIndex={0}
       onClick={openClickedRow}
     >
+      <div ref={shade} className="register-table-shade" aria-hidden="true" />
       {children}
       {footer}
     </div>

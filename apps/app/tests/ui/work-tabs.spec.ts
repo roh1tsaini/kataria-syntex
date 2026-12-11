@@ -2443,3 +2443,58 @@ test("desktop: a cancelled share leaves the page and adds no WhatsApp tab", asyn
   expect(await presented(page)).toHaveLength(0);
   expect(await resetCalls(page)).toBe(0);
 });
+
+test("a narrowed strip still brings the selected tab into view", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto("/raw-material");
+  for (const name of ["Masters", "Job work", "Packing", "Orders", "Challans"])
+    await openTab(page, name);
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  await expect(strip.getByRole("tab")).toHaveCount(6);
+  const tabs = strip.getByRole("tab");
+  // The first tab is selected while every tab still fits, so the switch after
+  // the narrow resize is the one that has to move the strip.
+  await tabs.first().evaluate((element) => (element as HTMLElement).click());
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+
+  // A narrow window keeps the tabs opened at 1440 px, and they no longer fit.
+  await page.setViewportSize({ width: 800, height: 700 });
+  // Both the check and the switch run in one evaluation, so the switch lands
+  // before the strip's observer has had a frame to catch up with the resize,
+  // which is the case that used to skip the correction. A pointer move or a
+  // focus would scroll the tab into view itself and hide it just the same.
+  const before = await strip.evaluate((element) => {
+    const last = Array.from(
+      element.querySelectorAll<HTMLElement>('[role="tab"]'),
+    ).at(-1);
+    const dimensions = {
+      width: element.clientWidth,
+      content: element.scrollWidth,
+      scrollLeft: element.scrollLeft,
+    };
+    last?.click();
+    return dimensions;
+  });
+  expect(before.content).toBeGreaterThan(before.width);
+  expect(before.scrollLeft).toBe(0);
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  await expect
+    .poll(() =>
+      strip.evaluate((element) => {
+        const tab = element.querySelector('[aria-selected="true"]');
+        if (!tab) return false;
+        const stripBox = element.getBoundingClientRect();
+        const tabBox = tab.getBoundingClientRect();
+        return (
+          element.scrollLeft > 0 &&
+          tabBox.left >= stripBox.left - 1 &&
+          tabBox.right <= stripBox.right + 1
+        );
+      }),
+    )
+    .toBe(true);
+});

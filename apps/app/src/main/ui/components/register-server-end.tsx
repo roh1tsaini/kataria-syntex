@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -133,12 +133,31 @@ export function RegisterServerEnd({
     version: shown,
   });
 
+  const end = useRef<HTMLDivElement>(null);
+  const banded = loading || error !== null;
+  // The band closes the list, so the last row or card above it takes a
+  // different divider. The register frame states that as an attribute: an
+  // ancestor `:has(.register-reveal-end)` would re-check the register's whole
+  // ancestor chain on every virtual window change.
+  useLayoutEffect(() => {
+    const register = end.current?.closest(".ui-register");
+    if (!register) return;
+    if (banded) register.setAttribute("data-reveal", "end");
+    else register.removeAttribute("data-reveal");
+    return () => register.removeAttribute("data-reveal");
+  }, [banded]);
+
   // The list never states a total at its end: the heading count pill owns it,
   // and this row is a loading or error band at most. The bare sentinel holds
   // the virtual window's scroll anchor and the scroll-to-load trigger, so it
   // stays mounted as a zero-height, empty box that draws nothing.
   return (
-    <div className="register-server-end" data-shown={shown} data-total={total}>
+    <div
+      ref={end}
+      className="register-server-end"
+      data-shown={shown}
+      data-total={total}
+    >
       <div ref={sentinelRef} aria-hidden="true" />
       {(loading || error) && (
         <div className="register-reveal-end">

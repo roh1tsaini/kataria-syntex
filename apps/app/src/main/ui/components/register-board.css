@@ -13,8 +13,11 @@
   border-radius: var(--radius-surface);
 }
 
-/* Boards sit directly on the page background so columns avoid card-in-card chrome. */
-.ui-register:has(.register-board, .register-loading-board) {
+/* Boards sit directly on the page background so columns avoid card-in-card
+ * chrome. The board and its loading skeleton state the presentation on the
+ * register, so the frame never answers it with a `:has()` walk that a virtual
+ * window change would re-check. */
+.ui-register[data-layout="board"] {
   overflow: visible;
   border: 0;
   border-radius: var(--radius-none);
@@ -22,8 +25,7 @@
   box-shadow: none;
 }
 
-.ui-register:has(.register-board, .register-loading-board)
-  .register-reveal-end {
+.ui-register[data-layout="board"] .register-reveal-end {
   border-top: 0;
 }
 

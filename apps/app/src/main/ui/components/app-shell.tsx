@@ -1120,34 +1120,54 @@ function Shell({
       }
     }
     setBoolAttr(drawer, "data-settled", settledOpen);
+    const page = pageRef.current;
+    page?.classList.toggle("drawer-moving", s.moving);
   }, []);
+  // The drawer's own popup measures its height in a layout effect while it
+  // opens, and that read has to lay the shell out. Writing the shell's flags
+  // from the event handler put the whole shell's invalidation in front of that
+  // read; the microtask below lands after the commit and still before the
+  // first painted slide frame, so every frame looks the same and the layout
+  // the popup forces only covers its own subtree.
+  const drawerSyncQueued = useRef(false);
+  const queueDrawerDom = useCallback(() => {
+    const s = drawerSyncRef.current;
+    // A finger owns the slide during a swipe and Base UI mirrors its progress
+    // on the page in the same task, so the swipe flags keep a direct write.
+    if (s.popupSwiping || s.swipeAreaSwiping) {
+      syncDrawerDom();
+      return;
+    }
+    if (drawerSyncQueued.current) return;
+    drawerSyncQueued.current = true;
+    queueMicrotask(() => {
+      drawerSyncQueued.current = false;
+      syncDrawerDom();
+    });
+  }, [syncDrawerDom]);
   const setDrawerMoving = useCallback(
     (moving: boolean) => {
-      const page = pageRef.current;
-      if (page) {
-        page.classList.toggle("drawer-moving", moving);
-      }
       if (drawerSyncRef.current.moving === moving) return;
       drawerSyncRef.current.moving = moving;
-      syncDrawerDom();
+      queueDrawerDom();
     },
-    [syncDrawerDom],
+    [queueDrawerDom],
   );
   const syncIndentState = useCallback(
     (active: boolean) => {
       if (drawerSyncRef.current.indentActive === active) return;
       drawerSyncRef.current.indentActive = active;
-      syncDrawerDom();
+      queueDrawerDom();
     },
-    [syncDrawerDom],
+    [queueDrawerDom],
   );
   const syncSwipeAreaState = useCallback(
     (swiping: boolean) => {
       if (drawerSyncRef.current.swipeAreaSwiping === swiping) return;
       drawerSyncRef.current.swipeAreaSwiping = swiping;
-      syncDrawerDom();
+      queueDrawerDom();
     },
-    [syncDrawerDom],
+    [queueDrawerDom],
   );
   const syncPopupState = useCallback(
     ({ open, transitionStatus, swiping }: DrawerPopupSyncSnapshot) => {
@@ -1162,9 +1182,9 @@ function Shell({
       s.popupOpen = open;
       s.transitionStatus = transitionStatus;
       s.popupSwiping = swiping;
-      syncDrawerDom();
+      queueDrawerDom();
     },
-    [syncDrawerDom],
+    [queueDrawerDom],
   );
   const getDrawerWidth = useCallback(
     () => drawerWidthRef.current || (drawerRef.current?.offsetWidth ?? 0),

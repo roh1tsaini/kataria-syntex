@@ -1972,6 +1972,16 @@
       -webkit-backdrop-filter: var(--overlay-backdrop-filter);
       backdrop-filter: var(--overlay-backdrop-filter);
     }
+    /* A settled drawer leaves only the page column's leading strip on screen,
+       because the sheet covers the rest of the column, so the scrim paints its
+       blur over that strip instead of the whole column. The extra width past
+       the strip stays behind the sheet or off screen, which keeps the filter's
+       edge out of the visible pixels. Every other drawer state, and the first
+       frame of a close, still paints the full scrim. */
+    .app-shell-root[data-drawer-settled="true"] .app-shell-col::after {
+      inset-inline-end: auto;
+      inline-size: calc(100% - var(--phone-nav-w) + 48px);
+    }
   }
   .app-shell-col[data-active] {
     transform: translate3d(

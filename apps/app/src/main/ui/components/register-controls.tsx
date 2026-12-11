@@ -1103,6 +1103,122 @@ function observeScrollMargin(
   };
 }
 
+/** Plain data: an object literal or a parsed payload, whose value lives in its
+ * enumerable string keys. A `Date`, `Map`, `Set`, `File` or class instance
+ * keeps its value outside them, and a symbol key hides one, so comparing keys
+ * would call two different values equal. */
+function isPlainData(value: object): boolean {
+  const prototype = Object.getPrototypeOf(value);
+  return (
+    (prototype === Object.prototype || prototype === null) &&
+    Object.getOwnPropertySymbols(value).length === 0
+  );
+}
+
+/** Values a register row renders: primitives, arrays and plain data, compared
+ * by value so a read that repeats the same numbers can keep its previous
+ * identity, and anything else compared by reference so a changed `Date` or
+ * `Map` still reaches the rows. */
+function sameRegisterValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return false;
+    return (
+      left.length === right.length &&
+      left.every((item, index) => sameRegisterValue(item, right[index]))
+    );
+  }
+  if (
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    left === null ||
+    right === null
+  ) {
+    return false;
+  }
+  if (!isPlainData(left) || !isPlainData(right)) return Object.is(left, right);
+  const before = left as Record<string, unknown>;
+  const after = right as Record<string, unknown>;
+  const keys = Object.keys(after);
+  return (
+    keys.length === Object.keys(before).length &&
+    keys.every((key) => sameRegisterValue(before[key], after[key]))
+  );
+}
+
+/**
+ * Whether a register read repeated the rows already on screen. A refresh that
+ * changed nothing a row renders keeps the previous array, so the virtual
+ * window, the derive helpers and every mounted row keep their identity. A new
+ * id, a changed field or a different length answers false, so a real change
+ * still reaches the rows.
+ */
+export function sameRegisterRows<T extends { id: string }>(
+  before: readonly T[] | null,
+  after: readonly T[] | null,
+): boolean {
+  if (before === after) return true;
+  if (!before || !after || before.length !== after.length) return false;
+  return after.every((row, index) => {
+    const previous = before[index];
+    return (
+      previous !== undefined &&
+      previous.id === row.id &&
+      sameRegisterValue(previous, row)
+    );
+  });
+}
+
+/** The same answer for a register's per-record side table, such as stock. */
+export function sameRegisterRecords<T>(
+  before: Readonly<Record<string, T>> | null,
+  after: Readonly<Record<string, T>> | null,
+): boolean {
+  if (before === after) return true;
+  if (!before || !after) return false;
+  const keys = Object.keys(after);
+  return (
+    keys.length === Object.keys(before).length &&
+    keys.every(
+      (key) => key in before && sameRegisterValue(before[key], after[key]),
+    )
+  );
+}
+
+/**
+ * The kept value for one render: the previous one while `same` answers true,
+ * otherwise the new one. Pure, so the keeper hooks and their tests share one
+ * rule.
+ */
+export function keepRegisterRead<T>(
+  kept: T,
+  next: T,
+  same: (before: T, after: T) => boolean,
+): T {
+  return kept !== next && !same(kept, next) ? next : kept;
+}
+
+/**
+ * Keeps the previous value while `same` answers true. A register read fires on
+ * save, on a foreground return and on a filter change, and most of those land
+ * on the rows already on screen: keeping the array is what stops the whole
+ * mounted list from rebuilding under a scroll.
+ *
+ * The write happens during render on purpose. Moving it into an effect would
+ * paint one frame of the new rows before the kept array replaced them, and a
+ * render React discards is harmless here: it leaves the ref holding either the
+ * value already committed or one that `same` calls equal, and a real change is
+ * written again on the next render.
+ */
+export function useKeptRegisterRead<T>(
+  value: T,
+  same: (before: T, after: T) => boolean,
+): T {
+  const kept = useRef(value);
+  kept.current = keepRegisterRead(kept.current, value, same);
+  return kept.current;
+}
+
 /**
  * Window the revealed rows to the scroll area instead of mounting them all.
  * Table rows and phone cards keep their native elements and measured,
@@ -1118,6 +1234,13 @@ export function useRegisterWindow<T extends { id: string }>(
     windowKey,
   }: { enabled?: boolean; anchorIsList?: boolean; windowKey?: string } = {},
 ) {
+  // A register read hands over a new array whenever its payload reloads. The
+  // rows it renders are usually the same ones, so the window, the derive maps
+  // and the row keys work from the array that is already on screen. The write
+  // stays in render for the reason `useKeptRegisterRead` gives above.
+  const rowsKept = useRef(rows);
+  rowsKept.current = keepRegisterRead(rowsKept.current, rows, sameRegisterRows);
+  const windowRows = rowsKept.current;
   const rowHeights = useRef(new Map<string, number>());
   const previousWindow = useRef<{ rows: readonly T[]; key?: string }>({
     rows: [],
@@ -1151,11 +1274,12 @@ export function useRegisterWindow<T extends { id: string }>(
     root: HTMLElement;
     cleanup: () => void;
   } | null>(null);
-  const currentRows = useRef(rows);
-  currentRows.current = rows;
+  const currentRows = useRef(windowRows);
+  currentRows.current = windowRows;
   const rowIndexById = useMemo(
-    () => new Map(enabled ? rows.map((row, index) => [row.id, index]) : []),
-    [enabled, rows],
+    () =>
+      new Map(enabled ? windowRows.map((row, index) => [row.id, index]) : []),
+    [enabled, windowRows],
   );
   const resolveGeometry = useCallback(() => {
     const observed = observedRef.current;
@@ -1224,12 +1348,12 @@ export function useRegisterWindow<T extends { id: string }>(
   // mounted after this component in the same render pass.
   useLayoutEffect(() => {
     resolveGeometry();
-  }, [resolveGeometry, rows, windowKey]);
+  }, [resolveGeometry, windowRows, windowKey]);
   useEffect(() => {
     if (enabled && !observedRef.current && sentinelRef.current) {
       resolveGeometry();
     }
-  }, [enabled, resolveGeometry, rows, sentinelRef, windowKey]);
+  }, [enabled, resolveGeometry, sentinelRef, windowKey, windowRows]);
   useEffect(
     () => () => {
       observedRef.current?.cleanup();
@@ -1282,8 +1406,8 @@ export function useRegisterWindow<T extends { id: string }>(
     };
   }, [focusedId, rowIndexById]);
   const getItemKey = useCallback(
-    (index: number) => rows[index]?.id ?? index,
-    [rows],
+    (index: number) => windowRows[index]?.id ?? index,
+    [windowRows],
   );
   const getScrollElement = useCallback(() => geometry.root, [geometry.root]);
   const getEstimateSize = useCallback(() => estimateSize, [estimateSize]);
@@ -1325,7 +1449,7 @@ export function useRegisterWindow<T extends { id: string }>(
   );
   const virtualizer = useVirtualizer({
     enabled: enabled && geometry.root !== null,
-    count: rows.length,
+    count: windowRows.length,
     getScrollElement,
     scrollMargin: geometry.margin,
     estimateSize: getEstimateSize,
@@ -1340,20 +1464,23 @@ export function useRegisterWindow<T extends { id: string }>(
   });
   useLayoutEffect(() => {
     const previous = previousWindow.current;
-    previousWindow.current = { rows, key: windowKey };
+    previousWindow.current = { rows: windowRows, key: windowKey };
     if (
       !enabled ||
       !geometry.root ||
       previous.key !== windowKey ||
       previous.rows.length === 0 ||
-      rows.length === 0 ||
-      previous.rows[0]?.id === rows[0]?.id
+      windowRows.length === 0 ||
+      previous.rows[0]?.id === windowRows[0]?.id
     )
       return;
-    const dropped = previous.rows.findIndex((row) => row.id === rows[0]?.id);
+    const dropped = previous.rows.findIndex(
+      (row) => row.id === windowRows[0]?.id,
+    );
     if (
       dropped > 0 &&
-      (rows.length === 1 || previous.rows[dropped + 1]?.id === rows[1]?.id)
+      (windowRows.length === 1 ||
+        previous.rows[dropped + 1]?.id === windowRows[1]?.id)
     ) {
       const delta = previous.rows
         .slice(0, dropped)
@@ -1365,13 +1492,15 @@ export function useRegisterWindow<T extends { id: string }>(
       virtualizer.measure();
       return;
     }
-    const prepended = rows.findIndex((row) => row.id === previous.rows[0]?.id);
+    const prepended = windowRows.findIndex(
+      (row) => row.id === previous.rows[0]?.id,
+    );
     if (
       prepended > 0 &&
       (previous.rows.length === 1 ||
-        rows[prepended + 1]?.id === previous.rows[1]?.id)
+        windowRows[prepended + 1]?.id === previous.rows[1]?.id)
     ) {
-      const delta = rows
+      const delta = windowRows
         .slice(0, prepended)
         .reduce(
           (sum, row) => sum + (rowHeights.current.get(row.id) ?? estimateSize),
@@ -1380,7 +1509,14 @@ export function useRegisterWindow<T extends { id: string }>(
       geometry.root.scrollTop += delta;
       virtualizer.measure();
     }
-  }, [enabled, estimateSize, geometry.root, rows, virtualizer, windowKey]);
+  }, [
+    enabled,
+    estimateSize,
+    geometry.root,
+    virtualizer,
+    windowKey,
+    windowRows,
+  ]);
   return {
     getTotalSize: virtualizer.getTotalSize,
     measureElement: virtualizer.measureElement,

@@ -1332,3 +1332,57 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
+
+test("a settled phone drawer paints its scrim blur over the page strip only", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const root = page.locator(".app-shell-root");
+  const pageColumn = page.locator(".app-shell-col");
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const scrim = () =>
+    pageColumn.evaluate((element) => {
+      const style = getComputedStyle(element, "::after");
+      return {
+        width: Number.parseFloat(style.width),
+        right: Number.parseFloat(style.insetInlineEnd),
+        blur: style.backdropFilter,
+        opacity: Number(style.opacity),
+        columnWidth: element.clientWidth,
+      };
+    });
+
+  // A closed drawer keeps no filter alive and dims the whole column.
+  await expect(pageColumn).toHaveCSS("transform", "none");
+  await expect.poll(async () => (await scrim()).blur).toBe("none");
+  const closed = await scrim();
+  expect(closed.opacity).toBe(0);
+  expect(closed.right).toBe(0);
+  expect(closed.width).toBe(closed.columnWidth);
+
+  await page.locator(".mobile-nav-trigger").click();
+  await expect(drawer).toBeVisible();
+  await expect(root).toHaveAttribute("data-drawer-settled", "true");
+  await expect.poll(async () => (await scrim()).blur).toMatch(/^blur\(/);
+  const settled = await scrim();
+  const sheetWidth = await drawer.evaluate((element) => element.clientWidth);
+  // Only the page column's leading strip stays visible once the sheet covers
+  // the rest, so the blur box shrinks to that strip: it still covers the strip,
+  // and its remaining width runs 48px past it behind the sheet or off screen,
+  // which keeps the filter's edge out of the visible pixels.
+  expect(settled.width).toBeCloseTo(settled.columnWidth - sheetWidth + 48, 0);
+  expect(settled.width).toBeGreaterThan(settled.columnWidth - sheetWidth);
+  expect(settled.right).toBeCloseTo(sheetWidth - 48, 0);
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(pageColumn).toHaveCSS("transform", "none");
+  await expect.poll(async () => (await scrim()).right).toBe(0);
+  const landed = await scrim();
+  expect(landed.opacity).toBe(0);
+  expect(landed.blur).toBe("none");
+  expect(landed.width).toBe(landed.columnWidth);
+});
