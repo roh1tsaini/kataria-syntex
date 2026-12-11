@@ -3,6 +3,7 @@ package com.katariasyntex.bizapp
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.webkit.WebSettings
 import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
 
@@ -30,6 +31,7 @@ class MainActivity : BridgeActivity() {
         // window draws edge to edge and never resizes for the keyboard.
         registerPlugin(KeyboardInsetsPlugin::class.java)
         super.onCreate(savedInstanceState)
+        hardenWebView()
 
         // Android 15 enforces this for the app's target SDK. Earlier versions
         // can draw over both bars once they support dark navigation icons.
@@ -37,6 +39,21 @@ class MainActivity : BridgeActivity() {
             WindowCompat.enableEdgeToEdge(window)
         }
         applyAppearance()
+    }
+
+    /**
+     * The bridge WebView only ever loads the bundle from https://localhost
+     * (capacitor.config.ts androidScheme), so file and content access must not
+     * stay open: on API 24 to 29 they are on by default, which would let a page
+     * read app-private files. Mixed content is pinned to the strict mode the
+     * shell relies on instead of inheriting a config default.
+     */
+    private fun hardenWebView() {
+        bridge?.webView?.settings?.apply {
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

@@ -633,12 +633,24 @@ function exportedReaders(source: string): string[] {
 test("vite splits boot from overlays and hashes the theme script", () => {
   const viteConfig = readApp("vite.config.ts");
 
-  const uiCore = enclosingBlock(viteConfig, 'name: "vendor-ui-core"');
-  expect(uiCore).toContain("@base-ui");
-  expect(uiCore).toContain('tags: ["$initial"]');
+  // The boot base-ui modules ride inside `shell-shared`: that chunk's
+  // priority-30 capture takes its own dependencies before any vendor group is
+  // considered, so a narrower vendor group with the `$initial` tag matched
+  // nothing and emitted no chunk. The build splits only the overlay families
+  // and their catch-all, which is what this asserts.
+  expect(viteConfig).not.toContain("vendor-ui-core");
   const uiOverlays = enclosingBlock(viteConfig, 'name: "vendor-ui-overlays"');
   expect(uiOverlays).toContain("@base-ui");
   expect(uiOverlays).not.toContain('tags: ["$initial"]');
+  expect(viteConfig).not.toContain('tags: ["$initial"]');
+
+  // The record-history cards own their chunk, so a form that mounts one
+  // picker never downloads the diff and version code.
+  const historyView = enclosingBlock(viteConfig, 'name: "history-view"');
+  expect(historyView).toContain("history-(?:diff|comparison|version-card)");
+  expect(historyView).toContain("minSize: 0");
+  const formFields = enclosingBlock(viteConfig, 'name: "ui-form-fields"');
+  expect(formFields).not.toContain("history-");
 
   const vendorData = enclosingBlock(viteConfig, 'name: "vendor-data"');
   expect(vendorData).toContain("zustand");
@@ -646,12 +658,22 @@ test("vite splits boot from overlays and hashes the theme script", () => {
   expect(vendorData).not.toContain("virtual-core");
 
   expect(viteConfig).toContain("`assets/theme-init-${hash}.js`");
-  const themeInit = blockAfter(viteConfig, "function themeInitAsset(): Plugin");
+  const themeInit = blockAfter(
+    viteConfig,
+    "function themeInitAsset(keepPublicCopy: boolean): Plugin",
+  );
   expect(themeInit).toContain(
     'this.emitFile({ type: "asset", fileName, source })',
   );
   expect(themeInit).toContain('"</head>"');
   expect(themeInit).toContain('`  <script src="/${fileName}"></script>');
+  // The public folder's copy step writes an unhashed /theme-init.js next to
+  // the hashed asset. A deploy must not publish it, so a production build
+  // drops it; a UI-test build keeps it for the fixture pages that read it.
+  expect(themeInit).toContain("if (keepPublicCopy) return;");
+  expect(themeInit).toContain(
+    'rmSync(join(outDir, "theme-init.js"), { force: true })',
+  );
 
   expect(viteConfig).toContain('worker: { format: "es" }');
   const qrReader = stripJsComments(readApp("src/main/lib/qr-reader-worker.ts"));

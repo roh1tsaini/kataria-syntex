@@ -1076,11 +1076,9 @@ export function configureWebCore(appVersion: string): void {
       // The host is resolved once per adapter (see configureWebCore) instead
       // of re-detecting it on every request.
       if (host === "electron") {
-        try {
-          return (await window.desktop?.getToken()) ?? null;
-        } catch {
-          return null;
-        }
+        // Main attaches the bearer in kc:api and keeps the token out of
+        // renderer script, so the desktop adapter has no local copy to report.
+        return null;
       }
       if (host === "android") {
         // Keystore-encrypted at rest, and read once per run: the decrypt is

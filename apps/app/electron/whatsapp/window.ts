@@ -739,8 +739,19 @@ function syncOverlay(s: Surfaces): void {
     hideOverlay(s);
     return;
   }
-  overlay.setBounds(bounds);
-  overlay.setVisible(true);
+  // A window drag re-lays out every frame: an unchanged rect or an already
+  // visible card must not cost another native call, the same rule the account
+  // view's bounds follow.
+  const previous = overlay.getBounds();
+  if (
+    bounds.x !== previous.x ||
+    bounds.y !== previous.y ||
+    bounds.width !== previous.width ||
+    bounds.height !== previous.height
+  ) {
+    overlay.setBounds(bounds);
+  }
+  if (!overlay.getVisible()) overlay.setVisible(true);
 }
 
 function hideOverlay(s: Surfaces): void {

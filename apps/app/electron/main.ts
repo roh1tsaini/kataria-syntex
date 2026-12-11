@@ -532,6 +532,10 @@ const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
  *  128 KiB JSON cap, so no legitimate call is refused. */
 const MAX_API_BODY_BYTES = 256 * 1024;
 
+/** Longest session token the keychain write accepts. A real one is a few
+ *  hundred bytes. */
+const MAX_TOKEN_LENGTH = 8 * 1024;
+
 function parseApiRequest(raw: unknown): ApiRequest | null {
   if (raw === null || typeof raw !== "object") return null;
   const req = raw as Record<string, unknown>;
@@ -763,12 +767,12 @@ function registerIpc(): void {
       printWindow.destroy();
     }
   });
-  ipcMain.handle("kc:get-token", (event) =>
-    isTrustedSender(event) ? readToken() : null,
-  );
   ipcMain.handle("kc:set-token", (event, token: unknown) => {
     if (!isTrustedSender(event)) return;
     if (token !== null && typeof token !== "string") return;
+    // A session token is a few hundred bytes: a renderer bug must not queue a
+    // multi-megabyte keychain encrypt on the main thread.
+    if (typeof token === "string" && token.length > MAX_TOKEN_LENGTH) return;
     return writeToken(token);
   });
   ipcMain.handle("kc:api", (event, raw: unknown) =>
@@ -969,6 +973,13 @@ function createWindow(): void {
     event.preventDefault();
     openExternal(url);
   });
+  // A server redirect is not a will-navigate, so an origin the window may never
+  // show would otherwise be one 302 away. Same rule, no external hand-off: the
+  // user never asked to leave the app here.
+  win.webContents.on("will-redirect", (event, url) => {
+    if (isInternalUrl(url)) return;
+    event.preventDefault();
+  });
 
   // show:false until ready-to-show: a failed load would otherwise leave an
   // invisible, unusable app with no window and no log.
@@ -1083,10 +1094,10 @@ async function onReady(): Promise<void> {
   initialState = await statePromise;
   lastThemeBackground = initialState.backgroundColor ?? null;
   createWindow();
-  // Warm the token cache while Chromium starts the renderer: the renderer's
-  // first `kc:get-token` then reads memory instead of waiting for the file
-  // read and the synchronous keychain decrypt. A failure here is the same
-  // "signed out" answer that call answers with, so it is not logged twice.
+  // Warm the token cache while Chromium starts the renderer: the first
+  // `kc:api` call then reads memory instead of waiting for the file read and
+  // the synchronous keychain decrypt. A failure here is the same "signed out"
+  // answer that call gives, so it is not logged twice.
   void readToken().catch(() => {});
   startupComplete = true;
   app.on("activate", () => {

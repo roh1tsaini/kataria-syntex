@@ -5,7 +5,9 @@
  * - printDocument / shareOnWhatsApp: app-generated documents only
  * - setWhatsAppTab / focusWhatsAppTab / WhatsApp account and state calls:
  *   host WhatsApp in the work pane
- * - getToken / setToken: encrypted session token in the OS keychain
+ * - setToken: stores or clears the session token in the OS keychain. Main
+ *   attaches the bearer itself in kc:api, so the token is never readable
+ *   from renderer script
  * - api: same-shape fetch that runs in the main process (no CORS)
  * - setThemeBackground: persists the resolved theme background for the shell
  * - window controls for the custom title bar (minimize / toggle-maximize /
@@ -117,7 +119,6 @@ const desktop = {
     accountId: string,
   ): Promise<WhatsAppAccountResult> =>
     ipcRenderer.invoke("kc:wa:account:forget", tabId, accountId),
-  getToken: (): Promise<string | null> => ipcRenderer.invoke("kc:get-token"),
   setToken: (token: string | null): Promise<void> =>
     ipcRenderer.invoke("kc:set-token", token),
   api: (path: string, init?: DesktopApiInit): Promise<DesktopApiResponse> =>
