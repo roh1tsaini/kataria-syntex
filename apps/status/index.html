@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+    <!-- The one font the page sets; preloading it starts the request before
+         the stylesheet that references it has parsed. -->
+    <link
+      rel="preload"
+      href="/fonts/manrope-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <title>Service status | Kataria Syntex</title>
   </head>
   <body>

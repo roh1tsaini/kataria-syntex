@@ -6,7 +6,10 @@ export async function handleReady(
   request: Request,
   bindings: { INQUIRY_DB?: D1Database; STATUS_PROBE_TOKEN?: string },
 ) {
-  const headers = { "Cache-Control": "no-store" };
+  const headers = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  };
   try {
     const supplied = request.headers.get("authorization") ?? "";
     const expected = `Bearer ${bindings.STATUS_PROBE_TOKEN ?? ""}`;

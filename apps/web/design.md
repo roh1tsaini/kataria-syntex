@@ -84,6 +84,7 @@ Values come from `--brand-radius-*` in [brand.css](src/app/brand.css) and map to
 - Sticky header: `64px` (`--spacing-header`)
 - Buttons (`Button`, `ButtonLink`): `44px` (`md`), `48px` (`lg`, primary CTA)
 - Touch targets: `44x44px` minimum on every interactive control (`min-h-11` on links, filter chips, inputs and buttons)
+- Button labels and navigation take the body scale (`--text-body`). There is no separate control label size, so a label always matches the copy beside it.
 
 ### 2.5 Type scale
 
@@ -94,16 +95,16 @@ Six self-hosted WOFF2 font files live in `src/app/fonts/` (`latin` and `latin-ex
 - **Wordmark:** Manrope outlines in [wordmark.tsx](src/components/ui/wordmark.tsx), not a font request, so the Open K stays exact.
 - **Mono (`--font-mono`):** IBM Plex Mono (400 and 500) for shade codes, product and catalogue codes, years and map coordinates; never prose.
 
-| Utility           | Size                                            | Family and weight      | Tracking                         | Line height                      | Use                                                                                  |
-| ----------------- | ----------------------------------------------- | ---------------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------ |
-| `type-display-1`  | `clamp(3.25rem, 1.6rem + 7vw, 8rem)`            | Display preset (`750`) | `--tracking-display`             | `--leading-display`              | Primary hero `h1` (`/`, `/about`, `/products`, `[slug]`, `/shade-card`, `/404`)      |
-| `type-display-2`  | `clamp(2.375rem, 1.35rem + 4.4vw, 5.75rem)`     | Display preset (`750`) | `--tracking-display`             | `calc(--leading-display + 0.04)` | Editorial section heads (`SectionHeading size="display"`), `/contact` and error `h1` |
-| `type-display-3`  | `clamp(1.625rem, 1.15rem + 1.6vw, 2.5rem)`      | Display preset (`750`) | `calc(--tracking-display * 0.6)` | `calc(--leading-display + 0.12)` | Section sub-heads (yarn groups, steps, slip title, index rows, 404 links)            |
-| `heading-section` | `clamp(2rem, 1.45rem + 2.2vw, 3.25rem)`         | Display preset (`750`) | `calc(--tracking-display * 0.8)` | `calc(--leading-display + 0.08)` | Default `SectionHeading`                                                             |
-| `heading-card`    | `1.25rem` (`20px`)                              | Display `700`          | `-0.015em`                       | `1.25`                           | Cards, desk panel and compact list titles                                            |
-| `type-lede`       | `clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem)`   | Body `400`             | `-0.015em`                       | `1.45`                           | Supporting sentence under a display heading                                          |
-| Body (`body`)     | `clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem)` | Body `400`             | `-0.011em`                       | `1.6`                            | Default body copy (`15px` to `17px`)                                                 |
-| `type-label`      | `0.75rem` (`12px`)                              | Body `600`             | `0.08em`                         | `1.3`                            | Short uppercase functional field labels only                                         |
+| Utility           | Size                                                            | Family and weight      | Tracking                         | Line height                      | Use                                                                                  |
+| ----------------- | --------------------------------------------------------------- | ---------------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------ |
+| `type-display-1`  | `clamp(3.25rem, 1.6rem + 7vw, 8rem)`                            | Display preset (`750`) | `--tracking-display`             | `--leading-display`              | Primary hero `h1` (`/`, `/about`, `/products`, `[slug]`, `/shade-card`, `/404`)      |
+| `type-display-2`  | `clamp(2.375rem, 1.35rem + 4.4vw, 5.75rem)`                     | Display preset (`750`) | `--tracking-display`             | `calc(--leading-display + 0.04)` | Editorial section heads (`SectionHeading size="display"`), `/contact` and error `h1` |
+| `type-display-3`  | `clamp(1.625rem, 1.15rem + 1.6vw, 2.5rem)`                      | Display preset (`750`) | `calc(--tracking-display * 0.6)` | `calc(--leading-display + 0.12)` | Section sub-heads (yarn groups, steps, slip title, index rows, 404 links)            |
+| `heading-section` | `clamp(2rem, 1.45rem + 2.2vw, 3.25rem)`                         | Display preset (`750`) | `calc(--tracking-display * 0.8)` | `calc(--leading-display + 0.08)` | Default `SectionHeading`                                                             |
+| `heading-card`    | `1.25rem` (`20px`)                                              | Display `700`          | `-0.015em`                       | `1.25`                           | Cards, desk panel and compact list titles                                            |
+| `type-lede`       | `clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem)`                   | Body `400`             | `-0.015em`                       | `1.45`                           | Supporting sentence under a display heading                                          |
+| Body (`body`)     | `--text-body` (`clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem)`) | Body `400`             | `-0.011em`                       | `1.6`                            | Body copy, button labels and navigation (`15px` to `17px`)                           |
+| `type-label`      | `0.75rem` (`12px`)                                              | Body `600`             | `0.08em`                         | `1.3`                            | Short uppercase functional field labels only                                         |
 
 - Display headings use `text-wrap: balance`; ledes use `text-wrap: pretty`. Use `tnum` (`tabular-nums lining-nums`) for phone numbers, years, counts and hours.
 - **Uppercase short-label rule:** `type-label` (`text-transform: uppercase`) is reserved for short functional field labels (footer cells, spec-tag labels, slip legends, shade readouts, desk labels). Never use uppercase transforms on body copy or add decorative marketing kickers.
@@ -192,7 +193,7 @@ Implemented in `src/components/thread/*` and [globals.css](src/app/globals.css).
 Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from [globals.css](src/app/globals.css); never invent per-page curves.
 
 - **Tokens:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`), `--ease-spring` (`cubic-bezier(0.34, 1.45, 0.5, 1)`), `--ease-cinema` (600ms sampled `linear()` spring) and `--dur-cinema` (`600ms`).
-- **Hero load-in (`.ks-enter`):** Pre-hydration CSS fade + `16px` rise (`760ms` `--ease-cinema`, `60ms` stagger).
+- **Hero load-in (`.ks-enter`):** Pre-hydration CSS fade + `16px` rise (`760ms` `--ease-cinema`, `60ms` stagger). The ladder lives in the stylesheet: the first element takes `.ks-enter` alone and the next three take `.ks-enter-2` (`60ms`), `.ks-enter-3` (`120ms`) and `.ks-enter-4` (`180ms`). Pages never write an inline delay.
 - **Hank drop (`.ks-hang`):** Pre-hydration CSS drop from the rail (`900ms` `--ease-cinema`, `opacity: 0` and `scale: 1 0.82` from `transform-origin: 50% 0`), staggered on `HankRail` and `YearRail`.
 - **Thread draw and cone fill:** Scroll-driven `stroke-dashoffset` in `ThreadStory` (Section 2.10); `.ks-cone-body` scales from `1 0.9` to `1 1` over `900ms` `--ease-cinema` when the thread reaches the cone.
 - **Tag settle (`.ks-swing`):** One-time pendulum settle on `/links` (`1400ms` `--ease-out`, `2.5deg` to `-1deg` to `0deg` from `50% 0`); never loops.
@@ -244,7 +245,9 @@ Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from 
 
 - Behavior, public access and monitored services are owned by [spec.md](../app/spec.md) Section 7. The implementation lives in [apps/status](../status); deployment and provider verification remain pending.
 - Use Kataria Syntex branding and the shared brand/type tokens: quiet grouped service panels with clear visitor-facing service names (never repo paths) and 90-day uptime bars. Do not add external status SaaS providers or integrations.
+- Tokens: [style.css](../status/src/style.css) repeats the `ink-blue` values from [brand.css](src/app/brand.css) and the type scale from [globals.css](src/app/globals.css) under the same names (`--font-body`, `--text-body`, `--color-bg`, `--color-surface`, `--color-ink`, `--color-ink-soft`, `--color-line`, `--color-accent`) plus the `--radius-chip`, `--radius-control` and `--radius-card` ladder, because the status app builds on its own. Manrope ships as the same two self-hosted WOFF2 subsets in `apps/status/public/fonts/`. Change both files together. The one step it adds is `--text-meta` (`0.85rem`) for legends, notes, states and the footer.
+- Status colours stay separate from brand colours: `--good` and `--bad` use the brand success and danger values, `--partial` and `--unknown` are their own tones, and every bar carries a text or state cue beside its colour.
 - Show a compact brand header, overall state (`operational`, `degraded`, `down` or `unknown`), actual last-check timestamp with timezone, service rows with sampled-uptime bars and a sanitized incident timeline on the same page. Cover both the public website and business app, separating backend readiness from page reachability.
 - Operational status only: no contact links, Get in touch, subscribe, sign-in, marketing copy, extra nav tabs or showcase primary-action buttons.
-- Use a quiet canvas, readable panels, light separators and semantic status colours separate from brand colours. Daily bars must expose date and status details by keyboard and touch with text/state indicators alongside colour, with no horizontal overflow on phone or wide layouts.
+- Use a quiet canvas, readable panels and light separators. Daily bars must expose date and status details by keyboard and touch with text/state indicators alongside colour, with no horizontal overflow on phone or wide layouts.
 - Unmonitored/missing days in the 90-day window must show as unknown; never seed green bars, invent incidents or claim 100% uptime. Display the measurement period and coverage. History retention and D1 query/storage budgets are owned by [backlog.md](../app/backlog.md).

@@ -6,7 +6,7 @@ export type ButtonVariant = "primary" | "on-dark" | "ghost";
 export type ButtonSize = "md" | "lg";
 
 const base =
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-body font-semibold transition-[color,background-color,border-color,scale] duration-200 ease-out select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-body text-[length:var(--text-body)] font-semibold transition-[color,background-color,border-color,scale] duration-200 ease-out select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-hover",
@@ -16,8 +16,8 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  md: "h-11 px-5 text-[0.9375rem]",
-  lg: "h-12 px-6 text-base",
+  md: "h-11 px-5",
+  lg: "h-12 px-6",
 };
 
 /** Class string for anything that should look like a button (design.md Section 2.9). */

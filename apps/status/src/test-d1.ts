@@ -1,13 +1,20 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
+import { readdir } from "node:fs/promises";
 
 type Row = Record<string, unknown>;
 /** SQLite executes the SQL emitted by the real Drizzle D1 adapter. */
 export async function testD1() {
   const sqlite = new Database(":memory:");
-  for (const name of ["0001_status.sql", "0002_collector_state.sql"])
-    sqlite.exec(
-      await Bun.file(new URL(`../migrations/${name}`, import.meta.url)).text(),
-    );
+  // Every migration in the folder, in order, so the harness never drifts from
+  // what `wrangler d1 migrations apply` would run.
+  const directory = new URL("../migrations/", import.meta.url);
+  const migrations = (await readdir(directory))
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+  if (migrations.length === 0)
+    throw new Error(`No migration found in ${directory.pathname}`);
+  for (const name of migrations)
+    sqlite.exec(await Bun.file(new URL(name, directory)).text());
   const queries: string[] = [];
   const hooks: {
     beforeBatch?: (sql: readonly string[]) => Promise<void>;

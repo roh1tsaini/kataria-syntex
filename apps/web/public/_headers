@@ -1,3 +1,8 @@
+# Static responses only; src/server/inquiry.ts and src/server/health.ts set the
+# API headers themselves. `bun run build` adds the SHA-256 hash of every inline
+# Next.js script to script-src (scripts/csp-hashes.ts), so scripts never need
+# 'unsafe-inline'. Pages revalidate on every visit; the two rules below replace
+# that Cache-Control with their own.
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -5,10 +10,17 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   Cross-Origin-Opener-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://maps.google.com https://www.google.com https://challenges.cloudflare.com; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://maps.google.com https://www.google.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+  Cache-Control: public, max-age=0, must-revalidate
 
+# Hashed file names change with every build, so these never go stale. The
+# detach stops the page-wide revalidation being joined onto this value.
 /_next/static/*
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+# Fixed file names, so a photo is served from cache and revalidated in the
+# background; a replacement shows up within a day.
 /images/*
-  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  ! Cache-Control
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

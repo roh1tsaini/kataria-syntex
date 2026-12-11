@@ -85,8 +85,7 @@ export default function AboutPage() {
             </p>
             <h1
               id="about-heading"
-              className="ks-enter mt-6 type-display-1"
-              style={{ animationDelay: "60ms" }}
+              className="ks-enter ks-enter-2 mt-6 type-display-1"
             >
               {about.headingLines.map((line, index) => (
                 <span key={line} className="block">
@@ -96,10 +95,7 @@ export default function AboutPage() {
               ))}
             </h1>
           </div>
-          <p
-            className="ks-enter max-w-xl type-lede text-ink-soft lg:col-span-4 lg:self-end"
-            style={{ animationDelay: "120ms" }}
-          >
+          <p className="ks-enter ks-enter-3 max-w-xl type-lede text-ink-soft lg:col-span-4 lg:self-end">
             {about.lede}
           </p>
           <YearRail

@@ -24,7 +24,7 @@ export function FilterChip({
       type="button"
       aria-pressed={pressed}
       className={cn(
-        "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-[0.9375rem] font-medium whitespace-nowrap transition-colors duration-200 select-none",
+        "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-[length:var(--text-body)] font-medium whitespace-nowrap transition-colors duration-200 select-none",
         dark
           ? pressed
             ? "border-on-dark bg-on-dark text-dark"

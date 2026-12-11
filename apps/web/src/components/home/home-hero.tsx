@@ -31,8 +31,7 @@ export function Hero() {
           </p>
           <h1
             id="hero-heading"
-            className="ks-enter mt-6 type-display-1"
-            style={{ animationDelay: "60ms" }}
+            className="ks-enter ks-enter-2 mt-6 type-display-1"
           >
             {lines.map((line, index) => (
               <span key={line} className="block">
@@ -41,16 +40,10 @@ export function Hero() {
               </span>
             ))}
           </h1>
-          <p
-            className="ks-enter mt-8 max-w-xl type-lede text-ink-soft"
-            style={{ animationDelay: "120ms" }}
-          >
+          <p className="ks-enter ks-enter-3 mt-8 max-w-xl type-lede text-ink-soft">
             {hero.lede}
           </p>
-          <div
-            className="ks-enter mt-10 flex flex-wrap gap-3"
-            style={{ animationDelay: "180ms" }}
-          >
+          <div className="ks-enter ks-enter-4 mt-10 flex flex-wrap gap-3">
             <ButtonLink href="/contact" size="lg">
               {hero.primaryCta}
             </ButtonLink>

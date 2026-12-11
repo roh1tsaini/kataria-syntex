@@ -37,20 +37,14 @@ export default function ProductsPage() {
               <span aria-hidden="true" className="h-px w-8 bg-ink-soft" />
               <span>{text.yarnCount(products.length)}</span>
             </p>
-            <h1
-              className="ks-enter mt-6 type-display-1"
-              style={{ animationDelay: "60ms" }}
-            >
+            <h1 className="ks-enter ks-enter-2 mt-6 type-display-1">
               {text.heading}
             </h1>
-            <p
-              className="ks-enter mt-8 max-w-xl type-lede text-ink-soft"
-              style={{ animationDelay: "120ms" }}
-            >
+            <p className="ks-enter ks-enter-3 mt-8 max-w-xl type-lede text-ink-soft">
               {text.lede}
             </p>
           </div>
-          <ProductFilter className="ks-enter lg:col-span-4 lg:col-start-9 lg:self-end [animation-delay:180ms]" />
+          <ProductFilter className="ks-enter ks-enter-4 lg:col-span-4 lg:col-start-9 lg:self-end" />
         </Container>
         <ThreadRule className="absolute inset-x-0 bottom-0" />
       </header>

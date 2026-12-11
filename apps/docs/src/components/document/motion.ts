@@ -7,7 +7,8 @@
 const FALLBACK = {
   enter: 180,
   exit: 120,
-  ease: "cubic-bezier(0.22, 1, 0.36, 1)",
+  /** The viewer's own curve (`--docs-ease-out` in globals.css). */
+  ease: "cubic-bezier(0.16, 1, 0.3, 1)",
 };
 
 function token(name: string): string {

@@ -33,21 +33,15 @@ export default function ShadeCardPage() {
               <span aria-hidden="true" className="h-px w-8 bg-on-dark-soft" />
               <span>{text.cardSummary(shades.length, shadePages.length)}</span>
             </p>
-            <h1
-              className="ks-enter mt-6 type-display-1"
-              style={{ animationDelay: "60ms" }}
-            >
+            <h1 className="ks-enter ks-enter-2 mt-6 type-display-1">
               {text.heading}
             </h1>
           </div>
-          <p
-            className="ks-enter max-w-md type-lede text-on-dark-soft lg:col-span-4 lg:self-end"
-            style={{ animationDelay: "120ms" }}
-          >
+          <p className="ks-enter ks-enter-3 max-w-md type-lede text-on-dark-soft lg:col-span-4 lg:self-end">
             {text.lede}
           </p>
         </Container>
-        <ShadeWarp className="ks-enter h-20 [animation-delay:180ms] md:h-32" />
+        <ShadeWarp className="ks-enter ks-enter-4 h-20 md:h-32" />
       </header>
       <Container wide className="pt-14 pb-20 md:pt-20 md:pb-28">
         <ShadeExplorer />

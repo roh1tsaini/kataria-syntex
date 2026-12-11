@@ -99,13 +99,17 @@ export default async function ProductPage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        // A `</script>` inside any catalog string would close the element
+        // early; the escaped `<` keeps the JSON valid and inert.
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
       />
       <header className="relative">
         <Container wide className="pt-4 pb-20 md:pt-6 lg:pb-24">
           <Link
             href="/products"
-            className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-[0.9375rem] font-semibold text-accent transition-colors duration-200 hover:text-accent-hover"
+            className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-[length:var(--text-body)] font-semibold text-accent transition-colors duration-200 hover:text-accent-hover"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
             {detail.backLink}
@@ -117,28 +121,16 @@ export default async function ProductPage({
                 <span aria-hidden="true" className="h-px w-8 bg-ink-soft" />
                 <span>{familyLabel}</span>
               </p>
-              <h1
-                className="ks-enter mt-6 type-display-1"
-                style={{ animationDelay: "60ms" }}
-              >
+              <h1 className="ks-enter ks-enter-2 mt-6 type-display-1">
                 {product.name}
               </h1>
-              <p
-                className="ks-enter mt-8 max-w-xl type-lede"
-                style={{ animationDelay: "120ms" }}
-              >
+              <p className="ks-enter ks-enter-3 mt-8 max-w-xl type-lede">
                 {product.headline}
               </p>
-              <p
-                className="ks-enter mt-4 max-w-xl text-pretty text-ink-soft"
-                style={{ animationDelay: "120ms" }}
-              >
+              <p className="ks-enter ks-enter-3 mt-4 max-w-xl text-pretty text-ink-soft">
                 {product.description}
               </p>
-              <div
-                className="ks-enter mt-10 flex flex-wrap gap-3"
-                style={{ animationDelay: "180ms" }}
-              >
+              <div className="ks-enter ks-enter-4 mt-10 flex flex-wrap gap-3">
                 <ButtonLink href={inquiryHref} size="lg">
                   {copy.products.inquireCta}
                 </ButtonLink>

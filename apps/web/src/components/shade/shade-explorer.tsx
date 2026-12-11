@@ -61,7 +61,7 @@ function ShadeFacts({ entry }: { entry: ShadeEntry }) {
       {rows.map(([label, value]) => (
         <div
           key={label}
-          className="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-dark-line py-2.5 text-[0.9375rem]"
+          className="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-dark-line py-2.5 text-[length:var(--text-body)]"
         >
           <dt className="text-on-dark-soft">{label}</dt>
           <dd className="font-medium">{value}</dd>
@@ -211,7 +211,7 @@ export function ShadeExplorer() {
           <div className="max-w-md">
             <label
               htmlFor="shade-search"
-              className="block text-[0.9375rem] font-medium"
+              className="block text-[length:var(--text-body)] font-medium"
             >
               {text.searchLabel}
             </label>
@@ -276,7 +276,10 @@ export function ShadeExplorer() {
           </div>
 
           <div className="flex flex-col gap-1 border-t border-dark-line pt-4 sm:flex-row sm:justify-between sm:gap-6">
-            <p aria-live="polite" className="text-[0.9375rem] font-medium">
+            <p
+              aria-live="polite"
+              className="text-[length:var(--text-body)] font-medium"
+            >
               {text.resultCount(visible.length)}
             </p>
             <p className="text-sm text-on-dark-soft">{text.hint}</p>

@@ -58,17 +58,18 @@ export function OptionsSheet({ open, onClose, children }: OptionsSheetProps) {
     const element = dialog.current;
     if (!element?.open || closing.current) return;
     closing.current = true;
-    const { exit } = motionTiming();
+    const { exit, ease } = motionTiming();
+    // APP.md Section 7: enter and exit share one curve.
     void play(element, [{ opacity: 1 }, { opacity: 0 }], {
       duration: exit,
-      easing: "ease-in",
+      easing: ease,
       pseudoElement: "::backdrop",
       fill: "forwards",
     });
     void play(
       panel.current,
       [{ transform: "none" }, { transform: "translateY(100%)" }],
-      { duration: exit + 40, easing: "ease-in", fill: "forwards" },
+      { duration: exit + 40, easing: ease, fill: "forwards" },
     ).then(() => {
       panel.current?.getAnimations().forEach((animation) => animation.cancel());
       element.getAnimations().forEach((animation) => animation.cancel());

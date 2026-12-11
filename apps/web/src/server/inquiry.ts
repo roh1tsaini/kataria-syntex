@@ -6,7 +6,10 @@ import {
   inquirySchema,
 } from "@kataria-syntex/shared/validation";
 
-const headers = { "Cache-Control": "no-store" };
+const headers = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+};
 const failure = (status: number, error: string) =>
   Response.json({ ok: false, error }, { status, headers });
 

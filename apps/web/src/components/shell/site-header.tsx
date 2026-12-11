@@ -28,7 +28,7 @@ export function SiteHeader() {
               <li key={item.href}>
                 <NavLink
                   href={item.href}
-                  className="relative inline-flex min-h-11 items-center px-2.5 text-[0.9375rem] font-medium text-ink-soft transition-colors duration-200 after:absolute after:inset-x-2.5 after:bottom-2 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-ink after:transition-[scale] after:duration-300 after:ease-out hover:text-ink hover:after:scale-x-100 aria-[current=page]:text-ink aria-[current=page]:after:scale-x-100"
+                  className="relative inline-flex min-h-11 items-center px-2.5 text-[length:var(--text-body)] font-medium text-ink-soft transition-colors duration-200 after:absolute after:inset-x-2.5 after:bottom-2 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-ink after:transition-[scale] after:duration-300 after:ease-out hover:text-ink hover:after:scale-x-100 aria-[current=page]:text-ink aria-[current=page]:after:scale-x-100"
                 >
                   {item.label}
                 </NavLink>

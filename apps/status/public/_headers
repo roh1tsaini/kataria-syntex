@@ -1,6 +1,22 @@
+# Static responses only; src/worker.ts sets its own headers on /api/status.
+# The page revalidates on every visit; the two rules below replace that
+# Cache-Control with their own.
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Vite hashes these file names, so they never go stale. The detach stops the
+# page-wide revalidation being joined onto this value.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# The two Manrope files keep fixed names, so they revalidate in the background.
+/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2678400

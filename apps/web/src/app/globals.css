@@ -132,11 +132,16 @@
     --display-weight: var(--brand-display-weight);
     /* Distance of the thread from the page or wide-container edge. */
     --thread-lane: 0.875rem;
+    /*
+     * Body scale (design.md Section 2.5). Body copy and control labels read
+     * it, so a button label always matches the text beside it.
+     */
+    --text-body: clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem);
   }
 
   body {
     @apply bg-bg font-body text-ink antialiased;
-    font-size: clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem);
+    font-size: var(--text-body);
     line-height: 1.6;
     letter-spacing: -0.011em;
   }
@@ -246,8 +251,9 @@
 }
 
 /*
- * Hero load-in: one-time CSS entrance that runs before hydration. Delays are
- * set inline per element.
+ * Hero load-in: one-time CSS entrance that runs before hydration. The ladder
+ * (design.md Section 4) is 60ms apart, so the first element takes `.ks-enter`
+ * alone and the next three take a step class.
  */
 @keyframes ks-enter {
   from {
@@ -261,6 +267,15 @@
 }
 .ks-enter {
   animation: ks-enter 760ms var(--ease-cinema) both;
+}
+.ks-enter-2 {
+  animation-delay: 60ms;
+}
+.ks-enter-3 {
+  animation-delay: 120ms;
+}
+.ks-enter-4 {
+  animation-delay: 180ms;
 }
 
 /*

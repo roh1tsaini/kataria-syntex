@@ -38,10 +38,13 @@ export function useFlip<T extends HTMLElement>(deps: readonly unknown[]) {
       document.documentElement.classList.contains("js") && prev.size > 0;
 
     if (animate) {
-      const duration = 600;
-      const ease =
-        getComputedStyle(grid).getPropertyValue("--ease-cinema").trim() ||
-        "cubic-bezier(0.22, 1, 0.36, 1)";
+      // Both values come from the motion tokens (design.md Section 4); the
+      // fallbacks only apply if a token is missing, and the `ease-out`
+      // keyword is the browser's own curve rather than a second page curve.
+      const style = getComputedStyle(grid);
+      const duration =
+        Number.parseFloat(style.getPropertyValue("--dur-cinema")) || 600;
+      const ease = style.getPropertyValue("--ease-cinema").trim() || "ease-out";
 
       for (const child of kids) {
         const id = child.dataset.flipId;

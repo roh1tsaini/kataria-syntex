@@ -128,14 +128,14 @@ describe("production worker with SQLite D1 adapter", () => {
     const url = "https://example.com/api/health/ready";
     expect((await worker.fetch(new Request(url), f.bindings)).status).toBe(401);
     expect(f.calls()).toBe(0);
-    expect(
-      (
-        await worker.fetch(
-          new Request(url, { headers: { authorization: "Bearer probe" } }),
-          f.bindings,
-        )
-      ).status,
-    ).toBe(200);
+    const ready = await worker.fetch(
+      new Request(url, { headers: { authorization: "Bearer probe" } }),
+      f.bindings,
+    );
+    expect(ready.status).toBe(200);
+    // API replies are never cached and never sniffed into another type.
+    expect(ready.headers.get("cache-control")).toBe("no-store");
+    expect(ready.headers.get("x-content-type-options")).toBe("nosniff");
     expect(
       (
         await worker.fetch(

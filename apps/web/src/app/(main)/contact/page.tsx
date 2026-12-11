@@ -37,17 +37,11 @@ export default function ContactPage() {
             <p className="ks-enter text-sm text-ink-soft md:text-base">
               {site.contact.addressLines.slice(0, 2).join(", ")}
             </p>
-            <h1
-              className="ks-enter mt-5 type-display-2"
-              style={{ animationDelay: "60ms" }}
-            >
+            <h1 className="ks-enter ks-enter-2 mt-5 type-display-2">
               {copy.contact.heading}
             </h1>
           </div>
-          <p
-            className="ks-enter max-w-xl type-lede text-ink-soft lg:col-span-4"
-            style={{ animationDelay: "120ms" }}
-          >
+          <p className="ks-enter ks-enter-3 max-w-xl type-lede text-ink-soft lg:col-span-4">
             {copy.contact.lede}
           </p>
         </Container>

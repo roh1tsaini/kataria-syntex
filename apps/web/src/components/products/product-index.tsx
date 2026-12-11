@@ -67,7 +67,7 @@ const YarnRow = memo(function YarnRow({
             {product.headline}
           </p>
         </div>
-        <dl className="grid gap-x-4 gap-y-1.5 text-[0.9375rem] md:col-span-10 md:col-start-3 lg:col-span-4 lg:col-start-auto lg:pt-2">
+        <dl className="grid gap-x-4 gap-y-1.5 text-[length:var(--text-body)] md:col-span-10 md:col-start-3 lg:col-span-4 lg:col-start-auto lg:pt-2">
           {product.specs.slice(0, INDEX_SPEC_ROWS).map((spec) => (
             <div key={spec.label} className="grid grid-cols-[7.5rem_1fr] gap-3">
               <dt className="text-ink-soft">{spec.label}</dt>
