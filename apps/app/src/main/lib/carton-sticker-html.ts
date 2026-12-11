@@ -3,7 +3,11 @@
  * one A4 portrait sheet (two across, three down), one label per packed box.
  * Pure: takes typed view models, returns a script-free HTML document.
  */
-import { escapeHtml, printDocumentShell, printKg } from "./print-format";
+import {
+  escapeHtml,
+  printDocumentShell,
+  printKg,
+} from "@kataria-syntex/shared/print-format";
 
 export type CartonStickerView = {
   firmName: string;

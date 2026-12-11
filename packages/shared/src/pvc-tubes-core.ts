@@ -8,13 +8,6 @@
 import { GRAMS_PER_KG, fromGrams, toGrams } from "./grams";
 import { istCalendarParts } from "./job-work-core";
 
-/**
- * The PVC module's own names for the shared kilogram and gram conversion, kept
- * for the raw-tube readers that still import them from here. Remove them once
- * every caller imports `@kataria-syntex/shared/grams` directly.
- */
-export { fromGrams as gramsToKg, toGrams as kgToGrams } from "./grams";
-
 export const PVC_LEDGER_DIRECTIONS = ["in", "out", "return"] as const;
 export type PvcLedgerDirection = (typeof PVC_LEDGER_DIRECTIONS)[number];
 

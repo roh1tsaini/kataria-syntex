@@ -34,23 +34,18 @@ export async function configuredOwnerId(db: Db): Promise<string | null> {
   return ownerIdFrom(row?.value);
 }
 
-/** The locked users plus the owner setting read with them, in one statement. */
-type LockedUsers = {
-  users: Map<string, LockedUser>;
-  ownerId: string | null;
-};
-
 /**
  * All involved users precede devices/sessions. One ascending id order both
  * serializes cross-user approvals and keeps the lock order the same for every
- * caller, in a single round trip. The configured owner resolves in the same
- * statement, so an owner check never costs another one. The join matches the
- * setting key only: the caller compares the value with `===`, never in SQL.
+ * caller, in a single round trip. Only user rows are locked: a joined
+ * `FOR UPDATE` also locks every joined row, so joining the single owner setting
+ * here would queue every write transaction behind it. A caller that needs the
+ * configured owner reads it with `configuredOwnerId` in its own statement.
  */
 export async function lockUsers(
   tx: Transaction,
   userIds: readonly string[],
-): Promise<LockedUsers> {
+): Promise<Map<string, LockedUser>> {
   const ids = [...new Set(userIds)].sort();
   if (!ids.length || ids.length > 2 || ids.some((id) => !id || id.length > 36))
     throw new AuthorizationError();
@@ -65,34 +60,12 @@ export async function lockUsers(
       permissionVersion: users.permissionVersion,
       approvedBy: users.approvedBy,
       approvedAt: users.approvedAt,
-      ownerSettingValue: appSettings.value,
     })
     .from(users)
-    .leftJoin(appSettings, eq(appSettings.key, OWNER_SETTING_KEY))
     .where(inArray(users.id, ids))
     .orderBy(asc(users.id))
     .for("update");
-  return {
-    users: new Map(
-      rows.map((row) => [
-        row.id,
-        {
-          id: row.id,
-          name: row.name,
-          phone: row.phone,
-          email: row.email,
-          role: row.role,
-          status: row.status,
-          permissionVersion: row.permissionVersion,
-          approvedBy: row.approvedBy,
-          approvedAt: row.approvedAt,
-        },
-      ]),
-    ),
-    ownerId: ownerIdFrom(
-      rows.find((row) => row.ownerSettingValue != null)?.ownerSettingValue,
-    ),
-  };
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
 /**
@@ -211,14 +184,15 @@ export async function lockSuperAdmin(
     tx,
     targetUserId ? [auth.userId, targetUserId] : [auth.userId],
   );
-  const authority = await lockSessionAuthority(tx, auth, locked.users);
+  const authority = await lockSessionAuthority(tx, auth, locked);
   if (
     authority.actor.role !== "super_admin" ||
     auth.role !== "super_admin" ||
-    locked.ownerId !== auth.userId
+    (await configuredOwnerId(tx)) !== auth.userId
   )
     throw new AuthorizationError();
-  return { ...authority, users: locked.users, ownerUserId: locked.ownerId };
+  // The owner check above proves the configured owner is the caller.
+  return { ...authority, users: locked, ownerUserId: auth.userId };
 }
 
 const RECENT_TOTP_MS = 5 * 60_000;

@@ -182,7 +182,7 @@ export function StaffSections({
         </div>
         {staff.isPending && (
           <DelayedSkeleton>
-            <SettingsRowsSkeleton label="Loading staff" twoLine />
+            <SettingsRowsSkeleton label="Loading staff…" twoLine />
           </DelayedSkeleton>
         )}
         {staff.isError && !staff.isFetchNextPageError && (
@@ -253,7 +253,7 @@ export function StaffSections({
         </div>
         {roles.isPending && (
           <DelayedSkeleton>
-            <SettingsRowsSkeleton label="Loading work roles" rows={2} action />
+            <SettingsRowsSkeleton label="Loading work roles…" rows={2} action />
           </DelayedSkeleton>
         )}
         {roles.data && (
@@ -351,10 +351,10 @@ export function StaffDetailPage({
       {!person ? (
         <div
           role="status"
-          aria-label="Loading staff"
+          aria-label="Loading staff…"
           className="flex w-full flex-col gap-(--space-group)"
         >
-          <span className="sr-only">Loading staff</span>
+          <span className="sr-only">Loading staff…</span>
           <div className="ui-surface" aria-hidden>
             <Skeleton className="mb-(--space-grid) h-5 w-16 rounded-(--shape-sm)" />
             <div className="grid gap-(--space-grid) sm:grid-cols-2">
@@ -663,7 +663,7 @@ export function StaffDevicesPage({
     >
       {(!person || devices.isPending) && (
         <DelayedSkeleton>
-          <SettingsRowsSkeleton label="Loading devices" action twoLine />
+          <SettingsRowsSkeleton label="Loading devices…" action twoLine />
         </DelayedSkeleton>
       )}
       {devices.isError && !devices.isFetchNextPageError && (

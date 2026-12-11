@@ -112,6 +112,11 @@ const INT_FORMAT = new Intl.NumberFormat("en-IN");
 
 export const fmtInt = (value: number): string => INT_FORMAT.format(value);
 
+/** A grouped count with its own noun: "3 boxes", "1 bag", "2 rejects". */
+export function fmtCount(count: number, one: string, many: string): string {
+  return `${fmtInt(count)} ${count === 1 ? one : many}`;
+}
+
 /**
  * The one case folding rule for typed search. `toLowerCase` and not
  * `toLocaleLowerCase`: Turkish dotless i would stop a search for "iplik"

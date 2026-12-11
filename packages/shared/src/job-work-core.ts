@@ -1,4 +1,12 @@
 export const JOB_SEND_CREATE_SCOPE = "job-work.send.create";
+/**
+ * One quality key per job send: typing and spacing are trimmed, and a send
+ * without a denier buckets under "Unspecified" instead of a blank key.
+ */
+export function normalizeQualityKey(denier: string | null | undefined): string {
+  const trimmed = denier?.trim() ?? "";
+  return trimmed || "Unspecified";
+}
 
 /** India Standard Time never shifts: the shop's calendar is always UTC+05:30. */
 const IST_OFFSET_MS = 330 * 60_000;

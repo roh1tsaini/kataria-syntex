@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
-import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
+import {
+  normalizeQualityKey,
+  roundJobKg,
+} from "@kataria-syntex/shared/job-work-core";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import {
   computeWorkerQualityLedger,
-  normalizeQualityKey,
   workerQualityLedgerResponseSchema,
 } from "@kataria-syntex/shared/worker-quality-ledger";
 import type {

@@ -13,7 +13,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 
 /**
  * The lead figure the Stock action also reports. A count that is needed and a
@@ -31,10 +31,6 @@ function remainingFigure(stock: RawStockSummary | undefined): {
   if (stock.availableKg === null)
     return { text: "Unknown", kg: false, muted: true };
   return { text: fmtKg(stock.availableKg), kg: true, muted: false };
-}
-
-function countText(count: number, one: string, many: string) {
-  return `${fmtInt(count)} ${count === 1 ? one : many}`;
 }
 
 type RawMaterialDetailsPageProps = {
@@ -112,7 +108,7 @@ export function RawMaterialDetailsPage({
             label: "Bags",
             value: (
               <>
-                {countText(entry.bags, "bag", "bags")}
+                {fmtCount(entry.bags, "bag", "bags")}
                 {entry.eachBagKg !== null && (
                   <p className="job-fact-note">
                     {fmtKg(entry.eachBagKg)} kg each
@@ -124,10 +120,10 @@ export function RawMaterialDetailsPage({
         ]),
     ...(entry.cones === null
       ? []
-      : [{ label: "Cones", value: countText(entry.cones, "cone", "cones") }]),
+      : [{ label: "Cones", value: fmtCount(entry.cones, "cone", "cones") }]),
     ...(entry.boxes === null
       ? []
-      : [{ label: "Boxes", value: countText(entry.boxes, "box", "boxes") }]),
+      : [{ label: "Boxes", value: fmtCount(entry.boxes, "box", "boxes") }]),
   ];
   const moreItems: MoreMenuItem[] = [
     {

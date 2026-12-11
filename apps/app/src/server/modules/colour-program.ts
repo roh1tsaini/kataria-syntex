@@ -30,7 +30,7 @@ import type {
   ColourProgramUpdateInput,
 } from "@kataria-syntex/shared/colour-program";
 import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
-import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {

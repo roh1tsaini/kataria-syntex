@@ -19,7 +19,7 @@ import {
   deliveryChallanHtml,
   paginateChallanRows,
   type DeliveryChallanRow,
-} from "../../src/main/lib/delivery-challan-html";
+} from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "../../src/main/lib/dispatch-report-html";
 import {
   cartonStickerViews,
@@ -36,7 +36,7 @@ import {
   printKg,
   printLongDate,
   printShortDate,
-} from "../../src/main/lib/print-format";
+} from "@kataria-syntex/shared/print-format";
 
 const company: MasterRecord = {
   kind: "company",

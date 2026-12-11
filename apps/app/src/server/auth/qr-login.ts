@@ -17,6 +17,7 @@ import {
   type AuthContext,
 } from "./session";
 import {
+  configuredOwnerId,
   lockUsers,
   lockDevices,
   lockSessionAuthority,
@@ -336,9 +337,9 @@ export async function claimQrLogin(
   try {
     return await d.transaction(async (tx) => {
       const locked = await lockUsers(tx, [approverId, targetId]);
-      const ownerId = locked.ownerId;
-      const actor = locked.users.get(approverId);
-      const target = locked.users.get(targetId);
+      const ownerId = await configuredOwnerId(tx);
+      const actor = locked.get(approverId);
+      const target = locked.get(targetId);
       if (
         !actor ||
         actor.id !== ownerId ||
@@ -395,7 +396,7 @@ export async function claimQrLogin(
             sessionId: initial.approvedSessionId,
             permissionVersion: initial.approverPermissionVersion,
           },
-          locked.users,
+          locked,
           prelockedDevices,
         );
       } else if (initial.approvalMethod !== "owner_telegram")

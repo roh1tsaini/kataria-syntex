@@ -1,4 +1,5 @@
 import { parseQrScanId } from "@kataria-syntex/shared/next-path";
+import { loginQrOrigin } from "./platform";
 import type {
   QrCrop,
   QrRaster,
@@ -46,13 +47,18 @@ export class QrDecoderUnavailableError extends Error {
   }
 }
 
-/** QR-login request id in a scanned payload, or null for any other code. */
+/**
+ * QR-login request id in a scanned payload, or null for any other code. A code
+ * is only a login code when it points at this app's own origin, so a hostile
+ * sticker cannot make the app query its server about an attacker's request.
+ */
 export function loginRequestId(data: string): string | null {
   try {
     const url = new URL(data);
     if (
       !/^https?:$/.test(url.protocol) ||
-      !/^\/login\/scan\/[^/]+\/?$/.test(url.pathname)
+      !/^\/login\/scan\/[^/]+\/?$/.test(url.pathname) ||
+      url.origin !== loginQrOrigin()
     )
       return null;
     return parseQrScanId(data);

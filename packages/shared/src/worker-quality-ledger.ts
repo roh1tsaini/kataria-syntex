@@ -1,14 +1,9 @@
 import { array, boolean, number, object, string } from "zod";
 import type { output as ZodOutput } from "zod";
-import { roundJobKg } from "./job-work-core";
+import { normalizeQualityKey, roundJobKg } from "./job-work-core";
 
 const id = string().trim().min(1).max(36);
 const weight = number().finite().min(-100_000_000).max(100_000_000);
-
-export function normalizeQualityKey(denier: string | null | undefined): string {
-  const trimmed = denier?.trim() ?? "";
-  return trimmed || "Unspecified";
-}
 
 export type WorkerQualityLedgerRow = {
   quality: string;

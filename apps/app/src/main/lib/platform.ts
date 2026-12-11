@@ -936,8 +936,31 @@ function bakedApiOrigin(): string {
     }
     return "";
   }
-  if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, "");
-  return `https://${raw.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
+  return httpsApiOrigin(raw);
+}
+
+/** One absolute https origin: a bare host gains the scheme, slashes drop. */
+export function httpsApiOrigin(raw: string): string {
+  // An explicit http:// origin is upgraded as well: the baked base is
+  // documented as https, and every shell blocks cleartext to it anyway
+  // (browsers as mixed content, Android at targetSdk 36, Electron by reading
+  // its own).
+  const target = raw.replace(/^http:\/\//i, "https://");
+  if (/^https?:\/\//i.test(target)) return target.replace(/\/+$/, "");
+  return `https://${target.replace(/\/+$/, "")}`;
+}
+
+/**
+ * The origin a sign-in QR code must carry. The web shell prints its own page
+ * origin; Android and Electron serve their page from a local bundle, so their
+ * codes carry the baked API origin instead (the host the Android App Link
+ * filter claims). Electron in development bakes no origin because its API
+ * calls go through main, so it can only compare with the page origin.
+ */
+export function loginQrOrigin(): string {
+  const api = bakedApiOrigin();
+  if (api) return api;
+  return typeof window === "undefined" ? "" : window.location.origin;
 }
 
 type DocumentPrintPlugin = {
@@ -974,6 +997,11 @@ async function printDocumentInHost(
   await new Promise<void>((resolve, reject) => {
     const frame = document.createElement("iframe");
     frame.title = title;
+    // allow-same-origin is load-bearing: without it the frame is an opaque
+    // origin, and the parent cannot read `print()` or attach `afterprint` on
+    // it (Chrome throws SecurityError for both). The sheet stays script-free
+    // through its own `default-src 'none'` meta CSP, and every builder
+    // escapes its values, so the granted origin reaches no attacker script.
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
     Object.assign(frame.style, {
       position: "fixed",

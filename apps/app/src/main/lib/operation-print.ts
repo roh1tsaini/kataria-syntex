@@ -19,7 +19,7 @@ import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/packing-cha
 import { useMasters } from "@/store/masters";
 import { cartonStickersHtml } from "./carton-sticker-html";
 import { operationChallanQrSvg } from "./challan-qr";
-import { deliveryChallanHtml } from "./delivery-challan-html";
+import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "./dispatch-report-html";
 import {
   cartonStickerViews,
@@ -29,7 +29,7 @@ import {
   firmFromMaster,
   partyPrintsName,
 } from "./operation-print-models";
-import { printLongDate } from "./print-format";
+import { printLongDate } from "@kataria-syntex/shared/print-format";
 import { appQueryClient, registerAccountKey } from "./query";
 import { masterListQuery } from "./register-queries";
 

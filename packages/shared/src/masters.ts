@@ -27,7 +27,14 @@ import {
   TUBE_MATERIALS,
 } from "./master-normalize";
 
+/**
+ * The in-house worker identity and the list metadata live in the Zod-free
+ * `master-kinds` module. They stay re-exported here for the demo API scripts
+ * that read every master symbol from this module.
+ */
 export {
+  IN_HOUSE_PARTY_ID,
+  IN_HOUSE_PARTY_NAME,
   MASTER_LISTS,
   type MasterKind,
   type MasterListMeta,
@@ -40,9 +47,6 @@ export const masterKindSchema = zEnum([
   "quality",
   "tare_item",
 ]);
-export const IN_HOUSE_PARTY_ID = "00000000-0000-4000-8000-000000000001";
-/** Fixed name of the built-in in-house job worker. */
-export const IN_HOUSE_PARTY_NAME = "In-house";
 /** The one master-name rule: the form field, this schema and the routes share it. */
 export const masterNameSchema = string()
   .trim()

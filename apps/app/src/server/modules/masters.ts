@@ -14,6 +14,8 @@ import { qualityNameKey } from "@kataria-syntex/shared/master-normalize";
 import {
   IN_HOUSE_PARTY_ID,
   IN_HOUSE_PARTY_NAME,
+} from "@kataria-syntex/shared/master-kinds";
+import {
   colorMasterInputSchema,
   masterInputSchema,
 } from "@kataria-syntex/shared/masters";

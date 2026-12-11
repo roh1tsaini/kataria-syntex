@@ -11,11 +11,7 @@ import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/draft-forms.css";
 import "@/ui/styles/job-work.css";
-import { fmtInt } from "@kataria-syntex/shared/format";
-
-function countText(count: number, one: string, many: string) {
-  return `${fmtInt(count)} ${count === 1 ? one : many}`;
-}
+import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 
 type PackingDetailsPageProps = {
   record: PackingRecord;
@@ -97,11 +93,11 @@ export function PackingDetailsPage({
                 <span className="receipt-weight-unit">kg</span>
               </span>
               <span className="job-summary-tail">
-                · {countText(record.totalBoxes, "box", "boxes")}
+                · {fmtCount(record.totalBoxes, "box", "boxes")}
               </span>
               {record.rejectBoxes > 0 && (
                 <Badge variant="warning" className="status-badge">
-                  {countText(record.rejectBoxes, "reject", "rejects")}
+                  {fmtCount(record.rejectBoxes, "reject", "rejects")}
                 </Badge>
               )}
             </div>

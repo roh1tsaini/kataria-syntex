@@ -15,7 +15,10 @@ import {
 } from "@kataria-syntex/shared/packing-challan-core";
 import type { CartonStickerView } from "./carton-sticker-html";
 import type { DispatchReportView } from "./dispatch-report-html";
-import { financialYearLabel, printBoxNo } from "./print-format";
+import {
+  financialYearLabel,
+  printBoxNo,
+} from "@kataria-syntex/shared/print-format";
 
 export {
   challanTitle,

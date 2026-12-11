@@ -11,7 +11,8 @@ import type {
   QrWorkerResponse,
 } from "./qr-reader-worker";
 
-const LOGIN_URL = "https://app.kataria.test/login/scan/AbCdEf1234";
+const APP_ORIGIN = "https://app.kataria.test";
+const LOGIN_URL = `${APP_ORIGIN}/login/scan/AbCdEf1234`;
 
 const video = {
   videoWidth: 1280,
@@ -129,11 +130,17 @@ function onlyWorker(): FakeWorker {
   return worker;
 }
 
+/** The page origin the web shell compares a scanned login code against. */
+function pageOrigin(origin = APP_ORIGIN) {
+  setGlobal("window", { location: { origin } });
+}
+
 beforeEach(() => {
   FakeWorker.instances = [];
   FakeWorker.reply = (worker, request) => respond(worker, request, []);
   setGlobal("Worker", FakeWorker);
   setGlobal("document", { createElement: () => fakeCanvas() });
+  pageOrigin();
 });
 
 afterEach(() => {
@@ -141,14 +148,17 @@ afterEach(() => {
 });
 
 describe("qr login ids", () => {
-  test("accepts only login scan links", () => {
+  test("accepts only login scan links on this app's own origin", () => {
     expect(loginRequestId(LOGIN_URL)).toBe("AbCdEf1234");
-    expect(loginRequestId("http://lan.test:8080/login/scan/AbCdEf1234/")).toBe(
+    expect(loginRequestId(`${APP_ORIGIN}/login/scan/AbCdEf1234/`)).toBe(
       "AbCdEf1234",
     );
     for (const rejected of [
       "https://app.kataria.test/login/scan/AbCdEf1234/extra",
       "https://app.kataria.test/promo",
+      // A login-shaped link on a foreign host is not this app's login code.
+      "https://evil.test/login/scan/AbCdEf1234",
+      "http://app.kataria.test/login/scan/AbCdEf1234",
       "kataria://login/scan/AbCdEf1234",
       "AbCdEf1234",
       "not a url",
@@ -156,6 +166,14 @@ describe("qr login ids", () => {
     ]) {
       expect(loginRequestId(rejected)).toBeNull();
     }
+  });
+
+  test("matches the origin the page is served from, port included", () => {
+    pageOrigin("http://lan.test:8080");
+    expect(loginRequestId("http://lan.test:8080/login/scan/AbCdEf1234/")).toBe(
+      "AbCdEf1234",
+    );
+    expect(loginRequestId(LOGIN_URL)).toBeNull();
   });
 
   test("finds the login code among unrelated codes", () => {

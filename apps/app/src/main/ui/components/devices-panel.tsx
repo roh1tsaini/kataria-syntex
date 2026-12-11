@@ -218,12 +218,12 @@ function deviceFocusTarget(
 function DevicesPanelSkeleton({ phone }: { phone: boolean }) {
   if (!phone) {
     return (
-      <RegisterRowsSkeleton kind="devices" rows={3} label="Loading devices" />
+      <RegisterRowsSkeleton kind="devices" rows={3} label="Loading devices…" />
     );
   }
   return (
     <div role="status" aria-live="polite">
-      <span className="sr-only">Loading devices</span>
+      <span className="sr-only">Loading devices…</span>
       <div aria-hidden>
         {Array.from({ length: 3 }).map((_, i) => (
           <DeviceRowSkeleton key={i} />

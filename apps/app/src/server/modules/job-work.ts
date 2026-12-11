@@ -28,7 +28,7 @@ import type {
   JobVersion,
 } from "@kataria-syntex/shared/job-work";
 import { roundJobKg } from "@kataria-syntex/shared/job-work-core";
-import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
+import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import {
   batches,
   colourProgramEntries,

@@ -212,8 +212,7 @@ const ownerSetting: Step = {
 const usersLock = /^select .* from `users`.*for update$/;
 const ownerUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${ownerId}'.*for update$`),
-  // The owner setting resolves with the user lock.
-  row: { ...owner, value: ownerId },
+  row: owner,
 };
 const targetUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${staffId}'.*for update$`),
@@ -257,11 +256,11 @@ function authority(
 ): Step[] {
   return [
     begin,
-    // One statement locks the owner and the target together, in id order, and
-    // carries the owner setting the super admin check compares.
-    { query: usersLock, rows: [{ ...actor, value: ownerId }, target] },
+    // One statement locks the owner and the target together, in id order.
+    { query: usersLock, rows: [actor, target] },
     ownerDeviceLock,
     { ...ownerSessionLock, row: session },
+    ownerSetting,
   ];
 }
 function createAuthority(roleRow: Row | null = workRole): Step[] {
@@ -270,6 +269,7 @@ function createAuthority(roleRow: Row | null = workRole): Step[] {
     ownerUser,
     ownerDeviceLock,
     ownerSessionLock,
+    ownerSetting,
     {
       query: /^select .* from `work_roles`.*for update$/,
       ...(roleRow ? { row: roleRow } : {}),
@@ -661,6 +661,7 @@ describe("staff management authority", () => {
       ownerUser,
       ownerDeviceLock,
       ownerSessionLock,
+      ownerSetting,
       rollback,
     ]);
     await expect(

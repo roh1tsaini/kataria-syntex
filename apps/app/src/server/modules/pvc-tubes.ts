@@ -1,10 +1,9 @@
 import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
+import { fromGrams, toGrams } from "@kataria-syntex/shared/grams";
 import {
   PVC_TUBE_ENTRY_OPERATION_SCOPE,
   PVC_TUBE_ITEM_OPERATION_SCOPE,
-  gramsToKg,
-  kgToGrams,
   pvcAllowanceKg,
   pvcLedgerRows,
   pvcTubeTotals,
@@ -334,16 +333,16 @@ export async function readPvcTubeLedger(
       .where(and(eq(pvcTubeLedger.itemId, itemId), olderThanPredicate(oldest)));
     olderGrams = sumRow?.grams ?? 0;
   }
-  let balanceGrams = kgToGrams(item.openingKg) + olderGrams;
+  let balanceGrams = toGrams(item.openingKg) + olderGrams;
   const rows = [...entries]
     .reverse()
     .map((entry) => {
-      const grams = kgToGrams(entry.kg);
+      const grams = toGrams(entry.kg);
       balanceGrams +=
         entry.direction === "out"
-          ? -(grams - kgToGrams(entry.allowanceKg))
+          ? -(grams - toGrams(entry.allowanceKg))
           : grams;
-      return { ...entry, balanceKg: gramsToKg(balanceGrams) };
+      return { ...entry, balanceKg: fromGrams(balanceGrams) };
     })
     .reverse();
   return {

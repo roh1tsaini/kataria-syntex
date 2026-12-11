@@ -11,7 +11,7 @@ import {
   packageCount,
   printKg,
   printLongDate,
-} from "./print-format";
+} from "@kataria-syntex/shared/print-format";
 
 export type DispatchReportRow = {
   boxNo: string;
