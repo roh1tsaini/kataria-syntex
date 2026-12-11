@@ -3,11 +3,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import type { Env } from "./env";
 import { app } from "./index";
-import { serveReleases } from "./lib/releases";
-import { runScheduledMaintenance } from "./lib/maintenance";
 import { getDb } from "./lib/db";
-import { readColourtexCatalog } from "./modules/colourtex-scraper";
-import { upsertDyeCatalog } from "./modules/dye-catalog";
 import { readSharedChallan } from "./modules/shared-documents";
 
 /**
@@ -52,25 +48,38 @@ function requestPath(url: string): string {
   return path.includes("/.") ? new URL(url).pathname : path;
 }
 
+/**
+ * The cron and release modules stay off the graph of an `/api/*` request: their
+ * single use site imports them, so a new isolate that only answers API calls
+ * never evaluates them.
+ */
 export default {
   scheduled: (controller, env, ctx) => {
     if (controller.cron === "17 20 * * *") {
       ctx.waitUntil(
-        readColourtexCatalog()
-          .then((entries) =>
-            upsertDyeCatalog(
-              getDb(env),
-              entries,
-              new Date(controller.scheduledTime).toISOString(),
-            ),
-          )
-          .catch(() => {
-            console.error("dye_catalog_refresh_failed");
-          }),
+        (async () => {
+          const [{ readColourtexCatalog }, { upsertDyeCatalog }] =
+            await Promise.all([
+              import("./modules/colourtex-scraper"),
+              import("./modules/dye-catalog"),
+            ]);
+          const entries = await readColourtexCatalog();
+          await upsertDyeCatalog(
+            getDb(env),
+            entries,
+            new Date(controller.scheduledTime).toISOString(),
+          );
+        })().catch(() => {
+          console.error("dye_catalog_refresh_failed");
+        }),
       );
       return;
     }
-    ctx.waitUntil(runScheduledMaintenance(env));
+    ctx.waitUntil(
+      import("./lib/maintenance").then(({ runScheduledMaintenance }) =>
+        runScheduledMaintenance(env),
+      ),
+    );
   },
   fetch: (request, env, ctx): FetchResult => {
     const pathname = requestPath(request.url);
@@ -82,10 +91,13 @@ export default {
       }) as unknown as FetchResult;
     }
     if (pathname.startsWith("/releases/")) {
-      return serveReleases(
-        request as unknown as Request,
-        env,
-      ) as unknown as FetchResult;
+      return import("./lib/releases").then(
+        ({ serveReleases }) =>
+          serveReleases(
+            request as unknown as Request,
+            env,
+          ) as unknown as FetchResult,
+      );
     }
     return env.ASSETS.fetch(
       request as unknown as Parameters<Fetcher["fetch"]>[0],

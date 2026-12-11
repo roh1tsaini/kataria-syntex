@@ -97,7 +97,7 @@ export async function issueOwnerEnrollment(
     // competing first-owner commands.
     const discoveredId = await configuredOwnerId(tx);
     const prelocked = discoveredId
-      ? (await lockUsers(tx, [discoveredId])).get(discoveredId)
+      ? (await lockUsers(tx, [discoveredId])).users.get(discoveredId)
       : undefined;
     // The one bootstrap setting serializes competing first-owner commands. It is never reassigned.
     await tx
@@ -271,7 +271,7 @@ async function enrollmentContext(
     !/^[A-Za-z0-9_-]{43}$/.test(proof.claimSecret)
   )
     return null;
-  const owner = (await lockUsers(tx, [ownerId])).get(ownerId);
+  const owner = (await lockUsers(tx, [ownerId])).users.get(ownerId);
   if (
     !owner ||
     !["active", "pending"].includes(owner.status) ||
@@ -489,7 +489,7 @@ export async function proveOwnerLogin(
   return db.transaction(async (tx) => {
     const ownerId = await configuredOwnerId(tx);
     if (!ownerId) return null;
-    const owner = (await lockUsers(tx, [ownerId])).get(ownerId);
+    const owner = (await lockUsers(tx, [ownerId])).users.get(ownerId);
     if (!owner || owner.role !== "super_admin" || owner.status !== "active")
       return null;
     const row = (

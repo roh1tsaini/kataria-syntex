@@ -19,14 +19,20 @@ const sample = {
 } as const;
 async function setup() {
   const db = await testD1();
-  db.sqlite.exec(
-    await Bun.file(
-      new URL(
-        "../../../../status/migrations/0003_diagnostics.sql",
-        import.meta.url,
-      ),
-    ).text(),
-  );
+  // The status harness applies every migration in order; one that stops before
+  // the diagnostics migration still needs these tables.
+  const tables = db.sqlite
+    .query<{ name: string }, []>("select name from sqlite_master")
+    .all();
+  if (!tables.some((table) => table.name === "diagnostic_budget"))
+    db.sqlite.exec(
+      await Bun.file(
+        new URL(
+          "../../../../status/migrations/0003_diagnostics.sql",
+          import.meta.url,
+        ),
+      ).text(),
+    );
   return db;
 }
 function mockSession(role: "staff" | "super_admin") {

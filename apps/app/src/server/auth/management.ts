@@ -65,11 +65,11 @@ async function lockManagementAuthority(
   }
   const ownerUserId = await configuredOwnerId(tx);
   if (!ownerUserId) throw new AuthorizationError();
-  const users = await lockUsers(
+  const locked = await lockUsers(
     tx,
     targetUserId ? [ownerUserId, targetUserId] : [ownerUserId],
   );
-  const owner = users.get(ownerUserId);
+  const owner = locked.users.get(ownerUserId);
   if (owner?.role !== "super_admin" || owner.status !== "active")
     throw new AuthorizationError();
   const authority = await authorizeTelegramAdmin(
@@ -84,7 +84,7 @@ async function lockManagementAuthority(
     actorId: authority.actorId,
     actorReference: `telegram:${authority.actorId}`,
     primaryOwner: authority.primaryOwner,
-    users,
+    users: locked.users,
   };
 }
 
@@ -99,7 +99,7 @@ export async function managementRead<T>(
   );
 }
 
-export type ManagementEventEntry = Readonly<{
+type ManagementEventEntry = Readonly<{
   actorSource: "session" | "telegram";
   actorId: string;
   ownerUserId: string;

@@ -18,6 +18,11 @@ export type LockedUser = Pick<
   | "approvedAt"
 >;
 
+/** An owner setting is one user id, so a longer value is not an owner. */
+function ownerIdFrom(value: string | null | undefined): string | null {
+  return value && value.length <= 36 ? value : null;
+}
+
 export async function configuredOwnerId(db: Db): Promise<string | null> {
   const row = (
     await db
@@ -26,18 +31,26 @@ export async function configuredOwnerId(db: Db): Promise<string | null> {
       .where(eq(appSettings.key, OWNER_SETTING_KEY))
       .limit(1)
   )[0];
-  return row?.value && row.value.length <= 36 ? row.value : null;
+  return ownerIdFrom(row?.value);
 }
+
+/** The locked users plus the owner setting read with them, in one statement. */
+type LockedUsers = {
+  users: Map<string, LockedUser>;
+  ownerId: string | null;
+};
 
 /**
  * All involved users precede devices/sessions. One ascending id order both
  * serializes cross-user approvals and keeps the lock order the same for every
- * caller, in a single round trip.
+ * caller, in a single round trip. The configured owner resolves in the same
+ * statement, so an owner check never costs another one. The join matches the
+ * setting key only: the caller compares the value with `===`, never in SQL.
  */
 export async function lockUsers(
   tx: Transaction,
   userIds: readonly string[],
-): Promise<Map<string, LockedUser>> {
+): Promise<LockedUsers> {
   const ids = [...new Set(userIds)].sort();
   if (!ids.length || ids.length > 2 || ids.some((id) => !id || id.length > 36))
     throw new AuthorizationError();
@@ -52,14 +65,40 @@ export async function lockUsers(
       permissionVersion: users.permissionVersion,
       approvedBy: users.approvedBy,
       approvedAt: users.approvedAt,
+      ownerSettingValue: appSettings.value,
     })
     .from(users)
+    .leftJoin(appSettings, eq(appSettings.key, OWNER_SETTING_KEY))
     .where(inArray(users.id, ids))
     .orderBy(asc(users.id))
     .for("update");
-  return new Map(rows.map((row) => [row.id, row]));
+  return {
+    users: new Map(
+      rows.map((row) => [
+        row.id,
+        {
+          id: row.id,
+          name: row.name,
+          phone: row.phone,
+          email: row.email,
+          role: row.role,
+          status: row.status,
+          permissionVersion: row.permissionVersion,
+          approvedBy: row.approvedBy,
+          approvedAt: row.approvedAt,
+        },
+      ]),
+    ),
+    ownerId: ownerIdFrom(
+      rows.find((row) => row.ownerSettingValue != null)?.ownerSettingValue,
+    ),
+  };
 }
 
+/**
+ * One ascending locking read for every requested device, the same order
+ * `lockUsers` uses. A device listed for another user is not returned.
+ */
 export async function lockDevices(
   tx: Transaction,
   requested: readonly { userId: string; deviceId: string }[],
@@ -77,19 +116,16 @@ export async function lockDevices(
   }
   if (identities.size > 2) throw new AuthorizationError();
   const result = new Map<string, typeof devices.$inferSelect>();
-  for (const [deviceId, userId] of [...identities].sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  )) {
-    const device = (
-      await tx
-        .select()
-        .from(devices)
-        .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)))
-        .limit(1)
-        .for("update")
-    )[0];
-    if (device) result.set(device.id, device);
-  }
+  if (identities.size === 0) return result;
+  const rows = await tx
+    .select()
+    .from(devices)
+    .where(inArray(devices.id, [...identities.keys()].sort()))
+    .orderBy(asc(devices.id))
+    .for("update");
+  for (const device of rows)
+    if (identities.get(device.id) === device.userId)
+      result.set(device.id, device);
   return result;
 }
 
@@ -175,14 +211,14 @@ export async function lockSuperAdmin(
     tx,
     targetUserId ? [auth.userId, targetUserId] : [auth.userId],
   );
-  const authority = await lockSessionAuthority(tx, auth, locked);
+  const authority = await lockSessionAuthority(tx, auth, locked.users);
   if (
     authority.actor.role !== "super_admin" ||
     auth.role !== "super_admin" ||
-    (await configuredOwnerId(tx)) !== auth.userId
+    locked.ownerId !== auth.userId
   )
     throw new AuthorizationError();
-  return { ...authority, users: locked };
+  return { ...authority, users: locked.users, ownerUserId: locked.ownerId };
 }
 
 const RECENT_TOTP_MS = 5 * 60_000;

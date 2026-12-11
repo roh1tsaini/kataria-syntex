@@ -49,7 +49,7 @@ export class RawSaveFieldError extends Error {
   }
 }
 
-export type RawSaveWeights = {
+type RawSaveWeights = {
   netKg: number | null;
   grossKg: number | null;
   tareKg: number | null;
@@ -230,14 +230,14 @@ export async function createRawEntry(
   );
 }
 
-export type RawSaveResult =
+type RawSaveResult =
   | { status: "saved"; entry: RawEntry }
   /** The row vanished between the write and the read back: a server fault. */
   | { status: "unreadable" };
 
 /** Restoring never reports a stale master reference or a missing record: both
  *  throw `HistoryError("not_found", 404)` inside the transaction. */
-export type RawRestoreResult =
+type RawRestoreResult =
   { status: "saved"; entry: RawEntry } | { status: "unreadable" };
 
 /**

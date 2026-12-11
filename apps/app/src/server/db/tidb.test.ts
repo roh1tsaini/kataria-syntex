@@ -276,18 +276,18 @@ describe("TiDB strict budgets", () => {
   const ensureKey: Step = {
     query: /^insert into `rate_limits`.*on duplicate key update/,
   };
-  const reset: Step = {
-    query: /^update `rate_limits`.*`window_start` <= .* or .*`count` = 0/,
-  };
-  const increment: Step = {
-    query: /^update `rate_limits`.*`count` = .*`count` \+ 1.*`count` < 2/,
+  // One conditional write restarts a stale or empty window and takes the next
+  // token, so a reservation is the create plus this statement, never three.
+  const reserve: Step = {
+    query:
+      /^update `rate_limits` set `count` = case when `rate_limits`\.`window_start` > '[^']+' and `rate_limits`\.`count` > 0 then `rate_limits`\.`count` \+ 1 else 1 end, `window_start` = case when `rate_limits`\.`window_start` <= '[^']+' or `rate_limits`\.`count` in \(0, 1\) then '[^']+' else `rate_limits`\.`window_start` end where .*`rate_limits`\.`window_start` <= '[^']+'.*`rate_limits`\.`count` = 0.*`rate_limits`\.`count` < 2/,
   };
 
   test("an expired or empty window admits its first reservation", async () => {
     const { db, done } = scriptedDatabase([
       sweep,
       ensureKey,
-      { ...reset, changed: 1 },
+      { ...reserve, changed: 1 },
     ]);
     const result = await reserveBudgetsStrict(
       db,
@@ -300,7 +300,7 @@ describe("TiDB strict budgets", () => {
   });
 
   test("an exhausted window cannot reserve another operation", async () => {
-    const { db, done } = scriptedDatabase([sweep, ensureKey, reset, increment]);
+    const { db, done } = scriptedDatabase([sweep, ensureKey, reserve]);
     const result = await reserveBudgetsStrict(
       db,
       [budget],
@@ -328,9 +328,8 @@ describe("TiDB strict budgets", () => {
       sweep,
       ensureKey,
       ensureKey,
-      { ...reset, changed: 1 },
-      reset,
-      increment,
+      { ...reserve, changed: 1 },
+      reserve,
       {
         query: /^update `rate_limits` set `count` = CASE .* END where /,
         changed: 1,

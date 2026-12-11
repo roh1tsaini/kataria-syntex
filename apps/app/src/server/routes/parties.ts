@@ -1,4 +1,4 @@
-import { newMaster } from "@kataria-syntex/shared/masters";
+import { masterNameSchema, newMaster } from "@kataria-syntex/shared/masters";
 import { MasterError, saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
@@ -14,7 +14,7 @@ import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
 
 const createSchema = object({
-  name: string().trim().min(1).max(120),
+  name: masterNameSchema,
   // The form-context tag ("supplier" when added from the raw form's supplier
   // picker); the system adds more by use. Never set from the owner picker.
   tag: string().trim().min(1).max(24).optional(),

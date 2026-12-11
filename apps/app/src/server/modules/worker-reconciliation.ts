@@ -973,7 +973,6 @@ export async function saveDyerStatementComparison(
   await businessTransaction(db, auth, permission, async (tx) => {
     await lockCompany(tx, input.companyId);
     await lockWorker(tx, input.workerId);
-    const id = `${input.companyId}:${input.workerId}:${input.month}`;
     await tx
       .insert(workerMonthlyStatement)
       .values({
@@ -1012,7 +1011,6 @@ export async function saveDyerStatementComparison(
           updatedAt: now,
         },
       });
-    void id;
   });
 
   const refreshed = await readMonthlyWorkerReconciliation(

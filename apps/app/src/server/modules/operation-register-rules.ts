@@ -19,12 +19,9 @@ import type {
 } from "@kataria-syntex/shared/packing-challan";
 import type { ColorRecipeSave } from "@kataria-syntex/shared/color-recipe-save";
 import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
-import { REGISTER_BATCH } from "../lib/register-read.ts";
 
 type Color = Extract<MasterRecord, { kind: "color" }>;
 type ColorFields = Extract<MasterInput, { kind: "color" }>;
-
-export const REGISTER_PAGE_SIZE = REGISTER_BATCH;
 
 export class RegisterError extends Error {
   constructor(

@@ -21,7 +21,12 @@ type Step = {
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
 const rollback: Step = { query: /^ROLLBACK$/ };
-function user(role = "super_admin", status = "active"): Step {
+/** The owner setting resolves with the user lock, so the row carries it. */
+function user(
+  role = "super_admin",
+  status = "active",
+  ownerSetting = "owner",
+): Step {
   return {
     query: /^select .* from `users`.*for update$/,
     row: {
@@ -34,11 +39,9 @@ function user(role = "super_admin", status = "active"): Step {
       permission_version: 1,
       approved_by: null,
       approved_at: null,
+      value: ownerSetting,
     },
   };
-}
-function setting(id = "owner"): Step {
-  return { query: /^select .* from `app_settings`/, row: { value: id } };
 }
 function credential(row?: Record<string, string | number | null>): Step {
   return { query: /^select .* from `owner_authenticators`.*for update$/, row };
@@ -113,7 +116,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
     const first = dbFor([
       begin,
       user("staff", "pending"),
-      setting(),
       credential(),
       {
         query: /^insert into `owner_authenticators`/,
@@ -133,7 +135,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
     const second = dbFor([
       begin,
       user("staff", "pending"),
-      setting(),
       credential(row(null, envelope, "request", expiry)),
       commit,
     ]);
@@ -146,9 +147,9 @@ describe("owner TOTP TiDB transaction contracts", () => {
   });
   test("owner mismatch, disabled account and staff consume are denied", async () => {
     for (const steps of [
-      [begin, user(), setting("other"), commit],
-      [begin, user("super_admin", "disabled"), setting(), commit],
-      [begin, user("staff"), setting(), commit],
+      [begin, user("super_admin", "active", "other"), commit],
+      [begin, user("super_admin", "disabled"), commit],
+      [begin, user("staff"), commit],
     ]) {
       const fixture = dbFor(steps);
       expect(
@@ -169,7 +170,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
       const fixture = dbFor([
         begin,
         user(),
-        setting(),
         credential(row(null, envelope, request, expires)),
         commit,
       ]);
@@ -196,7 +196,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
       const fixture = dbFor([
         begin,
         user(),
-        setting(),
         credential(row(old, next, "request", expiry, 999)),
         {
           query:
@@ -218,7 +217,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
     const staging = dbFor([
       begin,
       user(),
-      setting(),
       credential(row(old, null, null, null, 999)),
       {
         query: /^update `owner_authenticators` set /,
@@ -248,7 +246,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
       const steps: Step[] = [
         begin,
         user(),
-        setting(),
         credential(row(envelope, null, null, null, last)),
       ];
       if (last < counter)
@@ -273,7 +270,6 @@ describe("owner TOTP TiDB transaction contracts", () => {
     const fixture = dbFor([
       begin,
       user(),
-      setting(),
       credential(row(null, envelope, "request", expiry)),
       { query: /^update `owner_authenticators`/, changed: 1 },
       rollback,

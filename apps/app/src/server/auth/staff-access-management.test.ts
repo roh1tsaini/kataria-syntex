@@ -147,7 +147,8 @@ const ownerSetting: Step = {
 };
 const ownerUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${ownerId}'.*for update$`),
-  row: owner,
+  // The owner setting resolves with the user lock.
+  row: { ...owner, value: ownerId },
 };
 const targetUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${staffId}'.*for update$`),
@@ -156,7 +157,7 @@ const targetUser: Step = {
 /** One statement locks the owner and the target together, in id order. */
 const usersLock: Step = {
   query: /^select .* from `users`.*for update$/,
-  rows: [owner, staff],
+  rows: [{ ...owner, value: ownerId }, staff],
 };
 const ownerDeviceLock: Step = {
   query: /^select .* from `devices`.*for update$/,
@@ -335,7 +336,6 @@ describe("staff access management", () => {
       usersLock,
       ownerDeviceLock,
       ownerSessionLock,
-      ownerSetting,
       { query: /^update `devices`/, changed: 2 },
       { query: /^update `sessions`/, changed: 1 },
       { query: /^update `staff_logins`/, changed: 1 },
@@ -401,7 +401,6 @@ describe("staff access management", () => {
         ...ownerSessionLock,
         row: { ...ownerSession, totp_verified_at: iso(-400_000) },
       },
-      ownerSetting,
       rollback,
     ]);
     await expect(resetStaffAccess(f.db, auth, staffId)).rejects.toMatchObject({

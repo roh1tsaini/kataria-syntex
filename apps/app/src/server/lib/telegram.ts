@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { readBoundedJson } from "./http-json";
+import { isRecord } from "./validate";
 
 const API = "https://api.telegram.org";
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -19,10 +20,6 @@ export type TelegramInlineButton = {
 class TelegramSendError extends Error {}
 
 const utf8 = new TextEncoder();
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isValidBotToken(value: unknown): value is string {
   return (

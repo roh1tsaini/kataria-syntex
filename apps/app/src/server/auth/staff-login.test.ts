@@ -462,7 +462,8 @@ describe("protected active code view", () => {
       begin,
       {
         query: /from `users`.*for update/,
-        row: { ...user, id: "owner", role },
+        // The owner setting resolves with the user lock.
+        row: { ...user, id: "owner", role, value: "owner" },
       },
       {
         query: /from `devices`.*for update/,
@@ -481,9 +482,6 @@ describe("protected active code view", () => {
           totp_verified_at: null,
         },
       },
-      ...(role === "super_admin"
-        ? [{ query: /from `app_settings`/, row: { value: "owner" } }]
-        : []),
     ];
   }
   test("bounded pages expose every active request instead of silently truncating the owner view", async () => {

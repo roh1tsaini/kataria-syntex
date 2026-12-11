@@ -424,13 +424,17 @@ async function revokeOwnDevice(
       { userId: auth.userId, deviceId: auth.deviceId },
       { userId: targetUserId, deviceId },
     ]);
-    const authority = await lockSessionAuthority(tx, auth, locked, prelocked);
+    const authority = await lockSessionAuthority(
+      tx,
+      auth,
+      locked.users,
+      prelocked,
+    );
     if (auth.role === "super_admin") {
-      if ((await configuredOwnerId(tx)) !== auth.userId)
-        throw new AuthorizationError();
+      if (locked.ownerId !== auth.userId) throw new AuthorizationError();
       requireRecentOwnerProof(authority.session.totpVerifiedAt);
     }
-    const target = locked.get(targetUserId);
+    const target = locked.users.get(targetUserId);
     const device = prelocked.get(deviceId);
     if (!target || !device || device.userId !== targetUserId)
       throw new AuthFlowError("not_found", 404);

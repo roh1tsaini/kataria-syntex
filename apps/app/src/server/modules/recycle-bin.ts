@@ -48,7 +48,7 @@ import {
 import { recipeBinItem } from "./color-recipes";
 import { operationBinItem } from "./operation-records";
 
-export const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**

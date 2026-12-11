@@ -196,7 +196,7 @@ export async function claimStaffLogin(
   const otpHash = await codeHash(input, input.otp);
   return db.transaction(async (tx) => {
     const target = initial.userId
-      ? (await lockUsers(tx, [initial.userId])).get(initial.userId)
+      ? (await lockUsers(tx, [initial.userId])).users.get(initial.userId)
       : undefined;
     const row = (
       await tx

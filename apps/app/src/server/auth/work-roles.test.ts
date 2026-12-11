@@ -161,6 +161,7 @@ function telegramAuthority(
         permission_version: 3,
         approved_by: ownerId,
         approved_at: at(-60_000),
+        value: ownerId,
       },
     },
     {
@@ -221,6 +222,8 @@ function ownerAuthority(proofAt = at()): Step[] {
         permission_version: 3,
         approved_by: ownerId,
         approved_at: at(-60_000),
+        // The owner setting resolves with the user lock.
+        value: ownerId,
       },
     },
     {
@@ -235,10 +238,6 @@ function ownerAuthority(proofAt = at()): Step[] {
         revoked_at: null,
         totp_verified_at: proofAt,
       },
-    },
-    {
-      query: /^select .* from `app_settings`.*limit 1$/,
-      row: { value: ownerId },
     },
   ];
 }

@@ -73,7 +73,7 @@ import {
 import { resolveBatchRawStockSummary, type RawStockBatch } from "./raw-stock";
 import { readWorkerSendBalances } from "./worker-send-balance";
 
-export function overviewPermissions(
+function overviewPermissions(
   auth: AuthContext,
   profile?: { role: string; workRole: WorkRoleAccess | null },
 ) {

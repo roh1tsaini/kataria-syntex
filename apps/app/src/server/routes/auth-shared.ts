@@ -4,13 +4,13 @@ import { setCookie, deleteCookie } from "hono/cookie";
 import { eq } from "drizzle-orm";
 import { type Db } from "../lib/db";
 import type { Env } from "../env";
-import { users } from "../db/schema";
+import { users, workRoles } from "../db/schema";
 import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import type { UserRole } from "@kataria-syntex/shared/auth-core";
 import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { apiError } from "../lib/api-error";
-import { readWorkRoleAccess } from "../auth/work-access";
+import { workRoleAccessFromRow } from "../auth/work-access";
 
 import {
   sessionCookieMaxAgeSeconds,
@@ -93,24 +93,41 @@ export function clearSessionCookie(c: AuthCtx) {
   });
 }
 
+/**
+ * The signed-in record. Rows and the work role arrive together, and only the
+ * columns the payload shows are read.
+ */
 export async function authPayload(d: Db, userId: string) {
-  const userRows = await d.select().from(users).where(eq(users.id, userId));
-  const user = userRows[0];
-  const role = parseUserRole(user?.role);
-  if (!user || user.status !== "active" || !role) return null;
+  const row = (
+    await d
+      .select({
+        id: users.id,
+        phone: users.phone,
+        email: users.email,
+        username: users.username,
+        name: users.name,
+        role: users.role,
+        status: users.status,
+        permissionVersion: users.permissionVersion,
+        workRole: workRoles,
+      })
+      .from(users)
+      .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
+      .where(eq(users.id, userId))
+  )[0];
+  const role = parseUserRole(row?.role);
+  if (!row || row.status !== "active" || !role) return null;
   return {
     user: {
-      id: user.id,
-      phone: user.phone,
-      email: user.email,
-      username: user.username,
-      name: user.name,
+      id: row.id,
+      phone: row.phone,
+      email: row.email,
+      username: row.username,
+      name: row.name,
       role,
-      permissionVersion: user.permissionVersion,
+      permissionVersion: row.permissionVersion,
       workRole:
-        role === "super_admin"
-          ? null
-          : await readWorkRoleAccess(d, user.workRoleId),
+        role === "super_admin" ? null : workRoleAccessFromRow(row.workRole),
     },
   };
 }

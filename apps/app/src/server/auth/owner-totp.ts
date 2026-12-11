@@ -45,10 +45,11 @@ async function openSecret(
 
 async function ownerRow(tx: Transaction, userId: string, activeOnly: boolean) {
   if (!userId || userId.length > 36) return null;
-  const user = (await lockUsers(tx, [userId])).get(userId);
+  const locked = await lockUsers(tx, [userId]);
+  const user = locked.users.get(userId);
   if (
     !user ||
-    (await configuredOwnerId(tx)) !== userId ||
+    locked.ownerId !== userId ||
     (activeOnly
       ? user.status !== "active" || user.role !== "super_admin"
       : !["active", "pending"].includes(user.status) ||

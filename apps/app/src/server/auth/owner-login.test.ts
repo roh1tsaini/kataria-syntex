@@ -186,8 +186,12 @@ const setupMeta = { ...meta, installationId: "staff-installation-id" };
 function setting(value = auth.userId): Step {
   return { query: /^select .* from `app_settings`/, row: { value } };
 }
-function ownerLock(row = owner): Step {
-  return { query: /^select .* from `users`.*for update$/, row };
+/** The owner setting resolves with the user lock, so the row carries it. */
+function ownerLock(row = owner, ownerValue: string | null = auth.userId): Step {
+  return {
+    query: /^select .* from `users`.*for update$/,
+    row: { ...row, value: ownerValue },
+  };
 }
 function credential(row?: Row): Step {
   return { query: /^select .* from `owner_authenticators`.*for update$/, row };
@@ -210,6 +214,7 @@ function context(row: Row): Step[] {
     setting(),
     ownerLock(),
     { query: /^select .* from `devices`.*for update$/ },
+    // The enrollment pointer is its own setting row, not the owner setting.
     setting("qr-request"),
     { query: /^select .* from `qr_logins`.*for update$/, row },
   ];
@@ -377,7 +382,6 @@ describe("owner login transaction integration", () => {
         ownerLock(),
         { query: /^select .* from `qr_logins`.*for update$/, row },
         ownerLock(),
-        setting(),
         credential({
           user_id: auth.userId,
           encrypted_secret: encrypted,
@@ -447,9 +451,7 @@ describe("owner login transaction integration", () => {
         ownerLock(),
         { query: /^select .* from `devices`.*for update$/, row: ownerDevice },
         { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
-        setting(),
         ownerLock(),
-        setting(),
         credential({
           user_id: auth.userId,
           encrypted_secret: await encryptTotpSecret(secret, auth.userId, key),
@@ -565,7 +567,6 @@ describe("owner login transaction integration", () => {
     const f = database([
       ...context(await setupGrant()),
       ownerLock(),
-      setting(),
       credential(),
       { query: /^insert into `owner_authenticators`/, changed: 1 },
       {
@@ -600,7 +601,6 @@ describe("owner login transaction integration", () => {
       ownerLock(),
       { query: /^select .* from `qr_logins`/, row },
       ownerLock(),
-      setting(),
       credential({
         user_id: auth.userId,
         encrypted_secret: encrypted,
@@ -635,7 +635,6 @@ describe("owner login transaction integration", () => {
       const steps: Step[] = [
         ...context(row),
         ownerLock(),
-        setting(),
         credential({
           user_id: auth.userId,
           encrypted_secret: null,

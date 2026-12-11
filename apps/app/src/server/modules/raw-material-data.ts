@@ -191,33 +191,6 @@ export async function resolveOwner(
   return null;
 }
 
-/**
- * Same precedence outside a transaction: both lookups start together and the
- * company still wins, so a caller reading a receipt pays one round trip. The
- * typed `Database` keeps a transaction, which cannot run two HTTP statements at
- * once, out of this helper at compile time.
- */
-export async function resolveOwnerConcurrently(
-  db: Database,
-  ownerId: string,
-): Promise<{ type: OwnerType; name: string } | null> {
-  const [companyRows, partyRows] = await Promise.all([
-    db
-      .select({ name: companies.name })
-      .from(companies)
-      .where(and(eq(companies.id, ownerId), isNull(companies.deletedAt))),
-    db
-      .select({ name: parties.name })
-      .from(parties)
-      .where(and(eq(parties.id, ownerId), isNull(parties.deletedAt))),
-  ]);
-  const company = companyRows[0];
-  if (company) return { type: "company", name: company.name };
-  const party = partyRows[0];
-  if (party) return { type: "party", name: party.name };
-  return null;
-}
-
 export function toEntry(
   row: JoinedRawEntry,
   owner: { type: OwnerType; name: string },

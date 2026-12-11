@@ -195,7 +195,7 @@ export type PvcTubeLedgerCursor = {
   beforeId: string;
 };
 
-export type PvcTubeLedgerPageRequest = {
+type PvcTubeLedgerPageRequest = {
   limit?: number;
   cursor?: PvcTubeLedgerCursor;
 };

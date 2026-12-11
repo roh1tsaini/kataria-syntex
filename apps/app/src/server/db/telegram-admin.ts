@@ -16,6 +16,7 @@ import {
 } from "../auth/telegram-authority";
 import type { Db, Transaction } from "../lib/db";
 import { changedRows, isDuplicateKey } from "../lib/db";
+import { isRecord } from "../lib/validate";
 import { AuthorizationError } from "../auth/errors";
 import { MANAGEMENT_ACTIONS } from "@kataria-syntex/shared/security-admin-core";
 import type { ManagementAction } from "@kataria-syntex/shared/security-admin-core";
@@ -93,10 +94,6 @@ function isActionKind(value: unknown): value is TelegramActionKind {
     typeof value === "string" &&
     (TELEGRAM_ACTION_KINDS as readonly string[]).includes(value)
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function safeJsonValue(

@@ -96,5 +96,5 @@ export function generateId(): string {
  * the request id alone and can prove nothing.
  */
 export function generateQrClaimSecret(): string {
-  return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  return generateToken();
 }

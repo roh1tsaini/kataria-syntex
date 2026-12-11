@@ -44,28 +44,31 @@ export async function reserveBudgetsStrict(
         .insert(rateLimits)
         .values({ key: budget.key, count: 0, windowStart: nowIso })
         .onDuplicateKeyUpdate({ set: { key: sql`${rateLimits.key}` } });
-      const reset = await d
+      // One conditional write both restarts a stale window and takes the next
+      // token: count one means a restart (an empty or stale window), a live
+      // window below the budget takes the next token, a spent window matches
+      // nothing and the reservation is refused. MySQL assigns SET columns left
+      // to right, so `window_start` reads the count this statement just wrote.
+      // The `0` in that test is the safety net if an engine ever assigned right
+      // to left: an empty window then restarts instead of taking a token, which
+      // can never hand out more tokens than the budget allows.
+      const reserved = await d
         .update(rateLimits)
-        .set({ count: 1, windowStart: nowIso })
+        .set({
+          count: sql`case when ${rateLimits.windowStart} > ${cutoff} and ${rateLimits.count} > 0 then ${rateLimits.count} + 1 else 1 end`,
+          windowStart: sql`case when ${rateLimits.windowStart} <= ${cutoff} or ${rateLimits.count} in (0, 1) then ${nowIso} else ${rateLimits.windowStart} end`,
+        })
         .where(
           and(
             eq(rateLimits.key, budget.key),
-            or(lte(rateLimits.windowStart, cutoff), eq(rateLimits.count, 0)),
+            or(
+              lte(rateLimits.windowStart, cutoff),
+              eq(rateLimits.count, 0),
+              lt(rateLimits.count, budget.max),
+            ),
           ),
         );
-      if (changedRows(reset) === 1) return true;
-      const increment = await d
-        .update(rateLimits)
-        .set({ count: sql`${rateLimits.count} + 1` })
-        .where(
-          and(
-            eq(rateLimits.key, budget.key),
-            gt(rateLimits.windowStart, cutoff),
-            gt(rateLimits.count, 0),
-            lt(rateLimits.count, budget.max),
-          ),
-        );
-      return changedRows(increment) === 1;
+      return changedRows(reserved) === 1;
     }),
   );
   const reserved = budgets.filter((_, index) => {

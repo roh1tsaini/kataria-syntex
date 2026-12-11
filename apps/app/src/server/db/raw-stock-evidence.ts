@@ -42,7 +42,7 @@ export const rawStockEvidence = mysqlTable(
 const MAX_BATCH_IDS_PER_QUERY = 200;
 
 /** One stored evidence row as the driver returns it. */
-export type RawStockEvidenceRow = {
+type RawStockEvidenceRow = {
   id: string;
   batchId: string;
   kind: string;

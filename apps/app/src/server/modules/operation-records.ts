@@ -81,7 +81,7 @@ import {
   restoreOperationSnapshot,
 } from "./operation-register-rules";
 
-export const BOX_SEQUENCE_SCOPE = "packing";
+const BOX_SEQUENCE_SCOPE = "packing";
 
 type Row = typeof operationRecords.$inferSelect;
 type OperationRecord = PackingRecord | ChallanRecord;
@@ -278,7 +278,7 @@ export async function listOperationRecords<K extends OperationKind>(
   };
 }
 
-export async function getOperationRecord<K extends OperationKind>(
+async function getOperationRecord<K extends OperationKind>(
   db: Db,
   kind: K,
   company: string,

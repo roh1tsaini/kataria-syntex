@@ -24,7 +24,7 @@ type Step = {
 /** A lock statement answers exactly the ids it names. */
 function fixtureRows(step: Step, query: string): Row[] {
   const rows = step.rows ?? (step.row ? [step.row] : []);
-  const named = /\`users\`\.\`id\` in \(([^)]*)\)/.exec(query)?.[1];
+  const named = /\`[a-z_]+\`\.\`id\` in \(([^)]*)\)/.exec(query)?.[1];
   if (!named) return rows;
   const ids = named.split(", ").map((value) => value.replaceAll("'", ""));
   return rows.filter((row) => ids.includes(String(row.id)));
@@ -192,13 +192,10 @@ const initial = (row = grant): Step => ({
   query: /^select .* from `qr_logins`.*limit/,
   row,
 });
-const ownerSetting: Step = {
-  query: /^select .* from `app_settings`/,
-  row: { value: auth.userId },
-};
-const ownerUser = (row = owner): Step => ({
+/** The owner setting resolves with the user lock, so no separate read exists. */
+const ownerUser = (row = owner, value: string | null = auth.userId): Step => ({
   query: /^select .* from `users`.*'owner-user'.*for update$/,
-  row,
+  row: { ...row, value },
 });
 const staffRow: Row = {
   id: "staff-user",
@@ -220,6 +217,12 @@ const approvingDeviceLock: Step = {
   query: /^select .* from `devices`.*'z-owner-device'.*for update$/,
   row: approvingDevice,
 };
+/** Every requested device locks in one ascending statement, never one each. */
+const devicesLock = (rows: Row[]): Step => ({
+  query:
+    /^select .* from `devices` where `devices`\.`id` in \([^)]*\) order by `devices`\.`id` asc for update$/,
+  rows,
+});
 function claimReads(
   options: {
     locked?: Row;
@@ -235,20 +238,15 @@ function claimReads(
     initial(options.initialRow),
     begin,
     ownerUser(options.actor),
-    ownerSetting,
     {
       query: /^select `id` from `devices`.*`installation_id`.*limit/,
       row: options.existing === false ? undefined : { id: waiting.id },
     },
-    ...(options.existing === false
-      ? []
-      : [
-          {
-            query: /^select .* from `devices`.*'a-owner-device'.*for update$/,
-            row: waiting,
-          },
-        ]),
-    approvingDeviceLock,
+    devicesLock(
+      options.existing === false
+        ? [approvingDevice]
+        : [waiting, approvingDevice],
+    ),
     {
       query: /^select .* from `sessions`.*for update$/,
       row: options.session ?? ownerSession,
@@ -264,15 +262,11 @@ function telegramClaimReads(locked: Row): Step[] {
     initial(locked),
     begin,
     ownerUser(),
-    ownerSetting,
     {
       query: /^select `id` from `devices`.*`installation_id`.*limit/,
       row: { id: waitingDevice.id },
     },
-    {
-      query: /^select .* from `devices`.*'a-owner-device'.*for update$/,
-      row: waitingDevice,
-    },
+    devicesLock([waitingDevice, approvingDevice]),
     { query: /^select .* from `qr_logins`.*for update$/, row: locked },
   ];
 }
@@ -282,7 +276,6 @@ function approveReads(row: Row = pendingGrant): Step[] {
     ownerUser(),
     approvingDeviceLock,
     { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
-    ownerSetting,
     { query: /^select .* from `qr_logins`.*for update$/, row },
   ];
 }
@@ -365,11 +358,17 @@ describe("owner-only QR approval and transactional device claims", () => {
     expect(result.userId).toBe(auth.userId);
     expect(result.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(f.queries.join("\n")).not.toContain(result.session.token);
-    expect(
-      f.queries.filter(
-        (query) => query.startsWith("select") && query.includes("`devices`"),
-      ).length,
-    ).toBe(3);
+    const deviceReads = f.queries.filter(
+      (query) => query.startsWith("select") && query.includes("`devices`"),
+    );
+    // The waiting device and the approving device lock together in one
+    // ascending statement before the session authority read.
+    expect(deviceReads).toHaveLength(2);
+    const deviceLock = deviceReads.find((query) =>
+      query.includes("for update"),
+    );
+    expect(deviceLock).toContain("'a-owner-device'");
+    expect(deviceLock).toContain("'z-owner-device'");
     f.done();
   });
   test("a missing waiting device is created from immutable request metadata after successful claim", async () => {
@@ -426,33 +425,38 @@ describe("owner-only QR approval and transactional device claims", () => {
     {
       name: "owner permission changed",
       actor: { ...owner, permission_version: 4 },
-      setting: ownerSetting,
+      owner: auth.userId,
     },
     {
       name: "owner disabled",
       actor: { ...owner, status: "disabled" },
-      setting: ownerSetting,
+      owner: auth.userId,
     },
     {
       name: "owner role reduced",
       actor: { ...owner, role: "staff" },
-      setting: ownerSetting,
+      owner: auth.userId,
     },
     {
       name: "configured owner changed",
       actor: owner,
-      setting: {
-        query: /^select .* from `app_settings`/,
-        row: { value: "another-owner" },
-      } satisfies Step,
+      owner: "another-owner",
     },
-  ])("unused owner approval fails after $name", async ({ actor, setting }) => {
-    const f = database([initial(), begin, ownerUser(actor), setting, commit]);
-    expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
-      status: "pending",
-    });
-    f.done();
-  });
+  ])(
+    "unused owner approval fails after $name",
+    async ({ actor, owner: configuredOwner }) => {
+      const f = database([
+        initial(),
+        begin,
+        ownerUser(actor, configuredOwner),
+        commit,
+      ]);
+      expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
+        status: "pending",
+      });
+      f.done();
+    },
+  );
   test("a retired staff target cannot claim an owner-purpose row", async () => {
     const f = database([
       initial({
@@ -462,8 +466,7 @@ describe("owner-only QR approval and transactional device claims", () => {
         identifier: "+919876543210",
       }),
       begin,
-      usersLock([owner, staffRow]),
-      ownerSetting,
+      usersLock([{ ...owner, value: auth.userId }, staffRow]),
       commit,
     ]);
     expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
@@ -621,10 +624,9 @@ describe("owner-only QR approval and transactional device claims", () => {
   test("a staff target cannot be approved even by the owner", async () => {
     const f = database([
       begin,
-      usersLock([owner, staffRow]),
+      usersLock([{ ...owner, value: auth.userId }, staffRow]),
       approvingDeviceLock,
       { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
-      ownerSetting,
       { query: /^select .* from `qr_logins`.*for update$/, row: pendingGrant },
       commit,
     ]);
