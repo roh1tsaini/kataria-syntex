@@ -2,12 +2,12 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
 // Reads keystore.properties (written by CI from the ANDROID_KEY_* secrets).
-// Declared at script scope — both the signing config and the release build
-// type reference it. If the file is absent the release build stays unsigned —
-// local/dev builds don't need a keystore.
+// Declared at script scope: both the signing config and the release build
+// type reference it. If the file is absent the release build stays unsigned,
+// and local/dev builds don't need a keystore.
 def propsFile = rootProject.file('keystore.properties')
 
-// App version comes from apps/app/package.json — the single source of truth
+// App version comes from apps/app/package.json, the single source of truth
 // shared by the web build, Electron and this Android shell. The checked code
 // formula keeps each release number unique and increasing.
 def APP_VERSION = new groovy.json.JsonSlurper()
@@ -35,7 +35,7 @@ def APP_VERSION_CODE = appVersionCode.intValueExact()
 // any other host). CI passes the same FQDN the bundle bakes as VITE_API_URL;
 // a local build falls back to the placeholder so the manifest still merges.
 def APP_HOST_VALUE = project.findProperty('APP_HOST') ?: 'localhost'
-// APP_HOST is a bare FQDN only — a scheme (https://…), port or path poisons
+// APP_HOST is a bare FQDN only: a scheme (https://…), port or path poisons
 // the deep-link manifest host AND BuildConfig.APP_HOST, which made the
 // installer plugin reject every download (stale clients then sat locked out
 // of the API by the 426 floor). Fail the build here, at source, instead of
@@ -59,7 +59,7 @@ android {
         // The host the https deep-link filter claims (the QR-login payload is
         // <origin>/login/scan/<code>). CI passes the same value the web bundle
         // bakes as VITE_API_URL; a local build without it gets a placeholder so
-        // the manifest still merges — the filter just matches nothing real.
+        // the manifest still merges; the filter just matches nothing real.
         manifestPlaceholders = [
             APP_HOST: APP_HOST_VALUE
         ]
@@ -93,7 +93,7 @@ android {
         buildConfig true
     }
     // The Kotlin installer plugin compiles against Java 21 bytecode
-    // (compileOptions above, from capacitor.build.gradle) — a mismatched
+    // (compileOptions above, from capacitor.build.gradle), so a mismatched
     // jvmTarget fails the build with "Inconsistent JVM-target compatibility".
     // Kotlin 2.x: the extension-level compilerOptions block is the supported
     // DSL (kotlinOptions was removed in Kotlin 2.2).
@@ -129,7 +129,7 @@ android {
 // A release assembly without keystore.properties produces an unsigned APK
 // that no phone will install. Warn loudly instead of failing: local and CI
 // verification jobs legitimately assemble release without the signing
-// secrets, and failing them would break verification — not signing. The
+// secrets, and failing them would break verification rather than signing. The
 // warning fires only for release tasks that actually run, so debug builds and
 // IDE sync stay quiet. The keystore check runs here, at configuration time,
 // and the task action holds just its boolean result:
@@ -159,7 +159,7 @@ repositories {
 
 // One artifact name for every platform, version included. The APK is served
 // from R2 under a year-long immutable TTL, so an unversioned name would let
-// any HTTP cache hand back a previous release's bytes for a year — and the
+// any HTTP cache hand back a previous release's bytes for a year, and the
 // manifest's SHA-256 check would then reject them. Version comes from
 // apps/app/package.json, the same source as versionName above.
 androidComponents {

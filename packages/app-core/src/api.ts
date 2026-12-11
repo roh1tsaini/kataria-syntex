@@ -21,7 +21,7 @@ export class ApiError extends Error {
   }
 
   /**
-   * True when the response is a transport-level failure — offline, a failed
+   * True when the response is a transport-level failure: offline, a failed
    * IPC bridge call, or a proxy reporting a dead upstream (502/504). This does
    * not prove the request never reached the server: a write may have committed
    * before its acknowledgement was lost, so callers must reconcile uncertain
@@ -81,7 +81,7 @@ export function setPermissionHandlers(
 
 /**
  * Auth flows that answer 401 when the credential the caller just submitted is
- * wrong — a bad OTP, a stale ticket, an unproven enrollment. None of them says
+ * wrong: a bad OTP, a stale ticket, an unproven enrollment. None of them says
  * anything about the session this device already holds, so they must never end
  * it. `/auth/me` and `/auth/logout` are the other two: the auth store
  * reconciles both itself.
@@ -128,7 +128,7 @@ function reconcileAuthority(headers: Headers, context: number) {
 }
 
 /** Extracts the force-update floor from a 426 body and raises the dialog.
- * The sentinel (no breaking change shipped) is truthy as a string — filter
+ * The sentinel (no breaking change shipped) is truthy as a string, so filter
  * it here too, so a malformed body can never raise the dialog. */
 function raiseUpdateRequired(data: unknown): void {
   if (!onUpdateRequired) return;
@@ -139,7 +139,7 @@ function raiseUpdateRequired(data: unknown): void {
   if (typeof raw === "string" && hasUpdateFloor(raw)) onUpdateRequired(raw);
 }
 
-/** Absolute API origin — "" means same-origin (web dev proxy). */
+/** Absolute API origin, "" means same-origin (web dev proxy). */
 export function apiOrigin(): string {
   return core().apiBaseUrl;
 }
@@ -211,7 +211,7 @@ function stockOperationHeaders(
 }
 
 /**
- * One classifier for both transports — Electron's IPC bridge and fetch
+ * One classifier for both transports: Electron's IPC bridge and fetch
  * must agree on what counts as success, an API error, or a network failure.
  */
 function classify<T>(status: number, body: unknown): T {
@@ -334,7 +334,7 @@ export async function api<T>(
     resBody = await res.json();
   } catch {
     // Unparseable body: on a 2xx that's a captive portal / truncated
-    // response — classify as a network error. On an error status it's just a
+    // response, so classify it as a network error. On an error status it's just a
     // non-JSON error body; classify keeps the http_ fallback code.
     if (res.ok) throw networkError();
     return classify<T>(res.status, undefined);

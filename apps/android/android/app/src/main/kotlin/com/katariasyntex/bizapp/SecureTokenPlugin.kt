@@ -114,7 +114,7 @@ class SecureTokenPlugin : Plugin() {
         return try {
             generator.generateKey()
         } catch (e: Exception) {
-            // Lost a race against another caller that minted the key first —
+            // Lost a race against another caller that minted the key first, so
             // re-read it rather than failing the operation.
             val existing = keyStore.getEntry(KEY_ALIAS, null)
                 as? KeyStore.SecretKeyEntry
@@ -262,7 +262,7 @@ class SecureTokenPlugin : Plugin() {
                 call.resolve()
             } catch (_: Exception) {
                 // No keystore, no key, no disk. Never fall back to writing the
-                // token in the clear — the caller signs in again instead. The
+                // token in the clear; the caller signs in again instead. The
                 // store keeps what it held, so the memory copy is left alone.
                 call.reject("secure_store_unavailable")
             }

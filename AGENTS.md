@@ -23,6 +23,7 @@
 - Plain English in chat, UI, code and comments. No filler or marketing copy.
 - UI explanations: name the action or problem and add context when useful.
 - Never use the section-sign character. Write `Section 2.4` instead.
+- Never write the em dash (U+2014) anywhere in the repository: code, comments, UI copy, documents, scripts and workflows. A comma, a colon, brackets or a new sentence replaces it.
 - Visual choices are delegated: choose and build under the owning design doc.
 
 **1.1 Doc rules**
@@ -46,6 +47,7 @@
 - Business rules enter `apps/app/spec.md` before code. Gaps: Section 4.1.
 - Update affected docs with the change. When a rule is superseded, remove the old text or clearly mark it superseded in the same change, and remove obsolete references in scope.
 - Required business behavior remains the contract when code differs; report the gap.
+- The pre-commit hook and CI reject the em dash (U+2014) through `bun run check:text`; the writing rule: Section 1.
 
 **1.2 Reply format**
 
@@ -190,6 +192,7 @@
 | Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests                       |
 | Root           | `bun run format:check`                                                  | Formatting gate                                 |
 | Root           | `bun run format`                                                        | Format repo; only when scope permits            |
+| Root           | `bun run check:text`                                                    | Reject the em dash (U+2014) in tracked files    |
 | Root           | `bun run check:updates`                                                 | Check for package updates when requested        |
 | Root           | `bun run prepare`                                                       | Install Husky hooks                             |
 | `apps/app`     | `bun run dev`                                                           | Vite port 1420; API proxy port 3000             |
@@ -215,7 +218,7 @@
 | `apps/android` | `bun run typecheck` / `bun run lint`                                    | Android shell checks                            |
 
 - Website and API dev servers share a port; run separately when needed.
-- Husky pre-commit: lint-staged; typecheck unless only Markdown or hook scripts changed.
+- Husky pre-commit: the em dash guard, lint-staged; typecheck unless only Markdown or hook scripts changed.
 - Validate changed hook scripts with `sh -n`. Pre-push: unit/API/database tests, lint and build; stop on the first failure.
 - Never bypass hooks with `--no-verify`.
 - Before Turbo config edits, resolve installed `turbo` and read its bundled docs.

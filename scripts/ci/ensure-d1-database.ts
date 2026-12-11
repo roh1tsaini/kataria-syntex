@@ -74,7 +74,7 @@ async function createDatabase(): Promise<string> {
 const id = (await findDatabase()) ?? (await createDatabase());
 const config = readFileSync(WRANGLER, "utf8");
 if (!config.includes(PLACEHOLDER)) {
-  fail(`${WRANGLER} has no D1 id placeholder — run this from apps/web.`);
+  fail(`${WRANGLER} has no D1 id placeholder, so run this from apps/web.`);
 }
 writeFileSync(WRANGLER, config.replaceAll(PLACEHOLDER, id));
 console.log(`D1 ${NAME} -> ${id} written to ${WRANGLER}`);

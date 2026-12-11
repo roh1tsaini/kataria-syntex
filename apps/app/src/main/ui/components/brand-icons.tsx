@@ -1,6 +1,6 @@
 /**
  * OS brand glyphs for the download/entry surfaces (lucide carries no brand
- * marks). Inline paths — no dependency, single fill from currentColor.
+ * marks). Inline paths, no dependency, single fill from currentColor.
  */
 import type { SVGProps } from "react";
 

@@ -32,7 +32,7 @@ partiesRoute.use(
   requireWorkPermission("masters.manage", { referenceRead: true }),
 );
 
-/** Active parties, alphabetical, tags parsed — every party picker's source. */
+/** Active parties, alphabetical, tags parsed: every party picker's source. */
 partiesRoute.get("/", async (c) => {
   const db = getDb(c.env);
   const rows = await db

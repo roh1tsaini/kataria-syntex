@@ -6,7 +6,7 @@ import { compile } from "tailwindcss";
 /**
  * CSS-closure contracts for the loading system. The skeletons only hold the
  * screen still because every class they wear is styled by a stylesheet that
- * ships with the eager (statically imported) module graph — the lazy
+ * ships with the eager (statically imported) module graph: the lazy
  * app-shell and route chunks arrive after the skeleton has already painted.
  * These tests walk that closure from the entry file, so a skeleton class that
  * rides only in a lazy chunk, a commented-out CSS rule or a missing boot
@@ -254,7 +254,7 @@ function packageStylesheet(id: string, base: string): string {
 
 /** The candidates that compile to a Tailwind rule against the app's own
  * design system (`globals.css`). A token that generates nothing here is not
- * a utility — it is a custom class that must be defined in the eager CSS. */
+ * a utility; it is a custom class that must be defined in the eager CSS. */
 function tailwindUtilities(candidates: string[]): Promise<Set<string>> {
   return compile(readSource("..", "globals.css"), {
     base: APP_DIR,
@@ -451,7 +451,7 @@ const SKELETON_SURFACES = [
 /**
  * Classes the skeleton markup wears as inert markers: no stylesheet anywhere
  * defines them, and each one is verified against the repo before it joins
- * this list. They carry meaning for tests or scoping only — adding one here
+ * this list. They carry meaning for tests or scoping only: adding one here
  * without that verification would hide a real unstyled class.
  */
 const INERT_MARKER_CLASSES: readonly string[] = [
@@ -2230,8 +2230,8 @@ test("MetricStrip keeps its phone geometry fixed between loading and loaded figu
   const stripEnd = strip.indexOf("</dd>");
   const value = strip.slice(0, stripEnd);
 
-  // The unit rides beside the value in BOTH branches — outside the loading
-  // ternary — so the loaded figure never widens the line the placeholder
+  // The unit rides beside the value in BOTH branches, outside the loading
+  // ternary, so the loaded figure never widens the line the placeholder
   // left (the 47px PVC tubes phone jump).
   const ternaryAt = value.indexOf("{value === undefined ?");
   expect(
@@ -2300,8 +2300,8 @@ test("phone board column tabs keep their gap above the board card", () => {
   const board = readSource("register-board.css");
   const screens = readSource("..", "styles", "screens.css");
 
-  // The tabs only render on phone — the loaded board and its skeleton both
-  // mount them behind `phone` — so no wide rule may carry their margin and
+  // The tabs only render on phone: the loaded board and its skeleton both
+  // mount them behind `phone`, so no wide rule may carry their margin and
   // silently fight the phone one.
   expect(
     anchoredRuleBlock(board, /^[ \t]*\.register-board-tabs\s*\{/m),

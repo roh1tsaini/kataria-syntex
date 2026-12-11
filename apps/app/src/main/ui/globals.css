@@ -429,7 +429,7 @@
   --surface-hover: color-mix(in srgb, var(--card), var(--foreground) 4%);
   --surface-active: color-mix(in srgb, var(--card), var(--foreground) 9%);
   --input-hover: color-mix(in srgb, var(--input), var(--foreground) 18%);
-  /* A crisp hairline for rounded chrome — pills, chips, work tabs, the
+  /* A crisp hairline for rounded chrome (pills, chips, work tabs, the
      segmented choice indicator and the floating navigation circles: an alpha
      step of the foreground instead of a fixed tone, so one recipe reads the
      same on every skin in both modes, and hover only deepens the alpha. Form
@@ -1632,8 +1632,8 @@
   --control-border-alpha: 6%;
   --control-border-hover-alpha: 13%;
 }
-/* Every later opaque step — Strong or Bold border contrast, any Contrast
-   color, Solid surfaces, High and Maximum — swaps the hairline for --border
+/* Every later opaque step (Strong or Bold border contrast, any Contrast
+   color, Solid surfaces, High and Maximum) swaps the hairline for --border
    and lifts the selected chip's edge with it. */
 :root:is(
   [data-contrast="high"],

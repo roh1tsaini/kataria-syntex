@@ -2,17 +2,17 @@
  * Route-level code splitting with a stale-deploy guard.
  *
  * Every deploy replaces every content-hashed chunk, so a tab left open across
- * one can ask for a chunk URL that no longer exists on the edge — the classic
- * "Failed to fetch dynamically imported module" crash. Reloading once brings
- * back the shell for the current deploy, so the retry resolves. The guard is
- * keyed by the failed asset URL: the same missing chunk never reloads twice,
- * while a second deploy in the same tab gets its own single reload. An error
- * with no asset URL falls back to one reload per tab session. Vite's
+ * one can ask for a chunk URL that no longer exists on the edge, which is the
+ * classic "Failed to fetch dynamically imported module" crash. Reloading once
+ * brings back the shell for the current deploy, so the retry resolves. The
+ * guard is keyed by the failed asset URL: the same missing chunk never reloads
+ * twice, while a second deploy in the same tab gets its own single reload. An
+ * error with no asset URL falls back to one reload per tab session. Vite's
  * `vite:preloadError` path (main.tsx) uses this same guard.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
-/** Per-tab-session marker — survives the reload, dies with the tab. */
+/** Per-tab-session marker: survives the reload, dies with the tab. */
 const RELOAD_KEY = "routes.chunkReloadFor";
 /** Key for an error with no asset URL: one reload per tab session, never a
  *  window that keeps granting fresh reloads to the same broken route. */
@@ -47,7 +47,7 @@ export function reloadOnStaleChunk(error?: unknown): boolean {
     if (sessionStorage.getItem(RELOAD_KEY) === key) return false;
     sessionStorage.setItem(RELOAD_KEY, key);
   } catch {
-    // Storage unavailable — no way to guarantee a single reload, so surface
+    // Storage unavailable, so a single reload cannot be guaranteed: surface
     // the error rather than risking a loop.
     return false;
   }

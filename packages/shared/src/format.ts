@@ -1,9 +1,9 @@
 /**
- * Human-readable formatting for update/download progress — one source of
+ * Human-readable formatting for update/download progress, one source of
  * truth for every shell (blocking dialog, Settings row,
  * Electron toast copy, Android update surfaces).
  *
- * The readout shows percent and total size only — "34% · 38.1 MB". How much
+ * The readout shows percent and total size only: "34% · 38.1 MB". How much
  * has moved and how long is left changes every tick and adds noise a browser
  * download bar already gives the user; on Electron the transferred figure was
  * the one that ran to 1092% against a 100 MB total. Percent is the progress,
@@ -13,13 +13,13 @@
 export type UpdateProgress = {
   /** 0–100, rounded by the UI. */
   percent: number;
-  /** 0 when the source can't know the size — the readout hides the size then. */
+  /** 0 when the source can't know the size, and the readout hides the size then. */
   totalBytes: number;
 };
 
 const BYTE_UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
 
-/** "38.1 MB", "384 kB", "1.1 GB" — decimal (1000-based) units, like a
+/** "38.1 MB", "384 kB", "1.1 GB": decimal (1000-based) units, like a
  * browser's download manager. Zero/negative/unknown → "0 kB". */
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 kB";
@@ -54,7 +54,7 @@ const dayCache = new Map<string, string>();
 const fmtDate = (iso: string): string => {
   const cached = dayCache.get(iso);
   if (cached !== undefined) return cached;
-  // Date-only strings ("2026-09-03") parse as UTC midnight — construct the
+  // Date-only strings ("2026-09-03") parse as UTC midnight, so construct the
   // date from its parts so timezones west of UTC don't render the previous
   // day.
   const dateOnly = DATE_ONLY.test(iso);
@@ -100,7 +100,7 @@ export const fmtRelative = (
  * the same shape. */
 export const fmtDay = (iso: string): string => fmtDate(iso);
 
-/** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping —
+/** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping:
  * one formatter for every kg figure a person reads. */
 const KG_FORMAT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 

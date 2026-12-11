@@ -10,7 +10,7 @@ def sub(start,end,text):
  s = s[:i]+text+s[j:]
 sub('      /* Paper is independent','      #print-root {',(d/'print.css').read_text(encoding='utf8')+'\n')
 sub('        function summary(','        function fit(markup',(d/'functions.js').read_text(encoding='utf8')+'\n')
-s = s.replace('Sales reports — Kataria Syntex print comparison','Astra sales reports — Kataria Syntex').replace('Print studies','Astra print studies').replace('<h1>Sales reports</h1>','<h1>Astra sales reports</h1>')
+s = s.replace('Sales reports \u2014 Kataria Syntex print comparison','Astra sales reports \u2014 Kataria Syntex').replace('Print studies','Astra print studies').replace('<h1>Sales reports</h1>','<h1>Astra sales reports</h1>')
 s = re.sub(r'href="(report|sticker|challan)-styles-compare.html"',r'href="astra-\1-compare.html"',s)
 s = re.sub(r'Four ways to present the same sales record\. Compare the structure,\s+then inspect a full-size A4 page in portrait or landscape\.', 'Compare a party statement with a dispatch register using the same sales and weights.', s)
 s = s.replace('← All four designs','← Both designs')

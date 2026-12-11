@@ -1,11 +1,11 @@
 # Cloudflare Workers static assets header rules. Applies to everything the
 # assets layer serves (including the single-page-application index.html
 # fallback); worker responses (/api/*, /releases/*) set their own headers in
-# code. Rules are cumulative — a later matching block must detach a header
+# code. Rules are cumulative, so a later matching block must detach a header
 # before setting a new value ("! Cache-Control").
 #
 # Framing: the SPA document must never load inside someone else's frame. The
-# QR approve screen is why this is load-bearing — it grants a session to the
+# QR approve screen is why this is load-bearing: it grants a session to the
 # device holding the code, so an attacker who can frame it can clickjack the
 # Approve button. A CSP <meta> tag cannot express frame-ancestors (browsers
 # ignore it there), so it has to be a header. Electron serves the same
@@ -14,7 +14,7 @@
 #
 # The policy:
 # - HTML and unhashed files (icons): never cached without revalidation. There
-#   is no service worker — this is what makes every deploy reach users on
+#   is no service worker, which is what makes every deploy reach users on
 #   their next load, reload, or reopen. Everything content-hashed lives under
 #   /assets/ and the immutable rule below covers it: the fonts, and the boot
 #   theme script too, which the build emits as /assets/theme-init-<hash>.js.
@@ -22,7 +22,7 @@
 #   unhashed.
 # - Vite content-hashed assets: immutable for a year. New content always
 #   ships under a new URL, so a long TTL is safe and free of staleness.
-#   Only content-hashed URLs may be immutable — never index.html.
+#   Only content-hashed URLs may be immutable, never index.html.
 # - Deploys are atomic: Workers publishes every file together, so HTML never
 #   references missing or mixed-revision assets; no ?v= cache-busting.
 

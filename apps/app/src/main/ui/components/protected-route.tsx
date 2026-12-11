@@ -14,7 +14,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 /** Sign-in-only surface. A signed-in user who lands on `/auth` (back button,
- * stale bookmark, a QR deep link that already completed) goes straight on —
+ * stale bookmark, a QR deep link that already completed) goes straight on,
  * with the `?next=` destination when the link carried one. */
 export function GuestRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);

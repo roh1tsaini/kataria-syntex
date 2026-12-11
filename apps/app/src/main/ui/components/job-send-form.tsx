@@ -957,13 +957,13 @@ export function JobSendForm({
                   <span>
                     Tare{" "}
                     <strong>
-                      {Number.isFinite(lessKg) ? fmtKg(lessKg) : "—"} kg
+                      {Number.isFinite(lessKg) ? fmtKg(lessKg) : "-"} kg
                     </strong>
                   </span>
                   <span>
                     Net sent{" "}
                     <strong data-empty={netSentKg === null ? "" : undefined}>
-                      {netSentKg === null ? "—" : `${fmtKg(netSentKg)} kg`}
+                      {netSentKg === null ? "-" : `${fmtKg(netSentKg)} kg`}
                     </strong>
                   </span>
                 </div>

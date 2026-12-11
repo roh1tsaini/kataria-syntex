@@ -30,7 +30,7 @@ type ConfirmRequest = {
 };
 
 export function useConfirm() {
-  // FIFO queue — concurrent confirm() calls line up instead of overwriting
+  // FIFO queue: concurrent confirm() calls line up instead of overwriting
   // each other (which would leave the first promise unresolved forever).
   const [queue, setQueue] = useState<ConfirmRequest[]>([]);
   const nextId = useRef(0);

@@ -89,7 +89,7 @@ export function ChromeDragStrip() {
   );
 }
 
-/** Floating window controls (Windows/Linux) — an overlay above whatever the
+/** Floating window controls (Windows/Linux): an overlay above whatever the
  * route renders, so it is mounted last in App. */
 export function WindowControls() {
   // Stable identity: the desktop bridge exists before the renderer loads, so

@@ -1,5 +1,5 @@
 /**
- * Version comparison for the update system — the server's
+ * Version comparison for the update system: the server's
  * `update_required` gate and every client's "is a newer version out?"
  * check run this. Deliberately dependency-free and strict: versions come
  * from package.json, never from user input, so anything unparseable
@@ -34,7 +34,7 @@ export function releaseVersion(version: string): string {
 }
 
 /**
- * `minAppVersion` when no breaking change has shipped — the package.json
+ * `minAppVersion` when no breaking change has shipped: the package.json
  * default. `0.0` is truthy as a string, so any code that tests the raw value
  * (rather than the predicate below) treats "no floor" as a real one and arms
  * the blocking update dialog on every client.
@@ -58,7 +58,7 @@ export function hasUpdateFloor(minVersion: string | null | undefined): boolean {
  *
  * A published manifest keeps carrying `minVersion` for every later release
  * (`minAppVersion` is never reset), so a floor that the running build already
- * satisfies must not raise the blocking dialog — it has nothing to install.
+ * satisfies must not raise the blocking dialog, because it has nothing to install.
  * The server's own `426` needs no such check: it measures the client's
  * announced version and only fires below the floor.
  */

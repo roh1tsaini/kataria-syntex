@@ -1,5 +1,5 @@
 /**
- * Blocking update dialog — rendered once in App and shown whenever the
+ * Blocking update dialog, rendered once in App and shown whenever the
  * update store carries a requiredMinVersion from the live server's 426.
  * Undismissable by design: the API carries
  * no backward compatibility, so a client below the floor has nothing useful

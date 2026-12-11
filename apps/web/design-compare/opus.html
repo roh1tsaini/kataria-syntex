@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <title>Shade card — 10 yarn presentations · Kataria Syntex</title>
+    <title>Shade card | 10 yarn presentations · Kataria Syntex</title>
     <meta
       name="description"
       content="Compare ten yarn shade presentations: wound strip, window ticket, cone, spool, hank, tuft, loop, satin stitch, fan deck and macro strand. Denier, luster and colour mode are live."
@@ -1808,7 +1808,7 @@
 
       /* ------------------------------------------------------------ renderers */
 
-      /* 01 / 02 / 09 — strands wound flat across a card strip. */
+      /* 01 / 02 / 09: strands wound flat across a card strip. */
       function renderWound(cv, sw, W, H, z, wrap) {
         const { ctx, dpr, w, h } = setup(cv, W, H);
         const t = sw.t * z,
@@ -1867,7 +1867,7 @@
         blit(ctx, dpr, yarnLayer(w, h, dpr, fn, P.fuzz, sw.seedInt));
       }
 
-      /* 03 — cross-wound cone: two helix families in alternating ribbons. */
+      /* 03: cross-wound cone, two helix families in alternating ribbons. */
       function drawTube(ctx, cx, yt, yb, rTop, rBot, e) {
         const g = ctx.createLinearGradient(cx - rBot, 0, cx + rBot, 0);
         g.addColorStop(0, "#7d5f36");
@@ -2046,7 +2046,7 @@
         blit(ctx, dpr, yarnLayer(w, h, dpr, fn, P.fuzz, sw.seedInt));
       }
 
-      /* 04 — parallel-wound spool between two flanges. */
+      /* 04: parallel-wound spool between two flanges. */
       function disc(ctx, cx, yTop, r, e, th, hole) {
         const g = ctx.createLinearGradient(cx - r, 0, cx + r, 0);
         g.addColorStop(0, "#8f897d");
@@ -2179,7 +2179,7 @@
         disc(ctx, cx, yA - ft, FR, e, ft, true);
       }
 
-      /* 05 — two-ply twisted hank; each ply carries its own fine strands. */
+      /* 05: two-ply twisted hank; each ply carries its own fine strands. */
       function renderHank(cv, sw, W, H, z) {
         const { ctx, dpr, w, h } = setup(cv, W, H);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2280,7 +2280,7 @@
         ctx.fillText(sw.shade.code, cx, by + bh / 2 + 0.5);
       }
 
-      /* 06 — cut tuft rising out of a slit in the card. */
+      /* 06: cut tuft rising out of a slit in the card. */
       function renderTuft(cv, sw, W, H, z) {
         const { ctx, dpr } = setup(cv, W, H);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2361,7 +2361,7 @@
         ctx.fillRect(cx - W * 0.2, by + 1.4 * z, W * 0.4, 5 * z);
       }
 
-      /* 07 — a floss loop hanging from a punched hole. */
+      /* 07: a floss loop hanging from a punched hole. */
       function renderLoop(cv, sw, W, H, z) {
         const { ctx, dpr } = setup(cv, W, H);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2433,7 +2433,7 @@
         strandPath(ctx, legA, width, 6, thr, P, 0, 1, seed);
       }
 
-      /* 08 — fishbone satin leaf on cloth in a wooden hoop. */
+      /* 08: fishbone satin leaf on cloth in a wooden hoop. */
       function renderSatin(cv, sw, W, H, z) {
         const { ctx, dpr, w, h } = setup(cv, W, H);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2589,7 +2589,7 @@
         ctx.fill();
       }
 
-      /* 10 — single strand, macro, lying on paper. */
+      /* 10: single strand, macro, lying on paper. */
       function renderMacro(cv, sw, W, H, z) {
         const { ctx, dpr, w, h } = setup(cv, W, H);
         const t = 6.5 * Math.sqrt(sw.den / 75) * z,
@@ -2838,7 +2838,7 @@
         const list = [...picked].sort();
         document.getElementById("shortlist").innerHTML = list.length
           ? `Shortlist <b>${list.join(" · ")}</b>`
-          : "Shortlist —";
+          : "Shortlist -";
         document
           .querySelectorAll("#nav a")
           .forEach((a) =>

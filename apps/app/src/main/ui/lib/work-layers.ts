@@ -209,7 +209,7 @@ export function useWorkLayerMemory(
 ) {
   useLayerScrollMemory(rootRef, depth);
 
-  // Focus the page that is now on top — a register or the parent task page —
+  // Focus the page that is now on top (a register or the parent task page),
   // unless a confirmation dialog owns focus or row-focus recovery is pending.
   const focusDepth = useRef(0);
   useLayoutEffect(() => {

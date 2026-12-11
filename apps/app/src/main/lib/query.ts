@@ -27,7 +27,7 @@ export function registerAccountKey(user: AuthUser | null) {
 }
 
 // Register data is written by a person, so a page reopened a minute later
-// shows the rows it just saw instead of a fresh request — refreshes
+// shows the rows it just saw instead of a fresh request: refreshes
 // happen on save (setQueryData/invalidate) and on a foreground session change.
 // Nothing outlives the account: registerDataCache below wipes every
 // account-scoped query on logout and on an account switch, so a longer

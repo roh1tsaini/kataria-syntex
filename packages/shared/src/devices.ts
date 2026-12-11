@@ -1,7 +1,7 @@
 /**
  * Plain names for the three shells. One vocabulary for the client's
  * X-Device-Label header, the server's fallback when a shell sends no label,
- * and the devices list UI — the label stored on a device row and the label
+ * and the devices list UI, so the label stored on a device row and the label
  * rendered next to it can never drift.
  */
 

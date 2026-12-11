@@ -1,7 +1,7 @@
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { ApiError } from "./api";
 
-/** Codes this layer generates itself — never emitted by the server. */
+/** Codes this layer generates itself, never emitted by the server. */
 type ClientCode = "network_error" | "timeout" | "http_500" | "http_502";
 
 /** The same server-side failure, reached two ways: http_500 when a route
@@ -95,14 +95,14 @@ const SERVER_MESSAGES = {
     "This code was already approved. Check the other device; it may be signed in now.",
   qr_rate_limited: "Too many attempts. Wait a moment and try again.",
   internal_server_error: SERVER_FAULT_MESSAGE,
-  // updates — the blocking update gate handles this code; the entry only
+  // updates: the blocking update gate handles this code; the entry only
   // satisfies the exhaustive Record for toasts that never special-case it.
   update_required: "This version is no longer supported. Update the app.",
 } satisfies Record<ApiCode, string>;
 
 /**
  * Drift check: every server code has a message and every message maps to a
- * live code — adding a code on either side without the other fails
+ * live code: adding a code on either side without the other fails
  * typecheck. Codes with no server emitter are deleted here and in ApiCode,
  * never kept just in case.
  */
@@ -119,7 +119,7 @@ export function friendlyError(
     const key = err.code as keyof typeof MESSAGES;
     return MESSAGES[key] ?? fallback;
   }
-  // Offline and proxy failures never reach the server — say so directly.
+  // Offline and proxy failures never reach the server, so say so directly.
   if (err instanceof TypeError) return MESSAGES.network_error;
   return fallback;
 }

@@ -5,7 +5,7 @@ type DesktopArchPaths = {
   arm64?: string;
 };
 
-/** The app/android/latest.json contract — written by
+/** The app/android/latest.json contract, written by
  *  apps/app/scripts/publish-releases.ts, read by the update checks, Android
  *  staging and the download page. Paths are public /releases/* URLs; a
  *  platform or target appears only when its build was published

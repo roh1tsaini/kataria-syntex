@@ -1,4 +1,4 @@
-/** Shared date helpers for the server — one definition, no per-module copies. */
+/** Shared date helpers for the server: one definition, no per-module copies. */
 
 export function toIso(date: Date): string {
   return date.toISOString();

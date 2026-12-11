@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import type { SheetKeyboardAdjustmentInput } from "./keyboard-inset";
 
-// The module reads window while it loads — the resting visible viewport and
-// the reduced-motion query — so a browser stand-in goes up first and the
+// The module reads window while it loads (the resting visible viewport and
+// the reduced-motion query), so a browser stand-in goes up first and the
 // keyboard maths import into it.
 const savedWindow = Reflect.get(globalThis, "window");
 Object.assign(globalThis, {

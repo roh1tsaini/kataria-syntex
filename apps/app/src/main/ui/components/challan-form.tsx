@@ -389,7 +389,7 @@ function ChallanRowInputs({
                 data-placeholder={!row.boxNo ? "" : undefined}
               >
                 <span>
-                  {row.boxNo || (row.sourceBatchId ? "Loose lot" : "—")}
+                  {row.boxNo || (row.sourceBatchId ? "Loose lot" : "-")}
                 </span>
               </output>
             </Field>
@@ -415,7 +415,7 @@ function ChallanRowInputs({
                 className="draft-derived-value"
                 data-placeholder={!row.lotNo ? "" : undefined}
               >
-                <span>{row.lotNo || "—"}</span>
+                <span>{row.lotNo || "-"}</span>
               </output>
             </Field>
           ) : (
@@ -545,7 +545,7 @@ function ChallanRowInputs({
             data-placeholder={metrics.netKg === null ? "" : undefined}
             aria-live="polite"
           >
-            <span>{metrics.netKg === null ? "—" : fmtKg(metrics.netKg)}</span>
+            <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
           {errors.netKg && (

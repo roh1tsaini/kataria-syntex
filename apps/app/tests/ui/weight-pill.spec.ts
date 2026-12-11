@@ -17,8 +17,8 @@ declare global {
 }
 
 /**
- * Phone Scan weight. Full pages float one pill above the soft keyboard — or
- * above the page's pinned action bar while the keyboard is closed — for as
+ * Phone Scan weight. Full pages float one pill above the soft keyboard, or
+ * above the page's pinned action bar while the keyboard is closed, for as
  * long as a weight field holds focus. Sheets dock one persistent Scan weight
  * button inside their own card instead, so nothing floats over the page and
  * the card never reserves a gap for it.
@@ -163,7 +163,7 @@ test("one persistent in-card Scan button serves every weight field in the sheet"
   // Rendered before any weight field was focused: persistent, not focus-gated.
   const scan = sheet.locator(".weight-scan-sheet-button");
   await expect(scan).toBeVisible();
-  // Docked inside the card's strip — never a pill floating over the page:
+  // Docked inside the card's strip, never a pill floating over the page:
   // the pill only ever portals into the page body for a full-page field,
   // so nothing of it renders in `document.body` for a sheet.
   await expect(page.locator(".weight-scan-pill")).toHaveCount(0);
@@ -309,7 +309,7 @@ test("the scan strip rides the keyboard inside the card with no gap", async ({
   await sheet.getByRole("textbox", { name: "Second weight" }).tap();
   await openSoftKeyboard(page, 320);
   await expect.poll(() => keyboardInset(page)).toBe("320px");
-  // The island lifted for its covered field — by a real positive minimum.
+  // The island lifted for its covered field: by a real positive minimum.
   await expect.poll(() => liftOf(page)).toMatch(/^[1-9]\d*px$/);
   // The rect read below belongs to the focused weight field only while
   // that field still holds the caret.
@@ -396,7 +396,7 @@ test("Tab walks a full-page weight field through the floating pill and on", asyn
   await expect(gross).toBeFocused();
 
   // Tab from the pill moves on to the next tabbable control after the
-  // weight input — the Tare weight field — never back to the pill.
+  // weight input (the Tare weight field), never back to the pill.
   await page.keyboard.press("Tab");
   await expect(pill).toBeFocused();
   await page.keyboard.press("Tab");

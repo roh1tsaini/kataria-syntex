@@ -45,7 +45,7 @@ const DEMO_USER = {
 /**
  * Until armed, /api/auth/me falls through to the demo profile (page bootstrap,
  * including StrictMode's double effect). Once armed, the next call returns a
- * valid profile with a raised permission version — what a returning device
+ * valid profile with a raised permission version: what a returning device
  * sees when its permissions changed server-side. Callers assert the raised
  * version on the response body instead of counting calls, so StrictMode's
  * double bootstrap cannot skew the assertion.
@@ -374,7 +374,7 @@ test("SPA navigation mid-save unmounts the form without touching the new screen"
   ).toBe(1);
 
   // The released POST still committed server-side (disposal only suppresses
-  // the UI result, not durable recovery — that remains unimplemented).
+  // the UI result, not durable recovery, which remains unimplemented).
   expect(await demoLotNos(demoApi, "demo-company")).toContain(lot);
 });
 

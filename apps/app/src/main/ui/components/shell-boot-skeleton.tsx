@@ -35,8 +35,8 @@ import "@/ui/components/process-overview.css";
 import "@/ui/styles/job-work.css";
 
 /**
- * The signed-in boot frame: the shell's real chrome — company switcher, nav
- * rows, headers, tab strip — wrapped around the loading skeleton shaped like
+ * The signed-in boot frame: the shell's real chrome (company switcher, nav
+ * rows, headers, tab strip) wrapped around the loading skeleton shaped like
  * the route the URL already names. It paints from the first frame so the
  * handoff to the loaded shell never swaps a grey bar for text and never
  * shifts geometry.

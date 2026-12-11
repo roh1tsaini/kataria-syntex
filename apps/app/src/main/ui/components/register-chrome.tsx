@@ -113,9 +113,9 @@ export function RegisterCard({
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
-    // Compare direct children of the card — and of `.ui-view-switch-content`
+    // Compare direct children of the card (and of `.ui-view-switch-content`
     // when `.ui-view-switch` stays mounted across loading, rows and empty
-    // states — in place. Virtualized scroll ticks only mutate rows inside the
+    // states) in place. Virtualized scroll ticks only mutate rows inside the
     // list or table, leaving these structural children unchanged so scrolling
     // skips both array copies and DOM queries.
     const domChildren = root.children;
@@ -225,8 +225,8 @@ export function CountPill({ children }: { children: ReactNode }) {
 
 /**
  * The count pill's loading placeholder, shared by every skeleton that holds
- * a pill's slot: it wears the loaded `CountPill`'s exact height — its
- * min-height floor, meta line box and padding — so nothing shifts when the
+ * a pill's slot: it wears the loaded `CountPill`'s exact height (its
+ * min-height floor, meta line box and padding), so nothing shifts when the
  * real count lands.
  */
 export function CountPillSkeleton() {
@@ -269,8 +269,8 @@ const SORT_TRIGGER_CLASS =
 /**
  * The register toolbar's loading state: the route's real toolbar chrome with
  * only the fetched count still unknown. Every control is the loaded
- * `RegisterToolbar`'s own shape and copy — search field, filter, sort and
- * view controls disabled exactly as `pending` renders them — so
+ * `RegisterToolbar`'s own shape and copy (search field, filter, sort and
+ * view controls disabled exactly as `pending` renders them), so
  * `.register-toolbar` holds the live toolbar's box from the first paint and
  * no static control ever waits as a grey bar. Phone draws the loaded toolbar's
  * own row: the compact Filter or Sort button alone on the heading when the

@@ -36,7 +36,7 @@
   "r2_buckets": [
     {
       "binding": "RELEASES",
-      // Installers, APK and update manifests under app/ — served publicly at
+      // Installers, APK and update manifests under app/, served publicly at
       // /releases/* by the worker (src/server/lib/releases.ts). CI ensures
       // the bucket exists before deploying (.github/workflows/pipeline.yml),
       // local dev simulates it with the same name.

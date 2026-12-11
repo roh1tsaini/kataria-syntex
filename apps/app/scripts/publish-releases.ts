@@ -1,5 +1,5 @@
 /**
- * CI release publisher — uploads built artifacts to the ks-releases R2
+ * CI release publisher: uploads built artifacts to the ks-releases R2
  * bucket via the Cloudflare REST API, writes the update manifests, and
  * verifies every published URL resolves before declaring success.
  *
@@ -14,7 +14,7 @@
  * next run, and latest.json never moves.
  *
  * Latest-only retention: after the switch moves, every previous object under
- * app/ is pruned as best effort. A prune failure is logged, never fatal — the
+ * app/ is pruned as best effort. A prune failure is logged, never fatal;
  * release is already live and the next publish retries the prune. Pruning
  * after the switch also means the live manifest never points at a key that
  * was just deleted.
@@ -22,7 +22,7 @@
  * Artifact naming contract: electron-builder.yml's artifactName patterns and
  * the Android module's output name (app/build.gradle) all carry the version,
  * so the same name is the R2 key and the filename referenced inside
- * latest*.yml. No renaming happens anywhere — builder output, stored object
+ * latest*.yml. No renaming happens anywhere: builder output, stored object
  * and updater manifest all agree by construction. Versioned names are what
  * make the year-long immutable TTL on artifacts correct: a stable name (an
  * old app-release.apk) could be served from a cache long after a newer
@@ -31,7 +31,7 @@
  * Three pre-flight guards run before anything is written to R2: the APK's
  * name must carry VERSION, VERSION must be at or above minAppVersion (a
  * release has to satisfy its own floor), and a live version GREATER than
- * VERSION is refused — publishing a downgrade would move every client's feed
+ * VERSION is refused: publishing a downgrade would move every client's feed
  * backwards.
  *
  * VERSION is two-part (0.43). Electron feeds carry semverVersion(VERSION)
@@ -39,26 +39,25 @@
  * and both app UIs stay two-part.
  *
  * Env:
- *   CF_ACCOUNT_ID, CF_API_TOKEN  — R2 edit token (Workers R2 Storage Edit)
- *   R2_BUCKET                    — bucket name (ks-releases)
- *   VERSION                      — app version being published
- *   DIST_DIR                     — directory with downloaded artifacts
- *   RELEASES_ORIGIN              — public origin serving /releases/* (smoke
- *                                  check target); defaults to the app Worker.
+ *   CF_ACCOUNT_ID, CF_API_TOKEN: R2 edit token (Workers R2 Storage Edit)
+ *   R2_BUCKET: bucket name (ks-releases)
+ *   VERSION: app version being published
+ *   DIST_DIR: directory with downloaded artifacts
+ *   RELEASES_ORIGIN: public origin serving /releases/* (smoke check target);
+ *                    defaults to the app Worker.
  *
  * Layout written (URL path = object key, served at /releases/<key>):
  *   app/desktop/win/<setup>-x64|-arm64.exe[.blockmap] + latest.yml
  *   app/desktop/linux/<*>-x86_64|-arm64.AppImage       + latest-linux.yml
  *                                                      + latest-linux-arm64.yml
- *   app/desktop/mac/<*.dmg>                (no yml — unsigned, no updater)
+ *   app/desktop/mac/<*.dmg>                (no yml: unsigned, no updater)
  *   app/android/Kataria-Syntex-Biz-App-<version>.apk
- *   app/android/latest.json                — release switch, last mandatory
- *                                            write; shared release info used
- *                                            by download and app checks
+ *   app/android/latest.json: release switch, last mandatory write; shared
+ *                            release info used by download and app checks
  *
  * Windows and Linux each ship two CPU targets (x64 + arm64). Every feed
- * lists both installers — electron-updater downloads the file whose name
- * carries the running machine's process.arch — and `path` names the
+ * lists both installers: electron-updater downloads the file whose name
+ * carries the running machine's process.arch, and `path` names the
  * installer for the feed's own arch. Windows keeps one latest.yml with the
  * x64 setup as `path`. Linux serves latest-linux.yml with the x64 AppImage
  * and latest-linux-arm64.yml with the arm64 AppImage, so an arm64 client is
@@ -203,7 +202,7 @@ function walk(dir: string): string[] {
 
 /** R2 key for a built artifact: app/<folder>/<builder filename>. The builder
  * already emits dash-named files (electron-builder.yml artifactName), so the
- * key needs no transformation — the same name appears in latest*.yml. */
+ * key needs no transformation: the same name appears in latest*.yml. */
 function keyFor(file: string, folder: string): string {
   return `${PREFIX}/${folder}/${basename(file)}`;
 }
@@ -231,7 +230,7 @@ async function mapLimit<T>(
   await Promise.all(Array.from({ length: runners }, run));
 }
 
-/** Reads each artifact once — uploads, hashes and feeds reuse the same bytes,
+/** Reads each artifact once: uploads, hashes and feeds reuse the same bytes,
  * so a several-hundred-MB release is not re-read per consumer. */
 const fileCache = new Map<string, Buffer>();
 function readFileCached(file: string): Buffer {
@@ -299,12 +298,12 @@ if (publishedVersion !== null) {
   if (order < 0) {
     fail(
       `refusing to publish a downgrade: v${publishedVersion} is already live ` +
-        `and this build is v${VERSION} — bump version above the live release.`,
+        `and this build is v${VERSION}: bump version above the live release.`,
     );
   }
   if (order === 0 && process.env.ONLY_IF_VERSION_CHANGED === "1") {
     console.log(
-      `v${VERSION} is already published — skipping (version unchanged on push).`,
+      `v${VERSION} is already published, skipping (version unchanged on push).`,
     );
     process.exit(0);
   }
@@ -324,13 +323,13 @@ if (missing.length) {
 
 // The APK's own name carries the version (apps/android/android/app/
 // build.gradle). Artifacts are served with a year-long immutable TTL, so an
-// unversioned name — the old app-release.apk — let any HTTP cache hand back a
+// unversioned name (the old app-release.apk) let any HTTP cache hand back a
 // previous release's bytes while the manifest advertised a new sha256, and
 // the on-device verifier then rejected the wrong bytes. Fail here rather than
 // publish something a cache can poison.
 if (apk && !basename(apk).includes(VERSION)) {
   fail(
-    `APK ${basename(apk)} does not carry v${VERSION} — the release build must ` +
+    `APK ${basename(apk)} does not carry v${VERSION}; the release build must ` +
       `name it Kataria-Syntex-Biz-App-${VERSION}.apk.`,
   );
 }
@@ -345,7 +344,7 @@ if (
   compareSemver(VERSION, publishedMinVersion) < 0
 ) {
   fail(
-    `version ${VERSION} is below minAppVersion ${publishedMinVersion} — ` +
+    `version ${VERSION} is below minAppVersion ${publishedMinVersion}; ` +
       "bump version in apps/app/package.json to the floor or above it.",
   );
 }
@@ -381,7 +380,7 @@ await mapLimit(uploads, 4, ({ key, file }) =>
   ),
 );
 
-// Build the unified release info — Android, macOS Electron and /downloads
+// Build the unified release info: Android, macOS Electron and /downloads
 // read it. It is the last mandatory write; old-object pruning runs after it as
 // best effort. Paths are the public /releases/* URLs every client
 // resolves directly. Required updates come only from the live app server. The
@@ -389,7 +388,7 @@ await mapLimit(uploads, 4, ({ key, file }) =>
 // published in this file. Android carries APK SHA-256 + size so the stager can
 // verify the download.
 const apkBytes = apk === undefined ? null : readFileCached(apk);
-/** Public /releases/* path for a built artifact, or undefined when absent —
+/** Public /releases/* path for a built artifact, or undefined when absent;
  *  JSON.stringify drops undefined keys, so the manifest lists only real builds. */
 function manifestPath(
   file: string | undefined,
@@ -429,7 +428,7 @@ const releaseInfoKey = `${PREFIX}/android/latest.json`;
 interface ElectronFeed {
   key: string;
   body: Buffer;
-  /** Filename `path` points at — the installer for the feed's own arch. */
+  /** Filename `path` points at: the installer for the feed's own arch. */
   primary: string;
   /** Every installer filename listed under `files`. */
   installers: string[];
@@ -447,8 +446,8 @@ function presentFiles(files: ReadonlyArray<string | undefined>): string[] {
 const winInstallers = presentFiles([winX64, winArm64]);
 const linuxInstallers = presentFiles([linuxX64, linuxArm64]);
 
-/** One electron-updater feed body. `installers` is the complete `files` list —
- *  clients match the running machine's arch against those names — while
+/** One electron-updater feed body. `installers` is the complete `files` list:
+ *  clients match the running machine's arch against those names, while
  *  `path` names the installer for the arch that requested this feed: an arm64
  *  client handed an x64 `path` would install the wrong build. */
 function makeFeedBody(installers: string[], primary: string): Buffer {
@@ -524,7 +523,7 @@ for (const feed of electronFeeds) {
 }
 
 // 2) Smoke every artifact URL before any feed moves. A feed advertises these
-// files, so a broken upload fails while the previous release is fully intact —
+// files, so a broken upload fails while the previous release is fully intact;
 // no feed and no manifest write has happened yet. The stored object's length
 // must equal the uploaded file: a plain 200 passes a truncated object that a
 // client then downloads and cannot install.
@@ -549,7 +548,7 @@ await mapLimit(artifacts, 8, async ({ key, file }) => {
   }
   console.log(`ok ${url}`);
 });
-if (smokeFailed) fail("Release smoke check failed — see errors above.");
+if (smokeFailed) fail("Release smoke check failed, see errors above.");
 
 // The APK is the artifact a phone installs, and the updater trusts only its
 // SHA-256: download it back and prove the published bytes are the uploaded
@@ -608,7 +607,7 @@ await mapLimit(electronFeeds, 4, async (feed) => {
       if (!text.includes(`url: ${JSON.stringify(name)}`)) {
         feedSmokeFailed = true;
         console.error(
-          `SMOKE FAIL ${basename(feed.key)} does not list ${name} — updater would 404.`,
+          `SMOKE FAIL ${basename(feed.key)} does not list ${name}; the updater would 404.`,
         );
       }
     }
@@ -654,11 +653,11 @@ if (feedSmokeFailed) {
     }
   });
   fail(
-    "Release smoke check failed — Electron feeds rolled back. See errors above.",
+    "Release smoke check failed: Electron feeds rolled back. See errors above.",
   );
 }
 
-// 7) Release switch — the last mandatory write. Every fallible step above has
+// 7) Release switch: the last mandatory write. Every fallible step above has
 // already passed, so a failure never leaves this version marked live; the next
 // push sees the unreleased version and retries the whole publish. Pruning runs
 // only after this succeeds, so the live manifest never points at a deleted key.

@@ -253,7 +253,7 @@ function signedFigure(value: number): string {
 }
 
 function signedKgText(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "—";
+  if (value === null || !Number.isFinite(value)) return "-";
   return `${signedFigure(value)} kg`;
 }
 
@@ -769,7 +769,7 @@ function QualityCardFacts({
         <dt>Worker closing</dt>
         <dd>
           {workerClosingKg === null ? (
-            <MutedValue>—</MutedValue>
+            <MutedValue>-</MutedValue>
           ) : (
             signedKgText(workerClosingKg)
           )}
@@ -970,7 +970,7 @@ function QualityBalanceSection({
                     </td>
                     <td className="numeric">
                       {row.dyerClosingKg === null ? (
-                        <MutedValue>—</MutedValue>
+                        <MutedValue>-</MutedValue>
                       ) : (
                         signedFigure(row.dyerClosingKg)
                       )}
@@ -1019,7 +1019,7 @@ function QualityBalanceSection({
                   </td>
                   <td className="numeric">
                     {comparison.dyerClosingKg === null ? (
-                      <MutedValue>—</MutedValue>
+                      <MutedValue>-</MutedValue>
                     ) : (
                       signedFigure(comparison.dyerClosingKg)
                     )}

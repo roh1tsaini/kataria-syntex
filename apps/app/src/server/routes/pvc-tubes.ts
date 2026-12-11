@@ -76,7 +76,7 @@ pvcTubesRoute.get("/items", async (c) => {
   return c.json(pvcTubeItemsSchema.parse(await listPvcTubeItems(getDb(c.env))));
 });
 
-// Operation receipt lookup — only the caller's own tube-create receipts.
+// Operation receipt lookup: only the caller's own tube-create receipts.
 // Registered before "/items/:id" so the literal segment wins.
 pvcTubesRoute.get("/operations/:id", async (c) => {
   const id = c.req.param("id");

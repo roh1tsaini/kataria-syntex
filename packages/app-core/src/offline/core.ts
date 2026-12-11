@@ -9,7 +9,7 @@ import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared/auth-core";
 
 const K_SESSION = "offline.session.v1";
 
-/** Parse a stored value only when it matches the expected shape — corrupt
+/** Parse a stored value only when it matches the expected shape, so corrupt
  * JSON drops to null instead of poisoning callers. */
 function readJson<T>(key: string, guard: (v: unknown) => v is T): T | null {
   try {

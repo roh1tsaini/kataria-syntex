@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wound yarn swatch — 12 directions</title>
+    <title>Wound yarn swatch | 12 directions</title>
     <style>
       :root {
         --canvas: #f4f5f7;
@@ -510,7 +510,7 @@
     <div class="wrap">
       <header class="top">
         <div>
-          <h1>Wound yarn swatch — 12 directions</h1>
+          <h1>Wound yarn swatch: 12 directions</h1>
           <p class="lede">
             Texture variants for the shade-card bands. One control set drives
             every card: pick a denier, a colorway, then hit Pick on the one you
@@ -623,7 +623,7 @@
       const CLOUD = svgUrl(
         `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><filter id="c"><feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="300" height="300" filter="url(#c)" opacity="0.62"/></svg>`,
       );
-      /** Vertical pile fibers for chenille — soft, irregular, no grid. */
+      /** Vertical pile fibers for chenille: soft, irregular, no grid. */
       const PILE = (() => {
         const W = 140;
         const H = 140;
@@ -641,7 +641,7 @@
         );
       })();
 
-      /** Stray fiber hairs lying along the strand — kills the plastic look. */
+      /** Stray fiber hairs lying along the strand kill the plastic look. */
       const HAIR = (() => {
         const W = 200;
         const H = 200;
@@ -725,7 +725,7 @@
         return `repeating-linear-gradient(${angle}deg, ${lightStops(rowh, opts).join(", ")})`;
       }
 
-      /** Horizontal color bands — one palette color per winding row. */
+      /** Horizontal color bands: one palette color per winding row. */
       function rowBand(colors, rowh, heights) {
         const stops = [];
         if (heights) {
@@ -760,7 +760,7 @@
         }
         return `repeating-linear-gradient(${angle}deg, ${stops.join(", ")})`;
       }
-      /** Vertical color bands — one palette color per warp column. */
+      /** Vertical color bands: one palette color per warp column. */
       function colBand(colors, rowh) {
         const stops = [];
         const n = Math.ceil(320 / rowh);
@@ -849,7 +849,7 @@
       }
 
       /* ------------------------------------------------------------------ *
-       * Knit stitch tile — one stockinette course per palette color
+       * Knit stitch tile: one stockinette course per palette color
        * ------------------------------------------------------------------ */
       function knitTile(x) {
         const rows = x.colors;
@@ -929,10 +929,10 @@
       }
 
       /* ------------------------------------------------------------------ *
-       * The 12 painters — each returns a full background style + aux layer
+       * The 12 painters: each returns a full background style + aux layer
        * ------------------------------------------------------------------ */
       const PAINTERS = {
-        /* 01 — Wound cylinder: the physical card, refined */
+        /* 01: Wound cylinder, the physical card, refined */
         wound(x) {
           const imgs = [
             GRAIN,
@@ -961,7 +961,7 @@
           };
         },
 
-        /* 02 — Cross-wound cone: two wind angles crossing */
+        /* 02: Cross-wound cone, two wind angles crossing */
         crosswound(x) {
           const A = 16;
           const imgs = [
@@ -991,7 +991,7 @@
           };
         },
 
-        /* 03 — Rope ply: coarse strands with a visible S-twist */
+        /* 03: Rope ply, coarse strands with a visible S-twist */
         rope(x) {
           const w = Math.max(14, x.rowh * 2.2);
           const amp = Math.min(1, Math.max(0.45, x.rowh / 18));
@@ -1021,7 +1021,7 @@
           };
         },
 
-        /* 04 — Marl: two plies barber-polled along the strand */
+        /* 04: Marl, two plies barber-polled along the strand */
         marl(x) {
           const a = x.colors[0];
           const b =
@@ -1034,7 +1034,7 @@
           };
         },
 
-        /* 05 — Space-dyed: one continuous thread across every row */
+        /* 05: Space-dyed, one continuous thread across every row */
         spacedye(x) {
           const tileH = Math.ceil(300 / x.rowh) * x.rowh;
           return {
@@ -1046,7 +1046,7 @@
           };
         },
 
-        /* 06 — Plain weave: warp over weft, over one under one */
+        /* 06: Plain weave, warp over weft, one over one under */
         weave(x) {
           const imgs = [GRAIN, cylLayer(x.rowh, { amp: 1.05 })];
           const modes = ["overlay", "normal"];
@@ -1070,7 +1070,7 @@
           };
         },
 
-        /* 07 — Stockinette knit: V-stitches stacked in columns */
+        /* 07: Stockinette knit, V-stitches stacked in columns */
         knit(x) {
           const t = knitTile(x);
           return {
@@ -1081,7 +1081,7 @@
           };
         },
 
-        /* 08 — Bouclé: looped pile, every loop catching light */
+        /* 08: Bouclé, looped pile, every loop catching light */
         boucle(x) {
           const w = x.rowh * 3.8;
           const h = x.rowh * 2.5;
@@ -1136,7 +1136,7 @@
           };
         },
 
-        /* 09 — Chenille: dense vertical pile with a soft sheen */
+        /* 09: Chenille, dense vertical pile with a soft sheen */
         chenille(x) {
           const imgs = [
             GRAIN_SOFT,
@@ -1163,7 +1163,7 @@
           };
         },
 
-        /* 10 — Silk luster: fine strands with a hard specular crown */
+        /* 10: Silk luster, fine strands with a hard specular crown */
         silk(x) {
           const imgs = [
             GRAIN,
@@ -1207,7 +1207,7 @@
           };
         },
 
-        /* 11 — Donegal tweed: heathered base flecked with neps */
+        /* 11: Donegal tweed, heathered base flecked with neps */
         tweed(x) {
           const heather =
             x.colors.length > 1
@@ -1220,7 +1220,7 @@
           };
         },
 
-        /* 12 — Slub: irregular thick-thin strand with neps */
+        /* 12: Slub, irregular thick-thin strand with neps */
         slub(x) {
           const rng = mulberry32(hashSeed(x.seed + "|slub"));
           const raw = [];
@@ -1315,7 +1315,7 @@
           id: "wound",
           name: "Wound cylinder",
           kind: "current +",
-          note: "Rows shaded like a cylinder — the physical card, tightened: softer crown, cone falloff at both ends.",
+          note: "Rows shaded like a cylinder, the physical card tightened: softer crown, cone falloff at both ends.",
         },
         {
           n: "02",
@@ -1336,7 +1336,7 @@
           id: "marl",
           name: "Marl twist",
           kind: "2-ply",
-          note: "Two plies barber-polled along the strand — cream ply on solids, palette pair on multicolors.",
+          note: "Two plies barber-polled along the strand: cream ply on solids, palette pair on multicolors.",
         },
         {
           n: "05",
@@ -1350,7 +1350,7 @@
           id: "weave",
           name: "Plain weave",
           kind: "warp × weft",
-          note: "Warp over weft, over one under one — yarn as cloth, warp columns take the palette.",
+          note: "Warp over weft, over one under one: yarn as cloth, warp columns take the palette.",
         },
         {
           n: "07",
@@ -1364,14 +1364,14 @@
           id: "boucle",
           name: "Bouclé loop",
           kind: "loop pile",
-          note: "Looped pile in a staggered brick pattern — every loop holds its own ring of light.",
+          note: "Looped pile in a staggered brick pattern: every loop holds its own ring of light.",
         },
         {
           n: "09",
           id: "chenille",
           name: "Chenille",
           kind: "pile",
-          note: "Dense vertical fibers under a soft diagonal sheen — fuzzy, matte, no hard strand edges.",
+          note: "Dense vertical fibers under a soft diagonal sheen: fuzzy, matte, no hard strand edges.",
         },
         {
           n: "10",
@@ -1392,7 +1392,7 @@
           id: "slub",
           name: "Slub",
           kind: "irregular",
-          note: "Thick-thin strand with uneven row heights and the odd nep — the least machine-perfect of the set.",
+          note: "Thick-thin strand with uneven row heights and the odd nep: the least machine-perfect of the set.",
         },
       ];
 
@@ -1689,7 +1689,7 @@
         status.innerHTML =
           `${way.code} · ${way.name} · ${d.label} ${d.px}px` +
           (state.zoom === 2 ? " · 2×" : "") +
-          (v ? ` · PICK <b>${v.n} ${v.name}</b>` : " · PICK —");
+          (v ? ` · PICK <b>${v.n} ${v.name}</b>` : " · PICK -");
       }
 
       buildControls();

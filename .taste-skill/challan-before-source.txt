@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Delivery challan — 45 formats, pick one</title>
+    <title>Delivery challan | 45 formats, pick one</title>
     <style>
       @font-face {
         font-family: Inter;
@@ -1029,7 +1029,7 @@
         text-align: center;
       }
 
-      /* ── format picker — sticky chrome ── */
+      /* ── format picker: sticky chrome ── */
       html.js .dir {
         display: none;
       }
@@ -1636,7 +1636,7 @@
         border-color: #666;
       }
 
-      /* O · Open Letterhead — open address block and a horizontal total line. */
+      /* O · Open Letterhead: open address block and a horizontal total line. */
       .vO {
         padding: 7mm 9mm 5mm;
       }
@@ -1724,7 +1724,7 @@
         border: none;
       }
 
-      /* P · Margin Index — reference details live in a full-height left rail. */
+      /* P · Margin Index: reference details live in a full-height left rail. */
       .vP {
         padding: 6mm 7mm 5mm 42mm;
       }
@@ -1796,7 +1796,7 @@
         font-size: 8pt;
       }
 
-      /* Q · Fine Grid — joined form cells, with metadata below the masthead. */
+      /* Q · Fine Grid: joined form cells, with metadata below the masthead. */
       .vQ {
         padding: 6mm 8mm 5mm;
       }
@@ -1867,7 +1867,7 @@
       .vQ .foot {
         border: none;
       }
-      /* R · Split Summary — the ledger and totals occupy parallel columns. */
+      /* R · Split Summary: the ledger and totals occupy parallel columns. */
       .vR {
         padding: 6mm 7mm 5mm;
       }
@@ -1928,7 +1928,7 @@
         padding-top: 1mm;
       }
 
-      /* S · Compact Register — metadata and totals form horizontal registers. */
+      /* S · Compact Register: metadata and totals form horizontal registers. */
       .vS {
         padding: 6mm 8mm 5mm;
       }
@@ -2070,7 +2070,7 @@
         border-radius: 0;
         border-color: #666;
       }
-      /* T · Ledger Card — bordered slip header, dashed party and totals. */
+      /* T · Ledger Card: bordered slip header, dashed party and totals. */
       .vT {
         padding: 6.5mm 9mm 5mm;
       }
@@ -2106,7 +2106,7 @@
       .vT .foot {
         border-top: 0.2mm dashed #777;
       }
-      /* U · Memo Slip — narrow column, open type, hairline totals. */
+      /* U · Memo Slip: narrow column, open type, hairline totals. */
       .vU {
         padding: 8mm 14mm 6mm;
       }
@@ -2163,7 +2163,7 @@
         border-bottom: 0.2mm solid #222;
         padding: 2mm 0;
       }
-      /* V · Statement Band — dark mast and full-bleed totals band. */
+      /* V · Statement Band: dark mast and full-bleed totals band. */
       .vV {
         padding: 6mm 8mm 5mm;
       }
@@ -2231,7 +2231,7 @@
       .vV .foot {
         border: none;
       }
-      /* W · Parcel Ticket — perforated ticket spine with stub reference. */
+      /* W · Parcel Ticket: perforated ticket spine with stub reference. */
       .vW {
         padding: 6mm 7mm 5mm 42mm;
       }
@@ -2287,7 +2287,7 @@
         border: 0.2mm solid #333;
         padding: 2mm 3mm;
       }
-      /* X · Column Rules — broadsheet dividers, quiet boxed totals. */
+      /* X · Column Rules: broadsheet dividers, quiet boxed totals. */
       .vX {
         padding: 7mm 9mm 5mm;
       }
@@ -2328,7 +2328,7 @@
         border-left: 0.25mm solid #333;
         padding-left: 4mm;
       }
-      /* Y · Quiet Formal — centered notice with quiet double rules. */
+      /* Y · Quiet Formal: centered notice with quiet double rules. */
       .vY {
         padding: 7mm 10mm 5mm;
         text-align: center;
@@ -2376,7 +2376,7 @@
       .vY .foot {
         text-align: left;
       }
-      /* Z · Compact Slip — dense counter slip, all rows stay tight. */
+      /* Z · Compact Slip: dense counter slip, all rows stay tight. */
       .vZ {
         padding: 5mm 7mm 4mm;
       }
@@ -2415,7 +2415,7 @@
         grid-template-columns: 1fr 36mm 48mm;
         gap: 2mm;
       }
-      /* AA · Dispatch Tag — tag header with pill copy markers. */
+      /* AA · Dispatch Tag: tag header with pill copy markers. */
       .vAA {
         padding: 6mm 8mm 5mm;
       }
@@ -2461,7 +2461,7 @@
       .vAA .foot {
         border: none;
       }
-      /* AB · Office File — file jacket with tabbed challan number. */
+      /* AB · Office File: file jacket with tabbed challan number. */
       .vAB {
         padding: 7mm 8mm 5mm;
       }
@@ -2505,7 +2505,7 @@
       .vAB .foot {
         border-top: 0.3mm solid #111;
       }
-      /* AC · Fine Frame — gallery frame, double rules, wide margins. */
+      /* AC · Fine Frame: gallery frame, double rules, wide margins. */
       .vAC {
         padding: 7mm 10mm 5mm;
         outline: 0.15mm solid #111;
@@ -2773,7 +2773,7 @@
 
       /* ── 10 NEW CHALLAN FORMATS: vAD through vAM ── */
 
-      /* AD · Architectural Blueprint — technical drafting grid with coordinate marks */
+      /* AD · Architectural Blueprint: technical drafting grid with coordinate marks */
       .vAD {
         padding: 6mm 8mm 5mm;
         outline: 0.2mm solid #111111;
@@ -2825,7 +2825,7 @@
         border-top: 0.25mm dashed #111111;
       }
 
-      /* AE · Nordic Minimal — Scandinavian whitespace & delicate slate lines */
+      /* AE · Nordic Minimal: Scandinavian whitespace & delicate slate lines */
       .vAE {
         padding: 8mm 10mm 6mm;
       }
@@ -2881,7 +2881,7 @@
         border-top: 0.15mm solid #999999;
       }
 
-      /* AF · Postal Courier — airmail edge & tracking matrix */
+      /* AF · Postal Courier: airmail edge & tracking matrix */
       .vAF {
         padding: 6mm 8mm 5mm;
         border-left: 5mm solid #111111;
@@ -2924,7 +2924,7 @@
         padding: 2mm 3mm;
       }
 
-      /* AG · Luxury Atelier — balanced proportions & double-rule frame */
+      /* AG · Luxury Atelier: balanced proportions & double-rule frame */
       .vAG {
         padding: 7mm 10mm 6mm;
         outline: 0.2mm solid #111111;
@@ -2977,7 +2977,7 @@
         color: #333333;
       }
 
-      /* AH · Industrial Kanban — routing card banner & shop-floor checklist */
+      /* AH · Industrial Kanban: routing card banner & shop-floor checklist */
       .vAH {
         padding: 6mm 8mm 5mm;
       }
@@ -3020,7 +3020,7 @@
         font-weight: 900;
       }
 
-      /* AI · Bento Dashboard — modular rounded card panels */
+      /* AI · Bento Dashboard: modular rounded card panels */
       .vAI {
         padding: 6mm 8mm 5mm;
         background: #f0f0f0;
@@ -3070,7 +3070,7 @@
         margin-top: 2mm;
       }
 
-      /* AJ · Telegraph Wire — vintage cable slip & dashed borders */
+      /* AJ · Telegraph Wire: vintage cable slip & dashed borders */
       .vAJ {
         padding: 6mm 8mm 5mm;
         border: 0.25mm dashed #111;
@@ -3108,7 +3108,7 @@
         border: 0.2mm dashed #111;
       }
 
-      /* AK · Executive Duotone — black masthead with light slate fills */
+      /* AK · Executive Duotone: black masthead with light slate fills */
       .vAK {
         padding: 6mm 8mm 5mm;
       }
@@ -3156,7 +3156,7 @@
         color: #fff;
       }
 
-      /* AL · Ledger Envelope — envelope manifest header with window box */
+      /* AL · Ledger Envelope: envelope manifest header with window box */
       .vAL {
         padding: 6mm 8mm 5mm;
       }
@@ -3182,7 +3182,7 @@
         padding: 2mm 3mm;
       }
 
-      /* AM · Micro Dot Matrix — retro monospace accents & pin holes */
+      /* AM · Micro Dot Matrix: retro monospace accents & pin holes */
       .vAM {
         padding: 6mm 10mm 5mm 7mm;
         font-family: monospace, Inter, sans-serif;
@@ -3725,7 +3725,7 @@
         border-top: 0.3mm solid #111;
       }
 
-      /* shared mono-print rework — report / challan / sticker galleries */
+      /* shared mono-print rework: report / challan / sticker galleries */
       .sheet {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
@@ -3737,7 +3737,7 @@
     </style>
   </head>
   <body>
-    <h1>Delivery challan — 45 formats, pick one</h1>
+    <h1>Delivery challan: 45 formats, pick one</h1>
     <p class="note">
       Same jobwork challan data on every sheet (12 rows shown; all formats
       paginate at 12 rows/page). All grayscale-safe for mono printers. Terms,
@@ -3809,7 +3809,7 @@
       <div class="dir-label">
         <b>A · Refined Classic</b
         ><span
-          >current sheet professionally typeset — framed party box, dark header,
+          >current sheet professionally typeset: framed party box, dark header,
           soft totals panel</span
         >
       </div>
@@ -4015,7 +4015,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -4062,7 +4062,7 @@
       <div class="dir-label">
         <b>B · Modern Minimal</b
         ><span
-          >invoice-app clean — accent bar, tinted header pill, zebra rows</span
+          >invoice-app clean: accent bar, tinted header pill, zebra rows</span
         >
       </div>
       <div class="sheet vB">
@@ -4267,7 +4267,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -4535,7 +4535,7 @@
           <div class="sum">
             <div class="s-left">
               <div class="s-line">
-                <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+                <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
               </div>
             </div>
             <div class="s-panel">
@@ -4584,7 +4584,7 @@
       <div class="dir-label">
         <b>D · Heritage Ledger</b
         ><span
-          >bill-book formality — double masthead rule, letter-spaced caps, fully
+          >bill-book formality: double masthead rule, letter-spaced caps, fully
           gridded table</span
         >
       </div>
@@ -4790,7 +4790,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -5043,7 +5043,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -5091,7 +5091,7 @@
         <b>F · Ticket Rail</b
         ><span
           >perforated right rail carries title, copies, challan no, date and
-          receiver's sign — ticket-book feel</span
+          receiver's sign: ticket-book feel</span
         >
       </div>
       <div class="sheet vF">
@@ -5329,7 +5329,7 @@
       <div class="dir-label">
         <b>G · Carbon Copy</b
         ><span
-          >duplicate-book character — double frame, striped header, faint job
+          >duplicate-book character: double frame, striped header, faint job
           stamp</span
         >
       </div>
@@ -5535,7 +5535,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -5788,7 +5788,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -5835,7 +5835,7 @@
       <div class="dir-label">
         <b>I · Soft Rounded</b
         ><span
-          >friendly panels and pills — party band, header and terms as rounded
+          >friendly panels and pills: party band, header and terms as rounded
           tints</span
         >
       </div>
@@ -6041,7 +6041,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -6088,7 +6088,7 @@
       <div class="dir-label">
         <b>J · Framed Certificate</b
         ><span
-          >double-frame formality with centered party panel —
+          >double-frame formality with centered party panel:
           document-as-certificate</span
         >
       </div>
@@ -6294,7 +6294,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -6340,7 +6340,7 @@
       <div class="dir-label">
         <b>K · Barcode Depot</b
         ><span
-          >logistics skin — CSS barcode in place of the remarks line, zebra
+          >logistics skin: CSS barcode in place of the remarks line, zebra
           rows, square cuts</span
         >
       </div>
@@ -6546,7 +6546,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
             <div class="barcode"></div>
             <div class="bcap">CHALLAN 15 · KS-015-246</div>
@@ -6595,7 +6595,7 @@
       <div class="dir-label">
         <b>L · Edge Stripe</b
         ><span
-          >quiet editorial — full-height accent stripe, no frames, type carries
+          >quiet editorial: full-height accent stripe, no frames, type carries
           the hierarchy</span
         >
       </div>
@@ -6801,7 +6801,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -6848,7 +6848,7 @@
       <div class="dir-label">
         <b>M · Inverse Dark</b
         ><span
-          >white-on-dark logistics label — premium and high-contrast; heavier
+          >white-on-dark logistics label: premium and high-contrast; heavier
           toner use</span
         >
       </div>
@@ -7054,7 +7054,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -7307,7 +7307,7 @@
         <div class="sum">
           <div class="s-left">
             <div class="s-line">
-              <span>Remarks:</span> HANDLE WITH CARE — DO NOT STACK
+              <span>Remarks:</span> HANDLE WITH CARE, DO NOT STACK
             </div>
           </div>
           <div class="s-panel">
@@ -7552,7 +7552,7 @@
         labels.forEach(function (l, i) {
           var opt = document.createElement("option");
           opt.value = i;
-          opt.textContent = l.code + " — " + l.name;
+          opt.textContent = l.code + " · " + l.name;
           select.appendChild(opt);
         });
         select.addEventListener("change", function () {

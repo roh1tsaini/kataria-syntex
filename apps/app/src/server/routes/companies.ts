@@ -28,7 +28,7 @@ companiesRoute.use(
   requireWorkPermission("masters.manage", { referenceRead: true }),
 );
 
-/** Active companies, alphabetical — the switcher and every owner picker. */
+/** Active companies, alphabetical: the switcher and every owner picker. */
 companiesRoute.get("/", async (c) => {
   const db = getDb(c.env);
   const rows = await db

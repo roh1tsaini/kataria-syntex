@@ -29,7 +29,7 @@ type SaveIntent = {
   write: () => Promise<{ id: string }>;
   onSaved: () => void;
   /**
-   * The signed-in user this save belongs to — never a permission or work-role
+   * The signed-in user this save belongs to, never a permission or work-role
    * version. The server keys its receipt on `stock_operations(user_id, id)`, so
    * a role or permission bump for the same user leaves the save and its lookup
    * intact, while a sign-out or a switch to another user orphans both.

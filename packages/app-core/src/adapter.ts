@@ -5,7 +5,7 @@
  * Each shell configures it exactly once at boot with a PlatformAdapter that
  * answers "where am I, where is the bearer token, is the network up, where
  * does state persist". Nothing inside app-core touches window, document,
- * localStorage or navigator — DOM differences are the adapter's problem.
+ * localStorage or navigator, so DOM differences are the adapter's problem.
  */
 
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
@@ -38,7 +38,7 @@ type DesktopTransport = (
 
 export interface PlatformAdapter {
   host: Host;
-  /** Absolute API origin — "" for same-origin web and the Vite dev proxy. */
+  /** Absolute API origin, "" for same-origin web and the Vite dev proxy. */
   apiBaseUrl: string;
   /** Announced build version, sent as X-App-Version (drives the 426 gate). */
   appVersion: string;
@@ -50,7 +50,7 @@ export interface PlatformAdapter {
   writeToken(token: string | null): Promise<void>;
   /** Connectivity change events; returns an unsubscribe function. */
   onNetworkChange(onChange: (online: boolean) => void): () => void;
-  /** Electron IPC transport — unset on web and Android. */
+  /** Electron IPC transport, unset on web and Android. */
   transport?: DesktopTransport;
   /** Cookie policy for fetch requests. Defaults to same-origin credentials. */
   fetchCredentials?: RequestCredentials;

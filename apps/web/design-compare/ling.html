@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wound-yarn shade studies — pick the next engine</title>
+    <title>Wound-yarn shade studies | pick the next engine</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -444,7 +444,7 @@
           <div>
             <h1 class="display">Wound-yarn shade studies</h1>
             <div class="sub">
-              14 renderings of one shade — pick the next YarnSwatch engine
+              14 renderings of one shade. Pick the next YarnSwatch engine
             </div>
           </div>
         </div>
@@ -468,7 +468,7 @@
           Every card below is a different way to wind the same idea.
         </h2>
         <p>
-          Today's shade swatch is wound yarn rendered in CSS — cylinder-lit
+          Today's shade swatch is wound yarn rendered in CSS: cylinder-lit
           rows, ply twist, fiber grain. These are alternate engines for the same
           component, built on real shade-card codes from the shared card. Click
           a card to pick it; the pick lands in the header. Denier, palette and
@@ -479,13 +479,13 @@
     </main>
 
     <footer>
-      Throwaway compare page — deleted once a design is chosen. The winning
+      Throwaway compare page, deleted once a design is chosen. The winning
       engine ports to apps/web/src/components/shade/woven.ts
     </footer>
 
     <script>
       /* ================================================================
-   Utils — color, seeded RNG, thread walker (same math as the app)
+   Utils: color, seeded RNG, thread walker (same math as the app)
    ================================================================ */
       function parseHex(hex) {
         const raw = hex.replace("#", "").trim();
@@ -526,7 +526,7 @@
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
       }
-      /* Continuous-thread walker — one thread carrying its palette in order. */
+      /* Continuous-thread walker: one thread carrying its palette in order. */
       function threadRows(opts) {
         const { paletteLength, rowWidths, baseLen, seed } = opts;
         if (paletteLength <= 0 || baseLen <= 0) return rowWidths.map(() => []);
@@ -574,7 +574,7 @@
       const svgURI = (svg) =>
         `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
-      /* Shared texture layers — same recipes as the live engine */
+      /* Shared texture layers: same recipes as the live engine */
       const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.55'/%3E%3C/svg%3E")`;
       const PROFILE = [
         [0, 0.3],
@@ -642,7 +642,7 @@
         );
         return `repeating-linear-gradient(${angle}deg, ${stops.join(", ")})`;
       }
-      /* Solid wound swatch CSS — today's recipe, parametrized */
+      /* Solid wound swatch CSS: today's recipe, parametrized */
       function solidWound(hex, rowHeight, opts = {}) {
         const layers = [
           GRAIN,
@@ -662,7 +662,7 @@
           backgroundBlendMode: "overlay, normal, normal, normal",
         };
       }
-      /* Melange tile — one continuous thread, palette in order, seeded */
+      /* Melange tile: one continuous thread, palette in order, seeded */
       function melangeTile(colors, rowHeight, rows, baseLen, seed) {
         const W = 240,
           H = rows * rowHeight;
@@ -701,7 +701,7 @@
           backgroundBlendMode: "overlay, normal, normal, normal, normal",
         };
       }
-      /* Slub tile — undyed cotton: variable strand heights, slub knots, stray fibers */
+      /* Slub tile: undyed cotton with variable strand heights, slub knots and stray fibers */
       function slubTile(seed) {
         const W = 240,
           H = 300,
@@ -737,7 +737,7 @@
             `</linearGradient></defs>${shapes}</svg>`,
         );
       }
-      /* Fleck tile — heather: base shade flecked with neighbour tones */
+      /* Fleck tile: heather, a base shade flecked with neighbour tones */
       function fleckTile(baseHex, flecks, seed) {
         const W = 240,
           H = 260;
@@ -758,7 +758,7 @@
           `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}'><rect width='${W}' height='${H}' fill='${baseHex}'/>${dots}</svg>`,
         );
       }
-      /* Halo tile — texturized DTY: every strand carries a soft halo */
+      /* Halo tile: texturized DTY, every strand carries a soft halo */
       function haloTile(hex, seed) {
         const W = 240,
           H = 280;
@@ -778,7 +778,7 @@
             `<filter id='haloC' x='-20%' y='-40%' width='140%' height='180%'><feGaussianBlur stdDeviation='0.7'/></filter></defs>${shapes}</svg>`,
         );
       }
-      /* Barber twist — two plies at an angle, each shaded like its own cylinder */
+      /* Barber twist: two plies at an angle, each shaded like its own cylinder */
       function barberShading(hexA, hexB, stripeW, angleDeg) {
         const period = 2 * stripeW;
         const stops = [];
@@ -794,7 +794,7 @@
         );
         return `repeating-linear-gradient(${angleDeg}deg, ${stops.join(", ")})`;
       }
-      /* Cross-wound cone — the physical package, as inline SVG */
+      /* Cross-wound cone: the physical package, as inline SVG */
       function coneSVG(colors, seed, opts = {}) {
         const uid = seed.replace(/[^a-z0-9]/gi, "");
         const rng = mulberry32(hashSeed(seed));
@@ -895,11 +895,11 @@
         {
           id: "00",
           cat: "solid",
-          name: "Current — wound rows",
+          name: "Current: wound rows",
           code: "65",
           hex: "#E91E63",
           spec: "Shade 65 · E91E63 · 150D DTY",
-          note: "The engine live on the site today — cylinder rows, ply-twist hairlines, fiber grain. Reference point for everything below.",
+          note: "The engine live on the site today: cylinder rows, ply-twist hairlines, fiber grain. Reference point for everything below.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -936,7 +936,7 @@
           code: "71D",
           hex: "#1B5E20",
           spec: "Shade 71D · 1B5E20 · 300D cone",
-          note: "Two strand families at ±11° — the X-wind of a real cross-wound cone, flattened onto the card.",
+          note: "Two strand families at ±11° form the X-wind of a real cross-wound cone, flattened onto the card.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -964,7 +964,7 @@
           code: "60",
           hex: "#4DD0E1",
           spec: "Shade 60 · 4DD0E1 · 50 / 150 / 400 / 1200D",
-          note: "One shade across four deniers. Strand height scales with denier — 5px at 50D reads like silk, 28px at 1200D reads like rope.",
+          note: "One shade across four deniers. Strand height scales with denier: 5px at 50D reads like silk, 28px at 1200D reads like rope.",
           render(art) {
             const rows = [
               ["50D", 5, 0.5],
@@ -1000,7 +1000,7 @@
           hex: "#4DD0E1",
           dotCss: "linear-gradient(135deg,#4DD0E1,#006064)",
           spec: "Shades 60 → 64 · ombré · 200D",
-          note: "A single dye-bath gradient — light crown to deep base — with the same wound rows riding over it.",
+          note: "A single dye-bath gradient (light crown to deep base) with the same wound rows riding over it.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -1047,7 +1047,7 @@
           code: "Nat",
           hex: "#E7DCC4",
           spec: "Natural · undyed · Ne 20 ring-spun",
-          note: "Undyed cotton with slub knots and stray fibers — thick-thin irregularities, no two rows alike.",
+          note: "Undyed cotton with slub knots and stray fibers: thick-thin irregularities, no two rows alike.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -1088,7 +1088,7 @@
           hex: "#1B5E20",
           dotCss: "linear-gradient(135deg,#1B5E20,#AED581)",
           spec: "71D solid + 69ND melange · cross-wound cone",
-          note: "The physical package — cross-wound cone, volume-lit, floor shadow. Hero-grade art for the yarn pages.",
+          note: "The physical package: cross-wound cone, volume-lit, floor shadow. Hero-grade art for the yarn pages.",
           render(art) {
             const wrap = document.createElement("div");
             wrap.className = "cones";
@@ -1105,7 +1105,7 @@
           code: "93N",
           hex: "#546E7A",
           spec: "Shade 93N · 546E7A · 100D heather",
-          note: "A base shade flecked with two neighbour tones — the heather look on a melange base.",
+          note: "A base shade flecked with two neighbour tones, the heather look on a melange base.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -1128,7 +1128,7 @@
           hex: "#EF5350",
           dotCss: "linear-gradient(135deg,#EF5350,#FFCDD2)",
           spec: "Shades 97L / 98L · two-ply · 120D",
-          note: "Two plies twisted at 38°, each shaded like its own cylinder — the barber-pole wind.",
+          note: "Two plies twisted at 38°, each shaded like its own cylinder: the barber-pole wind.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -1150,7 +1150,7 @@
           code: "96",
           hex: "#FF9800",
           spec: "Shade 96 · FF9800 · 300D texturized",
-          note: "Texturized DTY bulk — every strand carries a soft halo, edges fuzzy like real bulked yarn.",
+          note: "Texturized DTY bulk: every strand carries a soft halo, edges fuzzy like real bulked yarn.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -1171,7 +1171,7 @@
           code: "88",
           hex: "#1A237E",
           spec: "Shade 88 · 1A237E · ring-dyed · 250D",
-          note: "Ring-dyed indigo — dye sits at the rim while the core stays light. Dark edges, light heart.",
+          note: "Ring-dyed indigo: dye sits at the rim while the core stays light. Dark edges, light heart.",
           render(art) {
             const s = document.createElement("div");
             s.className = "swatch";
@@ -1195,7 +1195,7 @@
           dotCss:
             "linear-gradient(90deg,#FFA500,#FFEB3B,#B2EBF2,#EC407A,#43A047,#1A237E)",
           spec: "Card page 7 · 25 shades · 150D",
-          note: "Card page 7 wound edge to edge — the texture at full-spectrum scale, every code legible.",
+          note: "Card page 7 wound edge to edge: the texture at full-spectrum scale, every code legible.",
           render(art) {
             const run = document.createElement("div");
             run.className = "cardrun";

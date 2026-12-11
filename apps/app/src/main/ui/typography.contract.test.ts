@@ -175,7 +175,7 @@ test("the type scale keeps body at 15px on both form factors", () => {
 
   // One body size everywhere: phones no longer grow it to 16px, which would
   // put phone and wide text on two different rhythms. The token is declared
-  // exactly once, so no phone media block — first, second or future — can
+  // exactly once, so no phone media block (first, second or future) can
   // override it.
   expect(
     globals.split("--text-body:").length - 1,

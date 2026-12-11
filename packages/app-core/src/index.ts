@@ -1,10 +1,10 @@
 /**
- * @kataria-syntex/app-core — the business core shared by every shell
+ * @kataria-syntex/app-core: the business core shared by every shell
  * (web + Electron + the Capacitor Android shell, all in apps/app).
  *
  * Owns: the API client, zustand stores, session read cache + network
  * reachability, error copy, toasts (sink-based), and page-cache invalidation.
- * Renders nothing and touches no DOM — shells configure it at boot via
+ * Renders nothing and touches no DOM; shells configure it at boot via
  * configureCore(adapter) (see adapter.ts).
  */
 

@@ -249,7 +249,7 @@ function IngredientInputs({
             data-placeholder={!scaled ? "" : undefined}
             aria-live="polite"
           >
-            <span>{scaled?.value ?? "—"}</span>
+            <span>{scaled?.value ?? "-"}</span>
             <span className="draft-derived-unit">
               {scaled?.unit ?? (batchKg === null ? "Set batch weight" : "")}
             </span>
@@ -1058,7 +1058,7 @@ export function ColorRecipeForm({
                       </span>
                     </>
                   ) : (
-                    "—"
+                    "-"
                   )}
                 </span>
               </div>

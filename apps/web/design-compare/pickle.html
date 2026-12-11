@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wound-yarn shade rendering — 12 variants</title>
+    <title>Wound-yarn shade rendering | 12 variants</title>
     <style>
       /* Self-hosted woff2, embedded as data URIs so this file opens from disk. */
       @font-face {
@@ -406,10 +406,10 @@
     <div class="wrap">
       <header class="top">
         <p class="kicker">apps/web · shade texture · compare</p>
-        <h1>One yarn wound edge to edge — twelve ways.</h1>
+        <h1>One yarn wound edge to edge, twelve ways.</h1>
         <p class="lede">
           The live shade card uses variant <b>A</b>. Every card below renders
-          the same yarn: same strand shading, same grain, same drift — different
+          the same yarn: same strand shading, same grain, same drift, different
           technique. Change the strand height and the shade in the bar; each
           variant re-renders itself. Chips are a fixed test set (light, dark,
           saturated, and two melanges) so variants stay comparable.
@@ -443,14 +443,14 @@
           <b>Reading a card:</b> 58/60L test the highlight (does it clip to
           white?), 63/68 test the press-shadow (does the groove go muddy?), 64R
           and 88LD test whether multi-color reads as one thread or as stripes.
-          Scratch page — deleted once you pick.
+          Scratch page, deleted once you pick.
         </p>
       </footer>
     </div>
 
     <script>
       /* ==================================================================
-         Colour maths — mirrors src/components/shade/woven.ts
+         Colour maths: mirrors src/components/shade/woven.ts
          ================================================================== */
       const cl = (v) => Math.max(0, Math.min(255, Math.round(v)));
       function hex2rgb(hex) {
@@ -486,7 +486,7 @@
       }
 
       /* ==================================================================
-         Deterministic noise — stable per shade, no Math.random
+         Deterministic noise: stable per shade, no Math.random
          ================================================================== */
       function hashSeed(input) {
         let h = 0x811c9dc5;
@@ -509,7 +509,7 @@
       const seedOf = (s) =>
         typeof s === "number" ? s >>> 0 : hashSeed(String(s));
 
-      /** Continuous-thread walker — port of src/components/shade/thread.ts */
+      /** Continuous-thread walker: port of src/components/shade/thread.ts */
       function threadRows({ paletteLength, rowWidths, baseLen, seed }) {
         if (paletteLength <= 0 || baseLen <= 0) return rowWidths.map(() => []);
         const rng = mulberry32(seedOf(seed));
@@ -573,7 +573,7 @@
       const svgUrl = (svg) =>
         `url("data:image/svg+xml,${encodeURIComponent(svg.replace(/\s{2,}/g, " "))}")`;
 
-      /** White/black crown light over flat colors — works over any palette. */
+      /** White/black crown light over flat colors, works over any palette. */
       function crownLight(rowHeight, damp = 1, rows = JIT.length) {
         const stops = [];
         for (let r = 0; r < rows; r += 1) {
@@ -665,7 +665,7 @@
          Variants
          ================================================================== */
 
-      /* --- A. Cylinder rows — what ships today (woven.ts port) --------- */
+      /* --- A. Cylinder rows: what ships today (woven.ts port) --------- */
       function vCylinder(sw, colors, rowHeight, seed) {
         reset(sw);
         if (colors.length === 1) {
@@ -711,7 +711,7 @@
         });
       }
 
-      /* --- B. SVG strand field — organic row edges via displacement ---- */
+      /* --- B. SVG strand field: organic row edges via displacement ---- */
       function vSvgField(sw, colors, rowHeight, seed) {
         reset(sw);
         const W = 300;
@@ -762,7 +762,7 @@
         });
       }
 
-      /* --- C. Canvas fiber simulation — drawn fibre by fibre ----------- */
+      /* --- C. Canvas fiber simulation: drawn fibre by fibre ----------- */
       function vCanvas(sw, colors, rowHeight, seed) {
         reset(sw);
         const cv = document.createElement("canvas");
@@ -824,7 +824,7 @@
         ctx.fillRect(0, 0, w, rowHeight * 1.4);
       }
 
-      /* --- D. Plain weave — warp over weft, alternating ---------------- */
+      /* --- D. Plain weave: warp over weft, alternating ---------------- */
       function vWeave(sw, colors, rowHeight, seed) {
         reset(sw);
         const cell = Math.max(5, Math.round(rowHeight * 1.5));
@@ -881,7 +881,7 @@
         });
       }
 
-      /* --- E. Bouclé / slub — looped nubs --------------------------- */
+      /* --- E. Bouclé / slub: looped nubs --------------------------- */
       function vBoucle(sw, colors, rowHeight, seed) {
         reset(sw);
         const L = Math.max(6, rowHeight * 2.3);
@@ -909,7 +909,7 @@
         });
       }
 
-      /* --- F. Heather melange — fibre-scale colour blend -------------- */
+      /* --- F. Heather melange: fibre-scale colour blend -------------- */
       function vHeather(sw, colors, rowHeight, seed) {
         reset(sw);
         const W = 260;
@@ -944,7 +944,7 @@
         });
       }
 
-      /* --- G. Braid — two plies crossing over and under --------------- */
+      /* --- G. Braid: two plies crossing over and under --------------- */
       function vBraid(sw, colors, rowHeight, seed) {
         reset(sw);
         const cell = Math.max(6, Math.round(rowHeight * 1.9));
@@ -999,7 +999,7 @@
         });
       }
 
-      /* --- H. Wound cake — the yarn as an object ---------------------- */
+      /* --- H. Wound cake: the yarn as an object ---------------------- */
       function vCone(sw, colors, rowHeight, seed) {
         reset(sw);
         const c = colors[0];
@@ -1069,7 +1069,7 @@
         });
       }
 
-      /* --- I. Flock / velvet — dense short fibre, no hard groove ------ */
+      /* --- I. Flock / velvet: dense short fibre, no hard groove ------ */
       function vFlock(sw, colors, rowHeight, seed) {
         reset(sw);
         const S = 84;
@@ -1105,7 +1105,7 @@
         });
       }
 
-      /* --- J. Hank winding — strands run shallow across the band ------ */
+      /* --- J. Hank winding: strands run shallow across the band ------ */
       function vHank(sw, colors, rowHeight, seed) {
         reset(sw);
         const sw0 = Math.max(6, rowHeight * 2.6);
@@ -1135,7 +1135,7 @@
         });
       }
 
-      /* --- K. Lustrous filament — hard specular + anisotropy -------- */
+      /* --- K. Lustrous filament: hard specular + anisotropy -------- */
       function vLuster(sw, colors, rowHeight, seed) {
         reset(sw);
         const P = [
@@ -1177,7 +1177,7 @@
         });
       }
 
-      /* --- L. Cloud melange — fibre blend + low-frequency depth ------- */
+      /* --- L. Cloud melange: fibre blend + low-frequency depth ------- */
       function vCloud(sw, colors, rowHeight, seed) {
         reset(sw);
         const pal =
@@ -1238,7 +1238,7 @@
           name: "Cylinder rows",
           tags: ["pure CSS", "ships today"],
           fn: vCylinder,
-          note: "The live engine, lifted out of woven.ts: every row is a cylinder lit from above, plus ply twist, luminance drift and grain. Melange is one continuous thread split into segments along each row — reads as stripes on close looks. Hard, mathematically straight row edges.",
+          note: "The live engine, lifted out of woven.ts: every row is a cylinder lit from above, plus ply twist, luminance drift and grain. Melange is one continuous thread split into segments along each row, so it reads as stripes on close looks. Hard, mathematically straight row edges.",
         },
         {
           n: "B",
@@ -1252,21 +1252,21 @@
           name: "Canvas fibre simulation",
           tags: ["<canvas>", "drawn"],
           fn: vCanvas,
-          note: "No gradients — each strand is filled, shaded, then drawn fibre by fibre along its length with per-fibre colour and lightness jitter, plus a fly-away halo on the top strand. The most photographic of the set and the only one that can carry real per-fibre randomness. Costs a repaint on every shade/strand change.",
+          note: "No gradients: each strand is filled, shaded, then drawn fibre by fibre along its length with per-fibre colour and lightness jitter, plus a fly-away halo on the top strand. The most photographic of the set and the only one that can carry real per-fibre randomness. Costs a repaint on every shade/strand change.",
         },
         {
           n: "D",
           name: "Plain weave",
           tags: ["conic mask", "cross-wound"],
           fn: vWeave,
-          note: "Warp and weft as two crossing strands, each masked with a checkerboard so one passes over the other and they alternate. Reads as woven tape or knitted ground rather than a wound band — the honest choice for a product shot of knit fabric, wrong for a shade card wound edge to edge.",
+          note: "Warp and weft as two crossing strands, each masked with a checkerboard so one passes over the other and they alternate. Reads as woven tape or knitted ground rather than a wound band: the honest choice for a product shot of knit fabric, wrong for a shade card wound edge to edge.",
         },
         {
           n: "E",
           name: "Bouclé / slub",
           tags: ["loop loops", "nubby"],
           fn: vBoucle,
-          note: "Two offset layers of loop gradients standing in for slub nubs, with a shadow ring around every loop so the field reads as airy and hairy. Use for textured novelty yarns only — it is the least accurate for smooth embroidery thread, but it is the only one that looks soft-touch at a glance.",
+          note: "Two offset layers of loop gradients standing in for slub nubs, with a shadow ring around every loop so the field reads as airy and hairy. Use for textured novelty yarns only; it is the least accurate for smooth embroidery thread, but it is the only one that looks soft-touch at a glance.",
         },
         {
           n: "F",
@@ -1280,42 +1280,42 @@
           name: "Two-ply braid",
           tags: ["conic mask", "ply"],
           fn: vBraid,
-          note: "Two plies crossing at ±42°, checker-masked so they trade over and under, with fibre hairlines along each ply and a directional sheen. The look of a braided cord — right for rope, cable and heavy fancy yarns, wrong for a fine shade swatch.",
+          note: "Two plies crossing at ±42°, checker-masked so they trade over and under, with fibre hairlines along each ply and a directional sheen. The look of a braided cord: right for rope, cable and heavy fancy yarns, wrong for a fine shade swatch.",
         },
         {
           n: "H",
           name: "Wound cake",
           tags: ["SVG object", "not a flat swatch"],
           fn: vCone,
-          note: "The yarn as an object rather than a swatch: a cake wound edge to edge, sagging arcs, round ends, a cast shadow and a loose end running off. Same band the physical shade card carries — but with volume. Arcs cycle the palette, so melanges show as bands.",
+          note: "The yarn as an object rather than a swatch: a cake wound edge to edge, sagging arcs, round ends, a cast shadow and a loose end running off. Same band the physical shade card carries, but with volume. Arcs cycle the palette, so melanges show as bands.",
         },
         {
           n: "I",
           name: "Flock / velvet",
           tags: ["dense fibre", "matte"],
           fn: vFlock,
-          note: "Hundreds of short fibres at random angles per tile, three tones deep, with only a faint crown band and no hard groove. Kills the plastic sheen of flat gradients and looks matte and plush — the most modern of the set, at the cost of a bigger tile.",
+          note: "Hundreds of short fibres at random angles per tile, three tones deep, with only a faint crown band and no hard groove. Kills the plastic sheen of flat gradients and looks matte and plush: the most modern of the set, at the cost of a bigger tile.",
         },
         {
           n: "J",
           name: "Hank winding",
           tags: ["diagonal strands"],
           fn: vHank,
-          note: "Strands run shallow across the band the way yarn sits in an untwisted hank, with tie bands every few strands. Wider, calmer rows than A — good for a wide hero band or a large print, too loose for a small chip.",
+          note: "Strands run shallow across the band the way yarn sits in an untwisted hank, with tie bands every few strands. Wider, calmer rows than A: good for a wide hero band or a large print, too loose for a small chip.",
         },
         {
           n: "K",
           name: "Lustrous filament",
           tags: ["hard specular", "poly sheen"],
           fn: vLuster,
-          note: "A narrow blown-out specular line per strand, deep trough, anisotropic streaks along the fibre and a few sparkle points, plus one diagonal sheen across the whole band. This is what polyester and viscose embroidery thread actually does under a light — the most 'photographed' look, and it flatters dark shades.",
+          note: "A narrow blown-out specular line per strand, deep trough, anisotropic streaks along the fibre and a few sparkle points, plus one diagonal sheen across the whole band. This is what polyester and viscose embroidery thread actually does under a light: the most 'photographed' look, and it flatters dark shades.",
         },
         {
           n: "L",
           name: "Cloud melange",
           tags: ["fibre + low frequency"],
           fn: vCloud,
-          note: "F's fibre blend, then soft palette-coloured clouds over the top in soft-light, then twist and a vignette. Colours vary slowly across the field instead of per pixel, so it reads as depth inside the yarn rather than noise — the softest, most premium melange here.",
+          note: "F's fibre blend, then soft palette-coloured clouds over the top in soft-light, then twist and a vignette. Colours vary slowly across the field instead of per pixel, so it reads as depth inside the yarn rather than noise: the softest, most premium melange here.",
         },
       ];
 

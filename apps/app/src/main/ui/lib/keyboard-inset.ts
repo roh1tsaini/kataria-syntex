@@ -32,7 +32,7 @@ let state: KeyboardInsetState = {
   visibleBottom: typeof window !== "undefined" ? window.innerHeight : 0,
 };
 
-/** Last applied host sample — identical samples never re-run the DOM work. */
+/** Last applied host sample: identical samples never re-run the DOM work. */
 let lastSample: KeyboardInsetSample | null = null;
 let dispose: (() => void) | null = null;
 
@@ -119,7 +119,7 @@ export function computeSheetKeyboardAdjustment(
 // ── page-level field reveal ───────────────────────────────────────────────────
 
 /** Breathing room between the focused field and the keyboard (or the pinned
- *  save bar) — the `--space-3` step of the design scale. */
+ *  save bar): the `--space-3` step of the design scale. */
 const FIELD_CLEARANCE = 12;
 
 /** Fields inside floating islands are lifted by the island's own keyboard
@@ -186,7 +186,7 @@ function bottomClearance(scroller: HTMLElement): number {
   return (pinned ? rect.height : 0) + FIELD_CLEARANCE;
 }
 
-/** The line content keeps clear of at the scroller's top — the floating
+/** The line content keeps clear of at the scroller's top: the floating
  *  phone header, drawn by the scroller's own scroll-padding-top. */
 function topClearance(scroller: HTMLElement): number {
   const px = Number.parseFloat(
@@ -338,7 +338,7 @@ function applySample(sample: KeyboardInsetSample): void {
 /** Subscribes once and wires the shared keyboard state into the document: the
  *  `--keyboard-inset` and safe-area variables, the animation flag sheet CSS
  *  keys off, and the page-level nudge that keeps the focused field visible.
- *  Returns the teardown; the app never calls it — the subscription lives as
+ *  Returns the teardown, which the app never calls: the subscription lives as
  *  long as the process. */
 export function initKeyboardInset(): () => void {
   if (dispose) return dispose;

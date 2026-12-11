@@ -131,8 +131,8 @@ function resolvedColor(token: string): string | undefined {
     .getPropertyValue(token)
     .trim();
   // The color tokens register as `<color>`, so the browser computes them to a
-  // color the shell can normalize directly — no element needed in the common
-  // case. A probe stays only for tokens that do not compute to a color.
+  // color the shell can normalize directly, with no element needed in the
+  // common case. A probe stays only for tokens that do not compute to a color.
   if (COLOR_VALUE.test(value)) {
     const direct = normalizeColorHex(value);
     if (direct) return direct;

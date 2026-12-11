@@ -191,7 +191,7 @@ type Surfaces = {
   radius: number;
   views: Map<string, AccountView>;
   /** The floating attach card, created on the first real tab presentation
-   *  (see ensureOverlay) — a launch that never opens the tab never pays for
+   *  (see ensureOverlay), so a launch that never opens the tab never pays for
    *  that renderer. Null until then. */
   overlay: WebContentsView | null;
   overlayReady: boolean;
@@ -511,7 +511,7 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
     try {
       view.webContents.close();
     } catch {
-      // Already gone — nothing left to leak.
+      // Already gone, nothing left to leak.
     }
     return null;
   }
@@ -896,8 +896,8 @@ function setTabPresentation(
     if (surfaces) surfaces.id = presentation.id;
   }
   const s = surfaces ?? createSurfaces(win, presentation.id);
-  // A real tab can show the attach card, so its renderer starts here — while
-  // the tab and its guest are still loading — instead of at every launch.
+  // A real tab can show the attach card, so its renderer starts here while
+  // the tab and its guest are still loading, instead of at every launch.
   ensureOverlay(s);
   // Messages arrive in order, but a stale one must never reshow a view a
   // newer one hid.
@@ -1221,7 +1221,7 @@ async function renderPdf(html: string, job: ShareJob): Promise<Buffer> {
   job.pdfWindow = pdfWindow;
   pdfWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   // Same guard as the hidden print window: the sheet may load only its own
-  // data URL — no navigation, frame navigation or redirect may leave it.
+  // data URL: no navigation, frame navigation or redirect may leave it.
   // The intended URL is allowed explicitly so the guard can be attached
   // before the load it must not block.
   const pdfTarget = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
@@ -1511,7 +1511,7 @@ type FileInputTarget = { objectId: string } | { backendNodeId: number };
 
 /** The input's `accept` value: the string when the attribute is present,
  *  null when a successful describe verifiably shows it absent, and
- *  undefined when the describe could not be read — the caller fails
+ *  undefined when the describe could not be read, and the caller fails
  *  closed on undefined instead of handing PDFs to an unverified input. */
 async function inputAccept(
   dbg: Debugger,
@@ -2256,7 +2256,7 @@ export function closeWhatsApp(): void {
     if (overlay && winAlive) s.win.contentView.removeChildView(overlay);
     // A window teardown can destroy the card's contents between the check and
     // the call, and `close()` throws on destroyed contents instead of
-    // reporting it — the same guarded shape the account views close with.
+    // reporting it, the same guarded shape the account views close with.
     const overlayContents = overlay?.webContents;
     if (overlayContents)
       void Promise.resolve()

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { threadRows } from "@/components/shade/thread";
 
 /**
- * Wound-yarn swatch texture — the physical shade card, translated to CSS.
+ * Wound-yarn swatch texture: the physical shade card, translated to CSS.
  *
  * A shade renders as strands of dyed yarn wound edge to edge: every row is
  * shaded like a cylinder lit from above (highlight on the crown, body in the
@@ -10,7 +10,7 @@ import { threadRows } from "@/components/shade/thread";
  * one), then finished with a fine ply twist and a fiber-grain overlay so the
  * field reads as thread, not paint. Multi-color (melange) yarn is one
  * continuous thread carrying its palette in order along its length, so each
- * row is split into color segments along the row (thread.ts) — the same
+ * row is split into color segments along the row (thread.ts), the same
  * thread the cone winds, seeded stable per shade.
  */
 
@@ -47,7 +47,7 @@ function shift(hex: string, amount: number): string {
 
 /**
  * Per-strand luminance jitter, cycling every 8 rows. Real wound yarn never
- * repeats with machine regularity — each strand catches the light slightly
+ * repeats with machine regularity: each strand catches the light slightly
  * differently. Deterministic, so server and client render identically.
  */
 const ROW_JITTER = [0.05, -0.03, 0.015, -0.055, 0.03, -0.02, 0.04, -0.015];
@@ -62,7 +62,7 @@ const PROFILE: Array<[number, number]> = [
   [1, -0.38],
 ];
 
-/* Melange thread tile — bigger than any swatch instance, so it paints
+/* Melange thread tile: bigger than any swatch instance, so it paints
    edge to edge without repeating mid-swatch. */
 const TILE_W = 240;
 const TILE_ROWS = 28;
@@ -106,7 +106,7 @@ export function yarnBackground(
     return result;
   }
 
-  // Melange: one continuous thread walked across every row (thread.ts) —
+  // Melange: one continuous thread walked across every row (thread.ts),
   // palette-ordered segments along the row, seeded stable per shade. Flat
   // hues go in the tile; the cylinder shading rides on top as white/black
   // light so it works over varying colors.

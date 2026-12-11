@@ -3,7 +3,7 @@ import { jobSendExpectedReturnKg } from "./job-work-core";
 import type { SharedJobChallan } from "./shared-documents";
 
 const escape = (value: string | number | null) =>
-  String(value ?? "—").replace(
+  String(value ?? "-").replace(
     /[&<>"']/g,
     (char) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
@@ -23,7 +23,7 @@ function challanTable(send: SharedJobChallan, perBatch: boolean) {
   const planned = send.rows
     .map(
       (row, index) =>
-        `<tr><td>${index + 1}</td><td>${escape(row.cones)}</td><td>${escape(row.colorName ?? "Not planned")}</td>${hasPlans ? `<td>${row.plannedKg != null ? `${fmtKg(row.plannedKg)} kg` : "—"}</td><td>${escape(row.deliveryPartyName ?? null)}</td>` : ""}</tr>`,
+        `<tr><td>${index + 1}</td><td>${escape(row.cones)}</td><td>${escape(row.colorName ?? "Not planned")}</td>${hasPlans ? `<td>${row.plannedKg != null ? `${fmtKg(row.plannedKg)} kg` : "-"}</td><td>${escape(row.deliveryPartyName ?? null)}</td>` : ""}</tr>`,
     )
     .join("");
   return `${measured}<table><caption>Planned cone groups</caption><thead><tr><th>Group</th><th>Cones</th><th>Color</th>${hasPlans ? "<th>Planned kg</th><th>Delivery</th>" : ""}</tr></thead><tbody>${planned}</tbody></table><p class="terms">Weights and bags are recorded for the whole send; individual groups have not been weighed separately.</p>`;
@@ -51,7 +51,7 @@ function challanCopy(
       <p><strong>To: ${escape(send.workerName)}</strong><br>${escape(send.workerAddress)}<br>GSTIN: ${escape(send.workerGstin)}</p>
     </div>
     <p>Owner: ${escape(send.ownerName)}${send.allowanceKg ? ` · Expected return (incl. +${fmtKg(send.allowanceKg)} kg allowance): ${fmtKg(jobSendExpectedReturnKg(send.netKg, send.allowanceKg))} kg` : ""}</p>${table}
-    <p>Tube tare: ${send.tubeTare ? `${escape(send.tubeTare.name)} · ${send.tubeTare.grams} g each` : "—"}<br>Bag tare: ${send.bagTare ? `${escape(send.bagTare.name)} · ${send.bagTare.grams} g each` : "—"}${send.manualLess ? "<br>Tare entered manually" : ""}</p>
+    <p>Tube tare: ${send.tubeTare ? `${escape(send.tubeTare.name)} · ${send.tubeTare.grams} g each` : "-"}<br>Bag tare: ${send.bagTare ? `${escape(send.bagTare.name)} · ${send.bagTare.grams} g each` : "-"}${send.manualLess ? "<br>Tare entered manually" : ""}</p>
     ${send.remarks ? `<p>Remarks: ${escape(send.remarks)}</p>` : ""}
     ${send.companyTerms ? `<p class="terms">${escape(send.companyTerms)}</p>` : ""}
     <footer><span>Issued by ${escape(send.byName)}</span><span>Receiver signature</span></footer>

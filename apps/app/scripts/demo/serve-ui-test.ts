@@ -2,7 +2,7 @@
  * Static demo server for the Playwright UI suite.
  *
  * `vite --mode demo` serves the sample-data app as about 250 unbundled ES
- * modules — 16.5 MB per page load — and building that module graph is the
+ * modules (16.5 MB per page load), and building that module graph is the
  * largest cost in every UI journey. This server builds the identical demo
  * bundle once into `dist-demo/` and serves those bytes instead: one document,
  * a handful of content-hashed chunks and the assets they name. `vite.config.ts`

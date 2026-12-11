@@ -16,14 +16,14 @@ export type JobReconciliationPrintView = {
 
 function signedPrintKg(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value))
-    return "—";
+    return "-";
   if (value === 0) return "0.000";
   return `${value > 0 ? "+" : ""}${printKg(value)}`;
 }
 
 function kgOrDash(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value))
-    return "—";
+    return "-";
   return printKg(value);
 }
 
@@ -57,7 +57,7 @@ export function jobReconciliationHtml(
   view: JobReconciliationPrintView,
 ): string {
   const { statement, firm, printedAt } = view;
-  const title = `Job work reconciliation — ${statement.workerName} (${statement.month})`;
+  const title = `Job work reconciliation: ${statement.workerName} (${statement.month})`;
   const partyMeta = joinFilled(
     [statement.workerShortCode, statement.workerCity],
     " · ",
@@ -66,7 +66,7 @@ export function jobReconciliationHtml(
     statement.dyerComparison.dyerInvoiceNos ||
     (statement.detectedInvoices.length > 0
       ? statement.detectedInvoices.join(", ")
-      : "—");
+      : "-");
 
   const qualityRows =
     statement.qualities.length > 0
@@ -105,8 +105,8 @@ export function jobReconciliationHtml(
     ? `<section class="comparison">
         <strong>Worker report comparison (weights only)</strong>
         <div class="comparison-grid">
-          <div>Worker report No.: ${escapeHtml(comparison.dyerReportNo ?? "—")}</div>
-          <div>Worker invoice No.: ${escapeHtml(comparison.dyerInvoiceNos ?? "—")}</div>
+          <div>Worker report No.: ${escapeHtml(comparison.dyerReportNo ?? "-")}</div>
+          <div>Worker invoice No.: ${escapeHtml(comparison.dyerInvoiceNos ?? "-")}</div>
           <div>Oil / chemical (kg): ${kgOrDash(comparison.dyerOilKg)}</div>
           <div>Opening (worker / difference): ${signedPrintKg(comparison.dyerOpeningKg)} / ${signedPrintKg(comparison.differences.openingKg)}</div>
           <div>Out (worker / difference): ${kgOrDash(comparison.dyerOutKg)} / ${signedPrintKg(comparison.differences.outKg)}</div>
@@ -143,7 +143,7 @@ export function jobReconciliationHtml(
                     <td>${escapeHtml(printLongDate(send.date))}</td>
                     <td>${escapeHtml(send.number)}</td>
                     <td>${escapeHtml(send.quality)}</td>
-                    <td>${escapeHtml(send.lotNo ?? "—")}</td>
+                    <td>${escapeHtml(send.lotNo ?? "-")}</td>
                     <td class="num">${printKg(send.netKg)}</td>
                     <td class="num">${kgOrDash(send.allowanceKg)}</td>
                     <td class="num">${printKg(send.expectedReturnKg)}</td>
@@ -188,10 +188,10 @@ export function jobReconciliationHtml(
                 .map(
                   (ret) => `<tr>
                     <td>${escapeHtml(printLongDate(ret.date))}</td>
-                    <td>${escapeHtml(ret.challanNo ?? "—")}</td>
-                    <td>${escapeHtml(ret.workerInvoiceNo ?? "—")}</td>
+                    <td>${escapeHtml(ret.challanNo ?? "-")}</td>
+                    <td>${escapeHtml(ret.workerInvoiceNo ?? "-")}</td>
                     <td>${escapeHtml(ret.quality)}</td>
-                    <td>${escapeHtml(joinFilled([ret.shadeLabel, ret.lotNo], " · ") || "—")}</td>
+                    <td>${escapeHtml(joinFilled([ret.shadeLabel, ret.lotNo], " · ") || "-")}</td>
                     <td>${escapeHtml(ret.sendNumbers.join(", ") || "Needs matching")}</td>
                     <td class="num">${ret.netKg === null ? "Unweighed" : printKg(ret.netKg)}</td>
                     <td class="num">${kgOrDash(ret.gainKg)}</td>
@@ -238,7 +238,7 @@ export function jobReconciliationHtml(
                   <td>${escapeHtml(item.shadeLabel ?? "All shades")}</td>
                   <td>${escapeHtml(item.kind === "shortage" ? "Goods shortage" : "Surplus gain")}</td>
                   <td class="num">${printKg(item.kg)}</td>
-                  <td>${escapeHtml(item.notes ?? "—")}</td>
+                  <td>${escapeHtml(item.notes ?? "-")}</td>
                 </tr>`,
               )
               .join("")}
@@ -264,10 +264,10 @@ export function jobReconciliationHtml(
     <section class="party-bar">
       <div>
         <strong>${escapeHtml(statement.workerName)}</strong>${partyMeta ? ` · ${escapeHtml(partyMeta)}` : ""}<br>
-        GSTIN: ${escapeHtml(statement.workerGstin || "—")}
+        GSTIN: ${escapeHtml(statement.workerGstin || "-")}
       </div>
       <div style="text-align:right">
-        <div>Worker challans: ${escapeHtml(statement.detectedChallans.join(", ") || "—")}</div>
+        <div>Worker challans: ${escapeHtml(statement.detectedChallans.join(", ") || "-")}</div>
         <div>Worker invoices: ${escapeHtml(invoicesLine)}</div>
       </div>
     </section>

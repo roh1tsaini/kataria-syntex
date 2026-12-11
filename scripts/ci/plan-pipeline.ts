@@ -777,7 +777,7 @@ function applyLiveRelease(
   if (live.kind === "missing") {
     draft.isRelease = true;
     notices.push(
-      "No live release found (404) — triggering initial native release.",
+      "No live release found (404), so this triggers the initial native release.",
     );
     return;
   }
@@ -785,7 +785,7 @@ function applyLiveRelease(
   const order = compareVersions(version, live.version);
   if (order < 0) {
     throw new PlanError(
-      `Live release v${live.version} is above repo version v${version} — refusing to publish a downgrade.`,
+      `Live release v${live.version} is above repo version v${version}: refusing to publish a downgrade.`,
     );
   }
   if (order > 0) {
@@ -794,7 +794,7 @@ function applyLiveRelease(
   }
   draft.isRelease = false;
   notices.push(
-    `App version ${version} is already live on R2 — skipping native desktop and Android packaging. Bump apps/app/package.json version to publish a native release.`,
+    `App version ${version} is already live on R2, so native desktop and Android packaging are skipped. Bump apps/app/package.json version to publish a native release.`,
   );
 }
 
@@ -854,7 +854,7 @@ export function assertPlanInputs(input: {
   assertVersion(input.minAppVersion, "minAppVersion");
   if (compareVersions(input.minAppVersion, input.appVersion) > 0) {
     throw new PlanError(
-      `minAppVersion (${input.minAppVersion}) is above version (${input.appVersion}) — bump version to the floor or above it.`,
+      `minAppVersion (${input.minAppVersion}) is above version (${input.appVersion}). Bump version to the floor or above it.`,
     );
   }
 }
@@ -885,7 +885,7 @@ export function computePlan(input: PlanInput): PipelinePlan {
   const notices: string[] = [];
   if (!explicit && input.changedFiles === null && event === "push") {
     notices.push(
-      "Changed files are unknown — running every validation and deploy lane.",
+      "Changed files are unknown, so every validation and deploy lane runs.",
     );
   }
 
@@ -1166,7 +1166,7 @@ export function resolveChangedFiles(
   };
   const unknown = (reason: string) => ({
     changedFiles: null,
-    notes: [`${reason} — falling back to every validation and deploy lane.`],
+    notes: [`${reason}. Falling back to every validation and deploy lane.`],
   });
 
   if (input.event === "push") {

@@ -249,7 +249,7 @@ export function toEntry(
   };
 }
 
-/** One live entry, shaped for the client — null when it is missing or binned. */
+/** One live entry, shaped for the client: null when it is missing or binned. */
 export async function readEntry(db: Db, id: string): Promise<RawEntry | null> {
   const rows = await db
     .select(joinedWithOwner)

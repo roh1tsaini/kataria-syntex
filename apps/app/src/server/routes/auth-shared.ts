@@ -40,7 +40,7 @@ export function buildDeviceMeta(c: AuthCtx): DeviceMeta {
       : platform === "android"
         ? DEVICE_LABELS.android
         : DEVICE_LABELS.desktop);
-  // These land verbatim in devices rows on unauthenticated endpoints —
+  // These land verbatim in devices rows on unauthenticated endpoints;
   // clamp them so a client can't store arbitrary-size strings (the devices
   // schema caps label at 100).
   return {
@@ -63,7 +63,7 @@ function isHttpsRequest(c: AuthCtx): boolean {
  * Client IP for rate-limit budgets.
  *
  * CF-Connecting-IP is set by Cloudflare's edge to the true client address
- * (not client-spoofable), so it is the only source used here —
+ * (not client-spoofable), so it is the only source used here;
  * X-Forwarded-For is spoofable and must never key a budget.
  */
 export function clientIp(c: AuthCtx): string {

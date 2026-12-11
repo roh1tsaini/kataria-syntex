@@ -1,5 +1,5 @@
 /**
- * Download/install progress bar — the maia Progress with a percent/size
+ * Download/install progress bar: the maia Progress with a percent/size
  * readout.
  *
  * The readout is percent and total size only. Transferred bytes and ETA were
@@ -34,7 +34,7 @@ export function ProgressBar({
       value={known ? clamped : null}
       className={cn(
         "w-full flex-col gap-1.5",
-        // Unknown size — an honest shimmer instead of a bar pinned at 0%.
+        // Unknown size, so an honest shimmer instead of a bar pinned at 0%.
         "[&_[data-slot=progress-indicator][data-indeterminate]]:w-2/5",
         "[&_[data-slot=progress-indicator][data-indeterminate]]:motion-safe:animate-[shimmer_var(--duration-loading)_var(--ease-linear)_infinite]",
         className,

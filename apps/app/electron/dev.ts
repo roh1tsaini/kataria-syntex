@@ -97,7 +97,7 @@ if (!(await waitForVite())) {
   await shutdown(1);
 }
 
-// Dev bundles for main/preload — deliberately without the KC_API_ORIGIN
+// Dev bundles for main/preload, deliberately without the KC_API_ORIGIN
 // define, so the main process reads it at runtime and DEV routes API calls
 // to localhost:3000 (the packaging build in electron/build.ts bakes the
 // production origin instead).

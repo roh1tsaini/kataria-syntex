@@ -1,7 +1,7 @@
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 
 // The core identity (name, tagline, established year, location, phone,
-// email) comes from packages/shared — the single source of truth for
+// email) comes from packages/shared, the single source of truth for
 // company facts across the monorepo. Everything else lives here.
 const phoneDigits = COMPANY_DETAILS.phone.replace(/\D/g, "");
 
@@ -41,7 +41,7 @@ export const site = {
   /**
    * Machine-readable twin of `hours` for openStatus(): one entry per
    * weekday (index 0 = Sunday), open/close as 24h "HH:MM", null when
-   * closed all day. Edit both together — `hours` is display, this is logic.
+   * closed all day. Edit both together, because `hours` is display and this is logic.
    */
   schedule: [
     null,

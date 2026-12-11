@@ -411,7 +411,7 @@ function PackingBoxInputs({
             data-placeholder={metrics.netKg === null ? "" : undefined}
             aria-live="polite"
           >
-            <span>{metrics.netKg === null ? "—" : fmtKg(metrics.netKg)}</span>
+            <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
           {errors.net && <FieldError id={netErrorId}>{errors.net}</FieldError>}
@@ -784,7 +784,7 @@ export function PackingForm({
     ),
   );
   // `autoOpenDetails` arriving is a one-shot: the value it last took is state,
-  // so a repeated render — Concurrent mode, StrictMode, or a hidden Activity —
+  // so a repeated render (Concurrent mode, StrictMode, or a hidden Activity)
   // reaches the same answer without writing a ref during render.
   const [wasAutoOpen, setWasAutoOpen] = useState(autoOpenDetails);
   if (wasAutoOpen !== autoOpenDetails) {
@@ -1349,7 +1349,7 @@ export function PackingForm({
           <DateField
             label="Packing date"
             value={date}
-            description={`Financial year ${packingFy || "—"}`}
+            description={`Financial year ${packingFy || "-"}`}
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}
             required

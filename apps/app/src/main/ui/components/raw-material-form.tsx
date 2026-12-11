@@ -93,7 +93,7 @@ function trimNumber(value: number): string {
 }
 
 /** Parses a typed weight in the given unit; null when unusable. The kg
- *  result keeps at most 3 decimals — the stock unit's ceiling. */
+ *  result keeps at most 3 decimals, the stock unit's ceiling. */
 function toKg(
   text: string,
   unit: WeightUnit,

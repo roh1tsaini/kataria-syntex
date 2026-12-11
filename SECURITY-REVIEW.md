@@ -53,72 +53,72 @@ Evidence: [app routing](apps/app/src/server/worker.ts), [middleware](apps/app/sr
 
 Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (Workers, TiDB Starter Free, R2 Standard, Pingram) and [backlog.md](apps/app/backlog.md) (D1). They are published allowances, not measured usage or perpetual free guarantees.
 
-- **Shared Workers Free quota:** the website, internal app, shared-document viewer and status Worker share one account daily request allowance (exhaustion returns error 1027). Direct static-asset serving avoids script invocations, while any request reaching Worker code—including 401/404/429 responses—spends a request. Per-invocation CPU limits can fail individual requests independently.
+- **Shared Workers Free quota:** the website, internal app, shared-document viewer and status Worker share one account daily request allowance (exhaustion returns error 1027). Direct static-asset serving avoids script invocations, while any request reaching Worker code (including 401/404/429 responses) spends a request. Per-invocation CPU limits can fail individual requests independently.
 - **TiDB Starter Free:** one free MySQL-compatible instance without payment setup or paid scaling; quota exhaustion restricts new connections and throttles work. Confirm the actual account state privately; no dashboard settings have been inspected. [TiDB FAQ](https://docs.pingcap.com/tidbcloud/serverless-faqs/)
 - **D1 and R2:** website inquiries and planned diagnostics/status share account D1 read/write/storage limits (including index writes). R2 Standard has free Internet egress, while storage and operations beyond free allowances are billable; verify existing account usage and billing settings privately.
 - **No unlimited allowance:** there is no unlimited authenticated-user allowance on Workers Free. The goal is generous normal use, efficient requests and safeguards against compromised accounts. A new Worker, API subdomain, CORS rule, app-version header or secret embedded in a client bundle cannot create a separate account quota.
 
 ## Findings: access and authentication
 
-### S01 — Integration gap: account and role lifecycle
+### S01 - Integration gap: account and role lifecycle
 
 - [Session authority](apps/app/src/server/auth/session.ts) reads current user status, role, work role, permission version, device and session together. Every business route checks explicit work permissions (`stock.view`, `receipts.manage`, `orders.view`, `orders.manage`, `job_work.manage`, `job_work.settle`, `masters.manage`, `packing.manage`, `challans.manage`, `history.restore`, `pvc.manage`); business writes lock and recheck authority before changing stock.
 - [Staff management](apps/app/src/server/auth/staff.ts) restricts account creation, activation, role changes, disabling and administrative device revocation to the configured owner (and explicitly allowed Telegram administrators under [spec.md](apps/app/spec.md#telegram)). Role changes preserve sessions and immediately change server permissions.
 - [Owner setup](apps/app/src/server/auth/owner-login.ts) requires the configured private Telegram authority to select the original mobile account explicitly. An empty database may receive a pending owner account; public requests and row order never select Super Admin.
 - Remaining: complete live TiDB migration and runtime acceptance, finalize owner primary login, and verify packaged-shell cache isolation. The wider company model stays open in [backlog.md](apps/app/backlog.md).
 
-### S02 — Locally addressed: public registration retired
+### S02 - Locally addressed: public registration retired
 
 - Public staff registration and self-enrollment endpoints are retired; staff accounts are created and managed only by the owner (or allowed Telegram administrators) through [staff management](apps/app/src/server/auth/staff.ts).
 - Prepared cutover SQL preserves existing accounts, marks legacy accounts pending and revokes pre-cutover sessions. This migration has not been applied to a live database.
 
-### S03 — Locally addressed: password authentication removed
+### S03 - Locally addressed: password authentication removed
 
 - The composer mounts controlled owner, staff, enrollment, QR and session routes. Independent password login/change, identifier lookup, OTP request/verify and unrestricted signup helpers are removed.
 - Direct requests to the retired endpoints return 404 before database access. The shared client uses the replacement contracts; UI acceptance remains part of the current integration work.
 - Prepared migration SQL removes password hashes and the obsolete independent OTP table. Existing account records remain. A coordinated breaking-client rollout and release floor are still required; no version was changed by this work.
 
-### S04 — Locally addressed: password-hashing CPU exposure removed
+### S04 - Locally addressed: password-hashing CPU exposure removed
 
 - The Argon2 request path, hashing helper and unused dependency are removed with password authentication.
 - TOTP, authenticated encryption, admission proofs and database calls still need actual Workers Free CPU measurements. Local Web Crypto tests do not establish deployed CPU headroom.
 
-### S05 — Locally addressed: public account lookup removed
+### S05 - Locally addressed: public account lookup removed
 
 - Public sign-in starts a generic waiting request without looking up or disclosing the named account. The retired lookup endpoint cannot return existence or password status.
 - Account names, requested account details and staff selection are available only through Super Admin-protected APIs. Timing and deployed abuse behavior still require verification.
 
-### S06 — Reduced: anonymous delivery and victim lockout
+### S06 - Reduced: anonymous delivery and victim lockout
 
 - Staff SMS issuance requires an already approved account/device request, its private claim proof and current Super Admin authority. A supplied mobile number cannot independently trigger delivery.
 - Owner Telegram login codes require valid TOTP first; setup/recovery grants originate only from the configured private Telegram command. All delivery codes are short-lived and single-use.
 - Short send/guess limits remain. Owner-wide guess limits necessarily affect new owner sign-in during a sustained attack; existing authorized sessions are separate. Factory/shared-IP thresholds require measurement. Application limits cannot reserve the Worker account quota.
 
-### S07 — Locally implemented: independent Telegram delivery and deferred SMS
+### S07 - Locally implemented: independent Telegram delivery and deferred SMS
 
 - [Staff login](apps/app/src/server/auth/staff-login.ts) generates single-use OTPs for active owner-created staff accounts and exposes the identical code in the owner's protected central view and private Telegram group. A Telegram delivery failure keeps the central code valid until its original expiry and never rolls back or resends an uncertain message.
 - Email and SMS senders are deferred ([spec.md](apps/app/spec.md#deferred-email-and-sms)); no SMS or email provider is wired in the current server. If optional SMS is enabled later, keep one removable adapter with no fixed daily/monthly app quota and no paid fallback, after verifying India eligibility, remaining credit and zero-billing setup.
 
-### S08 — Locally implemented: session continuity, revocation and owner recovery
+### S08 - Locally implemented: session continuity, revocation and owner recovery
 
 - Sessions expire after 30 days of inactivity and renew with coalesced activity writes. Disabled users, revoked devices/sessions and expired credentials fail the authoritative join.
 - Role changes advance permission versions without signing out staff. Device revocation advances the target version so an earlier pending approval cannot revive after re-approval.
 - Owner recovery stages a replacement encrypted authenticator after private Telegram proof. Confirmation consumes the grant, activates the credential, advances permissions, revokes old owner tokens and creates the new session in one transaction. Existing credentials remain usable until confirmation.
 - Local tests cover replay and failed-claim/session-insert rollback. Live TiDB locking, returning inactive clients and shell storage behavior remain acceptance gaps. Telegram loss remains the accepted recovery dependency; no offline recovery codes are added.
 
-### S09 — Locally addressed: installation identity
+### S09 - Locally addressed: installation identity
 
 - Every new HTTP login request requires a bounded installation fingerprint. Device reuse is keyed by user plus installation ID; readable labels do not merge unrelated devices.
 - Stored request metadata is bound to approval and session creation. Fingerprints are metadata, never independent authorization proof.
 - Local tests cover separate allocations, immutable metadata, revoked devices and retirement of old tokens on explicit re-approval. Physical/native installation identity still needs verification.
 
-### S10 — Locally addressed: cookie mutation origin protection
+### S10 - Locally addressed: cookie mutation origin protection
 
 - [Global request protection](apps/app/src/server/lib/csrf.ts) rejects cookie-authenticated mutations without the exact app Origin or with cross-site Fetch Metadata. Native bearer requests omit cookies.
 - Cookie Secure follows the actual HTTPS request URL. The bounded JSON boundary validates content type, bytes and encoding before route/database work.
 - Local request tests cover rejection and accepted native/browser cases. Actual desktop cookie omission, deployed headers and shell-origin behavior remain rollout checks.
 
-### S11 — Locally implemented: scoped atomic authentication proofs
+### S11 - Locally implemented: scoped atomic authentication proofs
 
 - QR/manual codes bind the request, target, requesting installation and independent claim secret. Approval records the authorizing owner device/session plus both permission versions.
 - Claim rechecks current identities, owner pointer, device/session revocation, versions, expiry and immutable metadata under locks, then consumes the grant and creates the target session in one transaction.
@@ -127,7 +127,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ## Findings: abuse, hosting and database consumption
 
-### S12 — High: shared public quota cannot be reserved by application auth
+### S12 - High: shared public quota cannot be reserved by application auth
 
 - **Confirmed provider boundary.** Missing-cookie requests, invalid webhooks, health checks, errors and rate-limited responses still invoke the Worker. Even an early `401` spends a request.
 - **Recommended within the current $0/free-hostname constraint:** minimize exposed dynamic paths, make public pages assets, reject anonymous work cheaply, protect database/message operations and monitor account usage. This reduces exposure; it cannot guarantee staff availability under a deliberate distributed flood.
@@ -136,7 +136,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - WAF-blocked requests do not enter Worker request metrics. Built-in DDoS mitigation helps but is not a per-business reserved quota. [Metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/), [DDoS protection](https://developers.cloudflare.com/ddos-protection/managed-rulesets/http/)
 - Cloudflare Access is excluded from the proposed direction at the owner's request. A second account, proxy, VPN, paid plan or hosting move is not silently substituted.
 
-### S13 — Reduced: anonymous admission still consumes resources
+### S13 - Reduced: anonymous admission still consumes resources
 
 - Body/token shape validation and bounded isolate shields run before expensive work. Signed, expiring login tickets bind polling to a request, installation and private claim proof; malformed or altered tickets are rejected before SQL.
 - Web starts and owner enrollment also verify Turnstile hostname/action. Native flows do not load Turnstile; native-looking headers do not authorize accounts or stock operations.
@@ -144,20 +144,20 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - Public starts and fabricated well-formed session tokens can still consume Worker/database work. Isolate shields are not global limits.
 - The Workers Rate Limiting binding remains an optional optimization until its Free-account eligibility and cost are established. Its approximate, per-location operation is not a quota shield. [Binding semantics](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
-### S14 — Locally addressed: inquiry admission
+### S14 - Locally addressed: inquiry admission
 
 - The [inquiry handler](apps/web/src/server/inquiry.ts) bounds input/provider responses and verifies Turnstile before D1, including expected hostname and action.
 - Drizzle emits one atomic admission statement with the prepared combined index. SQLite-backed tests execute the production SQL: twelve concurrent submissions admit exactly the configured five, and an expired window admits another.
 - Provider failure handling is tested; simulated duplicate rejection is not proof of live Turnstile replay behavior. Deployed D1 concurrency, row costs and routing remain unverified.
 - Turnstile is an extra submission filter and cannot stop the original POST invoking a Worker. [Validation contract](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 
-### S15 — Locally implemented: static public website
+### S15 - Locally implemented: static public website
 
 - The website build exports thirteen routes to static assets, with generated metadata and static security headers. Product selection and opening hours update in the browser.
 - Production uses a small separate Worker for inquiry and private readiness API routes. The build-time framework Worker is not the production entry.
 - Local exported-page browser checks cover contact selection, keyboard focus, overflow, missing challenge configuration and the opening-hours transition. Full deployed asset routing and metrics remain acceptance checks; Astro remains deferred.
 
-### S16 — Budget verification gap: bound R2 storage and operations within the free allowance
+### S16 - Budget verification gap: bound R2 storage and operations within the free allowance
 
 - **Confirmed.** [Release handler](apps/app/src/server/lib/releases.ts) accepts public arbitrary keys in the release bucket. An ordinary GET performs HEAD then GET; a missing key performs HEAD. There is no application rate limit, key allowlist or conditional-ETag response. Cache-Control alone is not proof of a cache in front of this handler.
 - R2 Standard has free Internet egress and the storage/operation allowances listed in `spec.md` Section 11. Over-allowance storage and operations remain billable; current account usage and billing settings were not inspected. The owner reports already using R2, so do not treat new subscription activation as an established blocker or propose a replacement merely because R2 has metered allowances. [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
@@ -167,27 +167,27 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - Static Assets have a 25 MiB per-file limit, so do not assume full Electron installers fit there. No built APK/desktop installer sizes were available and no build was run. An external artifact host or custom file-splitting/assembly system is not selected; retaining R2 avoids adding that machinery. [Static Asset limits](https://developers.cloudflare.com/workers/platform/limits/), [desktop packaging](apps/app/electron-builder.yml).
 - Keep the release bucket public-artifacts-only; arbitrary-key serving must never expose future backups or private documents. No private object leak was established.
 
-### S17 — Partially integrated: bounded list loading, history and save receipts
+### S17 - Partially integrated: bounded list loading, history and save receipts
 
 - Server-side scoped cursor batches and automatic scroll loading are implemented across Overview, Orders, [Raw material](apps/app/src/server/modules/raw-material-register.ts), [Job work](apps/app/src/server/modules/job-work.ts), Packing, Challans, PVC tubes, [Masters](apps/app/src/server/modules/master-register.ts) and Recycle bin, with bounded full-match aggregates and no page-size or pager controls.
 - Bin reads never purge records. History maintenance enforces the rolling 30-day cutoff on reads and restores, stores before evidence and allocates durable record/recipe versions independently of retained snapshots, with physical purge disabled by default (`HISTORY_PURGE_ENABLED=false`) until migration snapshot validation and checkpointed backfill pass.
 - Raw-material creation supports transactional save receipts (`X-Operation-Id`, `X-Operation-Created-At`), protected lookup and locked expired-intent `not_saved` checks behind `receipts.manage` ([spec.md](apps/app/spec.md#7-api)).
 - Remaining in [backlog.md](apps/app/backlog.md): wiring the job-work history comparison UI (`job-work-details.tsx`) to stored before evidence, wiring client `not_saved` lookup and durable cross-restart pending-save recovery, extending operation-reference protection to remaining stock writes, and measuring live TiDB query plans, CPU and RUs under real load.
 
-### S18 — Reduced: authentication and polling cost
+### S18 - Reduced: authentication and polling cost
 
 - Normal authenticated requests use one joined identity query; presence/session renewal writes are coalesced. The profile and current-device response reuse that join.
 - Waiting requests have signed admission tickets, bounded polling and an independent private claim proof. Unknown/expired requests do not perform cleanup on their request path.
 - [Device burst protection](apps/app/src/server/lib/device-burst.ts) rejects excessive authenticated traffic before renewal/presence writes, keeps role/version headers and exempts sign-out. The default and its measurement limits belong to `spec.md` Section 7. Ten local tests cover device isolation, expiry, grouped sanitized alerts, failed delivery and rejection without business writes or session mutation. The shield still performs the identity read and cannot reserve shared free-tier capacity.
 - Remaining: complete related-data batching, measure legitimate bursts and preserve shell parity. No request/CPU/RU cost improvement is presented as measured production data.
 
-### S19 — Locally addressed: request boundary
+### S19 - Locally addressed: request boundary
 
 - [Bounded JSON](apps/app/src/server/lib/bounded-json.ts) limits actual streamed bytes, including chunked or falsely declared bodies, before parsing or database work.
 - Authentication and business requests have separate size ceilings, UTF-8 validation, a depth bound and a deadline. Provider response readers are separately bounded.
 - Local tests cover malformed, oversized, chunked, deeply nested and invalid-encoding requests. Runtime CPU limits and deployed behavior remain unmeasured.
 
-### S20 — High reliability gap: cost and recovery assumptions are not measured
+### S20 - High reliability gap: cost and recovery assumptions are not measured
 
 - **Unverified:** free-capacity use, long-term stock/transaction growth, bounded change-history volume and successful provider recovery remain unmeasured. Existing SQL-driver tests use scripted responses and do not establish restore success. The owner-selected provider-only recovery policy and published snapshot limits are in [DEPLOY.md](DEPLOY.md) Backups.
 - **In-scope recommendation:** measure route CPU/RUs, durable data growth and retained change volume, verify no billing enablement and verify the provider-managed restore procedure. No custom backup pipeline or external storage is in scope; do not add one as an implicit prerequisite or repeatedly reopen the owner's choice.
@@ -196,27 +196,27 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ## Findings: native clients, operations and dependencies
 
-### S21 — Partially addressed: Electron IPC origin check and raw-token bridge
+### S21 - Partially addressed: Electron IPC origin check and raw-token bridge
 
 - **Current code:** [isTrustedSender](apps/app/electron/main.ts) now requires a non-null `senderFrame` matching `mainFrame` and the exact packaged `app://bundle` origin (or `http://localhost:1420` in development).
 - **Navigation and bridge:** the packaged main window `will-navigate` handler allows only `app://bundle` through `isInternalUrl` in [main.ts](apps/app/electron/main.ts); the hidden print window in [main.ts](apps/app/electron/main.ts) and the hidden PDF window in [window.ts](apps/app/electron/whatsapp/window.ts) block navigation, frame navigation and redirects except for their own data URL. `kc:api` in [main.ts](apps/app/electron/main.ts) drops renderer-supplied `Authorization` (main attaches its own token after filtering), caps the body size, and sets `redirect: "error"`. The WhatsApp session permission check handler in [window.ts](apps/app/electron/whatsapp/window.ts) requires the active visible guest and denies passive `media`.
 - **Remaining hardening:** `kc:get-token` still exposes the raw bearer token to the trusted packaged renderer frame. Minimizing raw-token reads remains a recommended hardening check for packaged builds.
 
-### S22 — Medium/High: update integrity depends heavily on release hosting access
+### S22 - Medium/High: update integrity depends heavily on release hosting access
 
 - **Confirmed design limit.** Android validates a hash supplied by the same published manifest and uses Android package signing. Electron uses the remote generic feed; [desktop config](apps/app/electron-builder.yml) does not establish an independent application-owned update signature. macOS distribution is explicitly unsigned; Windows signing was not established.
 - A hash hosted next to an installer detects corruption, but an attacker who can replace both can supply a matching hash. Android's platform signature remains a separate protection; do not equate it with the unsigned desktop paths.
 - **Owner-selected direction, conditional on $0:** app-owned signed release metadata and artifact verification with a public key pinned in the trusted client. Separate signing access from storage-upload credentials. Protocol, compatibility, first trusted-client rollout, rollback/key lifecycle and native enforcement still need verification under `apps/app/spec.md` Section 12 and `apps/app/backlog.md`; no implementation or key was created.
 - Built-in [Node cryptography](https://nodejs.org/docs/latest-v24.x/api/crypto.html#cryptoverifyalgorithm-data-key-signature) supplies signing/verification primitives without a paid certificate or remote service; it does not prove every current updater enforces this protocol. Preserve Android package signing. App-owned signatures do not remove [desktop platform signing requirements or unsigned-app warnings](https://www.electron.build/v26/docs/features/code-signing/); paid certificates/services remain outside budget. Initial installation trust and a fully compromised signing environment are separate limits.
 
-### S23 — Medium: operational credentials have a large shared blast radius
+### S23 - Medium: operational credentials have a large shared blast radius
 
 - [Deploy workflow](.github/workflows/pipeline.yml) uses `TIDB_DATABASE_URL` for migrations and the runtime Worker secret; the same Cloudflare deploy token serves website, app and release publication. Actual grants/account MFA/branch protection were not inspected.
 - **Recommended:** separate least-privilege runtime SQL credentials from DDL/migration credentials; restrict deploy/publication token scope where supported, and protect owner accounts with strong MFA and recovery. Keep release keys out of pull-request jobs.
 - Current positives: workflow defaults to read-only repository content permission, uses `pull_request` rather than `pull_request_target`, freezes the lockfile and gates deployment. Third-party GitHub Actions are pinned to full commit SHAs, with the major version kept as a trailing comment, in [.github/workflows/pipeline.yml](.github/workflows/pipeline.yml), [.github/actions/setup-workspace/action.yml](.github/actions/setup-workspace/action.yml), and [.github/actions/setup-playwright/action.yml](.github/actions/setup-playwright/action.yml).
 - Alternative: retain shared credentials for setup simplicity; one credential then retains broader authority than a runtime request needs.
 
-### S24 — Locally implemented: capped private diagnostics
+### S24 - Locally implemented: capped private diagnostics
 
 - [Diagnostics](apps/app/src/server/lib/diagnostics.ts) use the separate shared diagnostics/status D1 database, strict field allowlists, hourly aggregation, bounded listing/cleanup and a rolling thirty-day visibility limit.
 - Admission permits at most 1,000 persistence actions per UTC day and 10,000 rows. Excess reports and D1 failures are discarded; diagnostics do not join stock transactions.
@@ -224,24 +224,24 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - Report reads require configured Super Admin authority. Error capture and grouped Telegram notification are connected; full client capture/viewing and outage/recovery notification integration remain outstanding.
 - SQLite-backed SQL tests cover aggregation, competing admissions, retention, bounded cleanup, sanitization, failures and role rejection before D1 reads. Actual account-level D1 costs remain unmeasured.
 
-### S25 — High dependency findings; exploitability varies
+### S25 - High dependency findings; exploitability varies
 
 - A read-only `bun --no-env-file audit --json` returned exit 1 with advisory matches. Full inventory, locked versions, all reported ranges and triage are in [SECURITY-DEPENDENCIES.md](SECURITY-DEPENDENCIES.md).
 - Electron has a maintainer-confirmed TLS certificate mitigation affecting the locked runtime. Hono's reported static-middleware advisory does **not** match this app's Workers Static Assets path. Next.js server-runtime advisories must be checked against `apps/web` and `apps/docs` static-export builds rather than assumed directly reachable.
 - The owner selected targeted supported security updates for the final plan, with route/runtime reachability review and native rebuild/release verification. Include the root `sharp` override and nested copies in that plan; justify any unreachable advisory left unchanged. Exact compatible versions still need selection from official maintainer evidence. The working dependency graph and lockfile have changed, including removal of the unused password hasher and the selected TanStack packages. A fresh advisory audit and native/release verification remain outstanding.
 
-### S26 — Requirement clarification: frontend code cannot be kept secret from its recipient
+### S26 - Requirement clarification: frontend code cannot be kept secret from its recipient
 
 - **Confirmed design property.** [Static SPA routing](apps/app/wrangler.jsonc) serves the bundle without authentication. [ProtectedRoute](apps/app/src/main/ui/components/protected-route.tsx) redirects users in React; it does not authorize asset downloads. Public installers also contain client code that can be inspected.
 - **Recommended:** keep private data, authorization and secrets entirely server-side; treat client code as inspectable. Prevent unauthorized business operations with S01. Avoid public source maps and verify build contents before a release.
 - Alternative: gate web assets before delivery. This reduces casual access but needs a real access boundary, can add Worker usage, and cannot stop an authorized recipient extracting code. With Access excluded, it is not a free secrecy guarantee. Minification, ASAR and disabled DevTools are not security boundaries.
 
-### S27 — Locally addressed: TypeScript and TSX ESLint coverage
+### S27 - Locally addressed: TypeScript and TSX ESLint coverage
 
 - [App ESLint config](apps/app/eslint.config.mjs), [website ESLint config](apps/web/eslint.config.mjs) and [docs ESLint config](apps/docs/eslint.config.mjs) now configure TypeScript and TSX linting through `@babel/eslint-parser` from root `eslint.config.mjs`, alongside React, hooks and accessibility rules. `bun run typecheck` owns type checking and TypeScript name resolution.
 - Keep typechecking, security/behavioral tests and direct source review alongside lint; static linting is not an authorization or abuse test.
 
-### S28 — Optimization requirement: combine related work without creating oversized requests
+### S28 - Optimization requirement: combine related work without creating oversized requests
 
 - The owner requests fewer API calls for related work. This is a valid optimization target, not a reason to combine every operation. Request count and CPU time are separate limits; Free CPU is capped per invocation, and time waiting on network/database requests is not CPU time. [Worker CPU model](https://developers.cloudflare.com/workers/platform/limits/)
 - **Confirmed example:** [job-work loading](apps/app/src/server/routes/job-work.ts) already returns stock and sends in one response. [Session middleware](apps/app/src/server/auth/session.ts) runs its database checks for each protected HTTP request. Other routes/client calls should be measured before selecting combinations.
@@ -251,7 +251,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - Save clarification: a server can commit stock successfully and then lose the response on the way back to the device. A timeout therefore does not prove failure or success. This is a network failure scenario to design for, not evidence that it happened in production. The owner requires necessary writes only and a clear, duplicate-safe save experience; the contract is now in `spec.md` Section 7 and implementation/tests in the backlog.
 - Acceptance: compare actual invocation counts, CPU, SQL/RUs, payload sizes and latency for the same staff journeys; verify partial failures, maximum-size pages, permission denials and duplicate-save prevention. No savings have been measured yet.
 
-### S29 — Observability requirement: actionable alerts have a shared failure boundary
+### S29 - Observability requirement: actionable alerts have a shared failure boundary
 
 - The owner wants failure evidence and notifications for later repair. [API error reporting](apps/app/src/server/index.ts), [diagnostic alerts](apps/app/src/server/lib/diagnostic-alert.ts) and [Worker observability](apps/app/wrangler.jsonc) connect server failure capture and grouped Telegram alerts locally; client capture/viewing UI and `apps/status` outage alerts remain in [backlog.md](apps/app/backlog.md).
 - The owner selected grouped serious/repeated-failure Telegram alerts and recovery messages for the plan, with sufficient sanitized diagnostic context for agents to investigate. Separate capped D1 storage, public status with scheduled Cloudflare checks and the no-external-monitor boundary are in `spec.md` Section 7; budgets and verification work are tracked in the backlog. This does not authorize automatic code changes or deployment in response to an alert.
@@ -261,7 +261,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - Alternative: logs only, manually checked; less notification work but does not meet the owner's notification goal. An alert for every event is immediate but can be flooded and become a new resource-abuse path. [Telegram send limits](https://core.telegram.org/bots/faq#how-do-i-avoid-hitting-limits)
 - The owner chose Cloudflare-hosted alerts and scheduled status checks, accepting no automatic alert when that infrastructure cannot execute. Do not add an external monitor or reopen provider selection without a new owner request. The separate status hostname and selected checker still share provider/account failure risks; neither establishes independent outage detection. Status-page accuracy and stale data are addressed in S34. Alert delivery also depends on Telegram availability.
 
-### S30 — Resilience proposal: three-host automatic failover is not a zero-downtime guarantee
+### S30 - Resilience proposal: three-host automatic failover is not a zero-downtime guarantee
 
 - The owner selected Cloudflare-only hosting for now after considering fallback. Do not add hosts, provision a mirror or implement automatic provider switching. The following evaluation explains the recommendation; it is not active implementation scope.
 - **Recommendation:** retain the present Cloudflare baseline, make the website static, reduce unnecessary calls, add bounded diagnostics/alerts and prove recovery first. Defer automatic multi-provider API failover; its complexity is disproportionate before these controls and real workload measurements exist.
@@ -277,21 +277,21 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ## Findings: account control and API architecture
 
-### S31 — Locally implemented: explicit staff identity in approval
+### S31 - Locally implemented: explicit staff identity in approval
 
 - Approval separates the configured Super Admin authorizer from the explicitly selected active Admin/Packer target. Staff cannot approve another session or inherit Super Admin credentials.
 - Private request details name the waiting device and requested account. Named requests must match the stored mobile; new public requests still require private account creation/activation.
 - Manual codes and QR claims use the same target/device/purpose boundary. Owner device approval additionally requires the waiting owner's recent TOTP proof.
 - Local server contracts cover target separation and stale/revoked authority. Shared approval UI and physical camera acceptance are being completed.
 
-### S32 — Locally implemented: scoped Super Admin TOTP
+### S32 - Locally implemented: scoped Super Admin TOTP
 
 - [Crypto](apps/app/src/server/auth/totp.ts), [credential storage](apps/app/src/server/auth/owner-totp.ts) and [owner flows](apps/app/src/server/auth/owner-login.ts) implement random standard secrets, AES-GCM envelopes bound to the owner, bounded clock drift and atomic replay counters.
 - Only verified owner setup/recovery can stage an authenticator; confirmation activates it. Ordinary owner login requires TOTP plus Telegram or an already signed-in owner device. Sensitive changes require recent session proof.
 - A key held outside TiDB protects stored seeds. HKDF derives a separate admission-signing key; changing the binding replaces the isolate's cached signing key. Active seeds are never re-displayed.
 - Local RFC/Web Crypto and driver integration tests cover encryption, replay, replacement, recovery, lost compare-and-set and transaction rollback. TOTP is not phishing-resistant; live CPU, key handling, delivery and native acceptance remain required. [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
 
-### S33 — Architecture clarification: a separate API hostname does not make it private
+### S33 - Architecture clarification: a separate API hostname does not make it private
 
 - **Current source:** [asset routing](apps/app/wrangler.jsonc) sends ordinary frontend assets directly through Static Assets and runs the Worker first for `/api/*` and `/releases/*`. [Worker routing](apps/app/src/server/worker.ts) sends API traffic to Hono. Static frontend delivery does not require a second hostname; deployed invocation metrics remain unverified. Direct static asset requests are free and unlimited. [Asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
 - A separate frontend/API deployment is a valid organizational option, but the browser and installed clients still need a reachable API. Its URLs and requests can be inspected in the frontend/client traffic. A blank, fake or 404 root page cannot authorize individual operations or stop scripts from calling real endpoints. Require sessions, target/action permissions and appropriate login proofs on the server. [OWASP REST access control](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)
@@ -302,7 +302,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - The selected web-only Turnstile scope leaves native-capable public entry points available without that challenge. Protect staff session/code issuance with Super Admin authority and device-bound proofs; keep anonymous setup cheap and bounded. An attacker imitating a native request still cannot be granted business access, but can consume public Worker requests. Hostname separation does not resolve this residual risk.
 - Acceptance: direct static delivery/invocation metrics; API-root/unknown API responses without SQL or SPA fallback; denial of unauthenticated and wrong-role business calls; no privilege from forged platform/origin headers. A future split would additionally need browser login/cookie/preflight/CSRF and Electron/Android API/update compatibility checks.
 
-### S34 — Reliability gap: status history needs live deployment and honest coverage
+### S34 - Reliability gap: status history needs live deployment and honest coverage
 
 - The owner selected public unauthenticated status, approximately five-minute Cloudflare checks and coverage of both the business app and `apps/web`. The D1-backed status contract is in `spec.md` Section 7; visual rules live in [website design](apps/web/design.md) Section 8.
 - **Current code:** [app health](apps/app/src/server/routes/health.ts) and [website health](apps/web/src/server/health.ts) now expose authenticated `GET /api/health/ready` readiness probes (`STATUS_PROBE_TOKEN`) that run bounded database reads, alongside the unauthenticated liveness route (`GET /api/health`). The `apps/status` workspace implements the static page, 5-minute scheduled probe Worker (`apps/status/wrangler.jsonc`), materialized public summary and prepared D1 migrations. Live D1 provisioning, deployment, Telegram outage alerts and root deploy integration remain in [backlog.md](apps/app/backlog.md).

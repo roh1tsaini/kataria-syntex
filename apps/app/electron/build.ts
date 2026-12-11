@@ -1,7 +1,7 @@
 /**
  * Builds the Electron main + preload bundles with Bun.
  *
- * Cross-platform on purpose — no shell quoting for --define flags. CI sets
+ * Cross-platform on purpose: no shell quoting for --define flags. CI sets
  * APP_URL; a packaged build without it fails here rather than shipping the
  * placeholder origin.
  */
@@ -38,7 +38,7 @@ if (
   console.error(
     "\nAPP_URL must be a bare origin (no path, userinfo, query, " +
       "fragment or non-default port).\n" +
-      `Got: '${raw}' — normalized form '${apiOrigin}' is not a bare origin.\n\n` +
+      `Got: '${raw}', but the normalized form '${apiOrigin}' is not a bare origin.\n\n` +
       "Set APP_URL to the app origin (for example https://app.example.com), " +
       "then run: bun run build:electron\n",
   );

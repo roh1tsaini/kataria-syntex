@@ -310,7 +310,7 @@ describe("business app changes", () => {
     expect(deploys(result)).toEqual(["app"]);
     expect(result.isRelease).toBe(false);
     expect(result.notices).toEqual([
-      "App version 0.71 is already live on R2 — skipping native desktop and Android packaging. Bump apps/app/package.json version to publish a native release.",
+      "App version 0.71 is already live on R2, so native desktop and Android packaging are skipped. Bump apps/app/package.json version to publish a native release.",
     ]);
     expect(result.uploadAppRenderer).toBe(true);
   });
@@ -576,7 +576,7 @@ describe("live release comparison", () => {
     });
     expect(result.isRelease).toBe(true);
     expect(result.notices).toEqual([
-      "No live release found (404) — triggering initial native release.",
+      "No live release found (404), so this triggers the initial native release.",
     ]);
     expect(result.runDesktop).toBe(true);
     expect(result.runAndroid).toBe(true);
@@ -686,7 +686,7 @@ describe("unknown change sets", () => {
     expect(result.formatFull).toBe(true);
     expect(result.changedFilesJson).toBe("[]");
     expect(result.notices).toEqual([
-      "Changed files are unknown — running every validation and deploy lane.",
+      "Changed files are unknown, so every validation and deploy lane runs.",
     ]);
     expect(lanes(result)).toEqual([
       "checks",
@@ -1341,7 +1341,7 @@ describe("changed file resolution", () => {
     const paths = [
       "apps/app/Docs Template/readme.tsx",
       'apps/web/src/it\'s "quoted".tsx',
-      "apps/docs/naïve — doc.md",
+      "apps/docs/naïve notes.md",
     ];
     const { git, calls } = fakeGit({
       [`cat-file -e ${before}^{commit}`]: { ok: true },

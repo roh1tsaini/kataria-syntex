@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/ui/hooks/use-theme";
 
-/** Canvas resolution of the QR drawing — deliberately large. The library floors
+/** Canvas resolution of the QR drawing, deliberately large. The library floors
  * modules to whole pixels and centers the remainder, so a small canvas leaves
  * a data-dependent lump of dead white inside the drawing (up to ~14px a side
  * at production payload lengths on a 176px canvas). A large canvas shrinks
@@ -21,7 +21,7 @@ function resolveInk(): string {
     probe.remove();
     if (computed) return computed;
   } catch {
-    // Probe failed — fall through to the system default below.
+    // Probe failed, so fall through to the system default below.
   }
   return "CanvasText";
 }

@@ -1,4 +1,4 @@
-/** Toast sink — the app plugs in its notification stack (`configureToasts` in
+/** Toast sink: the app plugs in its notification stack (`configureToasts` in
  * main.tsx). app-core only raises events; it never renders. */
 
 type ToastSink = {

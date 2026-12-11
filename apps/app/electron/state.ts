@@ -2,7 +2,7 @@
  * Desktop state that has to survive a restart: window geometry, maximized
  * state, and the last resolved theme background.
  *
- * One small JSON file in userData — no dependency, and a missing or corrupt
+ * One small JSON file in userData: no dependency, and a missing or corrupt
  * file simply means "first launch". Everything here is best-effort: a failed
  * write must never keep the window from opening.
  */
@@ -67,7 +67,7 @@ async function writeState(json: string): Promise<void> {
   try {
     await rename(temp, file);
   } catch (first) {
-    // Windows can hold the target for a moment — antivirus, an indexer, or a
+    // Windows can hold the target for a moment: antivirus, an indexer, or a
     // reader of the old file all make the replace fail transiently. One short
     // retry wins those; anything else still fails, and the temp file is
     // cleared so it never outlives the write that made it.
@@ -100,7 +100,7 @@ export function flushDesktopState(): Promise<void> {
 }
 
 /**
- * Saved geometry is only reused when it still lands on a connected display —
+ * Saved geometry is only reused when it still lands on a connected display;
  * restoring a window onto an unplugged monitor gives an invisible window.
  */
 export function visibleBounds(bounds: Rectangle | undefined): Rectangle | null {

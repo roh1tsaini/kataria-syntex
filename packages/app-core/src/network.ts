@@ -4,7 +4,7 @@
  * Tracks whether the server is reachable so the offline indicator stays
  * accurate.
  *
- * No polling and no queue — the platform network event (`core().onNetworkChange`,
+ * No polling and no queue: the platform network event (`core().onNetworkChange`,
  * Capacitor `@capacitor/network` on Android, the browser otherwise) is the
  * signal, backed by a health probe on mount and reconnect.
  *

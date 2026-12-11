@@ -118,8 +118,8 @@ function releasePath(value: unknown): string | undefined {
 }
 
 /** Narrows the fetched JSON to the shared manifest contract. Only `version`
- *  is required — every path still goes through releasePath, so a malformed
- *  platform entry reads as "no build" instead of failing the page. */
+ *  is required, because every path still goes through releasePath, so a
+ *  malformed platform entry reads as "no build" instead of failing the page. */
 function asReleaseManifest(value: unknown): ReleaseManifest | null {
   const body = asRecord(value);
   if (typeof body?.version !== "string" || body.version.trim() === "") {
@@ -128,9 +128,9 @@ function asReleaseManifest(value: unknown): ReleaseManifest | null {
   return value as ReleaseManifest;
 }
 
-/** "absent" is the server answering 404 — no release is published. Everything
- *  else that fails stays a transient failure, so a network blip never reads as
- *  "the release was removed". */
+/** "absent" is the server answering 404, meaning no release is published.
+ *  Everything else that fails stays a transient failure, so a network blip
+ *  never reads as "the release was removed". */
 type ReleaseFetchResult =
   | { status: "ok"; release: ReleaseInfo }
   | { status: "absent" }
@@ -315,7 +315,7 @@ export function DownloadPage() {
     const result = await fetchRelease();
     inFlight.current = false;
     if (!isMounted.current) return;
-    // A failed refresh keeps the last good release on screen — download links
+    // A failed refresh keeps the last good release on screen: download links
     // that already worked must survive a dropped connection. Only a 404
     // (the manifest is really gone) clears them; a failed first load leaves
     // `release` null, which renders the unavailable state.

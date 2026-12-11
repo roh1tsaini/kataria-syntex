@@ -6,9 +6,9 @@ This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL
 
 
-—————————————————————————————-
+------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
-—————————————————————————————-
+------------------------------
 
 PREAMBLE
 The goals of the Open Font License (OFL) are to stimulate worldwide
@@ -38,7 +38,7 @@ copyright statement(s).
 distributed by the Copyright Holder(s).
 
 "Modified Version" refers to any derivative made by adding to, deleting,
-or substituting — in part or in whole — any of the components of the
+or substituting -- in part or in whole -- any of the components of the
 Original Version, by changing formats or by porting the Font Software to a
 new environment.
 
@@ -97,7 +97,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Sales reports — Kataria Syntex print comparison</title>
+    <title>Sales reports | Kataria Syntex print comparison</title>
     <style>
       @font-face {
         font-family: Inter;
@@ -1672,7 +1672,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             ...base[i % base.length],
             box: String(1596 + i),
             party: "SHRI RAM EMBROIDERY & TEXTILE PROCESSING WORKS",
-            material: "225 RESAM SILK — SPECIAL TWIST",
+            material: "225 RESAM SILK (SPECIAL TWIST)",
             shade: "SRE-101 / CUSTOMER SHADE",
             remarks: i % 5 === 0 ? "Keep this carton separate." : "",
           }));
@@ -1723,7 +1723,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           const widths = scoped
             ? [8, 7, 21, 16, 11, 10, 11, 16]
             : [13, 9, 20, 20, 10, 9, 10, 9];
-          return `<table class="document-table"><colgroup>${widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead>${style === "grouped" ? '<tr class="group-head"><th colspan="4">Dispatch details</th><th colspan="3">Weight · kg</th><th>Notes</th></tr>' : ""}<tr>${headings.map((h, i) => `<th scope="col" class="${i >= 4 && i <= 6 ? "num" : ""}">${h}${i >= 4 && i <= 6 && style !== "grouped" ? '<span class="secondary">kg</span>' : ""}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${(scoped ? [cell(r.box), cell(r.lot), cell(r.material), cell(r.shade)] : [cell("08 Aug 2026", `Challan ${r.challan}`), cell(r.box, `Lot ${r.lot}`), cell(r.party), cell(r.material, r.shade)]).map((v) => `<td>${v}</td>`).join("")}<td class="num">${kg(r.gross)}</td><td class="num">${kg(r.tare)}</td><td class="num net">${kg(r.gross - r.tare)}</td><td>${escape(r.remarks || "—")}</td></tr>`).join("")}</tbody></table>`;
+          return `<table class="document-table"><colgroup>${widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup><thead>${style === "grouped" ? '<tr class="group-head"><th colspan="4">Dispatch details</th><th colspan="3">Weight · kg</th><th>Notes</th></tr>' : ""}<tr>${headings.map((h, i) => `<th scope="col" class="${i >= 4 && i <= 6 ? "num" : ""}">${h}${i >= 4 && i <= 6 && style !== "grouped" ? '<span class="secondary">kg</span>' : ""}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${(scoped ? [cell(r.box), cell(r.lot), cell(r.material), cell(r.shade)] : [cell("08 Aug 2026", `Challan ${r.challan}`), cell(r.box, `Lot ${r.lot}`), cell(r.party), cell(r.material, r.shade)]).map((v) => `<td>${v}</td>`).join("")}<td class="num">${kg(r.gross)}</td><td class="num">${kg(r.tare)}</td><td class="num net">${kg(r.gross - r.tare)}</td><td>${escape(r.remarks || "-")}</td></tr>`).join("")}</tbody></table>`;
         }
         function report(design, rows) {
           const capacity = state.stress

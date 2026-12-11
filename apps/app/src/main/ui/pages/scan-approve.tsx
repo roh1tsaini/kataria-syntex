@@ -198,7 +198,7 @@ export function ScanApprovePage() {
                       that only reads "log in as <you>" looks identical whether
                       the QR came from your own second device or from a
                       stranger's link. The label is the requester's own claim,
-                      taken off an unauthenticated header — so the row says
+                      taken off an unauthenticated header, so the row says
                       "Claims to be". "Signs in as" is server-derived; the typed
                       suffix beneath the block is the proof that this person can
                       see the waiting device's screen. */}

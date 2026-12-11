@@ -53,7 +53,7 @@ const API_CODES = [
   "qr_code_mismatch",
   "qr_already_approved",
   "qr_rate_limited",
-  // updates — the API carries no backward compatibility; a client below the
+  // updates: the API carries no backward compatibility; a client below the
   // released minAppVersion gets this on every call (see AGENTS.md Section 4.0.1)
   "update_required",
 ] as const;

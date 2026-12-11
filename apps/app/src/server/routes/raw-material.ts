@@ -103,7 +103,7 @@ rawMaterialRoute.onError((error, c) => {
   throw error;
 });
 
-// ── The register — the active company's entries, newest first ──────────────
+// ── The register: the active company's entries, newest first ──────────────
 
 rawMaterialRoute.get("/", async (c) => {
   const parsed = listQuerySchema.safeParse({ company: c.req.query("company") });
@@ -148,7 +148,7 @@ rawMaterialRoute.get("/", async (c) => {
   return c.json({ entries, stock: Object.assign({}, ...summaries) });
 });
 
-// ── Duplicate challan check — checked live while the form is open ──────────
+// ── Duplicate challan check: checked live while the form is open ──────────
 
 rawMaterialRoute.get("/register", async (c) => {
   const query = rawRegisterCriteriaSchema.safeParse(c.req.query());
@@ -228,7 +228,7 @@ rawMaterialRoute.post("/", async (c) => {
   }
 });
 
-// ── Operation receipt lookup — only the caller's own create receipts ───────
+// ── Operation receipt lookup: only the caller's own create receipts ───────
 // Registered before the dynamic ":id" routes so the literal segment wins.
 
 rawMaterialRoute.get("/operations/:id", async (c) => {
@@ -394,7 +394,7 @@ rawMaterialRoute.put("/:id", async (c) => {
   }
 });
 
-// ── Delete — into the Recycle bin; the stock leaves with it ────────────────
+// ── Delete into the Recycle bin; the stock leaves with it ────────────────
 
 rawMaterialRoute.delete("/:id", async (c) => {
   const idParsed = idSchema.safeParse(c.req.param("id"));
@@ -411,7 +411,7 @@ rawMaterialRoute.delete("/:id", async (c) => {
   return c.body(null, 204);
 });
 
-// ── History — every version, newest first ──────────────────────────────────
+// ── History: every version, newest first ──────────────────────────────────
 
 rawMaterialRoute.get("/:id/history", async (c) => {
   const idParsed = idSchema.safeParse(c.req.param("id"));
@@ -485,7 +485,7 @@ rawMaterialRoute.get("/:id/history", async (c) => {
   return c.json(payload);
 });
 
-// ── Restore one version — a restore is itself a new change ─────────────────
+// ── Restore one version: a restore is itself a new change ─────────────────
 
 rawMaterialRoute.post("/:id/versions/:version/restore", async (c) => {
   const idParsed = idSchema.safeParse(c.req.param("id"));

@@ -204,12 +204,12 @@ export const shadePages = Object.keys(pages)
   .map(Number)
   .sort((a, b) => a - b);
 
-/** Every 6th shade — a dye-heavy, full-spectrum run across the card. */
+/** Every 6th shade: a dye-heavy, full-spectrum run across the card. */
 export function shadeBand(limit: number): Shade[] {
   return shades.filter((_, index) => index % 6 === 0).slice(0, limit);
 }
 
-/** Relative luminance — used to pick readable text over a swatch. */
+/** Relative luminance, used to pick readable text over a swatch. */
 export function isLightShade(hex: string): boolean {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;

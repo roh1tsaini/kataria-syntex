@@ -44,7 +44,7 @@
                  <origin>/login/scan/<code>. Claiming only that path keeps the
                  browser the handler for everything else. autoVerify is off by
                  design: it would require hosting assetlinks.json on the web
-                 origin, and the app claims one path, not the whole domain — a
+                 origin, and the app claims one path, not the whole domain, so a
                  chooser for a login link is acceptable until that file exists. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />

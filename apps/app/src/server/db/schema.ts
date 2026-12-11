@@ -127,7 +127,7 @@ export const qrLogins = mysqlTable(
     code: varchar("code", { length: 64 }).notNull().unique(),
     // SHA-256 of the secret the waiting device keeps to itself. The QR carries
     // the request id only, so a screenshot or a forwarded link cannot be claimed
-    // — the same reason WhatsApp's QR is a key exchange, not a session ticket.
+    // That is the same reason WhatsApp's QR is a key exchange, not a session ticket.
     claimSecretHash: varchar("claim_secret_hash", { length: 64 })
       .notNull()
       .default(""),
@@ -226,7 +226,7 @@ export const parties = mysqlTable(
     address: text("address"),
     gstin: varchar("gstin", { length: 15 }),
     mobile: varchar("mobile", { length: 24 }),
-    // JSON array — preset tags (supplier, customer, job worker) plus customs;
+    // JSON array: preset tags (supplier, customer, job worker) plus customs;
     // the system adds tags by use (a first purchase tags supplier).
     tags: text("tags")
       .notNull()
@@ -352,10 +352,10 @@ export const batches = mysqlTable(
     companyId: varchar("company_id", { length: 36 })
       .notNull()
       .references(() => companies.id),
-    // Who owns the yarn — a company or a party (job work).
+    // Who owns the yarn: a company or a party (job work).
     ownerId: varchar("owner_id", { length: 36 }).notNull(),
     ownerType: varchar("owner_type", { length: 10 }).notNull(),
-    // Where the stock sits — the factory for raw material.
+    // Where the stock sits: the factory for raw material.
     holderId: varchar("holder_id", { length: 36 }).notNull(),
     holderType: varchar("holder_type", { length: 10 }).notNull(),
     stage: varchar("stage", { length: 12 }).notNull(),

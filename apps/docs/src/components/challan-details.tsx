@@ -23,7 +23,7 @@ import {
  */
 
 /** Printed empty-value glyph; the paper challan uses it for every blank field. */
-const EMPTY = "—";
+const EMPTY = "-";
 
 /** Printed note under the per-batch table: groups are planned, not weighed. */
 const GROUPS_NOTE =
@@ -39,7 +39,7 @@ function show(value: string | number | null | undefined): string {
   return text.trim() ? text : EMPTY;
 }
 
-/** "Paper tube · 8 g each" — the printed tare line, name and weight in one value. */
+/** "Paper tube · 8 g each": the printed tare line, name and weight in one value. */
 function tare(value: SharedJobChallan["tubeTare"]): string {
   return value ? `${value.name} · ${value.grams} g each` : EMPTY;
 }

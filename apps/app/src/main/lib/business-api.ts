@@ -1,5 +1,5 @@
 /**
- * Typed wrappers for the business routes (src/server/routes) — the one place
+ * Typed wrappers for the business routes (src/server/routes), the one place
  * pages and components import from, so request shapes and response shapes
  * stay in step with @kataria-syntex/shared on both sides.
  */

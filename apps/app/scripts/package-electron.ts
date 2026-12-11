@@ -103,7 +103,7 @@ function assertAppUpdateConfig(): void {
     // check verified nothing. Publishing that would ship builds whose first
     // update download fails, so treat it as a release failure instead.
     console.error(
-      "No recognized unpacked app directory under release/ — app-update.yml " +
+      "No recognized unpacked app directory under release, so app-update.yml " +
         "could not be verified; refusing to publish.",
     );
     process.exitCode = 1;

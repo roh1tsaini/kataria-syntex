@@ -122,7 +122,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page
         .locator("td .text-muted-foreground, dd .text-muted-foreground")
-        .filter({ hasText: "—" })
+        .filter({ hasText: "-" })
         .first(),
     ).toBeVisible();
     await fits(page);

@@ -1346,8 +1346,8 @@
 }
 
 /* Once the shared Scan button fills the slot, the island drops its own
-   bottom padding — the mirror of the top bar cancelling the island's top
-   padding — and the body stops pulling its bottom margin out, so the bar
+   bottom padding (the mirror of the top bar cancelling the island's top
+   padding), and the body stops pulling its bottom margin out, so the bar
    keeps one seam-free strip flush at the card's edge. */
 .ui-form-dialog:has(> .sheet-scan-slot:not(:empty)) {
   padding-block-end: 0;

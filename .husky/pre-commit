@@ -1,5 +1,9 @@
 set -e
 
+# The guard reads every tracked file and refuses an em dash (U+2014), so it
+# runs before lint-staged rewrites anything.
+bun scripts/ci/check-text.ts
+
 bunx lint-staged
 
 # Documentation and hook scripts do not need application typechecks.

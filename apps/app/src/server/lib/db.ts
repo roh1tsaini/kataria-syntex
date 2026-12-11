@@ -6,7 +6,7 @@ import type { Env } from "../env";
  * the connection URL and by the `fetch` implementation in force when it was
  * built: a test that spies on `globalThis.fetch` therefore gets a fresh client
  * for its own stub, while production reuses a single client for the isolate's
- * lifetime. Transactions are unaffected — Drizzle opens them on their own
+ * lifetime. Transactions are unaffected: Drizzle opens them on their own
  * connection, so no request ever shares a transaction.
  */
 const CLIENT_CACHE_LIMIT = 8;

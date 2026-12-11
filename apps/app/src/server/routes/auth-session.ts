@@ -36,7 +36,7 @@ authSessionRoute.get("/devices", requireAuth, async (c) => {
     .select()
     .from(devices)
     .where(and(eq(devices.userId, auth.userId), isNull(devices.revokedAt)))
-    // Most recently used first — the device you just signed in from is the
+    // Most recently used first: the device you just signed in from is the
     // one you are looking for.
     .orderBy(desc(devices.lastSeenAt))
     .limit(100);

@@ -63,7 +63,7 @@ import { foldSearch } from "@kataria-syntex/shared/format";
 export type PickerOption = {
   id: string;
   name: string;
-  /** Role chips (parties) — rendered after the name. */
+  /** Role chips (parties), rendered after the name. */
   tags?: string[];
   /** Section head the row sits under; options arrive already grouped. */
   group?: string;
@@ -165,7 +165,7 @@ export function ThinCreateDialog({
           onSubmit={(e) => {
             e.preventDefault();
             // Never let this submit reach an enclosing form through the React
-            // tree — the picker opens inside the entry dialogs' forms.
+            // tree, because the picker opens inside the entry dialogs' forms.
             e.stopPropagation();
             void submit();
           }}
@@ -209,7 +209,7 @@ export function ThinCreateDialog({
   );
 }
 
-/** Sentinel for the clear row — no record carries this id. */
+/** Sentinel for the clear row: no record carries this id. */
 const NONE_ID = "__none__";
 const CREATE_ID = "__create__";
 

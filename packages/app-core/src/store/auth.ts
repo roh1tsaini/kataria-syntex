@@ -135,7 +135,7 @@ async function signOut(set: SetAuthState): Promise<void> {
   try {
     await api("/auth/logout", { method: "POST" });
   } catch {
-    // Server unreachable — local teardown below must always win, otherwise
+    // Server unreachable, so local teardown below must always win, otherwise
     // the user is stuck "logged in" on a dead session.
   } finally {
     try {
@@ -204,7 +204,7 @@ async function reconcileSession(generation: number): Promise<void> {
 }
 
 export const useAuth = create<AuthState>()((set, get) => ({
-  // No storage reads at module scope — stores evaluate before the shell's
+  // No storage reads at module scope: stores evaluate before the shell's
   // configureCore() runs (ES import hoisting). bootstrap() hydrates the
   // cached session before touching the network.
   status: "loading",
@@ -373,7 +373,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 
   pollQrLogin: async (request, otp) => {
-    // POST — claiming a session is a state change; GET only reads status
+    // POST: claiming a session is a state change; GET only reads status
     // (login-CSRF hardening). The claim secret rides in the body, never the
     // query string, so it stays out of platform logs and proxy traces.
     const res = await api<QrClaimResult>("/auth/qr/status", {
@@ -434,7 +434,7 @@ setPermissionHandlers(
     // the current one out: applySession() and signOut() move this generation, so
     // an older value proves the answer is about a session already replaced.
     // Deliberately not bootstrapGeneration, which a foreground reconcile or a
-    // permission bump moves without touching the session — keying on it would
+    // permission bump moves without touching the session, so keying on it would
     // make a genuinely dead session look stale.
     if (session !== sessionGeneration) return;
     if (useAuth.getState().status !== "authed" || logoutFlight) return;

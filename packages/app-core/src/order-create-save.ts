@@ -34,7 +34,7 @@ export type OrderCreateSaveContext = {
 };
 
 type OrderCreateSaveError = {
-  /** A stable, sanitized code — never a server stack or raw message. */
+  /** A stable, sanitized code, never a server stack or raw message. */
   code: string;
   /** User-facing copy suitable for a toast or inline notice. */
   message: string;

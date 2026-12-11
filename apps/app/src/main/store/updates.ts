@@ -42,18 +42,18 @@ import {
 } from "@/lib/platform-android";
 
 /**
- * Which step of an update attempt failed. One vocabulary for every shell —
+ * Which step of an update attempt failed. One vocabulary for every shell:
  * the blocking dialog maps it to copy and nothing else inspects it, so a
  * release that is not published yet can never read as "no network".
  */
 type UpdateFailure =
   /** The release manifest itself could not be read. */
   | "manifest_unavailable"
-  /** The server's floor is ahead of what is published — nothing to install. */
+  /** The server's floor is ahead of what is published, so nothing to install. */
   | "publish_pending"
   /** The download failed, or the feed has no such artifact. */
   | "download_failed"
-  /** The staged file could not be written — the device is out of space. */
+  /** The staged file could not be written: the device is out of space. */
   | "storage_full"
   /** Bytes arrived but failed verification. */
   | "integrity_failed"
@@ -122,14 +122,14 @@ type UpdateState = {
   latestVersion: string | null;
   /** Floor this client is below (live server 426 only). Non-null
    *  ⇒ blocking dialog must show. Never set for a floor the running build
-   *  already satisfies — see markRequired. */
+   *  already satisfies (see markRequired). */
   requiredMinVersion: string | null;
   /** Coarse status for Settings. */
   status:
     "idle" | "checking" | "downloading" | "installing" | "ready" | "error";
-  /** Live download/install progress — null when nothing is in flight. */
+  /** Live download/install progress; null when nothing is in flight. */
   progress: UpdateProgress | null;
-  /** Why the last attempt failed — null when nothing failed. */
+  /** Why the last attempt failed; null when nothing failed. */
   failure: UpdateFailure | null;
   /** True while a check is in flight. */
   checking: boolean;
@@ -152,7 +152,7 @@ async function fetchManifest(): Promise<ReleaseManifest | null> {
   try {
     const res = await fetch(releasesManifestUrl(), {
       // Manifests are served with max-age=60 for native updaters; the browser
-      // HTTP cache would delay a new release by up to that window — bypass it.
+      // HTTP cache would delay a new release by up to that window, so bypass it.
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
@@ -475,7 +475,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       // Tap-driven: installs the staged APK, staging first when nothing is
       // staged for the known release. A second tap while bytes stream is a
       // no-op, and the native side single-flights too. Only this path can
-      // open the install-permission settings — never the background poll.
+      // open the install-permission settings, never the background poll.
       if (get().status === "downloading" || get().status === "installing") {
         return;
       }
@@ -549,7 +549,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           await handOffAndroidInstall(expected);
         } catch (error) {
           // App-private cache evicted or the staged bytes no longer match the
-          // verified release — drop the stale marker, stage once more from the
+          // verified release: drop the stale marker, stage once more from the
           // manifest, then install. Any other failure (permission, unavailable)
           // stands.
           const code = pluginErrorCode(error);
@@ -611,7 +611,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       // Windows/Linux: restart only when the new build is staged. Quitting
       // with nothing downloaded just relands on the same floored build, so
       // a tap with nothing staged (or a failed staging) starts the silent
-      // background download instead — its progress events drive the dialog
+      // background download instead: its progress events drive the dialog
       // to "ready", and the next tap restarts into the new build.
       if (get().status === "ready") {
         try {
@@ -644,7 +644,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             failure: null,
           });
         } else if (res.kind === "available") {
-          // autoDownload is on in the shell — progress events follow and
+          // autoDownload is on in the shell, so progress events follow and
           // flip the state to ready; staying "downloading" keeps the dialog
           // honest until they do.
           if (res.version) set({ latestVersion: res.version });
@@ -668,7 +668,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
   },
 
   markRequired: (minVersion) => {
-    // An armed floor the running build already satisfies must not survive —
+    // An armed floor the running build already satisfies must not survive:
     // it can outlive its own release (someone installed the update while the
     // dialog was up, or the server's floor moved back). Checked BEFORE the
     // new value, so a delayed server response cannot keep a solved dialog up.
@@ -708,7 +708,7 @@ function preserveReadyUpdate(): boolean {
 }
 
 /** Hands the staged APK to the installer and arms the resume check. Resolves
- *  when the installer screen opened — never on a completed install, because
+ *  when the installer screen opened, never on a completed install, because
  *  the OS owns that. A resume that lands before this result is delivered is
  *  caught by the resume counter so the UI cannot stay on "installing". */
 async function handOffAndroidInstall(expected: string): Promise<void> {
@@ -747,7 +747,7 @@ async function verifyAndroidInstall(): Promise<void> {
   }
   // Cancel or failed install: the staged APK and its marker stay, so Retry
   // hands the same file to the installer again. Drop the routine check queued
-  // for this resume — it would flip the state straight back to "ready" and
+  // for this resume: it would flip the state straight back to "ready" and
   // hide the retry guidance behind a fresh-looking Update button.
   deferredCheck = false;
   useUpdates.setState({
@@ -757,7 +757,7 @@ async function verifyAndroidInstall(): Promise<void> {
   });
 }
 
-/** StrictMode mounts App twice in dev — wire update checks exactly once. */
+/** StrictMode mounts App twice in dev, so wire update checks exactly once. */
 let updateChecksWired = false;
 
 export function initUpdateChecks(): void {
@@ -765,7 +765,7 @@ export function initUpdateChecks(): void {
   updateChecksWired = true;
   if (isAndroid()) {
     // The WebView can still be running the bundle from the APK that was
-    // replaced (its cached copy is not invalidated by an install) — self-heal
+    // replaced (its cached copy is not invalidated by an install), so self-heal
     // before the 426 handshake.
     void reloadOnStaleAndroidBundle();
     watchAndroidResume(() => void verifyAndroidInstall());

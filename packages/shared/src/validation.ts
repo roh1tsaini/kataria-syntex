@@ -22,7 +22,7 @@ export const inquirySchema = object({
     .trim()
     .min(10, "A few words about the requirement helps us quote faster.")
     .max(4000),
-  // Honeypot — accepts anything so bots get a silent fake success;
+  // Honeypot: accepts anything so bots get a silent fake success;
   // the route discards submissions where this is non-empty.
   website: string().optional(),
 });

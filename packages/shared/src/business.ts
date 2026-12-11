@@ -1,5 +1,5 @@
 /**
- * Business data shapes shared by the server routes and the app shells —
+ * Business data shapes shared by the server routes and the app shells:
  * one definition each, so a payload change fails typecheck on every side.
  * UI-only shapes stay in `apps/app`.
  */
@@ -46,7 +46,7 @@ export type Quality = {
   aliases?: string[];
 };
 
-/** One raw material register row — the entry plus its stock batch mirrored. */
+/** One raw material register row: the entry plus its stock batch mirrored. */
 export type RawEntry = {
   id: string;
   entryKind: RawEntryKind;
@@ -109,7 +109,7 @@ export type HistoryVersion = {
   before?: RawSnapshot | null;
 };
 
-/** History response — versions plus the id→name maps a diff renders with. */
+/** History response: versions plus the id→name maps a diff renders with. */
 export type HistoryPayload = {
   versions: HistoryVersion[];
   companyNames: Record<string, string>;

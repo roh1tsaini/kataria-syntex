@@ -137,5 +137,5 @@ export function scaledWeightParts(
 /** Format a scaled batch dye or chemical weight in g or kg. */
 export function formatScaledWeight(grams: number): string {
   const parts = scaledWeightParts(grams);
-  return parts ? `${parts.value} ${parts.unit}` : "—";
+  return parts ? `${parts.value} ${parts.unit}` : "-";
 }

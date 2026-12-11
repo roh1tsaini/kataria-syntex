@@ -29,7 +29,7 @@ qualitiesRoute.use(
   requireWorkPermission("masters.manage", { referenceRead: true }),
 );
 
-/** The denier/quality list, alphabetical — the raw form's denier picker. */
+/** The denier/quality list, alphabetical: the raw form's denier picker. */
 qualitiesRoute.get("/", async (c) => {
   const db = getDb(c.env);
   const rows = await db

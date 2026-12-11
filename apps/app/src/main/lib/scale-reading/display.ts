@@ -362,8 +362,8 @@ function strokeContrastInto(
   const nearRow = near * width;
   const midRow = mid * width;
   const farRow = far * width;
-  // Every pixel at least the widest radius from each edge — over ninety per
-  // cent of a patch — has all twelve neighbours in range, so that body drops
+  // Every pixel at least the widest radius from each edge (over ninety per
+  // cent of a patch) has all twelve neighbours in range, so that body drops
   // the bound checks the general path repeats per pixel.
   const edge = Math.max(near, mid, far);
   const interiorEndX = width - edge;

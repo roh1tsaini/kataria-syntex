@@ -1,7 +1,7 @@
 /**
  * Network reachability state.
  *
- * Answers "can we reach the server right now?" — the sidebar indicator reads
+ * Answers "can we reach the server right now?", so the sidebar indicator reads
  * `online`.
  *
  * The health probe and platform network events share this state.
@@ -37,7 +37,7 @@ export function setPlatformOnline(online: boolean): void {
 }
 
 /** Cheap reachability probe against the health endpoint. Goes through the
- * platform seam — a raw fetch never reaches the server on Electron. */
+ * platform seam, because a raw fetch never reaches the server on Electron. */
 export function probeServer(): Promise<boolean> {
   if (currentProbe) return currentProbe.result;
   const controller = new AbortController();
@@ -59,7 +59,7 @@ async function checkServer(signal: AbortSignal): Promise<boolean> {
     await api<unknown>("/health", { timeoutMs: 4000, signal });
     return true;
   } catch (err) {
-    // An HTTP error still means "reachable" — a 5xx on /health must not flip
+    // An HTTP error still means "reachable": a 5xx on /health must not flip
     // us offline. Only network failures do.
     return !(err instanceof ApiError && err.isNetworkError);
   }

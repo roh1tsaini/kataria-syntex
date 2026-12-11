@@ -262,7 +262,7 @@ function LoadErrorNotice({
   );
 }
 
-/** Signed-in devices list for the Devices page — the surface's one home. */
+/** Signed-in devices list for the Devices page, the surface's one home. */
 export function DevicesPanel() {
   const phone = useFormFactor();
   const devices = useAuth((s) => s.devices);

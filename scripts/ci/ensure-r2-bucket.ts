@@ -69,9 +69,7 @@ if (!created.ok) {
   // bucket exists now, so re-list before reporting the create error.
   try {
     if (await bucketExists()) {
-      console.log(
-        `R2 bucket ${BUCKET} already exists — created by another job`,
-      );
+      console.log(`R2 bucket ${BUCKET} already exists, created by another job`);
       process.exit(0);
     }
   } catch {

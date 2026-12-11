@@ -1,5 +1,5 @@
 /**
- * Desktop auto-update — the main-process half of the update system.
+ * Desktop auto-update: the main-process half of the update system.
  *
  * Windows/Linux: electron-updater (generic provider) against the Worker's
  *   /releases/app/desktop. The renderer owns one check schedule; this module
@@ -17,7 +17,7 @@ import {
 } from "electron";
 import { compareSemver, releaseVersion } from "@kataria-syntex/shared/semver";
 
-// Baked at build time by electron/build.ts alongside KC_API_ORIGIN —
+// Baked at build time by electron/build.ts alongside KC_API_ORIGIN:
 // the deployed Worker that serves /releases/*.
 declare const __KC_UPDATE_FEED__: string;
 
@@ -117,7 +117,7 @@ export function initUpdater(
         autoUpdater.autoDownload = true;
         autoUpdater.autoInstallOnAppQuit = true;
         // Channel files live per-OS in the bucket (latest.yml → win/); Linux
-        // asks for latest-linux.yml (x64) or latest-linux-arm64.yml (arm64) —
+        // asks for latest-linux.yml (x64) or latest-linux-arm64.yml (arm64);
         // both are published next to the AppImages.
         autoUpdater.setFeedURL({
           provider: "generic",
@@ -194,7 +194,7 @@ export function initUpdater(
         if (compareSemver(version, app.getVersion()) <= 0) {
           return { kind: "not-available" };
         }
-        // The download finished for this exact release — report it ready
+        // The download finished for this exact release, so report it ready
         // instead of pretending a fresh download is starting.
         if (
           stagedVersion !== null &&
@@ -223,7 +223,7 @@ export function initUpdater(
     async (event): Promise<UpdateRestartResult> => {
       if (!isTrusted(event)) rejectUntrustedSender();
       // Restart only into a staged build. Without this a restart raced with a
-      // failed or superseded download just quits into the same old build —
+      // failed or superseded download just quits into the same old build, which
       // on a force-update floor that reads as "the update button closed my
       // app and changed nothing". The renderer acts on the result instead of
       // assuming the app is about to quit.

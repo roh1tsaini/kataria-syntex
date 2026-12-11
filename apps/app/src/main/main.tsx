@@ -11,7 +11,7 @@ import { configureToasts } from "@kataria-syntex/app-core/toast";
 import { toast } from "@/ui/components/toast";
 import "@/ui/globals.css";
 // Part of the eager boot stylesheet set with globals.css. This is the frame
-// CSS the boot frame, route skeletons and page headers draw from — the app
+// CSS the boot frame, route skeletons and page headers draw from: the app
 // scroll host, the page column, the headers and the brand lockup. It is
 // imported here, above the App import, so its cascade sits ahead of
 // shell.css, which carries the chrome only a mounted shell wears (sidebar,
@@ -67,7 +67,7 @@ const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");
 const root = createRoot(rootEl);
 
-// Android's sync storage is a session map over async Preferences — hydrate it
+// Android's sync storage is a session map over async Preferences, so hydrate it
 // before the app renders so the offline engine never reads an empty store.
 // The boot skeleton paints first, though: it is the same frame the app shows
 // while auth resolves, so the swap below is invisible and first paint no
@@ -145,7 +145,7 @@ document.addEventListener("select", (event) => {
 });
 
 // No service worker anywhere: web freshness rides the HTTP cache headers
-// (public/_headers) — index.html revalidates on every navigation.
+// (public/_headers): index.html revalidates on every navigation.
 
 // Vite fires this before React's lazy catch sees the failure. Route it
 // through the same per-asset guard so one deploy gets one reload.

@@ -39,7 +39,7 @@ Thumbs.db
 *.swp
 *.swo
 
-# Reference business documents (customer challans/invoices) — never commit
+# Reference business documents (customer challans/invoices), never commit
 apps/app/Docs Template/
 
 # apps/app build outputs

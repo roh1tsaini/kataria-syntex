@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Sales challan report — 40 formats × portrait + landscape</title>
+    <title>Sales challan report | 40 formats × portrait + landscape</title>
     <style>
       @font-face {
         font-family: Inter;
@@ -684,7 +684,7 @@
         border-top: 0.15mm solid #999999;
       }
 
-      /* ── format picker — sticky chrome ── */
+      /* ── format picker: sticky chrome ── */
       html.js .dir {
         display: none;
       }
@@ -1371,7 +1371,7 @@
       .report-new td {
         border-bottom: 0.1mm solid #999999;
       }
-      /* T · Ledger Memo — memo mast with open rows and closing totals. */
+      /* T · Ledger Memo: memo mast with open rows and closing totals. */
       .R-T .mast {
         margin-bottom: 8mm;
       }
@@ -1393,7 +1393,7 @@
         border-top: 0.25mm solid #222;
         padding-top: 3mm;
       }
-      /* U · Column Slip — vertical dividers with a boxed net column. */
+      /* U · Column Slip: vertical dividers with a boxed net column. */
       .R-U th:nth-child(n + 6):nth-child(-n + 8),
       .R-U td:nth-child(n + 6):nth-child(-n + 8) {
         border-left: 0.15mm solid #999;
@@ -1406,7 +1406,7 @@
         background: #f0f0f0;
       }
 
-      /* V · Statement Band — dark mast with full-bleed totals band. */
+      /* V · Statement Band: dark mast with full-bleed totals band. */
       .R-V .mast {
         background: #111;
         color: #fff;
@@ -1444,7 +1444,7 @@
       .R-V.port .mast {
         margin: 0 -7mm 6mm;
       }
-      /* W · Parcel Ticket — dashed ticket spine down the left edge. */
+      /* W · Parcel Ticket: dashed ticket spine down the left edge. */
       .R-W {
         padding-left: 18mm;
       }
@@ -1463,7 +1463,7 @@
       .R-W th {
         border-top: 0.25mm solid #222;
       }
-      /* X · Quiet Formal — centered formal notice with quiet rules. */
+      /* X · Quiet Formal: centered formal notice with quiet rules. */
       .R-X .mast {
         flex-direction: column;
         align-items: center;
@@ -1484,7 +1484,7 @@
         padding: 2mm 0;
         margin: 0 0 4mm;
       }
-      /* Y · Compact Slip — dense counter slip, all rows stay tight. */
+      /* Y · Compact Slip: dense counter slip, all rows stay tight. */
       .R-Y th {
         padding: 1.2mm 1mm;
         border-top: 0.3mm solid #111;
@@ -1502,7 +1502,7 @@
       .R-Y .pfoot {
         font-size: 5.6pt;
       }
-      /* Z · Dispatch Tag — tag header with pill copy markers. */
+      /* Z · Dispatch Tag: tag header with pill copy markers. */
       .R-Z .mast {
         border: 0.25mm solid #111;
         border-radius: 2.4mm;
@@ -1526,7 +1526,7 @@
         border: 0.25mm solid #111;
         border-radius: 1.6mm;
       }
-      /* AA · Office File — file jacket: filter title becomes the folder tab. */
+      /* AA · Office File: file jacket: filter title becomes the folder tab. */
       .R-AA .mast {
         border-bottom: 0.3mm solid #111;
         padding-bottom: 3mm;
@@ -1552,7 +1552,7 @@
       .R-AA .total td {
         background: #f0f0f0;
       }
-      /* AB · Fine Frame — gallery frame: double rules, wide inner margins. */
+      /* AB · Fine Frame: gallery frame: double rules, wide inner margins. */
       .R-AB {
         outline: 0.15mm solid #111;
         outline-offset: -2mm;
@@ -1570,7 +1570,7 @@
       .R-AB .pfoot {
         border-top: 0.3mm double #111;
       }
-      /* AC · Split Summary — details left, derived weight summary right. */
+      /* AC · Split Summary: details left, derived weight summary right. */
       .R-AC .split-head {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 62mm;
@@ -1851,7 +1851,7 @@
 
       /* ── 10 NEW FORMATS: R-AD through R-AM ── */
 
-      /* R-AD · Executive KPI Cards — top metric tiles, shaded net column */
+      /* R-AD · Executive KPI Cards: top metric tiles, shaded net column */
       .R-AD .kpi-cards {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -1898,7 +1898,7 @@
         border: none;
       }
 
-      /* R-AE · Formal Audit Register — folio mast, double accounting underlines */
+      /* R-AE · Formal Audit Register: folio mast, double accounting underlines */
       .R-AE .mast {
         border-top: 0.4mm solid #111;
         border-bottom: 0.25mm solid #111;
@@ -1931,7 +1931,7 @@
         font-weight: 800;
       }
 
-      /* R-AF · Compact Data Spectrum — high density, weight spectrum indicator */
+      /* R-AF · Compact Data Spectrum: high density, weight spectrum indicator */
       .R-AF td {
         padding: 0.9mm 1mm;
         font-size: 6.9pt;
@@ -1951,7 +1951,7 @@
         font-weight: 800;
       }
 
-      /* R-AG · Nordic Clean Slate — soft gray header, floating card styling */
+      /* R-AG · Nordic Clean Slate: soft gray header, floating card styling */
       .R-AG {
         padding: 8mm;
       }
@@ -1995,7 +1995,7 @@
         border-radius: 1.5mm;
       }
 
-      /* R-AH · Technical Blueprint — drafting crosshairs & monospace QA verification */
+      /* R-AH · Technical Blueprint: drafting crosshairs & monospace QA verification */
       .R-AH {
         outline: 0.15mm solid #111111;
         outline-offset: -1.5mm;
@@ -2026,7 +2026,7 @@
         font-weight: 800;
       }
 
-      /* R-AI · Modernist Zebra — alternating soft rows with dark totals pill */
+      /* R-AI · Modernist Zebra: alternating soft rows with dark totals pill */
       .R-AI thead th {
         background: #18181b;
         color: #fff;
@@ -2044,7 +2044,7 @@
         padding: 2.5mm 1.5mm;
       }
 
-      /* R-AJ · Postal Manifest — carrier tracking & dispatch seal */
+      /* R-AJ · Postal Manifest: carrier tracking & dispatch seal */
       .R-AJ .mast {
         display: grid;
         grid-template-columns: 1fr auto;
@@ -2070,7 +2070,7 @@
         color: #333333;
       }
 
-      /* R-AK · High-Contrast Terminal — vertical dividers & inverted headers */
+      /* R-AK · High-Contrast Terminal: vertical dividers & inverted headers */
       .R-AK th {
         border: 0.2mm solid #111;
         background: #111;
@@ -2086,7 +2086,7 @@
         font-weight: 800;
       }
 
-      /* R-AL · Bento Summary — modular cards for party and dispatch */
+      /* R-AL · Bento Summary: modular cards for party and dispatch */
       .R-AL .mast {
         display: flex;
         flex-direction: column;
@@ -2114,7 +2114,7 @@
         font-weight: 800;
       }
 
-      /* R-AM · Fine Certificate — gallery frame & classical formal layout */
+      /* R-AM · Fine Certificate: gallery frame & classical formal layout */
       .R-AM {
         outline: 0.2mm solid #111;
         outline-offset: -3mm;
@@ -2411,7 +2411,7 @@
         border-top: 0.5mm solid #111;
       }
 
-      /* shared mono-print rework — report / challan / sticker galleries */
+      /* shared mono-print rework: report / challan / sticker galleries */
       .sheet {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
@@ -2423,7 +2423,7 @@
     </style>
   </head>
   <body>
-    <h1>Sales challan report — 40 formats × portrait + landscape</h1>
+    <h1>Sales challan report: 40 formats × portrait + landscape</h1>
     <p class="note">
       Same report data as your reference (SRE 08082026.pdf): 11 cartons of
       challan 267, party-wise, one date, grand total. Every format comes in both
@@ -2494,7 +2494,7 @@
     <div class="dir">
       <div class="dir-label">
         <b>R1 · Classic Register</b
-        ><span>your report, cleaned up — ruled columns, formal register</span>
+        ><span>your report, cleaned up: ruled columns, formal register</span>
       </div>
       <div class="orient">LANDSCAPE</div>
       <div class="sheet land R1">
@@ -2502,7 +2502,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -2672,7 +2672,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -2693,7 +2693,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -2863,7 +2863,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -2891,7 +2891,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -3061,7 +3061,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -3082,7 +3082,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -3252,7 +3252,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -3273,7 +3273,7 @@
       <div class="dir-label">
         <b>R3 · Executive KPI</b
         ><span
-          >four summary cards above the table — totals readable at a
+          >four summary cards above the table: totals readable at a
           glance</span
         >
       </div>
@@ -3283,7 +3283,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -3465,7 +3465,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -3486,7 +3486,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -3668,7 +3668,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -3699,7 +3699,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -3882,7 +3882,7 @@
               </tr>
 
               <tr class="total">
-                <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+                <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
                 <td class="n">452.440</td>
                 <td class="n">38.960</td>
                 <td class="n">413.480</td>
@@ -3904,7 +3904,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -4087,7 +4087,7 @@
               </tr>
 
               <tr class="total">
-                <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+                <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
                 <td class="n">452.440</td>
                 <td class="n">38.960</td>
                 <td class="n">413.480</td>
@@ -4116,7 +4116,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -4286,7 +4286,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -4307,7 +4307,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -4477,7 +4477,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -4498,7 +4498,7 @@
       <div class="dir-label">
         <b>R6 · Soft Rounded</b
         ><span
-          >rounded masthead panel and pill header — friendly back-office</span
+          >rounded masthead panel and pill header: friendly back-office</span
         >
       </div>
       <div class="orient">LANDSCAPE</div>
@@ -4507,7 +4507,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -4677,7 +4677,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -4698,7 +4698,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -4868,7 +4868,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -4889,7 +4889,7 @@
       <div class="dir-label">
         <b>R7 · Ticket Header</b
         ><span
-          >perforation dashed under the masthead — book-of-tickets feel</span
+          >perforation dashed under the masthead: book-of-tickets feel</span
         >
       </div>
       <div class="orient">LANDSCAPE</div>
@@ -4898,7 +4898,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -5068,7 +5068,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -5089,7 +5089,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -5259,7 +5259,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -5287,7 +5287,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -5457,7 +5457,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -5478,7 +5478,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -5648,7 +5648,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -5679,7 +5679,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -5854,7 +5854,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -5875,7 +5875,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -6050,7 +6050,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -6071,7 +6071,7 @@
       <div class="dir-label">
         <b>R10 · Statement</b
         ><span
-          >statement style — double masthead rule, bold money columns,
+          >statement style: double masthead rule, bold money columns,
           double-ruled total, E.&O.E. footer</span
         >
       </div>
@@ -6081,7 +6081,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -6251,7 +6251,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -6272,7 +6272,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -6442,7 +6442,7 @@
             </tr>
 
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -6462,7 +6462,7 @@
       <div class="dir-label">
         <b>R11 · Analytics</b
         ><span
-          >dashboard read — KPI tiles plus a per-carton net-weight bar
+          >dashboard read: KPI tiles plus a per-carton net-weight bar
           chart</span
         >
       </div>
@@ -6472,7 +6472,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -6494,7 +6494,7 @@
         </div>
         <div class="chart">
           <div class="chead">
-            <span>NET WT. BY CARTON — KG</span><span>36.59 → 40.38</span>
+            <span>NET WT. BY CARTON (KG)</span><span>36.59 → 40.38</span>
           </div>
           <div class="bplot">
             <div class="bcol">
@@ -6703,7 +6703,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -6724,7 +6724,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -6746,7 +6746,7 @@
         </div>
         <div class="chart">
           <div class="chead">
-            <span>NET WT. BY CARTON — KG</span><span>36.59 → 40.38</span>
+            <span>NET WT. BY CARTON (KG)</span><span>36.59 → 40.38</span>
           </div>
           <div class="bplot">
             <div class="bcol">
@@ -6955,7 +6955,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -6976,7 +6976,7 @@
       <div class="dir-label">
         <b>R12 · Edge Stripe</b
         ><span
-          >quiet editorial — full-height accent stripe, hairline rules, no
+          >quiet editorial: full-height accent stripe, hairline rules, no
           fills</span
         >
       </div>
@@ -6986,7 +6986,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -7143,7 +7143,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -7164,7 +7164,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -7321,7 +7321,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -7342,7 +7342,7 @@
       <div class="dir-label">
         <b>R13 · Inverse Dark</b
         ><span
-          >white-on-dark statement report — premium look; heavier toner
+          >white-on-dark statement report: premium look; heavier toner
           use</span
         >
       </div>
@@ -7352,7 +7352,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -7509,7 +7509,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -7530,7 +7530,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -7687,7 +7687,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -7708,7 +7708,7 @@
       <div class="dir-label">
         <b>R14 · Grouped Columns</b
         ><span
-          >enterprise grid — two-level header with a WEIGHTS span, banded
+          >enterprise grid: two-level header with a WEIGHTS span, banded
           rows</span
         >
       </div>
@@ -7718,7 +7718,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -7730,7 +7730,7 @@
           <thead>
             <tr class="grp">
               <th class="lft" colspan="5">IDENTITY</th>
-              <th class="wgrp" colspan="3">WEIGHTS — KG</th>
+              <th class="wgrp" colspan="3">WEIGHTS (KG)</th>
               <th colspan="3">MATERIAL</th>
             </tr>
             <tr>
@@ -7892,7 +7892,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -7913,7 +7913,7 @@
           <div>
             <div class="co">KATARIA SYNTEX</div>
             <div class="filter">
-              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;—&nbsp;
+              <b>SALES CHALLAN REPORT</b> · Date–Party wise &nbsp;·&nbsp;
               08-08-2026 → 08-08-2026 &nbsp;·&nbsp; Party: SHRI RAM EMBROIDERY
             </div>
           </div>
@@ -7925,7 +7925,7 @@
           <thead>
             <tr class="grp">
               <th class="lft" colspan="5">IDENTITY</th>
-              <th class="wgrp" colspan="3">WEIGHTS — KG</th>
+              <th class="wgrp" colspan="3">WEIGHTS (KG)</th>
               <th colspan="3">MATERIAL</th>
             </tr>
             <tr>
@@ -8087,7 +8087,7 @@
               <td class="rem"></td>
             </tr>
             <tr class="total">
-              <td class="c tlabel" colspan="5">Grand Total — 11 cartons</td>
+              <td class="c tlabel" colspan="5">Grand Total: 11 cartons</td>
               <td class="n">452.440</td>
               <td class="n">38.960</td>
               <td class="n">413.480</td>
@@ -8273,7 +8273,7 @@
         labels.forEach(function (l, i) {
           var opt = document.createElement("option");
           opt.value = i;
-          opt.textContent = l.code + " — " + l.name;
+          opt.textContent = l.code + " · " + l.name;
           select.appendChild(opt);
         });
         select.addEventListener("change", function () {

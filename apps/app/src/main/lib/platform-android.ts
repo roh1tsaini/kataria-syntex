@@ -9,7 +9,7 @@ import { capacitorApp, capacitorCore, detectHost, loadOnce } from "./platform";
 
 // ── Android bundle self-heal ─────────────────────────────────────────────────
 
-/** One reload attempt per WebView session — the swapped bundle must match the
+/** One reload attempt per WebView session: the swapped bundle must match the
  *  installed APK after that, so a second attempt only means something else is
  *  wrong (rolled-back APK, patched build) and must never become a loop. */
 const ANDROID_HEAL_KEY = "android.bundleHealVersion";
@@ -18,8 +18,8 @@ function healAlreadyAttempted(nativeVersion: string): boolean {
   try {
     return sessionStorage.getItem(ANDROID_HEAL_KEY) === nativeVersion;
   } catch {
-    // Storage unavailable — the loop that a session flag exists to stop
-    // cannot be ruled out, so bail out of the heal entirely. A stale bundle
+    // Storage unavailable, so the loop that a session flag exists to stop
+    // cannot be ruled out; bail out of the heal entirely. A stale bundle
     // then surfaces as an app error instead of reloading unguarded.
     return true;
   }
@@ -29,7 +29,7 @@ function markHealAttempted(nativeVersion: string): void {
   try {
     sessionStorage.setItem(ANDROID_HEAL_KEY, nativeVersion);
   } catch {
-    // Best effort — see healAlreadyAttempted.
+    // Best effort (see healAlreadyAttempted).
   }
 }
 
@@ -52,7 +52,7 @@ export async function readNativeAndroidVersion(): Promise<string | null> {
   try {
     plugin = await installer();
   } catch {
-    // Capacitor core itself is missing — no plugin can answer, so the
+    // Capacitor core itself is missing, so no plugin can answer and the
     // App.getInfo() fallback below is the only read available.
   }
   if (plugin) {
@@ -75,7 +75,7 @@ export async function readNativeAndroidVersion(): Promise<string | null> {
 /**
  * Android serves the bundle from the APK's assets through synthetic
  * https://localhost responses, and the WebView keeps a cached copy that an APK
- * install does not invalidate — so the app can start up running the build that
+ * install does not invalidate, so the app can start up running the build that
  * was just replaced, which also breaks the X-App-Version handshake. Compare
  * the native versionName with the version baked into the bundle that is
  * actually executing; on a mismatch reload once with a version query so the
@@ -113,7 +113,7 @@ type InstallerPlugin = {
   ): Promise<{ remove: () => Promise<void> }>;
 };
 
-/** Staged APK filename — one slot in app-private cache, shared by the native
+/** Staged APK filename: one slot in app-private cache, shared by the native
  *  side (InstallerPlugin.DEFAULT_FILENAME) and every caller below. */
 const STAGED_APK_FILENAME = "ks-biz-app.apk";
 
@@ -140,8 +140,8 @@ export async function fetchInstallerManifest(
 /** Version whose APK sits verified in app-private cache (survives restarts).
  *  Cleared when superseded by a newer manifest or after a cache eviction;
  *  retained after launching the installer so backing out of it keeps the
- *  Settings action. The marker alone never proves the file is there — the
- *  cache can be evicted — so the install step still handles "not_staged" by
+ *  Settings action. The marker alone never proves the file is there (the
+ *  cache can be evicted), so the install step still handles "not_staged" by
  *  staging again. */
 const STAGED_KEY = "android.stagedApkVersion";
 
@@ -157,7 +157,7 @@ function writeStagedApkVersion(version: string): void {
   try {
     localStorage.setItem(STAGED_KEY, version);
   } catch {
-    // Storage unavailable — staging still works, it just re-downloads next
+    // Storage unavailable; staging still works, it just re-downloads next
     // launch instead of being reused.
   }
 }
@@ -170,19 +170,20 @@ export function clearStagedApkVersion(): void {
   }
 }
 
-/** Capacitor reject codes surface as the Error message — the store switches
+/** Capacitor reject codes surface as the Error message: the store switches
  *  on "not_staged" to stage again after a cache eviction. */
 export function pluginErrorCode(error: unknown): string | null {
   return error instanceof Error ? error.message : null;
 }
 
 /** Every custom plugin is reached through the Capacitor proxy object. The
- *  proxy answers every property — `then` included — with a plugin-method
+ *  proxy answers every property (including `then`) with a plugin-method
  *  wrapper, so awaiting or returning the proxy itself makes the runtime treat
  *  it as a thenable whose `then` never settles: the call hangs and whatever
  *  awaited it never completes (on Android, the auth boot splash never
- *  resolved). Hand back bound methods — calling one returns the real native
- *  promise. Each plugin registers once: Capacitor warns on every repeat. */
+ *  resolved). Hand back bound methods, because calling one returns the real
+ *  native promise. Each plugin registers once: Capacitor warns on every
+ *  repeat. */
 const installer = loadOnce(() =>
   capacitorCore().then(({ registerPlugin }): InstallerPlugin => {
     const plugin = registerPlugin<InstallerPlugin>("Installer");
@@ -206,8 +207,8 @@ function apkUrl(apiBase: string, manifest: ReleaseManifest): string {
 /**
  * Background staging: downloads the manifest's APK into app-private cache
  * and verifies its SHA-256 when the manifest carries one. Never opens
- * settings, never launches the installer — safe from the background poller
- * with no user gesture. Skips the download when this exact version is
+ * settings, never launches the installer, so it is safe from the background
+ * poller with no user gesture. Skips the download when this exact version is
  * already staged. onProgress fires as chunks land. Throws
  * "manifest_unavailable" / "host_mismatch" / "artifact_missing" /
  * "download_failed" / "storage_full" / "integrity_failed" /
@@ -235,7 +236,7 @@ export async function ensureAndroidStaging(
     });
   } finally {
     await handle.remove().catch(() => {
-      // listener already gone — the download result stands on its own
+      // listener already gone, so the download result stands on its own
     });
   }
   writeStagedApkVersion(manifest.version);
@@ -243,8 +244,8 @@ export async function ensureAndroidStaging(
 
 /**
  * Tap-driven install: hands the staged APK to the system package installer.
- * The unknown-sources settings page opens exclusively from here — never from
- * a background poll. Throws "not_staged" (cache evicted since staging — stage
+ * The unknown-sources settings page opens exclusively from here, never from
+ * a background poll. Throws "not_staged" (cache evicted since staging: stage
  * again, then retry) / "install_blocked" (user must allow installs from this
  * app, then retry) / "install_failed" / "already_in_progress" / "stalled".
  */

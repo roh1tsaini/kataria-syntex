@@ -1,5 +1,5 @@
 /**
- * Electron main process — kataria syntex biz app desktop shell.
+ * Electron main process: kataria syntex biz app desktop shell.
  *
  * Security posture (Electron best practices):
  * - contextIsolation always on, nodeIntegration off, sandboxed preload
@@ -52,7 +52,7 @@ import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
 import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
 
-// The packaged SPA must not load from file:// — Chromium blocks ES-module
+// The packaged SPA must not load from file://: Chromium blocks ES-module
 // scripts (CORS, null origin) and CSP 'self' matches nothing there, leaving
 // a black window. A privileged custom scheme gives the renderer a real
 // origin; the handler in whenReady serves dist/ under app://bundle/*.
@@ -74,22 +74,22 @@ protocol.registerSchemesAsPrivileged([
 const DEV = process.env.KC_DEV === "1" && !app.isPackaged;
 // Baked at build time from APP_URL via electron/build.ts (--define
 // KC_API_ORIGIN); dev overrides with localhost. A packaged build without the
-// define must fail loudly — a placeholder origin would silently dead-end
+// define must fail loudly: a placeholder origin would silently dead-end
 // every API call.
 const API_ORIGIN =
   process.env.KC_API_ORIGIN ?? (DEV ? "http://localhost:3000" : "");
 if (!DEV && !API_ORIGIN.startsWith("https://")) {
   throw new Error(
-    "KC_API_ORIGIN missing — rebuild the desktop bundle via electron/build.ts",
+    "KC_API_ORIGIN missing, so rebuild the desktop bundle via electron/build.ts",
   );
 }
 
-// Runtime paths only — Bun's bundler replaces __dirname with the build
+// Runtime paths only: Bun's bundler replaces __dirname with the build
 // machine's source directory, which is fiction once the app is installed.
 // getAppPath() is resources/app.asar when packaged, apps/app in dev.
 const APP_ROOT = app.getAppPath();
 
-/** The single shell window — window-control IPC operates on this. */
+/** The single shell window: window-control IPC operates on this. */
 let mainWindow: BrowserWindow | null = null;
 
 /** Geometry + theme from the last session; onReady() fills it before the
@@ -100,7 +100,7 @@ let initialState: DesktopState = {};
  *  the renderer writes nothing and repaints nothing. */
 let lastThemeBackground: string | null = null;
 
-/** The `--card` the renderer last reported — the canvas behind WhatsApp's
+/** The `--card` the renderer last reported: the canvas behind WhatsApp's
  *  first paint. Kept here because the WhatsApp module may not be loaded when
  *  the report arrives; it reads this through the host's cardColor(). */
 let lastCardBackground: string | null = null;
@@ -150,7 +150,7 @@ function loadWhatsApp(): Promise<WhatsAppModule> {
         // Nothing usable initialized: put the forwarders back so the next call
         // retries the load instead of finding no handler at all. Init can fail
         // after registering some of its own handlers, so every channel is
-        // cleared first — a second `handle` on one throws "second handler for
+        // cleared first: a second `handle` on one throws "second handler for
         // …" and would replace the real failure.
         for (const channel of WHATSAPP_IPC_CHANNELS)
           ipcMain.removeHandler(channel);
@@ -168,7 +168,7 @@ function loadWhatsApp(): Promise<WhatsAppModule> {
 }
 
 /** Every WhatsApp channel is registered here, at launch, and forwards once
- *  the module is loaded — so the renderer never talks to a missing handler. */
+ *  the module is loaded, so the renderer never talks to a missing handler. */
 function registerWhatsAppIpc(): void {
   for (const channel of WHATSAPP_IPC_CHANNELS) {
     ipcMain.handle(
@@ -189,7 +189,7 @@ function registerWhatsAppIpc(): void {
 
 // ── Origin & sender guards ──────────────────────────────────────────────────
 // One place decides what counts as "inside the app": navigation, window
-// opens, and permission grants all compare parsed origins — never string
+// opens, and permission grants all compare parsed origins, never string
 // prefixes, where `https://app.example.com.evil.com` starts with
 // `https://app.example.com` and would be trusted.
 
@@ -219,7 +219,7 @@ function strictHexColor(value: unknown): string | null {
 
 /** The app's own surface for in-window navigation: the Vite dev server in
  *  development, the packaged bundle otherwise. The API origin is never a
- *  navigation target — the window loads only the bundle, and handing the
+ *  navigation target: the window loads only the bundle, and handing the
  *  top frame to the API origin would let a page response replace the app
  *  (release downloads go to the OS browser via isReleaseUrl instead). */
 function isInternalUrl(raw: string): boolean {
@@ -260,7 +260,7 @@ const SECURITY_HEADERS = new Set([
 ]);
 
 /** The shell's own response policy for app://bundle. public/_headers does not
- *  reach this document — app:// is served from disk, not by the assets layer —
+ *  reach this document (app:// is served from disk, not by the assets layer),
  *  so the framing policy is set here too. The QR approve screen grants a
  *  session; a shell window that can be framed is a shell window whose Approve
  *  button can be clicked elsewhere. Custom protocols are cached by Chromium
@@ -303,7 +303,7 @@ function rememberAsset(
   assetCacheBytes += body.byteLength;
 }
 
-/** Links leave the app only over the web — `file:`, `smb:`, UNC paths and
+/** Links leave the app only over the web: `file:`, `smb:`, UNC paths and
  *  custom schemes must never reach the OS handler. */
 function isSafeExternalUrl(raw: string): boolean {
   try {
@@ -449,7 +449,7 @@ async function loadToken(): Promise<string | null> {
     if (raw) {
       value = safeAvailable()
         ? safeStorageDecrypt(Buffer.from(raw, "base64"))
-        : // Encryption unavailable — dev convenience only, never packaged.
+        : // Encryption unavailable: dev convenience only, never packaged.
           app.isPackaged
           ? null
           : raw;
@@ -493,7 +493,7 @@ function writeToken(token: string | null): Promise<void> {
     }
     const payload = safeAvailable()
       ? safeStorage.encryptString(token).toString("base64")
-      : // Encryption unavailable — plaintext outside packaged builds only.
+      : // Encryption unavailable: plaintext outside packaged builds only.
         app.isPackaged
         ? null
         : token;
@@ -619,7 +619,7 @@ async function handleApi(raw: unknown) {
     headers[key] = value;
   }
   // Version gate (server/lib/version-gate.ts): the packaged build always
-  // announces itself — app.getVersion() beats anything the renderer claims.
+  // announces itself: app.getVersion() beats anything the renderer claims.
   headers["X-App-Version"] = releaseVersion(app.getVersion());
   const token = await readToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -631,13 +631,13 @@ async function handleApi(raw: unknown) {
       method,
       // Bearer-only transport: without this, net.fetch stores the login
       // Set-Cookie in the default session's jar and replays it on every
-      // later call — a second credential the keychain logout cannot reach.
+      // later call, a second credential the keychain logout cannot reach.
       credentials: "omit",
       // The API origin is pinned: a redirect must fail the call instead of
       // carrying the bearer token (attached above) to another origin.
       redirect: "error",
       headers,
-      // net.fetch rejects a body on GET/HEAD — forward it only where it
+      // net.fetch rejects a body on GET/HEAD, so forward it only where it
       // belongs instead of letting the request fail as a network error.
       body: method === "GET" || method === "HEAD" ? undefined : req.body,
       signal: ctrl.signal,
@@ -647,7 +647,7 @@ async function handleApi(raw: unknown) {
       try {
         body = await res.json();
       } catch {
-        // Non-JSON 2xx (captive portal, truncated body) — the renderer
+        // Non-JSON 2xx (captive portal, truncated body): the renderer
         // classifies a null body on a success status as a network error.
         body = null;
       }
@@ -704,7 +704,7 @@ function registerIpc(): void {
     });
     printWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     // The sheet is app-generated HTML in a hidden window: it may load its
-    // own data URL and nothing else — no navigation, frame navigation or
+    // own data URL and nothing else: no navigation, frame navigation or
     // redirect may leave it (the overlay view blocks the same way). The
     // one intended URL is allowed explicitly so the guard can be attached
     // before the load it must not block.
@@ -780,12 +780,12 @@ function registerIpc(): void {
     if (!isTrustedSender(event)) return;
     // Both colors are accepted only in strict `#rrggbb` form (see
     // strictHexColor): anything else is dropped before it can reach a
-    // native API or the persisted desktop state. The two are independent —
+    // native API or the persisted desktop state. The two are independent;
     // a bad background must not swallow a good card color, or vice versa.
     const hexCard = strictHexColor(card);
     // WhatsApp's canvas sits on the app's card color inside its frame. The
-    // color is remembered even while the WhatsApp module is not loaded — it
-    // reads it through cardColor() when its first guest opens — and a repeat
+    // color is remembered even while the WhatsApp module is not loaded: it
+    // reads it through cardColor() when its first guest opens, and a repeat
     // never reaches the module at all.
     if (hexCard !== null && hexCard !== lastCardBackground) {
       lastCardBackground = hexCard;
@@ -855,7 +855,7 @@ function createWindow(): void {
       strictHexColor(initialState.backgroundColor) ??
       (nativeTheme.shouldUseDarkColors ? "#101115" : "#f3f4f8"),
     // macOS keeps native traffic lights over the app surface; Windows/Linux
-    // hide the system bar entirely — the renderer draws the chrome.
+    // hide the system bar entirely: the renderer draws the chrome.
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
     webPreferences: {
       preload: join(APP_ROOT, "dist-electron", "preload.cjs"),
@@ -863,7 +863,7 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
-      // DevTools is a development tool — a production business app never
+      // DevTools is a development tool: a production business app never
       // exposes its internals to whoever walks past the machine.
       devTools: DEV,
     },
@@ -871,7 +871,7 @@ function createWindow(): void {
   mainWindow = win;
   win.on("maximize", () => win.webContents.send("kc:win:maximized", true));
   win.on("unmaximize", () => win.webContents.send("kc:win:maximized", false));
-  // A destroyed window must not linger as `mainWindow` — every window-control
+  // A destroyed window must not linger as `mainWindow`: every window-control
   // IPC and second-instance focus would then throw "Object has been destroyed".
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
@@ -890,7 +890,7 @@ function createWindow(): void {
   if (initialState.maximized) win.maximize();
 
   // Camera for QR-code scan/approve: Chromium asks the embedder, and with no
-  // handler the request is denied — grant `media` only to the app's own
+  // handler the request is denied, so grant `media` only to the app's own
   // origins (packaged app://bundle, Vite dev server). Everything else stays
   // denied, matching the no-handler default. Both handlers are needed for
   // complete permission handling (query + request).
@@ -917,7 +917,7 @@ function createWindow(): void {
     },
   );
 
-  // The UI is an app, not a web page — pinch, ctrl-wheel and the keyboard
+  // The UI is an app, not a web page: pinch, ctrl-wheel and the keyboard
   // zoom accelerators must all leave the layout exactly as designed.
   win.webContents.setVisualZoomLevelLimits(1, 1);
   win.webContents.on("zoom-changed", () => win.webContents.setZoomLevel(0));
@@ -938,7 +938,7 @@ function createWindow(): void {
   });
 
   // Desktop grammar: right-click offers the standard editing commands on
-  // editable fields and selections — and nothing else gets a menu.
+  // editable fields and selections, and nothing else gets a menu.
   win.webContents.on("context-menu", (_event, params) => {
     let template: MenuItemConstructorOptions[];
     if (params.isEditable) {
@@ -970,7 +970,7 @@ function createWindow(): void {
     openExternal(url);
   });
 
-  // show:false until ready-to-show — a failed load would otherwise leave an
+  // show:false until ready-to-show: a failed load would otherwise leave an
   // invisible, unusable app with no window and no log.
   win.webContents.on(
     "did-fail-load",
@@ -987,7 +987,7 @@ function createWindow(): void {
       win.show();
     });
   } else {
-    // Directory root, not index.html — the router treats the URL path as a
+    // Directory root, not index.html: the router treats the URL path as a
     // route, and "/index.html" is not one.
     void win.loadURL("app://bundle/").catch((error: unknown) => {
       console.error("renderer_load_failed", error);
@@ -998,7 +998,7 @@ function createWindow(): void {
 
 function installApplicationMenu(): void {
   // Dev keeps the default menu (Reload, DevTools). Packaged Windows/Linux
-  // ship no menu bar — the app is the chrome, and the default menu's
+  // ship no menu bar: the app is the chrome, and the default menu's
   // accelerators (Ctrl+R wiping form state, DevTools) have no place in a
   // production business app.
   if (DEV) return;
@@ -1026,7 +1026,7 @@ async function onReady(): Promise<void> {
   // Serve the packaged renderer: app://bundle/<path> → APP_ROOT/dist/<path>.
   // Host is ignored; only the path matters, and it may not escape dist/.
   // Paths with no file behind them (deep links, reload on a sub-route, …) fall
-  // back to index.html — the SPA router owns every URL, same contract as the
+  // back to index.html: the SPA router owns every URL, same contract as the
   // web deployment's single-page-application not_found handling.
   const distRoot = join(APP_ROOT, "dist");
   const fileCache = new Map<string, Promise<boolean>>();

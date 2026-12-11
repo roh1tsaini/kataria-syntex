@@ -383,9 +383,9 @@ function ChoiceResetOnCompanySwitch({ switches }: { switches: number }) {
 }
 
 /**
- * Owns the work-tab bookkeeping for the shell's workspace region — the
+ * Owns the work-tab bookkeeping for the shell's workspace region: the
  * empty-workspace reset on mount, the permission reconcile and the
- * route-to-tab sync — and hands the visible tabs to the chrome that renders
+ * route-to-tab sync. It hands the visible tabs to the chrome that renders
  * them. Keyed remounting (a company switch on a wide layout) starts an empty
  * workspace exactly like a fresh shell, while the chrome around the region
  * keeps its mount.
@@ -1041,7 +1041,7 @@ function Shell({
   // One flag answers both halves of the wide bar: the document attribute its
   // tokens key off, and the bar's own tabbed modifier. Phone layouts have no
   // work tabs, so this reads exactly the condition the `.shell-topbar-tabbed`
-  // header below mounts under — the attribute can never disagree with the
+  // header below mounts under, so the attribute can never disagree with the
   // class on screen, and neither needs a `:has()` on the root.
   const tabbedBar = tabbed && !phone;
   useDocumentTabbed(tabbedBar);

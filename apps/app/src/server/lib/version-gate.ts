@@ -1,5 +1,5 @@
 /**
- * Per-request version gate — the runtime half of the no-backward-compat
+ * Per-request version gate: the runtime half of the no-backward-compat
  * contract (AGENTS.md Section 4.0.1). Every API call carries the client's version in
  * X-App-Version; below minAppVersion the server answers 426 update_required
  * so a stale native client shows the blocking update dialog instead of a
@@ -45,7 +45,7 @@ export const versionGate: MiddlewareHandler<{ Bindings: Env }> = async (
   if (EXEMPT_PATHS.has(c.req.path)) return next();
 
   const clientVersion = c.req.header("X-App-Version");
-  // No header = pre-gate client (old build) or a curl — same answer: update.
+  // No header = pre-gate client (old build) or a curl; same answer: update.
   if (!clientVersion || compareSemver(clientVersion, MIN_APP_VERSION) < 0) {
     return apiError(c, "update_required", 426, {
       minVersion: MIN_APP_VERSION,

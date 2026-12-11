@@ -1,5 +1,5 @@
 /**
- * Electron preload — the ONLY bridge between renderer and main.
+ * Electron preload: the ONLY bridge between renderer and main.
  *
  * Sandboxed (no Node), exposes via contextBridge:
  * - printDocument / shareOnWhatsApp: app-generated documents only
@@ -151,7 +151,7 @@ const desktop = {
   },
   restartToUpdate: (): Promise<UpdateRestartResult> =>
     ipcRenderer.invoke("kc:update:restart"),
-  /** /releases/* URLs only (main-validated) — macOS dmg download flow. */
+  /** /releases/* URLs only (main-validated): the macOS dmg download flow. */
   openReleaseUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("kc:open-external", url),
   /** Reports the resolved theme background so the next launch paints in the

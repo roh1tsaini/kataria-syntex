@@ -69,7 +69,7 @@ export function hasCompletedPermissionsSetup(): boolean {
   try {
     completed = localStorage.getItem(SETUP_KEY) === "1";
   } catch {
-    // Storage unavailable — the in-memory answer is the only one there is.
+    // Storage unavailable, so the in-memory answer is the only one there is.
   }
   // Kept for this session: the read is a synchronous storage round-trip on
   // Android, so nobody pays for it twice.
@@ -275,8 +275,8 @@ export function createDevicePermissionsStore(
           // `prewarmDevicePermissions` opens the first read on a native cold
           // start, before this hook mounts, and a resume can land first too.
           // That read publishes exactly the statuses this mount would ask for,
-          // so only a store with no read open and no statuses yet — a prewarm
-          // that never ran, or one that failed — starts a read here.
+          // so only a store with no read open and no statuses yet (a prewarm
+          // that never ran, or one that failed) starts a read here.
           if (!refreshInFlight && !get().statuses) void refresh();
         }
         return () => {
@@ -293,7 +293,7 @@ export function createDevicePermissionsStore(
 
 let sharedStore: StoreApi<StoreState> | undefined;
 
-/** The one store for the app, created on first use — a hook or
+/** The one store for the app, created on first use by a hook or
  *  prewarmDevicePermissions, whichever runs first. */
 function permissionsStore(): StoreApi<StoreState> {
   return (sharedStore ??= createDevicePermissionsStore(devicePermissions()));

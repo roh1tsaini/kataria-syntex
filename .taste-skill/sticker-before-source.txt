@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Carton sticker — 38 directions, pick one</title>
+    <title>Carton sticker | 38 directions, pick one</title>
     <style>
       @font-face {
         font-family: Inter;
@@ -444,7 +444,7 @@
         padding: 1.5mm 2mm;
       }
 
-      /* ── format picker — sticky chrome ── */
+      /* ── format picker: sticky chrome ── */
       html.js .dir {
         display: none;
       }
@@ -1633,7 +1633,7 @@
         .v {
         font-weight: 700;
       }
-      /* M · Ledger Slip — slip header with slip number and ruled detail. */
+      /* M · Ledger Slip: slip header with slip number and ruled detail. */
       .st.M {
         padding: 4mm 4.5mm 3.5mm;
         border: 0.3mm solid #111;
@@ -1694,7 +1694,7 @@
         color: #555555;
       }
 
-      /* N · Quiet Memo — open memo with generous air and hairline totals. */
+      /* N · Quiet Memo: open memo with generous air and hairline totals. */
       .st.N {
         padding: 5mm 6mm 4mm;
       }
@@ -1742,7 +1742,7 @@
         color: #555555;
         text-align: center;
       }
-      /* O · Dispatch Tag — tag header with punched copy markers. */
+      /* O · Dispatch Tag: tag header with punched copy markers. */
       .st.O {
         padding: 4mm;
         border: 0.3mm solid #111;
@@ -1804,7 +1804,7 @@
         font-size: 5.9pt;
         color: #555555;
       }
-      /* P · Parcel Stripe — edge stripe with stub reference and open grid. */
+      /* P · Parcel Stripe: edge stripe with stub reference and open grid. */
       .st.P {
         padding: 4mm 4mm 3.5mm 15mm;
         border-left: 7mm solid #111;
@@ -1851,7 +1851,7 @@
         font-size: 5.9pt;
         color: #555555;
       }
-      /* Q · Column Slip — vertical dividers with a boxed net panel. */
+      /* Q · Column Slip: vertical dividers with a boxed net panel. */
       .st.Q {
         padding: 4mm;
         border: 0.25mm solid #111;
@@ -1912,7 +1912,7 @@
         font-size: 5.9pt;
         color: #555555;
       }
-      /* R · Quiet Formal — centered notice with double rules. */
+      /* R · Quiet Formal: centered notice with double rules. */
       .st.R {
         padding: 5mm 6mm 4mm;
         text-align: center;
@@ -1959,7 +1959,7 @@
         font-size: 5.9pt;
         color: #555555;
       }
-      /* S · Compact Tag — dense counter tag, all fields stay tight. */
+      /* S · Compact Tag: dense counter tag, all fields stay tight. */
       .st.S {
         padding: 3.4mm 4mm 3mm;
         border: 0.2mm solid #777;
@@ -2018,7 +2018,7 @@
         color: #555555;
       }
 
-      /* T · Statement Band — dark band header with full-bleed net strip. */
+      /* T · Statement Band: dark band header with full-bleed net strip. */
       .st.T {
         padding: 0;
         border: 0.3mm solid #111;
@@ -2088,7 +2088,7 @@
         font-weight: 700;
         letter-spacing: 0.14em;
       }
-      /* U · Office Memo — file memo with tabbed carton number. */
+      /* U · Office Memo: file memo with tabbed carton number. */
       .st.U {
         padding: 4.5mm;
         border: 0.25mm solid #111;
@@ -2151,7 +2151,7 @@
         color: #555555;
         text-align: center;
       }
-      /* V · Fine Frame — gallery frame with double rules and wide margins. */
+      /* V · Fine Frame: gallery frame with double rules and wide margins. */
       .st.V {
         padding: 5mm;
         outline: 0.15mm solid #111;
@@ -2447,7 +2447,7 @@
 
       /* ── 10 NEW STICKER DIRECTIONS: S-W through S-AF ── */
 
-      /* S-W · High-Visibility Logistics — hazard warning header & giant net */
+      /* S-W · High-Visibility Logistics: hazard warning header & giant net */
       .st.W {
         padding: 0;
         border: 0.35mm solid #111;
@@ -2530,7 +2530,7 @@
         margin-top: auto;
       }
 
-      /* S-X · QR Matrix & Spec — simulated QR matrix block & clean data */
+      /* S-X · QR Matrix & Spec: simulated QR matrix block & clean data */
       .st.X {
         padding: 3.5mm;
         border: 0.25mm solid #111;
@@ -2619,7 +2619,7 @@
         margin-top: auto;
       }
 
-      /* S-Y · Technical Blueprint — drafting grid & mono rules */
+      /* S-Y · Technical Blueprint: drafting grid & mono rules */
       .st.Y {
         padding: 4mm;
         border: 0.25mm solid #111111;
@@ -2681,7 +2681,7 @@
         padding-top: 1mm;
       }
 
-      /* S-Z · Modern Bento Tile — rounded quadrant layout */
+      /* S-Z · Modern Bento Tile: rounded quadrant layout */
       .st.Z {
         padding: 3mm;
         border: 0.25mm solid #999999;
@@ -2756,7 +2756,7 @@
         margin-top: 1.5mm;
       }
 
-      /* S-AA · Heavy Industrial Stencil — cargo container aesthetic */
+      /* S-AA · Heavy Industrial Stencil: cargo container aesthetic */
       .st.AA {
         padding: 3.5mm;
         border: 0.4mm solid #000;
@@ -2822,7 +2822,7 @@
         padding-top: 1mm;
       }
 
-      /* S-AB · Minimalist Nordic — whisper hairlines & soft pills */
+      /* S-AB · Minimalist Nordic: whisper hairlines & soft pills */
       .st.AB {
         padding: 4.5mm;
         border: 0.15mm solid #999999;
@@ -2893,7 +2893,7 @@
         margin-top: auto;
       }
 
-      /* S-AC · Air Freight Cargo — flight priority header & box badge */
+      /* S-AC · Air Freight Cargo: flight priority header & box badge */
       .st.AC {
         padding: 3.5mm;
         border: 0.3mm solid #111;
@@ -2959,7 +2959,7 @@
         margin-top: auto;
       }
 
-      /* S-AD · Tag Perforation Stub — tear-off stub line with inspection mark */
+      /* S-AD · Tag Perforation Stub: tear-off stub line with inspection mark */
       .st.AD {
         padding: 4mm 4mm 4mm 22mm;
         border: 0.25mm solid #111;
@@ -3022,7 +3022,7 @@
         margin-top: auto;
       }
 
-      /* S-AE · Centered Prestige Seal — luxury yarn export crest & ribbon */
+      /* S-AE · Centered Prestige Seal: luxury yarn export crest & ribbon */
       .st.AE {
         padding: 4.5mm;
         border: 0.25mm solid #111111;
@@ -3081,7 +3081,7 @@
         margin-top: auto;
       }
 
-      /* S-AF · Lot Band — dark recognition strip over light body */
+      /* S-AF · Lot Band: dark recognition strip over light body */
       .st.AF {
         padding: 0;
         border: 0.25mm solid #111;
@@ -3703,7 +3703,7 @@
         display: none;
       }
 
-      /* shared mono-print rework — report / challan / sticker galleries */
+      /* shared mono-print rework: report / challan / sticker galleries */
       .sheet {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
@@ -3715,9 +3715,9 @@
     </style>
   </head>
   <body>
-    <h1>Carton sticker — 38 directions, pick one</h1>
+    <h1>Carton sticker: 38 directions, pick one</h1>
     <p class="note">
-      A4 sheet, 6 stickers (2 × 3) — same grid as your current print. Same data
+      A4 sheet, 6 stickers (2 × 3): same grid as your current print. Same data
       as your reference (cartons 1596–1601). Weights say Tare/Net (standardized
       like the challan). Each direction shows the full sheet, then one sticker
       enlarged for detail. Toggle <b>Single Sheet</b> / <b>Grid Compare</b> /
@@ -3787,7 +3787,7 @@
       <div class="dir-label">
         <b>S-A · Refined Classic</b
         ><span
-          >your sticker, professionally typeset — framed, form-style underlined
+          >your sticker, professionally typeset: framed, form-style underlined
           fields, emphasized Net</span
         >
       </div>
@@ -3985,7 +3985,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st A">
@@ -4218,7 +4218,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st B">
@@ -4468,7 +4468,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st C">
@@ -4510,7 +4510,7 @@
       <div class="dir-label">
         <b>S-D · Centered Vintage</b
         ><span
-          >symmetrical form — ornament rules with a diamond break, framed</span
+          >symmetrical form: ornament rules with a diamond break, framed</span
         >
       </div>
       <div class="sheet D">
@@ -4653,7 +4653,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st D">
@@ -4686,7 +4686,7 @@
       <div class="dir-label">
         <b>S-E · Hero Carton</b
         ><span
-          >one hero figure — the carton number dwarfs everything for the shop
+          >one hero figure: the carton number dwarfs everything for the shop
           floor</span
         >
       </div>
@@ -4854,7 +4854,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st E">
@@ -4891,7 +4891,7 @@
       <div class="dir-label">
         <b>S-F · Split Panel</b
         ><span
-          >dark rail with the carton number, weights on the right —
+          >dark rail with the carton number, weights on the right:
           shipping-label logic</span
         >
       </div>
@@ -5113,7 +5113,7 @@
           </div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st F">
@@ -5315,7 +5315,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st G">
@@ -5350,7 +5350,7 @@
       <div class="dir-label">
         <b>S-H · Corner Tag</b
         ><span
-          >hang-tag punch hole and tag-board feel — reads as an inventory
+          >hang-tag punch hole and tag-board feel: reads as an inventory
           tag</span
         >
       </div>
@@ -5494,7 +5494,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st H">
@@ -5527,7 +5527,7 @@
       <div class="dir-label">
         <b>S-I · Zebra Rows</b
         ><span
-          >full-bleed banded field rows — scannable like a checklist, net row
+          >full-bleed banded field rows: scannable like a checklist, net row
           dark</span
         >
       </div>
@@ -5695,7 +5695,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st I">
@@ -5732,7 +5732,7 @@
       <div class="dir-label">
         <b>S-J · Ticket Split</b
         ><span
-          >two halves on a dashed perf — stub carries the ID, body the
+          >two halves on a dashed perf: stub carries the ID, body the
           weights</span
         >
       </div>
@@ -5948,7 +5948,7 @@
           </div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st J">
@@ -5993,7 +5993,7 @@
       <div class="dir-label">
         <b>S-K · Barcode Rail</b
         ><span
-          >logistics label — CSS barcode strip, giant digits, vertical lot
+          >logistics label: CSS barcode strip, giant digits, vertical lot
           rail</span
         >
       </div>
@@ -6185,7 +6185,7 @@
           </div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st K">
@@ -6226,7 +6226,7 @@
       <div class="dir-label">
         <b>S-L · Spec Sheet</b
         ><span
-          >datasheet discipline — hairline rule rows, tiny caps labels, one hero
+          >datasheet discipline: hairline rule rows, tiny caps labels, one hero
           net</span
         >
       </div>
@@ -6442,7 +6442,7 @@
           <div class="note">Please do not mix this lot with any other lot.</div>
         </div>
       </div>
-      <div class="zoomlabel">Detail — 1.5×</div>
+      <div class="zoomlabel">Detail at 1.5×</div>
 
       <div class="zoomrow">
         <div class="st L">
@@ -6616,7 +6616,7 @@
           section.appendChild(sheet);
           var zoomlabel = document.createElement("div");
           zoomlabel.className = "zoomlabel";
-          zoomlabel.textContent = "Detail — 1.5×";
+          zoomlabel.textContent = "Detail at 1.5×";
           section.appendChild(zoomlabel);
           var zoomrow = document.createElement("div");
           zoomrow.className = "zoomrow";
@@ -6669,7 +6669,7 @@
         labels.forEach(function (l, i) {
           var opt = document.createElement("option");
           opt.value = i;
-          opt.textContent = l.code + " — " + l.name;
+          opt.textContent = l.code + " · " + l.name;
           select.appendChild(opt);
         });
         select.addEventListener("change", function () {

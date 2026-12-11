@@ -275,11 +275,11 @@ class InstallerPlugin : Plugin() {
      * The bare release hostname this build may install from, derived from
      * BuildConfig.APP_HOST. CI used to pass vars.APP_URL raw into -PAPP_HOST,
      * baking a scheme (https://host) into the constant while the URL being
-     * compared carries only the bare host — so the strict string equality
+     * compared carries only the bare host, so the strict string equality
      * below rejected every download and stale clients were locked out of the
      * API by the 426 floor with no way to update. Normalize once here: strip
      * scheme, userinfo, port and path, and lowercase. A value that cannot be
-     * reduced to a bare host is a build misconfiguration and fails closed —
+     * reduced to a bare host is a build misconfiguration and fails closed;
      * the boundary never widens from a malformed constant.
      */
     private val releaseHost: String? by lazy {
@@ -702,7 +702,7 @@ class InstallerPlugin : Plugin() {
         }
     }
 
-    /** SHA-256 of a staged file, lowercase hex — compared against the manifest. */
+    /** SHA-256 of a staged file, lowercase hex; compared against the manifest. */
     private fun verifySha256(apk: File, expected: String): Boolean {
         return try {
             val digest = MessageDigest.getInstance("SHA-256")

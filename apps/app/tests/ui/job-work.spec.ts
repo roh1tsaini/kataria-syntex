@@ -175,7 +175,7 @@ for (const theme of ["light", "dark"] as const) {
     const form = page.locator('[data-work-page="job-send"]');
     await expect(form).toBeVisible();
     // Nothing is weighed yet, so the live net waits as a quiet dash.
-    await expect(form.getByText("Net sent —", { exact: true })).toBeVisible();
+    await expect(form.getByText("Net sent -", { exact: true })).toBeVisible();
     await choose(page, "Worker", "Surat Dye Works");
     await choose(page, "Yarn source", /KS-1048/);
     await form.getByLabel("Gross weight", { exact: true }).fill("100");

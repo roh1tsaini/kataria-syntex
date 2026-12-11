@@ -2,19 +2,19 @@
  * Continuous-thread walker for multi-color (space-dyed / melange) yarns.
  *
  * A real multicolor yarn is ONE continuous thread carrying its palette in
- * order along its length: red — blue — green — red — blue — green … So when
+ * order along its length: red, blue, green, red, blue, green, and so on. So when
  * the thread winds onto a cone (or a shade-card band), each winding row shows
  * the colors as segments ALONG the row, not one solid color per row.
  *
  * `threadRows` models that: it walks a single thread coordinate across the
- * given row widths (one entry per winding row, top to bottom — the thread
+ * given row widths (one entry per winding row, top to bottom: the thread
  * spirals down, so the coordinate never resets). Segment lengths come from a
  * seeded stream, so narrow rows naturally fit fewer colors and wide rows fit
  * more, while the palette order is always preserved and the layout is stable
  * per shade across reloads and server/client renders.
  */
 
-/** FNV-1a 32-bit — small deterministic string hash for seeding. */
+/** FNV-1a 32-bit, a small deterministic string hash for seeding. */
 function hashSeed(input: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < input.length; i += 1) {
@@ -24,7 +24,7 @@ function hashSeed(input: string): number {
   return h >>> 0;
 }
 
-/** Deterministic PRNG — stable per shade, SSR-safe (no Math.random). */
+/** Deterministic PRNG, stable per shade and SSR-safe (no Math.random). */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -46,7 +46,7 @@ interface ThreadSegment {
   /** Segment end within its row. */
   x1: number;
   /**
-   * Palette index — advances strictly in order along the thread
+   * Palette index, advancing strictly in order along the thread
    * (occurrence j carries palette[j % paletteLength]).
    */
   colorIndex: number;
@@ -56,7 +56,7 @@ interface ThreadSegment {
  * Walk one continuous thread across `rowWidths` (thread consumed per row,
  * top to bottom). Each color occurrence lasts
  * `baseLen * (0.75 + 0.55 * rand)` from the seeded stream, so the
- * randomization is in the segment lengths and the per-row phase — never in
+ * randomization is in the segment lengths and the per-row phase, never in
  * the palette order.
  */
 export function threadRows(opts: {
@@ -80,7 +80,7 @@ export function threadRows(opts: {
     return lengths[j];
   };
 
-  /* Segment boundaries B[0] = 0 < B[1] < … — extended on demand. */
+  /* Segment boundaries B[0] = 0 < B[1] < …, extended on demand. */
   const boundaries: number[] = [0];
   const ensure = (s: number): void => {
     while (boundaries[boundaries.length - 1] < s) {

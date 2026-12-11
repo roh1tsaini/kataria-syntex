@@ -28,8 +28,8 @@ const UI_TEST_PAGES = [
 /**
  * Modules a UI spec imports at runtime by its dev-server URL, keyed by entry
  * name. Each is already on the app's own module graph, so the emitted entry
- * re-exports that module rather than copying it — the store stays the single
- * instance the screen reads — and it must keep the exact URL the spec asks
+ * re-exports that module rather than copying it: the store stays the single
+ * instance the screen reads, and it must keep the exact URL the spec asks
  * for, which a hashed `/assets/` name would not.
  */
 const UI_TEST_MODULES: Record<string, { source: string; output: string }> = {
@@ -187,7 +187,7 @@ function uiTestEntryFileNames(chunk: { name: string }): string {
   return UI_TEST_MODULES[chunk.name]?.output ?? "assets/[name]-[hash].js";
 }
 
-// Web build — served same-origin by the Hono server in production.
+// Web build, served same-origin by the Hono server in production.
 // Electron packages the same renderer output (see electron/build.ts for
 // main/preload).
 export default defineConfig(async ({ command, mode, isPreview }) => {
@@ -245,8 +245,8 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
         { find: "@", replacement: resolve(import.meta.dirname, "src/main") },
       ],
       // Bun can physically nest react under apps/app even when versions match,
-      // which splits react (nested) from react-dom (hoisted) into two instances
-      // — hooks then crash with "Cannot read properties of null (reading
+      // which splits react (nested) from react-dom (hoisted) into two instances,
+      // so hooks then crash with "Cannot read properties of null (reading
       // 'useRef')". Pin every react import to one copy.
       dedupe: ["react", "react-dom"],
     },

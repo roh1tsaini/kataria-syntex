@@ -4,7 +4,7 @@
 # plugin class and those methods (see
 # @capacitor/android/capacitor/proguard-rules.pro), so the blanket
 # `-keep class com.getcapacitor.**` / `com.capacitorjs.**` rules only kept
-# framework internals nothing looks up by name — extra DEX and mapping work.
+# framework internals nothing looks up by name, which added extra DEX and mapping work.
 -keepattributes *Annotation*, Signature
 
 # Our plugins are resolved by name from the bridge (MainActivity registers the

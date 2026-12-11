@@ -360,8 +360,8 @@ export const Toaster = memo(function Toaster() {
     .slice(limit)
     .filter((notice) => notice.kind === "error").length;
 
-  // The hold is two stores — this component's own flag and the toast store's
-  // timer — so both are written where the state changes. Through an effect the
+  // The hold is two stores (this component's own flag and the toast store's
+  // timer), so both are written where the state changes. Through an effect the
   // stack re-rendered once before the pause even reached the store.
   const holdPointer = useCallback((next: boolean) => {
     setHover(next);

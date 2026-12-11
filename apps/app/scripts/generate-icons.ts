@@ -1,8 +1,8 @@
 /**
  * Generates every raster icon from the master SVG (resources/icon.svg):
- * - public/favicon.svg          — copied verbatim
- * - public/apple-touch-icon.png — home-screen/bookmark icon (180px)
- * - resources/icon.png          — 1024px source for electron-builder
+ * - public/favicon.svg: copied verbatim
+ * - public/apple-touch-icon.png: home-screen/bookmark icon (180px)
+ * - resources/icon.png: 1024px source for electron-builder
  * Run: bun run icons
  */
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";

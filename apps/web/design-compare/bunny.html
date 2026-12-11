@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wound-yarn shade texture — variant compare</title>
+    <title>Wound-yarn shade texture | variant compare</title>
     <style>
       /* ============================================================
-         chrome only — the swatch engines live in the script below.
+         chrome only: the swatch engines live in the script below.
          tokens mirror apps/web/design.md (navy / royal / sky / ice).
          ============================================================ */
       :root {
@@ -597,10 +597,10 @@
         <div class="top-row">
           <div>
             <p class="eyebrow">Scratch compare · apps/web · shade engine</p>
-            <h1>Wound-yarn shade texture — 12 engines</h1>
+            <h1>Wound-yarn shade texture: 12 engines</h1>
             <p>
               Variant 01 is the engine shipping today (<code>woven.ts</code>).
-              The other eleven are candidates. Same physical card, same yarn —
+              The other eleven are candidates. Same physical card, same yarn,
               different ways of lighting it.
             </p>
           </div>
@@ -625,17 +625,17 @@
           </div>
         </div>
         <div class="legend">
-          <span><b>Band</b> — hero, selected shade</span>
+          <span><b>Band</b>: hero, selected shade</span>
           <span
-            ><span class="swatch-key single"></span><b>Strip</b> — card colors +
+            ><span class="swatch-key single"></span><b>Strip</b>: card colors +
             melanges</span
           >
           <span
-            ><span class="swatch-key multi"></span><b>Melange</b> — one thread,
+            ><span class="swatch-key multi"></span><b>Melange</b>: one thread,
             many colors</span
           >
-          <span><b>Ladder</b> — 75D / 150D / 300D for this engine</span>
-          <span><b>Chips</b> — smallest real size on the site</span>
+          <span><b>Ladder</b>: 75D / 150D / 300D for this engine</span>
+          <span><b>Chips</b>: smallest real size on the site</span>
         </div>
       </div>
     </header>
@@ -657,7 +657,7 @@
 
     <script>
       /* ============================================================
-         Wound-yarn shade engines — 12 variants.
+         Wound-yarn shade engines: 12 variants.
          Every generator returns a plain CSS style object for one swatch,
          so a winner ports straight back into
          apps/web/src/components/shade/woven.ts.
@@ -689,7 +689,7 @@
             .join("")
         );
       }
-      /* light shifts mix in linear light — sRGB lerps read chalky */
+      /* light shifts mix in linear light, because sRGB lerps read chalky */
       const toLin = (v) => {
         v /= 255;
         return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -888,7 +888,7 @@
         );
       }
       const grainCache = new Map();
-      /** desaturated fractal noise, blended overlay — fiber fuzz */
+      /** desaturated fractal noise, blended overlay: fiber fuzz */
       function grain(size, freq, oct, opacity) {
         const key = [size, freq, oct, opacity].join("|");
         if (grainCache.has(key)) return grainCache.get(key);
@@ -900,15 +900,15 @@
         grainCache.set(key, out);
         return out;
       }
-      /** ply twist — fine hairlines where the plies spiral */
+      /** ply twist: fine hairlines where the plies spiral */
       function twist(period, a, b, angle = 171) {
         const p = Math.max(2, period);
         return `repeating-linear-gradient(${angle}deg, rgb(255 255 255 / ${a}) 0px, rgb(255 255 255 / ${a}) 1px, rgb(0 0 0 / ${b}) 1.5px, rgb(0 0 0 / ${b}) 2.6px, rgb(255 255 255 / 0) 3.4px, rgb(255 255 255 / 0) ${p.toFixed(2)}px)`;
       }
-      /** long-period luminance drift — no machine-perfect repeat */
+      /** long-period luminance drift: no machine-perfect repeat */
       const DRIFT =
         "repeating-linear-gradient(178deg, rgba(255,255,255,0.05) 0px, rgba(0,0,0,0) 30px, rgba(0,0,0,0.05) 64px, rgba(0,0,0,0) 92px, rgba(255,255,255,0.05) 120px)";
-      /** raking light across the whole field — silk / film tell */
+      /** raking light across the whole field: silk / film tell */
       const GLOSS =
         "linear-gradient(152deg, rgb(255 255 255 / 0.18) 0%, rgb(255 255 255 / 0.05) 26%, rgb(255 255 255 / 0) 54%, rgb(10 37 64 / 0.16) 100%)";
 
@@ -1093,7 +1093,7 @@
       }
 
       /* ============================================================
-         01 — CLASSIC WOUND (shipping engine, ported)
+         01: CLASSIC WOUND (shipping engine, ported)
          ============================================================ */
       function genClassic(colors, rowH) {
         const rh = px(clamp(rowH, 4, 16));
@@ -1109,7 +1109,7 @@
       }
 
       /* ============================================================
-         02 — FINE FILAMENT (75D/2-ply, silk sheen)
+         02: FINE FILAMENT (75D/2-ply, silk sheen)
          ============================================================ */
       function genFine(colors, rowH, seed) {
         const rh = px(clamp(rowH, 2.4, 5.6));
@@ -1136,7 +1136,7 @@
       }
 
       /* ============================================================
-         03 — COARSE ROPE (300D chenille, visible helix + lint halo)
+         03: COARSE ROPE (300D chenille, visible helix + lint halo)
          ============================================================ */
       function genCoarse(colors, rowH, seed) {
         const rh = px(clamp(rowH, 7, 26));
@@ -1167,7 +1167,7 @@
       }
 
       /* ============================================================
-         04 — TWO-PLY BRAID (helix, over/under crossings)
+         04: TWO-PLY BRAID (helix, over/under crossings)
          ============================================================ */
       function genBraid(colors, rowH) {
         const w = clamp(rowH * 0.95, 3.5, 16);
@@ -1195,7 +1195,7 @@
           `<g filter='url(#s1)'>${ribbon(gA, ang, len)}</g>`,
           `<g filter='url(#s1)'>${ribbon(gB, -ang, len)}</g>`,
         ];
-        /* the plies take turns on top — that turn is what makes a braid */
+        /* the plies take turns on top, and that turn is what makes a braid */
         let n = 0;
         for (let t = -T * 2; t <= T * 3; t += period, n += 1) {
           const over = n % 2 === 0 ? gA : gB;
@@ -1215,7 +1215,7 @@
       }
 
       /* ============================================================
-         05 — CONE WIND (rows laid on the diagonal, cone curvature)
+         05: CONE WIND (rows laid on the diagonal, cone curvature)
          ============================================================ */
       function genDiagonal(colors, rowH, seed) {
         const rh = px(clamp(rowH, 5, 16));
@@ -1257,7 +1257,7 @@
       }
 
       /* ============================================================
-         06 — HANK (looped skein: parallel runs + crossings over)
+         06: HANK (looped skein: parallel runs + crossings over)
          ============================================================ */
       function genHank(colors, rowH, seed) {
         const rh = px(clamp(rowH, 5, 18));
@@ -1309,7 +1309,7 @@
       }
 
       /* ============================================================
-         07 — BRUSHED NAP (velvet / panelled cone)
+         07: BRUSHED NAP (velvet / panelled cone)
          ============================================================ */
       function genNap(colors, rowH, seed) {
         /* brushed cotton / panelled cone: no strands at all. Two fiber
@@ -1336,7 +1336,7 @@
       }
 
       /* ============================================================
-         08 — SPACE-DYED (long-tail irregular segments, dyed bleed)
+         08: SPACE-DYED (long-tail irregular segments, dyed bleed)
          ============================================================ */
       function genSpaceDyed(colors, rowH, seed) {
         const rh = px(clamp(rowH, 4, 15));
@@ -1354,11 +1354,11 @@
       }
 
       /* ============================================================
-         09 — OMBRÉ DIP (one thread, smooth dye drift along its length)
+         09: OMBRÉ DIP (one thread, smooth dye drift along its length)
          ============================================================ */
       function genOmbre(colors, rowH, seed) {
         const rh = px(clamp(rowH, 4, 15));
-        /* one full palette cycle per tile, both axes — wraps seamlessly */
+        /* one full palette cycle per tile, both axes, so it wraps seamlessly */
         const perCycle = colors.length * 3;
         const baseLen = (TILE_ROWS * TILE_W) / perCycle;
         const smooth = (t) => t * t * (3 - 2 * t);
@@ -1393,7 +1393,7 @@
       }
 
       /* ============================================================
-         10 — LUREX (metallic: thin-film sheen + sparkle, crisp specular)
+         10: LUREX (metallic, thin-film sheen + sparkle, crisp specular)
          ============================================================ */
       function sparkleTile(seed, T = 130) {
         const rng = mulberry32(hashSeed(`spark|${seed}`));
@@ -1442,7 +1442,7 @@
       }
 
       /* ============================================================
-         11 — TWILL TAPE (woven: warp + weft, 2/2 twill float)
+         11: TWILL TAPE (woven, warp + weft, 2/2 twill float)
          ============================================================ */
       function genWeave(colors, rowH) {
         const cell = clamp(rowH * 0.9, 4, 15);
@@ -1497,7 +1497,7 @@
       }
 
       /* ============================================================
-         12 — FLAT (honest control: no strand structure at all)
+         12: FLAT (honest control, no strand structure at all)
          ============================================================ */
       function genFlat(colors) {
         return stack(colors[0], [
@@ -1514,7 +1514,7 @@
           tag: "shipping today",
           make: genClassic,
           scale: 1,
-          note: "The engine in woven.ts — one cylinder row per strand, ply-twist hairlines, long-period drift, fiber grain.",
+          note: "The engine in woven.ts: one cylinder row per strand, ply-twist hairlines, long-period drift, fiber grain.",
           layers: "CSS gradients ×4",
         },
         {
@@ -1562,7 +1562,7 @@
           tag: "velvet",
           make: genNap,
           scale: 0.9,
-          note: "Pannelled/brushed yarn — no rows at all: fiber streaks at three angles, pile mottle at long range, and the cone's own cylinder.",
+          note: "Pannelled/brushed yarn with no rows at all: fiber streaks at three angles, pile mottle at long range, and the cone's own cylinder.",
           layers: "CSS gradients ×7",
         },
         {
@@ -1594,7 +1594,7 @@
           tag: "woven",
           make: genWeave,
           scale: 1.25,
-          note: "Warp over weft in a 2/2 twill — the shade reads as woven cloth rather than wound yarn. Right if you ever show fabric.",
+          note: "Warp over weft in a 2/2 twill: the shade reads as woven cloth rather than wound yarn. Right if you ever show fabric.",
           layers: "SVG weave",
         },
         {
@@ -1729,7 +1729,7 @@
           );
           card.appendChild(heroRow);
 
-          /* ladder — same shade at three real deniers */
+          /* ladder: same shade at three real deniers */
           const ladder = document.createElement("div");
           ladder.className = "ladder";
           [0.62, 1, 1.7].forEach((m) => {
@@ -1745,7 +1745,7 @@
           });
           card.appendChild(ladder);
 
-          /* strip — card colors + melanges */
+          /* strip: card colors + melanges */
           const stripRow = document.createElement("div");
           stripRow.className = "row-label";
           const stripLabel = document.createElement("span");
@@ -1765,7 +1765,7 @@
           stripRow.append(stripLabel, strip);
           card.appendChild(stripRow);
 
-          /* micro chips — smallest size the site renders */
+          /* micro chips: smallest size the site renders */
           const micro = document.createElement("div");
           micro.className = "micro";
           ["64R", "62", "110V"].forEach((code) => {
@@ -1777,7 +1777,7 @@
           const mnote = document.createElement("span");
           mnote.className = "note";
           mnote.textContent =
-            "chips at the smallest real size (30×40) — legibility check";
+            "chips at the smallest real size (30×40), a legibility check";
           micro.appendChild(mnote);
           card.appendChild(micro);
 
@@ -1826,7 +1826,7 @@
       document.getElementById("copy").addEventListener("click", async () => {
         const lines = VARIANTS.map(
           (v, i) =>
-            `${String(i + 1).padStart(2, "0")} ${v.name} — ${v.tag} — ${v.note}`,
+            `${String(i + 1).padStart(2, "0")} ${v.name} · ${v.tag} · ${v.note}`,
         );
         const text = `yarn shade texture compare (bunny.html)\ndenier ${denierLabel(
           rowFor(1, state.denier),
@@ -1839,7 +1839,7 @@
           toast.classList.add("on");
           setTimeout(() => toast.classList.remove("on"), 1800);
         } catch {
-          /* clipboard blocked — the page still works */
+          /* clipboard blocked, but the page still works */
         }
       });
 

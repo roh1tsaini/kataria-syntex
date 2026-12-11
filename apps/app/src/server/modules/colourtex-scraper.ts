@@ -27,7 +27,7 @@ const namedEntities: Readonly<Record<string, string>> = Object.freeze({
   nbsp: " ",
   quot: '"',
   ndash: "–",
-  mdash: "—",
+  mdash: "\u2014",
 });
 
 function decodeName(text: string): string {

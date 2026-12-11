@@ -25,8 +25,8 @@ import "@/ui/styles/signed-out.css";
 
 /**
  * The public pages' loading frames. Each one holds the loaded page's own
- * static chrome for real — the brand, the headings, the buttons that never
- * change — so only the genuinely fetched values wait as skeletons and the
+ * static chrome for real (the brand, the headings, the buttons that never
+ * change), so only the genuinely fetched values wait as skeletons and the
  * handoff swaps like for like.
  */
 
@@ -295,13 +295,13 @@ export function DownloadSkeleton() {
             <ArrowRight aria-hidden />
           </Button>
         </div>
-        {/* One section per platform in the page's declared order — macOS
-         * one build, Windows and Linux two each, Android one APK — with
+        {/* One section per platform in the page's declared order (macOS
+         * one build, Windows and Linux two each, Android one APK) with
          * every icon, name and file pill real. Each row's installer URL is
          * the only thing still on its way, so the action is the page's own
          * Download button, disabled until the manifest lands. The declared
          * order holds no recommendation: download.tsx detects the device in
-         * an effect, so its own first paint is `target = null` — every
+         * an effect, so its own first paint is `target = null`, with every
          * section unmarked and every button `variant="outline"`. */}
         <div className="download-grid" aria-busy>
           {PLATFORM_GROUPS.map((group) => {

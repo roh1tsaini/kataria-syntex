@@ -87,8 +87,8 @@ export {
  * Route-level loading skeletons. One skeleton per screen, mirroring that
  * screen's real layout: the shell renders these inside its
  * existing page gutter while a route chunk loads, so chrome never flashes.
- * Each skeleton copies the loaded screen's first frame — its real wrappers,
- * headings and control shapes — so the handoff never shifts geometry.
+ * Each skeleton copies the loaded screen's first frame (its real wrappers,
+ * headings and control shapes), so the handoff never shifts geometry.
  */
 
 /** The Settings section ids the URL may deep-link to, in the loaded page's
@@ -105,7 +105,7 @@ type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
 /**
  * The page header every route skeleton renders for real: the loaded page's
- * own `PageHeader` element — same element, same classes — with the route's
+ * own `PageHeader` element (same element, same classes) with the route's
  * real title and a disabled copy of its real primary action, so the header
  * the boot paints is the header the page lands on.
  */
@@ -242,8 +242,8 @@ type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 /**
  * The Job work tab row, shared by every Job work register skeleton. The
- * loaded row's own `.section-chips` nav with its own four real tab chips —
- * the active one marked by the route — so the chips wrap (wide) or scroll
+ * loaded row's own `.section-chips` nav with its own four real tab chips,
+ * the active one marked by the route, so the chips wrap (wide) or scroll
  * (phone) with their real copy from the first frame.
  */
 function JobWorkTabsSkeleton({ active }: { active: string }) {
@@ -582,7 +582,7 @@ function SettingsWindowSkeleton({
 
 /**
  * A phone Settings section page (`?section=`): the heading with its Back
- * topline — hidden on phone exactly as the loaded page hides it — above
+ * topline, hidden on phone exactly as the loaded page hides it, above
  * the section's list rows.
  */
 function SettingsSectionPageSkeleton({
@@ -625,7 +625,7 @@ function SettingsSkeleton() {
     (id) => id !== "permissions" || permissionsSupported,
   );
   // A deep link names one section; an unknown id resolves exactly as the
-  // loaded page does — wide keeps Appearance selected, phone shows the index.
+  // loaded page does: wide keeps Appearance selected, phone shows the index.
   const active = sections.find((id) => id === params.get("section")) ?? null;
   if (!phone) {
     return (
@@ -763,7 +763,7 @@ function RecycleBinSkeleton() {
  * header and page surface do not appear only after a standalone splash.
  */
 /**
- * The shell's screens — the one route set App.tsx's router and the skeleton
+ * The shell's screens: the one route set App.tsx's router and the skeleton
  * map below are typed against. A new route fails typecheck until
  * `SHELL_SKELETONS` has its skeleton, so no shell screen can ship without one.
  * Both the route set and the skeleton map stay exported for the route/skeleton
@@ -1304,7 +1304,7 @@ function ReconciliationTableSkeleton({ canSettle }: { canSettle: boolean }) {
 }
 
 /**
- * `/job-work/reconciliation`: its own shape, not the color program's — the
+ * `/job-work/reconciliation`: its own shape, not the color program's. The
  * month-and-worker controls, the six-fact monthly summary and the quality
  * statement that replaces them.
  */

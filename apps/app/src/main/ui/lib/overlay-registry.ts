@@ -3,7 +3,7 @@ import { createContext, useCallback, useRef, type RefObject } from "react";
 /**
  * Live shell overlays, registered by the components that mount them.
  *
- * The shell asks two questions on interaction paths — "is a work page open?"
+ * The shell asks two questions on interaction paths: "is a work page open?"
  * on every navigation click and "is a dialog open?" on every shell shortcut.
  * Both used to answer by querying the document and measuring client rects,
  * which forces a style and layout pass per tap and per keystroke. Each
@@ -11,8 +11,8 @@ import { createContext, useCallback, useRef, type RefObject } from "react";
  * the few elements that are on screen.
  *
  * "Visible" means the element and its ancestors carry none of the attributes
- * the app hides surfaces with — a hidden tab pane, an inert work layer, an
- * `aria-hidden` host — and none sits inside the ghost clone of a page that is
+ * the app hides surfaces with (a hidden tab pane, an inert work layer, an
+ * `aria-hidden` host), and none sits inside the ghost clone of a page that is
  * leaving.
  */
 
@@ -84,7 +84,7 @@ export function hasVisibleWorkPage(): boolean {
 /**
  * The work pages currently on screen. Hidden tab panes, inert layers and the
  * ghost clone of a page that is leaving are skipped, so callers that need the
- * elements themselves — the tab guard asks whether one holds an entry form —
+ * elements themselves (the tab guard asks whether one holds an entry form)
  * read the same answer as `hasVisibleWorkPage()`.
  */
 export function visibleWorkPages(): HTMLElement[] {
@@ -100,7 +100,7 @@ export function visibleWorkPages(): HTMLElement[] {
 /**
  * An open app dialog; `null` unregisters on unmount. Only popups that own
  * `role="dialog"` register, so the shell's own navigation drawer and the
- * floating calculator — neither of which blocks a shortcut — never do.
+ * floating calculator (neither of which blocks a shortcut) never do.
  */
 export function setDialogElement(
   owner: object,

@@ -14,7 +14,7 @@ import { readSharedChallan } from "./modules/shared-documents";
  * Private entrypoint for the document Worker's service binding
  * (`{ service: "app", entrypoint: "SharedDocuments" }`); it is never routable
  * from the internet. One challan, or null for every kind of "not available".
- * Link codes stay out of logs — nothing here reports the argument or the result.
+ * Link codes stay out of logs: nothing here reports the argument or the result.
  */
 export class SharedDocuments extends WorkerEntrypoint<Env> {
   async readChallan(code: string): Promise<SharedChallan | null> {
@@ -23,7 +23,7 @@ export class SharedDocuments extends WorkerEntrypoint<Env> {
   }
 }
 
-// Worker entry: every /api/* request hits the Hono app — unknown API paths
+// Worker entry: every /api/* request hits the Hono app, so unknown API paths
 // answer JSON not_found from the app itself, never the SPA. /releases/*
 // streams objects out of the R2 release bucket (public, cache-split by key).
 // Everything else falls through to the static assets layer, whose

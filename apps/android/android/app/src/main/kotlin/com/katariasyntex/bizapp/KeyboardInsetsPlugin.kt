@@ -56,7 +56,7 @@ class KeyboardInsetsPlugin : Plugin() {
     private var settledSafeBottom = 0
     @Volatile private var safeLeft = 0
 
-    /** Last event payload — identical dispatches never spam the page. */
+    /** Last event payload, so identical dispatches never spam the page. */
     private var last: Sample? = null
 
     override fun load() {
@@ -69,7 +69,7 @@ class KeyboardInsetsPlugin : Plugin() {
         install()
     }
 
-    /** Idempotent — whichever lifecycle call lands first wins. */
+    /** Idempotent: whichever lifecycle call lands first wins. */
     private fun install() {
         if (installed) return
         val activity = getActivity() ?: return

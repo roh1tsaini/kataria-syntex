@@ -8,7 +8,7 @@
  * result matches the old stringify comparison: object keys whose value is
  * `undefined` do not count (JSON drops them), `undefined` and holes inside
  * an array read as `null` (JSON writes `null` there), and `NaN` and the
- * infinities read as `null` too — so a non-finite number equals `null`.
+ * infinities read as `null` too, so a non-finite number equals `null`.
  * Object key order does not count, which only drops a false dirty the
  * stringify comparison reported. A value that is neither a plain object
  * nor an array (a Date, a Map, a class instance) falls back to comparing

@@ -119,7 +119,7 @@ describe("challan details", () => {
     expect(html).not.toContain("Group 1");
     expect(html).not.toContain(NOTES);
     // A send without planned groups has no colour line to print either.
-    expect(html).toContain(">—</dd>");
+    expect(html).toContain(">-</dd>");
   });
 
   test("shows the groups with their whole-send note when rows exist", () => {
@@ -165,8 +165,8 @@ describe("challan details", () => {
       rows: [{ cones: null, colorName: "Cream" }],
     });
     expect(html).not.toContain("null");
-    expect(html).toContain(">—</dd>");
-    expect(html).toContain(">— cheese · Cream</dd>");
+    expect(html).toContain(">-</dd>");
+    expect(html).toContain(">- cheese · Cream</dd>");
   });
 
   test("renders a script-bearing remark as text, never as markup", () => {

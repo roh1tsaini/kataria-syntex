@@ -639,12 +639,12 @@ A challan's printed shared link is part of the record's blast radius: binning re
 
 [masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`.
 
-| From | To        | Trigger                            | Guard                                                                                                                       |
-| ---- | --------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| none | live      | create                             | `masters.manage`, normalized fields                                                                                         |
-| live | live      | edit with a real change            | record locked when editing, history appended                                                                                |
-| live | unchanged | save with no normalized difference | write skipped, current record returned                                                                                      |
-| live | binned    | delete                             | **Open:** not implemented — no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
+| From | To        | Trigger                            | Guard                                                                                                                              |
+| ---- | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| none | live      | create                             | `masters.manage`, normalized fields                                                                                                |
+| live | live      | edit with a real change            | record locked when editing, history appended                                                                                       |
+| live | unchanged | save with no normalized difference | write skipped, current record returned                                                                                             |
+| live | binned    | delete                             | **Open:** not implemented, because no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
 
 Only `quality` has a duplicate-name rule today; see `SM-12` and `SM-D2`.
 

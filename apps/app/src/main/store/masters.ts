@@ -1,5 +1,5 @@
 /**
- * Companies, parties and the denier list — the shared reference data every
+ * Companies, parties and the denier list: the shared reference data every
  * entry form picks from. Loaded once per visit and kept
  * across pages; the active company is a per-account preference, wiped with
  * every account reset (spec.md Section 13).
@@ -24,7 +24,7 @@ import {
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 
 type MastersState = {
-  /** False until the first successful load — pages show skeletons under it. */
+  /** False until the first successful load; pages show skeletons under it. */
   loaded: boolean;
   companiesLoaded: boolean;
   companies: Company[];
@@ -79,7 +79,7 @@ function writeActive(id: string, value: string | null): void {
       localStorage.setItem(OWNED_KEY, JSON.stringify([...owned, id]));
     }
   } catch {
-    // storage refused — the choice still applies for this session
+    // storage refused, so the choice still applies for this session
   }
 }
 
@@ -272,7 +272,7 @@ export const useMasters = create<MastersState>()((set, get) => ({
   },
 }));
 
-// Logout, 401 and a fresh sign-in all invoke invalidateDataCaches() — the
+// Logout, 401 and a fresh sign-in all invoke invalidateDataCaches(): the
 // snapshot and every stored company pointer die there, nowhere else.
 registerDataCache(() => {
   generation += 1;

@@ -168,7 +168,7 @@ export function SecurityPanel({
   useLayerScrollMemory(rootRef, layers.length);
 
   // When a layer closes, focus the page that is now on top (or, back on the
-  // index, the Settings heading) — unless a confirmation dialog owns focus.
+  // index, the Settings heading), unless a confirmation dialog owns focus.
   const focusDepth = useRef(layers.length);
   useLayoutEffect(() => {
     const previous = focusDepth.current;

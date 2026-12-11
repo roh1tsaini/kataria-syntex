@@ -74,7 +74,7 @@ export async function createQrLogin(
   return { id, code, expiresAt };
 }
 
-/** Private info for the Super Admin approve page — who is asking, and whose account.
+/** Private info for the Super Admin approve page: who is asking, and whose account.
  *  Keyed by the request id the QR URL carries; never exposes the code. */
 export async function qrLoginInfo(
   d: Db,
@@ -122,7 +122,7 @@ export async function qrLoginInfo(
       deviceLabel,
     };
 
-  // Named login — resolve the display name of the account to be granted.
+  // Named login: resolve the display name of the account to be granted.
   const identifier = detectIdentifier(row.identifier);
   if (!identifier)
     return {

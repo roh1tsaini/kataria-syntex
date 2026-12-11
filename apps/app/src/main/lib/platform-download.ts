@@ -86,7 +86,7 @@ export async function detectDownloadTarget(): Promise<DownloadTarget | null> {
     return null;
   }
 
-  // UA fallback — only the unambiguous arch tokens. Windows-on-ARM browsers
+  // UA fallback: only the unambiguous arch tokens. Windows-on-ARM browsers
   // usually report x64 and get the emulated x64 build as the recommendation
   // (the rows still list the arm64 file).
   const ua = navigator.userAgent;

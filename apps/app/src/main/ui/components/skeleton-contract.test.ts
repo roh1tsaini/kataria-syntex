@@ -218,7 +218,7 @@ test("loading sources stay on the shared skeleton contract", () => {
 
 test("page transitions never start a visible frame from transparent", () => {
   const source = readSource("ui", "motion-helpers.tsx");
-  // `fill: "backwards"` plus a delay paints the first keyframe — opacity 0 —
+  // `fill: "backwards"` plus a delay paints the first keyframe (opacity 0)
   // before the animation starts, which is the classic page flicker.
   expect(source).not.toContain('fill: "backwards"');
   expect(source).not.toContain("delay:");
@@ -613,8 +613,8 @@ test("a wide work tab names the page, so the tabbed heading only stays for scree
     "no heading is hidden outside the wide tabbed block",
   ).toBe(2);
 
-  // An empty top-level header — no action and no description, where an empty
-  // action cell counts as nothing — leaves the page column, so a read-only view
+  // An empty top-level header (no action and no description, where an empty
+  // action cell counts as nothing) leaves the page column, so a read-only view
   // such as `Recycle bin` opens with no empty band above its content.
   const emptyAt = wide.indexOf(
     ":has(.page-header-action:not(:empty), .page-description)",
@@ -909,7 +909,7 @@ test("a lone tab's replacement never fades in from nothing", () => {
     replacementAt,
     "the lone tab's replacement is marked known before it paints",
   ).toBeGreaterThan(loneAt);
-  // The opening motion — the one that starts the pill at opacity 0 — runs only
+  // The opening motion (the one that starts the pill at opacity 0) runs only
   // for tabs the strip has not seen, so a replacement never plays it.
   expect(tabs, "the opening motion skips every known tab").toContain(
     "!knownIds.current.has(tab.id)",

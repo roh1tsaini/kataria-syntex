@@ -178,7 +178,7 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
       ? text.paper.a4Note
       : text.paper.a5Note;
   const meta = isDelivery
-    ? `${siteCopy.viewer.meta} ${challan.party.printName && challan.party.name ? challan.party.name : "—"} · ${fmtDay(challan.date)}${challan.financialYear ? ` · ${challan.financialYear}` : ""}`
+    ? `${siteCopy.viewer.meta} ${challan.party.printName && challan.party.name ? challan.party.name : "-"} · ${fmtDay(challan.date)}${challan.financialYear ? ` · ${challan.financialYear}` : ""}`
     : `${siteCopy.viewer.meta} ${challan.workerName} · ${fmtDay(challan.date)}`;
   const heading = `${siteCopy.viewer.title} ${challan.number}`;
 

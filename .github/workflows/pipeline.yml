@@ -246,6 +246,12 @@ jobs:
               console.log(`${path} parses as YAML.`);
             }'
 
+      # The guard reads every tracked file, so it runs before the format steps
+      # and fails the job when any file carries the em dash (U+2014).
+      - name: Check text for the em dash character
+        shell: bash
+        run: bun run check:text
+
       - name: Check repository formatting
         if: ${{ !cancelled() && needs.plan.outputs.format_full == 'true' }}
         run: bun run format:check
@@ -672,7 +678,7 @@ jobs:
             builder_args: --linux --x64
             # electron-builder renders x64 as x86_64 in AppImage names.
             bundle_path: apps/app/release/*-x86_64.AppImage
-          # GitHub-hosted arm64 runner — free for public repositories. Builds
+          # GitHub-hosted arm64 runner, free for public repositories. Builds
           # the AppImage natively (no cross-arch emulation).
           - platform: ubuntu-24.04-arm
             name: linux-arm64
@@ -827,7 +833,7 @@ jobs:
             "build-tools;36.0.0"
 
       - name: Sync shared web bundle into Android
-        # cap sync runs from apps/android — it owns capacitor.config.ts (which
+        # cap sync runs from apps/android, which owns capacitor.config.ts (it
         # points webDir at ../app/dist) and the Capacitor CLI dependency. The
         # app-build lane produced this bundle with VITE_API_URL; it is shared
         # with the web and Electron shells.
@@ -839,7 +845,7 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
-          # APP_URL may carry a scheme (https://host) — the manifest's
+          # APP_URL may carry a scheme (https://host): the manifest's
           # android:host placeholder and BuildConfig.APP_HOST (the origin the
           # installer plugin will accept) both need the bare FQDN, so
           # normalize once here. A scheme-carrying APP_HOST made every APK
@@ -1027,7 +1033,7 @@ jobs:
 
       # Auto-provisions the R2 release bucket (installers + update manifests,
       # served at /releases/*) that the deployed worker binds. The API token
-      # needs "Workers R2 Storage Edit" — a token without it fails here with
+      # needs "Workers R2 Storage Edit". A token without it fails here with
       # Cloudflare's 403, loudly. publish-releases runs first when it runs and
       # ensures the bucket itself; this copy covers routine pushes where
       # publish is skipped. needs serializes the jobs, and the ensure script

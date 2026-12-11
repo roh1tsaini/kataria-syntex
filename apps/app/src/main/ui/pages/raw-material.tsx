@@ -437,7 +437,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
       </td>
       <td>
         <p className="record-id text-(length:--text-body) text-foreground">
-          {entry.lotNo ?? "—"}
+          {entry.lotNo ?? "-"}
         </p>
         {entry.denier && (
           <p className="mt-0.5 text-(length:--text-meta) text-muted-foreground">
@@ -810,8 +810,8 @@ export function RawMaterialPage() {
   useLayerScrollMemory(rootRef, layers.length);
   const suppressLayerFocusRef = useRef<() => boolean>(() => false);
 
-  // After a layer closes, focus the page that is now on top — the register
-  // or the parent task page — unless a confirmation dialog owns focus.
+  // After a layer closes, focus the page that is now on top (the register
+  // or the parent task page), unless a confirmation dialog owns focus.
   const focusDepth = useRef(0);
   useLayoutEffect(() => {
     const previous = focusDepth.current;

@@ -1,12 +1,12 @@
 /**
- * Web/Electron/Android shell adapter — apps/app's implementation of app-core's
+ * Web/Electron/Android shell adapter: apps/app's implementation of app-core's
  * PlatformAdapter seam (see packages/app-core/src/adapter.ts), plus the
  * shell-specific bits that never leave this app: host detection and the custom
  * title-bar window controls.
  *
  * Electron exposes a tiny `window.desktop` API via contextBridge (see
  * electron/preload.ts); web is everything else. The Android app is a
- * Capacitor shell (apps/android) wrapping this same bundle — its native
+ * Capacitor shell (apps/android) wrapping this same bundle; its native
  * branch lives below, with plugins imported lazily so browsers never pull
  * native code.
  */
@@ -24,7 +24,7 @@ import type { DesktopBridge } from "../../../electron/preload";
 
 /** Minimal shape of the Capacitor native bridge (v8 exposes
  *  window.Capacitor with isNativePlatform/getPlatform). Declared locally so
- *  this bundle never imports @capacitor/core eagerly — browsers have no
+ *  this bundle never imports @capacitor/core eagerly, because browsers have no
  *  bridge to read. */
 type CapacitorBridge = {
   isNativePlatform: () => boolean;
@@ -40,7 +40,7 @@ function isCapacitorBridge(value: unknown): value is CapacitorBridge {
   );
 }
 
-/** The Capacitor bridge inside the native shell. Null in every browser —
+/** The Capacitor bridge inside the native shell. Null in every browser;
  *  feature-detected, never user-agent sniffed. */
 function capacitorBridge(): CapacitorBridge | null {
   if (typeof window === "undefined") return null;
@@ -134,7 +134,7 @@ function hexComponent(text: string): string {
   return value.toString(16).padStart(2, "0");
 }
 
-/** A CSS color as `#rrggbb` — the one form both native shells accept
+/** A CSS color as `#rrggbb`, the one form both native shells accept
  *  (`Color.parseColor` on Android, `setBackgroundColor` on Electron).
  *  Undefined when this shell cannot read the value as a color. */
 export function normalizeColorHex(value: string): string | undefined {
@@ -145,7 +145,7 @@ export function normalizeColorHex(value: string): string | undefined {
   if (rgb) {
     return `#${hexComponent(rgb[1])}${hexComponent(rgb[2])}${hexComponent(rgb[3])}`;
   }
-  // Anything else — fractional rgb(), hsl(), color(), named colors — goes
+  // Anything else (fractional rgb(), hsl(), color(), named colors) goes
   // through canvas, which resolves the same syntax in the same color space.
   const context = normalizeContext();
   if (!context) return undefined;
@@ -229,10 +229,10 @@ export function syncNativeAppearance(
   }
 }
 
-/** True outside plain browsers — the Electron and Android shells. */
+/** True outside plain browsers, which means the Electron and Android shells. */
 export const isNative = () => detectHost() !== "web";
 
-/** True only in a plain browser tab — not Electron, not Android. Gates the
+/** True only in a plain browser tab: not Electron, not Android. Gates the
  * install/download surface: the native shells ARE the app. (No installed-PWA
  * case: the app ships no web manifest, so standalone display mode cannot
  * happen.) */
@@ -258,7 +258,7 @@ export function usesManifestUpdateFlow(): boolean {
   return desktopBridge()?.platform === "darwin";
 }
 
-/** What a forced update offers on this host — the dialog's copy and its
+/** What a forced update offers on this host: the dialog's copy and its
  *  action both come from this, so no UI file branches on platform:
  *  - `reload` (web): index.html revalidates, so a reload runs the fresh shell;
  *  - `restart` (Windows/Linux): restart into the silently staged build;
@@ -298,10 +298,10 @@ export function retryUpdateUsesAction(failure: string | null): boolean {
  *  the offline engine reads synchronously, so every read serves this map:
  *  hydrated once at boot (see hydrateAndroidStorage) with each set/delete
  *  written through to Preferences in the background. A write that lands
- *  before hydration finishes wins — hydration only fills keys the session
- *  has not touched yet.
+ *  before hydration finishes wins, because hydration only fills keys the
+ *  session has not touched yet.
  *
- *  Preferences holds offline caches only — never a credential. The session
+ *  Preferences holds offline caches only, never a credential. The session
  *  token goes to the keystore-backed SecureToken plugin. */
 const androidMemory = new Map<string, string>();
 const androidTouched = new Set<string>();
@@ -317,7 +317,7 @@ function androidStorage(): CoreStorage {
       void capacitorPreferences()
         .then(({ Preferences }) => Preferences.set({ key, value }))
         .catch(() => {
-          // native store unavailable — the memory map still serves this session
+          // native store unavailable, so the memory map still serves this session
         });
     },
     delete(key) {
@@ -326,14 +326,14 @@ function androidStorage(): CoreStorage {
       void capacitorPreferences()
         .then(({ Preferences }) => Preferences.remove({ key }))
         .catch(() => {
-          // native store unavailable — the memory map still serves this session
+          // native store unavailable, so the memory map still serves this session
         });
     },
   };
 }
 
 /** Loads the persisted offline KV into the session map. Awaited once from
- *  main.tsx before the first render on Android only — the offline engine
+ *  main.tsx before the first render on Android only, where the offline engine
  *  reads synchronously, so an unhydrated map would look like a fresh install
  *  (new device identity) until the next launch. */
 export async function hydrateAndroidStorage(): Promise<void> {
@@ -356,7 +356,7 @@ export async function hydrateAndroidStorage(): Promise<void> {
       }
     }
   } catch {
-    // native store unavailable — the memory map stays authoritative
+    // native store unavailable, so the memory map stays authoritative
   }
 }
 
@@ -400,7 +400,7 @@ function nativeListener(
   };
 }
 
-/** Browser online/offline subscription — the fallback when the native
+/** Browser online/offline subscription: the fallback when the native
  *  Network plugin is unavailable, and the implementation on web/Electron. */
 function windowNetworkListener(
   onChange: (online: boolean) => void,
@@ -587,8 +587,8 @@ const keyboardInsets = loadOnce(() =>
   }),
 );
 
-/** Web and desktop source of truth: the visual viewport carries the keyboard
- *  — it shrinks (and pans) while the layout viewport stays put. Pinch zoom
+/** Web and desktop source of truth: the visual viewport carries the keyboard,
+ *  so it shrinks (and pans) while the layout viewport stays put. Pinch zoom
  *  shrinks it too, so a zoomed page reads as "no keyboard". */
 function visualViewportKeyboardListener(
   onChange: (sample: KeyboardInsetSample) => void,
@@ -746,8 +746,8 @@ const previewPermissionBridges = new WeakMap<Window, DevicePermissionsBridge>();
 /** Demo-only: the sample-data demo serves this branch and a production bundle
  *  never enables it. Vite bakes `DEV` and `MODE` as literals, so the build
  *  folds this to `false` and drops the mock; Bun's test runner resolves `DEV`
- *  to undefined, so its side is explicit. Read per call, not at module load —
- *  the test harness sets `MODE` after importing this module. */
+ *  to undefined, so its side is explicit. Read per call, not at module load,
+ *  because the test harness sets `MODE` after importing this module. */
 function previewPermissionsEnabled(): boolean {
   if (import.meta.env.MODE !== "demo") return false;
   return import.meta.env.DEV === true || typeof Bun !== "undefined";
@@ -892,7 +892,7 @@ function localStorageStorage(): CoreStorage {
       try {
         localStorage.setItem(key, value);
       } catch {
-        // quota/unavailable — caches stay in memory for this session
+        // quota/unavailable, so caches stay in memory for this session
       }
     },
     delete(key) {
@@ -908,18 +908,18 @@ function localStorageStorage(): CoreStorage {
 /**
  * The baked API origin, normalized to an absolute https:// URL (or "" for
  * same-origin). VITE_API_URL comes from the APP_URL repo variable, which is
- * a bare FQDN — a scheme-less value would make every fetch URL RELATIVE
+ * a bare FQDN: a scheme-less value would make every fetch URL RELATIVE
  * (requests land on <page>/app.example.com/api/… → SPA HTML → the app reads
  * "offline"), so a bare host is always upgraded to https. Native shells'
  * build steps do the same normalization (electron/build.ts,
  * apps/android/scripts/build-web.ts). Android has no same-origin to fall back
- * to — its page origin is the local bundle — so an empty value there is a
+ * to: its page origin is the local bundle, so an empty value there is a
  * build misconfiguration.
  */
 function bakedApiOrigin(): string {
   const raw = import.meta.env.VITE_API_URL?.trim();
   if (!raw) {
-    // Web is same-origin — an empty base is correct there. Android and
+    // Web is same-origin, so an empty base is correct there. Android and
     // Electron serve a local bundle whose origin is NOT the API, so an empty
     // base makes every fetch resolve against the WebView/Electron origin:
     // /api/health returns the SPA shell (or nothing), the classifier reads it
@@ -931,7 +931,7 @@ function bakedApiOrigin(): string {
     const electronDev = import.meta.env.DEV && detectHost() === "electron";
     if (detectHost() !== "web" && !electronDev) {
       throw new Error(
-        `VITE_API_URL is not baked into this ${detectHost()} build — the app cannot reach the API. Rebuild with VITE_API_URL set (the Android step is bun run build:web:apk with the env exported; see apps/app/spec.md Section 5.1).`,
+        `VITE_API_URL is not baked into this ${detectHost()} build, so the app cannot reach the API. Rebuild with VITE_API_URL set (the Android step is bun run build:web:apk with the env exported; see apps/app/spec.md Section 5.1).`,
       );
     }
     return "";
@@ -1008,7 +1008,7 @@ async function printDocumentInHost(
         finish(new Error("Could not open the print dialog."));
       }
     };
-    // The web dialog takes its page from CSS, so honor `paper` there too —
+    // The web dialog takes its page from CSS, so honor `paper` there too,
     // unless the sheet already declares its own `@page`, which wins. Only
     // the size is injected (no margin): each sheet lays out its own insets.
     const pageSize =
@@ -1098,13 +1098,13 @@ export function configureWebCore(appVersion: string): void {
         try {
           await window.desktop?.setToken(token);
         } catch {
-          // storage unavailable — session still works via bearer for this run
+          // storage unavailable, so the session still works via bearer for this run
         }
         return;
       }
       if (host === "android") {
         try {
-          // An empty string is the plugin's clear signal — the session token
+          // An empty string is the plugin's clear signal: the session token
           // is never the empty string.
           await (await secureToken()).writeToken({ token: token ?? "" });
           // The store now holds this value, so the next request needs no
@@ -1116,7 +1116,7 @@ export function configureWebCore(appVersion: string): void {
           androidToken = token || null;
           androidTokenRead = null;
         } catch {
-          // keystore unavailable — the user signs in again next launch. The
+          // keystore unavailable, so the user signs in again next launch. The
           // store keeps whatever it held, so the cache is left alone too.
         }
       }
@@ -1146,7 +1146,7 @@ export function configureWebCore(appVersion: string): void {
  * The QR-login payload is a URL whose last path segment is the request id
  * (see use-camera-scanner.ts: the scan side accepts the same shape). Both the
  * custom scheme and the release origin's https form carry it, so this parses
- * either. Returns null for anything that isn't a scan route — the link must
+ * either. Returns null for anything that isn't a scan route: the link must
  * not route the app off somewhere unrelated.
  */
 function parseScanUrl(url: string): string | null {
@@ -1171,7 +1171,7 @@ function routeDeepLink(url: string): void {
     window.history.pushState(null, "", `/login/scan/${encodeURIComponent(id)}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   } catch {
-    // Navigation failed — leave the app where it is; the approve page can
+    // Navigation failed, so leave the app where it is; the approve page can
     // also be opened by typing the link on any browser.
   }
 }
@@ -1183,7 +1183,7 @@ let deepLinksWired = false;
  * appUrlOpen when the app was launched (or resumed) by an intent filter the
  * manifest claims: the kataria:// scheme and the release origin's
  * /login/scan/<id> path (see AndroidManifest.xml). Wired once at boot by
- * main.tsx; returns the unsubscribe, which the app never calls — the
+ * main.tsx; returns the unsubscribe, which the app never calls, because the
  * subscription lives as long as the process.
  */
 export async function initAndroidDeepLinks(): Promise<void> {
@@ -1197,12 +1197,12 @@ export async function initAndroidDeepLinks(): Promise<void> {
       if (typeof event?.url === "string") routeDeepLink(event.url);
     });
   } catch {
-    // Plugin unavailable (bundle previewed in a browser) — deep links simply
+    // Plugin unavailable (bundle previewed in a browser), so deep links simply
     // don't route, the app still opens on its last route.
   }
 }
 
-/** Native session-token store (SecureTokenPlugin.kt) — AES-GCM under a
+/** Native session-token store (SecureTokenPlugin.kt), AES-GCM under a
  *  non-exportable Android Keystore key. */
 type SecureTokenPlugin = {
   readToken(): Promise<{ token: string | null }>;
@@ -1368,7 +1368,7 @@ export async function copyText(text: string): Promise<void> {
 
 // ── Electron window chrome (used by title-bar.tsx) ──────────────────────────
 
-/** Window-control surface behind the custom title bar. Null on web —
+/** Window-control surface behind the custom title bar. Null on web, where
  * there is no window chrome. Everything touching window.desktop window IPC
  * lives here so no UI file branches on platform. */
 type DesktopWindow = {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Shade card — yarn study mock</title>
+    <title>Shade card | yarn study mock</title>
     <style>
       @font-face {
         font-family: "Inter Variable";
@@ -558,7 +558,7 @@
         <p class="lede">
           149 shades across card pages 7–12, wound as yarn the way the physical
           card carries them. Select a shade for its code and hex, or search a
-          code directly. Screen colors are indicative — physical lots are
+          code directly. Screen colors are indicative; physical lots are
           matched on lab dips.
         </p>
       </div>
@@ -580,7 +580,7 @@
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
             </svg>
-            <input type="search" placeholder="Search code — e.g. 88L" id="q" />
+            <input type="search" placeholder="Search code, e.g. 88L" id="q" />
           </label>
         </div>
         <p class="count" id="count"></p>
@@ -633,7 +633,7 @@
         });
         count.textContent = `${visible.length} OF ${SHADES.length} SHADES`;
         empty.hidden = visible.length > 0;
-        empty.textContent = `No shade matches “${state.q}”. Check the code on your physical card, or send us the shade you need — custom lab dips are part of the job.`;
+        empty.textContent = `No shade matches “${state.q}”. Check the code on your physical card, or send us the shade you need; custom lab dips are part of the job.`;
 
         groups.innerHTML = SHADE_PAGES.map((page) => {
           const list = visible.filter((s) => s.page === page);

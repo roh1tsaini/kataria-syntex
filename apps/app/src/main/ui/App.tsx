@@ -365,7 +365,7 @@ export function prefetchRoute(pathname: string): void {
   // Only a signed-in route mounts the workspace shell. A guest landing on
   // /downloads or /auth would otherwise download the whole shell chunk for a
   // screen it can never render, and a boot still resolving auth earns the
-  // preload only when a cached session promises one — that is the cold-boot
+  // preload only when a cached session promises one, which is the cold-boot
   // call from main.tsx, which runs before bootstrap() hydrates the store.
   if (
     !guestRoute &&
@@ -492,7 +492,7 @@ function usePermissionsSetup(authed: boolean, pathname: string) {
     useDevicePermissionsSetupState();
   // Latched once guided setup is needed: staff finish or skip it on its own
   // page, and a permission granted mid-flow must not close that page under
-  // them. The latch is monotone and written during render on purpose — a
+  // them. The latch is monotone and written during render on purpose: a
   // state write here re-rendered the whole shell access branch to reach the
   // same answer.
   const guided = useRef(false);
@@ -608,7 +608,7 @@ function ShellAccess() {
   );
 }
 
-/** Native shells ARE the installed app — /downloads has nothing to offer
+/** Native shells ARE the installed app, so /downloads has nothing to offer
  * them, so it sends them to sign-in instead. Browsers keep the page. */
 function DownloadOrAuth() {
   if (isNative()) return <Navigate to="/auth" replace />;
@@ -688,7 +688,7 @@ export function App() {
   }, [status]);
 
   // An unknown URL lands on the lazy NotFoundPage inside the shell. Its
-  // chunk shares nothing with first paint, so it is not part of boot — but
+  // chunk shares nothing with first paint, so it is not part of boot, but
   // once the session is live, idle-preload it so a stale bookmark or typo
   // paints the 404 screen instead of flashing the boot skeleton behind it.
   useEffect(() => {
@@ -712,7 +712,7 @@ export function App() {
       <RequiredUpdate />
       <div ref={scrollRef} className="app-scroll">
         {/* Defensive guard: every route owns its own fallback, so this
-            boundary only catches a suspension nothing below it claimed —
+            boundary only catches a suspension nothing below it claimed, where
             a blank viewport there would instead hold the shell frame. */}
         <Suspense fallback={<ShellBootSkeleton />}>
           <Routes location={location}>

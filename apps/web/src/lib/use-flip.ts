@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
  * FLIP reflow for filterable grids (design.md Section 4.2): when the filtered item
  * set changes, surviving children glide from their old position to the new
  * one on the cinematic curve; entering children rise in. Transform +
- * opacity only — no layout animation, no exit ghosts (the survivors' glide
+ * opacity only, with no layout animation and no exit ghosts (the survivors' glide
  * carries the change). Positions are cached after every commit, so the
  * previous run's rects are the "first" half of the next flip. No-JS and
  * reduced motion never animate.

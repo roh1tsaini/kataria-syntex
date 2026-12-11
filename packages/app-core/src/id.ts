@@ -1,7 +1,7 @@
 /**
  * UUID-shaped ids that work outside secure contexts (plain-http LAN).
  *
- * Never Math.random — low entropy invites collisions in device fingerprints.
+ * Never Math.random, because low entropy invites collisions in device fingerprints.
  * Used for the per-browser device fingerprint.
  */
 export function randomId(): string {

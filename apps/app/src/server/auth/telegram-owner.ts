@@ -35,7 +35,7 @@ export async function handleTelegramPrivateUpdate(
   }
   if (command.name !== "setup" && command.name !== "recover") {
     await reply(
-      "Kataria Syntex owner access\n\n/setup MOBILE — Set up the original owner\n/recover — Replace a lost owner authenticator\n/status — Check the bot\n\nUse staff and role management commands in the configured private group. Owner recovery credentials are never shared there.",
+      "Kataria Syntex owner access\n\n/setup MOBILE: Set up the original owner\n/recover: Replace a lost owner authenticator\n/status: Check the bot\n\nUse staff and role management commands in the configured private group. Owner recovery credentials are never shared there.",
     );
     return;
   }

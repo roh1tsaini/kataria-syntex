@@ -559,8 +559,8 @@ export function useSheetResizeMotion(enabled: boolean) {
         0,
         Math.round(projectedBottom - visibleBottom),
       );
-      // A card is pinned at its CSS max-height ceiling — which the lift
-      // itself shrinks — when its natural height fills the shrunken cap.
+      // A card is pinned at its CSS max-height ceiling (which the lift
+      // itself shrinks) when its natural height fills the shrunken cap.
       // This is true both for naturally tall cards and for medium cards
       // whose lift clamped at minSheetTop.
       const pinnedAtMaxHeight = unpaddedHeight >= maxAtRest - nextLift - 1;
@@ -600,7 +600,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         if (adjustment.scrollDelta > 0) {
           scrollDeltaTotal += adjustment.scrollDelta;
         }
-        // What neither the scroller nor the lift could reach — the lift
+        // What neither the scroller nor the lift could reach: the lift
         // clamped at minSheetTop pins the card at its ceiling, so the pad
         // written above leaves exactly this much scrollable.
         const deficit = Math.round(
@@ -614,8 +614,8 @@ export function useSheetResizeMotion(enabled: boolean) {
         if (unreached > 0) {
           scrollDeltaTotal += unreached;
         }
-        // A field scrolled above the scroller's top edge — a search input
-        // above a picker list — scrolls back into view cleanly.
+        // A field scrolled above the scroller's top edge (a search input
+        // above a picker list) scrolls back into view cleanly.
         if (scroller !== element && fieldRect && fieldRect.top < scrollerTop) {
           scrollDeltaTotal -= Math.max(
             0,

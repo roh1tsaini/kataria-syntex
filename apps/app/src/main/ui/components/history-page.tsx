@@ -26,7 +26,7 @@ import {
 
 /**
  * The dedicated entry-history work page: one card per version, newest
- * first — version, who, when, and what changed (old → new). Restore lives
+ * first, with version, who, when, and what changed (old → new). Restore lives
  * on each older card; a restore is itself a new change, so the chain
  * stays complete. Nested above the receipt page it returns with the
  * draft intact.

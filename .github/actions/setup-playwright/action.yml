@@ -27,7 +27,7 @@ runs:
         VERSION=${RAW#^}
         VERSION=${VERSION#~}
         if [ -z "$VERSION" ]; then
-          echo "::error::$MANIFEST does not declare @playwright/test — the browser cache key needs the pinned version."
+          echo "::error::$MANIFEST does not declare @playwright/test: the browser cache key needs the pinned version."
           exit 1
         fi
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -61,7 +61,7 @@ runs:
         # shell, and `set -o pipefail` reports that as exit 141.
         BIN=$(find ~/.cache/ms-playwright -name chrome-headless-shell -type f -print -quit)
         if [ -z "$BIN" ]; then
-          echo "::error::chrome-headless-shell is missing under ~/.cache/ms-playwright — the browser install did not complete."
+          echo "::error::chrome-headless-shell is missing under ~/.cache/ms-playwright: the browser install did not complete."
           exit 1
         fi
         # ldd exits non-zero when a library is missing, so read its text, never

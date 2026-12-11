@@ -116,7 +116,7 @@ class DocumentPrintPlugin : Plugin() {
                             }
                             override fun onFinish() {
                                 delegate.onFinish()
-                                // The dialog is closed — printed or cancelled,
+                                // The dialog is closed, printed or cancelled:
                                 // onFinish runs for both, which is exactly when
                                 // Electron's print callback fires too. Settle
                                 // here (error and timeout paths settle sooner),
