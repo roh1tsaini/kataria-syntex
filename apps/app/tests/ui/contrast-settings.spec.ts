@@ -520,6 +520,77 @@ test("Solid surfaces turns off frosted glass on its own", async ({ page }) => {
   );
 });
 
+test("the Appearance sample bar drops its glass with every fallback", async ({
+  page,
+  context,
+}) => {
+  await openAppearance(page, "light");
+  const bar = page.locator(".appearance-preview-bar");
+  await expect(bar).toBeVisible();
+  const barFilter = () =>
+    bar.evaluate((element) => getComputedStyle(element).backdropFilter);
+  const barFill = () =>
+    bar.evaluate((element) => getComputedStyle(element).backgroundColor);
+  // The bar floats on the preview's own flat gradient, so it keeps only the
+  // saturation stage of the glass its host family wears.
+  expect(await barFilter()).toBe("saturate(2)");
+  expect(await rootToken(page, "--navigation-control-saturation-filter")).toBe(
+    "saturate(200%)",
+  );
+  const glassFill = await barFill();
+
+  // Solid surfaces drops that stage with the rest of the glass and closes the
+  // bar's fill, on the same tokens the floating chrome reads.
+  const solid = page.getByRole("switch", { name: "Solid surfaces" });
+  await solid.click();
+  await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
+  expect(await barFilter()).toBe("none");
+  expect(await rootToken(page, "--navigation-control-saturation-filter")).toBe(
+    "none",
+  );
+  expect(await barFill()).not.toBe(glassFill);
+  await solid.click();
+  expect(await barFilter()).toBe("saturate(2)");
+
+  // App contrast reaches the same fallback on its own.
+  for (const level of ["High", "Maximum"] as const) {
+    await choose(page, "App contrast", level);
+    expect(await barFilter(), level).toBe("none");
+  }
+  await choose(page, "App contrast", "Standard");
+  expect(await barFilter()).toBe("saturate(2)");
+
+  // The OS level contrast and reduced transparency settings reach it too.
+  await page.emulateMedia({ contrast: "more" });
+  expect(await barFilter()).toBe("none");
+  await page.emulateMedia({ forcedColors: "active" });
+  expect(await barFilter()).toBe("none");
+  await page.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
+  expect(await barFilter()).toBe("saturate(2)");
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+  });
+  expect(await barFilter()).toBe("none");
+  await cdp.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-reduced-transparency", value: "no-preference" },
+    ],
+  });
+  expect(await barFilter()).toBe("saturate(2)");
+
+  // Dark keeps the same stage and drops it on the same fallback.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root(page)).toHaveClass(/\bdark\b/);
+  expect(await barFilter()).toBe("saturate(2)");
+  await solid.click();
+  await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
+  expect(await barFilter()).toBe("none");
+  await solid.click();
+  await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
+  expect(await barFilter()).toBe("saturate(2)");
+});
+
 test("contrast choices survive reload and Reset contrast clears them", async ({
   page,
 }) => {

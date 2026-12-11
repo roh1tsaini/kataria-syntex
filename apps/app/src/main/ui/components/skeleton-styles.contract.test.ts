@@ -1499,18 +1499,49 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   // swipe, so the sheet never lands closed with a corner notch still
   // painted. Base UI registers `--drawer-swipe-progress` without
   // inheritance, so the caps cannot read it: `app-shell.tsx` mirrors the
-  // swipe into `--drawer-corner-scale` on the shell root, and the caps and
-  // the shadow pseudo-element read that instead.
+  // swipe into `--drawer-corner-scale`, and the caps and the shadow
+  // pseudo-element read that instead.
   expect(
     tight(phone),
     "only the page's left corners round, on caps at the settled scale",
   ).toContain(
     '.app-shell-col[data-active].app-shell-corner,.app-shell-root[data-drawer-open="true"].app-shell-col.app-shell-corner{transform:translateZ(0)scale(var(--drawer-corner-scale,1));}',
   );
+  // The mirror lands on each cap, never on an ancestor: a custom property
+  // inherits, so a value written on the shell root or on the page column
+  // restyled everything below it and spent most of the frame.
   expect(
     tight(source),
-    "the shell mirrors swipe progress into the corner scale on the root",
-  ).toContain('root.style.setProperty("--drawer-corner-scale",value)');
+    "the shell mirrors swipe progress into the corner scale",
+  ).toContain("cap.style.setProperty(CORNER_SCALE_VAR,value)");
+  expect(
+    tight(source),
+    "no swipe frame restyles the shell through an inherited value",
+  ).not.toContain('root.style.setProperty("--drawer-corner-scale"');
+  // The shadow's rounded corners belong to the page column's own `::before`,
+  // which no non-inheriting property reaches, so that channel stays and the
+  // column's copy follows the finger in quarter steps.
+  expect(
+    tight(source),
+    "the sheet's shadow corners follow the finger on the column",
+  ).toContain("page.style.setProperty(CORNER_SCALE_VAR,value)");
+  expect(
+    tight(source),
+    "the shadow channel skips frames the finger barely moved",
+  ).toContain("<CORNER_SHADOW_STEP");
+  // The step is measured against the column's own last value, so a swipe that
+  // starts where the previous one ended never leaves the fallback round corner
+  // in place for its first quarter.
+  expect(
+    tight(source),
+    "the shadow step reads the column's current value, not a stale one",
+  ).toContain("page.style.getPropertyValue(CORNER_SCALE_VAR)");
+  // Two squares, looked up once per swipe: the drag path writes and never
+  // queries.
+  expect(
+    tight(source),
+    "the caps are looked up once per swipe, not once per frame",
+  ).toContain("constcaps=cornerCaps(page);");
   expect(
     tight(source),
     "the mirrored scale is the finger distance in the swipe's direction",
@@ -1910,7 +1941,7 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   const phone = tight(phoneGlass ?? "");
   expect(
     phone,
-    "phone overlays use a 10px background blur with saturation",
+    "phone overlays keep their 10px background blur with saturation",
   ).toContain("--overlay-backdrop-filter:blur(10px)saturate(135%);");
   expect(
     phone,

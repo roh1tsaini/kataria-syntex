@@ -431,9 +431,15 @@
   overflow-wrap: anywhere;
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  /* The sample bar floats on the preview's own opaque gradient stage, and a
+     blur over a smooth gradient paints nothing. Its saturation stage is what
+     tints that sample, so only the blur is dropped: the glass reads the same
+     and the panel keeps its blur pass off. The stage is a shared token, so
+     Solid surfaces, higher contrast, reduced transparency and forced colors
+     drop it with the rest of the glass. */
   .appearance-preview-bar {
-    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-    backdrop-filter: var(--navigation-control-backdrop-filter);
+    -webkit-backdrop-filter: var(--navigation-control-saturation-filter);
+    backdrop-filter: var(--navigation-control-saturation-filter);
   }
 }
 .appearance-preview-bar-total {

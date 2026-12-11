@@ -46,10 +46,44 @@ async function circleGlass(locator: Locator) {
   });
 }
 
+/** Whether an element paints an opaque fill. The color lands on rgba through a
+ *  1x1 canvas, so a skin that serializes the same paint as `rgb()`,
+ *  `oklab(...)` or `color(srgb ...)` cannot change the answer. */
+async function paintsOpaqueFill(locator: Locator) {
+  return locator.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing 2d context");
+    context.fillStyle = getComputedStyle(element).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3] === 255;
+  });
+}
+
 async function pageOffset(page: Page) {
   return page
     .locator(".app-shell-col")
     .evaluate((element) => element.getBoundingClientRect().x);
+}
+
+/** The swipe mirror as written into the DOM: each cap takes its own copy, and
+ *  the column keeps one for the corners of its shadow's `::before`. */
+async function cornerMirror(page: Page) {
+  return page.evaluate(() => {
+    const scale = (selector: string) => {
+      const node = document.querySelector(selector);
+      return node instanceof HTMLElement
+        ? node.style.getPropertyValue("--drawer-corner-scale")
+        : "";
+    };
+    return {
+      top: scale(".app-shell-corner-top"),
+      bottom: scale(".app-shell-corner-bottom"),
+      column: scale(".app-shell-col"),
+    };
+  });
 }
 
 /** The phone's two top circles in DOM order: the pinned navigation toggle (or a
@@ -775,11 +809,43 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await expect(close).toHaveAttribute("aria-label", "Close navigation");
   await expect(close).toHaveCSS("opacity", "1");
   // Opening the sidebar never repaints the corner: the settled-open Close
-  // computes the exact same fill, hairline, glyph colour, bloom and live blur as
-  // the closed page toggle it replaced, because both wear the family's frosted
-  // glass rather than the drawer's own row tones.
+  // computes the exact same fill, hairline, glyph colour and bloom as the
+  // closed page toggle it replaced, because both wear the family's frosted
+  // glass rather than the drawer's own row tones. Only the filter hand-over
+  // differs on this frame: the drawer paints its own opaque header behind that
+  // corner, so a pass there could only sample a flat surface and the settled
+  // circle paints none, exactly as the pinned toggle it replaced does.
   await page.mouse.move(1, 1);
-  expect(await circleGlass(close)).toEqual(restingGlass);
+  const { backdropFilter: restingFilter, ...restingPaint } = restingGlass;
+  const { backdropFilter: settledFilter, ...settledPaint } =
+    await circleGlass(close);
+  expect(settledPaint).toEqual(restingPaint);
+  expect(restingFilter).toMatch(/^blur\(/);
+  expect(settledFilter).toBe("none");
+  expect(
+    await paintsOpaqueFill(drawer.locator(".shell-drawer-header")),
+    "the settled drawer's own opaque header is what sits behind the corner",
+  ).toBe(true);
+  // Solid surfaces has no glass pass in that corner to hand over in the first
+  // place, so the same swap still computes one identical circle there, filter
+  // included.
+  await page.evaluate(() => {
+    document.documentElement.dataset.solidSurfaces = "true";
+  });
+  await close.click();
+  await expect(drawer).toBeHidden();
+  await page.mouse.move(1, 1);
+  const solidResting = await circleGlass(menu);
+  await menu.click();
+  await expect(drawer).toBeVisible();
+  await expect(close).toHaveCSS("opacity", "1");
+  await page.mouse.move(1, 1);
+  expect(await circleGlass(close)).toEqual(solidResting);
+  expect(solidResting.backdropFilter).toBe("none");
+  expect(await paintsOpaqueFill(close)).toBe(true);
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.solidSurfaces;
+  });
   const opened = await close.boundingBox();
   if (!opened) throw new Error("Missing drawer close circle");
   // The same circle to the pixel: same corner, same 44px box.
@@ -829,6 +895,88 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await expect(drawer).toBeHidden();
   await expect(menu).toHaveCSS("opacity", "1");
   await expect(menu).toBeFocused();
+});
+
+test("phone corner circle keeps its glass in flight and lands without a filter", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const menu = page.locator(".mobile-nav-trigger");
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const close = drawer.locator(".shell-drawer-close");
+  await expect(menu).toHaveCSS("opacity", "1");
+  // Sample every frame from the tap through the landing and back to a closed
+  // page: the circle that owns the corner has to stay glass while the page
+  // travels, and the settled drawer has to hand that spot to a circle with no
+  // filter pass at all.
+  const frames = await menu.evaluate(async (button) => {
+    const column = document.querySelector<HTMLElement>(".app-shell-col");
+    const trigger = document.querySelector<HTMLElement>(".mobile-nav-trigger");
+    const settled = document.querySelector<HTMLElement>(".shell-drawer-close");
+    if (
+      !(button instanceof HTMLButtonElement) ||
+      !column ||
+      !trigger ||
+      !settled
+    )
+      throw new Error("Missing shell");
+    const sample = () => {
+      const triggerStyle = getComputedStyle(trigger);
+      const closeStyle = getComputedStyle(settled);
+      return {
+        x: column.getBoundingClientRect().x,
+        triggerPainted: Number(triggerStyle.opacity) !== 0,
+        triggerFilter: triggerStyle.backdropFilter,
+        closePainted: Number(closeStyle.opacity) !== 0,
+        closeFilter: closeStyle.backdropFilter,
+      };
+    };
+    const record = async (duration: number) => {
+      const result: ReturnType<typeof sample>[] = [];
+      const end = performance.now() + duration;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        result.push(sample());
+      }
+      return result;
+    };
+    button.click();
+    const opening = await record(600);
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    const closing = await record(600);
+    return { opening, closing };
+  });
+  // The landed open frame is the widest, so the travel is every frame between
+  // the closed page and the drawer's own width.
+  const width = Math.max(...frames.opening.map((frame) => frame.x));
+  expect(width).toBeGreaterThan(150);
+  const travelling = [...frames.opening, ...frames.closing].filter(
+    (frame) => frame.x > 1 && frame.x < width - 2,
+  );
+  expect(travelling.length).toBeGreaterThan(0);
+  for (const frame of travelling) {
+    // The pinned toggle owns the corner for every frame of a register's slide,
+    // and its glass stays live there instead of waiting for the landing.
+    expect(frame.triggerPainted).toBe(true);
+    expect(frame.triggerFilter).toMatch(/^blur\(/);
+  }
+  const landedOpen = frames.opening.filter((frame) => frame.x >= width - 2);
+  expect(landedOpen.length).toBeGreaterThan(0);
+  const settled = landedOpen[landedOpen.length - 1];
+  expect(settled.closePainted).toBe(true);
+  expect(settled.closeFilter).toBe("none");
+  expect(settled.triggerFilter).toBe("none");
+  // The open page keeps its glass, so the close that follows still travels on a
+  // live blurred circle and lands on the plain one.
+  const landedClosed = frames.closing[frames.closing.length - 1];
+  expect(landedClosed.x).toBeLessThan(1);
+  expect(landedClosed.triggerPainted).toBe(true);
+  expect(landedClosed.triggerFilter).toMatch(/^blur\(/);
 });
 
 test("phone drawer clears its page effects with the slide", async ({
@@ -1047,10 +1195,26 @@ test("phone swipes follow the finger in both directions and cancel without jumpi
     previous = offset;
   }
   expect(previous).toBeGreaterThan(150);
+  // A custom property inherits, so the mirror lands on each cap on its own and
+  // on the column once for its shadow's corners: writing it on the shell root,
+  // or on the column for the caps, would restyle the whole page per frame.
+  const mirrored = await cornerMirror(page);
+  expect(Number(mirrored.top)).toBeGreaterThan(0);
+  expect(Number(mirrored.top)).toBeLessThan(1);
+  expect(mirrored.bottom).toBe(mirrored.top);
+  expect(Number(mirrored.column)).toBeGreaterThan(0);
   await touch(cdp, 260, "touchEnd");
   await expect(drawer).toBeVisible();
   const width = await drawer.evaluate((element) => element.clientWidth);
   await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+  // The release hands the caps and the shadow back to their tap states, so no
+  // inline mirror survives the gesture.
+  await expect
+    .poll(async () => {
+      const settled = await cornerMirror(page);
+      return [settled.top, settled.bottom, settled.column];
+    })
+    .toEqual(["", "", ""]);
 
   await touch(cdp, 230, "touchStart");
   previous = width;

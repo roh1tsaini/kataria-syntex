@@ -862,6 +862,16 @@
     -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
     backdrop-filter: var(--navigation-control-backdrop-filter);
   }
+  /* A settled drawer puts its own opaque sticky header behind that corner, so
+     the pass there can only sample a flat surface. The pinned toggle it swaps
+     with drops its filter on the same frame, so the hand-over stays exact. A
+     work page's Back circle travels the corner with the page instead, which is
+     why `data-has-back` keeps its live glass. */
+  .shell-nav-drawer[data-settled="true"]:not([data-has-back="true"])
+    .shell-drawer-close[data-slot="button"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* The drawer's own circle fills its left band as the drawer settles, so the one
    circle reads as a single continuous shape from closed to open. */
@@ -1834,15 +1844,20 @@
     transition: transform var(--duration-navigation) var(--ease-drawer);
   }
   /* The sheet stays square, so the shadow rounds its own corners from the
-     same corner scale the caps use (see below); `--drawer-corner-scale` is
-     mirrored on the shell root during a swipe. The radius is held at the
-     settled round value whenever the mirror is unset (fallback 1): at
-     closed rest the shadow's opacity is 0, so the round radius there is
-     invisible, and on a tap slide it simply never changes, so nothing
-     pops at a flip and nothing repaints per frame. During a swipe the
-     mirrored scale drives it with the finger (`transition: none` while
-     swiping), and on release the cleared mirror lets the transition carry
-     it back to settled, as the sheet's own radius used to. */
+     same corner scale the caps use (see below). Only this column's own
+     `::before` reads that copy, and no non-inheriting property reaches a
+     pseudo-element, so `app-shell.tsx` writes it on the column itself and
+     only once the finger has crossed a quarter of the radius: each write
+     there restyles the page below the column and repaints this sheet-sized
+     shadow, so the corner follows the finger in quarter steps instead of
+     once a frame. The radius is held at the settled round value whenever
+     the mirror is unset (fallback 1): at closed rest the shadow's opacity
+     is 0, so the round radius there is invisible, and on a tap slide it
+     simply never changes, so nothing pops at a flip. The swipe rule above
+     sets `transition: none` here while a finger owns the slide, so the
+     steps land as they come, and on release the cleared mirror lets this
+     radius transition carry it back to settled, as the sheet's own radius
+     used to. */
   .app-shell-col::before {
     position: absolute;
     z-index: -1;
@@ -1882,9 +1897,10 @@
      leaves the header circles, the bottom search circle and the sticky
      action bar visible inside it. Base UI registers
      `--drawer-swipe-progress` without inheritance, so a cap cannot read it:
-     `app-shell.tsx` mirrors the swipe into `--drawer-corner-scale` on the
-     shell root instead, and the fallbacks below carry the tap transitions. The
-     caps are promoted ahead of every slide: a permanent `translateZ(0)`
+     `app-shell.tsx` mirrors the swipe into `--drawer-corner-scale` on each
+     cap instead, which restyles the two squares and nothing below the page
+     column, and the fallbacks below carry the tap transitions. The caps are
+     promoted ahead of every slide: a permanent `translateZ(0)`
      layer keeps each cap's small raster cached, so its scale rides the
      compositor instead of repainting the sheet. */
   .app-shell-corner {

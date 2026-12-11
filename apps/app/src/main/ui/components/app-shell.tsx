@@ -563,6 +563,64 @@ function setBoolAttr(element: HTMLElement | null, name: string, on: boolean) {
   }
 }
 
+/** The two decorative caps that carry the phone sheet's rounded left corners. */
+const CORNER_CAP_SELECTOR = ".app-shell-corner";
+/** Swipe mirror the caps and the sheet's shadow corner read while a finger
+ *  owns the slide. */
+const CORNER_SCALE_VAR = "--drawer-corner-scale";
+/** How far the finger may travel before the column, which owns the shadow's
+ *  corners, is restyled again. Each write there restyles the page below the
+ *  column and repaints its sheet-sized shadow, so a drag takes a handful of
+ *  steps and the shadow's corner follows in them. */
+const CORNER_SHADOW_STEP = 0.25;
+
+/** The caps under `page`, read once per swipe instead of once per frame. */
+function cornerCaps(page: HTMLElement): HTMLElement[] {
+  return Array.from(page.querySelectorAll<HTMLElement>(CORNER_CAP_SELECTOR));
+}
+
+/**
+ * Hands one swipe distance to every corner cap. A custom property inherits, so
+ * a value written on the shell root or on the page column would restyle every
+ * element under it on each frame of a drag; each cap only listens to its own
+ * inline copy, which restyles that one square and nothing else.
+ */
+function writeCornerScale(caps: HTMLElement[], value: string) {
+  for (const cap of caps) {
+    if (cap.style.getPropertyValue(CORNER_SCALE_VAR) !== value)
+      cap.style.setProperty(CORNER_SCALE_VAR, value);
+  }
+}
+
+/**
+ * Steps the column's own copy of the mirror, which only that element's
+ * `::before` reads for the shadow's rounded corners: no non-inheriting
+ * property reaches a pseudo-element, so this copy has to inherit and its write
+ * stays coarse. The value is read back from the column, so a swipe that starts
+ * where the last one ended still writes its first step instead of leaving the
+ * stale fallback round.
+ */
+function writeCornerShadow(page: HTMLElement, value: string) {
+  const current = page.style.getPropertyValue(CORNER_SCALE_VAR);
+  if (current && Math.abs(Number(value) - Number(current)) < CORNER_SHADOW_STEP)
+    return;
+  page.style.setProperty(CORNER_SCALE_VAR, value);
+}
+
+/**
+ * Drops the swipe mirror, which hands the caps and the shadow back to their
+ * settled tap states on the same frame.
+ */
+function clearCornerScale(page: HTMLElement | null) {
+  if (!page) return;
+  for (const cap of cornerCaps(page)) {
+    if (cap.style.getPropertyValue(CORNER_SCALE_VAR))
+      cap.style.removeProperty(CORNER_SCALE_VAR);
+  }
+  if (page.style.getPropertyValue(CORNER_SCALE_VAR))
+    page.style.removeProperty(CORNER_SCALE_VAR);
+}
+
 type DrawerPopupSyncSnapshot = {
   open: boolean;
   transitionStatus: Drawer.Popup.State["transitionStatus"];
@@ -1096,27 +1154,25 @@ function Shell({
       s.transitionStatus !== "ending";
     const swiping = s.popupSwiping || s.swipeAreaSwiping;
     const settledOpen = bandOpen && !swiping && s.indentActive && !s.moving;
+    const swipeMode = s.swipeAreaSwiping
+      ? "opening"
+      : s.popupSwiping
+        ? "dismissing"
+        : null;
     setBoolAttr(root, "data-drawer-open", s.popupOpen);
     setBoolAttr(root, "data-drawer-band", bandOpen);
     setBoolAttr(root, "data-drawer-settled", settledOpen);
     setBoolAttr(root, "data-drawer-moving", s.moving);
     if (root) {
-      const swipeMode = s.swipeAreaSwiping
-        ? "opening"
-        : s.popupSwiping
-          ? "dismissing"
-          : null;
       if (swipeMode) {
         if (root.getAttribute("data-drawer-swiping") !== swipeMode) {
           root.setAttribute("data-drawer-swiping", swipeMode);
         }
       } else if (root.hasAttribute("data-drawer-swiping")) {
         root.removeAttribute("data-drawer-swiping");
-      }
-      // The corner caps' swipe mirror ends with the swipe: clearing it here
-      // hands them back to their tap states on the same frame.
-      if (!swipeMode && root.style.getPropertyValue("--drawer-corner-scale")) {
-        root.style.removeProperty("--drawer-corner-scale");
+        // The corner mirror ends with the swipe: clearing it here hands the
+        // caps and the shadow back to their tap states on the same frame.
+        clearCornerScale(pageRef.current);
       }
     }
     setBoolAttr(drawer, "data-settled", settledOpen);
@@ -1563,16 +1619,21 @@ function Shell({
     return () => area.removeEventListener("pointerdown", arm);
   }, [phone]);
   // The corner caps cannot read Base UI's swipe progress (registered without
-  // inheritance), so mirror it as `--drawer-corner-scale` on the shell root
-  // while a finger owns the slide (the caps and the shadow inherit it from
-  // there): opening reports distance revealed, dismissing reports distance
-  // still open. Writing to the root, not the column Base UI writes on,
-  // keeps the observer out of its own feedback loop; `syncDrawerDom` clears
-  // the mirror synchronously when the swipe flag drops.
+  // inheritance), so mirror it as `--drawer-corner-scale` while a finger owns
+  // the slide: opening reports distance revealed, dismissing reports distance
+  // still open. Each cap takes the value on itself, because a custom property
+  // written on the shell root or on the page column restyles every element
+  // below it, which was most of the frame during a drag. The shadow's rounded
+  // corners live on the column's own `::before`, which only a property written
+  // on the column reaches, so that copy stays and follows the finger in
+  // quarter steps. The observer listens on the column itself, so an accepted
+  // step costs one further callback that finds its own value and writes
+  // nothing; `syncDrawerDom` clears the mirror when the swipe flag drops.
   useEffect(() => {
     const page = pageRef.current;
     const root = rootRef.current;
     if (!phone || !page || !root) return;
+    const caps = cornerCaps(page);
     const mirror = () => {
       const swiping = root.getAttribute("data-drawer-swiping");
       if (!swiping) return;
@@ -1582,14 +1643,14 @@ function Shell({
       if (!Number.isFinite(progress)) return;
       const scale = swiping === "opening" ? progress : 1 - progress;
       const value = `${Math.min(1, Math.max(0, scale))}`;
-      if (root.style.getPropertyValue("--drawer-corner-scale") !== value)
-        root.style.setProperty("--drawer-corner-scale", value);
+      writeCornerScale(caps, value);
+      writeCornerShadow(page, value);
     };
     const observer = new MutationObserver(mirror);
     observer.observe(page, { attributes: true, attributeFilter: ["style"] });
     return () => {
       observer.disconnect();
-      root.style.removeProperty("--drawer-corner-scale");
+      clearCornerScale(page);
     };
   }, [phone]);
   /**

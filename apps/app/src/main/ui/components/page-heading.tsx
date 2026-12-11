@@ -443,8 +443,9 @@ function launchMorph({
     ghost.remove();
     return null;
   }
-  // The pill keeps its fill and bloom while pausing live backdrop blur until
-  // the copy lands; meanwhile the real heading steps behind the pill.
+  // The pill keeps its fill, bloom and live backdrop blur for the whole
+  // flight; meanwhile the real heading steps behind the pill so the title
+  // never paints twice.
   setDocked(heading.element, true);
   topic.dataset.morphing = "true";
   const flight: MorphFlight = {

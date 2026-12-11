@@ -1032,3 +1032,91 @@ test("a register frame states its own layout, reveal band and scroll state", () 
     "src/main/ui/components/register-card.tsx",
   ]);
 });
+
+test("frosted glass keeps its radius and paints no pass it cannot show", () => {
+  const globals = readApp("src/main/ui/globals.css");
+  const shell = readApp("src/main/ui/components/shell.css");
+
+  /** Every declared radius for one glass token, wide block and phone block. */
+  const radii = (token: string) =>
+    [
+      ...globals.matchAll(new RegExp(`${token}:\\s*blur\\((\\d+)px\\)`, "g")),
+    ].map((match) => Number(match[1]));
+
+  // A backdrop filter's bill follows the filtered area, not its radius: on the
+  // phone action sheet 8px lands inside the repeat spread of the shipped 10px
+  // and 4px sits under 7% below it, so the overlay keeps the values its look was
+  // drawn with rather than trading them for a frame that never arrives.
+  expect(
+    radii("--overlay-backdrop-filter"),
+    "the overlay blur keeps its look",
+  ).toEqual([12, 10]);
+
+  // The saturation stage is what tints text gliding behind the glass, so no
+  // later edit may trade it away.
+  for (const token of [
+    "--overlay-backdrop-filter",
+    "--popover-backdrop-filter",
+    "--navigation-control-backdrop-filter",
+  ])
+    expect(globals, `${token} keeps its saturation stage`).toMatch(
+      new RegExp(`${token}: blur\\(\\d+px\\) saturate\\(`),
+    );
+
+  // The drawer's Close keeps the pinned toggle's spot. Once the drawer has
+  // settled, its own opaque sticky header is behind that circle, so a filter
+  // there can only sample a flat surface. The pinned toggle drops its filter on
+  // the same frame, so the hand-over stays exact.
+  const settledClose = rulesMatching(
+    shell,
+    '.shell-nav-drawer[data-settled="true"]:not([data-has-back="true"])',
+  ).filter((rule) => rule.selector.includes(".shell-drawer-close"));
+  expect(
+    settledClose.some(
+      (rule) =>
+        rule.body.includes("backdrop-filter: none") &&
+        rule.body.includes("-webkit-backdrop-filter: none"),
+    ),
+    "a settled drawer leaves the Close circle no filter pass",
+  ).toBe(true);
+  // The Appearance sample bar floats on the preview's own flat gradient, so it
+  // keeps the saturation stage that tints the sample and drops a blur that
+  // would paint nothing over it. That stage is a shared token, so every solid
+  // surface and accessibility fallback drops it with the rest of the glass.
+  const previewBar = rulesMatching(
+    readApp("src/main/ui/components/appearance-settings.css"),
+    ".appearance-preview-bar",
+  ).filter((rule) => rule.body.includes("backdrop-filter"));
+  expect(
+    previewBar.some((rule) =>
+      rule.body.includes(
+        "backdrop-filter: var(--navigation-control-saturation-filter)",
+      ),
+    ),
+    "the sample bar reads the shared saturation stage",
+  ).toBe(true);
+  expect(
+    previewBar.every((rule) => !rule.body.includes("blur(")),
+    "the sample bar paints no blur over the preview's flat gradient",
+  ).toBe(true);
+  expect(
+    globals,
+    "the saturation stage is declared once for the glass",
+  ).toContain("--navigation-control-saturation-filter: saturate(200%);");
+  expect(
+    globals.match(/--navigation-control-saturation-filter: none;/g)?.length,
+    "every block that drops the glass drops its saturation stage too",
+  ).toBe(globals.match(/--navigation-control-backdrop-filter: none;/g)?.length);
+  // A work page's Back circle travels the corner with the page, so that state
+  // keeps its live glass through the slide.
+  expect(
+    rulesMatching(shell, '.shell-nav-drawer[data-has-back="true"]')
+      .filter((rule) => rule.selector.includes(".shell-drawer-close"))
+      .some((rule) =>
+        rule.body.includes(
+          "backdrop-filter: var(--navigation-control-backdrop-filter)",
+        ),
+      ),
+    "a work page keeps the Close circle's glass through the slide",
+  ).toBe(true);
+});
