@@ -38,12 +38,12 @@
 @property --border {
   syntax: "<color>";
   inherits: true;
-  initial-value: #dddee4;
+  initial-value: #caccd2;
 }
 @property --input {
   syntax: "<color>";
   inherits: true;
-  initial-value: #a6a8af;
+  initial-value: #81838b;
 }
 @property --primary {
   syntax: "<color>";
@@ -650,8 +650,8 @@
   --muted-foreground: #60636c;
   --accent: #e4ebff;
   --accent-foreground: #354396;
-  --border: #dddee4;
-  --input: #a6a8af;
+  --border: #caccd2;
+  --input: #81838b;
   --sidebar: #eceef2;
 }
 
@@ -670,8 +670,8 @@
   --muted-foreground: #a5a7b0;
   --accent: #222841;
   --accent-foreground: #baceff;
-  --border: #2d2f34;
-  --input: #4e4f54;
+  --border: #3e4045;
+  --input: #6a6b70;
   --sidebar: #0c0d11;
 }
 
@@ -688,8 +688,8 @@
   --muted-foreground: #5d646c;
   --accent: #dbeeff;
   --accent-foreground: #004e8f;
-  --border: #dbdfe4;
-  --input: #a3a9af;
+  --border: #c8cdd2;
+  --input: #7d848b;
   --sidebar: #ebeef2;
 }
 
@@ -707,8 +707,8 @@
   --muted-foreground: #a2a8b0;
   --accent: #172c40;
   --accent-foreground: #a4d6ff;
-  --border: #2c3033;
-  --input: #4c5053;
+  --border: #3d4144;
+  --input: #686c6f;
   --sidebar: #0b0e11;
 }
 
@@ -725,8 +725,8 @@
   --muted-foreground: #5e665e;
   --accent: #dff2e1;
   --accent-foreground: #2f5836;
-  --border: #dbe0dc;
-  --input: #a4aaa4;
+  --border: #c8cec9;
+  --input: #7f867f;
   --sidebar: #ebefeb;
 }
 
@@ -744,8 +744,8 @@
   --muted-foreground: #a2aaa3;
   --accent: #1c301f;
   --accent-foreground: #b0dfb6;
-  --border: #2c302d;
-  --input: #4d504d;
+  --border: #3d413e;
+  --input: #696c69;
   --sidebar: #0b0e0b;
 }
 
@@ -762,8 +762,8 @@
   --muted-foreground: #58656e;
   --accent: #ddeffa;
   --accent-foreground: #305265;
-  --border: #d8e0e5;
-  --input: #a0aab0;
+  --border: #c5ced3;
+  --input: #7a868c;
   --sidebar: #e8eff3;
 }
 
@@ -781,8 +781,8 @@
   --muted-foreground: #9eaab1;
   --accent: #1a2d38;
   --accent-foreground: #b6d6eb;
-  --border: #2a3034;
-  --input: #4b5054;
+  --border: #3b4145;
+  --input: #676c70;
   --sidebar: #090e11;
 }
 
@@ -799,8 +799,8 @@
   --muted-foreground: #626366;
   --accent: #dfe2e7;
   --accent-foreground: #202124;
-  --border: #dedfe0;
-  --input: #a8a9ab;
+  --border: #cccdce;
+  --input: #838487;
   --sidebar: #edeeef;
 }
 
@@ -818,8 +818,8 @@
   --muted-foreground: #a6a8aa;
   --accent: #323438;
   --accent-foreground: #f0f1f3;
-  --border: #2e2f31;
-  --input: #4e4f51;
+  --border: #3f4042;
+  --input: #6a6b6d;
   --sidebar: #0d0d0e;
 }
 
@@ -1486,8 +1486,8 @@
   --contrast-swatch-green: #1d7647;
   --contrast-swatch-amber: #955c05;
   --contrast-swatch-rose: #bb2d59;
-  --contrast-border-mix: 14%;
-  --contrast-input-mix: 38%;
+  --contrast-border-mix: 22%;
+  --contrast-input-mix: 54%;
   --contrast-muted-mix: 8%;
   --contrast-tint: 0%;
   --contrast-input-tint: 0%;
@@ -1498,29 +1498,29 @@
   --contrast-swatch-green: #79d3a0;
   --contrast-swatch-amber: #efb55a;
   --contrast-swatch-rose: #f491ad;
-  --contrast-border-mix: 10%;
-  --contrast-input-mix: 25%;
+  --contrast-border-mix: 18%;
+  --contrast-input-mix: 38%;
   --contrast-muted-mix: 8%;
 }
 
 /* App contrast raises edges along with text. An explicit Border contrast
    choice, set below, decides the edges on its own. */
 :root[data-contrast="high"] {
-  --contrast-border-mix: 24%;
-  --contrast-input-mix: 54%;
+  --contrast-border-mix: 32%;
+  --contrast-input-mix: 66%;
   --contrast-muted-mix: 11%;
   --divider-mix: 100%;
   --status-edge-mix: 70%;
   --resting-outline-w: var(--border-w);
 }
 :root.dark[data-contrast="high"] {
-  --contrast-border-mix: 24%;
-  --contrast-input-mix: 48%;
+  --contrast-border-mix: 30%;
+  --contrast-input-mix: 56%;
   --contrast-muted-mix: 11%;
 }
 :root[data-contrast="max"] {
-  --contrast-border-mix: 46%;
-  --contrast-input-mix: 74%;
+  --contrast-border-mix: 50%;
+  --contrast-input-mix: 78%;
   --contrast-muted-mix: 14%;
   --divider-mix: 100%;
   --status-edge-mix: 85%;
@@ -1528,8 +1528,8 @@
   --focus-outline-w: 2.5px;
 }
 :root.dark[data-contrast="max"] {
-  --contrast-border-mix: 40%;
-  --contrast-input-mix: 66%;
+  --contrast-border-mix: 46%;
+  --contrast-input-mix: 70%;
   --contrast-muted-mix: 14%;
 }
 :root[data-border-contrast="subtle"] {
@@ -1541,25 +1541,25 @@
   --contrast-input-mix: 18%;
 }
 :root[data-border-contrast="strong"] {
-  --contrast-border-mix: 30%;
-  --contrast-input-mix: 60%;
+  --contrast-border-mix: 38%;
+  --contrast-input-mix: 70%;
   --divider-mix: 100%;
   --resting-outline-w: var(--border-w);
 }
 :root.dark[data-border-contrast="strong"] {
-  --contrast-border-mix: 28%;
-  --contrast-input-mix: 52%;
+  --contrast-border-mix: 34%;
+  --contrast-input-mix: 60%;
 }
 :root[data-border-contrast="bold"] {
-  --contrast-border-mix: 50%;
-  --contrast-input-mix: 76%;
+  --contrast-border-mix: 54%;
+  --contrast-input-mix: 80%;
   --divider-mix: 100%;
   --resting-outline-w: var(--border-w);
   --border-w: 1.5px;
 }
 :root.dark[data-border-contrast="bold"] {
-  --contrast-border-mix: 44%;
-  --contrast-input-mix: 68%;
+  --contrast-border-mix: 50%;
+  --contrast-input-mix: 74%;
 }
 
 /* A contrast color tints edges at every border level and grows with it. */
