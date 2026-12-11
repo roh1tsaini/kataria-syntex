@@ -48,6 +48,19 @@ export function useAddedRowMotion<T extends HTMLElement>() {
     });
     const observer = new MutationObserver((records) => {
       if (!ready || reducedMotionList()?.matches) return;
+      // The observer watches the whole page root, and a virtualized register
+      // mounts and unmounts its windowed rows on every scroll frame. Only a
+      // row inserted inside a form can match ADDED_ROW, so a record whose
+      // target has no form ancestor allocates nothing. `closest` walks the
+      // selector, never the layout, so this forces no style or layout read.
+      if (
+        !records.some(
+          (record) =>
+            record.target instanceof Element &&
+            record.target.closest("form") !== null,
+        )
+      )
+        return;
       const added = records.flatMap((record) =>
         [...record.addedNodes].filter(
           (node): node is HTMLElement =>

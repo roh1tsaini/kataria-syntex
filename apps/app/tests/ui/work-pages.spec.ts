@@ -10,6 +10,7 @@ import {
   searchAndSettle,
 } from "./fixtures/app";
 import type { Page } from "@playwright/test";
+import { openTab } from "./fixtures/work-tab";
 
 const SCROLL_CONTAINER =
   ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
@@ -100,14 +101,6 @@ test("empty registers keep one create action", async ({ page }) => {
     await expect(page.locator('[data-work-page="receipt"]')).toBeVisible();
   }
 });
-
-async function openTab(page: Page, name: string) {
-  await page.getByRole("button", { name: "New work tab", exact: true }).click();
-  const launcher = page.getByRole("menu", { name: "New work tab pages" });
-  await expect(launcher).toBeVisible();
-  await launcher.getByRole("menuitem", { name, exact: true }).click();
-  await expect(launcher).toBeHidden();
-}
 
 test("work pages are normal pages: heading, Back, no dialog and no scrim", async ({
   page,

@@ -25,7 +25,7 @@ import {
   prefetchRoute,
   prefetchRouteDataSoon,
 } from "@/ui/App";
-import { useCloseOnChoiceOpen } from "./choice-page";
+import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import "./work-tabs.css";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {

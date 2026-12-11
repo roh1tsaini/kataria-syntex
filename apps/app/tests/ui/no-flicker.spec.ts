@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, newReceipt, receiptRows, test } from "./fixtures/app";
+import { hold } from "./fixtures/hold";
 
 type WatchResult = {
   skeletons: string[];
@@ -12,14 +13,6 @@ type WatchResult = {
   /** Lowest computed opacity the visible page frame ever reached. */
   minOpacity: number;
 };
-
-function hold() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
 
 async function observeContent(page: Page) {
   return page.evaluateHandle(() => {

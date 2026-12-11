@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { DyeSuggestion } from "@kataria-syntex/shared/dye-catalog";
 import { foldSearch } from "@kataria-syntex/shared/format";
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { fetchDyeSuggestions } from "@/lib/business-api";
 import { registerAccountKey } from "@/lib/query";
@@ -13,10 +13,14 @@ import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
 import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
 const SHADE_CODE = /^#[\da-f]{6}$/i;
+
+/** A pause in typing before the suggestion list searches again. */
+const DYE_SUGGESTION_DELAY_MS = 180;
 
 /** Supplier code, strength and any non-powder form, else the shade text. */
 function suggestionFacts(item: DyeSuggestion): string {
@@ -62,13 +66,10 @@ export function DyeSuggestionField({
   // staff pick a dye, keep the typed name or press Enter. Back leaves it.
   const [search, setSearch] = useState(value);
   const text = sheet ? search : value;
-  const [query, setQuery] = useState(() => foldSearch(text.trim()));
   const inputQuery = foldSearch(text.trim());
-  useEffect(() => {
-    if (!open || query === inputQuery) return;
-    const timer = setTimeout(() => setQuery(inputQuery), 180);
-    return () => clearTimeout(timer);
-  }, [open, inputQuery, query]);
+  // The suggestions wait for a pause in typing, and settle nothing while the
+  // picker is closed.
+  const query = useDebouncedValue(inputQuery, DYE_SUGGESTION_DELAY_MS, open);
 
   const matchesQuery = inputQuery === query;
   const suggestions = useQuery({

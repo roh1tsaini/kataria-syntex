@@ -90,13 +90,9 @@ import {
   searchAndSettle,
 } from "./fixtures/app";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
+import { switchView } from "./fixtures/kanban";
+import { signInAsStaff } from "./fixtures/staff-route";
 import type { Page } from "@playwright/test";
-
-/** List and Board sit on the page beside Filter, on phone too, so one tap
- * switches the view without opening the filter sheet. */
-async function switchView(page: Page, view: "Board" | "List") {
-  await page.getByRole("button", { name: view, exact: true }).click();
-}
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
   const board = page.getByRole("region", { name: "Raw material board" });
@@ -569,23 +565,11 @@ test("stock viewers cannot move or open a send through a task URL", async ({
   const raw = (await (
     await demoApi.request("/api/raw-material?company=demo-company")
   ).json()) as RawStockRegister;
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          ...user,
-          role: "staff",
-          workRole: {
-            id: "3ac64d03-2cf6-4f9b-89ca-3d36acbc24c0",
-            name: "Stock viewer",
-            permissions: ["stock.view"],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-      },
-    }),
-  );
+  await signInAsStaff(page, user, {
+    id: "3ac64d03-2cf6-4f9b-89ca-3d36acbc24c0",
+    name: "Stock viewer",
+    permissions: ["stock.view"],
+  });
   await page.goto("/raw-material?view=board");
   await expect(
     page.getByRole("region", { name: "Raw material board" }),

@@ -90,9 +90,10 @@ test("a workspace route opens the Search page on its own category", () => {
   expect(routeSearchFilter("/raw-material/history")).toBe("receipts");
   expect(routeSearchFilter("/job-work")).toBe("job-work");
   expect(routeSearchFilter("/job-work/sends")).toBe("job-work");
-  // The colour program is part of the same job-work area.
-  expect(routeSearchFilter("/colour-program")).toBe("job-work");
-  expect(routeSearchFilter("/colour-program/12")).toBe("job-work");
+  // The colour program is part of the same job-work area: its old top-level
+  // path redirects there, so only the current path needs a row.
+  expect(routeSearchFilter("/job-work/color-program")).toBe("job-work");
+  expect(routeSearchFilter("/job-work/color-program/12")).toBe("job-work");
   expect(routeSearchFilter("/packing")).toBe("packing");
   expect(routeSearchFilter("/packing/KS-2")).toBe("packing");
   expect(routeSearchFilter("/challans")).toBe("challans");

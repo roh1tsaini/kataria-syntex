@@ -82,10 +82,8 @@ export function preloadSearchDialog(): void {
 }
 import { Button } from "@/ui/components/ui/button";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
+import { CHOICE_OPEN_EVENT } from "@/ui/lib/choice-open";
 import "./choice-page.css";
-
-/** Close field layers when the navigation launcher opens. */
-const CHOICE_OPEN_EVENT = "kataria:choice-open";
 
 /** The location-state marker that keeps the launcher in history entries. */
 const CHOICE_MARK = "katariaChoice";
@@ -180,18 +178,6 @@ function useHost(): HostValue {
 
 export function useChoiceHost(): HostValue {
   return useHost();
-}
-
-/** Lets field popups close when the page launcher opens. */
-export function useCloseOnChoiceOpen(close: () => void, enabled = true) {
-  const ref = useRef(close);
-  ref.current = close;
-  useEffect(() => {
-    if (!enabled) return;
-    const listener = () => ref.current();
-    document.addEventListener(CHOICE_OPEN_EVENT, listener);
-    return () => document.removeEventListener(CHOICE_OPEN_EVENT, listener);
-  }, [enabled]);
 }
 
 function stripMarker(state: unknown, scope: string): unknown {

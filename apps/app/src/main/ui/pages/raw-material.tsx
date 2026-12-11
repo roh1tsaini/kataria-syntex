@@ -47,7 +47,11 @@ import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 
 import { deleteRawEntry, fetchRawReceipt } from "@/lib/business-api";
 import { jobSendFormDependenciesQuery } from "@/lib/job-sends-queries";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import {
+  appQueryClient,
+  registerAccountKey,
+  registerScopeKey,
+} from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   rawReceiptQuery,
@@ -702,7 +706,7 @@ export function RawMaterialPage() {
     key: string;
     facets: NonNullable<NonNullable<typeof firstPage>["facets"]>;
   } | null>(null);
-  const facetCompanyKey = `${account ?? ""}:${activeCompanyId ?? ""}`;
+  const facetCompanyKey = registerScopeKey(account, activeCompanyId);
   const pageFacets = pages?.find((page) => page.facets)?.facets;
   if (
     pageFacets &&

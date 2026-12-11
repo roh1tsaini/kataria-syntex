@@ -6,10 +6,9 @@ import {
   pvcTubeEntryInputSchema,
   pvcTubeItemInputSchema,
   pvcTubeItemsSchema,
-  pvcTubeLedgerSchema,
+  pvcTubeLedgerPageSchema,
   type PvcTubeEntry,
   type PvcTubeItem,
-  type PvcTubeLedger,
   type PvcTubeTotals,
   pvcTubeTotals,
 } from "@kataria-syntex/shared";
@@ -193,14 +192,19 @@ export function demoPvcTubesApi(data: ReturnType<typeof createDemoRecords>) {
     const item = items.find((row) => row.id === c.req.param("id"));
     if (!item) return c.json({ error: "not_found" }, 404);
     const view = itemView(item);
-    const ledger: PvcTubeLedger = {
-      item: view,
-      rows: pvcLedgerRows(
-        item,
-        entries.filter((row) => row.itemId === item.id),
-      ).reverse(),
-    };
-    return c.json(pvcTubeLedgerSchema.parse(ledger));
+    // One page, exactly the shape the real API answers. The sample ledger is
+    // short, so a single page always holds all of it.
+    return c.json(
+      pvcTubeLedgerPageSchema.parse({
+        item: view,
+        rows: pvcLedgerRows(
+          item,
+          entries.filter((row) => row.itemId === item.id),
+        ).reverse(),
+        hasMore: false,
+        nextCursor: null,
+      }),
+    );
   });
 
   app.post("/items", async (c) => {

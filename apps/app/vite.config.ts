@@ -2,8 +2,8 @@ import { defineConfig, type Plugin, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 // Single source of truth for the app version across both shells (web,
 // Electron). Baked into the renderer as __APP_VERSION__.
@@ -70,6 +70,29 @@ function appOrigin(): Plugin {
   };
 }
 
+// The Vite HMR socket is a development-only grant: connect-src must reach
+// ws://localhost:1420 while serving, and no build (web, Android bundle,
+// Electron) may allow a cleartext socket to a port any local process can
+// bind. Replacing the source and its leading space with nothing keeps the
+// built directive list clean.
+function devWsSource(): Plugin {
+  let serving = false;
+  return {
+    name: "kataria-dev-ws-source",
+    configResolved(config) {
+      serving = config.command === "serve";
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler: (html) =>
+        html.replaceAll(
+          " CHANGE_ME_DEV_WS",
+          serving ? " ws://localhost:1420" : "",
+        ),
+    },
+  };
+}
+
 // Inter carries every letter in the app, and its latin face is the only font
 // the first paint needs. Preloading that one emitted asset keeps the swap off
 // the critical path; the other subsets stay discovered from CSS. Dev is
@@ -103,6 +126,8 @@ function fontPreload(): Plugin {
 // immutable year-long Cache-Control on Workers and Electron, and moving the tag
 // to the end of <head> lets the preload scanner reach the stylesheet, the
 // modulepreload links and the font first. It still runs before <body> parses.
+// public/theme-init.js is the source the dev server serves; a production build
+// emits only the hashed asset (see `themeInitAsset` below).
 const THEME_INIT_FILE = "public/theme-init.js";
 const THEME_INIT_TAG = '<script src="/theme-init.js"></script>';
 const THEME_INIT_COMMENT =
@@ -125,10 +150,23 @@ function themeInitOutput(): { fileName: string; source: string } {
   return { fileName: `assets/theme-init-${hash}.js`, source };
 }
 
-function themeInitAsset(): Plugin {
+function themeInitAsset(keepPublicCopy: boolean): Plugin {
+  let outDir = "";
   return {
     name: "kataria-theme-init-asset",
     apply: "build",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      // The source stays in public/ because the dev server and the UI-test
+      // fixture pages read it at /theme-init.js. A deploy must not publish a
+      // second, unhashed copy of it under the revalidate rule, and the two app
+      // documents already carry the hashed asset, so the copy is dropped from
+      // the production output.
+      if (keepPublicCopy) return;
+      rmSync(join(outDir, "theme-init.js"), { force: true });
+    },
     buildStart() {
       // One build, one asset; both HTML entries point at it.
       const { fileName, source } = themeInitOutput();
@@ -223,8 +261,9 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
     plugins: [
       ...demoPlugins,
       appOrigin(),
+      devWsSource(),
       fontPreload(),
-      themeInitAsset(),
+      themeInitAsset(uiTest),
       react(),
       tailwindcss(),
     ],
@@ -312,17 +351,6 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 90,
               },
               {
-                // The base-ui and floating-ui modules the first paint actually
-                // reaches: button, merge-props, use-render and the helpers they
-                // share. `$initial` narrows the broad test to modules on an
-                // entry's static graph, so this chunk carries only what boot
-                // needs and no overlay code enters it.
-                name: "vendor-ui-core",
-                test: /node_modules[\\/](?:@base-ui|@floating-ui)[\\/]/,
-                tags: ["$initial"],
-                priority: 20,
-              },
-              {
                 // One overlay family per chunk, claimed ahead of the catch-all
                 // below. A page that opens only a picker downloads the select
                 // family instead of every overlay the app owns, and the shell
@@ -350,10 +378,11 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // Every remaining base-ui and floating-ui module and the
                 // positioning core they share. They used to be pulled into
                 // `ui-forms` by dependency capture, which made that chunk
-                // hold every overlay even for a page that opened none.
-                // `vendor-ui-core` has already claimed the eager modules, so
-                // this chunk is reachable only from lazy route and sheet
-                // chunks.
+                // hold every overlay even for a page that opened none. The
+                // few base-ui modules the first paint reaches are not here:
+                // `shell-shared` claims its own dependencies first, so they
+                // travel inside that chunk and this one is reachable only
+                // from lazy route and sheet chunks.
                 name: "vendor-ui-overlays",
                 test: /node_modules[\\/](?:@base-ui|@floating-ui)[\\/]/,
                 priority: 10,
@@ -389,17 +418,28 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // before the first paint, so naming them here reaches the
                 // browser inside this one chunk instead of four more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|next-path|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
                 priority: 30,
               },
               {
+                // The record-history cards and their field catalog. Only the
+                // history sheets of a saved record read them, and they used to
+                // be captured into `ui-form-fields` by dependency, so every
+                // form that mounted one picker downloaded the diff and version
+                // code too. Their own chunk keeps both sides small.
+                name: "history-view",
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/]history-(?:diff|comparison|version-card)\./,
+                minSize: 0,
+                priority: 13,
+              },
+              {
                 // Fields only a dialog or a form screen mounts: pickers, date
-                // and month fields, the calendar, the weight keypad and the
-                // history cards. Nothing the sign-in screen or the shell
-                // paints first reads them, so they stay off that path while
-                // the small primitives below ride with their importers.
+                // and month fields, the calendar and the weight keypad.
+                // Nothing the sign-in screen or the shell paints first reads
+                // them, so they stay off that path while the small primitives
+                // below ride with their importers.
                 name: "ui-form-fields",
-                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|month-field|calendar|select)|weight-input|job-work-fields|history-comparison|history-version-card)\./,
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|month-field|calendar|select)|weight-input|job-work-fields)\./,
                 priority: 12,
               },
               {

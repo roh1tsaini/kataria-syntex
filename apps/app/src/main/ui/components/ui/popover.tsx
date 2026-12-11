@@ -1,21 +1,25 @@
 import * as React from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "@/ui/lib/cn";
-import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
+import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 
-function Popover({ onOpenChange, ...props }: PopoverPrimitive.Root.Props) {
-  const close = React.useCallback(() => {
-    const legacy = onOpenChange as unknown as
-      ((open: boolean) => void) | undefined;
-    legacy?.(false);
-  }, [onOpenChange]);
+function Popover({
+  onOpenChange,
+  ...props
+}: Omit<PopoverPrimitive.Root.Props, "onOpenChange"> & {
+  // Base UI passes change details as a second argument; every call site
+  // listens for the boolean alone, so the wrapper states that contract
+  // instead of casting the real signature away.
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const close = React.useCallback(() => onOpenChange?.(false), [onOpenChange]);
   // Close the current field before moving focus to the page launcher.
   useCloseOnChoiceOpen(close, Boolean(onOpenChange) && props.open !== false);
   return (
     <PopoverPrimitive.Root
       data-slot="popover"
-      onOpenChange={onOpenChange}
       {...props}
+      onOpenChange={(open) => onOpenChange?.(open)}
     />
   );
 }

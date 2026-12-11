@@ -8,15 +8,8 @@ import {
   searchAndSettle,
   receiptDetailPage,
 } from "./fixtures/app";
-import type { Page } from "@playwright/test";
 import type { JobWorkData } from "@kataria-syntex/shared";
-
-async function choose(page: Page, field: string, option: string | RegExp) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page
-    .getByRole("option", { name: option, exact: typeof option === "string" })
-    .click();
-}
+import { choose } from "./fixtures/choose";
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: unweighed receipt keeps counts, unknown totals and editable measurements`, async ({

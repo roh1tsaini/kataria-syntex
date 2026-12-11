@@ -19,7 +19,7 @@ import {
   useSheetChoiceHost,
   useSheetResizeMotion,
 } from "./sheet-morph";
-import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
+import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 
 export function useSmallScreen() {

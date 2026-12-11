@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures/app";
+import { test, expect, phoneLayout } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
 type ToastApi = typeof import("../../src/main/ui/components/toast-store").toast;
@@ -9,11 +9,6 @@ type Win = {
   __reject?: (reason: unknown) => void;
   __settlePendingNotices?: () => Promise<void>;
 };
-
-/** Phone opens search as its own page from the bottom-left circle. */
-function phoneLayout(page: Page) {
-  return (page.viewportSize()?.width ?? 1440) < 768;
-}
 
 /** The store is a Vite module, so the page imports it from the dev server. */
 async function openApp(page: Page) {

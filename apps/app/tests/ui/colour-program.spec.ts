@@ -1,12 +1,6 @@
 import { expect, openJobSend, test } from "./fixtures/app";
+import { choose } from "./fixtures/choose";
 import type { Locator, Page } from "@playwright/test";
-
-async function choose(page: Page, field: string, option: string | RegExp) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page
-    .getByRole("option", { name: option, exact: typeof option === "string" })
-    .click();
-}
 
 function entryActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.

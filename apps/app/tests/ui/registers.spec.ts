@@ -16,6 +16,8 @@ import {
   type RawStockSummary,
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
+import { serveDemoApi } from "./fixtures/demo-api";
+import { choose } from "./fixtures/choose";
 
 async function fulfillRawRegisterPage(
   route: Route,
@@ -209,11 +211,6 @@ async function closeFilters(page: Page) {
   await expect(surface).toHaveCount(0);
 }
 
-async function choose(page: Page, field: string, option: string) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
 async function expectNoOverflow(page: Page) {
   const issues = await page
     .locator(
@@ -252,20 +249,7 @@ async function expectNoOverflow(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  const api = createDemoApi();
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const result = await api.request(request.url(), {
-      method: request.method(),
-      headers: { "Content-Type": "application/json" },
-      body: request.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: result.status,
-      contentType: "application/json",
-      body: await result.text(),
-    });
-  });
+  await serveDemoApi(page, createDemoApi());
 });
 
 test("search and filters combine, chips remove filters, and empty results can be reset", async ({

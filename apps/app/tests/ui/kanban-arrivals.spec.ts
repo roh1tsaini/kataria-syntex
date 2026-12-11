@@ -10,6 +10,8 @@ import {
 import type { Page } from "@playwright/test";
 import type { createDemoApi } from "../../scripts/demo/api";
 import { dragCard } from "./fixtures/pointer-drag";
+import { switchView } from "./fixtures/kanban";
+import { signInAsStaff } from "./fixtures/staff-route";
 
 type Demo = ReturnType<typeof createDemoApi>;
 const emptyWeight = { grossKg: null, tareKg: null, netKg: null };
@@ -100,12 +102,6 @@ function watchWrites(page: Page) {
       writes.push(request.method());
   });
   return writes;
-}
-
-/** List and Board sit on the page beside Filter or Sort, on phone too, so one
- * tap switches the view without opening the filter sheet. */
-async function switchView(page: Page, view: "Board" | "List") {
-  await page.getByRole("button", { name: view, exact: true }).click();
 }
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
@@ -469,23 +465,11 @@ test("viewers can open details but cannot move, edit or create", async ({
   const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
     user: Record<string, unknown>;
   };
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          ...user,
-          role: "staff",
-          workRole: {
-            id: "33333333-3333-4333-8333-333333333333",
-            name: "Stock viewer",
-            permissions: ["stock.view"],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-      },
-    }),
-  );
+  await signInAsStaff(page, user, {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Stock viewer",
+    permissions: ["stock.view"],
+  });
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
   const card = page.locator(`[data-record-id="${arrival.arrival.id}"]`);

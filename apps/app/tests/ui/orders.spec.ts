@@ -4,6 +4,7 @@ import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 import { openOrderDetails } from "./fixtures/order-form";
+import { signInAsStaff } from "./fixtures/staff-route";
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -463,23 +464,11 @@ test("stock-only staff cannot access orders", async ({
   const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
     user: Record<string, unknown>;
   };
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          ...user,
-          role: "staff",
-          workRole: {
-            id: "11111111-1111-4111-8111-111111111111",
-            name: "Stock viewer",
-            permissions: ["stock.view"],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-      },
-    }),
-  );
+  await signInAsStaff(page, user, {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Stock viewer",
+    permissions: ["stock.view"],
+  });
   await page.goto("/");
   if (isMobile)
     await page

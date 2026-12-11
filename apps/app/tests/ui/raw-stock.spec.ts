@@ -12,6 +12,7 @@ import {
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
+import { choose } from "./fixtures/choose";
 import type { createDemoApi } from "../../scripts/demo/api";
 
 test.setTimeout(60_000);
@@ -80,12 +81,6 @@ async function stockDialog(page: Page, lot: string) {
 }
 const fact = (dialog: Locator, label: string) =>
   dialog.getByText(label, { exact: true }).locator("..").locator("dd");
-async function choose(page: Page, label: string, option: string | RegExp) {
-  await page.getByRole("combobox", { name: label, exact: true }).click();
-  await page
-    .getByRole("option", { name: option, exact: typeof option === "string" })
-    .click();
-}
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: correction, physical check and measured send retain separate balances`, async ({

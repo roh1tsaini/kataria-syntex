@@ -1,6 +1,7 @@
 import { expect, openJobSend, test } from "./fixtures/app";
 import { SHARED_LINK_CODE_PATTERN } from "@kataria-syntex/shared";
 import type { Page } from "@playwright/test";
+import { signInAsStaff } from "./fixtures/staff-route";
 
 /** The sample send the demo register already lists. */
 const SEND_NUMBER = "JW1-1";
@@ -84,23 +85,11 @@ test("staff without job-work permission get neither link action", async ({
   const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
     user: Record<string, unknown>;
   };
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          ...user,
-          role: "staff",
-          workRole: {
-            id: "33333333-3333-4333-8333-333333333333",
-            name: "Stock viewer",
-            permissions: ["stock.view"],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-      },
-    }),
-  );
+  await signInAsStaff(page, user, {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Stock viewer",
+    permissions: ["stock.view"],
+  });
   const details = await openDetails(page);
   await expect(
     details.getByRole("button", { name: "Print challan", exact: true }),

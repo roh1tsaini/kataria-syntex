@@ -1,4 +1,5 @@
 import { test, expect, openJobSend } from "./fixtures/app";
+import { choose } from "./fixtures/choose";
 import {
   jobSendRecordSchema,
   workerArrivalCreateSchema,
@@ -16,12 +17,7 @@ const measurements = (netKg: number | null = null) => ({
   tareKg: null,
   netKg,
 });
-async function choose(page: Page, field: string, name: string | RegExp) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page
-    .getByRole("option", { name, exact: typeof name === "string" })
-    .click();
-}
+
 async function fits(page: Page) {
   const overflow = await page
     .locator(

@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures/app";
+import { signInAsStaff } from "./fixtures/staff-route";
 
 const primaryOwnerId = "900000001";
 const enabledAdminId = "712345678";
@@ -80,23 +81,11 @@ test("staff do not render or request Telegram administration or management histo
   const { user } = (await response.json()) as {
     user: Record<string, unknown>;
   };
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          ...user,
-          role: "staff",
-          workRole: {
-            id: "33333333-3333-4333-8333-333333333333",
-            name: "Stock viewer",
-            permissions: ["stock.view"],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-      },
-    }),
-  );
+  await signInAsStaff(page, user, {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Stock viewer",
+    permissions: ["stock.view"],
+  });
   const privateReads: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;

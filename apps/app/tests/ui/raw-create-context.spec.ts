@@ -4,9 +4,11 @@ import {
   test,
   expect,
   newReceipt,
+  fillNewReceipt,
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
+import { operationHeaders } from "./fixtures/operation-headers";
 
 /**
  * Focused acceptance for the raw-create recovery wiring around live context
@@ -21,15 +23,6 @@ import {
 const DEMO_ORIGIN = "http://127.0.0.1:1422";
 
 type DemoApi = ReturnType<typeof createDemoApi>;
-
-function operationHeaders(headers: Record<string, string>) {
-  const next: Record<string, string> = { "Content-Type": "application/json" };
-  const id = headers["x-operation-id"];
-  const createdAt = headers["x-operation-created-at"];
-  if (id !== undefined) next["X-Operation-Id"] = id;
-  if (createdAt !== undefined) next["X-Operation-Created-At"] = createdAt;
-  return next;
-}
 
 const DEMO_USER = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -103,17 +96,7 @@ function settle(page: Page) {
 
 async function openNewReceipt(page: Page, lot: string) {
   await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator(`[data-work-page="receipt"]`);
-  await form
-    .getByRole("combobox", { name: "Sender", exact: true })
-    .fill("Shreeji");
-  await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
-  const net = form.getByLabel("Net weight", { exact: false });
-  await net.fill("12.345");
-  await net.blur();
-  await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot number", { exact: false }).fill(lot);
-  return form;
+  return fillNewReceipt(page, page.locator(`[data-work-page="receipt"]`), lot);
 }
 
 /**

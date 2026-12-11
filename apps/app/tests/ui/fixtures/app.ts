@@ -194,7 +194,14 @@ export async function newReceipt(page: Page, lot = "E2E-LOT") {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
   await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = receiptPage(page);
+  return fillNewReceipt(page, receiptPage(page), lot);
+}
+
+/**
+ * Fills an open receipt form down to its lot number and returns it. The
+ * sender, weight and details steps are the same wherever the form was opened.
+ */
+export async function fillNewReceipt(page: Page, form: Locator, lot: string) {
   await form
     .getByRole("combobox", { name: "Sender", exact: true })
     .fill("Shreeji");

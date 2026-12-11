@@ -90,12 +90,12 @@ import {
   PENDING_SAVE_BLOCK_COPY,
   OPEN_WORK_PAGE_BLOCK_COPY,
 } from "@/ui/lib/save-guard";
+import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import {
   ChoiceScope,
   PageLauncher,
   preloadSearchDialog,
   useChoiceHost,
-  useCloseOnChoiceOpen,
   type SearchFilterId,
 } from "@/ui/components/choice-page";
 import {

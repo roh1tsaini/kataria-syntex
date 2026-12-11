@@ -3,6 +3,7 @@ import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
 import { dragCard } from "./fixtures/pointer-drag";
+import { switchView } from "./fixtures/kanban";
 
 async function seed(api: ReturnType<typeof createDemoApi>) {
   const date = new Date().toISOString().slice(0, 10);
@@ -77,12 +78,6 @@ async function seed(api: ReturnType<typeof createDemoApi>) {
 async function choose(page: Page, field: string, option: RegExp | string) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
   await page.getByRole("option", { name: option }).click();
-}
-
-/** List and Board sit on the page beside Filter, on phone too, so one tap
- * switches the view without opening the filter sheet. */
-async function switchView(page: Page, view: "Board" | "List") {
-  await page.getByRole("button", { name: view, exact: true }).click();
 }
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {

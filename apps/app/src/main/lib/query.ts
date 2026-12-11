@@ -26,6 +26,18 @@ export function registerAccountKey(user: AuthUser | null) {
   return key;
 }
 
+/**
+ * The colon-joined scope a register caches its facets under: the account or
+ * user id plus the active company. Written once here because a cache key that
+ * spells its own separator and null fallback can silently stop matching.
+ */
+export function registerScopeKey(
+  account: string | null | undefined,
+  companyId: string | null,
+): string {
+  return `${account ?? ""}:${companyId ?? ""}`;
+}
+
 // Register data is written by a person, so a page reopened a minute later
 // shows the rows it just saw instead of a fresh request: refreshes
 // happen on save (setQueryData/invalidate) and on a foreground session change.

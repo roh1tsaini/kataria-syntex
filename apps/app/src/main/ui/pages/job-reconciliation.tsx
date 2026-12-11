@@ -44,7 +44,11 @@ import { saveDyerStatementComparison } from "@/lib/business-api";
 import { printJobReconciliation } from "@/lib/job-reconciliation-html";
 import { workerReconciliationQuery } from "@/lib/job-sends-queries";
 import { masterListQuery } from "@/lib/masters-api";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import {
+  appQueryClient,
+  registerAccountKey,
+  registerScopeKey,
+} from "@/lib/query";
 import { readWorkerActionContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
@@ -2740,7 +2744,7 @@ export default function JobReconciliationPage() {
     [companies, activeCompanyId],
   );
   const accountKey = registerAccountKey(user);
-  const scope = `${accountKey ?? ""}:${activeCompanyId ?? ""}`;
+  const scope = registerScopeKey(accountKey, activeCompanyId);
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
 

@@ -5,17 +5,9 @@ import {
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
+import { operationHeaders } from "./fixtures/operation-headers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function operationHeaders(headers: Record<string, string>) {
-  const next: Record<string, string> = { "Content-Type": "application/json" };
-  const id = headers["x-operation-id"];
-  const createdAt = headers["x-operation-created-at"];
-  if (id !== undefined) next["X-Operation-Id"] = id;
-  if (createdAt !== undefined) next["X-Operation-Created-At"] = createdAt;
-  return next;
-}
 
 test("a create sends one operation reference and a repeated submit cannot post again", async ({
   page,

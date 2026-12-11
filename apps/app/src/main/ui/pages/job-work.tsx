@@ -37,7 +37,11 @@ import type { JobWorkFilters } from "@kataria-syntex/app-core/job-work";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import {
+  appQueryClient,
+  registerAccountKey,
+  registerScopeKey,
+} from "@/lib/query";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import {
   jobSendDetailQuery,
@@ -449,7 +453,7 @@ export function JobWorkPage() {
     void loadMasters();
   }, [accountId, loadMasters]);
 
-  const scope = `${accountId ?? ""}:${activeCompanyId ?? ""}`;
+  const scope = registerScopeKey(accountId, activeCompanyId);
   const resetScope = useRef(activeCompanyId ? scope : null);
   useEffect(() => {
     const nextScope = activeCompanyId ? scope : null;
@@ -516,7 +520,7 @@ export function JobWorkPage() {
     key: string;
     workers: { id: string; name: string }[];
   } | null>(null);
-  const workerFacetKey = `${accountKey ?? ""}:${activeCompanyId ?? ""}`;
+  const workerFacetKey = registerScopeKey(accountKey, activeCompanyId);
   const pageWorkers = pages?.find((entry) => entry.page.workers)?.page.workers;
   if (
     pageWorkers &&

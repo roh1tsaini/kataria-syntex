@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
+import { hold } from "./fixtures/hold";
 
 /** One measured element box: its offset from the viewport top-left. */
 type Box = { top: number; left: number; height: number };
@@ -34,14 +35,6 @@ async function frameBoxes(page: Page): Promise<BootFrame> {
       register: box(".ui-register"),
     };
   });
-}
-
-function hold() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
 }
 
 /** The absolute drift of one measure between the boot frame and the loaded

@@ -10,7 +10,6 @@ import {
 } from "@kataria-syntex/app-core/pvc-tubes";
 import {
   pvcTubeLedgerPageSchema,
-  pvcTubeLedgerSchema,
   pvcTubeOperationLookupSchema,
   type PvcTubeOperationLookup,
 } from "@kataria-syntex/shared/pvc-tubes";
@@ -57,18 +56,6 @@ export async function lookupPvcOperation(
   );
 }
 
-/**
- * One ledger page. The real API answers a paginated page; the demo API
- * still answers the legacy full ledger without pagination fields, and
- * those reads default to no further page.
- */
-export function normalizePvcLedgerPage(data: unknown): PvcTubeLedgerPage {
-  const page = pvcTubeLedgerPageSchema.safeParse(data);
-  if (page.success) return page.data;
-  const legacy = pvcTubeLedgerSchema.parse(data);
-  return { ...legacy, hasMore: false, nextCursor: null };
-}
-
 export async function fetchPvcItemLedgerPage(
   itemId: string,
   request: PvcLedgerPageRequest = {},
@@ -87,7 +74,7 @@ export async function fetchPvcItemLedgerPage(
     `/pvc-tubes/items/${encodeURIComponent(itemId)}?${query}`,
     { signal },
   );
-  return normalizePvcLedgerPage(data);
+  return pvcTubeLedgerPageSchema.parse(data);
 }
 
 export function pvcTubeItemsQuery(account: string | null) {

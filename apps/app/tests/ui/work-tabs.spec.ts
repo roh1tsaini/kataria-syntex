@@ -1,14 +1,8 @@
 import { test, expect } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 import { beginPointerDrag } from "./fixtures/pointer-drag";
-
-async function openTab(page: Page, name: string) {
-  await page.getByRole("button", { name: "New work tab", exact: true }).click();
-  const launcher = page.getByRole("menu", { name: "New work tab pages" });
-  await expect(launcher).toBeVisible();
-  await launcher.getByRole("menuitem", { name, exact: true }).click();
-  await expect(launcher).toBeHidden();
-}
+import { choose } from "./fixtures/choose";
+import { openTab } from "./fixtures/work-tab";
 
 async function startWork(page: Page) {
   await page.goto("/raw-material");
@@ -1751,13 +1745,6 @@ async function navigateInApp(page: Page, path: string) {
     window.history.pushState(null, "", target);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }, path);
-}
-
-async function choose(page: Page, field: string, option: string | RegExp) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page
-    .getByRole("option", { name: option, exact: typeof option === "string" })
-    .click();
 }
 
 /** Issues a real job-work send from the send register and shows its details. */

@@ -24,8 +24,6 @@ import {
   PVC_TUBE_ENTRY_OPERATION_SCOPE,
   PVC_TUBE_ITEM_OPERATION_SCOPE,
   formatPvcPieceWeight,
-  gramsToKg,
-  kgToGrams,
   pvcAllowanceKg,
   pvcWeightPerPieceKg,
   type PvcLedgerDirection,
@@ -33,6 +31,7 @@ import {
   type PvcTubeItem,
   type PvcTubeLedgerRow,
 } from "@kataria-syntex/shared/pvc-tubes-core";
+import { fromGrams, toGrams } from "@kataria-syntex/shared/grams";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
@@ -199,7 +198,7 @@ function pieceWeightLabel(kg: number | null) {
 
 /** What really left the shop for one outward row: weight less its allowance. */
 function outwardNote(entry: PvcTubeEntry) {
-  const net = gramsToKg(kgToGrams(entry.kg) - kgToGrams(entry.allowanceKg));
+  const net = fromGrams(toGrams(entry.kg) - toGrams(entry.allowanceKg));
   return `Net ${fmtKg(net)} kg · ${allowanceLabel(entry.lossPercent)} allowance (−${fmtKg(entry.allowanceKg)} kg)`;
 }
 

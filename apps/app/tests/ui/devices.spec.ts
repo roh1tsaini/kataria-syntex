@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { createDemoRecords } from "../../scripts/demo/content/records";
+import { serveDemoApi } from "./fixtures/demo-api";
 
 function isPhone(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
@@ -112,20 +113,7 @@ async function expectFooterOrder(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  const api = createDemoApi();
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const result = await api.request(request.url(), {
-      method: request.method(),
-      headers: { "Content-Type": "application/json" },
-      body: request.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: result.status,
-      contentType: "application/json",
-      body: await result.text(),
-    });
-  });
+  await serveDemoApi(page, createDemoApi());
 });
 
 test("sessions stay simple and open device details in a popup", async ({

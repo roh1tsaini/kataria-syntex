@@ -1,23 +1,12 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
+import { serveDemoApi } from "./fixtures/demo-api";
 import { registerRows, searchAndSettle } from "./fixtures/app";
+import { choose } from "./fixtures/choose";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 test.beforeEach(async ({ page }) => {
-  const api = createDemoApi();
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const result = await api.request(request.url(), {
-      method: request.method(),
-      headers: { "Content-Type": "application/json" },
-      body: request.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: result.status,
-      contentType: "application/json",
-      body: await result.text(),
-    });
-  });
+  await serveDemoApi(page, createDemoApi());
 });
 
 test("failed initial loading can retry into an actionable empty list and list links support Back", async ({
@@ -94,11 +83,6 @@ async function chooseUnit(page: Page, unit: "kg" | "g") {
     .getByRole("group", { name: "Weight unit", exact: true })
     .getByRole("button", { name: unit, exact: true })
     .click();
-}
-
-async function choose(page: Page, field: string, option: string) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
 }
 
 test("recipe dye suggestions show shades and allow typing an unlisted chemical", async ({

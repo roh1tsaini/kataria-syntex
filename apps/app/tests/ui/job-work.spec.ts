@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures/app";
+import { choose } from "./fixtures/choose";
 import type { Page } from "@playwright/test";
 import {
   fmtKg,
@@ -7,12 +8,6 @@ import {
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
 
-async function choose(page: Page, field: string, option: string | RegExp) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
-  await page
-    .getByRole("option", { name: option, exact: typeof option === "string" })
-    .click();
-}
 async function fits(page: Page) {
   const overflow = await page
     .locator(
