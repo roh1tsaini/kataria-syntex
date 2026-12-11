@@ -49,13 +49,17 @@
 
 **1.2 Reply format**
 
-- Communicate clearly, naturally and directly. Match response length to task complexity.
-- Lead with the result or blocker, then explain important changes, decisions and reasoning.
-- Report relevant files, checks actually run, uncertainties and remaining issues.
-- Keep simple replies short; give complex work the detail needed to review it.
-- Use paragraphs, bullets or tables when they improve readability.
-- Avoid filler, needless repetition, rigid templates and unnecessary follow-up work.
-- Ask concise questions only for significant ambiguity or required approval. Do not repeat answered questions.
+- Talk to Rohit in short, simple, point-wise replies. He is not a developer and reads quickly.
+- Lead with the result or the blocker in the first line.
+- Use short bullet points, one fact each, and a small table only to compare options. Group a long list under short bold labels.
+- Use everyday words, and explain a technical term in a few words when no everyday word fits.
+- Leave out code detail such as line-by-line changes, code names, commands, logs and code snippets unless Rohit asks for it.
+- Do not over-explain. Give the reason for a decision in one short line, and only when it helps Rohit decide or trust the result.
+- Short must not mean incomplete. Where they apply, give each its own point: what was done and what Rohit sees now, decisions and assumptions (Section 4.1), checks that ran and their results, what was not done or not checked, risks or problems, what Rohit must decide or do next, and whether the work is pushed to GitHub (Section 1.4).
+- A simple task gets a few points. A large task gets more points, never longer explanations.
+- Name a file only when Rohit may open it himself, such as a document to review.
+- Avoid filler, repetition, long paragraphs, rigid templates and unnecessary follow-up work.
+- Ask concise questions only for significant ambiguity or required approval (Section 1.3). Do not repeat answered questions.
 
 **1.3 About Rohit and the business**
 
