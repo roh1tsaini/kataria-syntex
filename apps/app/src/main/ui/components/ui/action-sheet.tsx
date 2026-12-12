@@ -19,6 +19,7 @@ import {
   useSheetChoiceHost,
   useSheetResizeMotion,
 } from "./sheet-morph";
+import { sheetScrim, sheetSurface } from "./sheet-motion";
 import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 
@@ -218,6 +219,7 @@ export function FieldActionSheet({
           forceRender={keepMounted || forceOverlay}
           data-slot="field-action-sheet-overlay"
           className="w-screen"
+          {...sheetScrim(true)}
         />
         <DialogPrimitive.Popup
           ref={popupRef}
@@ -225,6 +227,7 @@ export function FieldActionSheet({
           finalFocus={returnFocusRef}
           data-slot="field-action-sheet-content"
           data-choosing={choice ? "true" : undefined}
+          {...sheetSurface(true)}
           onKeyDownCapture={(event) => {
             // A nested choice portals its own subtree, so Escape inside it
             // never reaches here. From the bar's "Back to ..." button it does,

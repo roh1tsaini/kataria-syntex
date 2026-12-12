@@ -1,0 +1,359 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * A resize across 768px while a save is pending.
+ *
+ * `useFormFactor` holds its presentation swap until an unresolved save
+ * settles, so the shell keeps its save controller. The CSS never waits:
+ * `@media (width < 768px)` re-anchors `.ui-form-dialog` and `.ui-alert-dialog`
+ * at the bottom edge on the first frame. These checks step the real exit and
+ * enter transitions to fixed points, so the travel below is measured on
+ * painted frames: a held marker would slide a centered wide dialog up from
+ * below, or drop the travel from an island the CSS has already re-anchored.
+ * The field action sheet stays at the bottom at every width, so it must keep
+ * its travel on a wide layout too.
+ */
+
+const PHONE = { width: 390, height: 844 };
+const WIDE = { width: 1200, height: 900 };
+
+const SURFACE = {
+  sheet: '[data-slot="field-action-sheet-content"]',
+  form: '[data-slot="dialog-content"]',
+  alert: '[data-slot="alert-dialog-content"]',
+} as const;
+const SCRIM = {
+  sheet: '[data-slot="field-action-sheet-overlay"]',
+  form: '[data-slot="dialog-overlay"]',
+  alert: '[data-slot="alert-dialog-overlay"]',
+} as const;
+
+type Kind = keyof typeof SURFACE;
+
+type Frame = {
+  top: number;
+  bottom: number;
+  centerY: number;
+  opacity: number;
+  /** Matrix scale (m11). */
+  scale: number;
+  /** Matrix vertical offset (m42). */
+  translateY: number;
+  viewportHeight: number;
+  surfaceDurations: number[];
+  scrimDurations: number[];
+};
+
+const round = (value: number) => Math.round(value * 10) / 10;
+
+async function open(page: Page, kind: Kind) {
+  await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
+  await page.getByTestId("toggle").click();
+  await expect(page.locator(SURFACE[kind])).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
+/** The shared markers the sheet stylesheet reads. */
+function markers(page: Page) {
+  return page.evaluate(() => ({
+    surfaces: document.querySelectorAll("[data-sheet-surface]").length,
+    scrims: document.querySelectorAll("[data-sheet-scrim]").length,
+  }));
+}
+
+/** Where the open popup rests, without starting or ending any motion. */
+async function resting(page: Page, kind: Kind): Promise<Frame> {
+  return page.locator(SURFACE[kind]).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const styles = getComputedStyle(element);
+    const matrix =
+      styles.transform === "none"
+        ? new DOMMatrixReadOnly()
+        : new DOMMatrixReadOnly(styles.transform);
+    return {
+      top: Math.round(box.top * 10) / 10,
+      bottom: Math.round(box.bottom * 10) / 10,
+      centerY: Math.round((box.top + box.height / 2) * 10) / 10,
+      opacity: Number(styles.opacity),
+      scale: matrix.a,
+      translateY: matrix.f,
+      viewportHeight: window.innerHeight,
+      surfaceDurations: [],
+      scrimDurations: [],
+    };
+  });
+}
+
+/**
+ * Arms the pending save the real forms arm. The fixture's button sits behind
+ * the scrim, so the click goes through the element directly.
+ */
+async function holdPendingSave(page: Page) {
+  await page.evaluate(() =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="hold-pending-save"]')
+      ?.click(),
+  );
+  await expect(page.getByTestId("hold-pending-save")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+}
+
+/**
+ * Which side the form island's close button uses. It only moves with the held
+ * presentation, so it says whether `useFormFactor` is still holding phone.
+ */
+function closeSide(page: Page) {
+  return page
+    .locator('[data-slot="dialog-content"] [data-slot="dialog-close"]')
+    .first()
+    .evaluate((element) => {
+      const popup = element.closest('[data-slot="dialog-content"]');
+      if (!popup) throw new Error("The close button is outside the popup.");
+      const box = element.getBoundingClientRect();
+      const frame = popup.getBoundingClientRect();
+      return box.left - frame.left < frame.width / 2 ? "start" : "end";
+    });
+}
+
+/** Reads the popup at the end of the exit it is running right now. */
+async function exitEnd(page: Page, kind: Kind): Promise<Frame> {
+  return page.evaluate(
+    async ({ surfaceSelector, scrimSelector }) => {
+      const roundTo = (value: number) => Math.round(value * 10) / 10;
+      const tick = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      const toggle = document.querySelector<HTMLButtonElement>(
+        '[data-testid="toggle"]',
+      );
+      if (!toggle) throw new Error("The fixture has no toggle.");
+      toggle.click();
+
+      let element: HTMLElement | null = null;
+      for (let attempt = 0; attempt < 240; attempt += 1) {
+        const candidate = document.querySelector<HTMLElement>(surfaceSelector);
+        if (candidate?.hasAttribute("data-ending-style")) {
+          element = candidate;
+          break;
+        }
+        await tick();
+      }
+      if (!element) throw new Error("The popup never started leaving.");
+
+      const scrim = document.querySelector<HTMLElement>(scrimSelector);
+      const surfaceAnimations = element.getAnimations();
+      const scrimAnimations = scrim?.getAnimations() ?? [];
+      const allAnimations = [...surfaceAnimations, ...scrimAnimations];
+      // Pause before stepping, so no transition ends and unmounts the popup
+      // before the frame is read.
+      for (const animation of allAnimations) {
+        animation.pause();
+        const end = animation.effect?.getComputedTiming().endTime;
+        if (typeof end === "number") animation.currentTime = end;
+      }
+      await tick();
+
+      const styles = getComputedStyle(element);
+      const matrix =
+        styles.transform === "none"
+          ? new DOMMatrixReadOnly()
+          : new DOMMatrixReadOnly(styles.transform);
+      const box = element.getBoundingClientRect();
+      const duration = (animation: Animation) => {
+        const active = animation.effect?.getComputedTiming().activeDuration;
+        return typeof active === "number" ? Math.round(active) : 0;
+      };
+      const frame = {
+        top: roundTo(box.top),
+        bottom: roundTo(box.bottom),
+        centerY: roundTo(box.top + box.height / 2),
+        opacity: Number(styles.opacity),
+        scale: matrix.a,
+        translateY: matrix.f,
+        viewportHeight: window.innerHeight,
+        surfaceDurations: surfaceAnimations.map(duration).sort((a, b) => a - b),
+        scrimDurations: scrimAnimations.map(duration).sort((a, b) => a - b),
+      };
+      // Let the exit finish so the portal unmounts for the next open.
+      for (const animation of allAnimations) animation.play();
+      return frame;
+    },
+    { surfaceSelector: SURFACE[kind], scrimSelector: SCRIM[kind] },
+  );
+}
+
+/** Reads the popup on the first frame of the enter it is starting now. */
+async function enterStart(page: Page, kind: Kind): Promise<Frame> {
+  return page.evaluate(
+    async ({ surfaceSelector, scrimSelector }) => {
+      const roundTo = (value: number) => Math.round(value * 10) / 10;
+      const tick = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      const toggle = document.querySelector<HTMLButtonElement>(
+        '[data-testid="toggle"]',
+      );
+      if (!toggle) throw new Error("The fixture has no toggle.");
+      toggle.click();
+
+      let element: HTMLElement | null = null;
+      let surfaceAnimations: Animation[] = [];
+      for (let attempt = 0; attempt < 240 && !element; attempt += 1) {
+        const candidate = document.querySelector<HTMLElement>(surfaceSelector);
+        const running = candidate?.getAnimations() ?? [];
+        if (candidate && running.length) {
+          element = candidate;
+          surfaceAnimations = running;
+          break;
+        }
+        await tick();
+      }
+      if (!element) throw new Error("The popup never started entering.");
+
+      const scrim = document.querySelector<HTMLElement>(scrimSelector);
+      const scrimAnimations = scrim?.getAnimations() ?? [];
+      const allAnimations = [...surfaceAnimations, ...scrimAnimations];
+      for (const animation of allAnimations) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      await tick();
+
+      const styles = getComputedStyle(element);
+      const matrix =
+        styles.transform === "none"
+          ? new DOMMatrixReadOnly()
+          : new DOMMatrixReadOnly(styles.transform);
+      const box = element.getBoundingClientRect();
+      const duration = (animation: Animation) => {
+        const active = animation.effect?.getComputedTiming().activeDuration;
+        return typeof active === "number" ? Math.round(active) : 0;
+      };
+      const frame = {
+        top: roundTo(box.top),
+        bottom: roundTo(box.bottom),
+        centerY: roundTo(box.top + box.height / 2),
+        opacity: Number(styles.opacity),
+        scale: matrix.a,
+        translateY: matrix.f,
+        viewportHeight: window.innerHeight,
+        surfaceDurations: surfaceAnimations.map(duration).sort((a, b) => a - b),
+        scrimDurations: scrimAnimations.map(duration).sort((a, b) => a - b),
+      };
+      for (const animation of allAnimations) animation.play();
+      return frame;
+    },
+    { surfaceSelector: SURFACE[kind], scrimSelector: SCRIM[kind] },
+  );
+}
+
+test.use({ reducedMotion: "no-preference" });
+
+test.describe("sheet motion across a resize during a pending save", () => {
+  test.skip(
+    ({ isMobile }) => Boolean(isMobile),
+    "One window resizes across the breakpoint in both directions",
+  );
+
+  for (const kind of ["form", "alert"] as const) {
+    test(`${kind}: a pending save drops the island travel when the CSS centers it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(PHONE);
+      await open(page, kind);
+      expect(await markers(page)).toEqual({ surfaces: 1, scrims: 1 });
+      const phoneRest = await resting(page, kind);
+      expect(phoneRest.bottom).toBeGreaterThan(phoneRest.viewportHeight - 24);
+      expect(phoneRest.top).toBeGreaterThan(phoneRest.viewportHeight / 2);
+
+      await holdPendingSave(page);
+      if (kind === "form") {
+        // The held presentation keeps the island chrome (the close button
+        // stays at the island's start edge), while the wide layout paints.
+        expect(await closeSide(page)).toBe("start");
+      }
+
+      await page.setViewportSize(WIDE);
+      await expect
+        .poll(() => markers(page))
+        .toEqual({ surfaces: 0, scrims: 0 });
+      const wideRest = await resting(page, kind);
+      expect(wideRest.bottom).toBeLessThan(wideRest.viewportHeight);
+      expect(
+        Math.abs(wideRest.centerY - wideRest.viewportHeight / 2),
+      ).toBeLessThan(60);
+      if (kind === "form") expect(await closeSide(page)).toBe("start");
+
+      // The wide popup keeps its own short rise and slight scale, never a
+      // full-height slide from below.
+      const exit = await exitEnd(page, kind);
+      expect(exit.translateY).toBeCloseTo(8, 1);
+      expect(exit.scale).toBeCloseTo(0.98, 2);
+      expect(exit.top).toBeLessThan(exit.viewportHeight);
+      expect(exit.surfaceDurations).toEqual([120, 120]);
+      expect(exit.scrimDurations).toEqual([120]);
+    });
+
+    test(`${kind}: a pending save keeps the island travel when the CSS anchors it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(WIDE);
+      await open(page, kind);
+      expect(await markers(page)).toEqual({ surfaces: 0, scrims: 0 });
+
+      await holdPendingSave(page);
+      await page.setViewportSize(PHONE);
+      await expect
+        .poll(() => markers(page))
+        .toEqual({ surfaces: 1, scrims: 1 });
+      const phoneRest = await resting(page, kind);
+      expect(phoneRest.bottom).toBeGreaterThan(phoneRest.viewportHeight - 24);
+      expect(phoneRest.top).toBeGreaterThan(phoneRest.viewportHeight / 2);
+      // The resize itself eases the popup's `translate` into its new resting
+      // place; let that settle so the exit below is the island's own motion.
+      await page.waitForTimeout(300);
+
+      // Close, then reopen on the phone layout while the held presentation
+      // still says wide: the island must enter on the navigation timing from
+      // fully below the viewport, not on the wide popup's short rise.
+      const exit = await exitEnd(page, kind);
+      expect(exit.opacity).toBeLessThan(0.01);
+      expect(exit.top).toBeGreaterThanOrEqual(exit.viewportHeight - 0.5);
+      expect(exit.scale).toBeCloseTo(1, 2);
+      expect(exit.surfaceDurations).toEqual([120, 120]);
+      expect(exit.scrimDurations).toEqual([120]);
+      await expect.poll(() => page.locator(SURFACE[kind]).count()).toBe(0);
+
+      const enter = await enterStart(page, kind);
+      expect(enter.surfaceDurations).toEqual([220, 220]);
+      expect(enter.scrimDurations).toEqual([220]);
+      expect(enter.top).toBeGreaterThanOrEqual(enter.viewportHeight - 0.5);
+      expect(enter.scale).toBeCloseTo(1, 3);
+    });
+  }
+
+  test("the field action sheet keeps its travel on a wide layout", async ({
+    page,
+  }) => {
+    await page.setViewportSize(WIDE);
+    await open(page, "sheet");
+    expect(await markers(page)).toEqual({ surfaces: 1, scrims: 1 });
+
+    // A pending save must not change where an always-bottom surface sits or
+    // how it leaves, in either direction of a resize.
+    await holdPendingSave(page);
+    await page.setViewportSize(PHONE);
+    await page.setViewportSize(WIDE);
+    await expect.poll(() => markers(page)).toEqual({ surfaces: 1, scrims: 1 });
+    const rest = await resting(page, "sheet");
+    expect(rest.bottom).toBeGreaterThan(rest.viewportHeight - 24);
+
+    const exit = await exitEnd(page, "sheet");
+    expect(exit.top).toBeGreaterThanOrEqual(exit.viewportHeight - 0.5);
+    expect(exit.scale).toBeCloseTo(1, 2);
+  });
+});

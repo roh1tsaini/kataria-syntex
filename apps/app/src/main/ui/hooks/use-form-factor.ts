@@ -2,6 +2,9 @@ import { useSyncExternalStore } from "react";
 import { useShell } from "@/store/shell";
 import { hasPendingSave, subscribePendingSave } from "@/ui/lib/save-guard";
 
+/** The one breakpoint both the CSS layout and this module read. */
+const WIDE_QUERY = "(min-width: 768px)";
+
 let phonePresentation: boolean | undefined;
 // One MediaQueryList per query: snapshots run on every render of every
 // consumer, and `matchMedia` allocates a new list on each call.
@@ -19,7 +22,7 @@ function phoneSnapshot() {
   // CSS still reflows, but swapping the shell's React tree mid-save would
   // discard its controller. Apply that presentation change once it settles.
   if (phonePresentation === undefined || !hasPendingSave())
-    phonePresentation = !mediaList("(min-width: 768px)").matches;
+    phonePresentation = !mediaList(WIDE_QUERY).matches;
   return phonePresentation;
 }
 function subscribe(query: string, onChange: () => void) {
@@ -32,12 +35,34 @@ export function useFormFactor() {
 }
 
 function subscribePhone(onChange: () => void) {
-  const media = subscribe("(min-width: 768px)", onChange);
+  const media = subscribe(WIDE_QUERY, onChange);
   const pending = subscribePendingSave(onChange);
   return () => {
     media();
     pending();
   };
+}
+
+/**
+ * The layout the CSS is painting right now, with no pending-save hold.
+ *
+ * `useFormFactor` delays its presentation swap until an unresolved save
+ * settles, which is right for the React tree. A popup's motion marker cannot
+ * use that held value: `@media (width < 768px)` moves the same popup to the
+ * bottom of the screen straight away, so a held marker would slide a centered
+ * wide dialog up from below, or drop the travel from an island the CSS has
+ * already re-anchored. Motion reads this instead.
+ */
+export function useWideLayout() {
+  return useSyncExternalStore(
+    subscribeWide,
+    () => mediaList(WIDE_QUERY).matches,
+    () => true,
+  );
+}
+
+function subscribeWide(onChange: () => void) {
+  return subscribe(WIDE_QUERY, onChange);
 }
 
 // Without a saved choice the wide sidebar starts open from 1024px and closed

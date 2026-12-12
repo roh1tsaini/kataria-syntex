@@ -446,6 +446,203 @@ test("short screens keep the display and every key visible without scrolling", a
   ).toBeVisible();
 });
 
+// A 1366x768 laptop at 150% shows 911x512, and at 125% 1093x614. The floating
+// panel keeps the whole keypad and a real tape entry inside itself there, stays
+// inside the workspace under the app bar, and the shared ring token marks it
+// while typing reaches it. Tab still walks out to the page.
+for (const size of [
+  { width: 911, height: 512 },
+  { width: 1093, height: 614 },
+]) {
+  test(`PC panel fits ${size.width}x${size.height} with the whole keypad`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "PC windows open the floating panel from the sidebar");
+    await page.setViewportSize(size);
+    await page.goto("/raw-material");
+    // Between 768px and 1023px the wide sidebar starts closed, so the
+    // Calculator row only exists once the rail is open.
+    const openSidebar = page.getByRole("button", {
+      name: "Open sidebar",
+      exact: true,
+    });
+    const sidebarCalculator = page
+      .getByRole("complementary", { name: "Sidebar", exact: true })
+      .getByRole("button", { name: "Calculator", exact: true });
+    await expect(openSidebar.or(sidebarCalculator)).toBeVisible();
+    if (!(await sidebarCalculator.isVisible())) await openSidebar.click();
+    const dialog = await openCalculator(page, isMobile);
+    await page.keyboard.type("1+1=");
+
+    const history = dialog.getByRole("region", {
+      name: "History",
+      exact: true,
+    });
+    await expect(history).toBeVisible();
+    await expect(
+      history.getByRole("button", { name: "1 + 1 = 2" }),
+    ).toBeInViewport({ ratio: 1 });
+
+    const fit = await dialog.evaluate((element) => {
+      const surface = element.querySelector(".calculator-surface");
+      const frame = element.getBoundingClientRect();
+      const parts = Array.from(
+        element.querySelectorAll(
+          ".calculator-history, .calculator-display, [data-calculator-key]",
+        ),
+        (part) => part.getBoundingClientRect(),
+      );
+      const tape = element.querySelector(".calculator-tape");
+      const tapeFrame = tape?.getBoundingClientRect();
+      const probe = document.createElement("span");
+      probe.style.display = "none";
+      element.append(probe);
+      probe.style.outlineColor = "var(--ring)";
+      const ringToken = getComputedStyle(probe).outlineColor;
+      probe.remove();
+      const style = getComputedStyle(element);
+      return {
+        scrolls: surface
+          ? surface.scrollHeight > surface.clientHeight + 1
+          : true,
+        insideViewport: frame.top >= 0 && frame.bottom <= window.innerHeight,
+        partsInside: parts.every(
+          (rect) =>
+            rect.top >= frame.top - 1 && rect.bottom <= frame.bottom + 1,
+        ),
+        // A tape row is usable only when the whole row sits in its window.
+        tapeRows:
+          tape && tapeFrame
+            ? Array.from(tape.querySelectorAll("li")).filter((item) => {
+                const box = item.getBoundingClientRect();
+                return (
+                  box.top >= tapeFrame.top - 1 &&
+                  box.bottom <= tapeFrame.bottom + 1
+                );
+              }).length
+            : 0,
+        focusRing: style.outlineStyle !== "none",
+        ringColor: style.outlineColor,
+        ringToken,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      };
+    });
+    expect(fit.scrolls, "the panel never scrolls its keypad").toBe(false);
+    expect(fit.insideViewport, "the panel sits in the workspace").toBe(true);
+    expect(fit.partsInside, "every row stays inside the panel").toBe(true);
+    expect(
+      fit.tapeRows,
+      "the newest entry reads in full",
+    ).toBeGreaterThanOrEqual(1);
+    expect(fit.viewport).toEqual({ width: size.width, height: size.height });
+    // Focus ownership: the panel wears the app's own ring while it holds the
+    // keyboard, which it does from the moment it opens.
+    expect(fit.focusRing, "the panel shows its focus ring").toBe(true);
+    expect(fit.ringColor, "the ring is the shared focus token").toBe(
+      fit.ringToken,
+    );
+
+    const metrics = await keyMetrics(dialog);
+    expect(metrics.keypad?.overflows).toBe(false);
+    expect(metrics.keys).toHaveLength(20);
+    for (const key of metrics.keys) {
+      // A short PC window gives up padding and gap before key height, so a
+      // mouse keeps a comfortable row and a full clickable width.
+      expect(
+        key.height,
+        `${key.role} key keeps a clickable row`,
+      ).toBeGreaterThanOrEqual(size.height < 560 ? 36 : 44);
+      expect(
+        key.width,
+        `${key.role} key keeps a clickable width`,
+      ).toBeGreaterThanOrEqual(44);
+    }
+
+    const insidePanel = () =>
+      dialog.evaluate((element) => element.contains(document.activeElement));
+    expect(await insidePanel(), "opening moves focus into the panel").toBe(
+      true,
+    );
+    let escaped = false;
+    for (let step = 0; step < 40 && !escaped; step += 1) {
+      await page.keyboard.press("Tab");
+      escaped = !(await insidePanel());
+    }
+    // The panel floats without a trap: Tab walks out to the page and the
+    // calculator stays open where it was.
+    expect(escaped, "Tab leaves the panel for the page").toBe(true);
+    await expect(dialog).toBeVisible();
+  });
+}
+
+test("dragging the PC panel keeps its gap to the window edge", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "PC windows open the floating panel from the sidebar");
+  await page.setViewportSize({ width: 911, height: 512 });
+  await page.goto("/raw-material");
+  const openSidebar = page.getByRole("button", {
+    name: "Open sidebar",
+    exact: true,
+  });
+  const sidebarCalculator = page
+    .getByRole("complementary", { name: "Sidebar", exact: true })
+    .getByRole("button", { name: "Calculator", exact: true });
+  await expect(openSidebar.or(sidebarCalculator)).toBeVisible();
+  if (!(await sidebarCalculator.isVisible())) await openSidebar.click();
+  const dialog = await openCalculator(page, isMobile);
+  const handle = dialog.locator(".calculator-panel-move");
+
+  // Grab the header where a hand would and pull it past each corner.
+  const dragTo = async (x: number, y: number) => {
+    const box = await handle.boundingBox();
+    if (!box) throw new Error("The panel needs a drag handle.");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.up();
+  };
+  const gaps = async () => {
+    const box = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    if (!box || !viewport) throw new Error("The panel needs a box.");
+    return {
+      left: Math.round(box.x),
+      right: Math.round(viewport.width - (box.x + box.width)),
+      bottom: Math.round(viewport.height - (box.y + box.height)),
+    };
+  };
+
+  // A short window keeps `--space-4` at the side and `--space-2` below the
+  // card, so a parked panel never sits on the window edge.
+  await dragTo(2, 2);
+  const topLeft = await gaps();
+  await dragTo(909, 510);
+  const bottomRight = await gaps();
+  // Arrow keys stop at the same edges instead of sliding the panel off screen.
+  await handle.focus();
+  for (let step = 0; step < 12; step += 1)
+    await page.keyboard.press("ArrowDown");
+  for (let step = 0; step < 40; step += 1)
+    await page.keyboard.press("ArrowRight");
+  const keyboard = await gaps();
+
+  expect(topLeft.left, "the side gap survives the drag").toBeGreaterThanOrEqual(
+    15,
+  );
+  expect(
+    bottomRight.right,
+    "the side gap survives the drag",
+  ).toBeGreaterThanOrEqual(15);
+  expect(
+    bottomRight.bottom,
+    "the gap below the card survives the drag",
+  ).toBeGreaterThanOrEqual(7);
+  expect(keyboard, "arrow keys stop at the same edges").toEqual(bottomRight);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`${colorScheme} calculator fits enlarged text and the narrowest phone`, async ({
     page,

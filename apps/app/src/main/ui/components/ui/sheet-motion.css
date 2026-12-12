@@ -1,0 +1,51 @@
+/**
+ * Shared phone action sheet motion. One owner for the field action sheet, the
+ * phone form island and the phone alert island: each marks its surface and
+ * scrim (`sheet-motion.ts`), so the rules below never list a slot twice.
+ *
+ * The surface starts one full height plus the island's own bottom offset below
+ * its resting place. That puts its top edge exactly at the viewport bottom, so
+ * no pixel, gap or safe-area strip shows before the first frame, and the exit
+ * reverses to that same place before the portal unmounts. The scrim fades on
+ * the surface's own timing, in and out, and the shared backdrop keeps its glass
+ * for the whole exit instead of sharpening on its first frame.
+ *
+ * A phone alert and a phone form island also mount on wide layouts, where they
+ * are centered dialogs. Only a marked surface slides: the wide popup keeps its
+ * own eight-pixel rise and slight scale, and reduced motion removes the travel
+ * through the global rule.
+ */
+
+[data-sheet-surface] {
+  --sheet-travel: calc(
+    100% +
+      max(
+        var(--sheet-island-gap),
+        var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+      ) +
+      var(--sheet-keyboard-lift, 0px)
+  );
+  transform-origin: center bottom;
+}
+
+/* Two attributes beat the shared overlay timing without depending on the
+   order the stylesheets load in. The exit duration is the third attribute
+   marker, so the scrim and the surface leave together. */
+[data-sheet-surface][data-slot],
+[data-sheet-scrim][data-slot] {
+  transition-duration: var(--duration-navigation);
+  transition-timing-function: var(--ease-drawer);
+}
+
+[data-sheet-surface][data-slot][data-ending-style],
+[data-sheet-scrim][data-slot][data-ending-style] {
+  transition-duration: var(--duration-morph-exit);
+}
+
+[data-sheet-surface][data-slot]:is(
+    [data-starting-style],
+    [data-ending-style],
+    [data-closed]
+  ) {
+  transform: translateY(var(--sheet-travel));
+}

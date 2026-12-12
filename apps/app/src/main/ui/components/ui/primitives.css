@@ -1,3 +1,7 @@
+/* The shared action sheet motion ships with the dialog primitives, so every
+   sheet family reads one set of rules. */
+@import "./sheet-motion.css";
+
 .ui-button {
   overflow-wrap: anywhere;
 }
@@ -493,7 +497,6 @@
     )
   );
   border-radius: var(--radius-overlay);
-  transform-origin: center bottom;
 }
 
 /* The lift rides the island's own drawer curve unless the platform animates
@@ -1097,7 +1100,6 @@
           var(--sheet-keyboard-lift, 0px)
       )
     );
-    transform-origin: center bottom;
   }
   .ui-form-dialog[data-choosing="true"]
     > :not([data-slot="form-sheet-choice"]) {
@@ -1113,41 +1115,19 @@
 }
 
 @media (width < 768px) {
-  .ui-form-dialog[data-slot="dialog-content"],
-  .ui-alert-dialog[data-slot="alert-dialog-content"] {
-    transition-duration: var(--duration-navigation);
-    transition-timing-function: var(--ease-drawer);
-  }
-
-  /* The keyboard lift rides the island's own drawer curve unless the
-     platform animates the keyboard itself; then `translate` follows the
-     keyboard natively instead of lagging behind a transition. The keyboard
-     module sets `data-keyboard-animated` to "false" only where the inset
-     arrives in one step. */
+  /* The enter, exit and travel of a phone island live in sheet-motion.css.
+     Only the keyboard lift's own transition property stays here. The keyboard
+     lift rides the island's drawer curve unless the platform animates the
+     keyboard itself; then `translate` follows the keyboard natively instead
+     of lagging behind a transition. The keyboard module sets
+     `data-keyboard-animated` to "false" only where the inset arrives in one
+     step. */
   :root[data-keyboard-animated="false"]
     :is(
       .ui-form-dialog[data-slot="dialog-content"],
       .ui-alert-dialog[data-slot="alert-dialog-content"]
     ) {
     transition-property: opacity, transform, translate;
-  }
-
-  .ui-form-dialog[data-slot="dialog-content"][data-ending-style],
-  .ui-alert-dialog[data-slot="alert-dialog-content"][data-ending-style] {
-    transition-duration: var(--duration-morph-exit);
-  }
-
-  .ui-form-dialog[data-slot="dialog-content"]:is(
-      [data-starting-style],
-      [data-ending-style],
-      [data-closed]
-    ),
-  .ui-alert-dialog[data-slot="alert-dialog-content"]:is(
-      [data-starting-style],
-      [data-ending-style],
-      [data-closed]
-    ) {
-    transform: translateY(calc(100% + var(--sheet-island-gap)));
   }
 
   .ui-alert-dialog {
@@ -1181,7 +1161,6 @@
           )
       );
     border-radius: var(--radius-overlay);
-    transform-origin: center bottom;
     /* The alert island scrolls itself; the controller pads it the same way
        the other islands pad their scrollers while the keyboard is up. */
     padding-bottom: calc(
@@ -1616,7 +1595,7 @@
   stroke-linejoin: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  transition: stroke-dashoffset var(--duration-morph-exit) var(--ease-out);
+  transition: stroke-dashoffset var(--duration-morph-exit) var(--ease-morph);
 }
 
 .ui-check-input:checked + .ui-check-box .ui-check-mark path {
@@ -1630,7 +1609,7 @@
   border-radius: var(--radius-full);
   background: var(--primary-foreground);
   transform: scale(0);
-  transition: transform var(--duration-morph-exit) var(--ease-out);
+  transition: transform var(--duration-morph-exit) var(--ease-morph);
 }
 
 .ui-check-input:checked + .ui-check-box .ui-radio-dot {

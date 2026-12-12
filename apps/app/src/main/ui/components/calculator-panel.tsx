@@ -23,19 +23,17 @@ const movement: Record<string, Position> = {
   ArrowDown: { x: 0, y: moveStep },
 };
 
+/** Moves the panel and reports where it landed. The panel's own clamp keeps the
+ *  gap and safe-area room it starts with and the app bar over its top, so a
+ *  drag can never park it against the window edge or under the header. */
 function place(panel: HTMLElement, position: Position): Position {
-  const viewport = document.documentElement;
-  const left = Math.max(
-    0,
-    Math.min(position.x, viewport.clientWidth - panel.offsetWidth),
-  );
-  const top = Math.max(
-    0,
-    Math.min(position.y, viewport.clientHeight - panel.offsetHeight),
-  );
-  panel.style.left = `${left}px`;
-  panel.style.setProperty("--calculator-panel-top", `${top}px`);
-  return { x: left, y: top };
+  panel.style.setProperty("--calculator-panel-left", `${position.x}px`);
+  panel.style.setProperty("--calculator-panel-top", `${position.y}px`);
+  const style = getComputedStyle(panel);
+  return {
+    x: Number.parseFloat(style.left) || 0,
+    y: Number.parseFloat(style.top) || 0,
+  };
 }
 
 export function CalculatorPanel({

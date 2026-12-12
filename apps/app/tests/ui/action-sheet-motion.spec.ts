@@ -1,0 +1,520 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * The shared phone action sheet motion.
+ *
+ * Every check reads the real CSS transitions the browser created, pauses them
+ * and steps them to fixed points, so the geometry, scrim opacity and backdrop
+ * filter below are measured on painted intermediate frames instead of on the
+ * resting styles alone. `[data-sheet-surface]` and `[data-sheet-scrim]` are the
+ * shared markers (`sheet-motion.ts`); the rules they read live in
+ * `sheet-motion.css`.
+ */
+
+const SURFACE = {
+  sheet: '[data-slot="field-action-sheet-content"]',
+  form: '[data-slot="dialog-content"]',
+  alert: '[data-slot="alert-dialog-content"]',
+} as const;
+const SCRIM = {
+  sheet: '[data-slot="field-action-sheet-overlay"]',
+  form: '[data-slot="dialog-overlay"]',
+  alert: '[data-slot="alert-dialog-overlay"]',
+} as const;
+
+type Kind = keyof typeof SURFACE;
+type Mode = "enter" | "exit";
+
+type TransitionTiming = { property: string; duration: number };
+type Timings = { surface: TransitionTiming[]; scrim: TransitionTiming[] };
+
+type Frame = {
+  top: number;
+  bottom: number;
+  opacity: number;
+  /** Matrix scale (m11): the sheet must never scale on its way up. */
+  scale: number;
+  /** Matrix vertical offset (m42): the distance still below the rest place. */
+  translateY: number;
+  scrimOpacity: number;
+  scrimBlur: string;
+  viewportHeight: number;
+};
+
+const KINDS: readonly Kind[] = ["sheet", "form", "alert"];
+
+/**
+ * Opens (or closes) the sheet and pauses its live transitions in the same
+ * frame, so no transition can finish before the test reads it. The exit path
+ * settles the open sheet first, then starts the real close.
+ */
+async function beginTransition(
+  page: Page,
+  kind: Kind,
+  mode: Mode,
+): Promise<Timings> {
+  return page.evaluate(
+    async ({ mode, surfaceSelector, scrimSelector }) => {
+      const tick = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      const toggle = document.querySelector<HTMLButtonElement>(
+        '[data-testid="toggle"]',
+      );
+      if (!toggle) throw new Error("The fixture has no toggle.");
+      const pause = () => {
+        const surface = document.querySelector<HTMLElement>(surfaceSelector);
+        if (!surface) return null;
+        const scrim = document.querySelector<HTMLElement>(scrimSelector);
+        const surfaceAnimations = surface.getAnimations();
+        const scrimAnimations = scrim?.getAnimations() ?? [];
+        if (!surfaceAnimations.length) return null;
+        const timing = (animation: Animation): TransitionTiming => {
+          const active = animation.effect?.getComputedTiming().activeDuration;
+          return {
+            property:
+              animation instanceof CSSTransition
+                ? animation.transitionProperty
+                : animation.id || "other",
+            duration: typeof active === "number" ? active : 0,
+          };
+        };
+        for (const animation of [...surfaceAnimations, ...scrimAnimations]) {
+          animation.pause();
+        }
+        return {
+          surface: surfaceAnimations.map(timing),
+          scrim: scrimAnimations.map(timing),
+        };
+      };
+
+      if (mode === "enter") {
+        toggle.click();
+        for (let attempt = 0; attempt < 240; attempt += 1) {
+          const timings = pause();
+          if (timings) return timings;
+          await tick();
+        }
+        throw new Error("The sheet never started entering.");
+      }
+
+      toggle.click();
+      let surface: Element | null = null;
+      for (let attempt = 0; attempt < 240; attempt += 1) {
+        surface = document.querySelector(surfaceSelector);
+        if (surface) break;
+        await tick();
+      }
+      if (!surface) throw new Error("The sheet never opened.");
+      for (let attempt = 0; attempt < 240; attempt += 1) {
+        if (Number(getComputedStyle(surface).opacity) === 1) break;
+        await tick();
+      }
+      await tick();
+      toggle.click();
+      for (let attempt = 0; attempt < 240; attempt += 1) {
+        const closing = document.querySelector(surfaceSelector);
+        if (closing?.hasAttribute("data-ending-style")) {
+          const timings = pause();
+          if (timings) return timings;
+        }
+        await tick();
+      }
+      throw new Error("The sheet never started leaving.");
+    },
+    { mode, surfaceSelector: SURFACE[kind], scrimSelector: SCRIM[kind] },
+  );
+}
+
+/** Reads one painted frame at a fixed point of each real transition. */
+async function measure(
+  page: Page,
+  kind: Kind,
+  fraction: number,
+  timings: Timings,
+): Promise<Frame> {
+  return page.evaluate(
+    async ({ fraction, timings, surfaceSelector, scrimSelector }) => {
+      const surface = document.querySelector<HTMLElement>(surfaceSelector);
+      if (!surface) throw new Error("The sheet is not mounted.");
+      const scrim = document.querySelector<HTMLElement>(scrimSelector);
+      const step = (animations: Animation[], times: TransitionTiming[]) => {
+        animations.forEach((animation, index) => {
+          const duration = times[index]?.duration ?? 0;
+          animation.currentTime = fraction * duration;
+        });
+      };
+      step(surface.getAnimations(), timings.surface);
+      if (scrim) step(scrim.getAnimations(), timings.scrim);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      const box = surface.getBoundingClientRect();
+      const styles = getComputedStyle(surface);
+      const scrimStyles = scrim ? getComputedStyle(scrim) : null;
+      const matrix =
+        styles.transform === "none"
+          ? new DOMMatrixReadOnly()
+          : new DOMMatrixReadOnly(styles.transform);
+      return {
+        top: Math.round(box.top * 10) / 10,
+        bottom: Math.round(box.bottom * 10) / 10,
+        opacity: Number(styles.opacity),
+        scale: matrix.a,
+        translateY: matrix.f,
+        scrimOpacity: scrimStyles ? Number(scrimStyles.opacity) : 0,
+        scrimBlur: scrimStyles
+          ? scrimStyles.backdropFilter ||
+            scrimStyles.getPropertyValue("-webkit-backdrop-filter")
+          : "missing",
+        viewportHeight: window.innerHeight,
+      };
+    },
+    {
+      fraction,
+      timings,
+      surfaceSelector: SURFACE[kind],
+      scrimSelector: SCRIM[kind],
+    },
+  );
+}
+
+/** Gives the sheet a phone bottom inset that the layout must clear. */
+async function setSafeArea(page: Page, bottom: number) {
+  await page.evaluate((value) => {
+    document.documentElement.style.setProperty(
+      "--safe-area-inset-bottom",
+      `${value}px`,
+    );
+  }, bottom);
+}
+
+async function openSheet(page: Page, fixture: string, surface: Kind) {
+  await page.goto(`/tests/ui/fixtures/overlays.html?kind=${fixture}`);
+  await page.getByTestId("toggle").click();
+  await expect(page.locator(SURFACE[surface])).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
+/** Closes through the fixture's own toggle, which sits behind the scrim. */
+async function closeSheet(page: Page, kind: Kind) {
+  await page.evaluate(() =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="toggle"]')
+      ?.click(),
+  );
+  await expect.poll(() => page.locator(SURFACE[kind]).count()).toBe(0);
+}
+
+test.use({ reducedMotion: "no-preference" });
+
+test.describe("phone action sheets", () => {
+  test.skip(({ isMobile }) => !isMobile, "Phone bottom sheets");
+
+  for (const kind of KINDS) {
+    test(`${kind} sheet waits fully below the viewport and rises without scale`, async ({
+      page,
+    }) => {
+      // A 34px bottom safe area is the widest inset a notched phone reports;
+      // the island's own gap is smaller, so the sheet must clear the inset.
+      await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
+      await setSafeArea(page, 34);
+      const timings = await beginTransition(page, kind, "enter");
+
+      const first = await measure(page, kind, 0, timings);
+      expect(first.opacity).toBe(0);
+      expect(first.top).toBeGreaterThanOrEqual(first.viewportHeight - 0.5);
+      expect(Math.abs(first.top - first.viewportHeight)).toBeLessThan(0.5);
+
+      const quarter = await measure(page, kind, 0.25, timings);
+      const half = await measure(page, kind, 0.5, timings);
+      const rest = await measure(page, kind, 1, timings);
+
+      // A steady rise: every step is higher than the one before and nothing
+      // ever passes the resting place, which would read as a bounce.
+      expect(quarter.top).toBeLessThan(first.top);
+      expect(half.top).toBeLessThan(quarter.top);
+      expect(rest.top).toBeLessThan(half.top);
+      expect(rest.top).toBeGreaterThanOrEqual(0);
+      expect(quarter.translateY).toBeGreaterThan(0);
+      expect(rest.translateY).toBeCloseTo(0, 2);
+
+      // The island slides, it never squeezes: both matrix scales stay 1.
+      for (const frame of [first, quarter, half, rest]) {
+        expect(frame.scale).toBeCloseTo(1, 3);
+      }
+
+      expect(half.opacity).toBeGreaterThan(0);
+      expect(half.opacity).toBeLessThan(1);
+      expect(Math.abs(half.scrimOpacity - half.opacity)).toBeLessThan(0.02);
+
+      // The scrim and the surface share one timeline, in and out.
+      expect(timings.surface.map((entry) => entry.duration)).toEqual([
+        220, 220,
+      ]);
+      expect(timings.scrim.map((entry) => entry.duration)).toEqual([220]);
+    });
+
+    test(`${kind} sheet reverses fully below the viewport and keeps its glass`, async ({
+      page,
+    }) => {
+      await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
+      await setSafeArea(page, 34);
+      const timings = await beginTransition(page, kind, "exit");
+
+      const first = await measure(page, kind, 0, timings);
+      expect(first.opacity).toBe(1);
+      expect(first.scrimBlur).toMatch(/^blur\(/);
+      expect(first.scrimOpacity).toBeCloseTo(1, 1);
+
+      const half = await measure(page, kind, 0.5, timings);
+      expect(half.scrimBlur).toMatch(/^blur\(/);
+      expect(half.top).toBeGreaterThan(first.top);
+      expect(half.opacity).toBeLessThan(first.opacity);
+
+      const last = await measure(page, kind, 1, timings);
+      // The portal unmounts after this frame, so the sheet must already be out
+      // of sight instead of vanishing its last visible strip.
+      expect(last.top).toBeGreaterThanOrEqual(last.viewportHeight - 0.5);
+      expect(last.opacity).toBeLessThan(0.01);
+      expect(last.scrimBlur).toMatch(/^blur\(/);
+
+      expect(timings.surface.map((entry) => entry.duration)).toEqual([
+        120, 120,
+      ]);
+      expect(timings.scrim.map((entry) => entry.duration)).toEqual([120]);
+    });
+
+    test(`${kind} sheet takes taps while it travels`, async ({ page }) => {
+      await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
+      const timings = await beginTransition(page, kind, "enter");
+      const half = await measure(page, kind, 0.5, timings);
+      expect(half.opacity).toBeGreaterThan(0);
+      expect(
+        await page
+          .locator(SURFACE[kind])
+          .evaluate((element) => getComputedStyle(element).pointerEvents),
+      ).not.toBe("none");
+      if (kind === "sheet") {
+        const option = page.getByTestId("sheet-option");
+        const box = await option.boundingBox();
+        if (!box) throw new Error("The option has no box while travelling.");
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(option).toHaveAttribute("data-chosen", "true");
+      }
+    });
+
+    test(`${kind} sheet leaves no portal and restores page scrolling`, async ({
+      page,
+    }) => {
+      await openSheet(page, kind, kind);
+      expect(
+        await page.evaluate(() => getComputedStyle(document.body).overflow),
+      ).toContain("hidden");
+      await closeSheet(page, kind);
+      expect(await page.locator(SCRIM[kind]).count()).toBe(0);
+      expect(
+        await page.evaluate(() => getComputedStyle(document.body).overflow),
+      ).not.toContain("hidden");
+    });
+  }
+
+  test("focus enters the island without moving the page and returns", async ({
+    page,
+  }) => {
+    await page.goto("/tests/ui/fixtures/overlays.html?kind=sheet");
+    await page.getByTestId("toggle").click();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Boolean(document.activeElement?.closest("[data-sheet-surface]")),
+        ),
+      )
+      .toBe(true);
+    // The island arrives by transform, so focusing inside it never scrolls
+    // the locked page behind.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.locator(SURFACE.sheet).count()).toBe(0);
+    expect(
+      await page.evaluate(() =>
+        document.activeElement?.getAttribute("data-testid"),
+      ),
+    ).toBe("toggle");
+  });
+
+  test("a kept mounted sheet waits hidden at opacity zero", async ({
+    page,
+  }) => {
+    await page.goto("/tests/ui/fixtures/overlays.html?kind=sheet-kept");
+    await page.getByTestId("toggle").click();
+    await expect(page.locator(SURFACE.sheet)).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.evaluate(() =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="toggle"]')
+        ?.click(),
+    );
+    await expect
+      .poll(() =>
+        page
+          .locator(SURFACE.sheet)
+          .evaluate(
+            (element) =>
+              element.hasAttribute("data-ending-style") ||
+              element.hasAttribute("data-closed"),
+          ),
+      )
+      .toBe(true);
+    await page.waitForTimeout(300);
+    const closed = await page.locator(SURFACE.sheet).evaluate((element) => ({
+      opacity: Number(getComputedStyle(element).opacity),
+      display: getComputedStyle(element).display,
+      hidden: element.hasAttribute("hidden"),
+      closed: element.hasAttribute("data-closed"),
+    }));
+    expect(closed.closed).toBe(true);
+    expect(closed.opacity).toBe(0);
+    // A kept-mounted island waits hidden, so no strip can show above the
+    // viewport's bottom edge between closes and the next open.
+    expect(closed.hidden).toBe(true);
+    expect(closed.display).toBe("none");
+  });
+
+  test("a rapid close and reopen resumes from the current frame", async ({
+    page,
+  }) => {
+    await openSheet(page, "sheet", "sheet");
+    const restTop = await page
+      .locator(SURFACE.sheet)
+      .evaluate((element) => element.getBoundingClientRect().top);
+    await page.evaluate(() =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="toggle"]')
+        ?.click(),
+    );
+    await page.waitForTimeout(40);
+    // Still inside the exit, so the reopen reverses a live transition instead
+    // of starting a fresh sheet.
+    expect(await page.locator(SURFACE.sheet).count()).toBe(1);
+    await page.evaluate(() =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="toggle"]')
+        ?.click(),
+    );
+    const during = await page.locator(SURFACE.sheet).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        top: box.top,
+        opacity: Number(getComputedStyle(element).opacity),
+      };
+    });
+    // The island is still on its way back up: no frame at the resting place
+    // and no unmount in the middle of the reversal.
+    expect(during.top).toBeGreaterThan(restTop + 1);
+    expect(during.opacity).toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        page
+          .locator(SURFACE.sheet)
+          .evaluate((element) => Number(getComputedStyle(element).opacity)),
+      )
+      .toBe(1);
+    const settledTop = await page
+      .locator(SURFACE.sheet)
+      .evaluate((element) => element.getBoundingClientRect().top);
+    expect(Math.abs(settledTop - restTop)).toBeLessThan(1);
+  });
+
+  test("a nested choice opens inside the island without a second entry", async ({
+    page,
+  }) => {
+    await openSheet(page, "scan", "form");
+    const island = page.locator(SURFACE.form);
+    const restBottom = await island.evaluate((element) =>
+      Math.round(element.getBoundingClientRect().bottom),
+    );
+    await page.getByRole("combobox", { name: "Weight unit" }).click();
+    const choice = page.locator('[data-slot="field-action-sheet-choice"]');
+    await expect(choice).toBeVisible();
+    // The island holds still and keeps one scrim. Its height may morph with
+    // the bottom edge anchored, but it never slides in a second time.
+    await expect
+      .poll(() =>
+        island.evaluate((element) => ({
+          transform: getComputedStyle(element).transform,
+          bottom: Math.round(element.getBoundingClientRect().bottom),
+        })),
+      )
+      .toEqual({ transform: "none", bottom: restBottom });
+    expect(await page.locator("[data-sheet-scrim]").count()).toBe(1);
+    await page.getByRole("button", { name: "Back to form" }).click();
+    await expect(choice).toBeHidden();
+    await expect
+      .poll(() =>
+        island.evaluate((element) =>
+          Math.round(element.getBoundingClientRect().bottom),
+        ),
+      )
+      .toBe(restBottom);
+  });
+
+  test("reduced motion opens and closes without travel", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/tests/ui/fixtures/overlays.html?kind=sheet");
+    await page.getByTestId("toggle").click();
+    await expect(page.locator(SURFACE.sheet)).toBeVisible();
+    const state = await page.locator(SURFACE.sheet).evaluate((element) => ({
+      opacity: Number(getComputedStyle(element).opacity),
+      transform: getComputedStyle(element).transform,
+      animations: element.getAnimations().length,
+    }));
+    expect(state.opacity).toBe(1);
+    expect(state.transform).toBe("none");
+    expect(state.animations).toBe(0);
+  });
+
+  test("a scrim tap closes the field sheet", async ({ page }) => {
+    await openSheet(page, "sheet", "sheet");
+    await page.mouse.click(10, 100);
+    await expect.poll(() => page.locator(SURFACE.sheet).count()).toBe(0);
+  });
+});
+
+test.describe("wide dialogs and anchored menus", () => {
+  test.skip(({ isMobile }) => Boolean(isMobile), "Wide presentation");
+
+  for (const kind of ["form", "alert"] as const) {
+    test(`wide ${kind} dialog keeps its own rise and scale`, async ({
+      page,
+    }) => {
+      await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
+      const timings = await beginTransition(page, kind, "enter");
+      const first = await measure(page, kind, 0, timings);
+      expect(first.scale).toBeCloseTo(0.98, 2);
+      expect(first.translateY).toBeCloseTo(8, 1);
+      expect(await page.locator("[data-sheet-surface]").count()).toBe(0);
+      expect(timings.scrim.map((entry) => entry.duration)).toEqual([180]);
+    });
+  }
+
+  test("the field sheet is a bottom island at every width", async ({
+    page,
+  }) => {
+    await page.goto("/tests/ui/fixtures/overlays.html?kind=sheet");
+    const timings = await beginTransition(page, "sheet", "enter");
+    const first = await measure(page, "sheet", 0, timings);
+    expect(first.top).toBeGreaterThanOrEqual(first.viewportHeight - 0.5);
+  });
+
+  test("anchored menus and popovers carry no sheet markers", async ({
+    page,
+  }) => {
+    await page.goto("/tests/ui/fixtures/overlays.html?kind=select");
+    await page.getByTestId("toggle").click();
+    await expect(page.locator('[data-slot="select-content"]')).toBeVisible();
+    expect(await page.locator("[data-sheet-surface]").count()).toBe(0);
+    expect(await page.locator("[data-sheet-scrim]").count()).toBe(0);
+  });
+});

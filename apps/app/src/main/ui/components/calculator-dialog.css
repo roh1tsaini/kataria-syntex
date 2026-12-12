@@ -13,13 +13,9 @@
   justify-content: space-between;
 }
 
-/* The dialog supplies the padding and surface; the history keeps a steady
-   height (heading plus about two and a half entries) so the popup never grows
-   as calculations finish, and shrinks first on short screens. */
+/* The surface supplies the padding for its focus ring; the two-row tape keeps
+   a steady height, so the island never grows as calculations finish. */
 .calculator-dialog > .calculator-surface {
-  --calc-history-max: calc(
-    var(--calc-tape-row) * 3.5 + var(--space-1) + var(--space-0-5) * 2
-  );
   flex: 1 1 auto;
   margin: calc(-1 * var(--focus-room));
   padding: var(--focus-room);

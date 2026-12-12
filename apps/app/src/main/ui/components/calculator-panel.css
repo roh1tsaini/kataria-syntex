@@ -1,18 +1,44 @@
 .calculator-panel {
   position: fixed;
   z-index: 40;
+  --calculator-panel-bottom: max(var(--space-4), var(--safe-area-inset-bottom));
+  --calculator-panel-side: max(var(--space-4), var(--safe-area-inset-right));
   --calculator-panel-height: min(
     37.5rem,
-    calc(100dvh - var(--app-bar-h) - var(--space-4) * 2)
+    calc(
+      100dvh - var(--app-bar-h) - var(--space-4) -
+        var(--calculator-panel-bottom)
+    )
   );
-  --calculator-panel-top: calc(
-    100dvh - var(--calculator-panel-height) - var(--space-4)
+  --calculator-panel-width: min(
+    25rem,
+    calc(100% - var(--space-4) - var(--calculator-panel-side))
   );
-  inset: max(var(--app-bar-h), var(--calculator-panel-top)) var(--space-4) auto
-    auto;
+  /* The resting place and the drag clamp read the same box, so a dragged panel
+     keeps the gap and the safe-area room the layout already reserves instead of
+     reaching the window edge. */
+  --calculator-panel-top-max: calc(
+    100dvh - var(--calculator-panel-height) - var(--calculator-panel-bottom)
+  );
+  --calculator-panel-left-max: calc(
+    100% - var(--calculator-panel-width) - var(--calculator-panel-side)
+  );
+  --calculator-panel-top: var(--calculator-panel-top-max);
+  inset-block-start: clamp(
+    var(--app-bar-h),
+    var(--calculator-panel-top),
+    var(--calculator-panel-top-max)
+  );
+  inset-inline-start: clamp(
+    var(--calculator-panel-side),
+    var(--calculator-panel-left, var(--calculator-panel-left-max)),
+    var(--calculator-panel-left-max)
+  );
+  inset-block-end: auto;
+  inset-inline-end: auto;
   display: flex;
   flex-direction: column;
-  inline-size: min(25rem, calc(100% - var(--space-4) * 2));
+  inline-size: var(--calculator-panel-width);
   block-size: var(--calculator-panel-height);
   overflow: hidden;
   border: var(--border-w) solid var(--border);
@@ -136,5 +162,66 @@
 @media print {
   .calculator-panel {
     display: none;
+  }
+}
+
+/* A short PC workspace: a 1366x768 laptop at 150% is 911x512. The roomy card
+   spent more height on chrome than the keypad could spare, so the bottom rows
+   fell past the panel edge and the panel scrolled. Trim that chrome instead of
+   the keys: one smaller outer gap below the app bar, a tighter header, card
+   padding and display, while the tape keeps its heading and one entry. */
+@media (height < 680px) {
+  .calculator-panel {
+    --calculator-panel-bottom: max(
+      var(--space-2),
+      var(--safe-area-inset-bottom)
+    );
+    --calculator-panel-height: min(
+      37.5rem,
+      calc(
+        100dvh - var(--app-bar-h) - var(--space-2) -
+          var(--calculator-panel-bottom)
+      )
+    );
+  }
+
+  .calculator-panel-header {
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  }
+
+  .calculator-panel .calculator-surface {
+    padding: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  .calculator-panel .calculator-display {
+    gap: var(--space-0-5);
+    padding: var(--space-2) var(--space-3);
+  }
+}
+
+/* The tightest windows give up one step of key height, never their keys: a key
+   row never drops below the app's standard control height and still grows to
+   fill a taller window. A touch screen keeps the larger target it already
+   carries, so this step is for a mouse. */
+@media (height < 560px) and (pointer: fine) {
+  .calculator-panel .calculator-surface {
+    --calc-key-h: var(--control-h);
+    --calc-readout-max: min(2.375rem, calc(var(--text-title) * 1.9));
+  }
+}
+
+/* Focus ownership: the panel floats without a scrim, so the shared focus ring
+   is what says whether typing reaches the calculator or the page behind it.
+   It shows while the panel or anything inside it holds focus, and leaves with
+   focus. */
+.calculator-panel:focus-within {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+@media (forced-colors: active) {
+  .calculator-panel:focus-within {
+    outline-color: CanvasText;
   }
 }

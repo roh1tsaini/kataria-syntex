@@ -103,10 +103,23 @@ function hasTextSelection(): boolean {
   return Boolean(selection && !selection.isCollapsed);
 }
 
+/** Advance widths in em for the result's tabular figures, separators and minus,
+ *  so a long value uses the display's full width instead of a character count.
+ *  The margin leaves room for the whole-pixel glyph advances a small size
+ *  rounds up, which is what keeps the widest value inside the display card. */
+function readoutWidth(value: string): number {
+  let width = 0;
+  for (const glyph of value) {
+    width += glyph === "," || glyph === "." ? 0.25 : 0.62;
+  }
+  return Math.max(width * 1.05, 1);
+}
+
 /** History, display and keypad shared by the dialog and the floating panel. */
 export function CalculatorSurface(): ReactNode {
   const root = useRef<HTMLDivElement>(null);
   const readout = useRef<HTMLOutputElement>(null);
+  const expressionLine = useRef<HTMLSpanElement>(null);
   const state = useSyncExternalStore(subscribeCalculator, getCalculatorState);
   const [copyFeedback, setCopyFeedback] = useState<{
     source: CalculatorState;
@@ -169,6 +182,13 @@ export function CalculatorSurface(): ReactNode {
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [copyResult]);
 
+  // A long expression clips its start, never its operator or equals, so the
+  // display always ends on the operation that produced the result.
+  useLayoutEffect(() => {
+    const line = expressionLine.current;
+    if (line) line.scrollLeft = line.scrollWidth;
+  }, [state.expression]);
+
   // The floating panel leaves the workspace usable, so a click on the display
   // or the blank part of the tape can land outside every control and drop
   // focus out of the calculator; typed digits would then go nowhere. Moving
@@ -213,7 +233,7 @@ export function CalculatorSurface(): ReactNode {
       <div className="calculator-display">
         <div className="calculator-display-top">
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
             shape="capsule"
             className="calculator-copy"
@@ -234,6 +254,7 @@ export function CalculatorSurface(): ReactNode {
             </span>
           </Button>
           <span
+            ref={expressionLine}
             className="calculator-expression"
             title={state.expression || undefined}
           >
@@ -253,7 +274,7 @@ export function CalculatorSurface(): ReactNode {
               : {
                   // Fit ordinary long values on one line. Extremely small exact
                   // decimals can wrap instead of shrinking below a readable size.
-                  fontSize: `clamp(calc(var(--text-meta) / var(--text-scale)), calc(100cqi / ${Math.max(display.length, 1) * 0.68}), var(--calc-readout-max))`,
+                  fontSize: `clamp(calc(var(--text-meta) / var(--text-scale)), calc(100cqi / ${readoutWidth(display).toFixed(2)}), var(--calc-readout-max))`,
                 }
           }
         >
@@ -287,6 +308,7 @@ export function CalculatorSurface(): ReactNode {
               shape="capsule"
               className="calculator-key"
               data-calculator-key
+              data-key-value={key}
               data-key-role={role}
               data-flash={
                 flash?.key === key

@@ -1,9 +1,10 @@
 import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "@/ui/lib/utils";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useSheetResizeMotion } from "./sheet-morph";
+import { sheetScrim, sheetSurface } from "./sheet-motion";
 import "./primitives.css";
 
 import { Button } from "@/ui/components/ui/button";
@@ -45,6 +46,11 @@ function AlertDialogContent({
   ...props
 }: AlertDialogPrimitive.Popup.Props) {
   const phone = useFormFactor();
+  const wide = useWideLayout();
+  // The keyboard controller follows the held presentation, but its motion
+  // cannot: the CSS makes this popup a bottom island below 768px whether or
+  // not a save is pending, so the travel marker reads the layout painted now.
+  const sheetMotion = !wide;
   // The popup only mounts while the alert is open, so this is "phone and
   // open": a phone alert opened over an active keyboard joins the same
   // minimal-lift controller as the other islands.
@@ -65,10 +71,11 @@ function AlertDialogContent({
   );
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay {...sheetScrim(sheetMotion)} />
       <AlertDialogPrimitive.Popup
         ref={popupRef}
         data-slot="alert-dialog-content"
+        {...sheetSurface(sheetMotion)}
         className={cn(
           "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-50 grid gap-(--overlay-padding) overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
           className,

@@ -1471,6 +1471,53 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).toContain(
     ".app-shell-corner-bottom{inset-block-end:0;inset-inline-start:0;transform-origin:0100%;-webkit-mask-image:radial-gradient(circleat100%0%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));mask-image:radial-gradient(circleat100%0%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));}",
   );
+  // The sheet's opaque fill hides the part of the drawer shadow that falls
+  // inside its box at each corner, so each cap repeats that shading from one
+  // circle centred on its own quarter-disc: the circle's arc is the rounded
+  // page's corner, so the shadow lands where the sheet's would and the corner
+  // meets the drawer beside it without a lighter wedge.
+  const capShade = ruleBlock(phone, ".app-shell-corner::before {");
+  expect(
+    capShade.length,
+    "each corner cap carries its own shadow layer",
+  ).toBeGreaterThan(0);
+  expect(
+    tight(capShade),
+    "the cap's shade circle is the corner's own arc, twice the radius across",
+  ).toContain(
+    "inline-size:calc(2*var(--radius-navigation));block-size:calc(2*var(--radius-navigation));",
+  );
+  expect(tight(capShade), "the shade circle is one full circle").toContain(
+    "border-radius:var(--radius-full);",
+  );
+  expect(
+    tight(capShade),
+    "the shade repeats the page's own drawer shadow",
+  ).toContain("box-shadow:var(--shadow-drawer);");
+  expect(
+    tight(capShade),
+    "the shade circle paints no fill of its own",
+  ).not.toContain("background");
+  expect(
+    tight(capShade),
+    "the shade circle stays pointer-transparent",
+  ).toContain("pointer-events:none;");
+  expect(
+    tight(capShade),
+    "the shade rides the cap's own scale instead of transitioning alone",
+  ).not.toContain("transition");
+  expect(
+    tight(phone),
+    "the top cap centres its shade circle on its interior corner",
+  ).toContain(
+    ".app-shell-corner-top::before{inset-block-start:0;inset-inline-start:0;}",
+  );
+  expect(
+    tight(phone),
+    "the bottom cap centres its shade circle on its interior corner",
+  ).toContain(
+    ".app-shell-corner-bottom::before{inset-block-end:0;inset-inline-start:0;}",
+  );
   // Forced colors drops the caps' drawer-tone fill and its outline follows
   // the page radius, so the sheet rounds on its own radius there and the
   // caps hide.
@@ -1850,7 +1897,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "the drawer is pinned against the inline swipe transform",
   ).toContain("transform:none!important;");
   expect(tight(drawer), "the drawer only transitions its visibility").toContain(
-    "transition:visibilityvar(--duration-navigation);",
+    "transition:visibilityvar(--duration-navigation)var(--ease-drawer);",
   );
   // The pinned header's own height is the drawer's scroll padding, so a row
   // scrolled into view lands below the Close circle and the company pill.
@@ -1970,9 +2017,9 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).toContain("--shadow-glass:");
   expect(
     tightGlobals,
-    "dialog and sheet overlay blur stays active while open and fades smoothly until closed",
+    "dialog and sheet overlay blur stays active while open and on every exit frame",
   ).toContain(
-    ":not([data-closed]){-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}",
+    "):is(:not([data-closed]),[data-ending-style]){-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}",
   );
 
   // Every promoting step loads after the phone block, so each one still
@@ -2145,6 +2192,14 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     "the pill arrives already blurred, so no filter ramps in over the open",
   ).toContain(
     "transition-duration: var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s",
+  );
+  // Enter is the morph category, so the fade and the travel share the morph
+  // curve. The mode-switch curve belongs to theme changes alone.
+  expect(
+    pillArrival?.body,
+    "the pill's fade and travel enter on the same curve",
+  ).toContain(
+    "transition-timing-function: var(--ease-morph), var(--ease-morph), linear, linear, linear",
   );
   // The pinned navigation circle sits outside the page column and keeps its
   // frosted glass through a slide and a page transition too: only the Search

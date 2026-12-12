@@ -394,7 +394,7 @@
   transition-duration:
     var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s;
   transition-timing-function:
-    var(--ease-theme), var(--ease-morph), linear, linear, linear;
+    var(--ease-morph), var(--ease-morph), linear, linear, linear;
   transition-delay: 0s;
 }
 /* The decorative copy of the page heading that carries the phone's title
@@ -705,7 +705,7 @@
   background: var(--sidebar);
   color: var(--foreground);
   outline: none;
-  transition: visibility var(--duration-navigation);
+  transition: visibility var(--duration-navigation) var(--ease-drawer);
 }
 .shell-nav-drawer::-webkit-scrollbar,
 .shell-nav-drawer .shell-navigation::-webkit-scrollbar {
@@ -1926,6 +1926,35 @@
     pointer-events: none;
     transform: translateZ(0) scale(var(--drawer-corner-scale, 0));
     transition: transform var(--duration-navigation) var(--ease-drawer);
+  }
+  /* The sheet's opaque `--background` covers the left-edge shadow `::before`
+     throws inside its own box, so the drawer tone the caps paint is the only
+     fill a corner shows where the true rounded page would also carry that
+     shadow: without it the cap sits a shade lighter than the shadowed drawer
+     beside it, along both corners. Each cap therefore casts the same
+     `--shadow-drawer` from one `--radius-navigation` circle centred on its
+     quarter-disc, whose arc is the rounded page's own corner inside the cap's
+     square, so the shadow lands where the sheet's shadow would in every skin,
+     mode and under Solid surfaces, and the corner meets the drawer beside it
+     without a step. The circle paints no fill of its own, the cap's mask clips
+     it to the square, and it rides the cap's scale so a swipe shrinks it with
+     the arc. */
+  .app-shell-corner::before {
+    position: absolute;
+    inline-size: calc(2 * var(--radius-navigation));
+    block-size: calc(2 * var(--radius-navigation));
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-drawer);
+    content: "";
+    pointer-events: none;
+  }
+  .app-shell-corner-top::before {
+    inset-block-start: 0;
+    inset-inline-start: 0;
+  }
+  .app-shell-corner-bottom::before {
+    inset-block-end: 0;
+    inset-inline-start: 0;
   }
   .app-shell-corner-top {
     inset-block-start: 0;

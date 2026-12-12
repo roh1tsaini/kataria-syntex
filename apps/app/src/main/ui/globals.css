@@ -1245,11 +1245,15 @@
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  /* Glass stays live for the whole life of a scrim: open, and every frame of
+     the exit. `data-closed` is the closed state, which the element reaches on
+     its first exit frame, so it cannot be the point the blur drops; a kept
+     mounted scrim drops it at rest, once `data-ending-style` is gone. */
   :is(
     [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
     [data-slot="alert-dialog-overlay"],
     [data-slot="field-action-sheet-overlay"]
-  ):not([data-closed]) {
+  ):is(:not([data-closed]), [data-ending-style]) {
     -webkit-backdrop-filter: var(--overlay-backdrop-filter);
     backdrop-filter: var(--overlay-backdrop-filter);
   }
@@ -1342,23 +1346,6 @@
   transform: scale(0.96);
 }
 
-/* A phone bottom sheet enters on the drawer's own timing. This rule owns the
-   enter timing only: the exit duration comes from the `[data-ending-style]` rule
-   above, which weighs (0,2,0) against this rule's (0,1,0) and so keeps the
-   shared `--duration-morph-exit` exit. */
-[data-slot="field-action-sheet-content"] {
-  transition-duration: var(--duration-navigation);
-  transition-timing-function: var(--ease-drawer);
-}
-
-[data-slot="field-action-sheet-content"]:is(
-  [data-starting-style],
-  [data-ending-style],
-  [data-closed]
-) {
-  transform: translateY(calc(100% + var(--sheet-island-gap)));
-}
-
 @media (width < 768px) {
   [data-slot="button"]:not(.ui-input-group-button, [data-variant="link"]) {
     min-height: var(--touch-min);
@@ -1382,10 +1369,13 @@
     scroll-behavior: auto !important;
   }
   /* Loading indicators are functional, not decorative: a slow fade keeps
-   * "still working" visible so a frozen grey page never reads as hung. */
+   * "still working" visible so a frozen grey page never reads as hung. An
+   * unknown-length progress segment has nothing else to show work in flight,
+   * so it pulses with them instead of resting on a still bar. */
   [data-slot="spinner"],
   .animate-spin,
-  .ui-skeleton {
+  .ui-skeleton,
+  [data-slot="progress-indicator"][data-indeterminate] {
     animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
   }

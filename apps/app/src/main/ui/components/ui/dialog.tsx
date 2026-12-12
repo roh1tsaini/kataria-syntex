@@ -3,12 +3,13 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   SheetHostContext,
   useSheetChoiceHost,
   useSheetResizeMotion,
 } from "./sheet-morph";
+import { sheetScrim, sheetSurface } from "./sheet-motion";
 
 import { CloseButton } from "@/ui/components/icon-button";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
@@ -91,7 +92,12 @@ function DialogContent({
   keepMounted?: boolean;
 }) {
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const sheet = phone && presentation === "form";
+  // The island chrome follows the held presentation, but its motion cannot:
+  // the CSS moves this popup to the bottom edge at 768px whether or not a
+  // save is pending, so the travel marker reads the layout painted now.
+  const sheetMotion = !wide && presentation === "form";
   const sheetRef = useSheetResizeMotion(sheet);
   const { choice, slot, context } = useSheetChoiceHost(sheet);
   const choiceTitleId = React.useId();
@@ -120,11 +126,13 @@ function DialogContent({
         forceRender={presentation !== "fullscreen"}
         data-presentation={presentation}
         className={overlayClassName}
+        {...sheetScrim(sheetMotion)}
       />
       <DialogPrimitive.Popup
         ref={popupRef}
         data-slot="dialog-content"
         data-presentation={presentation}
+        {...sheetSurface(sheetMotion)}
         data-has-close={showCloseButton ? "true" : undefined}
         data-choosing={sheet && choice ? "true" : undefined}
         {...(sheet && choice ? { "aria-labelledby": choiceTitleId } : {})}

@@ -170,13 +170,13 @@
 .toast-badge > svg {
   width: var(--icon-size);
   height: var(--icon-size);
-  animation: toast-icon-in var(--duration-morph-open) var(--ease-out) both;
+  animation: toast-icon-in var(--duration-morph-open) var(--ease-morph) both;
 }
 
 /* Loading keeps spinning after its entrance; this rule outranks the utility. */
 .toast-badge > svg.animate-spin {
   animation:
-    toast-icon-in var(--duration-morph-open) var(--ease-out) both,
+    toast-icon-in var(--duration-morph-open) var(--ease-morph) both,
     var(--animate-spin);
 }
 

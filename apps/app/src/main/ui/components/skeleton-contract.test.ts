@@ -132,6 +132,21 @@ test("globals.css owns the skeleton keyframes and their timing tokens", () => {
   expect(css).toContain("--duration-skeleton: 2000ms");
 });
 
+test("every pending indicator keeps moving under reduced motion", () => {
+  const css = readSource("..", "globals.css");
+  const reduced = mediaBlock(css, "@media (prefers-reduced-motion: reduce)");
+  // The global reset stops every animation, so each functional indicator is
+  // named back on: pending work must never look frozen.
+  for (const selector of [
+    '[data-slot="spinner"]',
+    ".animate-spin",
+    ".ui-skeleton",
+    '[data-slot="progress-indicator"][data-indeterminate]',
+  ])
+    expect(reduced, selector).toContain(selector);
+  expect(reduced).toContain("reduced-spinner-pulse");
+});
+
 test("primitives.css keeps the shimmer inside the skeleton's own box", () => {
   const css = readSource("ui", "primitives.css");
   const layerStart = css.indexOf("@layer components");
