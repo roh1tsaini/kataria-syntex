@@ -579,7 +579,7 @@ export function PickerField({
           aria-setsize={size}
           aria-posinset={index === undefined ? undefined : index + 1}
           disabled={creating}
-          className="picker-create-option"
+          className="picker-create-option ui-menu-add-row"
           data-only-option={ids.length === 1 || undefined}
         >
           {creating ? <Spinner aria-label="Adding…" /> : <Plus aria-hidden />}

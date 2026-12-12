@@ -9,7 +9,12 @@ import { Plus } from "lucide-react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 
 import { Button } from "@/ui/components/ui/button";
-import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
+import {
+  MENU_ADD_ROW_CLASS,
+  Select,
+  SelectContent,
+  SelectItem,
+} from "@/ui/components/ui/select";
 import { blockWorkNavigation } from "@/ui/lib/save-guard";
 
 const loadThinCreateDialog = () =>
@@ -84,7 +89,7 @@ export function CompanySelect({
                 type="button"
                 variant="ghost"
                 shape="control"
-                className="w-full justify-start gap-2 rounded-(--radius-menu-item) px-3 font-medium text-foreground"
+                className={MENU_ADD_ROW_CLASS}
                 onPointerEnter={prefetchThinCreateDialog}
                 onFocus={prefetchThinCreateDialog}
                 onClick={() => {

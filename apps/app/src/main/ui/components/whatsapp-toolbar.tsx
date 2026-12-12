@@ -25,6 +25,7 @@ import {
 } from "@/lib/platform-whatsapp";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { cn } from "@/ui/lib/cn";
 import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
@@ -336,7 +337,12 @@ export function WhatsAppToolbar({
                 <Menu.Separator className="mx-1 my-1 h-(--border-w) bg-border" />
                 <Menu.Item
                   disabled={atLimit || busy !== null}
-                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                  className={cn(
+                    "ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 [&_svg]:size-(--icon-size)",
+                    // At the account limit the row adds nothing, so it keeps
+                    // the ordinary disabled menu item look.
+                    !atLimit && "ui-menu-add-row",
+                  )}
                   onClick={addAccount}
                 >
                   <Plus aria-hidden="true" />

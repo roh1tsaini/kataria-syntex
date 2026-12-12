@@ -1,5 +1,5 @@
 import { useMemo, useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import {
@@ -569,7 +569,12 @@ export function StaffFormPage({
                     All work permissions
                   </SelectItem>
                 )}
-                <SelectItem value="__add_role">Add work role…</SelectItem>
+                <SelectItem value="__add_role" className="ui-menu-add-row">
+                  <span className="flex items-center gap-2">
+                    <Plus aria-hidden="true" />
+                    Add work role…
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
             {roles.isError && (

@@ -119,6 +119,7 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 **Register loading, UI and shell polish**
 
 - **Shared UI and work pages:** finish shared UI polish and work-page migration and verification under [design.md](design.md) and [spec.md](spec.md#page-workflows-and-small-popups).
+- **List menu highlight in forced colors:** in forced colors (Windows High Contrast) a highlighted row in a list menu shows no fill, for option rows and add rows alike. Give the highlighted row a visible mark there without changing the color of a badge or icon inside it.
 - **Staff work permissions:** establish future action grants alongside each confirmed workflow and verify the reusable-role boundary and Settings staff management in packaged shells.
 
 **Register and query performance**
