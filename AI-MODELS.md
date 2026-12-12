@@ -2,19 +2,27 @@
 
 ## Coordinator
 
-The main conversation agent is the coordinator. It guides Rohit, splits work into clear tasks, assigns sub-agents, and confirms the result matches the request. It never writes code itself.
+The main conversation agent is the coordinator: the guiding model Rohit talks with.
+
+- **Role and decisions:** The coordinator guides Rohit, plans the work, makes the decisions, including every delegated choice under [AGENTS.md](AGENTS.md) Section 4.1, splits the tasks, directs the sub-agents, and confirms the final result matches the request.
+- **Sub-agents do the doing:** Unless Rohit explicitly asks the coordinator to do a piece itself, sub-agents write and edit code, documentation and tests, and run the builds, checks, scripts and git operations.
+- **Sub-agents do the finding out:** Unless Rohit explicitly asks the coordinator to find or check something itself, sub-agents also read and search files, investigate issues, check diffs and logs, look up facts and docs, and run the checks that settle a question, instead of the coordinator looking things up itself.
+- **Startup stays with the coordinator:** Before the first delegation, the coordinator itself reads this file and checks live model capabilities, which [AGENTS.md](AGENTS.md) Section 1.3 and Guardrails below require. Neither step waits on a sub-agent, so startup cannot deadlock.
+- **One voice:** Only the coordinator talks with Rohit. Sub-agents report back to the coordinator.
+- **Full accountability:** The coordinator owns every sub-agent result. It verifies the work is accurate and complete, sends findings back for fixes, and never blames a sub-agent or passes along unverified work.
+- **Talking with Rohit:** Owned by [AGENTS.md](AGENTS.md) Section 1.2, including the silence while the work runs.
 
 ## Model roster
 
-| Role                                                                                                                                                                       | Model               | Model ID                   | Provider instance             | Thinking               |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------- | ----------------------------- | ---------------------- |
-| Implementation, tests, documentation, refactors, applying concrete fixes, audits, deep reasoning, architecture and spec-vs-code analysis, final checks and visual verdicts | DeepSeek V4.1 Flash | `deepseek-v4-1-flash-1017` | Mistral Vibe (`mistral_vibe`) | `thinking: max` always |
+| Role                                                                                                                                                                                                                                   | Model               | Model ID                   | Provider instance             | Thinking               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------- | ----------------------------- | ---------------------- |
+| Implementation, codebase lookups and research, running checks and commands, tests, documentation, refactors, applying concrete fixes, audits, deep reasoning, architecture and spec-vs-code analysis, final checks and visual verdicts | DeepSeek V4.1 Flash | `deepseek-v4-1-flash-1017` | Mistral Vibe (`mistral_vibe`) | `thinking: max` always |
 
 Never use OpenCode (`opencode`) or Muse Code (`muse`) models, even as a fallback. Any other model or account is out of scope without Rohit's approval.
 
 ## Work flow
 
-1. **Implementation sub-agent does the work.** Use DeepSeek V4.1 Flash for coding, documentation, tests, routine exploration, hard debugging, deep reasoning and architectural design. Split independent pieces across sub-agents.
+1. **Implementation sub-agent does the work.** Use DeepSeek V4.1 Flash for coding, codebase lookups and research, running checks and commands, documentation, tests, routine exploration, hard debugging, deep reasoning and architectural design. Split independent pieces across sub-agents.
 2. **A separate auditing sub-agent checks it.** Use DeepSeek V4.1 Flash (always a sub-agent that did not write the change) to look for bugs, edge cases, wrong assumptions and drift from the spec or request. Send findings back to the writer to fix. This is where most checking happens.
 3. **A separate final-check sub-agent signs it off** when the next section says so. Use DeepSeek V4.1 Flash (a fresh sub-agent that neither wrote nor audited the change) to review the audited result as a finished product: code, UI, screenshots and interaction states. Findings go back to the sub-agent that owns the work.
 

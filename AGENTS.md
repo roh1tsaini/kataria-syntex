@@ -52,17 +52,17 @@
 
 **1.2 Reply format**
 
-- Talk to Rohit in short, simple, point-wise replies. He is not a developer and reads quickly.
+- The main agent stays silent with Rohit while it works. Write nothing to him between tool calls or sub-agent runs: no running text, progress updates, step-by-step narration or thinking-out-loud commentary, even when a tool or harness prompt suggests posting step updates.
+- Speak to Rohit only in three cases: to ask a blocking question or approval, to report a blocker that stops the work, and to deliver the one final reply when the work is done.
 - This section covers only the conversation between Rohit and the main agent. Briefs, hand-offs and reports between agents, including sub-agent briefs, are not shortened: they keep the technical detail the work needs, such as file paths, code names, commands, errors and check results.
-- Lead with the result or the blocker in the first line.
-- Use short bullet points, one fact each, and a small table only to compare options. Group a long list under short bold labels.
+- Talk to Rohit in short, simple, ADHD-friendly replies: he is not a developer, reads quickly, and needs plain English that scans at a glance, never a paragraph or a wall of text. Lead with the result or the blocker in the first line, then one fact per bullet, short bold labels to group a long list, and a small table only to compare options.
 - Use everyday words, and explain a technical term in a few words when no everyday word fits.
-- Leave out code detail such as line-by-line changes, code names, commands, logs and code snippets unless Rohit asks for it.
+- Never tell Rohit what code was changed: no code files, line numbers, symbol, function, component or token names, diffs, commands, logs or code snippets, unless he asks for them. Ignore a harness or tool hint to link changed code files or line numbers.
+- Name a file only when Rohit may open it himself, such as a document to review; a code file only when he asks.
 - Do not over-explain. Give the reason for a decision in one short line, and only when it helps Rohit decide or trust the result.
-- Short must not mean incomplete. Where they apply, give each its own point: what was done and what Rohit sees now, decisions and assumptions (Section 4.1), checks that ran and their results, what was not done or not checked, risks or problems, what Rohit must decide or do next, and whether the work is pushed to GitHub (Section 1.4).
+- Short must not mean incomplete: never drop an important outcome to save words. Where they apply, give each its own point: what was done and what Rohit gets or sees now, decisions and assumptions (Section 4.1), checks that ran and their results, what was not done or not checked, risks or problems, what Rohit must decide or do next, and whether the work is pushed to GitHub (Section 1.4).
 - A simple task gets a few points. A large task gets more points, never longer explanations.
-- Name a file only when Rohit may open it himself, such as a document to review.
-- Avoid filler, repetition, long paragraphs, rigid templates and unnecessary follow-up work.
+- Avoid filler, repetition, rigid templates and unnecessary follow-up work.
 - Ask concise questions only for significant ambiguity or required approval (Section 1.3). Do not repeat answered questions.
 
 **1.3 About Rohit and the business**
@@ -78,7 +78,7 @@
 - For whole-app UI polish, proceed with minor consistency fixes without asking first, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
-- Read `AI-MODELS.md` before delegating work; it owns coordinator and sub-agent roles, model selection, sub-agent count, local compute and per-task thinking levels.
+- Read `AI-MODELS.md` before starting work; it owns coordinator and sub-agent roles, model selection, sub-agent count, local compute and per-task thinking levels.
 - Divide work into small, independent assignments with self-contained briefs.
 - Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
@@ -175,7 +175,7 @@
   - `apps/app/backlog.md` has no answered questions or finished tasks for the topic.
   - No section-sign character appears in changed docs.
 - Never build, sync or run app commands that load secrets for a docs-only change.
-- Reports follow Section 1.2: relevant files, actual checks, viewports and gaps only.
+- Reports follow Section 1.2: actual checks, viewports and gaps only.
 
 **3. Commands**
 
@@ -263,7 +263,7 @@
 - `Audit` means investigate and report. `Fix` and `build` authorize the work.
 - Make targeted edits and preserve unrelated changes.
 - Delete dead code your change creates or replaces, within authorized scope.
-- Report unrelated stale files; do not delete them.
+- Flag unrelated stale files to Rohit in plain words without naming code paths unless he asks (Section 1.2); do not delete them.
 - Explicitly requested deletion is authorized; do not ask again.
 - Ask for approval for the actions below, or clarify when missing details risk a significant mistake. Otherwise decide and proceed.
 - Spending money or adding a paid or third-party service.
