@@ -189,7 +189,12 @@ test("phone search morphs from the bottom-left circle and fits 390px and 320px",
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/devices");
-    const circle = page.locator(".mobile-search-circle");
+    // The boot frame paints a disabled placeholder with the circle's class
+    // until the loaded shell takes over, and a box read across that handoff
+    // resolves the placeholder and comes back empty. Only the live circle is
+    // enabled, so this waits for the element whose box the morph must match.
+    const circle = page.locator(".mobile-search-circle:enabled");
+    await expect(circle).toHaveCount(1);
     await expect(circle).toHaveAttribute("aria-label", "Search");
     await expect(circle).toHaveCSS("border-radius", "9999px");
     const circleBox = await circle.boundingBox();

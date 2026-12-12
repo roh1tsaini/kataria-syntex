@@ -41,6 +41,9 @@ type Frame = {
   viewportHeight: number;
 };
 
+/** The first painted frame of a live reversal. */
+type Reversal = Pick<Frame, "top" | "opacity" | "scale">;
+
 const KINDS: readonly Kind[] = ["sheet", "form", "alert"];
 
 /**
@@ -177,6 +180,84 @@ async function measure(
       surfaceSelector: SURFACE[kind],
       scrimSelector: SCRIM[kind],
     },
+  );
+}
+
+/**
+ * Reverses the paused exit through the fixture's own toggle and holds the
+ * reversal on its first frame.
+ *
+ * The paused exit frame is the one a person sees when the second tap lands, so
+ * the transitions the browser creates for the reopen must start from it.
+ * Rewinding those new transitions to zero and holding them there reads that
+ * first frame exactly, however many frames the runner needed to hand over.
+ */
+async function reverseExit(page: Page, kind: Kind): Promise<Reversal> {
+  return page.evaluate(
+    async ({ surfaceSelector, scrimSelector }) => {
+      const tick = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      const toggle = document.querySelector<HTMLButtonElement>(
+        '[data-testid="toggle"]',
+      );
+      if (!toggle) throw new Error("The fixture has no toggle.");
+      toggle.click();
+      for (let attempt = 0; attempt < 240; attempt += 1) {
+        const surface = document.querySelector<HTMLElement>(surfaceSelector);
+        const animations = surface?.getAnimations() ?? [];
+        // Base UI clears the ending style in the frame the reopen commits and
+        // the browser starts the reversed transitions there, so the first
+        // frame that is no longer ending holds the live reversal.
+        if (
+          surface &&
+          !surface.hasAttribute("data-ending-style") &&
+          animations.length > 0 &&
+          animations.every((animation) => animation.playState === "running")
+        ) {
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = 0;
+          }
+          const scrim = document.querySelector<HTMLElement>(scrimSelector);
+          for (const animation of scrim?.getAnimations() ?? []) {
+            animation.pause();
+            animation.currentTime = 0;
+          }
+          await tick();
+          const box = surface.getBoundingClientRect();
+          const styles = getComputedStyle(surface);
+          const matrix =
+            styles.transform === "none"
+              ? new DOMMatrixReadOnly()
+              : new DOMMatrixReadOnly(styles.transform);
+          return {
+            top: Math.round(box.top * 10) / 10,
+            opacity: Number(styles.opacity),
+            scale: matrix.a,
+          };
+        }
+        await tick();
+      }
+      throw new Error("The sheet never reversed its exit.");
+    },
+    { surfaceSelector: SURFACE[kind], scrimSelector: SCRIM[kind] },
+  );
+}
+
+/** Lets the held reversal run to its resting place. */
+async function resumeExit(page: Page, kind: Kind) {
+  await page.evaluate(
+    ({ surfaceSelector, scrimSelector }) => {
+      for (const selector of [surfaceSelector, scrimSelector]) {
+        const element = document.querySelector<HTMLElement>(selector);
+        for (const animation of element?.getAnimations() ?? []) {
+          animation.play();
+        }
+      }
+    },
+    { surfaceSelector: SURFACE[kind], scrimSelector: SCRIM[kind] },
   );
 }
 
@@ -385,35 +466,24 @@ test.describe("phone action sheets", () => {
   test("a rapid close and reopen resumes from the current frame", async ({
     page,
   }) => {
-    await openSheet(page, "sheet", "sheet");
-    const restTop = await page
-      .locator(SURFACE.sheet)
-      .evaluate((element) => element.getBoundingClientRect().top);
-    await page.evaluate(() =>
-      document
-        .querySelector<HTMLButtonElement>('[data-testid="toggle"]')
-        ?.click(),
-    );
-    await page.waitForTimeout(40);
-    // Still inside the exit, so the reopen reverses a live transition instead
-    // of starting a fresh sheet.
-    expect(await page.locator(SURFACE.sheet).count()).toBe(1);
-    await page.evaluate(() =>
-      document
-        .querySelector<HTMLButtonElement>('[data-testid="toggle"]')
-        ?.click(),
-    );
-    const during = await page.locator(SURFACE.sheet).evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      return {
-        top: box.top,
-        opacity: Number(getComputedStyle(element).opacity),
-      };
-    });
-    // The island is still on its way back up: no frame at the resting place
-    // and no unmount in the middle of the reversal.
-    expect(during.top).toBeGreaterThan(restTop + 1);
-    expect(during.opacity).toBeGreaterThan(0);
+    await page.goto("/tests/ui/fixtures/overlays.html?kind=sheet");
+    const timings = await beginTransition(page, "sheet", "exit");
+    const rest = await measure(page, "sheet", 0, timings);
+    // A quarter into the real 120ms exit: the island is still on the page and
+    // already travelling, which is the frame a second tap lands on.
+    const mid = await measure(page, "sheet", 0.25, timings);
+    expect(mid.opacity).toBeGreaterThan(0);
+    expect(mid.opacity).toBeLessThan(rest.opacity);
+    expect(mid.top).toBeGreaterThan(rest.top + 1);
+
+    const during = await reverseExit(page, "sheet");
+    // The reverse starts from the exact frame the exit was on: no snap to the
+    // resting place, no fresh sheet from the bottom, and no unmount.
+    expect(during.top).toBeCloseTo(mid.top, 0);
+    expect(during.opacity).toBeCloseTo(mid.opacity, 2);
+    expect(during.scale).toBeCloseTo(1, 3);
+
+    await resumeExit(page, "sheet");
     await expect
       .poll(() =>
         page
@@ -424,7 +494,7 @@ test.describe("phone action sheets", () => {
     const settledTop = await page
       .locator(SURFACE.sheet)
       .evaluate((element) => element.getBoundingClientRect().top);
-    expect(Math.abs(settledTop - restTop)).toBeLessThan(1);
+    expect(Math.abs(settledTop - rest.top)).toBeLessThan(1);
   });
 
   test("a nested choice opens inside the island without a second entry", async ({
