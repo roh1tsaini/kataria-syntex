@@ -61,8 +61,50 @@ function markers(page: Page) {
   }));
 }
 
-/** Where the open popup rests, without starting or ending any motion. */
+/**
+ * Waits for the popup's painted box to hold still.
+ *
+ * A resize across the breakpoint eases the popup's `translate` from one
+ * layout's resting place to the other's, so the frames right after it still
+ * paint the old side's box. Reading the box is what resolves that style
+ * change, so the transition it starts is already running when the animations
+ * are read below. A box that repeats across a frame with nothing running is
+ * the resting one.
+ */
+async function waitForRest(page: Page, kind: Kind) {
+  await page.evaluate(
+    async ({ surfaceSelector, scrimSelector }) => {
+      const frame = () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const boxOf = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return [box.top, box.bottom, box.left, box.right].join(",");
+      };
+      const deadline = performance.now() + 5_000;
+      let previous = "";
+      while (performance.now() < deadline) {
+        await frame();
+        // A held presentation swap replaces the popup, so re-query each frame.
+        const element = document.querySelector<HTMLElement>(surfaceSelector);
+        if (!element) throw new Error("The popup left before it rested.");
+        const box = boxOf(element);
+        const scrim = document.querySelector<HTMLElement>(scrimSelector);
+        const running = [
+          ...element.getAnimations(),
+          ...(scrim?.getAnimations() ?? []),
+        ].filter((animation) => animation.playState === "running");
+        if (box === previous && running.length === 0) return;
+        previous = box;
+      }
+      throw new Error("The popup never came to rest.");
+    },
+    { surfaceSelector: SURFACE[kind], scrimSelector: SCRIM[kind] },
+  );
+}
+
+/** Where the open popup rests, once every transition has finished. */
 async function resting(page: Page, kind: Kind): Promise<Frame> {
+  await waitForRest(page, kind);
   return page.locator(SURFACE[kind]).evaluate((element) => {
     const box = element.getBoundingClientRect();
     const styles = getComputedStyle(element);
@@ -313,9 +355,6 @@ test.describe("sheet motion across a resize during a pending save", () => {
       const phoneRest = await resting(page, kind);
       expect(phoneRest.bottom).toBeGreaterThan(phoneRest.viewportHeight - 24);
       expect(phoneRest.top).toBeGreaterThan(phoneRest.viewportHeight / 2);
-      // The resize itself eases the popup's `translate` into its new resting
-      // place; let that settle so the exit below is the island's own motion.
-      await page.waitForTimeout(300);
 
       // Close, then reopen on the phone layout while the held presentation
       // still says wide: the island must enter on the navigation timing from
