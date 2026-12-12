@@ -153,7 +153,13 @@ test("filter surface respects reduced motion", async ({ page }) => {
   );
   expect(
     await filters.evaluate(
-      (element) => element.getAnimations({ subtree: true }).length,
+      (element) =>
+        element
+          .getAnimations({ subtree: true })
+          // The edge fade rides a scroll timeline, so reduced motion keeps it
+          // as a position readout: only timed animations stand down here.
+          .filter((animation) => animation.timeline instanceof DocumentTimeline)
+          .length,
     ),
   ).toBe(0);
   await page.keyboard.press("Escape");
