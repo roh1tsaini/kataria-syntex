@@ -702,11 +702,20 @@ test.describe("notification motion", () => {
       if (!slot) throw new Error("Missing slot");
       const before = slot.getBoundingClientRect().x;
       toast.dismiss();
-      await new Promise(requestAnimationFrame);
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      return { before, now: slot.getBoundingClientRect().x };
+      // The exit slide is a WAAPI animation the layout effect creates after
+      // the re-render commits, so a fixed timer samples a frame that can
+      // land before it starts on a busy run. Read frames until the box has
+      // moved clear of its resting x; a finished slide reports itself too.
+      let peak = 0;
+      const deadline = performance.now() + 2_000;
+      while (peak <= 20 && performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        if (!slot.isConnected) break;
+        peak = Math.max(peak, slot.getBoundingClientRect().x - before);
+      }
+      return { peak };
     });
-    expect(during.now).toBeGreaterThan(during.before + 20);
+    expect(during.peak).toBeGreaterThan(20);
     await expect(page.locator(".toast-slot")).toHaveCount(0);
   });
 });
