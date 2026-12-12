@@ -2,6 +2,7 @@ import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { useScrollEdgeFadeRef } from "@/ui/lib/scroll-edge-fades";
 import {
   Building2,
   ChevronLeft,
@@ -2834,6 +2835,9 @@ export default function JobReconciliationPage() {
   );
   const hiddenWorkerCount = workers.length - quickWorkers.length;
   const workerChipsRef = useSectionChipsScroll(displayedWorkerId);
+  // Both quick-pick rows keep their selected chip in view through that
+  // hook, so the fade chains onto the same callback ref.
+  const workerChipsFadeRef = useScrollEdgeFadeRef(workerChipsRef);
 
   const chooseWorker = (workerId: string, fromPicker: boolean) => {
     setSelectedWorkerId(workerId);
@@ -3277,8 +3281,8 @@ export default function JobReconciliationPage() {
                           Worker
                         </FieldLabel>
                         <div
-                          ref={workerChipsRef}
-                          className="section-chips job-reconciliation-workers"
+                          ref={workerChipsFadeRef}
+                          className="section-chips job-reconciliation-workers scroll-edge-fade-x"
                           role="group"
                           aria-labelledby="statement-worker-label"
                         >
@@ -3307,8 +3311,8 @@ export default function JobReconciliationPage() {
 
                   {showWorkerPicker && (
                     <div
-                      ref={workerChipsRef}
-                      className="section-chips job-reconciliation-workers"
+                      ref={workerChipsFadeRef}
+                      className="section-chips job-reconciliation-workers scroll-edge-fade-x"
                       role="group"
                       aria-label="Quick pick a worker"
                     >

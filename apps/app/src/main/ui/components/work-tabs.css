@@ -22,9 +22,11 @@
   scrollbar-width: none;
 }
 /* Set while a drag runs and every tab fits, so the lifted tab and its shadow
-   are never cut off by the scroll box. */
+   are never cut off by the scroll box. The row's edge fade stands down too:
+   it would mask the lifted tab back down to the strip's own box. */
 .work-tab-list[data-drag-unclipped="true"] {
   overflow: visible;
+  mask-image: none;
 }
 .work-tab-list::-webkit-scrollbar {
   display: none;

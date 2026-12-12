@@ -42,6 +42,20 @@ function mediaBlock(css: string, query: string): string {
   return css.slice(start);
 }
 
+/** Every balanced `@media` block for a query, in file order. */
+function mediaBlocks(css: string, query: string): string[] {
+  const blocks: string[] = [];
+  let searchFrom = 0;
+  for (;;) {
+    const start = css.indexOf(query, searchFrom);
+    if (start < 0) return blocks;
+    const block = mediaBlock(css.slice(start), query);
+    if (block.length === 0) return blocks;
+    blocks.push(block);
+    searchFrom = start + block.length;
+  }
+}
+
 /** The last balanced `@media` block for a query, for a file that states the
  * same query more than once. */
 function lastMediaBlock(css: string, query: string): string {
@@ -134,7 +148,12 @@ test("globals.css owns the skeleton keyframes and their timing tokens", () => {
 
 test("every pending indicator keeps moving under reduced motion", () => {
   const css = readSource("..", "globals.css");
-  const reduced = mediaBlock(css, "@media (prefers-reduced-motion: reduce)");
+  // The file states the query more than once, so every block counts: the
+  // indicator reset only has to be named back on in one of them.
+  const reduced = mediaBlocks(
+    css,
+    "@media (prefers-reduced-motion: reduce)",
+  ).join("\n");
   // The global reset stops every animation, so each functional indicator is
   // named back on: pending work must never look frozen.
   for (const selector of [

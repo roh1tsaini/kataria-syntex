@@ -430,6 +430,21 @@
   );
 }
 
+/* A popup that can cut its own list off scrolls here, inside its content box,
+   never on the popup: the popup paints the fill, glass, radius, ring and
+   shadow, so a mask on it would feather that surface and drop the blur of a
+   glass child such as `.ui-select-search`. This viewport carries the shared
+   `.scroll-edge-fade-*` class instead, and the popup stays
+   `display: flex; flex-direction: column; overflow: hidden` around it, so the
+   list ends exactly at the popup's padded edge. `min-height` lets the viewport
+   give way to the popup's `max-height` and scroll what no longer fits. */
+.ui-popup-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .ui-select-menu {
   inline-size: max-content;
   min-inline-size: min(
@@ -526,10 +541,13 @@
 
 /* While the keyboard covers part of the island, the sheet controller pads
    the scroller from below: lower options always stay reachable by
-   scrolling, and focus scrolling lands clear of the keys. */
+   scrolling, and focus scrolling lands clear of the keys. The shared edge
+   fade reads the same room as its floor, because its unlayered rule would
+   otherwise replace this scroll padding with the fade band. */
 .ui-field-sheet-scroll {
   padding-bottom: var(--sheet-keyboard-pad, 0px);
   scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
+  --scroll-fade-inset-block-end: var(--sheet-keyboard-pad, 0px);
 }
 
 .ui-popover {
@@ -684,9 +702,11 @@
   margin-inline: calc(-1 * var(--overlay-padding));
   padding-inline: var(--overlay-padding);
   /* Keyboard scroll room, set by the sheet controller while the keyboard
-     covers part of the island. */
+     covers part of the island. The shared edge fade reads the same room as
+     its floor, so focus scrolling clears the keys and the band. */
   padding-bottom: var(--sheet-keyboard-pad, 0px);
   scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
+  --scroll-fade-inset-block-end: var(--sheet-keyboard-pad, 0px);
 }
 /* The island's own padding already closes the bottom edge. */
 .ui-form-sheet-choice .ui-field-sheet-body {
@@ -700,9 +720,14 @@
     var(--available-height, 100dvh),
     calc(100dvh - var(--space-6))
   );
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: var(--calendar-padding);
+}
+
+/* The calendar and the month grid keep their thin scrollbar on the viewport
+   that scrolls them, so the popover's own edge never moves. */
+.date-picker-popover > .ui-popup-scroll,
+.month-picker-popover > .ui-popup-scroll {
   scrollbar-width: thin;
 }
 
@@ -877,10 +902,8 @@
     var(--available-height, 100dvh),
     calc(100dvh - var(--space-6))
   );
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: var(--calendar-padding);
-  scrollbar-width: thin;
 }
 
 .month-picker {
@@ -1368,10 +1391,16 @@
   padding-block: var(--space-grid);
   padding-inline: var(--row-sheet-scroll-room);
   /* Keyboard scroll room, set by the sheet controller: the lowest fields
-     can always scroll clear of the keys. */
+     can always scroll clear of the keys. The shared edge fade reads both
+     block insets as its floor, so a focused field clears the grid inset at
+     the start and the keys plus that inset at the end. */
   padding-bottom: calc(var(--space-grid) + var(--sheet-keyboard-pad, 0px));
   scroll-padding-block: var(--space-grid);
   scroll-padding-bottom: calc(
+    var(--space-grid) + var(--sheet-keyboard-pad, 0px)
+  );
+  --scroll-fade-inset-block-start: var(--space-grid);
+  --scroll-fade-inset-block-end: calc(
     var(--space-grid) + var(--sheet-keyboard-pad, 0px)
   );
 }
@@ -1479,10 +1508,11 @@
   display: none;
 }
 
+/* The option search leads the popup and stays put: it sits above the
+   scrolling viewport as a plain header, cancelling the popup's top padding so
+   its fill reaches the rounded edge, and it never fades with the rows. */
 .ui-menu > .ui-select-search {
-  position: sticky;
-  top: calc(-1 * var(--menu-padding));
-  z-index: 1;
+  flex: none;
   margin-top: calc(-1 * var(--menu-padding));
   margin-bottom: 0;
   padding-top: var(--menu-padding);

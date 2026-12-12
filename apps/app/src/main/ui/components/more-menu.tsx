@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { Menu } from "@base-ui/react/menu";
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -31,6 +32,10 @@ export function MoreMenu({
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
+  // The menu rows scroll inside the popup, so that viewport states its own
+  // edge fade while the popup keeps its own fill and blur crisp.
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(rowsRef);
   if (!items.length) return null;
   const trigger = (
     <Button
@@ -89,26 +94,28 @@ export function MoreMenu({
           <Menu.Popup
             aria-label={label}
             data-slot="menu-content"
-            className="ui-menu z-50 max-h-(--available-height) min-w-48 overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
+            className="ui-menu z-50 flex max-h-(--available-height) min-w-48 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
           >
-            {items.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Menu.Item
-                  key={item.id}
-                  disabled={item.disabled}
-                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
-                  data-destructive={item.destructive || undefined}
-                  onClick={() => {
-                    if (item.disabled) return;
-                    item.onSelect();
-                  }}
-                >
-                  {Icon && <Icon aria-hidden="true" />}
-                  {item.label}
-                </Menu.Item>
-              );
-            })}
+            <div ref={rowsRef} className="ui-popup-scroll scroll-edge-fade-y">
+              {items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Menu.Item
+                    key={item.id}
+                    disabled={item.disabled}
+                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
+                    data-destructive={item.destructive || undefined}
+                    onClick={() => {
+                      if (item.disabled) return;
+                      item.onSelect();
+                    }}
+                  >
+                    {Icon && <Icon aria-hidden="true" />}
+                    {item.label}
+                  </Menu.Item>
+                );
+              })}
+            </div>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

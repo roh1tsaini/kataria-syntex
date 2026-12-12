@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "@/ui/lib/cn";
-import { ChevronDown, Check, ChevronUp } from "lucide-react";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
+import { ChevronDown, Check } from "lucide-react";
 import {
   FieldActionSheet,
   useSmallScreen,
@@ -262,7 +263,13 @@ function SelectContent({
 }: SelectContentProps) {
   const sheet = React.useContext(SelectSheetContext);
   const listRef = React.useRef<HTMLDivElement>(null);
+  // The option list is the popup's one scroller, so it states its own edge
+  // fade through the ref its keyboard search already holds.
+  useScrollEdgeFade(listRef);
   const searchRef = React.useRef<HTMLInputElement>(null);
+  // The phone sheet scrolls its own body, so only the desktop popup gives the
+  // option list a viewport of its own.
+  const sheeted = Boolean(sheet?.smallScreen && sheet?.title);
   const query = sheet ? foldSearch(sheet.query.trim()) : "";
   const { options, count, visibleCount } = React.useMemo(
     () => filterOptions(children, query),
@@ -310,8 +317,13 @@ function SelectContent({
           />
         </div>
       )}
-      <SelectScrollUpButton />
-      <SelectPrimitive.List ref={listRef} className="flex flex-col gap-1">
+      <SelectPrimitive.List
+        ref={listRef}
+        className={cn(
+          "flex flex-col gap-1",
+          !sheeted && "ui-popup-scroll scroll-edge-fade-y",
+        )}
+      >
         {options}
       </SelectPrimitive.List>
       {query && visibleCount === 0 && (
@@ -319,7 +331,6 @@ function SelectContent({
           No matching options.
         </p>
       )}
-      <SelectScrollDownButton />
     </>
   );
 
@@ -388,7 +399,7 @@ function SelectContent({
           data-align-trigger={alignItemWithTrigger}
           data-searchable={count > 8 ? "" : undefined}
           className={cn(
-            "ui-menu ui-select-menu isolate z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
+            "ui-menu ui-select-menu isolate z-50 flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
             className,
           )}
           {...props}
@@ -426,42 +437,6 @@ function SelectItem({
         <Check className="pointer-events-none" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
-  );
-}
-
-function SelectScrollUpButton({
-  className,
-  ...props
-}: SelectPrimitive.ScrollUpArrow.Props) {
-  return (
-    <SelectPrimitive.ScrollUpArrow
-      data-slot="select-scroll-up-button"
-      className={cn(
-        "top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-(--icon-size)",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronUp />
-    </SelectPrimitive.ScrollUpArrow>
-  );
-}
-
-function SelectScrollDownButton({
-  className,
-  ...props
-}: SelectPrimitive.ScrollDownArrow.Props) {
-  return (
-    <SelectPrimitive.ScrollDownArrow
-      data-slot="select-scroll-down-button"
-      className={cn(
-        "bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-(--icon-size)",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronDown />
-    </SelectPrimitive.ScrollDownArrow>
   );
 }
 

@@ -803,11 +803,13 @@
   flex: 0 0 auto;
 }
 
+/* The popover keeps the surface and the padded frame; the panel's own scroll
+   rides the inner `.ui-popup-scroll` viewport so the shared edge fade touches
+   rows only, and the title never fades with them. */
 .register-filter-popover.ui-popover {
   width: min(var(--register-filter-w, 22.5rem), calc(100vw - 1.5rem));
   max-height: min(var(--available-height, 100dvh), calc(100dvh - 1.5rem));
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: var(--space-grid);
   gap: var(--space-grid);
 }
@@ -995,6 +997,15 @@
 
 .register-table-scroll[data-overflow="fit"] {
   overflow-x: clip;
+}
+
+/* The shared fade owns the end band, and this table keeps the identity
+ * column's own focus clearance at the start: the sticky column and its shade
+ * already read as the leading edge, so no band feathers it. Two classes, so
+ * this rule outranks the shared one-class rule whatever order the stylesheets
+ * load in. */
+.register-table-scroll.scroll-edge-fade-x {
+  scroll-padding-inline: 10rem var(--scroll-fade-size, 20px);
 }
 
 .register-table-scroll:focus-visible {
@@ -2169,15 +2180,23 @@ button.receipt-title {
     padding-block: var(--focus-room);
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
+    /* The shared fade feathers the row at the same width as the padding the
+       snapped chip sits in, so a chip that lands at the start stays fully
+       opaque while a cut neighbour softens. */
+    --scroll-fade-size: var(--gutter);
   }
   /* Inside a register the first chip lines up with the search field and the
      cards under it: only the start edge is pulled out by the focus room, which
      the row's own padding gives back around that chip's ring. The end edge
-     stays put, so the register gains no sideways overflow. */
+     stays put, so the register gains no sideways overflow. The fade and the
+     scroll padding that keeps a snapped or focused chip clear of it use the
+     phone gutter instead of that small resting inset, so the cut neighbour
+     softens over a readable width. */
   .ui-register .section-chips {
     margin-inline: calc(-1 * var(--focus-room)) 0;
     padding-inline: var(--focus-room);
-    scroll-padding-inline: var(--focus-room);
+    scroll-padding-inline: var(--gutter);
+    --scroll-fade-size: var(--gutter);
   }
   .section-chips::-webkit-scrollbar {
     display: none;
@@ -2189,13 +2208,6 @@ button.receipt-title {
   .section-chips > .section-chip {
     scroll-snap-align: start;
   }
-  /* The row ends in a crisp clip: `overflow-x` alone cuts the chips that stand
-     off screen, and snapping plus `useSectionChipsScroll` keep the selected
-     chip fully in view, so the row never needs an edge fade to say that it
-     scrolls. A CSS mask on the scroller forces its own composited layer and
-     re-rasterises that mask under the finger, so a fade is paid for on every
-     scroll frame; a `::before` or `::after` overlay would instead join the flex
-     row and add a second `--space-inline` gap. */
   .register-toolbar {
     flex: 1 1 auto;
   }

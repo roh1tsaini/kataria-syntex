@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
 import { Dialog, DialogOverlay, DialogPortal } from "@/ui/components/ui/dialog";
@@ -77,6 +78,10 @@ export function FieldActionSheet({
   // Remember that field so going back lands where staff left off.
   const returnFocus = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The sheet body is the island's one scroller once the keyboard takes its
+  // room, so it states its own edge fade.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(scrollRef);
   const [choiceRoot, setChoiceRoot] = useState<HTMLDivElement | null>(null);
   const nested = Boolean(parent && open && parent.open);
 
@@ -258,7 +263,10 @@ export function FieldActionSheet({
             }
           />
           <SheetHostContext.Provider value={context}>
-            <div className="ui-field-sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div
+              ref={scrollRef}
+              className="ui-field-sheet-scroll scroll-edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            >
               <div className="ui-field-sheet-primary" hidden={Boolean(choice)}>
                 {body}
               </div>

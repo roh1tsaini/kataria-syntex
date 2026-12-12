@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Printer,
 } from "lucide-react";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
@@ -152,6 +153,10 @@ export function JobWorkDetails({
   initialCompletionReview?: boolean;
 }) {
   const phone = useFormFactor();
+  // The quality ledger is the one sideways scroller on this page, and it only
+  // mounts on the wide layout, so it states its own edge fade.
+  const ledgerRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(ledgerRef);
   const [printing, setPrinting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copyingLink, setCopyingLink] = useState(false);
@@ -811,7 +816,7 @@ export function JobWorkDetails({
             )}
           </ul>
         ) : (
-          <div className="table-wrap">
+          <div ref={ledgerRef} className="table-wrap scroll-edge-fade-x">
             <table className="data-table job-ledger-table">
               <thead>
                 <tr>

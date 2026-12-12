@@ -17,6 +17,7 @@ import {
   SlidingChoiceIndicator,
 } from "@/ui/components/ui/sliding-choice";
 import { Calendar } from "@/ui/components/ui/calendar";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import {
   FieldActionSheet,
   useSmallScreen,
@@ -192,6 +193,10 @@ export function DateField({
   const groupRef = useRef<HTMLDivElement>(null);
   const pointerOutsideRef = useRef(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+  // The calendar rows scroll inside the popover, so that viewport states
+  // its own edge fade.
+  const calendarScrollRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(calendarScrollRef);
 
   useEffect(() => {
     if (!focused || smallScreen) {
@@ -465,7 +470,12 @@ export function DateField({
           <PopoverTitle className="sr-only">
             {`Choose ${label.toLowerCase()}`}
           </PopoverTitle>
-          {pickerContent}
+          <div
+            ref={calendarScrollRef}
+            className="ui-popup-scroll scroll-edge-fade-y"
+          >
+            {pickerContent}
+          </div>
         </PopoverContent>
       </Popover>
       {smallScreen && (

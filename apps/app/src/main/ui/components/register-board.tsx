@@ -29,6 +29,10 @@ import {
 } from "@/ui/hooks/use-pointer-drag";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
+import {
+  useScrollEdgeFade,
+  useScrollEdgeFadeRef,
+} from "@/ui/lib/scroll-edge-fades";
 import { Skeleton } from "./motion";
 import { nearestScrollContainer } from "./work-page";
 import { RegisterActions, type RegisterAction } from "./register-card";
@@ -209,6 +213,9 @@ export function RegisterBoard<T extends { id: string }>({
   // A wide board scrolls sideways like a wide table, so it keeps its place
   // across work-tab switches through the same shared hook.
   useHorizontalScrollRestore(boardRef);
+  // A wide board states its own fitted and scrollbar state for the edge
+  // fade on the ref it already measures.
+  useScrollEdgeFade(boardRef);
   // One board owns one ResizeObserver and one MutationObserver for every
   // column: columns share the one scroller and the vertical siblings above
   // the board, so per-column observers only duplicated the same watch over
@@ -315,6 +322,9 @@ export function RegisterBoard<T extends { id: string }>({
       ? pickedColumn
       : defaultColumnId;
   const tabsStripRef = useSectionChipsScroll(activeColumnId);
+  // The phone column tabs keep their selected chip in view through that
+  // hook, so the fade chains onto the same ref instead of a second one.
+  const tabsFadeRef = useScrollEdgeFadeRef(tabsStripRef);
   const visibleColumns = useMemo(() => {
     if (!phone) return columns;
     const match = columns.find((col) => col.id === activeColumnId);
@@ -449,7 +459,7 @@ export function RegisterBoard<T extends { id: string }>({
   const previewColumn = previewRecord && columnFor(previewRecord);
 
   const boardColumns = (
-    <div className="register-board register-virtual-list">
+    <div className="register-board">
       {visibleColumns.map((column) => {
         const rows = grouped.get(column.id) ?? [];
         const count = countFor(column.id);
@@ -556,8 +566,8 @@ export function RegisterBoard<T extends { id: string }>({
     <>
       {phone && columns.length > 0 && (
         <div
-          ref={tabsStripRef}
-          className="section-chips register-board-tabs"
+          ref={tabsFadeRef}
+          className="section-chips register-board-tabs scroll-edge-fade-x"
           role="tablist"
           aria-label={label}
         >
@@ -591,7 +601,7 @@ export function RegisterBoard<T extends { id: string }>({
       )}
       <div
         ref={boardRef}
-        className="register-board-scroll"
+        className={cn("register-board-scroll", !phone && "scroll-edge-fade-x")}
         data-phone={phone ? "" : undefined}
         role="region"
         aria-label={label}

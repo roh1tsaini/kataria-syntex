@@ -66,6 +66,7 @@ import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -224,12 +225,25 @@ function CalculatorSidebarButton({
 const Navigation = memo(function Navigation({
   onNavigate,
   id,
+  scrollFade = false,
 }: {
   onNavigate?: () => void;
   id: string;
+  /** True on the wide sidebar, which scrolls on this element. The phone list
+   *  scrolls with the drawer body instead, and that scroller owns the fade. */
+  scrollFade?: boolean;
 }) {
+  // The column hands its own box to the shared fade pass, so a list that fits
+  // never keeps a band and the fade returns the moment it outgrows the panel.
+  const columnRef = useRef<HTMLElement>(null);
+  useScrollEdgeFade(columnRef);
   return (
-    <nav id={id} aria-label="Main navigation" className="shell-navigation">
+    <nav
+      ref={columnRef}
+      id={id}
+      aria-label="Main navigation"
+      className={cn("shell-navigation", scrollFade && "scroll-edge-fade-y")}
+    >
       {navigationSections.map((section) => (
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
@@ -1126,6 +1140,10 @@ function Shell({
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerScrollRef = useRef<HTMLDivElement>(null);
+  // The drawer body is the phone's one scroll container, so it states its own
+  // fitted and scrollbar state instead of a page-wide sweep.
+  useScrollEdgeFade(drawerScrollRef);
   const swipeAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -1783,7 +1801,7 @@ function Shell({
                         <kbd>Ctrl K</kbd>
                       </button>
                     </div>
-                    <Navigation id="desktop-navigation" />
+                    <Navigation id="desktop-navigation" scrollFade />
                     <div className="shell-sidebar-footer">
                       <CalculatorSidebarButton
                         open={calculatorOpen}
@@ -2195,64 +2213,77 @@ function Shell({
                       style={noDragStyle}
                     >
                       <DrawerBackFlagSync drawerRef={drawerRef} />
-                      {/* The whole sidebar scrolls as one column: the sticky
-                          header, the Search row, the navigation and the
-                          Settings footer all live here while the page slides
-                          right over them. The popup itself stays free of
-                          transforms so its own width is always the closed
-                          offset the swipe area measures. */}
-                      <div className="shell-drawer-content">
-                        {/* The Close circle leads the header at the page's own
-                            top-left corner, so the circle that opened the drawer
-                            is the one that closes it: the page trigger steps
-                            aside while the drawer owns that spot. */}
-                        <div className="shell-drawer-header">
-                          <Drawer.Close
-                            render={
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                shape="circle"
-                                className="shell-drawer-close"
-                                aria-label="Close navigation"
-                                title="Close navigation"
-                              >
-                                <SidebarIcon open />
-                              </Button>
-                            }
-                          />
-                          <div className="shell-company-control">
-                            <CompanySwitcher variant="drawer" />
-                          </div>
-                        </div>
-                        <Drawer.Title className="sr-only">
-                          Main navigation
-                        </Drawer.Title>
-                        {/* The phone's whole-app search sits where the wide
-                            sidebar keeps it: directly under the top row, with
-                            no desktop key cap on a touch layout. */}
-                        <div className="shell-search-trigger-wrap">
-                          <button
-                            type="button"
-                            className="shell-search-trigger"
-                            aria-label="Search"
-                            onClick={(event) => openSearch(event.currentTarget)}
-                            onPointerEnter={preloadSearchDialog}
-                            onFocus={preloadSearchDialog}
-                          >
-                            <Search aria-hidden />
-                            <span>Search</span>
-                          </button>
-                        </div>
-                        <Navigation
-                          id="phone-navigation"
-                          onNavigate={closeNavigation}
+                      {/* The header sits on the popup, above the scroll body,
+                          so the edge fade that runs on the body can never
+                          wash the company pill or the Close circle. The page
+                          slides right over the whole column, and the popup
+                          itself stays free of transforms so its own width is
+                          always the closed offset the swipe area measures. */}
+                      {/* The Close circle leads the header at the page's own
+                          top-left corner, so the circle that opened the drawer
+                          is the one that closes it: the page trigger steps
+                          aside while the drawer owns that spot. */}
+                      <div className="shell-drawer-header">
+                        <Drawer.Close
+                          render={
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              shape="circle"
+                              className="shell-drawer-close"
+                              aria-label="Close navigation"
+                              title="Close navigation"
+                            >
+                              <SidebarIcon open />
+                            </Button>
+                          }
                         />
-                        <div className="shell-sidebar-footer">
-                          <RouteLinks
-                            routes={settingsLinks}
+                        <div className="shell-company-control">
+                          <CompanySwitcher variant="drawer" />
+                        </div>
+                      </div>
+                      <Drawer.Title className="sr-only">
+                        Main navigation
+                      </Drawer.Title>
+                      {/* The drawer body is the phone's one scroll container:
+                          the Search row, the navigation groups and the Settings
+                          footer scroll together under the header that stays on
+                          the popup. The body carries the edge fade, so rows
+                          soften as they leave either end while the header,
+                          the footer and their shadows stay crisp. */}
+                      <div
+                        ref={drawerScrollRef}
+                        className="shell-drawer-scroll scroll-edge-fade-y"
+                      >
+                        <div className="shell-drawer-content">
+                          {/* The phone's whole-app search sits where the wide
+                              sidebar keeps it: directly under the top row, with
+                              no desktop key cap on a touch layout. */}
+                          <div className="shell-search-trigger-wrap">
+                            <button
+                              type="button"
+                              className="shell-search-trigger"
+                              aria-label="Search"
+                              onClick={(event) =>
+                                openSearch(event.currentTarget)
+                              }
+                              onPointerEnter={preloadSearchDialog}
+                              onFocus={preloadSearchDialog}
+                            >
+                              <Search aria-hidden />
+                              <span>Search</span>
+                            </button>
+                          </div>
+                          <Navigation
+                            id="phone-navigation"
                             onNavigate={closeNavigation}
                           />
+                          <div className="shell-sidebar-footer">
+                            <RouteLinks
+                              routes={settingsLinks}
+                              onNavigate={closeNavigation}
+                            />
+                          </div>
                         </div>
                       </div>
                     </Drawer.Popup>

@@ -25,6 +25,7 @@ import {
 } from "@/lib/platform-whatsapp";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { Input } from "@/ui/components/ui/input";
@@ -109,6 +110,10 @@ export function WhatsAppToolbar({
   onTabOut,
 }: ToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // The account rows scroll inside the popup, so that viewport states its
+  // own edge fade. The popup itself only clips.
+  const accountsScrollRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(accountsScrollRef);
   const [renaming, setRenaming] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -283,86 +288,91 @@ export function WhatsAppToolbar({
             <Menu.Popup
               aria-label="WhatsApp accounts"
               data-slot="menu-content"
-              className="ui-menu whatsapp-account-menu z-50 max-h-(--available-height) w-max max-w-[min(20rem,var(--available-width))] min-w-64 origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
+              className="ui-menu whatsapp-account-menu z-50 flex max-h-(--available-height) w-max max-w-[min(20rem,var(--available-width))] min-w-64 origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
             >
-              <Menu.Group>
-                <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
-                  WhatsApp accounts on this PC
-                </Menu.GroupLabel>
-                <Menu.RadioGroup
-                  value={state?.activeAccountId ?? PRIMARY_ACCOUNT_ID}
-                  onValueChange={(value) => {
-                    if (typeof value === "string") switchTo(value);
+              <div
+                ref={accountsScrollRef}
+                className="ui-popup-scroll scroll-edge-fade-y"
+              >
+                <Menu.Group>
+                  <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
+                    WhatsApp accounts on this PC
+                  </Menu.GroupLabel>
+                  <Menu.RadioGroup
+                    value={state?.activeAccountId ?? PRIMARY_ACCOUNT_ID}
+                    onValueChange={(value) => {
+                      if (typeof value === "string") switchTo(value);
+                    }}
+                  >
+                    {accounts.map((account) => (
+                      <Menu.RadioItem
+                        key={account.id}
+                        value={account.id}
+                        closeOnClick
+                        disabled={busy !== null}
+                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                      >
+                        <span className="grid size-(--icon-size) shrink-0 place-items-center">
+                          <Menu.RadioItemIndicator>
+                            <Check aria-hidden="true" />
+                          </Menu.RadioItemIndicator>
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {account.label}
+                        </span>
+                        {waiting?.accountId === account.id && (
+                          <span
+                            className="whatsapp-menu-waiting"
+                            title={waitingLabel(waiting.count, account.label)}
+                          >
+                            <FileText aria-hidden="true" />
+                            Waiting
+                          </span>
+                        )}
+                      </Menu.RadioItem>
+                    ))}
+                  </Menu.RadioGroup>
+                </Menu.Group>
+                <Menu.Separator className="mx-1 my-1 h-(--border-w) bg-border" />
+                <Menu.Item
+                  disabled={atLimit || busy !== null}
+                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                  onClick={addAccount}
+                >
+                  <Plus aria-hidden="true" />
+                  {atLimit ? "Account limit reached" : "Add WhatsApp account"}
+                </Menu.Item>
+                <Menu.Item
+                  disabled={!active || busy !== null}
+                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                  onClick={() => {
+                    onCover(true);
+                    setRenaming(true);
                   }}
                 >
-                  {accounts.map((account) => (
-                    <Menu.RadioItem
-                      key={account.id}
-                      value={account.id}
-                      closeOnClick
-                      disabled={busy !== null}
-                      className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
-                    >
-                      <span className="grid size-(--icon-size) shrink-0 place-items-center">
-                        <Menu.RadioItemIndicator>
-                          <Check aria-hidden="true" />
-                        </Menu.RadioItemIndicator>
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">
-                        {account.label}
-                      </span>
-                      {waiting?.accountId === account.id && (
-                        <span
-                          className="whatsapp-menu-waiting"
-                          title={waitingLabel(waiting.count, account.label)}
-                        >
-                          <FileText aria-hidden="true" />
-                          Waiting
-                        </span>
-                      )}
-                    </Menu.RadioItem>
-                  ))}
-                </Menu.RadioGroup>
-              </Menu.Group>
-              <Menu.Separator className="mx-1 my-1 h-(--border-w) bg-border" />
-              <Menu.Item
-                disabled={atLimit || busy !== null}
-                className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
-                onClick={addAccount}
-              >
-                <Plus aria-hidden="true" />
-                {atLimit ? "Account limit reached" : "Add WhatsApp account"}
-              </Menu.Item>
-              <Menu.Item
-                disabled={!active || busy !== null}
-                className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
-                onClick={() => {
-                  onCover(true);
-                  setRenaming(true);
-                }}
-              >
-                <PencilLine aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">
-                  Rename {active?.label ?? "account"}
-                </span>
-              </Menu.Item>
-              <Menu.Item
-                disabled={!active || busy !== null}
-                className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) text-destructive outline-none data-disabled:opacity-45 data-highlighted:bg-(--destructive-soft) [&_svg]:size-(--icon-size)"
-                onClick={() => void signOutAccount()}
-              >
-                {active?.id === PRIMARY_ACCOUNT_ID ? (
-                  <>
-                    <LogOut aria-hidden="true" />
-                    Forget sign-in
-                  </>
-                ) : (
-                  <>
-                    <Trash aria-hidden="true" />
-                    Remove account
-                  </>
-                )}
-              </Menu.Item>
+                  <PencilLine aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">
+                    Rename {active?.label ?? "account"}
+                  </span>
+                </Menu.Item>
+                <Menu.Item
+                  disabled={!active || busy !== null}
+                  className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) text-destructive outline-none data-disabled:opacity-45 data-highlighted:bg-(--destructive-soft) [&_svg]:size-(--icon-size)"
+                  onClick={() => void signOutAccount()}
+                >
+                  {active?.id === PRIMARY_ACCOUNT_ID ? (
+                    <>
+                      <LogOut aria-hidden="true" />
+                      Forget sign-in
+                    </>
+                  ) : (
+                    <>
+                      <Trash aria-hidden="true" />
+                      Remove account
+                    </>
+                  )}
+                </Menu.Item>
+              </div>
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

@@ -1002,6 +1002,298 @@
   min-width: var(--touch-min);
 }
 
+/* ── Scroll edge fades ─────────────────────────────────────────────────────
+   Add `.scroll-edge-fade-x` or `.scroll-edge-fade-y` to a scroll container
+   that cuts its own content off at an edge. The class feathers only the edges
+   that still hold content: none at the start, none at the end, none on either
+   end when the content fits, and both in the middle. A mask fades paint only,
+   so it never covers a pointer, changes layout or clips a control's hit area.
+
+   The fade rides a CSS scroll-driven animation: two timelines on the one
+   element move `--scroll-fade-start` and `--scroll-fade-end` in step with the
+   real scroll offset, and the gradient reads them. The start band grows over
+   the first `--scroll-fade-travel` of travel; the end band shrinks over the
+   last. With no overflow the timeline is inactive, both properties keep their
+   `0px` and the gradient stays opaque end to end. A resize, a new child, a
+   snap or a layout switch changes the scroll range, so the bands follow with
+   no scroll listener, no geometry read and no frame written by JavaScript.
+   `scroll-padding` matches the band, so a control the browser scrolls into
+   view, such as a tabbed-to chip, lands clear of the fade. A container that
+   already keeps room at a block edge, such as a sheet holding the phone
+   keyboard's padding, states that room in `--scroll-fade-inset-block-start`
+   or `--scroll-fade-inset-block-end`; the fade then keeps whichever of the
+   band and that inset is larger at that edge, so keyboard focus stays clear
+   of both.
+
+   A browser without scroll-driven animations keeps the plain clip: the mask
+   lives behind `@supports`, so nothing fades and nothing changes. Forced
+   colors and a stronger contrast preference drop the mask too, because cut
+   content there keeps its system ink and its own edge. Reduced motion keeps
+   the fade: it is a position readout that tracks the finger, not a timed
+   animation, so the global reset is answered below the way the table header
+   answers it.
+
+   Add `.scroll-edge-fade-trailing` where the leading edge is already owned,
+   such as a register table's pinned identity column and its shade: the same
+   recipe then feathers the end edge alone and leaves the start edge opaque.
+
+   The native scrollbar is part of what a mask paints, so the strip it
+   occupies stays opaque: the fade stops at the scrollbar instead of
+   feathering the thumb a reader reaches for. The companion pass in
+   `scroll-edge-fades.ts` measures that strip when the component that owns the
+   container hands it over, through `useScrollEdgeFade` with its own ref or
+   through `useScrollEdgeFadeRef` where a callback ref already reaches the
+   node, so a platform with overlay scrollbars keeps `0px` and the fade
+   reaches the edge.
+
+   One axis per container, because both classes write the same two properties.
+   A sticky header or footer inside the scroller is masked with the content,
+   so a vertical scroller that pins chrome at its own edge either keeps the
+   plain clip or moves the scrolling part into a wrapper of its own. A
+   container that draws a keyboard ring at its own edge stands the mask down
+   on `:focus-visible`, because the ring is part of what the mask paints. */
+@property --scroll-fade-start {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-end {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-scrollbar-inline {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-scrollbar-block {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The room a container already keeps at a block edge, such as a sheet holding
+   the phone keyboard's padding. The fade reads it as a floor for its own
+   scroll padding, so the larger length wins and a focused control clears both.
+   Registered without inheritance, so a nested scroller never reads its
+   parent's inset. */
+@property --scroll-fade-inset-block-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-inset-block-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.scroll-edge-fade-x,
+.scroll-edge-fade-y {
+  /* The size and travel read their defaults at the point of use, so a
+     container's own rule wins whatever order the stylesheets load in. */
+  --scroll-fade-start: 0px;
+  --scroll-fade-end: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+  .scroll-edge-fade-x,
+  .scroll-edge-fade-y {
+    mask-repeat: no-repeat;
+    animation-name: scroll-fade-start, scroll-fade-end;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    /* Half the scroll range caps the travel, so a short list that scrolls
+       less than twice the travel still reaches both bands in full instead of
+       leaving one partly faded at the start or end. */
+    animation-range:
+      0 min(var(--scroll-fade-travel, 32px), 50%),
+      calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100%;
+  }
+
+  /* The band gradient sits over an opaque strip that covers the native
+     scrollbar footprint, so the fade never feathers the thumb. A zero strip
+     paints nothing and the mask runs edge to edge. */
+  .scroll-edge-fade-x {
+    scroll-padding-inline: var(--scroll-fade-size, 20px);
+    mask-image:
+      linear-gradient(
+        to right,
+        transparent 0,
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        transparent 100%
+      ),
+      linear-gradient(black, black);
+    mask-size:
+      100% calc(100% - var(--scroll-fade-scrollbar-block, 0px)),
+      100% var(--scroll-fade-scrollbar-block, 0px);
+    mask-position:
+      0 0,
+      0 100%;
+  }
+
+  .scroll-edge-fade-y {
+    /* A floor, never a replacement: a scroller that already keeps room at a
+       block edge states it in `--scroll-fade-inset-block-*`, and the larger of
+       that inset and the band wins. This rule is unlayered, so it outranks a
+       component's own `scroll-padding` in the components layer; reading the
+       inset here is what keeps a sheet's keyboard padding alive. */
+    scroll-padding-block-start: max(
+      var(--scroll-fade-size, 20px),
+      var(--scroll-fade-inset-block-start, 0px)
+    );
+    scroll-padding-block-end: max(
+      var(--scroll-fade-size, 20px),
+      var(--scroll-fade-inset-block-end, 0px)
+    );
+    mask-image:
+      linear-gradient(
+        to bottom,
+        transparent 0,
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        transparent 100%
+      ),
+      linear-gradient(black, black);
+    mask-size:
+      calc(100% - var(--scroll-fade-scrollbar-inline, 0px)) 100%,
+      var(--scroll-fade-scrollbar-inline, 0px) 100%;
+    mask-position:
+      0 0,
+      100% 0;
+    animation-timeline: scroll(self block), scroll(self block);
+  }
+
+  /* The leading edge is already owned, so only the end edge feathers. One
+     animation drives that band: the start band never grows, and leaving
+     `--scroll-fade-start` at zero keeps the trailing contract honest for any
+     container that reads it. */
+  .scroll-edge-fade-x.scroll-edge-fade-trailing {
+    animation-name: scroll-fade-end;
+    animation-timeline: scroll(self inline);
+    animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100%;
+    mask-image:
+      linear-gradient(
+        to right,
+        black 0,
+        black calc(100% - var(--scroll-fade-end)),
+        transparent 100%
+      ),
+      linear-gradient(black, black);
+  }
+
+  .scroll-edge-fade-y.scroll-edge-fade-trailing {
+    animation-name: scroll-fade-end;
+    animation-timeline: scroll(self block);
+    animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100%;
+    mask-image:
+      linear-gradient(
+        to bottom,
+        black 0,
+        black calc(100% - var(--scroll-fade-end)),
+        transparent 100%
+      ),
+      linear-gradient(black, black);
+  }
+}
+
+@keyframes scroll-fade-start {
+  from {
+    --scroll-fade-start: 0px;
+  }
+  to {
+    --scroll-fade-start: var(--scroll-fade-size, 20px);
+  }
+}
+
+@keyframes scroll-fade-end {
+  from {
+    --scroll-fade-end: var(--scroll-fade-size, 20px);
+  }
+  to {
+    --scroll-fade-end: 0px;
+  }
+}
+
+/* The companion pass marks a container that has nothing left to scroll. It
+   reaches the container its own component mounts: `useScrollEdgeFade` takes
+   the ref that component already holds, and `useScrollEdgeFadeRef` chains onto
+   a callback ref, so a popup's viewport attaches on mount and releases on
+   unmount. A scroll timeline cannot say that state after a container that
+   overflowed shrinks to fit, so the mask stands down here and starts fresh if
+   the content grows past the box again. The attribute also keeps a mask layer
+   off a row that never scrolled. */
+.scroll-edge-fade-x[data-scroll-fade="none"],
+.scroll-edge-fade-y[data-scroll-fade="none"] {
+  mask-image: none !important;
+  animation: none !important;
+}
+
+/* A mask feathers everything the box paints, including a focus ring drawn on
+   this box or on a control inside it. A keyboard ring reaches outside its
+   control, and the row can rest anywhere the reader leaves it, so no band
+   width can promise the ring stays whole. While a `:focus-visible` control
+   sits inside the container, the mask stands down and every ring paints on the
+   plain clip; the fade returns when focus leaves. */
+:is(.scroll-edge-fade-x, .scroll-edge-fade-y):focus-visible,
+:is(.scroll-edge-fade-x, .scroll-edge-fade-y):has(:focus-visible) {
+  mask-image: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @supports (animation-timeline: scroll()) {
+    .scroll-edge-fade-x,
+    .scroll-edge-fade-y {
+      animation-name: scroll-fade-start, scroll-fade-end !important;
+      animation-duration: auto !important;
+      animation-timing-function: linear !important;
+      animation-fill-mode: both !important;
+      animation-timeline: scroll(self inline), scroll(self inline) !important;
+      animation-range:
+        0 min(var(--scroll-fade-travel, 32px), 50%),
+        calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100% !important;
+    }
+    .scroll-edge-fade-y {
+      animation-timeline: scroll(self block), scroll(self block) !important;
+    }
+    /* A trailing container still runs one band under reduced motion. */
+    .scroll-edge-fade-x.scroll-edge-fade-trailing {
+      animation-name: scroll-fade-end !important;
+      animation-timeline: scroll(self inline) !important;
+      animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%))
+        100% !important;
+    }
+    .scroll-edge-fade-y.scroll-edge-fade-trailing {
+      animation-name: scroll-fade-end !important;
+      animation-timeline: scroll(self block) !important;
+      animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%))
+        100% !important;
+    }
+  }
+}
+
+/* A fancier contrast mode wants its own edges, so the fade stands down. This
+   block follows the reduced-motion restore, so a user who asks for both keeps
+   the plain edge instead of an unanimated mask. */
+@media (forced-colors: active), (prefers-contrast: more) {
+  .scroll-edge-fade-x,
+  .scroll-edge-fade-y {
+    mask-image: none !important;
+    animation: none !important;
+  }
+}
+
+/* The app's stronger contrast steps keep the same crisp cut: a translucent
+   edge is decoration, and these settings trade it for the plain edge. */
+:root:is([data-contrast="high"], [data-contrast="max"])
+  :is(.scroll-edge-fade-x, .scroll-edge-fade-y) {
+  mask-image: none !important;
+  animation: none !important;
+}
+
 @layer base {
   * {
     border-color: var(--border);

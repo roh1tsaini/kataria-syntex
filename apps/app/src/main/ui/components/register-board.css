@@ -65,10 +65,15 @@
   --board-column-edge: color-mix(in srgb, var(--border) 55%, transparent);
 }
 
+/* Containment sits on the scroller, the way the wide table keeps it, so the
+ * board's own CSS work stays inside this box. It must not sit on the flex row
+ * beneath: layout containment holds the row's overflowing columns back from
+ * the scroller, which leaves them clipped with nothing to scroll. */
 .register-board-scroll {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+  contain: layout style;
   border-radius: var(--radius-surface);
 }
 

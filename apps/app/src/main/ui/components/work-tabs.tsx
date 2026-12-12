@@ -62,6 +62,7 @@ import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 
 const pages = SECTIONS.flatMap((section) => section.items).filter(
@@ -284,6 +285,9 @@ export function WorkTabBar({
   const user = useAuth((state) => state.user);
   const reducedMotion = useLiveReducedMotion();
   const stripRef = useRef<HTMLDivElement>(null);
+  // The strip is the only sideways scroller in the bar, so it states its
+  // own edge fade through the ref its drag logic already holds.
+  useScrollEdgeFade(stripRef);
   const dragLayout = useRef<TabDragLayout | null>(null);
   const tabDrop = useRef<TabDrop | null>(null);
   const dragRun = useRef(0);
@@ -746,7 +750,7 @@ export function WorkTabBar({
         style={noDragStyle}
         role="tablist"
         aria-label="Open work pages"
-        className="work-tab-list"
+        className="work-tab-list scroll-edge-fade-x"
         data-drop-committed={dropCommitted || undefined}
       >
         {tabs.flatMap((tab, index) => {

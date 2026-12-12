@@ -23,6 +23,7 @@ import {
   type CalculatorState,
 } from "@/lib/calculator";
 import { copyText } from "@/lib/platform";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { Button } from "./ui/button";
 import "./calculator-surface.css";
 
@@ -357,6 +358,9 @@ function CalculatorHistory({
   onClear: () => void;
 }): ReactNode {
   const tape = useRef<HTMLOListElement>(null);
+  // The tape is the calculator's one upright scroller, so it states its own
+  // edge fade through the ref its plays and reveals already hold.
+  useScrollEdgeFade(tape);
   const headingId = useId();
   const newest = history[0]?.id;
   // Entries already present when the calculator opens appear without motion.
@@ -389,7 +393,7 @@ function CalculatorHistory({
           Finished calculations appear here.
         </p>
       ) : (
-        <ol ref={tape} className="calculator-tape">
+        <ol ref={tape} className="calculator-tape scroll-edge-fade-y">
           {[...history].reverse().map(({ id, expression, result }) => {
             const value = formatCalculatorValue(result);
             return (

@@ -31,6 +31,7 @@ import {
   type Virtualizer,
 } from "@tanstack/react-virtual";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 
 import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
@@ -344,6 +345,10 @@ export function RegisterToolbar<Key extends string>({
   // moves every row below it by a row height. These hold the resting geometry
   // and the motions in flight, so that travel becomes a GPU FLIP.
   const toolsRef = useRef<HTMLDivElement>(null);
+  // The filter panel's own viewport is the popover's one scroller, so it
+  // states its edge fade rather than inheriting a page-wide pass.
+  const filterScrollRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(filterScrollRef);
   const chipsRef = useRef<HTMLDivElement>(null);
   const flipMotions = useRef<Map<HTMLElement, Animation>>(new Map());
   const flipSnapshot = useRef<RegisterFlipSnapshot | null>(null);
@@ -607,7 +612,12 @@ export function RegisterToolbar<Key extends string>({
                     className="register-filter-popover"
                   >
                     <PopoverTitle>Filter records</PopoverTitle>
-                    {filterContent}
+                    <div
+                      ref={filterScrollRef}
+                      className="ui-popup-scroll scroll-edge-fade-y"
+                    >
+                      {filterContent}
+                    </div>
                   </PopoverContent>
                 </Popover>
               )}

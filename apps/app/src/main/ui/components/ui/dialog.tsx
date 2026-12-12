@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   SheetHostContext,
@@ -94,6 +95,10 @@ function DialogContent({
   const phone = useFormFactor();
   const wide = useWideLayout();
   const sheet = phone && presentation === "form";
+  // The choice list scrolls inside the island, so it states its own edge
+  // fade while the popup keeps its own surface and motion.
+  const choiceScrollRef = React.useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(choiceScrollRef);
   // The island chrome follows the held presentation, but its motion cannot:
   // the CSS moves this popup to the bottom edge at 768px whether or not a
   // save is pending, so the travel marker reads the layout painted now.
@@ -200,7 +205,10 @@ function DialogContent({
                   chevron: true,
                 }}
               />
-              <div className="ui-form-sheet-choice-scroll">
+              <div
+                ref={choiceScrollRef}
+                className="ui-form-sheet-choice-scroll scroll-edge-fade-y"
+              >
                 <div ref={slot} />
               </div>
             </div>

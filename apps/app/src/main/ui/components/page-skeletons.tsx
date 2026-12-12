@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -247,8 +249,17 @@ type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
  * (phone) with their real copy from the first frame.
  */
 function JobWorkTabsSkeleton({ active }: { active: string }) {
+  // The loading row wears the loaded row's fade, so it states its own fitted
+  // state instead of waiting for the page-wide pass.
+  const tabsRef = useRef<HTMLElement>(null);
+  useScrollEdgeFade(tabsRef);
   return (
-    <nav className="section-chips" aria-label="Job work registers" aria-hidden>
+    <nav
+      ref={tabsRef}
+      className="section-chips scroll-edge-fade-x"
+      aria-label="Job work registers"
+      aria-hidden
+    >
       {JOB_WORK_TABS.map(({ label }) => (
         <span
           key={label}
@@ -1311,6 +1322,10 @@ function ReconciliationTableSkeleton({ canSettle }: { canSettle: boolean }) {
 function ReconciliationSkeleton() {
   const phone = useFormFactor();
   const canSettle = useActionAllowed("job_work.settle");
+  // The loading quick picks wear the loaded row's fade, so they state their own
+  // fitted state.
+  const workerChipsRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(workerChipsRef);
   return (
     <PageLayout role="status" aria-label="Loading reconciliation…">
       <StaticPageHeader
@@ -1371,7 +1386,10 @@ function ReconciliationSkeleton() {
           </div>
           <Field>
             <FieldLabel>Worker</FieldLabel>
-            <div className="section-chips job-reconciliation-workers">
+            <div
+              ref={workerChipsRef}
+              className="section-chips job-reconciliation-workers scroll-edge-fade-x"
+            >
               {[0, 1, 2].map((chip) => (
                 <span key={chip} className="section-chip">
                   <Skeleton className="h-[1lh] w-16 max-w-full" />
@@ -1428,6 +1446,10 @@ function MastersSkeleton() {
   const list =
     MASTER_LISTS.find((item) => item.kind === params.get("list")) ??
     MASTER_LISTS[0];
+  // The loading list row wears the loaded row's fade, so it states its own
+  // fitted state.
+  const listNavRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(listNavRef);
   return (
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader
@@ -1437,7 +1459,10 @@ function MastersSkeleton() {
         }
       />
       <nav aria-hidden aria-label="Master lists">
-        <div className="section-chips master-list-nav">
+        <div
+          ref={listNavRef}
+          className="section-chips master-list-nav scroll-edge-fade-x"
+        >
           {MASTER_LISTS.map((item) => (
             <span
               key={item.kind}

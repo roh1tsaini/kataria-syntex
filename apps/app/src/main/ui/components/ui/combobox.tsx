@@ -9,6 +9,7 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { ChevronDown, Check } from "lucide-react";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import "./primitives.css";
 
 const Combobox = ComboboxPrimitive.Root;
@@ -92,7 +93,7 @@ function ComboboxContent({
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           className={cn(
-            "ui-menu group/combobox-content relative isolate z-50 max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
+            "ui-menu group/combobox-content relative isolate z-50 max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
             className,
           )}
           {...props}
@@ -103,11 +104,15 @@ function ComboboxContent({
 }
 
 function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
+  // The list is the popup's one scroller, so it states its own edge fade.
+  const listRef = React.useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(listRef);
   return (
     <ComboboxPrimitive.List
+      ref={listRef}
       data-slot="combobox-list"
       className={cn(
-        "flex max-h-[min(20rem,calc(var(--available-height)-1rem))] flex-col gap-1 overflow-y-auto overscroll-contain scroll-py-1 data-empty:p-0",
+        "scroll-edge-fade-y flex max-h-[min(20rem,calc(var(--available-height)-1rem))] flex-col gap-1 overflow-y-auto overscroll-contain scroll-py-1 data-empty:p-0",
         className,
       )}
       {...props}

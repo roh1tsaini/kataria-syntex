@@ -1301,11 +1301,13 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".app-shell-col")
       .evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  // The whole phone sidebar is one scroll container: Search, the groups and
-  // the Settings footer scroll with the drawer itself, never with the list
-  // inside it, so Settings reaches the viewport instead of being pinned. The
-  // drawer's top header stays pinned above them, and Calculator is not in the
-  // drawer at all: it left for the phone header's own top-right circle.
+  // The whole phone sidebar body is one scroll container: Search, the groups
+  // and the Settings footer scroll with it, never with the list inside it, so
+  // Settings reaches the viewport instead of being pinned. The drawer's header
+  // sits on the popup above that body, so no row ever slides behind the Close
+  // circle or the company pill, and Calculator is not in the drawer at all: it
+  // left for the phone header's own top-right circle.
+  const body = drawer.locator(".shell-drawer-scroll");
   const footer = drawer.locator(".shell-sidebar-footer");
   const settingsLink = footer.getByRole("link", {
     name: "Settings",
@@ -1314,7 +1316,7 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await settingsLink.scrollIntoViewIfNeeded();
   await expect(settingsLink).toBeInViewport();
   await expect
-    .poll(() => drawer.evaluate((element) => element.scrollTop))
+    .poll(() => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
   expect(
     await drawer
@@ -1325,8 +1327,9 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
     footer.getByRole("button", { name: "Calculator", exact: true }),
   ).toHaveCount(0);
 
-  // The pinned header: scrolled all the way down to Settings, the Close circle
-  // and the company pill still sit at the drawer's top edge, level with it.
+  // The header holds the drawer's top edge on the popup, scrolled all the way
+  // down to Settings, and the body below it is what moves, so the Close circle
+  // and the company pill never sit over a row.
   const header = drawer.locator(".shell-drawer-header");
   const close = header.getByRole("button", {
     name: "Close navigation",
@@ -1335,32 +1338,43 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   const company = header.getByRole("combobox", { name: /^Company: / });
   await expect(close).toBeInViewport();
   await expect(company).toBeInViewport();
-  const pinned = await header.evaluate((element) => {
-    const scroller = element.closest(".shell-nav-drawer");
-    if (!scroller) throw new Error("Missing drawer");
+  const geometry = await header.evaluate((element) => {
+    const popup = element.closest(".shell-nav-drawer");
+    const scroller = popup?.querySelector(".shell-drawer-scroll");
+    if (!popup || !scroller) throw new Error("Missing drawer body");
+    const headerBox = element.getBoundingClientRect();
     return {
       position: getComputedStyle(element).position,
-      top: element.getBoundingClientRect().top,
-      drawerTop: scroller.getBoundingClientRect().top,
-      height: element.getBoundingClientRect().height,
-      scrollTop: scroller.scrollTop,
+      headerTop: headerBox.top,
+      headerBottom: headerBox.bottom,
+      headerHeight: headerBox.height,
+      popupTop: popup.getBoundingClientRect().top,
+      popupScrollTop: popup.scrollTop,
+      bodyTop: scroller.getBoundingClientRect().top,
+      bodyScrollTop: scroller.scrollTop,
+      bodyScrollPaddingTop: Number.parseFloat(
+        getComputedStyle(scroller).scrollPaddingTop,
+      ),
     };
   });
-  expect(pinned.position).toBe("sticky");
-  expect(pinned.scrollTop).toBeGreaterThan(0);
-  expect(Math.abs(pinned.top - pinned.drawerTop)).toBeLessThanOrEqual(1);
-  // A focused row or a scroll into view stops below the header instead of
-  // tucking under it: the drawer's scroll padding is that header's own height.
+  expect(geometry.position).not.toBe("sticky");
+  expect(Math.abs(geometry.headerTop - geometry.popupTop)).toBeLessThanOrEqual(
+    1,
+  );
+  expect(geometry.popupScrollTop).toBe(0);
+  expect(geometry.bodyScrollTop).toBeGreaterThan(0);
+  // The body starts at the header's own bottom edge, so its rows stop there
+  // instead of running under the header.
   expect(
-    await drawer.evaluate((element) =>
-      Number.parseFloat(getComputedStyle(element).scrollPaddingTop),
-    ),
-  ).toBeCloseTo(pinned.height, 0);
+    Math.abs(geometry.bodyTop - geometry.headerBottom),
+  ).toBeLessThanOrEqual(1);
+  // A focused row or a scroll into view clears the fade band at the body's top
+  // edge, which is a small inset rather than the whole header height.
+  expect(geometry.bodyScrollPaddingTop).toBeGreaterThan(0);
+  expect(geometry.bodyScrollPaddingTop).toBeLessThan(geometry.headerHeight - 1);
 
-  // Scrolling back up to Search lands at the very top of the list again. The
-  // trigger's wrapper is the first child below the sticky header, so it starts
-  // exactly one header height down, which is the drawer's own scroll padding:
-  // scrolling that wrapper to `start` is the one call that lands at 0 exactly.
+  // Scrolling back up to Search lands at the very top of the list again: the
+  // trigger's wrapper starts the body's own scroll range.
   const search = drawer.getByRole("button", { name: "Search", exact: true });
   await expect(search).toBeVisible();
   const searchWrap = drawer.locator(".shell-search-trigger-wrap");
@@ -1369,7 +1383,7 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
     element.scrollIntoView({ block: "start" }),
   );
   await expect
-    .poll(() => drawer.evaluate((element) => Math.round(element.scrollTop)))
+    .poll(() => body.evaluate((element) => Math.round(element.scrollTop)))
     .toBe(0);
   await expect(close).toBeInViewport();
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -1382,6 +1396,117 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
+});
+
+test("sidebar scroll edges fade only where the list stays cut off", async ({
+  page,
+  isMobile,
+}) => {
+  // The shared `.scroll-edge-fade-y` class feathers the edge that still hides
+  // rows and leaves an end the list rests on crisp. Its mask lives behind
+  // `@supports (animation-timeline: scroll())`, where a browser without
+  // scroll-driven animations keeps the plain clip instead.
+  test.skip(
+    !(await page.evaluate(() => CSS.supports("animation-timeline: scroll()"))),
+    "This browser keeps the plain clip",
+  );
+  /** The two bands the mask reads, as live resolved lengths. */
+  const bands = (target: Locator) =>
+    target.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        start: Number.parseFloat(
+          style.getPropertyValue("--scroll-fade-start") || "0",
+        ),
+        end: Number.parseFloat(
+          style.getPropertyValue("--scroll-fade-end") || "0",
+        ),
+        mask: style.maskImage,
+      };
+    });
+  const scrollTo = (target: Locator, where: "top" | "mid" | "bottom") =>
+    target.evaluate((element, at) => {
+      const max = element.scrollHeight - element.clientHeight;
+      element.scrollTop = at === "top" ? 0 : at === "bottom" ? max : max / 2;
+      return max;
+    }, where);
+  /** Both edges hold rows, so the two bands stand at their one full depth. */
+  const bothFull = async (target: Locator) => {
+    await expect
+      .poll(async () => (await bands(target)).start)
+      .toBeGreaterThan(0);
+    await expect.poll(async () => (await bands(target)).end).toBeGreaterThan(0);
+    const mid = await bands(target);
+    expect(mid.start).toBeCloseTo(mid.end, 1);
+    expect(mid.mask, "a list cut off at both ends paints the mask").toContain(
+      "linear-gradient",
+    );
+  };
+
+  if (isMobile) {
+    // A short phone scrolls the drawer body, and the header sits on the popup
+    // above it, so the mask can only ever reach a row.
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.getByRole("button", menuName).click();
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    await expect(drawer).toBeVisible();
+    const body = drawer.locator(".shell-drawer-scroll");
+    await expect(body).toHaveClass(/scroll-edge-fade-y/);
+    expect(
+      await page.evaluate(
+        () =>
+          document.querySelector(
+            ".shell-drawer-scroll .shell-drawer-header",
+          ) !== null,
+      ),
+      "the company header and Close circle never sit inside the mask",
+    ).toBe(false);
+    await expect(drawer.locator(".shell-drawer-header")).toHaveCSS(
+      "mask-image",
+      "none",
+    );
+    expect(await scrollTo(body, "top")).toBeGreaterThan(64);
+    await expect.poll(async () => (await bands(body)).end).toBeGreaterThan(0);
+    await expect.poll(async () => (await bands(body)).start).toBe(0);
+    // Mid-list holds rows above and below, so both edges feather.
+    await scrollTo(body, "mid");
+    await bothFull(body);
+    // The last row lands on the body's own bottom edge, which stays crisp.
+    await scrollTo(body, "bottom");
+    await expect.poll(async () => (await bands(body)).end).toBe(0);
+    await expect.poll(async () => (await bands(body)).start).toBeGreaterThan(0);
+    // The popup never scrolls: the body below the header owns the whole list.
+    expect(await drawer.evaluate((element) => element.scrollTop)).toBe(0);
+    return;
+  }
+
+  // The wide sidebar scrolls its own navigation column between a fixed top row
+  // and a footer that stays outside the mask.
+  const nav = page.locator(".shell-navigation");
+  await expect(nav).toHaveClass(/scroll-edge-fade-y/);
+  expect(
+    await page.evaluate(
+      () =>
+        document.querySelector(".shell-navigation .shell-sidebar-footer") !==
+        null,
+    ),
+    "the footer stays outside the masked column",
+  ).toBe(false);
+  // A window tall enough for the list shows no band at either end.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  expect(await scrollTo(nav, "bottom")).toBe(0);
+  await expect.poll(async () => (await bands(nav)).end).toBe(0);
+  await expect.poll(async () => (await bands(nav)).start).toBe(0);
+  // A short window cuts rows off at both ends.
+  await page.setViewportSize({ width: 1440, height: 560 });
+  expect(await scrollTo(nav, "top")).toBeGreaterThan(64);
+  await expect.poll(async () => (await bands(nav)).end).toBeGreaterThan(0);
+  await expect.poll(async () => (await bands(nav)).start).toBe(0);
+  await scrollTo(nav, "mid");
+  await bothFull(nav);
+  await scrollTo(nav, "bottom");
+  await expect.poll(async () => (await bands(nav)).end).toBe(0);
+  await expect.poll(async () => (await bands(nav)).start).toBeGreaterThan(0);
 });
 
 test("the wide sidebar starts closed below 1024px until a choice is saved", async ({

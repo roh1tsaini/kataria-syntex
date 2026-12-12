@@ -18,6 +18,7 @@ import {
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
+import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 export {
   CountPill,
   RegisterBar,
@@ -389,6 +390,9 @@ export function RegisterTable({
     [],
   );
   useHorizontalScrollRestore(viewport, scrollRestoreOptions);
+  // The same viewport states its own fitted and scrollbar state for the
+  // end-edge fade, so one ref serves both passes.
+  useScrollEdgeFade(viewport);
 
   return (
     // The row click only extends the record name's own button, which stays
@@ -397,7 +401,9 @@ export function RegisterTable({
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable record name button.
     <div
       ref={viewport}
-      className="register-table-scroll"
+      // The pinned identity column and its shade own the leading edge, so the
+      // table feathers the end alone. The shade below paints the start.
+      className="register-table-scroll scroll-edge-fade-x scroll-edge-fade-trailing"
       role="region"
       aria-label={label}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the table.

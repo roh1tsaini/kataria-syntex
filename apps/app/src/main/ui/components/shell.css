@@ -654,18 +654,14 @@
   inset: 0 0 0 var(--phone-nav-w);
   z-index: 32;
 }
-/* The drawer is the single scroll container for the whole phone sidebar:
-   Search, the navigation groups and the Settings footer scroll together under
-   the pinned top header. Its scrollbar chrome is hidden so no line is drawn
-   down the drawer's edge; touch, wheel and keyboard scrolling keep working.
-   `scroll-padding-top` is the pinned header's own height (its top and bottom
-   padding plus one row, which is the taller of the Close circle and the
-   company pill), so a scroll into view or a focused row lands below the header
-   instead of tucking under it. */
+/* The drawer is one column holding the header and the scroll body. The header
+   stays put on the popup, so the body below it is the phone's single scroll
+   container: Search, the navigation groups and the Settings footer scroll
+   together, and the edge fade that runs on the body can never reach the Close
+   circle or the company pill. */
 .shell-nav-drawer {
-  /* The pill's one height, read here by the header that holds it and by the
-     scroll padding above: one label line plus 2 x (inset + border), never
-     below the touch size. */
+  /* The pill's one height, read here by the header that holds it: one label
+     line plus 2 x (inset + border), never below the touch size. */
   --company-pill-line-h: 1.3;
   --company-pill-h: max(
     var(--control-h),
@@ -683,19 +679,11 @@
   width: var(--phone-nav-w);
   flex-direction: column;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   /* Vertical scrolling stays native; horizontal moves are the drawer's
      dismiss swipe, so the browser hands them to JS at once instead of
      holding the first move for scroll arbitration. */
   touch-action: pan-y;
-  scrollbar-width: none;
-  scroll-padding-top: calc(
-    var(--surface-padding) +
-      max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
-      max(var(--control-h), var(--company-pill-h)) + var(--space-group)
-  );
   /* Base UI's `useSwipeDismiss` writes the drag transform on the popup inline,
      imperatively, before `[data-swiping]` even flushes. Pinning the drawer at
      no transform keeps the sidebar still behind the sliding page through the
@@ -707,12 +695,29 @@
   outline: none;
   transition: visibility var(--duration-navigation) var(--ease-drawer);
 }
-.shell-nav-drawer::-webkit-scrollbar,
-.shell-nav-drawer .shell-navigation::-webkit-scrollbar {
+/* The body takes the drawer's remaining height under the header and scrolls
+   it. Its scrollbar chrome is hidden so no line is drawn down the drawer's
+   edge; touch, wheel and keyboard scrolling keep working. The shared
+   `.scroll-edge-fade-y` class on this element owns the fade band and the
+   matching `scroll-padding-block`, so a focused row lands clear of the soft
+   edge without this rule restating either. */
+.shell-drawer-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+}
+.shell-drawer-scroll::-webkit-scrollbar,
+.shell-drawer-scroll .shell-navigation::-webkit-scrollbar {
   display: none;
 }
 /* In the drawer the navigation grows with its rows instead of scrolling on its
-   own, so the footer follows it in normal flow and the drawer scrolls the lot. */
+   own, so the footer follows it in normal flow and the body scrolls the lot. */
 .shell-nav-drawer .shell-navigation {
   flex: 1 0 auto;
   min-height: 0;
@@ -722,13 +727,12 @@
 .shell-nav-drawer .shell-sidebar-footer {
   background: var(--sidebar);
 }
-/* The wrapper holds the sticky header, the navigation and the Settings footer.
-   A minimum height of the drawer's own keeps the footer at the bottom edge when
-   the items fit, while taller content pushes the wrapper past that height, and
-   the wrapper never shrinks back to the drawer's height, so the drawer's scroll
-   range always covers every row and it scrolls the whole sidebar in one
-   movement. It carries no transform of its own, so the header can stick to the
-   drawer's own scroll edge and the popup's width is always the closed offset the
+/* The wrapper holds the Search row, the navigation and the Settings footer. A
+   minimum height of the body's own keeps the footer at the bottom edge when the
+   items fit, while taller content pushes the wrapper past that height, and the
+   wrapper never shrinks back to the body's height, so the scroll range always
+   covers every row and the body scrolls the whole list in one movement. It
+   carries no transform, so the popup's width is always the closed offset the
    swipe area measures. */
 .shell-drawer-content {
   display: flex;
@@ -747,13 +751,11 @@
   transition: none;
 }
 .shell-drawer-header {
-  /* The header stays pinned while Search, the groups and Settings scroll under
-     it, so the Close circle and the company pill are always one tap away. The
-     drawer paints it on its own `--sidebar` fill, and its padding is the page
-     header's own, so the circle never moves off that spot. */
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  /* The header holds the Close circle and the company pill at the drawer's top
+     edge, one tap away at any scroll offset, because nothing scrolls under it.
+     The drawer paints it on its own `--sidebar` fill, and its padding is the
+     page header's own, so the circle never moves off that spot. */
+  position: relative;
   background: var(--sidebar);
   display: flex;
   flex-shrink: 0;

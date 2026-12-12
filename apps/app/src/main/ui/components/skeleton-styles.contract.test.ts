@@ -1182,30 +1182,26 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   );
   expect(pillRow).toContain("align-items: center");
 
-  // The header is the drawer's one pinned part: everything below it scrolls,
-  // and the drawer scrolls a focused row out from under it rather than into it.
-  const sticky = flat(ruleBlock(shell, ".shell-drawer-header {"));
-  expect(sticky, "the drawer header stays pinned").toContain(
-    "position: sticky",
-  );
-  expect(sticky, "the drawer header pins to the top edge").toContain("top: 0");
-  expect(sticky, "the header covers the rows scrolling under it").toContain(
-    "z-index: 2",
-  );
-  expect(sticky, "the header paints the drawer's own fill").toContain(
+  // The header sits on the popup, above the body that scrolls, so the body's
+  // edge fade can never reach the Close circle or the company pill, and no row
+  // ever passes under the header.
+  const drawerHeaderRule = flat(ruleBlock(shell, ".shell-drawer-header {"));
+  expect(drawerHeaderRule, "the header paints the drawer's own fill").toContain(
     "background: var(--sidebar)",
   );
-  const drawerRule = flat(
-    ruleBlocks(shell, ".shell-nav-drawer {").find((block) =>
-      block.includes("scroll-padding-top:"),
-    ) ?? "",
-  );
   expect(
-    drawerRule,
-    "the drawer keeps its scroll padding for the pinned header",
-  ).toContain(
-    "scroll-padding-top: calc( var(--surface-padding) + max(var(--safe-area-inset-top), var(--chrome-top-inset)) + max(var(--control-h), var(--company-pill-h)) + var(--space-group) )",
-  );
+    drawerHeaderRule,
+    "the header keeps every row below it instead of over them",
+  ).not.toContain("position: sticky");
+  const drawerBodyRule = flat(ruleBlock(shell, ".shell-drawer-scroll {"));
+  expect(
+    drawerBodyRule,
+    "the drawer body is the one scroll container",
+  ).toContain("overflow-y: auto");
+  expect(
+    drawerBodyRule,
+    "the body leaves the fade band its own inset",
+  ).not.toContain("scroll-padding");
 
   // The `panel-left` band morphs instead of snapping on and off.
   const band = ruleBlock(shell, ".sidebar-icon-fill {");
@@ -1899,17 +1895,22 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   expect(tight(drawer), "the drawer only transitions its visibility").toContain(
     "transition:visibilityvar(--duration-navigation)var(--ease-drawer);",
   );
-  // The pinned header's own height is the drawer's scroll padding, so a row
-  // scrolled into view lands below the Close circle and the company pill.
-  expect(
-    tight(drawer),
-    "the drawer scrolls clear of its pinned header",
-  ).toContain(
-    "scroll-padding-top:calc(var(--surface-padding)+max(var(--safe-area-inset-top),var(--chrome-top-inset))+max(var(--control-h),var(--company-pill-h))+var(--space-group));",
+  // The header holds the drawer's top edge on the popup, so the body below it
+  // is the one scroll container and a focused row only has to clear the fade
+  // band, never a pinned row.
+  const body = tight(ruleBlock(shell, ".shell-drawer-scroll {"));
+  expect(body, "the drawer body takes the room under the header").toContain(
+    "flex:11auto;",
+  );
+  expect(body, "the drawer body is what scrolls").toContain("overflow-y:auto;");
+  // The body keeps no scroll padding of its own: `.scroll-edge-fade-y` owns the
+  // fade band and the matching inset, so the two can never disagree.
+  expect(body, "the body leaves the fade band its own inset").not.toContain(
+    "scroll-padding",
   );
   const header = ruleBlock(shell, ".shell-drawer-header {");
-  expect(tight(header), "the drawer header stays pinned").toContain(
-    "position:sticky;top:0;",
+  expect(tight(header), "the drawer header stays on the popup").not.toContain(
+    "position:sticky;",
   );
 
   // The exit only hides the drawer: a released swipe never glides back and a
@@ -1936,10 +1937,9 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "[data-swipe-dismiss]",
   );
 
-  // The wrapper holds the whole sidebar in one column: the sticky header, the
-  // Search row, the navigation and the Settings footer. It carries no transform
-  // of its own, so the header sticks to the drawer's own scroll edge and the
-  // drawer scrolls every row in one movement.
+  // The wrapper holds the whole scroll body in one column: the Search row, the
+  // navigation and the Settings footer. It carries no transform of its own, so
+  // the body scrolls every row in one movement.
   const content = ruleBlock(shell, ".shell-drawer-content {");
   expect(tight(content), "the wrapper is one full-height column").toBe(
     ".shell-drawer-content{display:flex;flex-shrink:0;flex-direction:column;min-height:100%;}",
@@ -2234,9 +2234,8 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     "no moving flag transforms, rounds or shadows the page",
   ).toEqual([]);
 
-  // The chips row clips its own overflow. A mask on the scroller forces a
-  // composited layer and re-rasterises the mask under the finger, and an
-  // absolutely positioned overlay would have to scroll with the row.
+  // The chips row still clips its own overflow: the fade is a shared mask on
+  // the row, never a second scroller style or a script.
   expect(screens.includes("mask-image"), "the chips row draws no mask").toBe(
     false,
   );
@@ -2256,25 +2255,345 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).toContain("scroll-snap-type:xproximity;");
 });
 
+test("scroll edge fades ride one shared scroll-driven mask", () => {
+  const globals = readSource("..", "globals.css");
+  const screens = readSource("..", "styles", "screens.css");
+  const hook = readSource("..", "hooks", "use-section-chips-scroll.ts");
+  const board = readSource("..", "components", "register-board.tsx");
+  const main = readSource("..", "..", "main.tsx");
+  const watcher = readSource("..", "lib", "scroll-edge-fades.ts");
+  const tight = (css: string) => css.replace(/\s+/g, "");
+
+  // One class pair owns the whole recipe: a registered custom property per
+  // edge, a mask that reads them, and a scroll timeline per axis. A container
+  // only adds the class, so no component repeats a gradient or a listener.
+  expect(tight(globals), "the shared fade declares both axes").toContain(
+    ".scroll-edge-fade-x,.scroll-edge-fade-y{",
+  );
+  expect(
+    tight(globals),
+    "the fade only runs where scroll timelines do",
+  ).toContain("@supports(animation-timeline:scroll()){");
+  expect(tight(globals), "the sideways mask reads the start band").toContain(
+    "mask-image:linear-gradient(toright,transparent0,blackvar(--scroll-fade-start),blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
+  );
+  expect(tight(globals), "the upright mask reads the same bands").toContain(
+    "mask-image:linear-gradient(tobottom,transparent0,blackvar(--scroll-fade-start),blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
+  );
+  // The native scrollbar is part of what a mask paints, so a strip the shared
+  // pass measured stays opaque and the fade stops at the thumb.
+  expect(
+    tight(globals),
+    "the sideways mask keeps the scrollbar strip out of the fade",
+  ).toContain(
+    "mask-size:100%calc(100%-var(--scroll-fade-scrollbar-block,0px)),100%var(--scroll-fade-scrollbar-block,0px);",
+  );
+  expect(
+    tight(globals),
+    "the upright mask keeps its own scrollbar strip",
+  ).toContain(
+    "mask-size:calc(100%-var(--scroll-fade-scrollbar-inline,0px))100%,var(--scroll-fade-scrollbar-inline,0px)100%;",
+  );
+  // A leading edge that is already owned feathers the end alone, so the
+  // start band and its gradient stop drop out of the mask.
+  expect(
+    tight(globals),
+    "a trailing sideways fade leaves the start edge opaque",
+  ).toContain(
+    "mask-image:linear-gradient(toright,black0,blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
+  );
+  expect(
+    tight(globals),
+    "a trailing upright fade leaves the start edge opaque",
+  ).toContain(
+    "mask-image:linear-gradient(tobottom,black0,blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
+  );
+  expect(
+    tight(watcher),
+    "the shared pass measures the inline scrollbar",
+  ).toContain('constSTRIP_INLINE="--scroll-fade-scrollbar-inline";');
+  expect(
+    tight(watcher),
+    "the shared pass measures the block scrollbar",
+  ).toContain('constSTRIP_BLOCK="--scroll-fade-scrollbar-block";');
+  expect(
+    tight(watcher),
+    "the shared pass writes the strip it measured",
+  ).toContain("element.style.setProperty(STRIP_INLINE,`${next.inline}px`);");
+  expect(
+    tight(globals),
+    "the sideways timeline follows the inline axis",
+  ).toContain("animation-timeline:scroll(selfinline),scroll(selfinline);");
+  expect(
+    tight(globals),
+    "the upright timeline follows the block axis",
+  ).toContain("animation-timeline:scroll(selfblock),scroll(selfblock);");
+  expect(tight(globals), "a start band grows over the first travel").toContain(
+    "@keyframesscroll-fade-start{from{--scroll-fade-start:0px;}to{--scroll-fade-start:var(--scroll-fade-size,20px);}}",
+  );
+  expect(
+    tight(globals),
+    "a short list caps the travel at half its scroll range",
+  ).toContain(
+    "animation-range:0min(var(--scroll-fade-travel,32px),50%),calc(100%-min(var(--scroll-fade-travel,32px),50%))100%;",
+  );
+  expect(tight(globals), "an end band shrinks over the last travel").toContain(
+    "@keyframesscroll-fade-end{from{--scroll-fade-end:var(--scroll-fade-size,20px);}to{--scroll-fade-end:0px;}}",
+  );
+  // Reduced motion is position tracking, not a timed animation, so the fade
+  // answers the global reset instead of disappearing with it.
+  expect(
+    tight(globals),
+    "reduced motion keeps the scroll-driven fade",
+  ).toContain("animation-name:scroll-fade-start,scroll-fade-end!important;");
+  expect(
+    tight(globals),
+    "forced colors and stronger contrast drop the mask",
+  ).toContain("mask-image:none!important;");
+  expect(
+    tight(globals),
+    "the app's High and Maximum contrast keep the plain edge",
+  ).toContain(
+    ':root:is([data-contrast="high"],[data-contrast="max"]):is(.scroll-edge-fade-x,.scroll-edge-fade-y){mask-image:none!important;animation:none!important;}',
+  );
+  expect(
+    tight(globals),
+    "a fitted container drops the mask and its animations",
+  ).toContain(
+    '.scroll-edge-fade-x[data-scroll-fade="none"],.scroll-edge-fade-y[data-scroll-fade="none"]{mask-image:none!important;animation:none!important;}',
+  );
+
+  // The phone chips row opts in and sizes the band to the padding a snapped
+  // chip sits in, so the selected chip stays fully opaque.
+  expect(board, "the phone board tabs take the shared fade").toContain(
+    '"section-chips register-board-tabs scroll-edge-fade-x"',
+  );
+  const chipsRow =
+    mediaBlocks(screens, "@media (width < 768px)").find((block) =>
+      block.includes("scroll-snap-type: x proximity"),
+    ) ?? "";
+  expect(
+    tight(ruleBlock(chipsRow, ".section-chips {")),
+    "the chips row sizes the fade to its own inset",
+  ).toContain("--scroll-fade-size:var(--gutter);");
+  expect(
+    tight(ruleBlock(chipsRow, ".ui-register .section-chips {")),
+    "a register row keeps its band as wide as its scroll padding",
+  ).toContain(
+    "scroll-padding-inline:var(--gutter);--scroll-fade-size:var(--gutter);",
+  );
+  // The fade is pure CSS: no shared hook watches a scroll offset for it.
+  expect(hook.includes("data-fade"), "no script marks an edge fade").toBe(
+    false,
+  );
+  // A register table already owns its leading edge with a pinned identity
+  // column and a shade, so it takes the trailing class and keeps its own
+  // start padding for keyboard focus.
+  const card = readSource("..", "components", "register-card.tsx");
+  expect(card, "the register table feathers its end edge alone").toContain(
+    '"register-table-scroll scroll-edge-fade-x scroll-edge-fade-trailing"',
+  );
+  expect(
+    tight(ruleBlock(screens, ".register-table-scroll.scroll-edge-fade-x {")),
+    "the table keeps its identity clearance under the fade",
+  ).toContain("scroll-padding-inline:10remvar(--scroll-fade-size,20px);");
+  expect(
+    tight(globals),
+    "a decorated container keeps its whole ring on focus and on a focused control",
+  ).toContain(
+    ":is(.scroll-edge-fade-x,.scroll-edge-fade-y):focus-visible,:is(.scroll-edge-fade-x,.scroll-edge-fade-y):has(:focus-visible){mask-image:none;}",
+  );
+  // The one companion pass states fitted containers, because Chromium keeps
+  // the last frame of a scroll animation when the timeline goes inactive. The
+  // component that owns a scroller hands it over through its own ref, so boot
+  // starts no sweep and no observer walks the body subtree.
+  expect(main, "boot starts no page-wide fade sweep").not.toContain(
+    "initScrollEdgeFades",
+  );
+  expect(
+    watcher,
+    "the pass attaches through the ref its component owns",
+  ).toContain("export function useScrollEdgeFade");
+  expect(
+    watcher.includes("document.body") || watcher.includes("querySelector"),
+    "the pass never scans the page for containers",
+  ).toBe(false);
+  expect(
+    watcher.includes("subtree: true"),
+    "no observer watches a subtree",
+  ).toBe(false);
+  expect(
+    watcher,
+    "the fade geometry runs in one shared layout frame",
+  ).toContain("createLayoutFrame");
+  expect(
+    watcher,
+    "the fitted pass reads overflow, never scroll offsets",
+  ).toContain("scrollWidth - element.clientWidth");
+  expect(
+    watcher.includes('addEventListener("scroll"'),
+    "the fitted pass adds no scroll listener",
+  ).toBe(false);
+  expect(card, "the register table hands its scroller to the pass").toContain(
+    "useScrollEdgeFade(viewport);",
+  );
+
+  // A popup that can cut its list off paints its own fill, glass, radius and
+  // shadow, so the mask never rides the popup: it would feather that surface
+  // and drop the blur of a glass child. One inner viewport scrolls instead.
+  const primitives = readSource("..", "components", "ui", "primitives.css");
+  const viewport = tight(ruleBlock(primitives, ".ui-popup-scroll {"));
+  expect(viewport, "the popup viewport owns the scroll").toContain(
+    "overflow-y:auto;",
+  );
+  expect(viewport, "the popup viewport gives way to the popup's cap").toContain(
+    "min-height:0;",
+  );
+  expect(
+    tight(ruleBlock(primitives, ".ui-menu > .ui-select-search {")),
+    "the option search leads the popup instead of sticking inside a scroller",
+  ).not.toContain("position:sticky;");
+
+  const select = readSource("..", "components", "ui", "select.tsx");
+  const combobox = readSource("..", "components", "ui", "combobox.tsx");
+  const moreMenu = readSource("..", "components", "more-menu.tsx");
+  const whatsapp = readSource("..", "components", "whatsapp-toolbar.tsx");
+  const controls = readSource("..", "components", "register-controls.tsx");
+  const dateField = readSource("..", "components", "ui", "date-field.tsx");
+  const monthField = readSource("..", "components", "ui", "month-field.tsx");
+  for (const [name, source] of [
+    ["the select popup", select],
+    ["the combobox popup", combobox],
+    ["the More menu", moreMenu],
+    ["the WhatsApp account menu", whatsapp],
+  ] as const) {
+    expect(source, `${name} clips instead of scrolling itself`).toContain(
+      "overflow-hidden",
+    );
+    expect(
+      /ui-menu[^"]*scroll-edge-fade/.test(source),
+      `${name} never carries the mask itself`,
+    ).toBe(false);
+  }
+  expect(select, "the option list is the popup viewport").toContain(
+    '"ui-popup-scroll scroll-edge-fade-y"',
+  );
+  expect(combobox, "the combobox list is the popup viewport").toContain(
+    "scroll-edge-fade-y flex max-h-[min(20rem,calc(var(--available-height)-1rem))] flex-col gap-1 overflow-y-auto overscroll-contain scroll-py-1",
+  );
+  // Each viewport hands its own node to the shared fade pass, so the div
+  // carries the ref of the component that owns it beside the two classes.
+  const popupViewport =
+    /<div\s+(?:ref=\{\w+\}\s+)?className="ui-popup-scroll scroll-edge-fade-y"/;
+  for (const [name, source] of [
+    ["the More menu", moreMenu],
+    ["the WhatsApp account menu", whatsapp],
+    ["the filter panel", controls],
+    ["the calendar", dateField],
+    ["the month grid", monthField],
+  ] as const) {
+    expect(source, `${name} scrolls its rows in the popup viewport`).toMatch(
+      popupViewport,
+    );
+  }
+  for (const [name, className] of [
+    ["the calendar popover", ".date-picker-popover.ui-popover {"],
+    ["the month popover", ".month-picker-popover.ui-popover {"],
+  ] as const) {
+    expect(tight(ruleBlock(primitives, className)), `${name} clips`).toContain(
+      "overflow:hidden;",
+    );
+  }
+});
+
+test("a sheet's keyboard scroll padding outranks the fade band", () => {
+  const globals = readSource("..", "globals.css");
+  const primitives = readSource("..", "components", "ui", "primitives.css");
+  const tight = (css: string) => css.replace(/\s+/g, "");
+  /** The whitened body of the one live rule with this exact selector. */
+  const bodyOf = (css: string, selector: string) =>
+    tight(cssRules(css).find((rule) => rule.selector === selector)?.body ?? "");
+
+  // The fade's own rule is unlayered, so it outranks every component rule in
+  // the components layer. The block edges are therefore a floor: the band, or
+  // the room the container already keeps, whichever is larger. A plain
+  // `scroll-padding-block` shorthand would reset both edges to the band and
+  // take a sheet's keyboard padding with it.
+  const fade = bodyOf(globals, ".scroll-edge-fade-y");
+  expect(
+    fade,
+    "the upright fade never resets both block edges at once",
+  ).not.toContain("scroll-padding-block:");
+  expect(
+    fade,
+    "the start edge keeps the larger of the band and the container's inset",
+  ).toContain(
+    "scroll-padding-block-start:max(var(--scroll-fade-size,20px),var(--scroll-fade-inset-block-start,0px));",
+  );
+  expect(
+    fade,
+    "the end edge keeps the larger of the band and the container's inset",
+  ).toContain(
+    "scroll-padding-block-end:max(var(--scroll-fade-size,20px),var(--scroll-fade-inset-block-end,0px));",
+  );
+
+  // Each sheet scroller states the phone keyboard's room as the fade's floor,
+  // beside the scroll padding it already keeps, so a focused control clears
+  // the keys and the band whatever one stylesheet layer outranks the other.
+  const keyboardPad =
+    "--scroll-fade-inset-block-end:var(--sheet-keyboard-pad,0px);";
+  for (const [name, selector] of [
+    ["the field sheet body", ".ui-field-sheet-scroll"],
+    ["the form sheet choice list", ".ui-form-sheet-choice-scroll"],
+  ] as const) {
+    const rule = bodyOf(primitives, selector);
+    expect(rule, `${name} keeps the keyboard pad as its fade floor`).toContain(
+      keyboardPad,
+    );
+    expect(rule, `${name} still declares the pad it falls back to`).toContain(
+      "scroll-padding-bottom:var(--sheet-keyboard-pad,0px);",
+    );
+  }
+  const rowSheet = bodyOf(primitives, ".row-sheet-body");
+  expect(
+    rowSheet,
+    "the row sheet keeps its grid inset at the start edge",
+  ).toContain("--scroll-fade-inset-block-start:var(--space-grid);");
+  expect(
+    rowSheet,
+    "the row sheet keeps the grid inset and the keyboard pad at the end edge",
+  ).toContain(
+    "--scroll-fade-inset-block-end:calc(var(--space-grid)+var(--sheet-keyboard-pad,0px));",
+  );
+});
+
 test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => {
   const shell = readSource("..", "components", "shell.css");
   /** Whitespace away: the formatter wraps these rules at its own width. */
   const tight = (css: string) => css.replace(/\s+/g, "");
 
-  // The drawer is the phone's only scroll container, and its scrollbar chrome
-  // is hidden so no line is drawn down its edge. Touch, wheel and keyboard
-  // scrolling are untouched by that.
+  // The drawer body is the phone's only scroll container, and its scrollbar
+  // chrome is hidden so no line is drawn down its edge. Touch, wheel and
+  // keyboard scrolling are untouched by that. The popup itself only keeps the
+  // header in place and clips the body to its own width.
   const drawer = anchoredRuleBlock(shell, /^\.shell-nav-drawer \{/m);
-  expect(drawer, "the drawer keeps its own rule").toContain("overflow-y: auto");
-  expect(tight(drawer), "the drawer hides its scrollbar").toContain(
+  expect(drawer, "the drawer keeps its own rule").toContain("overflow: hidden");
+  const body = ruleBlock(shell, ".shell-drawer-scroll {");
+  expect(body, "the drawer body carries the scroll").toContain(
+    "overflow-y: auto",
+  );
+  expect(tight(body), "the drawer body hides its scrollbar").toContain(
     "scrollbar-width:none;",
   );
-  expect(tight(drawer), "the drawer hides its scrollbar").not.toContain(
+  expect(tight(body), "the drawer body hides its scrollbar").not.toContain(
     "scrollbar-width:thin;",
   );
+  expect(tight(body), "the drawer body grows past the header").toContain(
+    "flex:11auto;",
+  );
   expect(
-    tight(ruleBlock(shell, ".shell-nav-drawer::-webkit-scrollbar,")),
-    "the drawer hides the webkit scrollbar",
+    tight(ruleBlock(shell, ".shell-drawer-scroll::-webkit-scrollbar,")),
+    "the drawer body hides the webkit scrollbar",
   ).toContain("display:none;");
 
   // The list inside the drawer never scrolls on its own: it grows with its rows
@@ -2303,9 +2622,8 @@ test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => 
     "scrollbar-width:thin;",
   );
 
-  // Settings rides in normal flow at the end of the drawer, so the whole
-  // sidebar scrolls together under the one pinned header instead of pinning a
-  // footer.
+  // Settings rides in normal flow at the end of the drawer body, so the body
+  // scrolls it together with the rows instead of pinning a footer.
   const footer = ruleBlock(shell, ".shell-nav-drawer .shell-sidebar-footer {");
   expect(footer, "the drawer keeps its footer rule").toContain(
     "background: var(--sidebar)",
@@ -2314,10 +2632,9 @@ test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => 
     "position:sticky;",
   );
 
-  // The wrapper fills the drawer when the items fit and grows past it when they
-  // do not, so the drawer's scroll range always covers the footer. It carries no
-  // transform of its own at rest, so the header inside it can stick to the
-  // drawer's own scroll edge.
+  // The wrapper fills the body when the items fit and grows past it when they
+  // do not, so the body's scroll range always covers the footer. It carries no
+  // transform of its own at rest.
   const content = ruleBlock(shell, ".shell-drawer-content {");
   expect(tight(content), "the wrapper fills the drawer when it fits").toContain(
     "min-height:100%;",
@@ -2328,7 +2645,7 @@ test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => 
   ).not.toContain("min-height:min-content;");
   expect(
     tight(content),
-    "the wrapper never transforms, so the header can stick to the drawer",
+    "the wrapper never transforms, so the body keeps its own containing block",
   ).not.toContain("transform:");
 });
 

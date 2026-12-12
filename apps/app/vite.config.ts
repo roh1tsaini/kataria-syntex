@@ -22,6 +22,7 @@ const UI_TEST_PAGES = [
   "contrast",
   "controls",
   "overlays",
+  "scroll-fade",
   "text-size",
 ] as const;
 
