@@ -27,13 +27,15 @@ export type CalculatorState = {
 
 export type CalculatorAction =
   | { type: "key"; key: CalculatorKey }
+  | { type: "paste"; text: string }
   | { type: "recall"; id: number }
   | { type: "clear-history" };
 
 const MAX_DIGITS = 16;
 const MAX_FRACTION = 32;
 const DIVISION_PLACES = 10;
-const HISTORY_LIMIT = 8;
+// A full-screen calculator keeps about a workday of sums, not only the last few.
+export const HISTORY_LIMIT = 30;
 
 export function createCalculatorState(): CalculatorState {
   return {
@@ -80,12 +82,16 @@ export function formatCalculatorValue(value: string): string {
 
 type Calculation = { value: string } | { error: CalculatorError };
 
+/** One digit budget for typed, calculated and pasted values, so every figure on
+ *  the display keeps room for its Indian grouping. */
+function withinLimits(value: string): boolean {
+  const [whole, fraction = ""] = value.replace("-", "").split(".");
+  return whole.length <= MAX_DIGITS && fraction.length <= MAX_FRACTION;
+}
+
 function checkedDecimal(decimal: Decimal): Calculation {
   const value = decimalString(decimal);
-  const [whole, fraction = ""] = value.replace("-", "").split(".");
-  return whole.length > MAX_DIGITS || fraction.length > MAX_FRACTION
-    ? { error: "Number too large" }
-    : { value };
+  return withinLimits(value) ? { value } : { error: "Number too large" };
 }
 
 function calculate(
@@ -123,6 +129,20 @@ function calculate(
     coefficient: operator === "+" ? aa + bb : aa - bb,
     scale,
   });
+}
+
+/** The running total the pending operator would reach if equals were pressed
+ *  now, or null when there is nothing safe to show. It reuses the same exact
+ *  engine as equals, so the preview can never disagree with the answer. A divide
+ *  by zero or an overflow stays hidden while typing: mid-number, those are not
+ *  errors yet and the display should not flash one. */
+export function getCalculatorPreview(state: CalculatorState): string | null {
+  const pending = state.pending;
+  if (state.error !== null || pending === null || state.phase !== "typing") {
+    return null;
+  }
+  const result = calculate(pending.operand, pending.operator, state.value);
+  return "error" in result || !withinLimits(result.value) ? null : result.value;
 }
 
 function clearCalculation(state: CalculatorState): CalculatorState {
@@ -239,6 +259,72 @@ function percent(state: CalculatorState): CalculatorState {
   return { ...state, value: result.value, phase: "operand" };
 }
 
+/** Reads a pasted figure as plain decimal text, or null when the text is not a
+ *  number. Figures arrive from challans, receipts, orders and spreadsheets, so
+ *  currency marks, Indian grouping commas, spaces, underscores and the Unicode
+ *  minus are stripped before the shape is checked. */
+function readPastedValue(text: string): string | null {
+  const trimmed = text
+    .trim()
+    .replace(/^(?:₹|\$|€|£)\s*/, "")
+    .replace(/\s*(?:₹|\$|€|£)$/, "")
+    .replace(/^(?:INR|Rs\.?)\s*/i, "")
+    .replace(/\s*(?:INR|Rs\.?)$/i, "")
+    .replace(/[,\s_]/g, "")
+    .replace(/−/g, "-");
+  const digits = trimmed.startsWith("+") ? trimmed.slice(1) : trimmed;
+  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(digits)) return null;
+  const negative = digits.startsWith("-");
+  const [whole, fraction = ""] = (negative ? digits.slice(1) : digits).split(
+    ".",
+  );
+  const value =
+    (whole.replace(/^0+(?=\d)/, "") || "0") + (fraction ? "." + fraction : "");
+  // An oversized paste is refused whole: clamping would silently change the
+  // figure the user copied.
+  if (!withinLimits(value)) return null;
+  const zero = /^0(?:\.0*)?$/.test(value);
+  return negative && !zero ? "-" + value : value;
+}
+
+function paste(state: CalculatorState, text: string): CalculatorState {
+  const value = readPastedValue(text);
+  // Text that is not a number leaves the work on screen untouched: pasting a
+  // name or an order note by mistake must never clear the current sum.
+  if (value === null) return state;
+  if (state.pending !== null) {
+    // A pasted figure becomes the second operand of the sum already on screen.
+    return { ...state, value, phase: "typing", repeat: null };
+  }
+  return { ...clearCalculation(state), value, phase: "typing" };
+}
+
+function recall(state: CalculatorState, id: number): CalculatorState {
+  const entry = state.history.find(({ id: entryId }) => entryId === id);
+  if (!entry) return state;
+  const pending = state.pending;
+  if (
+    state.error === null &&
+    pending !== null &&
+    (state.phase === "waiting" || state.phase === "operand")
+  ) {
+    // Tapping a past result mid-sum fills the second operand instead of throwing
+    // away the operator just pressed: 500 + then 125 is ready for equals.
+    return {
+      ...state,
+      value: entry.result,
+      phase: "typing",
+      expression: binaryExpression(pending.operand, pending.operator),
+      repeat: null,
+    };
+  }
+  return {
+    ...clearCalculation(state),
+    value: entry.result,
+    expression: entry.expression,
+  };
+}
+
 function enterDigit(state: CalculatorState, key: Digit | "."): CalculatorState {
   let value = state.phase === "typing" ? state.value : "0";
   if (key === ".") {
@@ -267,16 +353,8 @@ export function reduceCalculator(
   action: CalculatorAction,
 ): CalculatorState {
   if (action.type === "clear-history") return { ...state, history: [] };
-  if (action.type === "recall") {
-    const entry = state.history.find(({ id }) => id === action.id);
-    return entry
-      ? {
-          ...clearCalculation(state),
-          value: entry.result,
-          expression: entry.expression,
-        }
-      : state;
-  }
+  if (action.type === "paste") return paste(state, action.text);
+  if (action.type === "recall") return recall(state, action.id);
   const { key } = action;
   if (key === "clear") {
     if (state.phase === "typing" && state.pending) {
