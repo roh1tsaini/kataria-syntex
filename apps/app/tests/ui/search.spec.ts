@@ -433,7 +433,7 @@ test("phone search opens on the route's own category and returns to All in one t
   }
 });
 
-test("the phone drawer Search row opens the same page on All", async ({
+test("the phone drawer holds no Search row and the shortcut still opens All", async ({
   page,
   isMobile,
 }) => {
@@ -444,7 +444,11 @@ test("the phone drawer Search row opens the same page on All", async ({
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
-  await drawer.locator("button.shell-search-trigger").click();
+  await expect(
+    drawer.getByRole("button", { name: "Search", exact: true }),
+  ).toHaveCount(0);
+  // The keyboard is the drawer's other way in, and it still opens on All.
+  await page.keyboard.press("ControlOrMeta+k");
   await expect(drawer).toBeHidden();
   const searchPage = page.getByRole("dialog", { name: "Search" });
   await expect(searchPage).toBeVisible();

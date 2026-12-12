@@ -750,8 +750,7 @@ test.describe("phone floating primary action", () => {
     expect(Math.abs(restored.right - resting.right)).toBeLessThanOrEqual(4);
 
     // Search takes over the phone's bottom edge and the floating action steps
-    // back: whole-app search shares the bottom-left circle's own slot, and the
-    // drawer's Search row opens the same bar.
+    // back: whole-app search owns the bottom-left circle's own slot.
     const circle = page.locator(".mobile-search-circle");
     await expect(circle).toHaveAttribute("aria-label", "Search");
     await circle.click();
@@ -766,22 +765,6 @@ test.describe("phone floating primary action", () => {
       .poll(async () => (await floatingState(page)).visible)
       .toBe(true);
     await expect(circle).toHaveCSS("opacity", "1");
-
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
-    await page
-      .getByRole("dialog", { name: "Main navigation" })
-      .locator("button.shell-search-trigger")
-      .click();
-    await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
-    await expect
-      .poll(async () => (await floatingState(page)).blocked)
-      .toBe(true);
-    await page.getByRole("button", { name: "Exit search" }).click();
-    await expect
-      .poll(async () => (await floatingState(page)).visible)
-      .toBe(true);
     expect(await placement(page)).toMatchObject({
       insideScroll: false,
       insidePageFrame: false,

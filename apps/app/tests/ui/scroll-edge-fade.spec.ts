@@ -345,7 +345,7 @@ test("keyboard focus inside a masked column keeps its whole ring", async ({
   // stands the mask down instead, and the fade returns when focus leaves.
 
   if (isMobile) {
-    // The phone drawer body holds Search, the groups and Settings, so Tab
+    // The phone drawer body holds the navigation groups and Settings, so Tab
     // walks from the header into masked rows.
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto("/");
@@ -369,7 +369,7 @@ test("keyboard focus inside a masked column keeps its whole ring", async ({
         return (
           active instanceof HTMLElement &&
           element.contains(active) &&
-          active.matches(".shell-nav-link, .shell-search-trigger")
+          active.matches(".shell-nav-link")
         );
       });
     const reached = async (direction: "Tab" | "Shift+Tab") => {

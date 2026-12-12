@@ -1000,8 +1000,8 @@ function Shell({
     const fallbackTrigger = () => {
       if (trigger) return trigger;
       // The phone's own bottom-left circle sits at the bottom edge, where a
-      // thumb already is; the drawer and navigation triggers keep the wide and
-      // no-circle cases covered.
+      // thumb already is; the wide sidebar and navigation triggers keep the
+      // wide and no-circle cases covered.
       const candidates = [
         document.querySelector<HTMLElement>(".mobile-search-circle"),
         document.querySelector<HTMLElement>(".shell-search-trigger"),
@@ -2246,34 +2246,18 @@ function Shell({
                         Main navigation
                       </Drawer.Title>
                       {/* The drawer body is the phone's one scroll container:
-                          the Search row, the navigation groups and the Settings
-                          footer scroll together under the header that stays on
-                          the popup. The body carries the edge fade, so rows
-                          soften as they leave either end while the header,
-                          the footer and their shadows stay crisp. */}
+                          the navigation groups and the Settings footer scroll
+                          together under the header that stays on the popup.
+                          Search is the phone's bottom-left circle, not a row
+                          here, so the list starts on the first group. The body
+                          carries the edge fade, so rows soften as they leave
+                          either end while the header, the footer and their
+                          shadows stay crisp. */}
                       <div
                         ref={drawerScrollRef}
                         className="shell-drawer-scroll scroll-edge-fade-y"
                       >
                         <div className="shell-drawer-content">
-                          {/* The phone's whole-app search sits where the wide
-                              sidebar keeps it: directly under the top row, with
-                              no desktop key cap on a touch layout. */}
-                          <div className="shell-search-trigger-wrap">
-                            <button
-                              type="button"
-                              className="shell-search-trigger"
-                              aria-label="Search"
-                              onClick={(event) =>
-                                openSearch(event.currentTarget)
-                              }
-                              onPointerEnter={preloadSearchDialog}
-                              onFocus={preloadSearchDialog}
-                            >
-                              <Search aria-hidden />
-                              <span>Search</span>
-                            </button>
-                          </div>
                           <Navigation
                             id="phone-navigation"
                             onNavigate={closeNavigation}

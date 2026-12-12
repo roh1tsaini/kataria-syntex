@@ -545,8 +545,8 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toBeHidden();
     // Two circles: the pinned navigation toggle at the start edge and Calculator
     // at the end edge, mirroring it. The toggle lives in the shell layer beside
-    // the sliding page, so both hosts are read as one row. Search lives in the
-    // drawer and on the bottom-left circle instead.
+    // the sliding page, so both hosts are read as one row. Search is the
+    // bottom-left circle instead.
     await expect(topHeaderCircles(page)).toHaveCount(2);
     const title = page.getByRole("heading", {
       name: "Raw material",
@@ -742,17 +742,14 @@ for (const mode of ["light", "dark"] as const) {
     await expect(page.locator(".phone-search-surface")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(searchBar).toBeHidden();
-
-    // The drawer's own Search row opens the same page.
-    await menu.click();
-    await drawer.locator("button.shell-search-trigger").click();
-    await expect(drawer).toBeHidden();
-    await expect(searchBar).toBeVisible();
-    await page.getByRole("button", { name: "Exit search" }).click();
-    await expect(searchBar).toBeHidden();
     await expect(menu).toHaveCSS("opacity", "1");
 
+    // Search has one entry point on phone, the bottom-left circle, so the
+    // drawer's list starts on the navigation groups and holds no Search row.
     await menu.click();
+    await expect(
+      drawer.getByRole("button", { name: "Search", exact: true }),
+    ).toHaveCount(0);
     const settingsLink = drawer
       .locator(".shell-sidebar-footer")
       .getByRole("link", { name: "Settings", exact: true });
@@ -1301,12 +1298,12 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".app-shell-col")
       .evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  // The whole phone sidebar body is one scroll container: Search, the groups
-  // and the Settings footer scroll with it, never with the list inside it, so
-  // Settings reaches the viewport instead of being pinned. The drawer's header
-  // sits on the popup above that body, so no row ever slides behind the Close
-  // circle or the company pill, and Calculator is not in the drawer at all: it
-  // left for the phone header's own top-right circle.
+  // The whole phone sidebar body is one scroll container: the groups and the
+  // Settings footer scroll with it, never with the list inside it, so Settings
+  // reaches the viewport instead of being pinned. The drawer's header sits on
+  // the popup above that body, so no row ever slides behind the Close circle or
+  // the company pill, and Calculator is not in the drawer at all: it left for
+  // the phone header's own top-right circle.
   const body = drawer.locator(".shell-drawer-scroll");
   const footer = drawer.locator(".shell-sidebar-footer");
   const settingsLink = footer.getByRole("link", {
@@ -1373,15 +1370,11 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   expect(geometry.bodyScrollPaddingTop).toBeGreaterThan(0);
   expect(geometry.bodyScrollPaddingTop).toBeLessThan(geometry.headerHeight - 1);
 
-  // Scrolling back up to Search lands at the very top of the list again: the
-  // trigger's wrapper starts the body's own scroll range.
-  const search = drawer.getByRole("button", { name: "Search", exact: true });
-  await expect(search).toBeVisible();
-  const searchWrap = drawer.locator(".shell-search-trigger-wrap");
-  await expect(searchWrap).toHaveCount(1);
-  await searchWrap.evaluate((element) =>
-    element.scrollIntoView({ block: "start" }),
-  );
+  // Scrolling back up to the list's first row lands at the very top of the
+  // body again: the grouped navigation starts the body's own scroll range.
+  const top = drawer.locator(".shell-navigation");
+  await expect(top).toHaveCount(1);
+  await top.evaluate((element) => element.scrollIntoView({ block: "start" }));
   await expect
     .poll(() => body.evaluate((element) => Math.round(element.scrollTop)))
     .toBe(0);

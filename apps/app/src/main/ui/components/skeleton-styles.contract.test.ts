@@ -1937,9 +1937,9 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "[data-swipe-dismiss]",
   );
 
-  // The wrapper holds the whole scroll body in one column: the Search row, the
-  // navigation and the Settings footer. It carries no transform of its own, so
-  // the body scrolls every row in one movement.
+  // The wrapper holds the whole scroll body in one column: the navigation and
+  // the Settings footer. It carries no transform of its own, so the body
+  // scrolls every row in one movement.
   const content = ruleBlock(shell, ".shell-drawer-content {");
   expect(tight(content), "the wrapper is one full-height column").toBe(
     ".shell-drawer-content{display:flex;flex-shrink:0;flex-direction:column;min-height:100%;}",

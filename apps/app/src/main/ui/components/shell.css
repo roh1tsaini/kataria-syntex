@@ -727,13 +727,13 @@
 .shell-nav-drawer .shell-sidebar-footer {
   background: var(--sidebar);
 }
-/* The wrapper holds the Search row, the navigation and the Settings footer. A
-   minimum height of the body's own keeps the footer at the bottom edge when the
-   items fit, while taller content pushes the wrapper past that height, and the
-   wrapper never shrinks back to the body's height, so the scroll range always
-   covers every row and the body scrolls the whole list in one movement. It
-   carries no transform, so the popup's width is always the closed offset the
-   swipe area measures. */
+/* The wrapper holds the navigation and the Settings footer. A minimum height of
+   the body's own keeps the footer at the bottom edge when the items fit, while
+   taller content pushes the wrapper past that height, and the wrapper never
+   shrinks back to the body's height, so the scroll range always covers every
+   row and the body scrolls the whole list in one movement. It carries no
+   transform, so the popup's width is always the closed offset the swipe area
+   measures. */
 .shell-drawer-content {
   display: flex;
   flex-shrink: 0;
@@ -2372,16 +2372,13 @@
   .page-title {
     font-size: var(--text-page);
   }
-  /* Search aligns with the navigation rows and the footer, not with the wide
-     sidebar's tighter `--surface-padding`, so the trigger's box shares one
-     start and end edge with every row beneath it. */
-  .shell-nav-drawer .shell-search-trigger-wrap {
-    padding-inline: max(var(--space-grid), var(--safe-area-inset-left))
-      var(--space-grid);
-  }
+  /* The list starts one `--space-grid` step below the header, so its first
+     label never touches the Close circle, and it aligns with the footer rather
+     than the wide sidebar's tighter `--surface-padding`: every row shares one
+     start and end edge. */
   .shell-nav-drawer .shell-navigation {
     gap: var(--space-group);
-    padding: 0 var(--space-grid) var(--space-grid)
+    padding: var(--space-grid) var(--space-grid) var(--space-grid)
       max(var(--space-grid), var(--safe-area-inset-left));
   }
   .shell-nav-drawer .shell-section-label {

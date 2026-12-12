@@ -404,27 +404,26 @@ test("the boot shell spends its phone header on two circles and one bottom searc
   expect(host).toContain('aria-label="Search"');
   expect(host).toContain("disabled");
 
-  // The drawer's whole-app search trigger is the loaded shell's, right under
-  // the drawer's own top row and without a desktop key cap.
+  // The phone's one Search entry point is that bottom circle: the drawer holds
+  // navigation and Settings, so a second trigger never appears anywhere in it
+  // and the touch layout never shows the desktop Ctrl K cap.
   const shell = readSource("app-shell.tsx");
   const drawerHeader = shell.indexOf('className="shell-drawer-header"');
-  const drawerSearch = shell.indexOf(
-    'className="shell-search-trigger"',
-    drawerHeader,
-  );
   const drawerNavigation = shell.indexOf('id="phone-navigation"', drawerHeader);
+  // The popup's own closing tag bounds the drawer: its markup ends there.
+  const drawerEnd = shell.indexOf("</Drawer.Popup>", drawerHeader);
   expect(drawerHeader).toBeGreaterThan(0);
-  expect(drawerSearch, "the drawer keeps a search trigger").toBeGreaterThan(
-    drawerHeader,
+  expect(
+    drawerNavigation,
+    "the drawer keeps its grouped navigation",
+  ).toBeGreaterThan(drawerHeader);
+  expect(drawerEnd, "the drawer keeps its popup").toBeGreaterThan(
+    drawerNavigation,
   );
   expect(
-    drawerSearch,
-    "the drawer trigger sits above the grouped navigation",
-  ).toBeLessThan(drawerNavigation);
-  expect(
-    shell.slice(drawerSearch, drawerNavigation),
-    "a touch drawer never shows the desktop Ctrl K cap",
-  ).not.toContain("<kbd>");
+    shell.slice(drawerHeader, drawerEnd),
+    "the phone drawer holds no Search row",
+  ).not.toContain("shell-search-trigger");
 });
 
 test("boot and the loaded shell paint the same three-column phone header row", () => {

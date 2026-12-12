@@ -581,8 +581,8 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   });
   await expect(topic).toHaveAttribute("data-visible", "true");
   // Hidden header chrome leaves no blurred layer behind open Search. The
-  // register's Search moved to the drawer and the bottom-left circle, so the
-  // header holds only its navigation and Calculator circles.
+  // register's Search moved to the bottom-left circle, so the header holds only
+  // its navigation and Calculator circles.
   await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
