@@ -6,10 +6,11 @@ import { expect, test, type Page } from "@playwright/test";
  * `useFormFactor` holds its presentation swap until an unresolved save
  * settles, so the shell keeps its save controller. The CSS never waits:
  * `@media (width < 768px)` re-anchors `.ui-form-dialog` and `.ui-alert-dialog`
- * at the bottom edge on the first frame. These checks step the real exit and
- * enter transitions to fixed points, so the travel below is measured on
- * painted frames: a held marker would slide a centered wide dialog up from
- * below, or drop the travel from an island the CSS has already re-anchored.
+ * at the bottom edge on the first frame. These checks capture the real exit
+ * and enter transitions in the commit that starts them, so the travel below is
+ * read at an exact point of real motion whatever frame the runner samples: a
+ * held marker would slide a centered wide dialog up from below, or drop the
+ * travel from an island the CSS has already re-anchored.
  * The field action sheet stays at the bottom at every width, so it must keep
  * its travel on a wide layout too.
  */
@@ -159,44 +160,69 @@ function closeSide(page: Page) {
     });
 }
 
-/** Reads the popup at the end of the exit it is running right now. */
+/**
+ * Reads the popup at the end of the exit its close starts.
+ *
+ * The close commit and the transitions it starts land in one microtask, so the
+ * exit is taken there, ahead of any frame. Polling frames instead races the
+ * exit: one frame that takes longer than its 120ms leaves the same transitions
+ * finished before the next read, and `getAnimations()` then answers nothing
+ * beside a popup that is already gone. That reads like a missing exit but is
+ * only a lost sample, so the transitions are paused and stepped to their own
+ * end in that task and the end reads from them, whatever the frame pacing.
+ */
 async function exitEnd(page: Page, kind: Kind): Promise<Frame> {
   return page.evaluate(
     async ({ surfaceSelector, scrimSelector }) => {
       const roundTo = (value: number) => Math.round(value * 10) / 10;
-      const tick = () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
       const toggle = document.querySelector<HTMLButtonElement>(
         '[data-testid="toggle"]',
       );
       if (!toggle) throw new Error("The fixture has no toggle.");
+
+      type Exit = {
+        element: HTMLElement;
+        surfaceAnimations: Animation[];
+        scrimAnimations: Animation[];
+      };
+      const taken = new Promise<Exit | null>((resolve) => {
+        let deadline = 0;
+        const observer = new MutationObserver(() => {
+          const element = document.querySelector<HTMLElement>(surfaceSelector);
+          if (!element?.hasAttribute("data-ending-style")) return;
+          const scrim = document.querySelector<HTMLElement>(scrimSelector);
+          const surfaceAnimations = element.getAnimations();
+          const scrimAnimations = scrim?.getAnimations() ?? [];
+          observer.disconnect();
+          clearTimeout(deadline);
+          // Pause before a frame can run the exit, so its end stays readable.
+          for (const animation of [...surfaceAnimations, ...scrimAnimations]) {
+            animation.pause();
+          }
+          resolve({ element, surfaceAnimations, scrimAnimations });
+        });
+        observer.observe(document.documentElement, {
+          attributes: true,
+          subtree: true,
+          attributeFilter: ["data-ending-style"],
+        });
+        deadline = window.setTimeout(() => {
+          observer.disconnect();
+          resolve(null);
+        }, 5_000);
+      });
+
       toggle.click();
+      const exit = await taken;
+      if (!exit) throw new Error("The popup never started leaving.");
 
-      let element: HTMLElement | null = null;
-      for (let attempt = 0; attempt < 240; attempt += 1) {
-        const candidate = document.querySelector<HTMLElement>(surfaceSelector);
-        if (candidate?.hasAttribute("data-ending-style")) {
-          element = candidate;
-          break;
-        }
-        await tick();
-      }
-      if (!element) throw new Error("The popup never started leaving.");
-
-      const scrim = document.querySelector<HTMLElement>(scrimSelector);
-      const surfaceAnimations = element.getAnimations();
-      const scrimAnimations = scrim?.getAnimations() ?? [];
+      const { element, surfaceAnimations, scrimAnimations } = exit;
       const allAnimations = [...surfaceAnimations, ...scrimAnimations];
-      // Pause before stepping, so no transition ends and unmounts the popup
-      // before the frame is read.
+      // Step the paused exit to its own end: this is the frame the checks read.
       for (const animation of allAnimations) {
-        animation.pause();
         const end = animation.effect?.getComputedTiming().endTime;
         if (typeof end === "number") animation.currentTime = end;
       }
-      await tick();
 
       const styles = getComputedStyle(element);
       const matrix =
@@ -227,43 +253,63 @@ async function exitEnd(page: Page, kind: Kind): Promise<Frame> {
   );
 }
 
-/** Reads the popup on the first frame of the enter it is starting now. */
+/**
+ * Reads the popup at the start of the enter it is starting now.
+ *
+ * Base UI mounts the popup with `data-starting-style` and drops it a frame
+ * later, which is the style change the enter transitions start from. Taking
+ * them in that microtask holds the first frame of the enter, so the sample does
+ * not depend on a frame landing inside the 220ms travel.
+ */
 async function enterStart(page: Page, kind: Kind): Promise<Frame> {
   return page.evaluate(
     async ({ surfaceSelector, scrimSelector }) => {
       const roundTo = (value: number) => Math.round(value * 10) / 10;
-      const tick = () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
       const toggle = document.querySelector<HTMLButtonElement>(
         '[data-testid="toggle"]',
       );
       if (!toggle) throw new Error("The fixture has no toggle.");
+
+      type Enter = {
+        element: HTMLElement;
+        surfaceAnimations: Animation[];
+        scrimAnimations: Animation[];
+      };
+      const taken = new Promise<Enter | null>((resolve) => {
+        let deadline = 0;
+        const observer = new MutationObserver(() => {
+          const element = document.querySelector<HTMLElement>(surfaceSelector);
+          // The mount itself sets the attribute; the removal starts the enter.
+          if (!element || element.hasAttribute("data-starting-style")) return;
+          const scrim = document.querySelector<HTMLElement>(scrimSelector);
+          const surfaceAnimations = element.getAnimations();
+          const scrimAnimations = scrim?.getAnimations() ?? [];
+          observer.disconnect();
+          clearTimeout(deadline);
+          for (const animation of [...surfaceAnimations, ...scrimAnimations]) {
+            animation.pause();
+          }
+          resolve({ element, surfaceAnimations, scrimAnimations });
+        });
+        observer.observe(document.documentElement, {
+          attributes: true,
+          subtree: true,
+          attributeFilter: ["data-starting-style"],
+        });
+        deadline = window.setTimeout(() => {
+          observer.disconnect();
+          resolve(null);
+        }, 5_000);
+      });
+
       toggle.click();
+      const enter = await taken;
+      if (!enter) throw new Error("The popup never started entering.");
 
-      let element: HTMLElement | null = null;
-      let surfaceAnimations: Animation[] = [];
-      for (let attempt = 0; attempt < 240 && !element; attempt += 1) {
-        const candidate = document.querySelector<HTMLElement>(surfaceSelector);
-        const running = candidate?.getAnimations() ?? [];
-        if (candidate && running.length) {
-          element = candidate;
-          surfaceAnimations = running;
-          break;
-        }
-        await tick();
-      }
-      if (!element) throw new Error("The popup never started entering.");
-
-      const scrim = document.querySelector<HTMLElement>(scrimSelector);
-      const scrimAnimations = scrim?.getAnimations() ?? [];
+      const { element, surfaceAnimations, scrimAnimations } = enter;
       const allAnimations = [...surfaceAnimations, ...scrimAnimations];
-      for (const animation of allAnimations) {
-        animation.pause();
-        animation.currentTime = 0;
-      }
-      await tick();
+      // Hold the enter at its own start: this is the frame the checks read.
+      for (const animation of allAnimations) animation.currentTime = 0;
 
       const styles = getComputedStyle(element);
       const matrix =
