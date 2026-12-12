@@ -137,11 +137,11 @@ export function CalculatorPanel({
       inert={!open}
       data-calculator-scope="floating"
     >
-      <header className="calculator-panel-header">
-        <h2>
+      <header className="calculator-chrome calculator-panel-header">
+        <h2 className="calculator-chrome-heading">
           <button
             type="button"
-            className="calculator-panel-move"
+            className="calculator-panel-move calculator-chrome-title"
             aria-describedby={moveHint}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
             onPointerDown={startDrag}

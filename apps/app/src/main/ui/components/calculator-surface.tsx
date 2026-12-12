@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -107,7 +106,7 @@ function hasTextSelection(): boolean {
 /** Advance widths in em for the result's tabular figures, separators and minus,
  *  so a long value uses the display's full width instead of a character count.
  *  The margin leaves room for the whole-pixel glyph advances a small size
- *  rounds up, which is what keeps the widest value inside the display card. */
+ *  rounds up, which is what keeps the widest value inside the display band. */
 function readoutWidth(value: string): number {
   let width = 0;
   for (const glyph of value) {
@@ -236,7 +235,7 @@ export function CalculatorSurface(): ReactNode {
           <Button
             variant="ghost"
             size="xs"
-            shape="capsule"
+            shape="control"
             className="calculator-copy"
             data-copied={feedback?.copied ? "" : undefined}
             disabled={Boolean(state.error)}
@@ -306,7 +305,7 @@ export function CalculatorSurface(): ReactNode {
                     ? "secondary"
                     : "outline"
               }
-              shape="capsule"
+              shape="control"
               className="calculator-key"
               data-calculator-key
               data-key-value={key}
@@ -361,7 +360,6 @@ function CalculatorHistory({
   // The tape is the calculator's one upright scroller, so it states its own
   // edge fade through the ref its plays and reveals already hold.
   useScrollEdgeFade(tape);
-  const headingId = useId();
   const newest = history[0]?.id;
   // Entries already present when the calculator opens appear without motion.
   const [openedWith] = useState(newest ?? 0);
@@ -373,26 +371,27 @@ function CalculatorHistory({
   }, [newest]);
 
   return (
-    <section className="calculator-history" aria-labelledby={headingId}>
-      <div className="calculator-history-heading">
-        <h2 id={headingId}>History</h2>
-        {history.length > 0 && (
-          <Button
-            variant="ghost"
-            size="xs"
-            shape="capsule"
-            aria-label="Clear history"
-            onClick={onClear}
-          >
-            Clear
-          </Button>
-        )}
-      </div>
+    // The tape carries its own name instead of a heading label: its band holds
+    // the Clear action, or the one quiet line that says the tape is empty.
+    <section className="calculator-history" aria-label="History">
       {history.length === 0 ? (
         <p className="calculator-history-empty">
           Finished calculations appear here.
         </p>
       ) : (
+        <div className="calculator-history-bar">
+          <Button
+            variant="ghost"
+            size="xs"
+            shape="control"
+            aria-label="Clear history"
+            onClick={onClear}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
+      {history.length > 0 && (
         <ol ref={tape} className="calculator-tape scroll-edge-fade-y">
           {[...history].reverse().map(({ id, expression, result }) => {
             const value = formatCalculatorValue(result);
@@ -401,7 +400,7 @@ function CalculatorHistory({
                 <Button
                   variant="ghost"
                   size="xs"
-                  shape="capsule"
+                  shape="control"
                   className="calculator-tape-item"
                   // Name what tapping does, not just what the row holds; the
                   // tooltip alone never reaches a screen reader.

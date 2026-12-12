@@ -14,8 +14,8 @@ function closeButton(dialog: Locator, phone: boolean) {
   });
 }
 
-// Every keypad key, with the circle geometry, role layer and glyph bounds
-// that the restyle promises. Geometry is read live, never assumed.
+// Every keypad key, with the soft-square corners, role layer and glyph bounds
+// each key keeps. Geometry is read live, never assumed.
 async function keyMetrics(dialog: Locator) {
   return dialog.evaluate((element) => {
     const probe = document.createElement("span");
@@ -47,6 +47,14 @@ async function keyMetrics(dialog: Locator) {
     });
     const display = element.querySelector(".calculator-display");
     const keypad = element.querySelector(".calculator-keypad");
+    // The corner radius the stylesheet asks for, read from a key so the
+    // assertion pins the token rather than any radius the box could accept.
+    const firstKey = element.querySelector("[data-calculator-key]");
+    const keyRadius = firstKey
+      ? Number.parseFloat(
+          getComputedStyle(firstKey).getPropertyValue("--calc-key-radius"),
+        )
+      : 0;
     return {
       dialog: bounds(element.getBoundingClientRect()),
       display: display ? bounds(display.getBoundingClientRect()) : null,
@@ -83,15 +91,18 @@ async function keyMetrics(dialog: Locator) {
           };
         },
       ),
+      keyRadius,
     };
   });
 }
 
-// App-native capsule keys: pill-rounded (`--radius-full`) touch targets whose
-// glyphs sit inside each key at every width, text scale and color scheme.
-function expectCapsuleKeys(
-  keys: Awaited<ReturnType<typeof keyMetrics>>["keys"],
-) {
+// App-native instrument keys: soft squares on one grid (`--shape-lg` corners,
+// never a capsule) whose glyphs sit inside each key at every width, text scale
+// and color scheme.
+function expectSoftSquareKeys({
+  keys,
+  keyRadius,
+}: Awaited<ReturnType<typeof keyMetrics>>) {
   expect(keys).toHaveLength(20);
   for (const key of keys) {
     expect(
@@ -103,9 +114,13 @@ function expectCapsuleKeys(
       `${key.role} key meets touch height`,
     ).toBeGreaterThanOrEqual(44);
     expect(
+      Math.abs(key.radius - keyRadius),
+      `${key.role} key keeps the soft-square radius token`,
+    ).toBeLessThanOrEqual(1);
+    expect(
       key.radius,
-      `${key.role} key is capsule-rounded`,
-    ).toBeGreaterThanOrEqual(key.height / 2 - 0.5);
+      `${key.role} key keeps soft-square corners`,
+    ).toBeLessThan(key.height / 2 - 4);
     expect(key.glyph.length, `${key.role} key draws a glyph`).toBeGreaterThan(
       0,
     );
@@ -168,6 +183,161 @@ async function openCalculator(page: Page, phone: boolean) {
   const dialog = calculator(page);
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** Header chrome shared by both presentations. The close circle's hitbox, its
+ *  glyph and the title are read live beside the keypad edge that owns the
+ *  content column, so a misplaced cross fails on measured numbers rather than
+ *  on a guess about the CSS that paints it. */
+async function headerMetrics(dialog: Locator) {
+  return dialog.evaluate((element) => {
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const box = (rect: DOMRect) => ({
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      width: rect.width,
+      height: rect.height,
+    });
+    const style = getComputedStyle(element);
+    const token = (name: string) =>
+      Number.parseFloat(style.getPropertyValue(name)) || 0;
+    const frame = element.getBoundingClientRect();
+    const header = element.querySelector<HTMLElement>(
+      ".calculator-header, .calculator-panel-header",
+    );
+    const title = element.querySelector<HTMLElement>(
+      "[data-slot='dialog-title'], .calculator-panel-move span",
+    );
+    const close = element.querySelector<HTMLElement>(
+      "[data-slot='dialog-close'], .calculator-panel-header [aria-label='Close Calculator']",
+    );
+    const keypad = element.querySelector<HTMLElement>(".calculator-keypad");
+    const glyph = close?.querySelector("svg");
+    if (!header || !title || !close || !keypad || !glyph)
+      throw new Error("The calculator header is incomplete.");
+    const headerBox = header.getBoundingClientRect();
+    const titleBox = title.getBoundingClientRect();
+    const closeBox = close.getBoundingClientRect();
+    const keypadBox = keypad.getBoundingClientRect();
+    const glyphBox = glyph.getBoundingClientRect();
+    return {
+      frame: box(frame),
+      header: box(headerBox),
+      title: box(titleBox),
+      close: box(closeBox),
+      glyph: box(glyphBox),
+      keypad: box(keypadBox),
+      closeRadius:
+        Number.parseFloat(getComputedStyle(close).borderTopLeftRadius) || 0,
+      ringOutset: token("--focus-outline-w") + token("--focus-outline-offset"),
+      smallestGutter: token("--space-2"),
+      center: {
+        closeX: round(closeBox.left + closeBox.width / 2),
+        closeY: round(closeBox.top + closeBox.height / 2),
+        glyphX: round(glyphBox.left + glyphBox.width / 2),
+        glyphY: round(glyphBox.top + glyphBox.height / 2),
+        titleY: round(titleBox.top + titleBox.height / 2),
+      },
+      inset: {
+        closeTop: round(closeBox.top - frame.top),
+        closeRight: round(frame.right - closeBox.right),
+        keypadRight: round(frame.right - keypadBox.right),
+      },
+    };
+  });
+}
+
+/** One round hitbox whose cross sits on its centre and on the title's line,
+ *  with the whole title and circle inside the header band at every text size. */
+function expectHeaderLine(metrics: Awaited<ReturnType<typeof headerMetrics>>) {
+  expect(
+    Math.abs(metrics.close.width - metrics.close.height),
+    "the close hitbox is a circle",
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    metrics.closeRadius,
+    "the close hitbox is round",
+  ).toBeGreaterThanOrEqual(metrics.close.height / 2 - 0.5);
+  expect(
+    Math.abs(metrics.center.glyphX - metrics.center.closeX),
+    "the cross sits on the hitbox's centre",
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(metrics.center.glyphY - metrics.center.closeY),
+    "the cross sits on the hitbox's centre",
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(metrics.center.closeY - metrics.center.titleY),
+    "the close shares the title's line",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    metrics.title.top,
+    "the title stays inside the header",
+  ).toBeGreaterThanOrEqual(metrics.header.top - 0.5);
+  expect(
+    metrics.title.bottom,
+    "the title stays inside the header",
+  ).toBeLessThanOrEqual(metrics.header.bottom + 0.5);
+  expect(
+    metrics.close.top,
+    "the close stays inside the header",
+  ).toBeGreaterThanOrEqual(metrics.header.top - 0.5);
+  expect(
+    metrics.close.bottom,
+    "the close stays inside the header",
+  ).toBeLessThanOrEqual(metrics.header.bottom + 0.5);
+}
+
+/** The floating panel's fit: whether the surface scrolls, the tape band's own
+ *  height, the Clear action's box and the rows that sit wholly in the tape's
+ *  window, all read live against the panel frame. */
+async function panelFit(dialog: Locator) {
+  return dialog.evaluate((element) => {
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const box = (rect: DOMRect) => ({
+      left: round(rect.left),
+      top: round(rect.top),
+      right: round(rect.right),
+      bottom: round(rect.bottom),
+      width: round(rect.width),
+      height: round(rect.height),
+    });
+    const frame = element.getBoundingClientRect();
+    const surface = element.querySelector(".calculator-surface");
+    const history = element.querySelector(".calculator-history");
+    const keypad = element.querySelector(".calculator-keypad");
+    const clear = element.querySelector(".calculator-history-bar .ui-button");
+    const tape = element.querySelector(".calculator-tape");
+    const tapeFrame = tape ? tape.getBoundingClientRect() : null;
+    const rows = tape
+      ? Array.from(tape.querySelectorAll("li"), (item) =>
+          box(item.getBoundingClientRect()),
+        )
+      : [];
+    const fullRows = tapeFrame
+      ? rows.filter(
+          (row) =>
+            row.top >= tapeFrame.top - 1 && row.bottom <= tapeFrame.bottom + 1,
+        )
+      : [];
+    return {
+      frame: box(frame),
+      scrolls: surface ? surface.scrollHeight > surface.clientHeight + 1 : true,
+      keypad: keypad
+        ? {
+            ...box(keypad.getBoundingClientRect()),
+            overflows: keypad.scrollHeight > keypad.clientHeight + 1,
+          }
+        : null,
+      band: history ? round(history.getBoundingClientRect().height) : 0,
+      clear: clear ? box(clear.getBoundingClientRect()) : null,
+      rows: fullRows.length,
+      rowCount: rows.length,
+      newestRow: fullRows.at(-1) ?? null,
+    };
+  });
 }
 
 test("calculator opens from the shell chrome over the current page", async ({
@@ -380,6 +550,80 @@ test("keys typed while the header has focus reach the keypad and Ctrl+C copies",
   await expect(dialog).toBeHidden();
 });
 
+// The close circle is measured against the keypad, which owns the content
+// column in both presentations, and against the band's own top gutter: the
+// island sets a 12px top pad, the panel 12px and 4px in a short window. Live
+// numbers fail a circle that leaves the column or crowds the frame's rounded
+// corner, so a pad that shrinks below the promise cannot pass on a guess.
+for (const textSize of ["100", "150"] as const) {
+  test(`the phone close circle keeps clear of the island edge at ${textSize}% text`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "The phone island owns the close circle's corner");
+    await page.addInitScript((value) => {
+      localStorage.setItem("kataria-text-size.v1", value);
+    }, textSize);
+    await page.goto("/raw-material");
+    const dialog = await openCalculator(page, isMobile);
+    const metrics = await headerMetrics(dialog);
+
+    expectHeaderLine(metrics);
+    expect(
+      metrics.inset.closeTop,
+      "the close keeps a real gutter above it",
+    ).toBeGreaterThanOrEqual(metrics.smallestGutter);
+    expect(
+      metrics.inset.closeTop - metrics.ringOutset,
+      "the close's focus ring stays inside the island",
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      Math.abs(metrics.inset.closeRight - metrics.inset.keypadRight),
+      "the close ends on the keypad's right edge",
+    ).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const textSize of ["100", "150"] as const) {
+  test(`the PC close circle ends on the keypad edge at ${textSize}% text`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "PC windows open the floating panel");
+    await page.addInitScript((value) => {
+      localStorage.setItem("kataria-text-size.v1", value);
+    }, textSize);
+    await page.goto("/raw-material");
+    const dialog = await openCalculator(page, isMobile);
+    const roomy = await headerMetrics(dialog);
+    // A 1366x768 laptop at 150% shows 911x512, where the panel trims its own
+    // chrome; the close must end on the keypad edge in both windows.
+    await page.setViewportSize({ width: 911, height: 512 });
+    const short = await headerMetrics(dialog);
+    // The roomy band keeps the 12px top gutter the shared header pad sets; the
+    // short window keeps a 4px pad. Both are stated as the promise the CSS
+    // makes, so a shrunk pad fails here instead of passing on the ring alone.
+    for (const [windowName, metrics, topPad] of [
+      ["the roomy window", roomy, 12],
+      ["the short window", short, 4],
+    ] as const) {
+      expectHeaderLine(metrics);
+      expect(
+        metrics.inset.closeTop,
+        `the close keeps the ${topPad}px top gutter of ${windowName}`,
+      ).toBeGreaterThanOrEqual(topPad);
+      expect(
+        Math.abs(metrics.inset.closeRight - metrics.inset.keypadRight),
+        `the close ends on the keypad's right edge in ${windowName}`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        metrics.inset.closeTop - metrics.ringOutset,
+        `the close's ring never crosses the panel frame edge in ${windowName}`,
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
+
 test("history fills from the bottom without resizing the calculator", async ({
   page,
   isMobile,
@@ -576,6 +820,128 @@ for (const size of [
   });
 }
 
+// A touchscreen laptop at 150% zoom shows a 911x512 window whose primary
+// pointer is coarse, so every control rises to 44px and the panel has to hold
+// five key rows, the display and one readable tape row without scrolling the
+// surface. The block adds touch to the wide project's window only.
+test.describe("the touchscreen panel at 911x512", () => {
+  test.use({ viewport: { width: 911, height: 512 }, hasTouch: true });
+
+  test("keeps the whole keypad and one tape entry inside the panel", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "A touchscreen window is a wide layout");
+    await page.goto("/raw-material");
+    // The compact rule is keyed off a coarse primary pointer, so the context
+    // states that it really reports one instead of running as a mouse.
+    expect(
+      await page.evaluate(() => ({
+        coarse: matchMedia("(pointer: coarse)").matches,
+        hover: matchMedia("(hover: none)").matches,
+      })),
+      "the context reports a coarse pointer",
+    ).toEqual({ coarse: true, hover: true });
+
+    const openSidebar = page.getByRole("button", {
+      name: "Open sidebar",
+      exact: true,
+    });
+    const sidebarCalculator = page
+      .getByRole("complementary", { name: "Sidebar", exact: true })
+      .getByRole("button", { name: "Calculator", exact: true });
+    await expect(openSidebar.or(sidebarCalculator)).toBeVisible();
+    if (!(await sidebarCalculator.isVisible())) await openSidebar.click();
+    const dialog = await openCalculator(page, isMobile);
+
+    const empty = await panelFit(dialog);
+    expect(empty.scrolls, "the surface never scrolls at 100% text").toBe(false);
+    expect(empty.rowCount, "an empty tape holds no row").toBe(0);
+    expect(empty.clear, "an empty tape offers no Clear").toBeNull();
+
+    await page.keyboard.type("1+1=");
+    const filled = await panelFit(dialog);
+    expect(filled.scrolls, "one finished sum still fits the surface").toBe(
+      false,
+    );
+    expect(filled.band, "the band keeps its height once an entry lands").toBe(
+      empty.band,
+    );
+    expect(filled.rows, "one tape entry reads in full").toBe(1);
+    expect(filled.clear, "Clear appears with the entry").not.toBeNull();
+
+    const metrics = await keyMetrics(dialog);
+    const { dialog: frame, keys, keypad, display } = metrics;
+    expect(keys).toHaveLength(20);
+    for (const key of keys) {
+      expect(
+        key.height,
+        `${key.role} key keeps its touch height`,
+      ).toBeGreaterThanOrEqual(44);
+      expect(
+        key.width,
+        `${key.role} key keeps its touch width`,
+      ).toBeGreaterThanOrEqual(44);
+      expect(
+        key.top,
+        `${key.role} key stays in the panel`,
+      ).toBeGreaterThanOrEqual(frame.top - 1);
+      expect(
+        key.bottom,
+        `${key.role} key stays in the panel`,
+      ).toBeLessThanOrEqual(frame.bottom + 1);
+      expect(
+        key.left,
+        `${key.role} key stays in the panel`,
+      ).toBeGreaterThanOrEqual(frame.left - 1);
+      expect(
+        key.right,
+        `${key.role} key stays in the panel`,
+      ).toBeLessThanOrEqual(frame.right + 1);
+    }
+    expectSoftSquareKeys(metrics);
+    expect(display, "the display is drawn").not.toBeNull();
+    expect(keypad, "the keypad is drawn").not.toBeNull();
+    if (!display || !keypad || !filled.clear || !filled.newestRow) return;
+    expect(keypad.overflows, "the keypad keeps its own box").toBe(false);
+    expect(
+      display.top,
+      "the display stays in the panel",
+    ).toBeGreaterThanOrEqual(frame.top - 1);
+    expect(
+      display.bottom,
+      "the display stays in the panel",
+    ).toBeLessThanOrEqual(frame.bottom + 1);
+    expect(
+      Math.abs(keypad.right - display.right),
+      "the keys and the display share one right edge",
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(filled.clear.right - keypad.right),
+      "Clear ends on the keypad's right edge",
+    ).toBeLessThanOrEqual(1);
+    expect(
+      filled.newestRow.right,
+      "the entry ends beside Clear, never under it",
+    ).toBeLessThan(filled.clear.left);
+
+    const header = await headerMetrics(dialog);
+    expectHeaderLine(header);
+    expect(
+      header.inset.closeTop,
+      "the close keeps a 6px top pad plus the panel border",
+    ).toBeGreaterThanOrEqual(6);
+    expect(
+      header.inset.closeTop - header.ringOutset,
+      "the close's ring stays inside the panel",
+    ).toBeGreaterThan(0);
+    expect(
+      Math.abs(header.inset.closeRight - header.inset.keypadRight),
+      "the close ends on the keypad's right edge",
+    ).toBeLessThanOrEqual(1);
+  });
+});
+
 test("dragging the PC panel keeps its gap to the window edge", async ({
   page,
   isMobile,
@@ -711,7 +1077,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     const metrics = await keyMetrics(dialog);
     expect(metrics.keypad?.overflows).toBe(false);
-    expectCapsuleKeys(metrics.keys);
+    expectSoftSquareKeys(metrics);
     for (const key of metrics.keys) {
       expect(key.width).toBeGreaterThanOrEqual(isMobile ? 48 : 44);
       expect(key.height).toBeGreaterThanOrEqual(48);
@@ -720,22 +1086,17 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`${colorScheme} keypad keeps capsule geometry, aligned edges and role colors`, async ({
+  test(`${colorScheme} keypad keeps soft-square geometry, aligned edges and role colors`, async ({
     page,
     isMobile,
   }) => {
     await page.emulateMedia({ colorScheme });
     await page.goto("/raw-material");
     const dialog = await openCalculator(page, isMobile);
-    const {
-      keys,
-      tokens,
-      display,
-      keypad,
-      dialog: frame,
-    } = await keyMetrics(dialog);
+    const metrics = await keyMetrics(dialog);
+    const { keys, tokens, display, keypad, dialog: frame } = metrics;
 
-    expectCapsuleKeys(keys);
+    expectSoftSquareKeys(metrics);
     expect(display).not.toBeNull();
     expect(keypad).not.toBeNull();
     if (!display || !keypad) return;

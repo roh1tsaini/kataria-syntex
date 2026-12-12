@@ -1,28 +1,23 @@
-/* A flexible history tape, a recessed readout and capsule keys shared by
-   the calculator dialog and the floating panel. */
+/* One precision instrument: a tape, a readout and a key grid shared by the
+   calculator dialog and the floating panel. The two presentations set only
+   the gutter, so the title, the close circle, the numbers and the keys all
+   end on the same right edge. */
 
 .calculator-surface {
   --calc-key-h: calc(var(--control-h-lg) + var(--space-1));
   --calc-key-gap: var(--space-2);
+  /* Soft-square keys: one step rounder than a swatch, never a capsule. */
+  --calc-key-radius: var(--shape-lg);
   --calc-readout-max: min(2.875rem, calc(var(--text-title) * 2.2));
   --calc-tape-row: max(
     var(--control-h-sm),
     var(--touch-min),
-    calc(var(--text-control-sm) * 1.375 + var(--space-2))
+    calc(var(--text-body) * 1.5 + var(--space-2) + 2 * var(--border-w))
   );
-  /* The tape keeps two rows on an ordinary screen and one on a short one,
-     whether it is empty or full, so finishing a calculation never resizes the
-     calculator. The heading line is included so the tape window itself keeps
-     its rows; its Clear control sets the height when a touch screen gives that
-     control the full target. */
-  --calc-history-clear: var(--control-h-sm);
-  --calc-history-head: calc(
-    max(calc(var(--text-dense) * 1.4), var(--calc-history-clear)) +
-      var(--space-1)
-  );
-  --calc-history-h: calc(
-    var(--calc-tape-row) * 2 + var(--space-1) + var(--calc-history-head)
-  );
+  /* Two tape rows on an ordinary screen and one on a short one, whether the
+     tape is empty or full, so finishing a calculation never resizes the
+     calculator. */
+  --calc-tape-rows: 2;
   /* Digits use `--sliding-thumb` so they read cleanly elevated above both the
      light and dark `--popover` surfaces. */
   --calc-digit-surface: var(--sliding-thumb);
@@ -51,97 +46,121 @@
   grid-template-columns: minmax(0, 1fr);
   /* The keypad takes every spare pixel, so tall windows grow the keys instead
      of leaving a gap under them. */
-  grid-template-rows: var(--calc-history-h) auto minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0;
   box-sizing: border-box;
   min-block-size: 0;
   min-inline-size: 0;
+  /* A settled body under the frosted header: on the wide panel's glass the
+     numbers and keys keep a clean surface, and on the opaque island the fill
+     is the island's own color. */
+  background: color-mix(in srgb, var(--popover) 90%, transparent);
   overflow: auto;
   overscroll-behavior: contain;
   font-size: var(--text-body);
 }
 
-/* Short windows trade key height and history space to keep the keys in reach. */
+/* Short windows trade tape rows and key height to keep the keys in reach. */
 @media (height < 680px) {
   .calculator-surface {
+    --calc-tape-rows: 1;
     --calc-key-h: max(var(--touch-min), var(--control-h-lg));
-    --calc-key-gap: var(--space-1);
-    --calc-history-h: calc(
-      var(--calc-tape-row) + var(--space-1) + var(--calc-history-head)
-    );
-    gap: var(--space-1);
   }
 }
 
-/* History tape */
+/* The header band. Both presentations wear it, so the close circle centres on
+   the title's axis and ends on the same right edge as the numbers and keys. */
+.calculator-chrome {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-3) var(--calculator-gutter, var(--space-4))
+    var(--space-2);
+  border-block-end: var(--border-w) solid var(--border);
+}
+
+.calculator-chrome-heading {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* The drag handle and the title button keep the header's height without
+   raising the band above the close circle. */
+.calculator-chrome-title {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-h-sm);
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-heading);
+  text-align: start;
+}
+
+/* History tape: a control rail and two tape rows, no card and no heading
+   label. The rail holds Clear alone and keeps its height when the tape is
+   empty, so the display never moves. */
 .calculator-history {
+  --calc-rail-h: var(--control-h-sm);
+  --calc-tape-pad: var(--focus-room);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: var(--calc-rail-h) minmax(0, 1fr);
   gap: var(--space-1);
+  block-size: calc(
+    var(--calc-rail-h) + var(--space-1) + var(--calc-tape-row) *
+      var(--calc-tape-rows) + var(--calc-tape-pad) * 2
+  );
   min-block-size: 0;
   min-inline-size: 0;
 }
 
-.calculator-history-heading,
-.calculator-display-top {
+.calculator-history-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1-5) var(--space-2);
+  justify-content: flex-end;
+  gap: var(--space-1);
   min-inline-size: 0;
 }
 
-.calculator-history-heading > h2 {
-  min-inline-size: 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  font-weight: 500;
-}
-
-.calculator-history-heading > .ui-button,
-.calculator-display-top > .ui-button {
+.calculator-history-bar > .ui-button {
   flex-shrink: 0;
   white-space: nowrap;
+  border-radius: var(--calc-key-radius);
 }
 
-/* Copy and Clear stay compact for a mouse, but a touch screen gets the same
-   reach as every other control even where the wide layout keeps the small
-   size token. */
-@media (pointer: coarse) {
-  .calculator-surface {
-    --calc-history-clear: var(--touch-min);
-  }
-
-  .calculator-history-heading > .ui-button,
-  .calculator-display-top > .ui-button {
-    min-block-size: var(--touch-min);
-  }
-}
-
-/* One quiet line at the start of the tape window, matching the app's other
-   empty lists instead of a floating placeholder card. */
+/* One quiet line where the entries will fill in: the band keeps its height, so
+   the first finished sum never resizes the calculator. Enlarged text wraps
+   inside the band instead of widening it. */
 .calculator-history-empty {
-  display: flex;
-  align-items: center;
+  grid-row: 1 / -1;
   align-self: center;
   justify-self: stretch;
+  min-inline-size: 0;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .calculator-tape {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
   min-block-size: 0;
-  margin: calc(-1 * var(--focus-room));
-  padding: var(--focus-room);
+  margin-inline: calc(-1 * var(--calc-tape-pad));
+  padding: var(--calc-tape-pad);
   overflow: auto;
   overscroll-behavior: contain;
-  scroll-padding-block: var(--focus-room);
+  scroll-padding-block: var(--calc-tape-pad);
+  /* The edge fade is the scroll affordance: a scrollbar that takes width would
+     pull every row off the right edge the display and the keys share. */
+  scrollbar-width: none;
+}
+
+.calculator-tape::-webkit-scrollbar {
+  display: none;
 }
 
 /* Short history sits at the bottom, next to the display it feeds. */
@@ -166,14 +185,20 @@
 }
 
 .calculator-tape > li > .calculator-tape-item {
+  /* One printed line: the two figures share a baseline, centred in the row. */
   display: grid;
+  /* The result column shrinks with the row and ellipsizes, so a long value
+     never pushes either figure past the shared right edge. */
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-content: center;
+  align-items: baseline;
   inline-size: 100%;
-  min-block-size: var(--calc-tape-row);
-  gap: var(--space-3);
-  padding-inline: var(--space-3);
-  text-align: start;
-  font-variant-numeric: tabular-nums;
+  block-size: var(--calc-tape-row);
+  gap: var(--space-1-5);
+  padding-inline: 0;
+  border-radius: var(--shape-md);
+  text-align: end;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .calculator-expression {
@@ -188,24 +213,40 @@
   max-inline-size: 100%;
   overflow: hidden;
   color: var(--foreground);
+  font-size: var(--text-body);
   font-weight: 600;
   text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Display */
+/* Display: a flat screen under one hairline, with a quiet expression line and
+   the result as the loudest type in the instrument. */
 .calculator-display {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  gap: var(--space-0-5);
+  padding-block: var(--space-3) var(--space-4);
+  border-block-start: var(--border-w) solid var(--border);
   min-inline-size: 0;
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--background);
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+.calculator-display-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5) var(--space-2);
+  min-block-size: var(--control-h-sm);
+  min-inline-size: 0;
+}
+
+.calculator-display-top > .ui-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-block-size: var(--control-h-sm);
+  border-radius: var(--calc-key-radius);
 }
 
 /* The surface takes pointer focus so keystrokes keep reaching the keypad. It
@@ -247,7 +288,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  font-size: var(--text-body);
+  font-size: var(--text-dense);
   text-overflow: clip;
   text-align: end;
 }
@@ -289,8 +330,9 @@
   position: absolute;
 }
 
-/* Keypad: four equal columns aligned edge to edge with the display card. Rows
-   share the height the panel leaves, so a tall window grows the keys evenly. */
+/* Keypad: four equal columns on one grid, aligned edge to edge with the
+   display. Rows share the height the panel leaves, so a tall window grows the
+   keys evenly. */
 .calculator-keypad {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -308,8 +350,8 @@
   min-block-size: var(--calc-key-h);
   padding: 0 var(--space-1);
   border-width: var(--border-w);
-  border-radius: var(--radius-full);
-  font-size: calc(var(--text-section) * 1.15);
+  border-radius: var(--calc-key-radius);
+  font-size: calc(var(--text-section) * 1.05);
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums lining-nums;
@@ -319,7 +361,7 @@
   border-color: var(--border);
   background-color: var(--calc-digit-surface);
   color: var(--foreground);
-  box-shadow: var(--shadow-control);
+  box-shadow: none;
 }
 
 @media (hover: hover) {
@@ -332,7 +374,6 @@
 .calculator-keypad > .ui-button[data-key-role="digit"]:active {
   border-color: var(--input-hover);
   background-color: var(--calc-digit-surface-active);
-  box-shadow: none;
 }
 
 .calculator-keypad > .ui-button[data-key-role="utility"] {
@@ -405,7 +446,7 @@
    ink among the utility keys so correction and clearing never look alike. */
 .calculator-keypad > .ui-button[data-key-role="operator"],
 .calculator-keypad > .ui-button[data-key-role="equals"] {
-  font-size: calc(var(--text-section) * 1.3);
+  font-size: calc(var(--text-section) * 1.2);
 }
 
 .calculator-keypad > .ui-button[data-key-value="clear"] {

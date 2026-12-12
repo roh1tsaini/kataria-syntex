@@ -34,8 +34,12 @@ export function CalculatorDialog({
         // Keys typed while the title or Close has focus still reach the keypad.
         data-calculator-scope
       >
-        <DialogHeader className="calculator-header">
-          <DialogTitle ref={title} tabIndex={-1}>
+        <DialogHeader className="calculator-chrome calculator-header">
+          <DialogTitle
+            ref={title}
+            tabIndex={-1}
+            className="calculator-chrome-title"
+          >
             Calculator
           </DialogTitle>
           <DialogClose render={<CloseButton />} />

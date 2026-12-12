@@ -3,20 +3,24 @@
 
 .calculator-dialog.ui-form-dialog {
   --form-dialog-w: 24rem;
-  gap: var(--space-3);
+  /* The header band and the surface own the gutter, so the rule under the
+     title runs edge to edge and the close circle ends on the keypad's right
+     edge. */
+  --overlay-padding: 0px;
+  --calculator-gutter: var(--space-5);
+  gap: 0;
 }
 
+/* The shared `.calculator-chrome` supplies the band's height and padding; the
+   title and the close circle share its centre line. */
 .calculator-header {
-  flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
 }
 
-/* The surface supplies the padding for its focus ring; the two-row tape keeps
-   a steady height, so the island never grows as calculations finish. */
 .calculator-dialog > .calculator-surface {
   flex: 1 1 auto;
-  margin: calc(-1 * var(--focus-room));
-  padding: var(--focus-room);
+  padding: var(--space-4) var(--calculator-gutter)
+    max(var(--space-5), var(--safe-area-inset-bottom));
 }
