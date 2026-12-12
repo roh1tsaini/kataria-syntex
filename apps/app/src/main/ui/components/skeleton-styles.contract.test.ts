@@ -2124,6 +2124,28 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     tight(shell),
     "the pill's blur is never gated on the morph flag",
   ).not.toContain('[data-visible="true"]:not([data-morphing');
+  // The pill's glass leaves with its paint. `data-visible` clears on the first
+  // frame of the exit fade, so both filter entries take that fade's delay and
+  // change only with `visibility`, which is the frame the pill stops painting.
+  // A pill that hides holds `none`, so it never keeps an unseen pass alive.
+  const pillFade = cssRules(shell).find(
+    (rule) => rule.selector === ".shell-page-topic",
+  );
+  for (const filter of ["backdrop-filter", "-webkit-backdrop-filter"]) {
+    expect(
+      pillFade?.body,
+      `${filter} rides the exit fade instead of the attribute`,
+    ).toContain(`${filter} 0s var(--duration-morph-exit)`);
+  }
+  const pillArrival = cssRules(shell).find(
+    (rule) => rule.selector === '.shell-page-topic[data-visible="true"]',
+  );
+  expect(
+    pillArrival?.body,
+    "the pill arrives already blurred, so no filter ramps in over the open",
+  ).toContain(
+    "transition-duration: var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s",
+  );
   // The pinned navigation circle sits outside the page column and keeps its
   // frosted glass through a slide and a page transition too: only the Search
   // hide zeroes it, and only on the `opacity: 0` state.

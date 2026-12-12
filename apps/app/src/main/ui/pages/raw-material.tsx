@@ -60,9 +60,32 @@ import {
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { fmtInt } from "@kataria-syntex/shared/format";
+// The layers a register visit never paints: the receipt stock pages, the send
+// form and the change history. Each one loads on its first open, behind the
+// same work-layer skeleton it replaces. Measured on a direct cold load of this
+// route, splitting them out saves about 55 kB; a visit that began on Home or
+// Job Work may already hold modules they share, so its saving is smaller. The
+// receipt form is not one of them: typing a receipt is the first job a stock
+// entry starts with, and fetching its chunk there put a network round trip in
+// front of an empty form.
 const HistoryPage = lazy(() =>
   import("@/ui/components/history-page").then((module) => ({
     default: module.HistoryPage,
+  })),
+);
+const RawStockPage = lazy(() =>
+  import("@/ui/components/raw-stock-page").then((module) => ({
+    default: module.RawStockPage,
+  })),
+);
+const RawQualityStockPage = lazy(() =>
+  import("@/ui/components/raw-quality-stock-page").then((module) => ({
+    default: module.RawQualityStockPage,
+  })),
+);
+const JobSendForm = lazy(() =>
+  import("@/ui/components/job-send-form").then((module) => ({
+    default: module.JobSendForm,
   })),
 );
 import { MoreMenu } from "@/ui/components/more-menu";
@@ -70,10 +93,9 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { RawMaterialFormPage } from "@/ui/components/raw-material-form";
 import { RawMaterialDetailsPage } from "@/ui/components/raw-material-details";
+import { RawMaterialFormPage } from "@/ui/components/raw-material-form";
 import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
-import { JobSendForm } from "@/ui/components/job-send-form";
 import {
   RegisterBoard,
   RegisterViewControl,
@@ -92,8 +114,6 @@ import { useLayerScrollMemory } from "@/ui/lib/work-layers";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
-import { RawStockPage } from "@/ui/components/raw-stock-page";
-import { RawQualityStockPage } from "@/ui/components/raw-quality-stock-page";
 import {
   RegisterActions,
   RegisterCard,
@@ -1409,12 +1429,23 @@ export function RawMaterialPage() {
     if (layer.kind === "quality-stock") {
       return (
         <div key={key} {...layerProps}>
-          <RawQualityStockPage
-            onBack={() => closeLayers(index)}
-            onOpenStock={(entryId) =>
-              appendLayer({ kind: "stock", id: entryId })
+          <Suspense
+            fallback={
+              <WorkLayerSkeleton
+                width="standard"
+                hasDescription
+                title="Stock by quality"
+                onBack={() => closeLayers(index)}
+              />
             }
-          />
+          >
+            <RawQualityStockPage
+              onBack={() => closeLayers(index)}
+              onOpenStock={(entryId) =>
+                appendLayer({ kind: "stock", id: entryId })
+              }
+            />
+          </Suspense>
         </div>
       );
     }
@@ -1560,13 +1591,29 @@ export function RawMaterialPage() {
       const stockKey = `${recordEntry.id}:${activeCompanyId}:${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}`;
       return (
         <div key={key} {...layerProps}>
-          <RawStockPage
-            key={stockKey}
-            entry={recordEntry}
-            initialCheck={layer.kind === "check"}
-            onBack={() => closeLayers(index)}
-            onChanged={() => void refreshEntries()}
-          />
+          <Suspense
+            fallback={
+              <WorkLayerSkeleton
+                width="compact"
+                hasDescription
+                title={
+                  layer.kind === "check" ? "Count what's left" : "Receipt stock"
+                }
+                actionLabel={
+                  layer.kind === "check" ? "Save stock check" : undefined
+                }
+                onBack={() => closeLayers(index)}
+              />
+            }
+          >
+            <RawStockPage
+              key={stockKey}
+              entry={recordEntry}
+              initialCheck={layer.kind === "check"}
+              onBack={() => closeLayers(index)}
+              onChanged={() => void refreshEntries()}
+            />
+          </Suspense>
         </div>
       );
     }
@@ -1907,32 +1954,43 @@ function RawSendTask({
     );
   }
   return (
-    <JobSendForm
-      companyId={companyId}
-      stock={result.stock}
-      masters={result.masters}
-      initialSourceId={result.source.id}
-      suppressSavedToast
-      onBack={onBack}
-      onSaved={(send) => {
-        if (
-          useMasters.getState().activeCompanyId === companyId &&
-          useAuth.getState().user?.id === accountId
-        )
-          onSaved(send);
-      }}
-      onMaster={(record) =>
-        setResult(
-          (current) =>
-            current && {
-              ...current,
-              masters: [
-                ...current.masters.filter((item) => item.id !== record.id),
-                record,
-              ],
-            },
-        )
+    <Suspense
+      fallback={
+        <WorkLayerSkeleton
+          width="form"
+          title="Send to job worker"
+          actionLabel="Review send-out"
+          onBack={onBack}
+        />
       }
-    />
+    >
+      <JobSendForm
+        companyId={companyId}
+        stock={result.stock}
+        masters={result.masters}
+        initialSourceId={result.source.id}
+        suppressSavedToast
+        onBack={onBack}
+        onSaved={(send) => {
+          if (
+            useMasters.getState().activeCompanyId === companyId &&
+            useAuth.getState().user?.id === accountId
+          )
+            onSaved(send);
+        }}
+        onMaster={(record) =>
+          setResult(
+            (current) =>
+              current && {
+                ...current,
+                masters: [
+                  ...current.masters.filter((item) => item.id !== record.id),
+                  record,
+                ],
+              },
+          )
+        }
+      />
+    </Suspense>
   );
 }

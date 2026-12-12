@@ -21,6 +21,8 @@ type Placement = {
   insidePageFrame: boolean;
   insideEmpty: boolean;
   inPageHeader: boolean;
+  /** The action is the slot's own child, which the fold CSS requires. */
+  portaledIntoSlot: boolean;
   position: string;
 } | null;
 
@@ -132,6 +134,12 @@ async function placement(page: Page): Promise<Placement> {
       ),
       insideEmpty: Boolean(button.closest('[data-slot="empty"]')),
       inPageHeader: Boolean(button.closest(".page-header")),
+      // The action is portaled into its own slot, so the fold CSS reaches it
+      // through that slot as a direct parent, not as a distant ancestor.
+      portaledIntoSlot:
+        button.parentElement?.classList.contains(
+          "mobile-primary-action-host",
+        ) ?? false,
       position: window.getComputedStyle(button).position,
     };
   });
@@ -476,6 +484,7 @@ test.describe("phone floating primary action", () => {
     expect(resting.visible).toBe(true);
     const before = await placement(page);
     expect(before?.insideShellColumn).toBe(true);
+    expect(before?.portaledIntoSlot).toBe(true);
     expect(before?.insideScroll).toBe(false);
     expect(before?.insidePageFrame).toBe(false);
     expect(before?.insideEmpty).toBe(false);
@@ -544,10 +553,16 @@ test.describe("phone floating primary action", () => {
       "true",
     );
 
+    // The fold CSS reaches the action through its own slot, so the action has
+    // to be portaled into that slot as a direct child.
+    expect((await placement(page))?.portaledIntoSlot).toBe(true);
+
     const sampler = await startFrameSampler(page);
     await scrollSteps(page, 0, 160, 40);
-    const column = page.locator(".app-shell-col").first();
-    await expect(column).toHaveAttribute("data-scroll-direction", "down");
+    // The fold is the action's own state and lives on its own slot, so a
+    // direction change mid-scroll restyles the action and nothing else.
+    const foldHost = page.locator(".mobile-primary-action-host").first();
+    await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
     await expect
       .poll(async () => {
         const state = await floatingState(page);
@@ -582,14 +597,14 @@ test.describe("phone floating primary action", () => {
 
     // A pause mid-page keeps the folded shape: no idle timer reopens it.
     await page.waitForTimeout(450);
-    await expect(column).toHaveAttribute("data-scroll-direction", "down");
+    await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
     const paused = await floatingState(page);
     expect(Math.abs(paused.width - paused.height)).toBeLessThanOrEqual(1.5);
 
     // A deliberate upward scroll smoothly unfolds the labelled capsule again.
     const expandSampler = await startFrameSampler(page);
     await scrollSteps(page, 160, 40, 40);
-    await expect(column).not.toHaveAttribute("data-scroll-direction", "down");
+    await expect(foldHost).not.toHaveAttribute("data-scroll-direction", "down");
     await expect
       .poll(async () => {
         const state = await floatingState(page);
@@ -619,7 +634,7 @@ test.describe("phone floating primary action", () => {
 
     // Keyboard focus unfolds it even while the page stays scrolled down.
     await scrollSteps(page, 40, 160, 40);
-    await expect(column).toHaveAttribute("data-scroll-direction", "down");
+    await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
     await page.keyboard.press("Tab");
     await page
       .locator(".page-primary-action")
@@ -631,6 +646,43 @@ test.describe("phone floating primary action", () => {
         return state.width - state.height;
       })
       .toBeGreaterThan(20);
+  });
+
+  test("a route change clears the fold the last page left on the action slot", async ({
+    page,
+  }) => {
+    test.skip(!phoneLayout(page), "Phone layout only");
+    await page.goto("/raw-material");
+    await expect(
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
+    ).toBeVisible();
+    await ensureScrollable(page);
+    await settledFloatingState(page);
+    const foldHost = page.locator(".mobile-primary-action-host").first();
+    await scrollSteps(page, 0, 160, 40);
+    await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
+
+    // Packing has no rows, so the new page cannot scroll: the circle the last
+    // page folded must not survive the swap.
+    await openDrawerLink(page, "Packing");
+    await expect(
+      page.getByText("No packing entries yet", { exact: true }),
+    ).toBeVisible();
+    await expect(foldHost).not.toHaveAttribute("data-scroll-direction", "down");
+    const reset = await floatingState(page);
+    expect(reset.width).toBeGreaterThan(reset.height + 20);
+
+    // A route change re-runs the fold effect, so the next page's own action
+    // must still fold.
+    await openDrawerLink(page, "Raw material");
+    await expect(
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
+    ).toBeVisible();
+    await ensureScrollable(page);
+    await settledFloatingState(page);
+    await scrollSteps(page, 0, 0, 40);
+    await scrollSteps(page, 0, 160, 40);
+    await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
   });
 
   test("bottom-left search circle and the action share one line at 390px and 320px", async ({
@@ -674,10 +726,9 @@ test.describe("phone floating primary action", () => {
     expect(resting.visible).toBe(true);
     // A page that cannot scroll keeps the labelled capsule.
     expect(resting.width).toBeGreaterThan(resting.height + 20);
-    await expect(page.locator(".app-shell-col").first()).not.toHaveAttribute(
-      "data-scroll-direction",
-      "down",
-    );
+    await expect(
+      page.locator(".mobile-primary-action-host").first(),
+    ).not.toHaveAttribute("data-scroll-direction", "down");
 
     await page
       .getByRole("button", { name: "New packing", exact: true })

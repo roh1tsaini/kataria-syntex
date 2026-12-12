@@ -393,6 +393,118 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
   await expect(page.locator(".shell-page-topic-morph-ghost")).toHaveCount(0);
 });
 
+test("the scrolled phone title keeps its blur through its exit fade", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone scrolling title");
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/raw-material");
+  const topic = page.locator(".mobile-shell-header .shell-page-topic");
+  const scroll = page.locator(".shell-scroll");
+  const collapse = async () => {
+    // The register grows while its first read lands, so the scroll is repeated
+    // until the page is tall enough for the heading to leave the top.
+    await expect
+      .poll(async () => {
+        await scroll.evaluate((element) => {
+          element.scrollTop = 450;
+        });
+        return topic.getAttribute("data-visible");
+      })
+      .toBe("true");
+    await expect(topic).toHaveCSS("opacity", "1");
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+  };
+
+  /**
+   * Reads the pill on every frame, from the moment the heading comes back up
+   * until the pill has hidden. `data-visible` clears on the first frame of the
+   * exit fade, so a filter that changed with that attribute leaves the fading
+   * pill on screen without its glass and the rows below slide through it
+   * unsharpened.
+   */
+  const sampleExit = () =>
+    page.evaluate(async () => {
+      const pill = document.querySelector<HTMLElement>(
+        ".mobile-shell-header .shell-page-topic",
+      );
+      const scroller = document.querySelector<HTMLElement>("div.shell-scroll");
+      if (!pill || !scroller) throw new Error("Missing the phone title pill");
+      const frames: Array<{
+        opacity: number;
+        visible: boolean;
+        filter: string;
+      }> = [];
+      const gone = new Promise<void>((resolve) => {
+        let painted = 0;
+        const tick = () => {
+          const style = getComputedStyle(pill);
+          frames.push({
+            opacity: Number(style.opacity),
+            visible: style.visibility === "visible",
+            filter: style.backdropFilter,
+          });
+          painted += 1;
+          // One frame past the hide samples the state the pill rests in.
+          if (style.visibility === "hidden" || painted > 240) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      scroller.scrollTop = 0;
+      await Promise.race([
+        gone,
+        new Promise((resolve) => setTimeout(resolve, 2_000)),
+      ]);
+      return frames;
+    });
+
+  const unsharpened = (
+    sampled: Array<{ opacity: number; visible: boolean; filter: string }>,
+  ) =>
+    sampled.filter(
+      (frame) =>
+        frame.visible &&
+        frame.opacity > 0.05 &&
+        !frame.filter.startsWith("blur("),
+    );
+
+  // A stalled frame can hide a whole fade, so the scroll runs again until one
+  // sample lands while the pill is fading out from a settled visible state.
+  const frames: Array<{ opacity: number; visible: boolean; filter: string }> =
+    [];
+  let sawFade = false;
+  for (let attempt = 1; attempt <= 3 && !sawFade; attempt += 1) {
+    await collapse();
+    const sampled = await sampleExit();
+    frames.push(...sampled);
+    sawFade = sampled.some(
+      (frame) => frame.visible && frame.opacity > 0.05 && frame.opacity < 0.99,
+    );
+    await expect(topic).toBeHidden();
+  }
+  expect(
+    unsharpened(frames),
+    "no frame of the exit fade is on screen without its blur",
+  ).toEqual([]);
+  expect(sawFade, "the exit fade was read while it painted").toBe(true);
+  // The pill the fade ends on paints nothing, so it also holds no pass.
+  await expect(topic).toHaveCSS("visibility", "hidden");
+  await expect(topic).toHaveCSS("backdrop-filter", "none");
+
+  // Reduced motion has no fade to ride: the glass leaves with the paint on the
+  // same frame, so no sample catches it on screen unblurred.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await collapse();
+  expect(
+    unsharpened(await sampleExit()),
+    "reduced motion drops the glass on the frame that stops the paint",
+  ).toEqual([]);
+  await expect(topic).toBeHidden();
+  await expect(topic).toHaveCSS("backdrop-filter", "none");
+});
+
 test("long phone titles stay a compact single-line pill at 320px and 150% text", async ({
   page,
   isMobile,

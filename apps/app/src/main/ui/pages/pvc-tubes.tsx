@@ -79,13 +79,13 @@ import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import {
   REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
   TABLE_ROW_ESTIMATE,
   useRegisterReveal,
+  useRegisterRevealEnd,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
@@ -698,7 +698,7 @@ export function PvcTubesPage() {
   );
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(filtered, viewKey, presentation);
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
+  const revealEnd = useRegisterRevealEnd(reveal);
   const openItem = useCallback(
     (item: PvcTubeItem) => appendLayer({ kind: "ledger", itemId: item.id }),
     [appendLayer],
@@ -709,24 +709,27 @@ export function PvcTubesPage() {
       .invalidateQueries({ queryKey: ["pvc-tubes", account] })
       .catch(() => undefined);
 
-  const actionsFor = (item: PvcTubeItem): RegisterAction[] => [
-    {
-      label: "Ledger",
-      name: `Open the ledger for ${item.supplierName} ${item.size}`,
-      icon: Layers,
-      onSelect: () => appendLayer({ kind: "ledger", itemId: item.id }),
-    },
-    ...(canManage
-      ? [
-          {
-            label: "Edit",
-            name: `Edit the ${item.size} tube from ${item.supplierName}`,
-            icon: PencilLine,
-            onSelect: () => appendLayer({ kind: "item", id: item.id }),
-          },
-        ]
-      : []),
-  ];
+  const actionsFor = useCallback(
+    (item: PvcTubeItem): RegisterAction[] => [
+      {
+        label: "Ledger",
+        name: `Open the ledger for ${item.supplierName} ${item.size}`,
+        icon: Layers,
+        onSelect: () => appendLayer({ kind: "ledger", itemId: item.id }),
+      },
+      ...(canManage
+        ? [
+            {
+              label: "Edit",
+              name: `Edit the ${item.size} tube from ${item.supplierName}`,
+              icon: PencilLine,
+              onSelect: () => appendLayer({ kind: "item", id: item.id }),
+            },
+          ]
+        : []),
+    ],
+    [appendLayer, canManage],
+  );
 
   return (
     <>

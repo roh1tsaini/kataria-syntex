@@ -365,10 +365,19 @@
   opacity: 0;
   transform: translateY(var(--space-2)) scale(0.92);
   transform-origin: left center;
+  /* The pill's glass leaves with its paint. `page-heading.tsx` clears
+     `data-visible` on the first frame of the exit fade, so a filter that
+     changed with that attribute would be gone while the fading pill is still
+     on screen, and the page below would show through it unblurred for the
+     length of the fade. Both filter entries take the same exit delay as
+     `visibility`, so the pass runs to the last painted frame and stops on the
+     frame the pill hides. */
   transition:
     opacity var(--duration-morph-exit) var(--ease-morph),
     transform var(--duration-morph-exit) var(--ease-morph),
-    visibility 0s var(--duration-morph-exit);
+    visibility 0s var(--duration-morph-exit),
+    backdrop-filter 0s var(--duration-morph-exit),
+    -webkit-backdrop-filter 0s var(--duration-morph-exit);
 }
 .shell-page-topic-label {
   min-width: 0;
@@ -380,8 +389,12 @@
   visibility: visible;
   opacity: 1;
   transform: none;
-  transition-duration: var(--duration-morph-open);
-  transition-timing-function: var(--ease-theme), var(--ease-morph), linear;
+  /* The pill arrives already blurred, so only its opacity and transform take
+     the open duration; both filter entries change on the first frame. */
+  transition-duration:
+    var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s;
+  transition-timing-function:
+    var(--ease-theme), var(--ease-morph), linear, linear, linear;
   transition-delay: 0s;
 }
 /* The decorative copy of the page heading that carries the phone's title

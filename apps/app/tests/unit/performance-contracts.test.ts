@@ -1014,14 +1014,20 @@ test("a register frame states its own layout, reveal band and scroll state", () 
     ).toEqual([]);
 
   const ui = appSources("src/main/ui");
-  const writers = (attribute: string) =>
-    ui
+  // Both shapes the app writes state in: `setAttribute()` and the camelCase
+  // dataset property, which a `delete` clears as well as an assignment sets.
+  const writers = (attribute: string) => {
+    const property = attribute
+      .slice("data-".length)
+      .replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase());
+    return ui
       .filter(
         ({ source }) =>
           source.includes(`setAttribute("${attribute}"`) ||
-          source.includes(`dataset.${attribute.slice("data-".length)} =`),
+          source.includes(`dataset.${property}`),
       )
       .map(({ file }) => file);
+  };
   expect(writers("data-layout"), "one writer owns data-layout").toEqual([
     "src/main/ui/hooks/use-register-layout.ts",
   ]);
@@ -1031,6 +1037,28 @@ test("a register frame states its own layout, reveal band and scroll state", () 
   expect(writers("data-scrolling"), "one writer owns data-scrolling").toEqual([
     "src/main/ui/components/register-card.tsx",
   ]);
+  // A direction change arrives mid-scroll. The fold is written on the slot the
+  // floating action is portaled into, so one component owns it and every rule
+  // that reads it starts from that slot, in either shell stylesheet.
+  expect(
+    writers("data-scroll-direction"),
+    "the phone action owns its own fold state",
+  ).toEqual(["src/main/ui/components/app-shell.tsx"]);
+  const foldRules = [
+    "src/main/ui/styles/screens.css",
+    "src/main/ui/components/shell.css",
+  ].flatMap((file) =>
+    cssRules(readApp(file))
+      .filter((rule) => rule.selector.includes("data-scroll-direction"))
+      .map((rule) => rule.selector),
+  );
+  expect(foldRules.length, "the fold keeps its rules").toBeGreaterThan(0);
+  expect(
+    foldRules.filter(
+      (selector) => !selector.startsWith(".mobile-primary-action-host"),
+    ),
+    "every fold rule reads the action slot, never the page column",
+  ).toEqual([]);
 });
 
 test("frosted glass keeps its radius and paints no pass it cannot show", () => {

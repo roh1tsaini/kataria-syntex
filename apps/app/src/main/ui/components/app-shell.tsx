@@ -1292,10 +1292,13 @@ function Shell({
   useEffect(() => {
     const col = pageRef.current;
     const container = scrollRef.current;
-    if (!phone || !col || !container) {
-      delete col?.dataset.scrollDirection;
-      return;
-    }
+    if (!phone || !col || !container) return;
+    // The fold belongs to the floating action, so it is written on the slot the
+    // action is portaled into and no selector above that slot answers for it.
+    const foldHost = col.querySelector<HTMLElement>(
+      ".mobile-primary-action-host",
+    );
+    if (!foldHost) return;
     const reducedQuery = reducedMotionList();
     let lastTop = container.scrollTop;
     // Same-direction travel since the last reversal, so slow drags that move
@@ -1314,13 +1317,13 @@ function Shell({
       travel = 0;
       if (!folded) return;
       folded = false;
-      delete col.dataset.scrollDirection;
+      delete foldHost.dataset.scrollDirection;
     };
 
     const collapse = () => {
       folded = true;
       travel = 0;
-      col.dataset.scrollDirection = "down";
+      foldHost.dataset.scrollDirection = "down";
     };
 
     const checkUnfold = () => {
@@ -1380,9 +1383,13 @@ function Shell({
       layoutFrame.cancel();
       expand();
     };
-    // A company switch remounts the workspace region on wide layouts, so the
-    // listeners must re-attach to the fresh scroll container.
-  }, [phone, deferredHref, companySwitches]);
+    // The action slot sits outside the page region a company switch keys, so a
+    // switch swaps the page under a slot that keeps its mount: this run clears
+    // the fold and re-reads whether the new page can scroll. `workspaceKey`
+    // covers the held form factor's remount, which rebuilds the slot and the
+    // scroll container, and `deferredHref` the route swap, which swaps the
+    // page under that same slot.
+  }, [phone, workspaceKey, deferredHref, companySwitches]);
 
   /**
    * Reads the state a wide toggle is about to destroy, on the frame before it

@@ -87,13 +87,13 @@ import {
 import {
   RegisterFilterField,
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
   TABLE_ROW_ESTIMATE,
   useRegisterReveal,
+  useRegisterRevealEnd,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
@@ -2480,7 +2480,7 @@ export function ColourProgramPage() {
   );
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(items, viewKey, presentation);
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
+  const revealEnd = useRegisterRevealEnd(reveal);
   const tableColSpan = canManage ? 7 : 6;
   const filtered = Boolean(
     search.trim() ||

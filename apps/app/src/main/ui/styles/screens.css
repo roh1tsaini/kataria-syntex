@@ -2369,15 +2369,17 @@ button.receipt-title {
         transform var(--duration-morph-open) var(--ease-morph);
     }
     /* Folded: the width closes to the exact button height and inline padding
-       centers the icon into a 1:1 circle with no jump. */
-    .app-shell-col[data-scroll-direction="down"]
+       centers the icon into a 1:1 circle with no jump. The state sits on the
+       action's own slot, so a fold mid-scroll restyles the action and nothing
+       else on the page. */
+    .mobile-primary-action-host[data-scroll-direction="down"]
       .page-primary-action:not(:focus-visible) {
       width: var(--control-h-lg);
       gap: 0;
       padding-inline: var(--fab-circle-pad);
     }
     /* Folding clears the label first so text never smears as the circle closes. */
-    .app-shell-col[data-scroll-direction="down"]
+    .mobile-primary-action-host[data-scroll-direction="down"]
       .page-primary-action:not(:focus-visible)
       > span {
       opacity: 0;

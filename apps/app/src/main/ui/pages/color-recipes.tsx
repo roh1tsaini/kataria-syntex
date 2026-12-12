@@ -46,13 +46,13 @@ import {
 import {
   RegisterFilterField,
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
   TABLE_ROW_ESTIMATE,
   useRegisterReveal,
+  useRegisterRevealEnd,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
@@ -540,7 +540,7 @@ export function ColorRecipesPage() {
     { paused: layers.length > 0 },
   );
   suppressLayerFocusRef.current = hasPendingRowFocus;
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
+  const revealEnd = useRegisterRevealEnd(reveal);
   const openColor = useCallback(
     (color: ColorRecord) =>
       appendLayer({
@@ -551,32 +551,40 @@ export function ColorRecipesPage() {
     [appendLayer],
   );
 
-  const colorActionsFor = (color: ColorRecord): RegisterAction[] => [
-    ...color.recipes.map((recipe, index) => ({
-      label: color.recipes.length === 1 ? "Open recipe" : `Recipe ${index + 1}`,
-      name: `Open recipe ${index + 1} for ${color.name}`,
-      title: recipe.yarnName,
-      icon: Calculator,
-      onSelect: () =>
-        appendLayer({ kind: "color", colorId: color.id, recipeId: recipe.id }),
-    })),
-    ...(canSave
-      ? [
-          {
-            label: "Add recipe",
-            name: `Add a recipe for ${color.name}`,
-            icon: Plus,
-            onSelect: () => appendLayer({ kind: "color", colorId: color.id }),
-          },
-        ]
-      : []),
-    {
-      label: "History",
-      name: `Change history for ${color.name}`,
-      icon: RotateCcwClock,
-      onSelect: () => appendLayer({ kind: "history", id: color.id }),
-    },
-  ];
+  const colorActionsFor = useCallback(
+    (color: ColorRecord): RegisterAction[] => [
+      ...color.recipes.map((recipe, index) => ({
+        label:
+          color.recipes.length === 1 ? "Open recipe" : `Recipe ${index + 1}`,
+        name: `Open recipe ${index + 1} for ${color.name}`,
+        title: recipe.yarnName,
+        icon: Calculator,
+        onSelect: () =>
+          appendLayer({
+            kind: "color",
+            colorId: color.id,
+            recipeId: recipe.id,
+          }),
+      })),
+      ...(canSave
+        ? [
+            {
+              label: "Add recipe",
+              name: `Add a recipe for ${color.name}`,
+              icon: Plus,
+              onSelect: () => appendLayer({ kind: "color", colorId: color.id }),
+            },
+          ]
+        : []),
+      {
+        label: "History",
+        name: `Change history for ${color.name}`,
+        icon: RotateCcwClock,
+        onSelect: () => appendLayer({ kind: "history", id: color.id }),
+      },
+    ],
+    [appendLayer, canSave],
+  );
 
   return (
     <>

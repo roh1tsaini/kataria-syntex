@@ -1574,6 +1574,33 @@ export function RegisterVirtualSpacer({
 }
 
 /**
+ * The end band as one element for as long as its own inputs stay the same.
+ *
+ * A register list is memoized, and memo compares every prop by identity, so a
+ * freshly built `<RegisterRevealEnd />` in a page body makes the whole list
+ * re-render on any page render: a keystroke in the search field included. The
+ * band draws nothing and reads three stable inputs, so holding its element
+ * keeps the list still while the person types.
+ */
+export function useRegisterRevealEnd(reveal: {
+  shown: number;
+  total: number;
+  sentinelRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { shown, total, sentinelRef } = reveal;
+  return useMemo(
+    () => (
+      <RegisterRevealEnd
+        shown={shown}
+        total={total}
+        sentinelRef={sentinelRef}
+      />
+    ),
+    [sentinelRef, shown, total],
+  );
+}
+
+/**
  * End-of-list anchor for register lists. Revealing is synchronous, so the
  * register states no total here: the heading count pill owns it. The empty box
  * keeps the virtual window's scroll anchor and this list's reveal trigger, and
