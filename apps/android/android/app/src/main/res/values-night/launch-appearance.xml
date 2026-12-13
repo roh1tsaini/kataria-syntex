@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The bundled launch look for a dark-mode phone, before the page stores
+         its own skin and color mode (LaunchAppearance.kt, read in
+         MainActivity). -->
     <color name="app_launch_background">#101115</color>
     <bool name="app_launch_light_bars">false</bool>
 </resources>

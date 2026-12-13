@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The bundled launch look: painted only until the page stores its own
+         skin and color mode (LaunchAppearance.kt, read in MainActivity). -->
     <color name="app_launch_background">#f3f4f8</color>
     <bool name="app_launch_light_bars">true</bool>
 </resources>

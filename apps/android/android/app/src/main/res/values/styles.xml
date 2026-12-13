@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
@@ -14,7 +14,10 @@
         <item name="windowNoTitle">true</item>
         <item name="android:windowBackground">@color/app_launch_background</item>
         <item name="android:windowLightStatusBar">@bool/app_launch_light_bars</item>
-        <item name="android:windowLightNavigationBar">@bool/app_launch_light_bars</item>
+        <!-- Dark navigation icons exist from API 27; below it the platform
+             ignores the item and keeps the light icons, which is what these
+             bars already did before edge to edge. -->
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/app_launch_light_bars</item>
     </style>
 
 
@@ -23,6 +26,6 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
         <item name="android:windowLightStatusBar">@bool/app_launch_light_bars</item>
-        <item name="android:windowLightNavigationBar">@bool/app_launch_light_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/app_launch_light_bars</item>
     </style>
 </resources>

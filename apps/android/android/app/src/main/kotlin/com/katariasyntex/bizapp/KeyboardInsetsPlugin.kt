@@ -130,6 +130,21 @@ class KeyboardInsetsPlugin : Plugin() {
         ViewCompat.requestApplyInsets(decor)
     }
 
+    /**
+     * Detaches both insets hooks with the bridge. The decor outlives plugin
+     * teardown by a frame, and an insets dispatch or a last IME animation
+     * frame landing after it would publish to the WebView Capacitor has
+     * already destroyed. A null activity means the bridge is already gone and
+     * there is no decor left to clean.
+     */
+    override fun handleOnDestroy() {
+        installed = false
+        val activity = getActivity() ?: return
+        val decor = activity.window.decorView
+        ViewCompat.setOnApplyWindowInsetsListener(decor, null)
+        if (animated) ViewCompat.setWindowInsetsAnimationCallback(decor, null)
+    }
+
     /** Reads one settled insets dispatch into the published state. */
     private fun readState(insets: WindowInsetsCompat) {
         refreshDensity()
