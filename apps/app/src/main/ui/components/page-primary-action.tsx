@@ -151,7 +151,8 @@ export function PagePrimaryAction({
       ) {
         return;
       }
-      // The floating calculator and other overlays keep N for themselves.
+      // The Calculator page and the app's other overlays cover the page's own
+      // action, so New must not fire underneath them.
       if (hasOpenWorkDialog() || hasOpenOverlay()) return;
       // A work page on screen owns the key through its own action; the
       // registry answers from the mounted pages instead of a document sweep.

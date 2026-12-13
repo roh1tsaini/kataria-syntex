@@ -89,8 +89,8 @@ export function desktopBridge(): DesktopBridge | null {
 }
 
 /** Web and the desktop app float the calculator panel on wide layouts. The
- *  Android shell keeps the in-app dialog at every width, because a dragged
- *  panel inside the WebView is not wanted there. */
+ *  Android shell gives the calculator the full-screen page at every width,
+ *  because a dragged panel inside the WebView is not wanted there. */
 export function supportsFloatingCalculator(): boolean {
   const host = detectHost();
   return host === "web" || host === "electron";
@@ -1436,6 +1436,13 @@ export async function copyText(text: string): Promise<void> {
     }
   }
   const field = document.createElement("textarea");
+  // The selection copy takes focus off whatever the person was using, so the
+  // control they came from gets it back before this returns: a calculator that
+  // dropped focus to the page would stop answering its own keys.
+  const previousFocus =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
   try {
     field.value = text;
     field.setAttribute("readonly", "");
@@ -1449,6 +1456,7 @@ export async function copyText(text: string): Promise<void> {
     if (!document.execCommand("copy")) throw new Error("copy_failed");
   } finally {
     field.remove();
+    previousFocus?.focus({ preventScroll: true });
   }
 }
 

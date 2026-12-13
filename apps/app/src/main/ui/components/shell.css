@@ -2229,6 +2229,14 @@
     text-align: center;
     transform-origin: center;
   }
+  /* A pinned title names the page that holds the screen, so the pill hugs its
+     own words and stays centred between the two circles instead of stretching
+     across the row a scrolled page title needs. */
+  .mobile-shell-header .shell-page-topic[data-pinned="true"] {
+    width: fit-content;
+    max-width: 100%;
+    padding-inline: var(--space-5);
+  }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .mobile-shell-circle[data-slot="button"],
     .mobile-shell-header .shell-page-topic[data-visible="true"] {
@@ -2837,6 +2845,16 @@
      is on screen (`PhoneWorkActionsSync` sets `data-work-actions="true"` on
      `.app-shell-col`), the circle steps out so Save and Cancel are never covered. */
   .app-shell-col[data-work-actions="true"] .mobile-search-host {
+    display: none;
+  }
+  /* The Calculator page owns the whole screen, so the floating action and the
+     bottom-left search circle step out while it is up and come back with the
+     page they belong to. The shell writes that one attribute on the column it
+     already owns, so no selector above it has to answer for a page below it,
+     and the floating panel never writes it: there the workspace, its form and
+     its own corner controls stay exactly as they were. */
+  .app-shell-col[data-calculator-page-open="true"] .mobile-primary-action-host,
+  .app-shell-col[data-calculator-page-open="true"] .mobile-search-host {
     display: none;
   }
   .mobile-search-circle[data-slot="button"] {

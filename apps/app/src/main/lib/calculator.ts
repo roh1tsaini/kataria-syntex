@@ -133,12 +133,18 @@ function calculate(
 
 /** The running total the pending operator would reach if equals were pressed
  *  now, or null when there is nothing safe to show. It reuses the same exact
- *  engine as equals, so the preview can never disagree with the answer. A divide
- *  by zero or an overflow stays hidden while typing: mid-number, those are not
- *  errors yet and the display should not flash one. */
+ *  engine as equals, so the preview can never disagree with the answer. A typed
+ *  operand and the operand a percentage leaves behind both show it, so pressing
+ *  `%` mid-sum keeps the total that `=` would reach under the transformed
+ *  figure. A divide by zero or an overflow stays hidden while typing: mid-number,
+ *  those are not errors yet and the display should not flash one. */
 export function getCalculatorPreview(state: CalculatorState): string | null {
   const pending = state.pending;
-  if (state.error !== null || pending === null || state.phase !== "typing") {
+  if (
+    state.error !== null ||
+    pending === null ||
+    (state.phase !== "typing" && state.phase !== "operand")
+  ) {
     return null;
   }
   const result = calculate(pending.operand, pending.operator, state.value);
@@ -261,11 +267,13 @@ function percent(state: CalculatorState): CalculatorState {
 
 /** Reads a pasted figure as plain decimal text, or null when the text is not a
  *  number. Figures arrive from challans, receipts, orders and spreadsheets, so
- *  currency marks, Indian grouping commas, spaces, underscores and the Unicode
- *  minus are stripped before the shape is checked. */
+ *  currency marks, Indian grouping commas, spaces, underscores, the trailing
+ *  `/-` Indian amounts end with and the Unicode minus are stripped before the
+ *  shape is checked. */
 function readPastedValue(text: string): string | null {
   const trimmed = text
     .trim()
+    .replace(/\s*\/-$/, "")
     .replace(/^(?:₹|\$|€|£)\s*/, "")
     .replace(/\s*(?:₹|\$|€|£)$/, "")
     .replace(/^(?:INR|Rs\.?)\s*/i, "")

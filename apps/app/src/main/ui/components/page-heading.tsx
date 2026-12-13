@@ -462,7 +462,20 @@ function launchMorph({
   return flight;
 }
 
-export function ScrolledPageTitle({ active }: { active: boolean }) {
+/**
+ * The phone's floating title pill. It tracks the page heading until the heading
+ * scrolls away; a page that owns the screen outright names its own title here
+ * instead, through `pinnedTitle`, and the pill follows that title from the
+ * first frame with no heading flight to compete with it.
+ */
+export function ScrolledPageTitle({
+  active,
+  pinnedTitle = null,
+}: {
+  active: boolean;
+  /** A title this page pins on the pill while it holds the screen. */
+  pinnedTitle?: string | null;
+}) {
   const heading = useContext(HeadingContext);
   const topicRef = useRef<HTMLParagraphElement>(null);
   const flightRef = useRef<MorphFlight | null>(null);
@@ -512,17 +525,21 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
     };
   }, [active, heading]);
 
-  const visible = Boolean(
-    active && heading && state?.heading === heading && state.collapsed,
-  );
+  const pinned = pinnedTitle !== null;
+  const visible =
+    pinned ||
+    Boolean(active && heading && state?.heading === heading && state.collapsed);
 
   // The pill takes the title over where the heading left it and gives it back
   // where it returns: all geometry and style reads happen first, followed by
   // all DOM writes, so crossing the scroll threshold never thrashes layout.
   useLayoutEffect(() => {
     const previous = previousRef.current;
+    // A pinned pill is a state of its own: clearing it returns to scroll
+    // tracking from rest, so the underlying page's title never replays a
+    // flight it never made.
     previousRef.current =
-      active && heading ? { heading, collapsed: visible } : null;
+      active && heading && !pinned ? { heading, collapsed: visible } : null;
     if (heading) ownedRef.current = heading;
 
     const topic = topicRef.current;
@@ -539,6 +556,9 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
       !(bar instanceof HTMLElement) ||
       unchanged ||
       reduced ||
+      // A pinned title replaces scroll tracking outright, so no copy flies
+      // between a hidden heading and a pill that was never the same words.
+      pinned ||
       // Search owns the header: its own morph is the only one that runs.
       bar.dataset.searchOpen === "true";
 
@@ -594,7 +614,7 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
     });
     if (flight) flightRef.current = flight;
     else rest();
-  }, [active, heading, visible, reduced]);
+  }, [active, heading, visible, reduced, pinned]);
 
   useEffect(
     () => () => {
@@ -635,10 +655,15 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
       ref={topicRef}
       className="shell-page-topic"
       data-visible={visible ? "true" : "false"}
+      // A pinned title is the page's own name rather than a heading that
+      // scrolled away, so the pill hugs its words instead of the row.
+      data-pinned={pinned ? "true" : undefined}
       aria-hidden="true"
-      title={heading?.title}
+      title={pinned ? pinnedTitle : heading?.title}
     >
-      <span className="shell-page-topic-label">{heading?.title}</span>
+      <span className="shell-page-topic-label">
+        {pinned ? pinnedTitle : heading?.title}
+      </span>
     </p>
   );
 }

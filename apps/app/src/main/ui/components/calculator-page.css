@@ -1,0 +1,289 @@
+/* Calculator as a page of the shell. It mounts inside `.app-shell-col`, never in
+   a portal, so the workspace below keeps its mount, its drafts and its scroll
+   position while this page owns the screen: a half typed receipt is still there,
+   at the same scroll position, the moment the page slides away.
+
+   Motion is attributes here and timings in CSS: the phone slides the page in
+   from the end over `--duration-navigation` with `--ease-drawer`, the same push
+   and pop that every page layer in the app uses, and a wide layout lifts and
+   fades over the morph timings. `calculator-page.tsx` owns the phase machine, so
+   an interrupted open or close reverses from where the page really is. */
+
+.calculator-page {
+  container: calculator-page / inline-size;
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  min-block-size: 0;
+  min-inline-size: 0;
+  flex-direction: column;
+  /* One opaque canvas, edge to edge: no glass, no border, no floating shell and
+     no rule anywhere. */
+  background: var(--background);
+  color: var(--foreground);
+  /* The wide top bar's real height, written by this page when it opens, so the
+     page edge follows the tabs, the window chrome and the pointer instead of a
+     copied value. Phone never reads it. */
+  --calculator-page-top: 0px;
+  transform: translate3d(100%, 0, 0);
+  visibility: hidden;
+  transition:
+    transform var(--duration-navigation) var(--ease-drawer),
+    visibility 0s var(--duration-navigation);
+}
+
+/* Open, or on its way in: painted from the first frame, so the slide is what the
+   eye follows instead of a fade into place. */
+.calculator-page[data-state="open"] {
+  visibility: visible;
+  transition:
+    transform var(--duration-navigation) var(--ease-drawer),
+    visibility 0s;
+}
+
+.calculator-page[data-phase="open"] {
+  transform: translate3d(0, 0, 0);
+}
+
+/* The page takes programmatic focus on open, so it draws no box of its own. */
+.calculator-page:focus {
+  outline: none;
+}
+
+/* The leading edge while the page travels: a soft shadow, never at rest, so a
+   settled page reads as the screen itself rather than a floating sheet. */
+.calculator-page::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  box-shadow: var(--shadow-drawer);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-navigation) var(--ease-drawer);
+}
+
+.calculator-page:not([data-phase="open"])::before {
+  opacity: 1;
+}
+
+/* The dimmed workspace behind the travelling page, the same depth cue a pushed
+   page layer carries. It is one box the size of the page column, never a shadow
+   that reaches past it: a `100vmax` spread would paint the scrim over the phone
+   drawer the column slides away from, dimming a drawer that has nothing to do
+   with this page. It paints below the page's own opaque canvas, so only the
+   strip the page has not covered is dimmed, and the opaque page hides it
+   completely once the page settles over the whole column. It fades in with the
+   open and out with the close. */
+.calculator-page-scrim {
+  position: absolute;
+  z-index: 24;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-navigation) var(--ease-drawer);
+}
+
+.calculator-page-scrim[data-state="open"] {
+  opacity: 1;
+}
+
+/* The first frame is the undimmed one, so the scrim fades up as the page
+   travels in instead of landing at full depth on the frame it mounts. */
+@starting-style {
+  .calculator-page-scrim {
+    opacity: 0;
+  }
+}
+
+.calculator-page-stage {
+  display: flex;
+  width: 100%;
+  max-inline-size: 26rem;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin-inline: auto;
+  flex: 1;
+  flex-direction: column;
+  padding: 0 max(var(--gutter), var(--safe-area-inset-right))
+    max(var(--space-3), var(--safe-area-inset-bottom))
+    max(var(--gutter), var(--safe-area-inset-left));
+  /* A last-resort fallback for a window too short to hold the instrument at
+     all; the tape gives up its room before this ever scrolls. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.calculator-page-stage::-webkit-scrollbar {
+  display: none;
+}
+
+/* The phone header floats over the page, so the stage starts below it. Its
+   height is the app bar plus the safe area, exactly what `shell.css` gives the
+   header itself, so the pinned title pill never overlaps the display. */
+@media (width < 768px) {
+  .calculator-page-stage {
+    padding-block-start: calc(
+      var(--app-bar-h) +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    );
+  }
+}
+
+@media (width >= 768px) {
+  .calculator-page {
+    /* Below the content top bar, which is measured rather than guessed. */
+    inset-block-start: var(--calculator-page-top, 0px);
+    inset-block-end: 0;
+    inset-inline: 0;
+    padding-block-start: 0;
+    opacity: 0;
+    transform: translate3d(0, var(--space-3), 0) scale(0.992);
+    transform-origin: center top;
+    transition:
+      opacity var(--duration-morph-open) var(--ease-morph),
+      transform var(--duration-morph-open) var(--ease-morph),
+      visibility 0s var(--duration-morph-open);
+  }
+
+  .calculator-page[data-state="open"] {
+    visibility: visible;
+    transition:
+      opacity var(--duration-morph-open) var(--ease-morph),
+      transform var(--duration-morph-open) var(--ease-morph),
+      visibility 0s;
+  }
+
+  .calculator-page[data-phase="open"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Leaving is quicker than arriving, and the page stops painting on the frame
+     the exit ends. */
+  .calculator-page[data-state="closing"] {
+    transition:
+      opacity var(--duration-morph-exit) var(--ease-morph),
+      transform var(--duration-morph-exit) var(--ease-morph),
+      visibility 0s var(--duration-morph-exit);
+  }
+
+  /* A lift and a fade need no shadow or scrim: the workspace below is not
+     travelling anywhere. */
+  .calculator-page::before,
+  .calculator-page-scrim {
+    display: none;
+  }
+
+  .calculator-page-stage {
+    max-inline-size: 54rem;
+    padding-inline: var(--gutter);
+    padding-block-start: var(--space-4);
+  }
+
+  /* A workspace narrowed by the open sidebar falls back to the single column,
+     and it keeps that column's own measure: keys that stretched to the window
+     would read as flat strips instead of the dial pad they are. */
+  @container calculator-page (inline-size < 680px) {
+    .calculator-page-stage {
+      max-inline-size: 26rem;
+    }
+  }
+
+  /* The History column belongs to the two column layout only; a narrow wide
+     window keeps the single column and its integrated History view instead. */
+  .calculator-history-panel[data-variant="column"] {
+    display: none;
+  }
+}
+
+@media (width >= 768px) {
+  @container calculator-page (inline-size >= 680px) {
+    .calculator-page-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 24.5rem) minmax(15.5rem, 19.5rem);
+      align-items: stretch;
+      justify-content: center;
+      gap: var(--space-6);
+    }
+
+    .calculator-history-panel[data-variant="column"] {
+      display: flex;
+    }
+
+    /* Beside a full-height History card the instrument sits on its own centre
+       line instead of the page's bottom one, so the two columns read as one
+       balanced stage rather than a card and a leftover corner. */
+    .calculator-page-stage > .calculator-surface {
+      justify-content: center;
+    }
+  }
+}
+
+/* The page's own top bar: a blank cell where the sidebar toggle already sits,
+   the page's pill on the centre line and the close circle at the end. It draws
+   no rule under itself. */
+.calculator-page-header {
+  display: grid;
+  min-block-size: calc(var(--control-h) + var(--space-3) * 2);
+  flex: none;
+  align-items: center;
+  gap: var(--space-inline);
+  grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
+  padding: 0 var(--gutter);
+}
+
+/* The same capsule the phone header floats when a title scrolls away: opaque
+   `--card` on a hairline, which is the fallback that pill rests at. It sits on
+   the page's own canvas here, so it spends no backdrop filter on a surface that
+   never moves behind it. */
+.calculator-page-title-pill {
+  display: flex;
+  max-inline-size: 100%;
+  min-block-size: var(--control-h);
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  overflow: hidden;
+  padding-inline: var(--space-4);
+  border: var(--border-w) solid var(--navigation-control-border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  background-clip: padding-box;
+  box-shadow: var(--shadow-control);
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  white-space: nowrap;
+}
+
+.calculator-page-title-label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calculator-page-close {
+  justify-self: end;
+}
+
+/* Reduced motion swaps the page in and out, keeping only the paint. */
+@media (prefers-reduced-motion: reduce) {
+  .calculator-page,
+  .calculator-page[data-state="open"],
+  .calculator-page[data-state="closing"],
+  .calculator-page-scrim {
+    transition: none;
+  }
+}
+
+@media print {
+  .calculator-page {
+    display: none;
+  }
+}

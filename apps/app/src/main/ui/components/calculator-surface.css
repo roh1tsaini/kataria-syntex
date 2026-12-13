@@ -1,210 +1,307 @@
-/* One precision instrument: a tape, a readout and a key grid shared by the
-   calculator dialog and the floating panel. The two presentations set only
-   the gutter, so the title, the close circle, the numbers and the keys all
-   end on the same right edge. */
+/* The calculator's one instrument: a live display, a quiet utility strip and a
+   4 by 5 pill keypad. The full-screen page and the movable panel share every
+   rule here, so a key, its press, its contrast fallbacks and its typing echo
+   cannot drift between them. Only the sizing tokens differ per variant, and the
+   layout that belongs to the host around it (columns, page motion, the top bar,
+   the drag frame) lives in `calculator-page.css` and `calculator-panel.css`.
+
+   Colors are token-only. Four tonal tiers read as four jobs (digits, utility,
+   operator, equals) in all five skins, light and dark, standard through Maximum
+   contrast, solid surfaces and forced colors. Nothing here draws a box: the
+   display sits open on the canvas and every key is a capsule. */
 
 .calculator-surface {
-  --calc-key-h: calc(var(--control-h-lg) + var(--space-1));
-  --calc-key-gap: var(--space-2);
-  /* Soft-square keys: one step rounder than a swatch, never a capsule. */
-  --calc-key-radius: var(--shape-lg);
-  --calc-readout-max: min(2.875rem, calc(var(--text-title) * 2.2));
-  --calc-tape-row: max(
-    var(--control-h-sm),
-    var(--touch-min),
-    calc(var(--text-body) * 1.5 + var(--space-2) + 2 * var(--border-w))
+  /* One row of the recent tape, measured once so the panel can hold its band
+     steady whether it is empty or full: the line's own ink, its padding and
+     the hairline edge it draws when it is hovered or pressed. */
+  --calc-tape-row: calc(
+    var(--text-dense) * 1.45 + var(--space-1) * 2 + var(--border-w) * 2
   );
-  /* Two tape rows on an ordinary screen and one on a short one, whether the
-     tape is empty or full, so finishing a calculation never resizes the
-     calculator. */
   --calc-tape-rows: 2;
-  /* Digits use `--sliding-thumb` so they read cleanly elevated above both the
-     light and dark `--popover` surfaces. */
-  --calc-digit-surface: var(--sliding-thumb);
-  --calc-digit-surface-hover: color-mix(
-    in srgb,
-    var(--sliding-thumb),
-    var(--foreground) 5%
-  );
-  --calc-digit-surface-active: color-mix(
-    in srgb,
-    var(--sliding-thumb),
-    var(--foreground) 10%
-  );
-  --calc-accent-surface-hover: color-mix(
-    in srgb,
-    var(--accent),
-    var(--foreground) 7%
-  );
-  --calc-accent-surface-active: color-mix(
-    in srgb,
-    var(--accent),
-    var(--foreground) 13%
-  );
-  --calc-accent-pressed: color-mix(in srgb, var(--accent), var(--primary) 16%);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* The keypad takes every spare pixel, so tall windows grow the keys instead
-     of leaving a gap under them. */
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 0;
-  box-sizing: border-box;
+  /* The operator tier's tint and ink, mixed from the skin's own primary. The
+     five skins, both modes and the three contrast steps each get a pair that
+     keeps the operator figure at least 5.59:1 at rest, and that keeps the tint
+     clearly apart from the recessed utility fill everywhere, Graphite's
+     near-black primary included. The waiting pair below deepens the tint and
+     pulls the ink toward the text colour; the armed edge and the heavier
+     weight carry that state as well. */
+  --calc-operator-tint: 36%;
+  --calc-operator-ink-mix: 36%;
+  --calc-operator-armed-tint: 48%;
+  --calc-operator-armed-ink-mix: 30%;
+  display: flex;
   min-block-size: 0;
   min-inline-size: 0;
-  /* A settled body under the frosted header: on the wide panel's glass the
-     numbers and keys keep a clean surface, and on the opaque island the fill
-     is the island's own color. */
-  background: color-mix(in srgb, var(--popover) 90%, transparent);
-  overflow: auto;
-  overscroll-behavior: contain;
-  font-size: var(--text-body);
+  flex: 1;
+  flex-direction: column;
+  /* The instrument rests at the bottom of its host, so the keys stay under the
+     thumb and a growing tape reaches upward instead of moving them. */
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Short windows trade tape rows and key height to keep the keys in reach. */
-@media (height < 680px) {
-  .calculator-surface {
-    --calc-tape-rows: 1;
-    --calc-key-h: max(var(--touch-min), var(--control-h-lg));
+/* Dark skins read the same hue at a lighter touch: the tint comes down and the
+   ink comes up, so the operator keeps its 5.59:1 on a near-black card. */
+.dark .calculator-surface,
+[data-mode-preview="dark"] .calculator-surface {
+  --calc-operator-tint: 26%;
+  --calc-operator-ink-mix: 36%;
+  --calc-operator-armed-tint: 36%;
+  --calc-operator-armed-ink-mix: 15%;
+}
+
+:root[data-contrast="high"] .calculator-surface {
+  --calc-operator-tint: 40%;
+  --calc-operator-ink-mix: 32%;
+  --calc-operator-armed-tint: 51%;
+  --calc-operator-armed-ink-mix: 28%;
+}
+
+/* Dark High and Maximum already sit at the ceiling a tint can reach on a
+   near-black card, so the waiting pair there steps the tint only slightly and
+   takes the plain foreground: a deeper armed tint would trade the waiting
+   figure's contrast away, and the armed edge and the full-strength ink carry
+   that state at 5.7:1 instead. */
+:root.dark[data-contrast="high"] .calculator-surface {
+  --calc-operator-tint: 28%;
+  --calc-operator-ink-mix: 42%;
+  --calc-operator-armed-tint: 34%;
+  --calc-operator-armed-ink-mix: 0%;
+}
+
+:root[data-contrast="max"] .calculator-surface {
+  --calc-operator-tint: 44%;
+  --calc-operator-ink-mix: 28%;
+  --calc-operator-armed-tint: 54%;
+  --calc-operator-armed-ink-mix: 26%;
+}
+
+:root.dark[data-contrast="max"] .calculator-surface {
+  --calc-operator-tint: 30%;
+  --calc-operator-ink-mix: 48%;
+  --calc-operator-armed-tint: 32%;
+  --calc-operator-armed-ink-mix: 0%;
+}
+
+/* Page: roomy phone first, and the media rules below trade height on short
+   screens, never a target. */
+.calculator-surface[data-variant="page"] {
+  --calc-key-h: clamp(52px, 8dvh, 72px);
+  --calc-key-gap: clamp(var(--space-2), 1.4dvh, var(--space-3));
+  --calc-key-font: calc(var(--text-title) * 1.15);
+  --calc-key-operator-font: calc(var(--text-title) * 1.28);
+  --calc-readout-max: min(4rem, calc(var(--text-page) * 2.2));
+}
+
+@media (width <= 340px) {
+  .calculator-surface[data-variant="page"] {
+    --calc-key-h: clamp(48px, 7.6dvh, 64px);
+    --calc-key-gap: var(--space-2);
   }
 }
 
-/* The header band. Both presentations wear it, so the close circle centres on
-   the title's axis and ends on the same right edge as the numbers and keys. */
-.calculator-chrome {
+@media (height < 700px) {
+  .calculator-surface[data-variant="page"] {
+    --calc-key-h: clamp(46px, 7.2dvh, 56px);
+    --calc-key-gap: var(--space-2);
+  }
+}
+
+@media (height < 640px) {
+  .calculator-surface[data-variant="page"] {
+    --calc-readout-max: 2.5rem;
+  }
+}
+
+@media (height < 540px) {
+  .calculator-surface[data-variant="page"] {
+    --calc-readout-max: 2.125rem;
+  }
+}
+
+/* Panel: the keys size from the panel's own box, not from the window, so a
+   360 by 600 panel keeps roomy pills and a short PC window keeps the same
+   shape at 42 or 44 pixels instead of turning them into flat strips. */
+.calculator-surface[data-variant="panel"] {
+  --calc-key-h: clamp(38px, 8.4cqb, 50px);
+  --calc-key-gap: var(--space-2);
+  --calc-key-font: calc(var(--text-title) * 1);
+  --calc-key-operator-font: calc(var(--text-title) * 1.14);
+  --calc-readout-max: clamp(1.875rem, 9cqb, 2.75rem);
+}
+
+/* A short panel keeps its keys as dial-pad pills instead of 2:1 strips, so the
+   fine-pointer floor rises with the coarse one rather than staying at the
+   comfortable-window size. */
+@media (pointer: fine) {
+  @container calculator-panel (block-size < 560px) {
+    .calculator-surface[data-variant="panel"] {
+      --calc-key-h: clamp(42px, 8.4cqb, 50px);
+    }
+  }
+}
+
+/* A touch screen never gives up its target, so the panel's floor rises to the
+   touch minimum while the roomy cap stays. */
+@media (pointer: coarse) {
+  .calculator-surface[data-variant="panel"] {
+    --calc-key-h: clamp(var(--touch-min), 8.4cqb, 50px);
+  }
+}
+
+/* A touch screen gives every button the touch minimum, the tape's own lines
+   included, so the band is measured from that same floor and never clips the
+   row it holds. */
+@media (pointer: coarse) {
+  .calculator-surface {
+    --calc-tape-row: max(
+      calc(var(--text-dense) * 1.45 + var(--space-1) * 2 + var(--border-w) * 2),
+      var(--touch-min)
+    );
+  }
+}
+
+/* A short panel shows one tape row and gives the rest to the display and the
+   keys. */
+@container calculator-panel (block-size < 560px) {
+  .calculator-surface[data-variant="panel"] {
+    --calc-tape-rows: 1;
+  }
+}
+
+/* Recent tape: the finished lines, bottom anchored beside the display they
+   feed. It draws no card, no rule and no scrollbar; the edge fade says it
+   scrolls, and the band gives up height before any key ever does. */
+.calculator-tape-peek {
   display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  min-inline-size: 0;
-  padding: var(--space-3) var(--calculator-gutter, var(--space-4))
-    var(--space-2);
-  border-block-end: var(--border-w) solid var(--border);
-}
-
-.calculator-chrome-heading {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-/* The drag handle and the title button keep the header's height without
-   raising the band above the close circle. */
-.calculator-chrome-title {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--control-h-sm);
-  font-family: var(--font-heading);
-  font-size: var(--text-title);
-  font-weight: 600;
-  line-height: var(--leading-heading);
-  letter-spacing: var(--tracking-heading);
-  text-align: start;
-}
-
-/* History tape: a control rail and two tape rows, no card and no heading
-   label. The rail holds Clear alone and keeps its height when the tape is
-   empty, so the display never moves. */
-.calculator-history {
-  --calc-rail-h: var(--control-h-sm);
-  --calc-tape-pad: var(--focus-room);
-  display: grid;
-  grid-template-rows: var(--calc-rail-h) minmax(0, 1fr);
-  gap: var(--space-1);
-  block-size: calc(
-    var(--calc-rail-h) + var(--space-1) + var(--calc-tape-row) *
-      var(--calc-tape-rows) + var(--calc-tape-pad) * 2
-  );
   min-block-size: 0;
-  min-inline-size: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    opacity var(--duration-morph-open) var(--ease-morph),
+    visibility 0s;
 }
 
-.calculator-history-bar {
+/* The panel holds the band at one size in both states, so finishing a
+   calculation never resizes the panel under the pointer. It never gives that
+   size back either: a squeezed band would clip its one row into a sliver. */
+.calculator-surface[data-variant="panel"] .calculator-tape-peek {
+  flex: none;
+  block-size: calc(
+    var(--calc-tape-row) * var(--calc-tape-rows) + var(--space-0-5) *
+      (var(--calc-tape-rows) - 1)
+  );
+}
+
+.calculator-tape-peek[data-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--duration-morph-exit) var(--ease-morph),
+    visibility 0s var(--duration-morph-exit);
+}
+
+/* The page's band gives up height before a key ever does, but never below one
+   row: a band squeezed under its own line would clip that line, while one row
+   keeps the tape scrolling under its fade. */
+.calculator-surface[data-variant="page"] .calculator-tape-peek {
+  min-block-size: var(--calc-tape-row);
+}
+
+.calculator-tape,
+.calculator-history-list {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1);
+  min-block-size: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The edge fade is the affordance: a scrollbar would pull the figures off
+     the right edge the display and the keys share. */
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.calculator-tape {
+  flex: 1;
+  max-block-size: min(22dvh, 9rem);
+}
+
+.calculator-tape::-webkit-scrollbar,
+.calculator-history-list::-webkit-scrollbar {
+  display: none;
+}
+
+.calculator-tape > li,
+.calculator-history-list > li {
+  flex: none;
   min-inline-size: 0;
 }
 
-.calculator-history-bar > .ui-button {
-  flex-shrink: 0;
+/* The empty band on the panel: one quiet line, start aligned and centred in the
+   band, never a boxed placeholder. */
+.calculator-tape-hint {
+  display: flex;
+  min-block-size: 0;
+  align-items: center;
+  padding-inline: var(--space-2);
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  line-height: 1.45;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: var(--calc-key-radius);
 }
 
-/* One quiet line where the entries will fill in: the band keeps its height, so
-   the first finished sum never resizes the calculator. Enlarged text wraps
-   inside the band instead of widening it. */
-.calculator-history-empty {
-  grid-row: 1 / -1;
-  align-self: center;
-  justify-self: stretch;
+/* One finished line: the expression in muted ink, the result at medium weight
+   with tabular figures, the pair right aligned on the display's own edge. */
+.calculator-tape-line {
+  display: grid;
+  width: 100%;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  /* One line is exactly the tape row the band is measured in, so the band
+     never clips the row it holds. */
+  font-size: var(--text-dense);
+  line-height: 1.45;
+  text-align: end;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .calculator-tape-line:hover {
+    background: var(--muted);
+  }
+}
+
+.calculator-tape-line:active {
+  background: var(--secondary-active);
+}
+
+.calculator-tape-line:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.calculator-tape-expression {
   min-inline-size: 0;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
-  overflow-wrap: anywhere;
-}
-
-.calculator-tape {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 0;
-  margin-inline: calc(-1 * var(--calc-tape-pad));
-  padding: var(--calc-tape-pad);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: var(--calc-tape-pad);
-  /* The edge fade is the scroll affordance: a scrollbar that takes width would
-     pull every row off the right edge the display and the keys share. */
-  scrollbar-width: none;
-}
-
-.calculator-tape::-webkit-scrollbar {
-  display: none;
-}
-
-/* Short history sits at the bottom, next to the display it feeds. */
-.calculator-tape > li:first-child {
-  margin-block-start: auto;
-}
-
-.calculator-tape > li {
-  flex: none;
-  min-inline-size: 0;
-}
-
-.calculator-tape > li[data-new] {
-  animation: calculator-tape-enter var(--duration-morph-open) var(--ease-morph);
-}
-
-@keyframes calculator-tape-enter {
-  from {
-    opacity: 0;
-    translate: 0 var(--space-2);
-  }
-}
-
-.calculator-tape > li > .calculator-tape-item {
-  /* One printed line: the two figures share a baseline, centred in the row. */
-  display: grid;
-  /* The result column shrinks with the row and ellipsizes, so a long value
-     never pushes either figure past the shared right edge. */
-  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  align-content: center;
-  align-items: baseline;
-  inline-size: 100%;
-  block-size: var(--calc-tape-row);
-  gap: var(--space-1-5);
-  padding-inline: 0;
-  border-radius: var(--shape-md);
-  text-align: end;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.calculator-expression {
-  min-inline-size: 0;
-  overflow: hidden;
-  color: var(--muted-foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -213,50 +310,150 @@
   max-inline-size: 100%;
   overflow: hidden;
   color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: var(--text-dense);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Display: open on the canvas, no card and no rule, so the readout reads as the
+   loudest thing on the instrument rather than one more boxed row. */
+.calculator-display {
+  container-type: inline-size;
+  display: flex;
+  min-inline-size: 0;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block: var(--space-4) var(--space-3);
+}
+
+/* On the page the display is the band that takes the room the keys do not
+   need, so a tall phone keeps the readout under the thumb instead of leaving a
+   gap above the keypad. Its own block padding sets that band's floor. */
+.calculator-surface[data-variant="page"] .calculator-display {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  padding-block: var(--space-5) var(--space-3);
+}
+
+.calculator-expression {
+  /* One fixed line, empty or full, so the readout and the keys below it never
+     shift by a couple of pixels when a sum finishes. */
+  min-block-size: 1.4em;
+  max-block-size: 1.4em;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-section);
+  line-height: 1.4;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.calculator-expression::-webkit-scrollbar {
+  display: none;
+}
+
+.calculator-readout {
+  display: block;
+  min-block-size: calc(var(--calc-readout-max) * 1.12);
+  min-inline-size: 0;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--calc-readout-max);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: var(--tracking-heading);
+  text-align: end;
+  white-space: nowrap;
+  /* An extreme paste stays inside the display: the readout scrolls its own
+     start out of view instead of widening the page or the panel. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.calculator-readout::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cleared to by the History view, never clicked into, so it draws no ring. */
+.calculator-readout:focus {
+  outline: none;
+}
+
+.calculator-readout[data-error] {
+  color: var(--destructive);
+  font-size: var(--text-section);
+  font-weight: 500;
+}
+
+/* One calm row under the readout: quiet capsules at its start and the panel's
+   live preview at its end. It may wrap, so a narrow column or enlarged text
+   moves a capsule to a second line instead of pushing one out of the strip. Its
+   height never changes at rest, so an arriving preview never moves the keys. */
+.calculator-utility {
+  display: flex;
+  min-block-size: var(--control-h-sm);
+  min-inline-size: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.calculator-utility-actions {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+/* Copy and History are word capsules: each label stays on one line and the
+   count keeps its own width beside its heading, so "History" can never run
+   under its own count pill on a 320 pixel phone at 150% text. */
+.calculator-copy,
+.calculator-history-toggle {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.calculator-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.calculator-history-toggle > span {
+  flex: 0 0 auto;
+}
+
+/* The live preview is one fixed line wherever it sits: its own line under the
+   result on the page, the end of the utility strip on the panel. A figure that
+   still does not fit ends in an ellipsis instead of moving anything. */
+.calculator-preview {
+  min-inline-size: 0;
+  min-block-size: 1.35em;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-section);
+  line-height: 1.35;
   text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Display: a flat screen under one hairline, with a quiet expression line and
-   the result as the loudest type in the instrument. */
-.calculator-display {
-  container-type: inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-0-5);
-  padding-block: var(--space-3) var(--space-4);
-  border-block-start: var(--border-w) solid var(--border);
-  min-inline-size: 0;
-  font-variant-numeric: tabular-nums lining-nums;
+/* Copy stays a quiet capsule, and the confirmation takes the skin's primary ink
+   for the one moment it needs to be noticed. */
+.calculator-copy[data-copied] {
+  color: var(--primary);
 }
 
-.calculator-display-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1-5) var(--space-2);
-  min-block-size: var(--control-h-sm);
-  min-inline-size: 0;
-}
-
-.calculator-display-top > .ui-button {
-  flex-shrink: 0;
-  white-space: nowrap;
-  min-block-size: var(--control-h-sm);
-  border-radius: var(--calc-key-radius);
-}
-
-/* The surface takes pointer focus so keystrokes keep reaching the keypad. It
-   is a container, not an action, so it draws no focus box. */
-.calculator-surface:focus {
-  outline: none;
-}
-
-/* Copy confirms itself beside the result, the same way the app's other
-   confirmations settle in once when they appear. Opening the calculator is
+/* The confirmation settles in once when it appears; opening the calculator is
    not a confirmation, so the first paint stays still. */
 @media (prefers-reduced-motion: no-preference) {
   .calculator-copy[data-copied] > svg,
@@ -277,49 +474,7 @@
   display: inline-block;
 }
 
-/* Copy stays a quiet ghost action beside the result, and the confirmation
-   takes the skin's primary ink for the one moment it needs to be noticed. */
-.calculator-copy[data-copied] {
-  color: var(--primary);
-}
-
-.calculator-display-top .calculator-expression {
-  flex: 1 1 6rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  font-size: var(--text-dense);
-  text-overflow: clip;
-  text-align: end;
-}
-
-.calculator-display-top .calculator-expression::-webkit-scrollbar {
-  display: none;
-}
-
-.calculator-readout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: end;
-  /* Reserve the largest line so shrinking long values never shifts the keys. */
-  min-block-size: calc(var(--calc-readout-max) * 1.1);
-  min-inline-size: 0;
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: var(--calc-readout-max);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: var(--tracking-heading);
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-
-.calculator-readout[data-error] {
-  color: var(--destructive);
-  font-size: var(--text-section);
-  font-weight: 600;
-}
-
+/* A failed copy explains itself under the strip instead of behind a tooltip. */
 .calculator-copy-status {
   color: var(--destructive);
   font-size: var(--text-dense);
@@ -330,217 +485,535 @@
   position: absolute;
 }
 
-/* Keypad: four equal columns on one grid, aligned edge to edge with the
-   display. Rows share the height the panel leaves, so a tall window grows the
-   keys evenly. */
+/* Keypad zone: the keys, and the History view that takes their place. */
+.calculator-keypad-area {
+  position: relative;
+  min-inline-size: 0;
+  /* Never a scrollbar and never a squeeze: the keys keep their own rows. */
+  flex: none;
+}
+
 .calculator-keypad {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: repeat(5, minmax(var(--calc-key-h), 1fr));
   gap: var(--calc-key-gap);
-  inline-size: 100%;
-  min-block-size: 0;
-}
-
-.calculator-keypad > .calculator-key {
-  --icon-size: calc(var(--text-section) * 1.2);
-  --calc-key-pressed: var(--calc-digit-surface-active);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--calc-key-h);
-  padding: 0 var(--space-1);
-  border-width: var(--border-w);
-  border-radius: var(--calc-key-radius);
-  font-size: calc(var(--text-section) * 1.05);
+}
+
+/* Full capsules, never squares and never stretched: each key is one row tall
+   and a little wider than it is high, so the grid reads as a dial pad and every
+   target clears the touch minimum on the smallest phone. */
+.calculator-key {
+  display: grid;
+  min-inline-size: 0;
+  block-size: var(--calc-key-h);
+  place-items: center;
+  padding: 0;
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--calc-key-font);
   font-weight: 500;
+  letter-spacing: 0;
   line-height: 1;
   font-variant-numeric: tabular-nums lining-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  /* Each tier names the fill a typed key flashes with, so the echo matches the
+     press a finger or a mouse would show on the same key. */
+  --calc-key-pressed: color-mix(in srgb, var(--foreground) 10%, var(--card));
+  /* One elevation value, never a list: a stronger contrast step sets
+     `--surface-edge` to `none`, and a list holding that word would be dropped
+     whole, taking every edge with it. The contrast outline is drawn on the
+     key's own border instead. */
+  box-shadow: var(--shadow-control);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
-.calculator-keypad > .ui-button[data-key-role="digit"] {
+/* Dark skins separate a raised key with the faint top highlight instead of a
+   light-mode drop shadow, exactly like the app's other raised surfaces. */
+.dark .calculator-key {
+  box-shadow: var(--surface-edge);
+}
+
+/* The contrast outline rides the key's own border, which every key already
+   carries as `--border-w` of transparent: it draws nothing at the default look,
+   where the fill and its elevation carry the key, and turns into a crisp edge
+   the moment a contrast step raises the border mix. It is declared before the
+   waiting operator's edge below, so that armed key keeps the primary edge at
+   the same specificity. */
+:root:is(
+    [data-contrast="high"],
+    [data-contrast="max"],
+    [data-border-contrast="strong"],
+    [data-border-contrast="bold"]
+  )
+  .calculator-key {
   border-color: var(--border);
-  background-color: var(--calc-digit-surface);
+}
+
+/* The OS high contrast floor draws the same edge, on both modes and every skin,
+   in exactly the scopes `globals.css` raises it for. */
+@media (prefers-contrast: more) {
+  .calculator-key {
+    border-color: var(--border);
+  }
+}
+
+.calculator-key > svg {
+  width: calc(var(--text-title) * 1.1);
+  height: calc(var(--text-title) * 1.1);
+}
+
+.calculator-key:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* Digit tier: the elevated reading surface on the canvas. */
+.calculator-key[data-key-role="digit"] {
+  background: var(--card);
+}
+
+@media (hover: hover) {
+  .calculator-key[data-key-role="digit"]:hover {
+    background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+  }
+}
+
+.calculator-key[data-key-role="digit"]:active {
+  background: color-mix(in srgb, var(--foreground) 10%, var(--card));
+  transform: scale(0.95);
+}
+
+/* Utility tier: a calm recessed neutral, clearly apart from the elevated digits
+   in every skin. */
+.calculator-key[data-key-role="utility"] {
+  --calc-key-pressed: color-mix(in srgb, var(--foreground) 14%, var(--muted));
+  background: var(--muted);
   color: var(--foreground);
-  box-shadow: none;
 }
 
-@media (hover: hover) {
-  .calculator-keypad > .ui-button[data-key-role="digit"]:hover {
-    border-color: var(--input);
-    background-color: var(--calc-digit-surface-hover);
-  }
-}
-
-.calculator-keypad > .ui-button[data-key-role="digit"]:active {
-  border-color: var(--input-hover);
-  background-color: var(--calc-digit-surface-active);
-}
-
-.calculator-keypad > .ui-button[data-key-role="utility"] {
-  --calc-key-pressed: var(--secondary-active);
-  border-color: transparent;
-  background-color: var(--muted);
-  color: var(--secondary-foreground);
-  box-shadow: inset 0 0 0 var(--resting-outline-w) var(--border);
-}
-
-@media (hover: hover) {
-  .calculator-keypad > .ui-button[data-key-role="utility"]:hover {
-    background-color: var(--secondary-hover);
-    color: var(--foreground);
-  }
-}
-
-.calculator-keypad > .ui-button[data-key-role="utility"]:active {
-  background-color: var(--secondary-active);
-  color: var(--foreground);
-}
-
-.calculator-keypad > .ui-button[data-key-role="operator"] {
-  --calc-key-pressed: var(--calc-accent-surface-active);
-  border-color: transparent;
-  background-color: var(--accent);
-  color: var(--accent-foreground);
-  font-weight: 600;
-  box-shadow: inset 0 0 0 var(--resting-outline-w) var(--border);
-}
-
-@media (hover: hover) {
-  .calculator-keypad > .ui-button[data-key-role="operator"]:hover {
-    background-color: var(--calc-accent-surface-hover);
-  }
-}
-
-.calculator-keypad > .ui-button[data-key-role="operator"]:active {
-  background-color: var(--calc-accent-surface-active);
-}
-
-/* Pending operator matches the app's pressed-toggle recipe (`--ring` edge +
-   strengthened accent) so `=` stays the sole solid primary action. */
-.calculator-keypad > .ui-button[data-key-role="operator"][aria-pressed="true"] {
-  border-color: var(--ring);
-  background-color: var(--calc-accent-pressed);
-  color: var(--accent-foreground);
-  box-shadow: inset 0 0 0 var(--border-w) var(--ring);
-}
-
-@media (hover: hover) {
-  .calculator-keypad
-    > .ui-button[data-key-role="operator"][aria-pressed="true"]:hover {
-    background-color: var(--calc-accent-surface-hover);
-  }
-}
-
-.calculator-keypad
-  > .ui-button[data-key-role="operator"][aria-pressed="true"]:active {
-  background-color: var(--calc-accent-surface-active);
-}
-
-.calculator-keypad > .ui-button[data-key-role="equals"] {
-  --calc-key-pressed: var(--primary-active);
-  font-weight: 600;
-}
-
-/* The operation column reads first: its glyphs are a step larger than the
-   digits, and equals is the largest key label. Clear all keeps the strongest
-   ink among the utility keys so correction and clearing never look alike. */
-.calculator-keypad > .ui-button[data-key-role="operator"],
-.calculator-keypad > .ui-button[data-key-role="equals"] {
-  font-size: calc(var(--text-section) * 1.2);
-}
-
-.calculator-keypad > .ui-button[data-key-value="clear"] {
-  color: var(--foreground);
+.calculator-key[data-key-value="clear"] {
   font-weight: 600;
 }
 
-/* Dark keys sit on the `--popover` panel, where the plain `--accent` and
-   `--muted` fills read as panel background and blur together with the digits
-   beside them. A stronger tone plus a visible `--border` edge keeps operators
-   and utilities apart from the panel and from the digit keys. */
-.dark .calculator-keypad > .ui-button[data-key-role="utility"] {
-  border-color: var(--border);
-  background-color: color-mix(in srgb, var(--muted), var(--foreground) 6%);
+/* Sign and percent are glyphs of their own weight rather than letters, so they
+   take the operator's own optical size inside the utility tier. */
+.calculator-key[data-key-value="sign"] {
+  font-size: var(--calc-key-operator-font);
+  font-weight: 600;
+}
+
+.calculator-key[data-key-value="%"] {
+  font-size: calc(var(--calc-key-operator-font) * 0.92);
+  font-weight: 600;
 }
 
 @media (hover: hover) {
-  .dark .calculator-keypad > .ui-button[data-key-role="utility"]:hover {
-    background-color: color-mix(in srgb, var(--muted), var(--foreground) 14%);
+  .calculator-key[data-key-role="utility"]:hover {
+    background: color-mix(in srgb, var(--foreground) 7%, var(--muted));
   }
 }
 
-.dark .calculator-keypad > .ui-button[data-key-role="utility"]:active {
-  background-color: color-mix(in srgb, var(--muted), var(--foreground) 20%);
+.calculator-key[data-key-role="utility"]:active {
+  background: color-mix(in srgb, var(--foreground) 14%, var(--muted));
+  transform: scale(0.95);
 }
 
-.dark .calculator-keypad > .ui-button[data-key-role="operator"] {
-  border-color: var(--border);
-  background-color: color-mix(in srgb, var(--accent), var(--foreground) 12%);
+/* Operator tier: the skin's own primary hue, tinted into the key surface so it
+   stays crisp in every skin. Graphite's near-black primary needs the stronger
+   light tint this strength gives it, otherwise it would read as the muted
+   utility fill beside it; the ink is the primary pulled toward the text colour,
+   at the strength that keeps at least 5.59:1 on the tint in all five skins,
+   light and dark. */
+.calculator-key[data-key-role="operator"] {
+  --calc-key-pressed: color-mix(
+    in srgb,
+    var(--primary) calc(var(--calc-operator-tint) + 10%),
+    var(--card)
+  );
+  background: color-mix(
+    in srgb,
+    var(--primary) var(--calc-operator-tint),
+    var(--card)
+  );
+  color: color-mix(
+    in srgb,
+    var(--primary) var(--calc-operator-ink-mix),
+    var(--foreground)
+  );
+  font-size: var(--calc-key-operator-font);
+  font-weight: 600;
 }
 
 @media (hover: hover) {
-  .dark .calculator-keypad > .ui-button[data-key-role="operator"]:hover {
-    background-color: color-mix(in srgb, var(--accent), var(--foreground) 20%);
+  .calculator-key[data-key-role="operator"]:hover {
+    background: color-mix(
+      in srgb,
+      var(--primary) calc(var(--calc-operator-tint) + 4%),
+      var(--card)
+    );
   }
 }
 
-.dark .calculator-keypad > .ui-button[data-key-role="operator"]:active {
-  background-color: color-mix(in srgb, var(--accent), var(--foreground) 26%);
+.calculator-key[data-key-role="operator"]:active {
+  background: color-mix(
+    in srgb,
+    var(--primary) calc(var(--calc-operator-tint) + 8%),
+    var(--card)
+  );
+  transform: scale(0.95);
 }
 
-.dark
-  .calculator-keypad
-  > .ui-button[data-key-role="operator"][aria-pressed="true"] {
-  background-color: color-mix(in srgb, var(--accent), var(--primary) 26%);
+/* The waiting operator is unmistakable: the deeper armed tint, the app's own
+   pressed-toggle edge and a heavier glyph, with no ring inside the key that
+   would read as a keyboard focus outline. */
+.calculator-key[data-key-role="operator"][aria-pressed="true"] {
+  border-color: var(--chip-active-border);
+  background: color-mix(
+    in srgb,
+    var(--primary) var(--calc-operator-armed-tint),
+    var(--card)
+  );
+  color: color-mix(
+    in srgb,
+    var(--primary) var(--calc-operator-armed-ink-mix),
+    var(--foreground)
+  );
+  font-weight: 600;
+}
+
+/* Equals is the one solid primary action in the instrument. */
+.calculator-key[data-key-role="equals"] {
+  --calc-key-pressed: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: var(--calc-key-operator-font);
+  font-weight: 600;
 }
 
 @media (hover: hover) {
-  .dark
-    .calculator-keypad
-    > .ui-button[data-key-role="operator"][aria-pressed="true"]:hover {
-    background-color: color-mix(in srgb, var(--accent), var(--primary) 34%);
+  .calculator-key[data-key-role="equals"]:hover {
+    background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
   }
 }
 
-.dark
-  .calculator-keypad
-  > .ui-button[data-key-role="operator"][aria-pressed="true"]:active {
-  background-color: color-mix(in srgb, var(--accent), var(--primary) 40%);
+.calculator-key[data-key-role="equals"]:active {
+  background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+  transform: scale(0.95);
 }
 
-/* A typed key echoes the press on its button. Two names restart the
-   animation when the same key is typed again. */
-.calculator-keypad > .calculator-key[data-flash="odd"] {
-  animation: calculator-key-flash-odd var(--duration-fast) var(--ease-out);
+/* A typed key echoes its press on the button. Two names restart the animation
+   when the same key is typed again, and both end on the key's resting look. */
+.calculator-key[data-flash="odd"],
+.calculator-key[data-flash="even"] {
+  animation: calculator-key-flash var(--duration-fast) var(--ease-out);
 }
 
-.calculator-keypad > .calculator-key[data-flash="even"] {
-  animation: calculator-key-flash-even var(--duration-fast) var(--ease-out);
-}
-
-@keyframes calculator-key-flash-odd {
+@keyframes calculator-key-flash {
   from {
     background-color: var(--calc-key-pressed);
+    transform: scale(0.95);
   }
 }
 
-@keyframes calculator-key-flash-even {
-  from {
-    background-color: var(--calc-key-pressed);
+/* History card: the wide page's side column and the integrated view share it,
+   so a row, its hover and its recall read identically in both. */
+.calculator-history-panel {
+  display: flex;
+  min-block-size: 0;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-surface);
+}
+
+/* Programmatic focus only, so no ring is ever drawn around the card. */
+.calculator-history-panel:focus,
+.calculator-history-view:focus {
+  outline: none;
+}
+
+.calculator-history-head {
+  display: flex;
+  min-block-size: var(--control-h-sm);
+  min-inline-size: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.calculator-history-head > .ui-button {
+  flex: none;
+}
+
+.calculator-history-title {
+  min-inline-size: 0;
+  /* The count sits beside the heading it counts, and Clear holds the end. */
+  flex: 0 1 auto;
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}
+
+.calculator-history-clear {
+  margin-inline-start: auto;
+}
+
+/* The same muted count pill the app's headings use, so one count reads the same
+   in a heading, a chip and here. */
+.calculator-history-count {
+  display: inline-flex;
+  min-block-size: var(--space-5);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* One entry: the expression above its result, both right aligned, and the whole
+   row one borderless target that recalls the figure. */
+.calculator-history-row {
+  display: grid;
+  width: 100%;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-0-5);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: end;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .calculator-history-row:hover {
+    background: var(--muted);
+  }
+}
+
+.calculator-history-row:active {
+  background: var(--secondary-active);
+}
+
+.calculator-history-row:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.calculator-history-expression {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calculator-history-value {
+  overflow: hidden;
+  font-size: var(--text-section);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Empty: a calm mark and one line that says what will fill the card. */
+.calculator-history-empty {
+  display: flex;
+  min-block-size: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.calculator-history-empty > p {
+  font-size: var(--text-dense);
+  line-height: var(--leading-body);
+}
+
+.calculator-history-empty-mark {
+  display: grid;
+  width: calc(var(--control-h-lg) + var(--space-2));
+  height: calc(var(--control-h-lg) + var(--space-2));
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+}
+
+.calculator-history-empty-mark > svg {
+  width: calc(var(--icon-size) * 1.4);
+  height: calc(var(--icon-size) * 1.4);
+  color: var(--muted-foreground);
+}
+
+.calculator-history-foot {
+  display: flex;
+  flex: none;
+  justify-content: stretch;
+}
+
+.calculator-history-foot > .ui-button {
+  flex: 1;
+}
+
+/* The view is the clipping box and the card inside it is what lifts, so a view
+   waiting below the keypad never adds scrollable overflow to the instrument:
+   no host ever scrolls a key into view to reveal it. */
+.calculator-history-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-surface);
+  background: var(--background);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--duration-morph-open) var(--ease-morph),
+    visibility 0s var(--duration-morph-open);
+}
+
+.calculator-history-view > .calculator-history-panel {
+  transform: translate3d(0, var(--space-3), 0);
+  transition: transform var(--duration-morph-open) var(--ease-morph);
+}
+
+.calculator-surface[data-variant="panel"] .calculator-history-toggle {
+  display: inline-flex;
+}
+
+.calculator-surface[data-variant="panel"] .calculator-history-view {
+  display: block;
+}
+
+/* The page reads its own stage: one column keeps the tape and the integrated
+   History view, while a wide stage with room for two gives that job to the
+   History column beside it. That second reading is a wide-layout one, so it
+   waits for the wide layout: a phone never hides its own way into History. */
+.calculator-surface[data-variant="page"] .calculator-history-toggle {
+  display: inline-flex;
+}
+
+.calculator-surface[data-variant="page"] .calculator-history-view {
+  display: block;
+}
+
+@media (width >= 768px) {
+  @container calculator-page (inline-size >= 680px) {
+    .calculator-surface[data-variant="page"] .calculator-history-toggle {
+      display: none;
+    }
+
+    .calculator-surface[data-variant="page"] .calculator-history-view {
+      display: none;
+    }
+
+    .calculator-surface[data-variant="page"] .calculator-tape-peek {
+      display: none;
+    }
+  }
+}
+
+.calculator-history-view[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--duration-morph-open) var(--ease-morph),
+    visibility 0s;
+}
+
+.calculator-history-view > .calculator-history-panel {
+  block-size: 100%;
+}
+
+.calculator-history-view[data-open="true"] > .calculator-history-panel {
+  transform: none;
+}
+
+/* A short panel spends its room on keys, so the display trims its own padding
+   before anything else gives up a pixel. */
+@container calculator-panel (block-size < 560px) {
+  .calculator-surface[data-variant="panel"] .calculator-display {
+    gap: 0;
+    padding-block: var(--space-2);
+  }
+
+  .calculator-surface[data-variant="panel"] .calculator-expression {
+    font-size: var(--text-body);
+  }
+}
+
+/* The tightest panel a touch screen ever gets: a tablet in landscape, or a short
+   touch laptop window. Every target keeps its touch minimum and the tape keeps
+   its whole row, so the panel trims its own chrome instead: one narrower gap,
+   a tighter display padding, a shorter expression line and a smaller readout
+   cap. That is what lets the whole instrument, tape included, land inside the
+   frame with no scroll and no overlap at 911 by 512. */
+@media (height < 600px) and (pointer: coarse) {
+  .calculator-surface[data-variant="panel"] {
+    --calc-key-gap: 6px;
+    --calc-readout-max: 1.75rem;
+  }
+
+  .calculator-surface[data-variant="panel"] .calculator-display {
+    padding-block: var(--space-0-5);
+  }
+
+  .calculator-surface[data-variant="panel"] .calculator-expression {
+    min-block-size: 1.25em;
+    max-block-size: 1.25em;
+    line-height: 1.25;
   }
 }
 
 @media (forced-colors: active) {
-  .calculator-keypad > [data-calculator-key] {
-    border-color: ButtonText;
+  .calculator-key,
+  .calculator-tape-line,
+  .calculator-history-row,
+  .calculator-history-count,
+  .calculator-history-empty-mark {
+    border-color: CanvasText;
   }
 
-  .calculator-keypad > [data-key-role="equals"],
-  .calculator-keypad > [data-key-role="operator"][aria-pressed="true"] {
+  .calculator-key[data-key-role="equals"],
+  .calculator-key[data-key-role="operator"][aria-pressed="true"] {
     forced-color-adjust: none;
     border-color: Highlight;
-    background-color: Highlight;
+    background: Highlight;
     color: HighlightText;
-    outline-color: Highlight;
+  }
+}
+
+@media print {
+  .calculator-surface {
+    display: none;
   }
 }

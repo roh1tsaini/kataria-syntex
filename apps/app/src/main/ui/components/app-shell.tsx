@@ -27,7 +27,7 @@ import {
   prefetchRouteDataSoon,
 } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import { Calculator, Search } from "lucide-react";
+import { Calculator, Search, X } from "lucide-react";
 import { useNetworkState } from "@kataria-syntex/app-core/network";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -110,19 +110,24 @@ import "./shell.css";
 
 const items = SECTIONS.flatMap((section) => section.items);
 const settingsLinks = items.filter((item) => item.to === "/settings");
-const loadCalculatorDialog = () =>
-  import("@/ui/components/calculator-dialog").then((module) => ({
-    default: module.CalculatorDialog,
+// Both calculator presentations stay off the first paint, because neither is
+// part of the page a person signs in to see: their own triggers warm the one
+// they would open on hover and focus instead.
+const loadCalculatorPage = () =>
+  import("@/ui/components/calculator-page").then((module) => ({
+    default: module.CalculatorPage,
   }));
-const CalculatorDialog = lazy(loadCalculatorDialog);
 const loadCalculatorPanel = () =>
   import("@/ui/components/calculator-panel").then((module) => ({
     default: module.CalculatorPanel,
   }));
+const CalculatorPage = lazy(loadCalculatorPage);
 const CalculatorPanel = lazy(loadCalculatorPanel);
-const prefetchCalculator = (floating: boolean) => {
-  const load = floating ? loadCalculatorPanel : loadCalculatorDialog;
-  void load().catch(() => {});
+const prefetchCalculatorPage = () => {
+  void loadCalculatorPage().catch(() => {});
+};
+const prefetchCalculatorPanel = () => {
+  void loadCalculatorPanel().catch(() => {});
 };
 /** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
 const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
@@ -197,23 +202,34 @@ const RouteLinks = memo(function RouteLinks({
     ));
 });
 
+/**
+ * The wide sidebar's Calculator row. Where the calculator is a page of its own
+ * the row wears the current-page state, and where it floats beside the page the
+ * row is a popup trigger, so it says which of the two it is instead of guessing.
+ */
 function CalculatorSidebarButton({
   open,
-  floating = false,
+  floating,
   onOpen,
 }: {
   open: boolean;
-  floating?: boolean;
+  /** True where the calculator is the movable panel rather than a page. */
+  floating: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
 }) {
+  const prefetch = floating ? prefetchCalculatorPanel : prefetchCalculatorPage;
   return (
     <button
       type="button"
-      className="shell-nav-link"
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onPointerEnter={() => prefetchCalculator(floating)}
-      onFocus={() => prefetchCalculator(floating)}
+      className={cn(
+        "shell-nav-link",
+        open && !floating && "shell-nav-link-active",
+      )}
+      aria-current={open && !floating ? "page" : undefined}
+      aria-haspopup={floating ? "dialog" : undefined}
+      aria-expanded={floating ? open : undefined}
+      onPointerEnter={prefetch}
+      onFocus={prefetch}
       onClick={(event) => onOpen(event.currentTarget)}
     >
       <Calculator aria-hidden />
@@ -351,6 +367,18 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // shell, so the slot can be replaced without re-rendering every page.
   const [primaryActionHost, setPrimaryActionHost] =
     useState<HTMLDivElement | null>(null);
+  // The calculator's two presentations swap places when the window crosses
+  // 768px, which remounts the shell, so its open state lives above that key: a
+  // resize keeps the calculator open instead of dropping it and stranding the
+  // history entry its page was holding. A sign-in, permission or role change
+  // remounts the shell for a different account, so an open calculator there
+  // belongs to nobody and closes.
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const calculatorScope = useRef(accountScope);
+  if (calculatorScope.current !== accountScope) {
+    calculatorScope.current = accountScope;
+    if (calculatorOpen) setCalculatorOpen(false);
+  }
   return inside ? (
     <>{children}</>
   ) : (
@@ -368,6 +396,8 @@ export function AppShell({ children, renderPage }: AppShellProps) {
               workspacePhone={workspacePhone}
               renderPage={renderPage}
               primaryActionHostRef={setPrimaryActionHost}
+              calculatorOpen={calculatorOpen}
+              onCalculatorOpenChange={setCalculatorOpen}
             >
               {children}
             </Shell>
@@ -433,17 +463,20 @@ function PhoneNavigationTriggerHost({
   handle,
   menuRef,
   searchOpen,
+  forceMenu,
 }: {
   phone: boolean;
   handle: ReturnType<typeof Drawer.createHandle>;
   menuRef: RefObject<HTMLButtonElement | null>;
   /** The Search page owns the screen, so the circle steps back with the header. */
   searchOpen: boolean;
+  /** The Calculator page owns the screen, so the corner keeps the way out. */
+  forceMenu: boolean;
 }) {
   // Read here, not in `Shell`, so a work page's Back action never re-renders
   // the shell around this one circle.
   const backAction = useShellBack();
-  if (!phone || backAction) return null;
+  if (!phone || (!forceMenu && backAction)) return null;
   return (
     <div
       className="mobile-nav-host"
@@ -479,12 +512,15 @@ function PhoneNavigationTriggerHost({
  */
 function PhoneHeaderStartSlot({
   backRef,
+  forceMenu,
 }: {
   /** The Back circle that owns the corner the navigation circle leaves. */
   backRef: RefObject<HTMLButtonElement | null>;
+  /** The Calculator page takes that corner over, so this slot stays empty. */
+  forceMenu: boolean;
 }) {
   const backAction = useShellBack();
-  return backAction ? (
+  return backAction && !forceMenu ? (
     <BackButton
       ref={backRef}
       label={backAction.label}
@@ -510,15 +546,17 @@ function PhoneStartGlyphMorph({
   phone,
   menuRef,
   backRef,
+  forceMenu,
 }: {
   phone: boolean;
   menuRef: RefObject<HTMLButtonElement | null>;
   backRef: RefObject<HTMLButtonElement | null>;
+  forceMenu: boolean;
 }) {
   const backAction = useShellBack();
   const kind: "menu" | "back" | null = !phone
     ? null
-    : backAction
+    : backAction && !forceMenu
       ? "back"
       : "menu";
   const shown = useRef<"menu" | "back" | null>(null);
@@ -557,6 +595,60 @@ function PhoneStartGlyphMorph({
   // No `fill: forwards` anywhere: the glyph settles on its own resting
   // transform and the circle's frame never carries one, while the chevron's
   // optical shift rides `translate` rather than `transform` and stays intact.
+  useLayoutEffect(
+    () => () => {
+      glyphRef.current?.cancel();
+      glyphRef.current = null;
+    },
+    [],
+  );
+  return null;
+}
+
+/**
+ * The phone's top-right circle keeps one steady frame while the glyph inside it
+ * changes hands: `Calculator` while the page is closed, `X` while it is open.
+ * Only the incoming glyph travels, so the circle a thumb is already on never
+ * moves, and a first mount, a breakpoint switch or reduced motion cuts straight
+ * to it.
+ */
+function CalculatorTriggerGlyphMorph({
+  phone,
+  open,
+  triggerRef,
+}: {
+  phone: boolean;
+  open: boolean;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const shown = useRef<boolean | null>(null);
+  const glyphRef = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const previous = shown.current;
+    shown.current = open;
+    if (!phone || previous === null || previous === open) return;
+    const incoming = triggerRef.current?.querySelector("svg");
+    const timing = getMotionTiming("enter");
+    // Reduced motion reports a zero duration, which leaves a straight cut.
+    if (!incoming || timing.duration === 0) return;
+    if (typeof incoming.animate !== "function") return;
+    glyphRef.current?.cancel();
+    // The cross arrives from the end of the row and hands the spot back from
+    // the start of it, so the pair reads as one control changing purpose.
+    const travel = open ? 4 : -4;
+    const motion = incoming.animate(
+      [
+        { opacity: 0, transform: `translate3d(${travel}px, 0, 0) scale(0.76)` },
+        { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+      ],
+      timing,
+    );
+    glyphRef.current = motion;
+    const clear = () => {
+      if (glyphRef.current === motion) glyphRef.current = null;
+    };
+    void motion.finished.then(clear, clear);
+  }, [phone, open, triggerRef]);
   useLayoutEffect(
     () => () => {
       glyphRef.current?.cancel();
@@ -961,25 +1053,51 @@ function Shell({
   primaryActionHostRef,
   workspacePhone,
   companySwitches,
+  calculatorOpen,
+  onCalculatorOpenChange,
 }: AppShellProps & {
   /** Receives the slot that holds the floating phone primary action. */
   primaryActionHostRef: (node: HTMLDivElement | null) => void;
   workspacePhone: boolean;
   /** How many company switches happened so far; keys the workspace region. */
   companySwitches: number;
+  /** Owned above this shell, so a breakpoint never closes the calculator. */
+  calculatorOpen: boolean;
+  onCalculatorOpenChange: (open: boolean) => void;
 }) {
   const location = useLocation();
   const outlet = useOutlet();
   const user = useAuth((state) => state.user);
   const choice = useChoiceHost();
   const phone = useFormFactor();
-  const floatingCalculator = !phone && supportsFloatingCalculator();
-  const [calculatorOpen, setCalculatorOpen] = useState(false);
-  const [calculatorMounted, setCalculatorMounted] = useState(false);
-  const calculatorPanelRef = useRef<HTMLElement>(null);
+  // Kept mounted from the first open until its own exit reports back, so a page
+  // can animate both directions and the panel closes on its own transition
+  // without the shell remounting either of them. A shell that mounts with the
+  // calculator already open, which is what a window crossing the breakpoint
+  // does, holds the presentation that arrives instead of waiting for another
+  // tap.
+  const [calculatorHold, setCalculatorHold] = useState(calculatorOpen);
+  const calculatorMounted = calculatorOpen || calculatorHold;
+  // Read by the handlers below, so a trigger tapped twice never races state.
+  const calculatorOpenRef = useRef(false);
+  calculatorOpenRef.current = calculatorOpen;
+  const calculatorOpenerRef = useRef<HTMLElement | null>(null);
   const calculatorTriggerRef = useRef<HTMLButtonElement>(null);
-  // The launcher or calculator takes focus before the closing drawer finishes.
-  const drawerModal = choice.current === null && !calculatorOpen;
+  const calculatorPanelRef = useRef<HTMLElement>(null);
+  // The wide web and desktop shells float the calculator beside the workspace so
+  // a form stays readable and clickable while a figure is worked out. The phone
+  // and the Android shell give it the whole screen, because a dragged panel
+  // inside a WebView is not wanted there.
+  const floatingCalculator = !phone && supportsFloatingCalculator();
+  /** The full-screen presentation, which is every open that does not float. */
+  const calculatorPageOpen = calculatorOpen && !floatingCalculator;
+  // The Search launcher takes focus before the closing drawer finishes. The
+  // Calculator page is an ordinary page of the shell, so the drawer stays modal
+  // over it and keeps its usual Escape and focus behaviour; only the floating
+  // panel, which paints beside an interactive workspace, leaves the drawer
+  // non-modal.
+  const drawerModal =
+    choice.current === null && !(floatingCalculator && calculatorOpen);
   function openSearch(
     trigger?: HTMLElement | null,
     initialFilter: SearchFilterId = "all",
@@ -1055,12 +1173,36 @@ function Shell({
   );
   const drawerOpenRef = useRef(false);
   const choiceOpeningRef = useRef(false);
-  const openCalculator = useCallback((trigger: HTMLButtonElement) => {
-    calculatorTriggerRef.current = trigger;
-    calculatorPanelRef.current?.focus({ preventScroll: true });
-    setCalculatorMounted(true);
-    setCalculatorOpen(true);
-  }, []);
+  /**
+   * Closes the layer that stands above the Calculator page and reports whether
+   * it did, so a Back that belongs to the phone drawer leaves the calculator
+   * where it was instead of closing the page underneath it.
+   */
+  const closeDrawerForBack = useCallback(() => {
+    if (!drawerOpenRef.current) return false;
+    closeNavigation();
+    return true;
+  }, [closeNavigation]);
+  /**
+   * Opens the calculator from either trigger. Both presentations take focus
+   * themselves once they are mounted and on screen; a second tap on a trigger
+   * that is already open simply brings that one back into focus instead of
+   * closing it, because the X and Escape are its own ways out.
+   */
+  const openCalculator = useCallback(
+    (trigger: HTMLElement | null) => {
+      calculatorOpenerRef.current = trigger;
+      if (calculatorOpenRef.current) {
+        const page =
+          pageRef.current?.querySelector<HTMLElement>(".calculator-page");
+        (page ?? calculatorPanelRef.current)?.focus({ preventScroll: true });
+        return;
+      }
+      setCalculatorHold(true);
+      onCalculatorOpenChange(true);
+    },
+    [onCalculatorOpenChange],
+  );
   // Dismiss the navigation drawer before the launcher takes focus.
   useCloseOnChoiceOpen(() => {
     if (drawerOpenRef.current) {
@@ -1295,11 +1437,26 @@ function Shell({
   const wideSlideRef = useRef<Animation | null>(null);
   /** The toggle glyph in flight, with the real button it stands in for. */
   const toggleGlyphRef = useRef<ToggleGlyphFlight | null>(null);
-  const closeCalculatorPanel = useCallback(() => {
-    setCalculatorOpen(false);
-    const trigger = sidebarOpenRef.current ?? calculatorTriggerRef.current;
-    trigger?.focus({ preventScroll: true });
-    if (document.activeElement !== trigger) menuRef.current?.focus();
+  /**
+   * Closes the calculator, whichever presentation is up. Escape, the X and Back
+   * all land here; a route change closes it without pulling focus back to a
+   * trigger the person has already left behind.
+   */
+  const closeCalculator = useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      onCalculatorOpenChange(false);
+      if (options?.restoreFocus === false) return;
+      const opener = calculatorOpenerRef.current;
+      const target = opener?.isConnected
+        ? opener
+        : (sidebarOpenRef.current ?? menuRef.current);
+      target?.focus({ preventScroll: true });
+    },
+    [onCalculatorOpenChange],
+  );
+  /** The page's own exit is over, so the shell can stop rendering it. */
+  const calculatorExited = useCallback(() => {
+    setCalculatorHold(false);
   }, []);
   // Set when the counterpart open/close control should take focus.
   const sidebarFocusRef = useRef(false);
@@ -1408,6 +1565,42 @@ function Shell({
     // scroll container, and `deferredHref` the route swap, which swaps the
     // page under that same slot.
   }, [phone, workspaceKey, deferredHref, companySwitches]);
+
+  // The Calculator page is on screen from its first entry frame until its own
+  // exit reports back. One attribute on the column says so, which is how the
+  // phone hides the floating action and the bottom-left search circle without a
+  // document-wide `:has()` scan. The floating panel never sets it, because the
+  // workspace beside the panel stays on screen and stays interactive.
+  const calculatorPageMounted = calculatorMounted && !floatingCalculator;
+  useLayoutEffect(() => {
+    setBoolAttr(
+      pageRef.current,
+      "data-calculator-page-open",
+      calculatorPageMounted,
+    );
+  }, [calculatorPageMounted, workspaceKey]);
+
+  /** Leaving for another page never pulls focus back to a trigger. */
+  const closeCalculatorForNavigation = useCallback(() => {
+    closeCalculator({ restoreFocus: false });
+  }, [closeCalculator]);
+
+  // Any move to another place leaves the calculator behind, because the
+  // destination is what the person asked for. The page's own history entry
+  // repeats the current href, so opening and closing it never lands here, a
+  // wide work tab is another route and arrives as its own href, and a shell
+  // that mounts with the calculator already open (a window crossing the
+  // breakpoint) keeps it open until the place really changes. Tracking the tab
+  // identity instead would close it on this shell's own first tab sync, which
+  // fills the strip for the route already on screen.
+  const calculatorRoute = `${currentHref}:${companySwitches}`;
+  const settledRoute = useRef(calculatorRoute);
+  useLayoutEffect(() => {
+    if (settledRoute.current === calculatorRoute) return;
+    settledRoute.current = calculatorRoute;
+    if (!calculatorOpenRef.current) return;
+    closeCalculatorForNavigation();
+  }, [calculatorRoute, closeCalculatorForNavigation]);
 
   /**
    * Reads the state a wide toggle is about to destroy, on the frame before it
@@ -1801,14 +1994,21 @@ function Shell({
                         <kbd>Ctrl K</kbd>
                       </button>
                     </div>
-                    <Navigation id="desktop-navigation" scrollFade />
+                    <Navigation
+                      id="desktop-navigation"
+                      scrollFade
+                      onNavigate={closeCalculatorForNavigation}
+                    />
                     <div className="shell-sidebar-footer">
                       <CalculatorSidebarButton
                         open={calculatorOpen}
                         floating={floatingCalculator}
                         onOpen={openCalculator}
                       />
-                      <RouteLinks routes={settingsLinks} />
+                      <RouteLinks
+                        routes={settingsLinks}
+                        onNavigate={closeCalculatorForNavigation}
+                      />
                     </div>
                   </div>
                 )}
@@ -1820,6 +2020,7 @@ function Shell({
                 handle={navigationHandle}
                 menuRef={menuRef}
                 searchOpen={phone && Boolean(choice.current)}
+                forceMenu={calculatorPageOpen}
               />
               {/* Renders nothing: it only hears which circle owns the corner
                   and cross-morphs the glyph that just arrived there. */}
@@ -1827,6 +2028,14 @@ function Shell({
                 phone={phone}
                 menuRef={menuRef}
                 backRef={backCircleRef}
+                forceMenu={calculatorPageOpen}
+              />
+              {/* Renders nothing either: the top-right circle's glyph changes
+                  hands on the same enter timing. */}
+              <CalculatorTriggerGlyphMorph
+                phone={phone}
+                open={calculatorPageOpen}
+                triggerRef={calculatorTriggerRef}
               />
               <Drawer.Indent
                 ref={pageRef}
@@ -1971,12 +2180,23 @@ function Shell({
                               : undefined
                           }
                         >
-                          <PhoneHeaderStartSlot backRef={backCircleRef} />
-                          <ScrolledPageTitle active={phone} />
+                          <PhoneHeaderStartSlot
+                            backRef={backCircleRef}
+                            forceMenu={calculatorPageOpen}
+                          />
+                          <ScrolledPageTitle
+                            active={phone}
+                            pinnedTitle={
+                              calculatorPageOpen ? "Calculator" : null
+                            }
+                          />
                           {/* The top-right slot mirrors the top-left circle on
                               phone, so Calculator opens over the page from
-                              here. Wide layouts keep the empty spacer and
-                              reach Calculator from the sidebar. */}
+                              here. It is the page's own toggle rather than a
+                              popup trigger, and the circle keeps its frosted
+                              frame while only the glyph inside changes hands.
+                              Wide layouts keep the empty spacer and reach
+                              Calculator from the sidebar. */}
                           {phone ? (
                             <Button
                               ref={calculatorTriggerRef}
@@ -1984,17 +2204,30 @@ function Shell({
                               size="icon"
                               shape="circle"
                               className="mobile-shell-circle mobile-calculator-trigger"
-                              aria-label="Calculator"
-                              title="Calculator"
-                              aria-haspopup="dialog"
-                              aria-expanded={calculatorOpen}
-                              onPointerEnter={() => prefetchCalculator(false)}
-                              onFocus={() => prefetchCalculator(false)}
+                              aria-label={
+                                calculatorPageOpen
+                                  ? "Close calculator"
+                                  : "Calculator"
+                              }
+                              title={
+                                calculatorPageOpen
+                                  ? "Close calculator"
+                                  : "Calculator"
+                              }
+                              aria-expanded={calculatorPageOpen}
+                              onPointerEnter={prefetchCalculatorPage}
+                              onFocus={prefetchCalculatorPage}
                               onClick={(event) =>
-                                openCalculator(event.currentTarget)
+                                calculatorPageOpen
+                                  ? closeCalculator()
+                                  : openCalculator(event.currentTarget)
                               }
                             >
-                              <Calculator aria-hidden />
+                              {calculatorPageOpen ? (
+                                <X aria-hidden />
+                              ) : (
+                                <Calculator aria-hidden />
+                              )}
                             </Button>
                           ) : (
                             <span aria-hidden="true" />
@@ -2021,9 +2254,17 @@ function Shell({
                       />
                       <div
                         ref={scrollRef}
-                        inert={phone && Boolean(choice.current)}
+                        // The page under the Calculator and the Search pages
+                        // keeps its mount, its drafts and its scroll position;
+                        // it only stops answering pointers and keys.
+                        inert={
+                          calculatorPageMounted ||
+                          (phone && Boolean(choice.current))
+                        }
                         aria-hidden={
-                          phone && choice.current ? "true" : undefined
+                          calculatorPageMounted || (phone && choice.current)
+                            ? "true"
+                            : undefined
                         }
                         className={tabbed ? "shell-workspace" : "shell-scroll"}
                       >
@@ -2112,6 +2353,25 @@ function Shell({
                     </>
                   )}
                 </WorkspaceRegion>
+                {/* The page mounts inside the column it covers, never in a
+                    portal: the workspace below keeps its mount, its drafts and
+                    its scroll position, and the shell keeps one stacking
+                    context for its header circles, its drawer and this page. */}
+                {calculatorPageMounted && (
+                  <Suspense fallback={null}>
+                    <CalculatorPage
+                      open={calculatorOpen}
+                      phone={phone}
+                      onClose={closeCalculator}
+                      onExited={calculatorExited}
+                      isBlocked={() =>
+                        drawerOpenRef.current || choice.current !== null
+                      }
+                      drawerBlocked={() => drawerOpenRef.current}
+                      onBlockedBack={closeDrawerForBack}
+                    />
+                  </Suspense>
+                )}
               </Drawer.Indent>
               {/* Outside the page column, whose `z-index: 31` would trap the
                   phone Search page inside its stacking context and paint it
@@ -2119,6 +2379,18 @@ function Shell({
                   other. It reads only the choice scope and the stores, so the
                   shell body is as close to the page as it needs to be. */}
               <PageLauncher />
+              {/* The floating panel portals itself to the document, so it
+                  stands beside the workspace as a popup instead of inheriting
+                  the page column's stacking context or its clip. */}
+              {calculatorMounted && floatingCalculator && (
+                <Suspense fallback={null}>
+                  <CalculatorPanel
+                    ref={calculatorPanelRef}
+                    open={calculatorOpen}
+                    onClose={() => closeCalculator()}
+                  />
+                </Suspense>
+              )}
             </div>
             {phone && (
               <Drawer.Root
@@ -2190,11 +2462,11 @@ function Shell({
                           choiceOpeningRef.current = false;
                           return false;
                         }
-                        if (
-                          choice.current !== null ||
-                          calculatorOpen ||
-                          hasOpenWorkDialog()
-                        ) {
+                        // The Calculator page is a page, so the drawer hands
+                        // focus back to its own Menu circle exactly as it does
+                        // on every other page. Only a Search page or a work
+                        // dialog above it keeps that focus.
+                        if (choice.current !== null || hasOpenWorkDialog()) {
                           return false;
                         }
                         const active = document.activeElement;
@@ -2274,23 +2546,6 @@ function Shell({
                   </Drawer.Viewport>
                 </Drawer.Portal>
               </Drawer.Root>
-            )}
-            {calculatorMounted && (
-              <Suspense fallback={null}>
-                {floatingCalculator ? (
-                  <CalculatorPanel
-                    ref={calculatorPanelRef}
-                    open={calculatorOpen}
-                    onClose={closeCalculatorPanel}
-                  />
-                ) : (
-                  <CalculatorDialog
-                    open={calculatorOpen}
-                    onOpenChange={setCalculatorOpen}
-                    returnFocus={phone ? calculatorTriggerRef : undefined}
-                  />
-                )}
-              </Suspense>
             )}
           </div>
         </Drawer.Provider>

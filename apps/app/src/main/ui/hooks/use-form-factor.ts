@@ -61,6 +61,14 @@ export function useWideLayout() {
   );
 }
 
+/**
+ * The wide layout the CSS paints right now, read outside a render: a component
+ * that is being torn down by the breakpoint states which layout replaced it.
+ */
+export function wideLayoutNow() {
+  return mediaList(WIDE_QUERY).matches;
+}
+
 function subscribeWide(onChange: () => void) {
   return subscribe(WIDE_QUERY, onChange);
 }

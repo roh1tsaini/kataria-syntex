@@ -169,10 +169,15 @@ describe("calculator preview", () => {
     ["10/4", "2.5"],
     ["0.1+0.2", "0.3"],
     ["200+18%2", "202"],
+    // A percentage under a pending sum leaves the transformed figure on the
+    // display, and the preview under it still names the total equals reaches.
+    ["200+18%", "236"],
+    ["200-18%", "164"],
+    ["200*18%", "36"],
   ])("previews %s as %s while typing", (keys, expected) => {
-    const typing = press(keys);
-    expect(typing.phase).toBe("typing");
-    expect(getCalculatorPreview(typing)).toBe(expected);
+    const current = press(keys);
+    expect(["typing", "operand"]).toContain(current.phase);
+    expect(getCalculatorPreview(current)).toBe(expected);
   });
 
   test("shows nothing before an operator, after it, or once the work is finished", () => {
@@ -180,9 +185,6 @@ describe("calculator preview", () => {
     const waiting = press("500+");
     expect(waiting.phase).toBe("waiting");
     expect(getCalculatorPreview(waiting)).toBeNull();
-    const operand = press("200*18%");
-    expect(operand.phase).toBe("operand");
-    expect(getCalculatorPreview(operand)).toBeNull();
     expect(getCalculatorPreview(press("2+3="))).toBeNull();
   });
 
@@ -222,6 +224,10 @@ describe("calculator paste", () => {
     ["-0", "0"],
     ["+7.", "7"],
     ["  2_500  ", "2500"],
+    // Indian amounts end with `/-`, and a challan or receipt keeps it.
+    ["1,25,000/-", "125000"],
+    ["Rs. 1,25,000/-", "125000"],
+    ["₹ 4,500.50/-", "4500.50"],
   ])("pastes %p as %p", (text, expected) => {
     const state = pasted(text);
     expect(state).toMatchObject({

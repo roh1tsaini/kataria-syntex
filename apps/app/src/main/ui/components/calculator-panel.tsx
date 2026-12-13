@@ -3,7 +3,9 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent,
   type RefObject,
 } from "react";
@@ -36,6 +38,14 @@ function place(panel: HTMLElement, position: Position): Position {
   };
 }
 
+/**
+ * Calculator, as the wide layouts' movable panel.
+ *
+ * It floats over the workspace with no scrim, so the form beside it stays
+ * readable and clickable while a figure is worked out, and it carries the same
+ * instrument the full-screen page paints. Only the frame differs: this one is
+ * dragged by its header and nudged with the arrow keys inside the safe area.
+ */
 export function CalculatorPanel({
   ref,
   open,
@@ -51,6 +61,11 @@ export function CalculatorPanel({
   const dragOffset = useRef<Position>(null);
   const dragFrame = useRef(0);
   const pendingPosition = useRef<Position>(null);
+  const historyToggleRef = useRef<HTMLButtonElement>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // Read inside the Escape listener without re-attaching it on every toggle.
+  const historyOpenRef = useRef(false);
+  historyOpenRef.current = historyOpen;
   const close = useEffectEvent(onClose);
 
   useLayoutEffect(() => {
@@ -63,6 +78,12 @@ export function CalculatorPanel({
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
+      // The integrated History view is the nearer surface, so it leaves first
+      // and the panel stays where the person is working.
+      if (historyOpenRef.current) {
+        setHistoryOpen(false);
+        return;
+      }
       close();
     };
     fit();
@@ -78,6 +99,12 @@ export function CalculatorPanel({
       window.removeEventListener("resize", fit);
     };
   }, [open, ref]);
+
+  // A closed panel always comes back on its keypad, never on a history view
+  // nobody asked for.
+  useLayoutEffect(() => {
+    if (!open) setHistoryOpen(false);
+  }, [open]);
 
   function move(next: Position) {
     const panel = ref.current;
@@ -126,7 +153,26 @@ export function CalculatorPanel({
     move({ x: bounds.left + delta.x, y: bounds.top + delta.y });
   }
 
+  /** A released or lost pointer lands the panel on its last painted frame. */
+  function dragPhaseEnd() {
+    dragOffset.current = null;
+    cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = 0;
+    applyDrag();
+  }
+
+  // The panel answers keys wherever it is tapped, so a click on a figure or on
+  // the blank part of the tape keeps typing on the keypad instead of dropping
+  // focus to the page behind it.
+  function keepFocus(event: ReactMouseEvent<HTMLElement>) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("button, a, input, select, textarea")) return;
+    event.currentTarget.focus({ preventScroll: true });
+  }
+
   return createPortal(
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- The handler only moves focus to this panel; every action inside keeps its own keyboard support.
     <section
       ref={ref}
       className="calculator-panel"
@@ -136,22 +182,20 @@ export function CalculatorPanel({
       tabIndex={-1}
       inert={!open}
       data-calculator-scope="floating"
+      onClick={keepFocus}
     >
-      <header className="calculator-chrome calculator-panel-header">
-        <h2 className="calculator-chrome-heading">
+      <header className="calculator-panel-header">
+        <h2 className="calculator-panel-heading">
           <button
             type="button"
-            className="calculator-panel-move calculator-chrome-title"
+            className="calculator-panel-move"
             aria-describedby={moveHint}
             aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
             onPointerDown={startDrag}
             onPointerMove={drag}
-            onPointerUp={drag}
-            onLostPointerCapture={() => {
-              dragOffset.current = null;
-              cancelAnimationFrame(dragFrame.current);
-              applyDrag();
-            }}
+            onPointerUp={dragPhaseEnd}
+            onPointerCancel={dragPhaseEnd}
+            onLostPointerCapture={dragPhaseEnd}
             onKeyDown={moveByKey}
           >
             <Grip aria-hidden />
@@ -163,7 +207,12 @@ export function CalculatorPanel({
         </span>
         <CloseButton label="Close Calculator" onClick={onClose} />
       </header>
-      <CalculatorSurface />
+      <CalculatorSurface
+        variant="panel"
+        historyOpen={historyOpen}
+        historyToggleRef={historyToggleRef}
+        onToggleHistory={() => setHistoryOpen((previous) => !previous)}
+      />
     </section>,
     document.body,
   );

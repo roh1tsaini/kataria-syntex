@@ -455,8 +455,12 @@ test("boot and the loaded shell paint the same three-column phone header row", (
   ).toBeGreaterThan(bootHeader.indexOf('<span aria-hidden="true" />'));
 
   expect(shellHeader.indexOf("<ScrolledPageTitle")).toBeGreaterThan(-1);
+  // The loaded end circle is read by its family class: its own name changes
+  // with the page it toggles, so only the class says where it sits in the row.
   expect(
-    shellHeader.indexOf('aria-label="Calculator"'),
+    shellHeader.indexOf(
+      'className="mobile-shell-circle mobile-calculator-trigger"',
+    ),
     "the loaded Calculator circle closes the row after the title",
   ).toBeGreaterThan(shellHeader.indexOf("<ScrolledPageTitle"));
   expect(shellHeader, "the wide header keeps its empty end slot").toContain(

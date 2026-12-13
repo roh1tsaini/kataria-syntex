@@ -124,14 +124,19 @@ function cssTimeMs(value: string) {
   return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
 }
 
-const CALCULATOR_PANEL_SELECTOR = '[data-calculator-scope="floating"]';
-const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_PANEL_SELECTOR}), [role="alertdialog"]`;
+/* The floating calculator is a panel beside the workspace, not a dialog: a wide
+   layout keeps its tabs clickable while it is open, so it is the one dialog
+   shape the work-tab guard steps around. The full-screen Calculator page is a
+   page, so it answers every guard like the page it replaces. */
+const CALCULATOR_FLOATING_SELECTOR = '[data-calculator-scope="floating"]';
+const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_FLOATING_SELECTOR}), [role="alertdialog"]`;
 
 // Native WhatsApp views draw above every app layer, so any visible menu,
-// popup or dialog must hide them instead of being covered.
+// popup or dialog must hide them instead of being covered. Both calculator
+// presentations count here: a native canvas must never paint over either.
 const APP_OVERLAY_SELECTOR = [
   WORK_DIALOG_SELECTOR,
-  `${CALCULATOR_PANEL_SELECTOR}:not([inert])`,
+  "[data-calculator-scope]:not([inert])",
   '[role="menu"]',
   '[role="listbox"]',
   '[data-slot="menu-content"]',
@@ -170,8 +175,8 @@ export function hasOpenWorkDialog() {
   return hasRegisteredWorkDialog();
 }
 
-/** True while any app overlay is open, including the floating calculator,
- * menus, listboxes and popovers. */
+/** True while any app overlay is open, including the Calculator page, menus,
+ * listboxes and popovers. */
 export function hasOpenOverlay() {
   return appOverlayOpen();
 }

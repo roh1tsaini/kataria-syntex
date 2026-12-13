@@ -1248,15 +1248,46 @@ test("the phone header owns Calculator as one more circle of its own family", ()
   );
   expect(header).toContain('size="icon"');
   expect(header).toContain('shape="circle"');
-  expect(header).toContain('aria-label="Calculator"');
-  expect(header).toContain('title="Calculator"');
-  expect(header).toContain('aria-haspopup="dialog"');
-  expect(header, "the circle reads its own open state").toContain(
-    "aria-expanded={calculatorOpen}",
+  // The circle opens a page of the shell, never a popup: one name for each
+  // direction, so a thumb that lands on it a second time hears `Close
+  // calculator` and reads an X in the same frame.
+  expect(header, "the closed circle is named Calculator").toMatch(
+    /aria-label=\{\s*calculatorPageOpen\s*\?\s*"Close calculator"\s*:\s*"Calculator"\s*\}/,
   );
-  expect(header, "the circle warms the dialog it opens").toContain(
-    "prefetchCalculator(false)",
+  expect(header, "the tooltip follows the same two names").toMatch(
+    /title=\{\s*calculatorPageOpen\s*\?\s*"Close calculator"\s*:\s*"Calculator"\s*\}/,
   );
+  // The popup contract left with the dialog it announced: this trigger has no
+  // `aria-haspopup`, because what it opens is a page of the shell.
+  expect(header, "the trigger announces no popup any more").not.toMatch(
+    /aria-haspopup/,
+  );
+  expect(header, "the circle reads the page's own open state").toContain(
+    "aria-expanded={calculatorPageOpen}",
+  );
+  expect(header, "the circle warms the page it opens").toContain(
+    "onPointerEnter={prefetchCalculatorPage}",
+  );
+  expect(header, "the circle warms the page on focus too").toContain(
+    "onFocus={prefetchCalculatorPage}",
+  );
+  // Only the glyph inside the circle changes hands, so the frosted frame a
+  // thumb is already on never moves and the pair reads as one control changing
+  // purpose instead of two swapping places.
+  expect(header, "the glyph swaps between Calculator and X").toMatch(
+    /\{calculatorPageOpen \? \(\s*<X aria-hidden \/>\s*\) : \(\s*<Calculator aria-hidden \/>\s*\)\}/,
+  );
+  // The pill takes the page's own name for as long as the page owns the screen,
+  // so no route title is left hanging over a keypad.
+  expect(header, "the pinned pill carries the page's title").toMatch(
+    /pinnedTitle=\{\s*calculatorPageOpen \? "Calculator" : null\s*\}/,
+  );
+  // A work page's Back circle hands that corner back to the Menu circle, so the
+  // drawer stays one tap away while the calculator page is up.
+  expect(
+    header,
+    "the start slot hands its corner to the Menu circle",
+  ).toContain("forceMenu={calculatorPageOpen}");
   // Wide layouts keep the empty end slot and reach Calculator from the sidebar,
   // so no second hidden copy of the trigger is ever mounted.
   expect(header, "wide layouts mount no hidden second trigger").toContain(
@@ -1378,18 +1409,24 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     desktopFooterAt,
     "the wide sidebar's footer comes before the drawer's",
   ).toBeLessThan(drawerFooterAt);
+  const wideFooter = source.slice(desktopFooterAt, drawerStart);
+  expect(wideFooter, "the wide sidebar keeps Calculator").toContain(
+    "<CalculatorSidebarButton",
+  );
   expect(
-    source.slice(desktopFooterAt, drawerStart),
-    "the wide sidebar keeps Calculator above Settings",
-  ).toContain("<CalculatorSidebarButton");
-  expect(
-    source.slice(desktopFooterAt, drawerStart),
+    wideFooter,
     "the wide footer keeps Settings under Calculator",
-  ).toContain("<RouteLinks routes={settingsLinks} />");
+  ).toContain("routes={settingsLinks}");
+  expect(
+    wideFooter.indexOf("<CalculatorSidebarButton"),
+    "Calculator sits directly above Settings",
+  ).toBeLessThan(wideFooter.indexOf("routes={settingsLinks}"));
 
-  // Closing the phone dialog hands focus back to the circle that opened it.
-  expect(source).toContain(
-    "returnFocus={phone ? calculatorTriggerRef : undefined}",
+  // Closing the drawer hands focus back to its own Menu circle, exactly as it
+  // does on every other page: the Calculator page is a page of the shell, so
+  // there is no dialog above it to receive that focus instead.
+  expect(source, "the drawer hands focus back to the Menu circle").toContain(
+    "return menuRef.current;",
   );
   expect(
     source,

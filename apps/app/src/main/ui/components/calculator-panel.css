@@ -1,8 +1,17 @@
+/* Calculator, as the wide layouts' movable panel: a frosted floating frame that
+   leaves the workspace beside it readable and clickable, holding the same
+   instrument the full-screen page paints. Nothing inside it draws a rule or a
+   white-on-white card; the instrument sits on one tonal surface that lifts off
+   the glass, and the keypad is the only shape language in it. */
+
 .calculator-panel {
   position: fixed;
   z-index: 40;
-  /* The header band and the surface read one gutter, so the close circle ends
-     on the keypad's right edge. */
+  /* The panel's own box sizes its keypad, so a short window keeps pill keys
+     instead of wide flat strips. */
+  container: calculator-panel / size;
+  /* The header band and the instrument read one gutter, so the close circle
+     ends on the keypad's right edge. */
   --calculator-gutter: var(--space-4);
   --calculator-panel-bottom: max(var(--space-4), var(--safe-area-inset-bottom));
   --calculator-panel-side: max(var(--space-4), var(--safe-area-inset-right));
@@ -14,7 +23,7 @@
     )
   );
   --calculator-panel-width: min(
-    25rem,
+    22.5rem,
     calc(100% - var(--space-4) - var(--calculator-panel-side))
   );
   /* The resting place and the drag clamp read the same box, so a dragged panel
@@ -93,20 +102,57 @@
   }
 }
 
-/* The header band is the shared `.calculator-chrome`: its own padding reads
-   the surface gutter, so the close circle ends on the keypad's right edge. */
+/* The header band carries the drag handle and the close circle. It paints the
+   opaque popover tone so no page text or primary button behind the glass can
+   bleed or smear through it; it draws no hairline under itself, because the
+   instrument below is a different tone and that step is the whole separation.
+   It is also the top layer of the panel: the instrument scrolls its own content
+   inside its box, so a tape line or a key can never paint over this band or the
+   close circle at any window height or text size. */
 .calculator-panel-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-block-size: var(--control-h);
+  flex: none;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--calculator-gutter);
+  background: var(--popover);
+}
+
+.calculator-panel-heading {
+  min-inline-size: 0;
+  margin: 0;
+  flex: 1;
+  font: inherit;
 }
 
 .calculator-panel-move {
   display: flex;
+  min-inline-size: 0;
   align-items: center;
   gap: var(--space-2);
   inline-size: 100%;
-  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
   text-align: start;
   touch-action: none;
+}
+
+.calculator-panel-move > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .calculator-panel-move:not(:disabled) {
@@ -124,6 +170,11 @@
   }
 }
 
+.calculator-panel-move:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
 .calculator-panel-move > svg {
   flex: none;
   inline-size: var(--icon-size);
@@ -131,20 +182,42 @@
   color: var(--muted-foreground);
 }
 
-.calculator-panel .calculator-surface {
+/* The instrument's own surface: the page canvas, opaque, over the frosted frame,
+   so the elevated digit pills lift off it exactly as they do on the full-screen
+   page and nothing behind the glass can bleed through the keypad. It keeps its
+   own content inside its box: `min-block-size: 0` lets the flex column give the
+   header its row, and the surface scrolls rather than painting a row over the
+   header band, whatever the window height or the text size. */
+.calculator-panel > .calculator-surface {
+  min-block-size: 0;
   flex: 1;
-  padding: var(--calculator-gutter);
+  padding: var(--space-2) var(--calculator-gutter) var(--space-3);
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--background);
 }
 
-/* Windows High Contrast: the floating panel and its header divider keep
-   system edges over the popover surface. */
+/* Focus ownership: the panel floats without a scrim, so the shared focus ring
+   is what says whether typing reaches the calculator or the page behind it.
+   It shows while the panel or anything inside it holds focus, and leaves with
+   focus. */
+.calculator-panel:focus-within {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* Windows High Contrast drops the glass and paints the frames on the system
+   palette, so the frame keeps a system edge and the pills keep system
+   contrast. */
 @media (forced-colors: active) {
-  .calculator-panel {
+  .calculator-panel,
+  .calculator-panel:focus-within {
     border-color: CanvasText;
+    outline-color: CanvasText;
   }
 
-  .calculator-panel-header {
-    border-block-end-color: CanvasText;
+  .calculator-panel > .calculator-surface {
+    background: Canvas;
   }
 }
 
@@ -156,11 +229,9 @@
   }
 }
 
-/* A short PC workspace: a 1366x768 laptop at 150% is 911x512. The roomy panel
-   spends more height on chrome than the keypad can spare, so the bottom rows
-   fall past the panel edge and the panel scrolls. Trim that chrome instead of
-   the keys: one smaller outer gap below the app bar, a tighter gutter and one
-   tape row, while every key keeps its target. */
+/* A short PC workspace: a 1366x768 laptop at 150% is 911x512. The panel keeps
+   every key row and gives up its outer gap, its gutter and one tape row
+   instead, so the keypad never scrolls. */
 @media (height < 680px) {
   .calculator-panel {
     --calculator-gutter: var(--space-3);
@@ -176,57 +247,30 @@
       )
     );
   }
+}
 
+/* The tightest fine-pointer windows buy back the last pixels from chrome, never
+   from a key: the header pad, the surface pad and the display's own block pad
+   shrink, and the keys stay the pills they are. A touch screen keeps its
+   larger target instead. */
+@container calculator-panel (block-size < 560px) {
   .calculator-panel-header {
-    padding-block: var(--space-1);
+    padding-block: 0;
   }
 
-  .calculator-panel .calculator-display {
-    padding-block: var(--space-2) var(--space-3);
-  }
-}
-
-/* The tightest windows give up one step of key height and one step of key
-   gap, never their keys: a key row never drops below the app's standard
-   control height and still grows to fill a taller window. The display trims
-   its own padding to the same end, so the last row keeps the bottom gutter. A
-   touch screen keeps the larger target it already carries, so this step is
-   for a mouse. */
-@media (height < 560px) and (pointer: fine) {
-  .calculator-panel .calculator-surface {
-    --calc-key-h: var(--control-h);
-    --calc-key-gap: var(--space-1-5);
-    --calc-readout-max: min(2.25rem, calc(var(--text-title) * 1.9));
-  }
-
-  .calculator-panel .calculator-display {
-    padding-block: var(--space-1-5) var(--space-2);
+  .calculator-panel > .calculator-surface {
+    padding-block: var(--space-1) var(--space-2);
   }
 }
 
-/* A touch pointer raises every control to `--touch-min` and every key row to
-   `--control-h-lg`, so a rail plus two tape rows do not fit beside five key
-   rows inside the panel's 600px cap at any window size. One tape row keeps the
-   whole keypad inside the panel, and the edge fade says the tape scrolls. */
-@media (pointer: coarse) {
-  .calculator-panel .calculator-surface {
-    --calc-tape-rows: 1;
-  }
-}
-
-/* A short touch window has to buy back the rail's own row too: Clear moves to
-   the right end of the tape's one row and the entries scroll beside it, so no
-   row renders under the button and the band keeps one height empty or filled.
-   Only space is trimmed, never a key: the header pad, the surface and display
-   block padding, the readout cap and the gap below the app bar give up their
-   room, and the key gap drops one step to `--space-1-5`. The surface keeps its
-   scroll fallback for a window too short to hold the instrument at all. */
-@media (height < 660px) and (pointer: coarse) {
+/* The one touch size where the panel needs every pixel: a 911 by 512 touch
+   window. The header pad is already zero, so the panel takes four pixels from
+   its own top gap and the same four from the pad under the keypad. That is
+   exactly what lands the whole instrument, tape row included, inside the frame
+   with no scroll and no clipped row, while every key keeps its 44px target and
+   the bottom gap stays the one the layout reserves. */
+@media (height < 600px) and (pointer: coarse) {
   .calculator-panel {
-    --calculator-panel-bottom: max(
-      var(--space-1-5),
-      var(--safe-area-inset-bottom)
-    );
     --calculator-panel-height: min(
       37.5rem,
       calc(
@@ -236,54 +280,7 @@
     );
   }
 
-  .calculator-panel-header {
-    padding-block: var(--space-1-5) var(--space-1);
-  }
-
-  .calculator-panel .calculator-surface {
-    --calc-key-gap: var(--space-1-5);
-    --calc-readout-max: 1.25rem;
+  .calculator-panel > .calculator-surface {
     padding-block: var(--space-1);
-  }
-
-  .calculator-panel .calculator-display {
-    padding-block: var(--space-1-5);
-    gap: 0;
-  }
-
-  .calculator-panel .calculator-history {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr);
-    gap: 0;
-    block-size: calc(var(--calc-tape-row) + var(--calc-tape-pad) * 2);
-  }
-
-  .calculator-panel .calculator-tape {
-    grid-area: 1 / 1;
-    margin-inline: calc(-1 * var(--calc-tape-pad)) 0;
-  }
-
-  .calculator-panel .calculator-history-bar {
-    grid-area: 1 / 2;
-    align-self: center;
-  }
-
-  .calculator-panel .calculator-history-empty {
-    grid-area: 1 / 1 / 2 / -1;
-  }
-}
-
-/* Focus ownership: the panel floats without a scrim, so the shared focus ring
-   is what says whether typing reaches the calculator or the page behind it.
-   It shows while the panel or anything inside it holds focus, and leaves with
-   focus. */
-.calculator-panel:focus-within {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
-@media (forced-colors: active) {
-  .calculator-panel:focus-within {
-    outline-color: CanvasText;
   }
 }
