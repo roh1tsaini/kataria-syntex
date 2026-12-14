@@ -14,9 +14,9 @@ The main conversation agent is the coordinator: the guiding model Rohit talks wi
 
 ## Model roster
 
-| Role                                                                                                                                                                                                                                   | Model               | Model ID                   | Provider instance             | Thinking               |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------- | ----------------------------- | ---------------------- |
-| Implementation, codebase lookups and research, running checks and commands, tests, documentation, refactors, applying concrete fixes, audits, deep reasoning, architecture and spec-vs-code analysis, final checks and visual verdicts | DeepSeek V4.1 Flash | `deepseek-v4-1-flash-1017` | Mistral Vibe (`mistral_vibe`) | `thinking: max` always |
+| Role                                                                                                                                                                                                                                   | Model               | Model ID                            | Provider instance      | Thinking               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------- | ---------------------- | ---------------------- |
+| Implementation, codebase lookups and research, running checks and commands, tests, documentation, refactors, applying concrete fixes, audits, deep reasoning, architecture and spec-vs-code analysis, final checks and visual verdicts | DeepSeek V4.1 Flash | `deepseek/deepseek-v4.1-flash:free` | Claude (`claudeAgent`) | `thinking: max` always |
 
 Never use OpenCode (`opencode`) or Muse Code (`muse`) models, even as a fallback. Any other model or account is out of scope without Rohit's approval.
 
@@ -48,7 +48,7 @@ When a task sits near the line, treat it as small.
 
 ## Thinking levels
 
-- `deepseek-v4-1-flash-1017` never runs below `thinking: max`.
+- `claudeAgent/deepseek/deepseek-v4.1-flash:free` never runs below `thinking: max`.
 - Never lower thinking effort to save time. Split the work across more sub-agents instead.
 
 ## Errors and threads
@@ -74,7 +74,7 @@ Every screenshot, image, mockup, chart or rendered UI state that needs a verdict
 
 ## Guardrails
 
-- Check live capabilities before the first delegation so the model and its max thinking option exist: `deepseek-v4-1-flash-1017` with `thinking: max`.
+- Check live capabilities before the first delegation so the model and its max thinking option exist: `claudeAgent/deepseek/deepseek-v4.1-flash:free` with `thinking: max`.
 - Never assign execution to any model outside this roster without Rohit's approval. If DeepSeek V4.1 Flash is unavailable, stop and ask Rohit.
 - Never switch models silently. Report any switch to Rohit.
 - Once work qualifies for the final check, never drop it; say it is outstanding.
