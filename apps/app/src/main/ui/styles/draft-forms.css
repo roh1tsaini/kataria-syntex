@@ -390,7 +390,9 @@
   }
 }
 
-@media (width < 360px) {
+/* Inclusive at 360px: a 360px phone was the one width where the pair still
+   tried to hold two columns. */
+@media (width <= 360px) {
   .draft-pair-grid {
     grid-template-columns: minmax(0, 1fr);
   }

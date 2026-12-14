@@ -31,7 +31,7 @@ function AlertDialogOverlay({
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-(--overlay-scrim)",
+        "fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)",
         className,
       )}
       {...props}
@@ -77,7 +77,7 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         {...sheetSurface(sheetMotion)}
         className={cn(
-          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-50 grid gap-(--overlay-padding) overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
+          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-(--z-overlay) grid gap-(--overlay-padding) overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
           className,
         )}
         {...props}
@@ -112,7 +112,7 @@ function AlertDialogFooter({
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        "ui-dialog-footer ui-alert-dialog-footer gap-(--space-2) bg-popover pt-(--space-1)",
+        "ui-dialog-footer ui-alert-dialog-footer gap-(--space-2) bg-popover pt-(--space-1) sm:flex-row sm:flex-nowrap sm:justify-end",
         className,
       )}
       {...props}
@@ -144,7 +144,7 @@ function AlertDialogTitle({
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
       className={cn(
-        "font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading) md:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
+        "font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-section) md:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
         className,
       )}
       {...props}

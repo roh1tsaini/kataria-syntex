@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -18,21 +19,21 @@ import {
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
+import {
+  registerKindForColumns,
+  rememberRegisterColumnWidths,
+  type RegisterKind,
+} from "@/ui/components/register-loading";
+import { REGISTER_ACTION } from "@/ui/components/register-chrome";
 export {
   CountPill,
+  REGISTER_ACTION,
   RegisterBar,
   RegisterCard,
   RegisterCardActions,
   RegisterCardFacts,
   RegisterCardHeader,
 } from "@/ui/components/register-chrome";
-
-/**
- * Row, receipt-card and board actions share one labelled soft capsule so
- * Send, Check stock, History, Details and Restore read as one set.
- */
-export const REGISTER_ACTION = { variant: "secondary", size: "sm" } as const;
 
 /** One thing a record lets the user do, named by its real action. */
 export type RegisterAction = {
@@ -46,9 +47,10 @@ export type RegisterAction = {
 };
 
 /**
- * Wide table rows show every action as a labelled button. Phone cards and
- * board cards show the first action as the one named next step and put the
- * rest in a More menu.
+ * A wide row renders both action groups and CSS paints one: the full labelled
+ * group only while the register table's container reaches the content column's
+ * cap and the text size stays small, the first action beside one More menu
+ * everywhere else. Phone cards and board cards show the compact group alone.
  */
 export function RegisterActions({
   record,
@@ -60,13 +62,14 @@ export function RegisterActions({
   layout: "row" | "card";
 }) {
   if (!actions.length) return null;
-  const button = (action: RegisterAction) => {
+  const button = (action: RegisterAction, group?: "full" | "compact") => {
     const Icon = action.icon;
     return (
       <Button
-        key={action.label}
+        key={group ? `${group}:${action.label}` : action.label}
         type="button"
         {...REGISTER_ACTION}
+        className={group ? `register-row-action-${group}` : undefined}
         aria-label={action.name}
         title={action.title}
         onClick={action.onSelect}
@@ -76,8 +79,20 @@ export function RegisterActions({
       </Button>
     );
   };
-  if (layout === "row") return <>{actions.map(button)}</>;
   const [next, ...rest] = actions;
+  if (layout === "row") {
+    // Both groups sit in the row and the register table's container query picks
+    // one with the root's text size, so the choice never reads layout. The
+    // rule hides the group it does not show with `display: none`, which also
+    // takes that group out of the tab order and the accessibility tree.
+    return (
+      <>
+        {actions.map((action) => button(action, "full"))}
+        {button(next, "compact")}
+        {rest.length > 0 && <RegisterMoreMenu record={record} actions={rest} />}
+      </>
+    );
+  }
   return (
     <>
       {button(next)}
@@ -221,6 +236,34 @@ function openClickedRow(event: MouseEvent<HTMLDivElement>) {
   if (open && !open.matches(":disabled")) open.click();
 }
 
+/**
+ * A keyboard focus inside a travelling cell stops clear of the pinned action
+ * column. The scroller's end scroll padding only moves a control that starts
+ * outside its scrollport, and a control already on screen never asks the
+ * browser for a scroll, so the table moves it by the shortfall itself. The
+ * control's own end scroll margin in screens.css is the room it needs: the
+ * pinned column plus the strip it casts, the same length the scroller reserves
+ * for a control that does arrive from outside.
+ */
+function clearPinnedActionColumn(event: FocusEvent<HTMLDivElement>) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const cell = target.closest("td, th");
+  // A control in a pinned cell is already in view.
+  if (!cell || cell.matches("td[data-actions], th.register-col-actions"))
+    return;
+  const control = target.closest(ROW_CONTROLS) ?? cell;
+  const room =
+    Number.parseFloat(getComputedStyle(control).scrollMarginInlineEnd) || 0;
+  const scroller = event.currentTarget;
+  const shortfall =
+    control.getBoundingClientRect().right +
+    room -
+    (scroller.getBoundingClientRect().left + scroller.clientWidth);
+  if (shortfall <= 0) return;
+  scroller.scrollLeft += shortfall;
+}
+
 export function RegisterTable({
   label,
   criteriaKey,
@@ -238,6 +281,12 @@ export function RegisterTable({
   // settled search never reads layout to learn where the table sits.
   const pageScroll = useRef(0);
   const previousCriteria = useRef(criteriaKey);
+  /**
+   * The register this table paints, resolved once from its own column labels:
+   * undefined until the first layout pass, null when the labels name no
+   * register. The skeleton keeps its column set beside that lookup.
+   */
+  const kind = useRef<RegisterKind | null | undefined>(undefined);
 
   // The register answers the frame's questions with attributes instead of a
   // `:has()` walk, which would re-check the register's whole ancestor chain
@@ -309,15 +358,21 @@ export function RegisterTable({
   const layoutCache = useRef<{
     mode: "scroll" | "fit" | null;
     travel: string | null;
+    identity: string | null;
+    actions: string | null;
     shadeStart: string | null;
     shadeHeight: string | null;
     scrolled: boolean | null;
+    atEnd: boolean | null;
   }>({
     mode: null,
     travel: null,
+    identity: null,
+    actions: null,
     shadeStart: null,
     shadeHeight: null,
     scrolled: null,
+    atEnd: null,
   });
 
   // The sideways offset survives a hidden work pane in the shared hook; this
@@ -338,10 +393,38 @@ export function RegisterTable({
         const clientWidth = element.clientWidth;
         const tableHeight = table.offsetHeight;
         const headHeight = table.tHead?.offsetHeight ?? 0;
-        const identityCell = table.tHead?.rows[0]?.cells[0] ?? null;
-        const identityCellWidth = identityCell
-          ? identityCell.getBoundingClientRect().width
-          : 0;
+        const headRow = table.tHead?.rows[0] ?? null;
+        // One read of the header row serves the pinned columns below and the
+        // widths a skeleton keeps, and this pass runs on layout changes only.
+        const headCells = headRow ? Array.from(headRow.cells) : [];
+        const headWidths = headCells.map(
+          (cell) => Math.round(cell.getBoundingClientRect().width * 100) / 100,
+        );
+        const identityCellWidth = headWidths[0] ?? 0;
+        // The action column pins to the trailing edge, so the scroller keeps
+        // its width clear on focus: that is the room a focused cell in a
+        // travelling column scrolls out from under.
+        const actionCellWidth = headWidths.at(-1) ?? 0;
+        // A register that has painted its rows once keeps the widths those
+        // rows gave its columns, so the skeleton it shows next holds the same
+        // columns. The labels are also how the table names its register, since
+        // the skeleton and the rows share one column set.
+        if (kind.current === undefined) {
+          kind.current = registerKindForColumns(
+            headCells.map((cell) => cell.textContent?.trim() ?? ""),
+          );
+        }
+        if (
+          kind.current !== null &&
+          headWidths.length > 0 &&
+          headWidths.every((width) => width > 0)
+        ) {
+          rememberRegisterColumnWidths(
+            kind.current,
+            element.getBoundingClientRect().width,
+            headWidths,
+          );
+        }
         // A table that fits is clipped instead of scrolled, so its header can
         // stick to the page. A wider one scrolls sideways and its header
         // follows the page through the scroll-linked rule in screens.css.
@@ -356,10 +439,24 @@ export function RegisterTable({
         // variable there would restyle every mounted row.
         const shadeStart = `${identityCellWidth}px`;
         const shadeHeight = `${tableHeight}px`;
+        // The scroller's own keyboard focus clearance reads the pinned
+        // column's measured width, so a focused control never scrolls under
+        // the sticky identity cell.
+        const identity = `${Math.round(identityCellWidth)}px`;
+        // The trailing clearance covers the pinned action column plus the
+        // shade strip it casts on its inner edge.
+        const actions = `${Math.round(actionCellWidth)}px`;
 
         if (mode !== cache.mode) {
           cache.mode = mode;
           element.dataset.overflow = mode;
+          // A table that now fits cannot sit at a sideways end, so the end
+          // state clears with the mode it belonged to instead of waiting for a
+          // scroll frame that will never come.
+          if (mode === "fit" && cache.atEnd !== false) {
+            cache.atEnd = false;
+            element.removeAttribute("data-scroll-end");
+          }
         }
         // The header's scroll timeline reads its travel from the element it
         // animates, which is the header row, not the scroller.
@@ -367,6 +464,14 @@ export function RegisterTable({
         if (head && travel !== cache.travel) {
           cache.travel = travel;
           head.style.setProperty("--register-head-travel", travel);
+        }
+        if (identity !== cache.identity) {
+          cache.identity = identity;
+          element.style.setProperty("--register-identity-w", identity);
+        }
+        if (actions !== cache.actions) {
+          cache.actions = actions;
+          element.style.setProperty("--register-actions-w", actions);
         }
         const marker = shade.current;
         if (marker && shadeStart !== cache.shadeStart) {
@@ -382,17 +487,26 @@ export function RegisterTable({
         const cache = layoutCache.current;
         const nextScrolled =
           cache.mode === "scroll" && element.scrollLeft > 0.5;
-        if (nextScrolled === cache.scrolled) return;
-        cache.scrolled = nextScrolled;
-        element.toggleAttribute("data-scrolled", nextScrolled);
+        // The pinned action column only casts its shade while data columns
+        // still travel beneath it. Once the table sits at its last column
+        // nothing slides under it, so the scroller states that end for the
+        // strip to clear.
+        const nextAtEnd =
+          cache.mode === "scroll" &&
+          element.scrollLeft + element.clientWidth >= element.scrollWidth - 1;
+        if (nextScrolled !== cache.scrolled) {
+          cache.scrolled = nextScrolled;
+          element.toggleAttribute("data-scrolled", nextScrolled);
+        }
+        if (nextAtEnd !== cache.atEnd) {
+          cache.atEnd = nextAtEnd;
+          element.toggleAttribute("data-scroll-end", nextAtEnd);
+        }
       },
     }),
     [],
   );
   useHorizontalScrollRestore(viewport, scrollRestoreOptions);
-  // The same viewport states its own fitted and scrollbar state for the
-  // end-edge fade, so one ref serves both passes.
-  useScrollEdgeFade(viewport);
 
   return (
     // The row click only extends the record name's own button, which stays
@@ -401,14 +515,15 @@ export function RegisterTable({
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable record name button.
     <div
       ref={viewport}
-      // The pinned identity column and its shade own the leading edge, so the
-      // table feathers the end alone. The shade below paints the start.
-      className="register-table-scroll scroll-edge-fade-x scroll-edge-fade-trailing"
+      // The two pinned columns and their shade strips own both cut edges, so
+      // the table paints no band of its own over either one.
+      className="register-table-scroll"
       role="region"
       aria-label={label}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the table.
       tabIndex={0}
       onClick={openClickedRow}
+      onFocus={clearPinnedActionColumn}
     >
       <div ref={shade} className="register-table-shade" aria-hidden="true" />
       {children}

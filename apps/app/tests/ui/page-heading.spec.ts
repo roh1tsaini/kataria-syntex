@@ -16,6 +16,24 @@ function headerCircles(page: Page) {
 }
 
 /**
+ * The phone control height the root's `--control-h` token resolves to at the
+ * text size in force: 44 pixels at 100 percent text and 66 at 150 percent. The
+ * header circles, the scrolled title pill and the pill's corner radius all
+ * follow it, so each check reads it instead of a fixed number.
+ */
+function phoneControlHeight(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.position = "absolute";
+    probe.style.height = "var(--control-h)";
+    document.documentElement.append(probe);
+    const height = probe.getBoundingClientRect().height;
+    probe.remove();
+    return height;
+  });
+}
+
+/**
  * The phone header holds two circles, one at each end of the same row: the
  * navigation toggle (or Back) at the start edge and Calculator at the end edge,
  * with the title pill filling the column between them. Their gaps mirror each
@@ -31,10 +49,11 @@ async function expectPhoneHeaderRow(page: Page, topic: Locator) {
   const pill = await topic.boundingBox();
   if (!barBox || !circle || !calculator || !pill)
     throw new Error("Missing header geometry");
-  for (const control of [circle, calculator]) {
-    expect(control.width).toBeCloseTo(44, 0);
-    expect(control.height).toBeCloseTo(44, 0);
-    expect(Math.abs(pill.y - control.y)).toBeLessThanOrEqual(1);
+  const control = await phoneControlHeight(page);
+  for (const box of [circle, calculator]) {
+    expect(box.width).toBeCloseTo(control, 0);
+    expect(box.height).toBeCloseTo(control, 0);
+    expect(Math.abs(pill.y - box.y)).toBeLessThanOrEqual(1);
   }
   expect(Math.abs(pill.x - (circle.x + circle.width + 10))).toBeLessThanOrEqual(
     1,
@@ -95,7 +114,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveCSS("backdrop-filter", "none");
     await expect(headerCircles(page)).toHaveCount(2);
     for (const control of await headerCircles(page).all()) {
-      await expect(control).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+      await expect(control).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
     }
 
@@ -121,18 +140,22 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = top;
     }, cutoff + 2);
     await expect(topic).toHaveAttribute("data-visible", "true");
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
     // The pill stands in for the heading, so the real one steps behind it
     // instead of painting a second copy under the frosted rows.
     await expect(title).toHaveAttribute("data-heading-docked", "true");
-    // Crisp frosted phone glass: tight 6px refractive blur paired with 200%
-    // saturation so scrolling cards visibly glide through the glass, while
-    // solid surfaces, higher contrast and forced colors still drop blur cleanly.
-    await expect(topic).toHaveCSS("backdrop-filter", "blur(6px) saturate(2)");
+    // Frosted phone glass: the wide 16px blur paired with 150% saturation, so
+    // scrolling cards visibly glide through it while everything on top stays
+    // crisp. Solid surfaces, higher contrast and forced colors still drop the
+    // blur cleanly.
+    await expect(topic).toHaveCSS(
+      "backdrop-filter",
+      "blur(16px) saturate(1.5)",
+    );
     await expect(topic).toHaveCSS("border-radius", "22px");
     await expect(topic).not.toHaveCSS("box-shadow", "none");
     for (const control of await headerCircles(page).all()) {
-      await expect(control).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+      await expect(control).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");
       await expect(control).not.toHaveCSS(
         "background-color",
@@ -167,7 +190,7 @@ for (const mode of ["light", "dark"] as const) {
     await page.evaluate(() => {
       delete document.documentElement.dataset.contrast;
     });
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveCSS("transform", "none");
     await expect(topic).toHaveText("Raw material");
@@ -256,12 +279,21 @@ test("scrolling titles respect reduced motion and follow layout changes", async 
   ).toBe(0);
 
   await page.setViewportSize({ width: 1024, height: 600 });
-  // Entering another presentation starts a fresh workspace at the current URL.
+  // The form factor rides the CSS and one media-list hook, so crossing the 768
+  // boundary keeps the page's mount and its scroll position instead of opening
+  // a fresh workspace (design.md Section 2.0). The phone pill is hidden here
+  // only because the wide presentation paints no phone header.
   await expect(wideTopic).toHaveCount(0);
   await expect(phoneTopic).toBeHidden();
   await page.setViewportSize({ width: 320, height: 600 });
-  await expect(phoneTopic).toBeHidden();
   await expect(wideTopic).toHaveCount(0);
+  // Back on the phone the heading is still scrolled away, so its pill still
+  // stands in for it.
+  await expect(phoneTopic).toHaveAttribute("data-visible", "true");
+  expect(
+    await scroll.evaluate((element) => element.scrollTop),
+    "crossing the boundary keeps the page's scroll position",
+  ).toBeGreaterThan(0);
   await scroll.evaluate((element) => {
     element.scrollTop = 0;
   });
@@ -304,7 +336,13 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(pagePicker).toBeVisible();
   await open.click();
   await expect(company).toBeVisible();
-  await expect(company).toHaveAttribute("title", /^Company: .+/);
+  // The pill names its company in the shell's one styled label and keeps no
+  // native `title`, which used to draw a second bubble on the same hover.
+  await expect(company).not.toHaveAttribute("title");
+  await company.hover();
+  await expect(page.locator(".ui-tooltip")).toHaveText(/^Company: .+$/);
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".ui-tooltip")).toHaveCount(0);
   await expect(company.locator(".company-switcher-label")).toBeVisible();
 });
 
@@ -370,12 +408,15 @@ test("floating phone title pill fits 390px and 320px including 150% text", async
     await expect(topic).toHaveAttribute("data-visible", "true");
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveCSS("transform", "none");
-    await expect(topic).toHaveCSS("border-radius", "22px");
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+    const control = await phoneControlHeight(page);
+    // The pill is one control tall, and its corner follows that height, so the
+    // radius stays half of it as the reader's text size grows.
+    await expect(topic).toHaveCSS("border-radius", `${control / 2}px`);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
     await expectPhoneHeaderRow(page, topic);
     const pill = await topic.boundingBox();
     if (!pill) throw new Error("Missing pill geometry");
-    expect(pill.height).toBeGreaterThanOrEqual(44);
+    expect(pill.height).toBeGreaterThanOrEqual(control);
     expect(
       await topic.evaluate(
         (element) =>
@@ -414,7 +455,7 @@ test("the scrolled phone title keeps its blur through its exit fade", async ({
       })
       .toBe("true");
     await expect(topic).toHaveCSS("opacity", "1");
-    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
   };
 
   /**
@@ -546,7 +587,9 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   const header = await bar.boundingBox();
   if (!pill || !header) throw new Error("Missing pill geometry");
   await expectPhoneHeaderRow(page, topic);
-  expect(pill.height).toBeCloseTo(44, 0);
+  // The pill is exactly one control tall at this text size, and it still sits
+  // inside the header's own row.
+  expect(pill.height).toBeCloseTo(await phoneControlHeight(page), 0);
   expect(pill.y + pill.height).toBeLessThanOrEqual(header.y + header.height);
 
   // Bold borders reach the floating circles and pill.
@@ -583,7 +626,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   // Hidden header chrome leaves no blurred layer behind open Search. The
   // register's Search moved to the bottom-left circle, so the header holds only
   // its navigation and Calculator circles.
-  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
   await expect(topic).toHaveCSS("backdrop-filter", "none");
@@ -595,7 +638,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
   await expect(circle).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Exit search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
-  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(6px\)/);
+  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
 });
 
 test("phone heading morph tracks slow scrolling without lagging or snapping", async ({
@@ -694,4 +737,108 @@ test("phone heading morph tracks slow scrolling without lagging or snapping", as
   expect(Math.abs(metrics.undockFinalDelta ?? 99)).toBeLessThanOrEqual(2);
   expect(metrics.remainingGhosts).toBe(0);
   expect(metrics.stillDocked).toBe(false);
+});
+
+/**
+ * A phone page action belongs to the page header: its box sits inside the
+ * header's own height, on the content's trailing edge, and the region under
+ * the header starts at or below it. The title may push the action onto a row
+ * of its own at large text, which is the case the header used to lose: the
+ * action dropped to the left gutter and the header grew past it.
+ */
+test("a phone page action stays inside the header on the content's right edge", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone page header");
+  for (const route of [
+    { path: "/raw-material", action: "More raw material actions" },
+    { path: "/challans", action: "More challan actions" },
+    { path: "/job-work/reconciliation", action: "Report actions" },
+  ]) {
+    for (const { width, height, scale } of [
+      { width: 390, height: 844, scale: 1 },
+      { width: 320, height: 568, scale: 1 },
+      { width: 390, height: 844, scale: 1.5 },
+      { width: 320, height: 568, scale: 1.5 },
+    ]) {
+      const where = `${route.path} at ${width} by ${height} and ${scale} text scale`;
+      await page.setViewportSize({ width, height });
+      await page.goto(route.path);
+      await page.evaluate((textScale) => {
+        document.documentElement.style.setProperty(
+          "--text-scale",
+          String(textScale),
+        );
+      }, scale);
+      const action = page.getByRole("button", {
+        name: route.action,
+        exact: true,
+      });
+      await expect(action).toBeVisible();
+      // The circle follows the text scale, so its own size states that the
+      // scale is live before any box is measured.
+      await expect
+        .poll(async () => (await action.boundingBox())?.width ?? 0)
+        .toBeCloseTo(44 * scale, 0);
+      const geometry = await page.evaluate(() => {
+        const header = document.querySelector(".page-header");
+        const cell = header?.querySelector(".page-header-action");
+        const circle = cell?.querySelector("button") ?? null;
+        if (!header || !circle) throw new Error("Missing page header action");
+        const box = (element: Element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            right: rect.x + rect.width,
+            bottom: rect.y + rect.height,
+          };
+        };
+        const headerBox = box(header);
+        const next = header.nextElementSibling;
+        return {
+          header: headerBox,
+          circle: box(circle),
+          title: box(header.querySelector(".page-title") ?? header),
+          nextTop: next ? next.getBoundingClientRect().top : headerBox.bottom,
+          summaryTop: (() => {
+            const summary = document.querySelector(".register-summary");
+            return summary ? summary.getBoundingClientRect().top : null;
+          })(),
+        };
+      });
+      const { header, circle } = geometry;
+      expect(
+        circle.y,
+        `${where}: action starts inside the header`,
+      ).toBeGreaterThanOrEqual(header.y - 0.5);
+      expect(
+        circle.bottom,
+        `${where}: the header's height holds the action's box`,
+      ).toBeLessThanOrEqual(header.bottom + 0.5);
+      expect(
+        Math.abs(circle.right - header.right),
+        `${where}: action ends on the content's right edge`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        geometry.nextTop - header.bottom,
+        `${where}: the next region starts at or below the header`,
+      ).toBeGreaterThanOrEqual(-0.5);
+      if (geometry.summaryTop !== null) {
+        expect(
+          geometry.summaryTop,
+          `${where}: the summary card starts below the header`,
+        ).toBeGreaterThanOrEqual(header.bottom - 0.5);
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        `${where}: the header never widens the page`,
+      ).toBe(true);
+    }
+  }
 });

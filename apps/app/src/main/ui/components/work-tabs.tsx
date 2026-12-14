@@ -12,13 +12,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ComponentType,
   type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { LoaderCircle, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
 import {
   cancelRouteDataPrefetch,
@@ -46,6 +47,8 @@ import {
 import { toast } from "@/ui/components/toast";
 import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { Spinner } from "@/ui/components/ui/spinner";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
 const WhatsAppToolbar = lazy(() =>
@@ -82,6 +85,34 @@ const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: WhatsAppLogo };
 function tabMeta(path: string): TabMeta | undefined {
   if (path === WHATSAPP_TAB_PATH) return WHATSAPP_TAB_META;
   return pages.find((page) => page.to === path);
+}
+
+/**
+ * A button inside one tab. The strip draws its tabs from a `map`, and a hook
+ * cannot be called there, so each select and close control is its own
+ * component: both carry the shared styled tooltip and no native `title`.
+ */
+function TabControl({
+  label,
+  className,
+  onKeyDown,
+  ...props
+}: Omit<ComponentProps<"button">, "title"> & { label: string }) {
+  const tooltip = useTooltip(label);
+  return (
+    <button
+      type="button"
+      className={className}
+      {...tooltip}
+      // A tab keeps its own key handling, so Escape still dismisses the label
+      // instead of one handler replacing the other.
+      onKeyDown={(event) => {
+        tooltip.onKeyDown(event);
+        onKeyDown?.(event);
+      }}
+      {...props}
+    />
+  );
 }
 
 /** Bumped whenever a shell starts a fresh workspace or the workspace ends,
@@ -356,6 +387,14 @@ export function WorkTabBar({
     };
   }, []);
   const atTabLimit = tabs.length >= maxTabs;
+  // The `+` names itself the same way on hover as it does to a screen reader,
+  // and says why it refuses once the strip is full. One styled label replaces
+  // the native `title`, which would draw a second bubble beside it.
+  const addTooltip = useTooltip(
+    atTabLimit
+      ? "No room for more tabs. Close a tab to open another."
+      : "New work tab",
+  );
   useEffect(() => {
     if (atTabLimit) setMenuOpen(false);
   }, [atTabLimit]);
@@ -651,6 +690,24 @@ export function WorkTabBar({
     if (!hasOpenWorkDialog()) selected.focus();
   }, [activeId, tabs.length]);
 
+  // A plain mouse wheel over an overflowing strip scrolls it sideways. A
+  // trackpad already sends inline deltas, so only a vertical wheel is
+  // translated, and only while there is something to reach; the browser keeps
+  // its own scrolling everywhere else, which is why the listener is not passive.
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (strip.scrollWidth <= strip.clientWidth + 1) return;
+      event.preventDefault();
+      strip.scrollLeft += event.deltaY;
+    };
+    strip.addEventListener("wheel", onWheel, { passive: false });
+    return () => strip.removeEventListener("wheel", onWheel);
+  }, []);
+
   function select(tab: WorkTab) {
     if (tabWorkBlocked()) return;
     useWorkTabs.getState().select(tab.id);
@@ -805,14 +862,13 @@ export function WorkTabBar({
                     onPointerDown(event);
                 }}
               >
-                <button
-                  type="button"
+                <TabControl
+                  label={item.label}
                   role="tab"
                   id={tabId(tab.id)}
                   aria-controls={paneId(tab.id)}
                   aria-selected={active}
                   tabIndex={active ? 0 : -1}
-                  title={item.label}
                   className="work-tab-select"
                   onClick={() => select(tab)}
                   onAuxClick={(event) => {
@@ -885,12 +941,15 @@ export function WorkTabBar({
                 >
                   <item.icon aria-hidden="true" />
                   <span>{item.label}</span>
-                </button>
-                <button
-                  type="button"
+                </TabControl>
+                {/* The tab already closes on Delete, so this stays out of the
+                    tab order: one stop per tab, and the pointer still reaches
+                    the same control by its accessible name. */}
+                <TabControl
+                  label={`Close ${item.label} tab`}
                   className="work-tab-close"
+                  tabIndex={-1}
                   aria-label={`Close ${item.label} tab`}
-                  title={`Close ${item.label} tab`}
                   onClick={(event) =>
                     close(
                       tab.id,
@@ -900,7 +959,7 @@ export function WorkTabBar({
                   }
                 >
                   <X aria-hidden="true" />
-                </button>
+                </TabControl>
               </div>
             </div>,
           ];
@@ -922,17 +981,22 @@ export function WorkTabBar({
           ref={addRef}
           className="work-tab-add"
           style={noDragStyle}
-          disabled={atTabLimit}
+          // `aria-disabled` instead of `disabled`, so the control keeps its
+          // hover tooltip, its focus ring and the sentence that tells a person
+          // why it refuses, which a dead native button cannot.
+          aria-disabled={atTabLimit || undefined}
           aria-label={
             atTabLimit
               ? "New work tab unavailable. Close a tab to open another."
               : "New work tab"
           }
-          title={
-            atTabLimit
-              ? "No room for more tabs. Close a tab to open another."
-              : "New work tab"
-          }
+          {...addTooltip}
+          onClick={() => {
+            if (!atTabLimit) return;
+            toast.info("No room for more tabs", {
+              description: "Close a tab to open another.",
+            });
+          }}
         >
           <Plus aria-hidden="true" />
         </Menu.Trigger>
@@ -1538,7 +1602,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
             )}
             {!covered && load === "loading" && (
               <div className="whatsapp-pane-opening" aria-hidden="true">
-                <LoaderCircle className="animate-spin" />
+                <Spinner />
                 <span>Opening WhatsApp</span>
               </div>
             )}

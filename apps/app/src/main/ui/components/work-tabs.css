@@ -142,7 +142,7 @@
    above the soft fill left in the lifted tab's slot, including neighbours
    that slide back out of it. */
 .work-tab-slot[data-tab-settling="true"] {
-  z-index: 3;
+  z-index: calc(var(--z-base) + 2);
 }
 .work-tab-slot[data-drag-origin="true"]::before {
   position: absolute;
@@ -154,7 +154,7 @@
 }
 .work-tab {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   display: flex;
   height: 100%;
   align-items: center;
@@ -166,6 +166,11 @@
   background: transparent;
   background-clip: padding-box;
   color: var(--muted-foreground);
+  /* One weight for every tab: a bolder active label re-measures wider than its
+     own ellipsis allowed, so activating a tab would re-truncate its words and
+     shove its neighbours. The card fill, the control border, the shadow, the
+     ink and the accent icon carry the active state instead. */
+  font-weight: 500;
   transition:
     translate var(--tab-slide-duration, var(--duration-tab-reorder))
       var(--ease-out),
@@ -198,14 +203,13 @@
   background: var(--card);
   border-color: var(--control-border);
   color: var(--foreground);
-  font-weight: 500;
   box-shadow: var(--shadow-control);
 }
 
 /* Position follows the pointer every frame; the lift itself eases in. */
 .work-tab[data-dragging="true"] {
   --tab-slide-duration: 0s;
-  z-index: 3;
+  z-index: calc(var(--z-base) + 2);
   border-color: var(--input);
   background: var(--card);
   color: var(--foreground);
@@ -281,30 +285,37 @@
     opacity: 1;
   }
 }
-/* The close target reaches the documented touch minimum on every pointer,
-   inside the tab's own 52px (56px coarse) height. */
+/* The close control is one optical circle inside the tab, not a second pill: a
+   26px disc with its own 12px glyph, set a hair in from the tab's end so its
+   spacing matches the + button's own inline edge. A coarse pointer grows the
+   button box to the documented touch minimum while the disc keeps its size. */
 .work-tab-close {
-  width: var(--touch-min);
-  height: var(--touch-min);
-  margin-inline-end: var(--space-1-5);
+  width: 26px;
+  height: 26px;
+  margin-inline-end: var(--space-1);
 }
-/* Small circles cap their glyph at 20px, so enlarged text never crowds it. */
 .work-tab-close svg {
-  width: min(var(--icon-size), 20px);
-  height: min(var(--icon-size), 20px);
+  width: 12px;
+  height: 12px;
 }
 .work-tab-add {
   border-color: var(--control-border);
   background: var(--card);
   box-shadow: var(--shadow-control);
 }
-.work-tab-add:disabled {
+.work-tab-add:disabled,
+.work-tab-add[aria-disabled="true"] {
   box-shadow: none;
   opacity: 0.45;
   cursor: default;
 }
+/* It stays focusable and keeps its tooltip, so an unavailable + still explains
+   itself instead of leaving a reader with no reason. */
+.work-tab-add[aria-disabled="true"]:focus-visible {
+  opacity: 0.7;
+}
 @media (hover: hover) {
-  .work-tab-add:not(:disabled):hover {
+  .work-tab-add:not(:disabled, [aria-disabled="true"]):hover {
     border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
@@ -369,7 +380,9 @@
     max(var(--space-8), var(--safe-area-inset-bottom));
   container-type: inline-size;
 }
-@media (pointer: coarse) {
+/* A hybrid laptop reports a fine pointer while its screen is touched, so every
+   touch size answers both queries. */
+@media (pointer: coarse), (any-pointer: coarse) {
   .work-tabs {
     --work-tab-min-w: 160px;
   }
@@ -391,7 +404,8 @@
   }
 }
 @media (forced-colors: active) {
-  .work-tab-add:disabled {
+  .work-tab-add:disabled,
+  .work-tab-add[aria-disabled="true"] {
     border-color: GrayText;
     color: GrayText;
     opacity: 1;
@@ -703,7 +717,9 @@
 }
 .whatsapp-pane-failed {
   display: grid;
-  max-width: 320px;
+  /* A measure, not a pixel width: the sentence keeps the same comfortable line
+     length at 100% and at 150% text. */
+  max-width: 46ch;
   justify-items: center;
   gap: var(--space-2);
   text-align: center;
@@ -713,7 +729,8 @@
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  /* A panel heading inside the tab, so it takes the section rung. */
+  letter-spacing: var(--tracking-section);
 }
 .whatsapp-pane-failed-text {
   margin: 0 0 var(--space-1);

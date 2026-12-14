@@ -272,15 +272,63 @@ test("codes and identifiers keep the system monospace face", () => {
   expect(fontCode).not.toContain("url(");
 });
 
-test("no rule falls back to proportional numerals", () => {
-  const offenders = sourceFiles(mainDir, [".css"])
-    .filter((path) =>
-      /font-variant-numeric:\s*(normal|proportional-nums)/.test(
-        readFileSync(path, "utf8"),
-      ),
-    )
-    .map((path) => path.slice(appRoot.length + 1));
-  expect(offenders.join(", "), "figures stay tabular everywhere").toBe("");
+/**
+ * The one family allowed to read its figures proportionally: a secondary line
+ * that mixes a date and a reference, where Inter's tabular hyphen spreads
+ * "ORD-2" into "ORD - 2". The register's secondary table cell states the same
+ * exception (design.md Section 2.2). Every other surface keeps tabular figures
+ * so a column of numbers lines up.
+ */
+const PROPORTIONAL_FIGURE_SELECTORS = new Set([
+  ".register-record-secondary",
+  ".data-table .table-secondary",
+  ".receipt-details",
+  ".register-board-meta",
+  ".register-board-detail",
+]);
+
+/** Every leaf `selector { body }` pair, at any nesting depth. */
+function cssRules(css: string): { selector: string; body: string }[] {
+  const rules: { selector: string; body: string }[] = [];
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (let at = 0; at < clean.length;) {
+    const open = clean.indexOf("{", at);
+    if (open < 0) return rules;
+    let depth = 0;
+    let end = open;
+    for (; end < clean.length; end++) {
+      if (clean[end] === "{") depth += 1;
+      else if (clean[end] === "}") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    const selector = clean.slice(at, open).split("}").pop()?.trim();
+    if (selector) rules.push({ selector, body: clean.slice(open + 1, end) });
+    // Step inside the body so a rule nested in an at-rule is read as itself.
+    at = open + 1;
+  }
+  return rules;
+}
+
+test("only a register's reference line falls back to proportional numerals", () => {
+  const offenders: string[] = [];
+  for (const path of sourceFiles(mainDir, [".css"])) {
+    for (const rule of cssRules(readFileSync(path, "utf8"))) {
+      // A shell whose body holds nested rules is not a declaration block.
+      if (rule.body.includes("{")) continue;
+      if (!/font-variant-numeric:\s*(normal|proportional-nums)/.test(rule.body))
+        continue;
+      if (
+        rule.selector
+          .split(",")
+          .every((part) => PROPORTIONAL_FIGURE_SELECTORS.has(part.trim()))
+      )
+        continue;
+      offenders.push(`${path.slice(appRoot.length + 1)} ${rule.selector}`);
+    }
+  }
+  expect(offenders.join(", "), "figures stay tabular everywhere else").toBe("");
 });
 
 test("only weights 400, 500 and 600 reach the app", () => {
@@ -335,4 +383,130 @@ test("only weights 400, 500 and 600 reach the app", () => {
   }
 
   expect(problems.join("\n"), "no weight outside 400/500/600").toBe("");
+});
+
+test("the tracking ladder gives each heading rank its own token", () => {
+  // design.md Section 2.2: -0.025em on a page title, -0.015em on a section
+  // heading and -0.02em everywhere else. The two named rungs are read by the
+  // rules below, so a page title never sits at the same tracking as the
+  // section heading beneath it.
+  expect(globals, "the page rung keeps its one value").toMatch(
+    /--tracking-page: -0\.025em;/,
+  );
+  expect(globals, "the section rung keeps its one value").toMatch(
+    /--tracking-section: -0\.015em;/,
+  );
+
+  const pageTitleRules = [
+    ["shell-frame.css", ["components", "shell-frame.css"], "\n.page-title {"],
+    [
+      "shell.css",
+      ["components", "shell.css"],
+      "\n  .mobile-shell-header .shell-page-topic {",
+    ],
+    ["shell.css", ["components", "shell.css"], "\n  .phone-search-title {"],
+    [
+      "calculator-page.css",
+      ["components", "calculator-page.css"],
+      "\n.calculator-page-title-pill {",
+    ],
+  ] as const;
+
+  for (const [file, segments, selector] of pageTitleRules) {
+    const rule = ruleBlock(readSource(...segments), selector);
+    expect(
+      rule.length,
+      `${file} ${selector.trim()} is still there`,
+    ).toBeGreaterThan(0);
+    expect(rule, `${file} ${selector.trim()} takes the page rung`).toContain(
+      "letter-spacing: var(--tracking-page);",
+    );
+    expect(
+      rule,
+      `${file} ${selector.trim()} left the default rung`,
+    ).not.toContain("var(--tracking-heading)");
+  }
+
+  const sectionTitleRules = [
+    [
+      "shell.css",
+      ["components", "shell.css"],
+      "\n.settings-dialog-pane-heading h1 {",
+    ],
+    ["shell.css", ["components", "shell.css"], "\n.settings-section-title {"],
+    [
+      "work-tabs.css",
+      ["components", "work-tabs.css"],
+      "\n.whatsapp-pane-failed-title {",
+    ],
+    // The calendar's month header and the year stepper's month grid both name
+    // a section under the date field, so neither keeps the level-less default.
+    [
+      "primitives.css",
+      ["components", "ui", "primitives.css"],
+      "\n.calendar-heading {",
+    ],
+    [
+      "primitives.css",
+      ["components", "ui", "primitives.css"],
+      "\n.month-picker-heading {",
+    ],
+  ] as const;
+
+  for (const [file, segments, selector] of sectionTitleRules) {
+    const rule = ruleBlock(readSource(...segments), selector);
+    expect(
+      rule.length,
+      `${file} ${selector.trim()} is still there`,
+    ).toBeGreaterThan(0);
+    expect(rule, `${file} ${selector.trim()} takes the section rung`).toContain(
+      "letter-spacing: var(--tracking-section);",
+    );
+    expect(
+      rule,
+      `${file} ${selector.trim()} left the default rung`,
+    ).not.toContain("var(--tracking-heading)");
+  }
+
+  // The shared components carry their own title classes, so the ladder reaches
+  // them through the same two utilities.
+  const componentTitles = [
+    ["card.tsx", ["components", "ui", "card.tsx"]],
+    ["dialog.tsx", ["components", "ui", "dialog.tsx"]],
+    ["alert-dialog.tsx", ["components", "ui", "alert-dialog.tsx"]],
+    ["sheet-top-bar.tsx", ["components", "ui", "sheet-top-bar.tsx"]],
+    ["empty.tsx", ["components", "ui", "empty.tsx"]],
+  ] as const;
+
+  for (const [file, segments] of componentTitles) {
+    const source = readSource(...segments);
+    expect(
+      source,
+      `${file} card, dialog and sheet titles take the section rung`,
+    ).toContain("tracking-(--tracking-section)");
+    expect(source, `${file} keeps no title on the default rung`).not.toContain(
+      "tracking-(--tracking-heading)",
+    );
+  }
+
+  // The table head is dense chrome rather than a heading rank, so it keeps its
+  // own neutral tracking instead of taking either rung.
+  const tableHead = ruleBlock(
+    readSource("styles", "screens.css"),
+    "\n.data-table th {",
+  );
+  expect(
+    tableHead.length,
+    "the table head rule is still there",
+  ).toBeGreaterThan(0);
+  expect(tableHead, "a table head reads no heading rung").not.toMatch(
+    /--tracking-(page|section|heading)/,
+  );
+
+  // The base heading rule stays the level-less default every consumer without
+  // a rank reads.
+  const headings = ruleBlock(globals, "\n  h1,\n  h2,\n  h3,");
+  expect(headings, "the level-less default is unchanged").toContain(
+    "letter-spacing: var(--tracking-heading);",
+  );
 });

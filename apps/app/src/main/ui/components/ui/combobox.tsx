@@ -70,7 +70,7 @@ function ComboboxInput({
 function ComboboxContent({
   className,
   side = "bottom",
-  sideOffset = 4,
+  sideOffset = 6,
   align = "start",
   alignOffset = 0,
   anchor,
@@ -88,12 +88,12 @@ function ComboboxContent({
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="isolate z-50"
+        className="isolate z-(--z-popover)"
       >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           className={cn(
-            "ui-menu group/combobox-content relative isolate z-50 max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
+            "ui-menu group/combobox-content relative isolate z-(--z-popover) max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
             className,
           )}
           {...props}

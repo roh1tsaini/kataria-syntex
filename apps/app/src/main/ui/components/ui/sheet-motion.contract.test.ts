@@ -114,3 +114,61 @@ test("a scrim keeps its glass until the exit ends", () => {
     "backdrop-filter: var(--overlay-backdrop-filter);",
   );
 });
+
+/**
+ * The declarations inside the balanced block that starts at `from`, including
+ * any blocks nested in it.
+ */
+function balancedBlock(css: string, from: number): string {
+  const open = css.indexOf("{", from);
+  if (open < 0) throw new Error("Missing an opening brace.");
+  let depth = 0;
+  for (let index = open; index < css.length; index += 1) {
+    if (css[index] === "{") depth += 1;
+    else if (css[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return css.slice(open + 1, index);
+    }
+  }
+  throw new Error("Unbalanced block.");
+}
+
+const primitivesRules = withoutComments(primitivesCss);
+const globalRules = withoutComments(globalsCss);
+
+test("every wide dialog takes the one dialog step", () => {
+  // A plain dialog, a form dialog and an alert dialog are all centered cards on
+  // wide, so design.md Section 3.2 states one step for all three: 6px up from a
+  // 0.96 scale over 200ms on the surface curve, leaving in 130ms on the exit
+  // curve. The alert popup carries no `data-presentation`, so the block names
+  // its own marker.
+  const start = primitivesRules.indexOf(
+    "@media (width >= 768px) and (prefers-reduced-motion: no-preference) {",
+  );
+  if (start < 0) throw new Error("Missing the wide dialog motion block.");
+  const wideDialogs = balancedBlock(primitivesRules, start);
+  expect(wideDialogs).toContain(
+    '.ui-dialog:is([data-presentation="dialog"], [data-presentation="form"])',
+  );
+  expect(wideDialogs).toContain(".ui-alert-dialog[data-slot]");
+  expect(wideDialogs).toContain("translateY(6px) scale(0.96)");
+  expect(wideDialogs).not.toContain("0.98");
+  expect(wideDialogs).toContain(
+    "transform var(--duration-dialog) var(--ease-surface);",
+  );
+  expect(wideDialogs).toContain(
+    "transform var(--duration-dialog-exit) var(--ease-exit);",
+  );
+});
+
+test("every overlay that leaves through the shared exit rule leaves on the exit curve", () => {
+  const start = globalRules.indexOf(
+    '[data-slot="field-action-sheet-content"]\n)[data-ending-style] {',
+  );
+  if (start < 0) throw new Error("Missing the shared exit rule.");
+  const sharedExit = balancedBlock(globalRules, start);
+  expect(sharedExit).toContain(
+    "transition-duration: var(--duration-morph-exit);",
+  );
+  expect(sharedExit).toContain("transition-timing-function: var(--ease-exit);");
+});

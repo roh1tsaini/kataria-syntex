@@ -61,6 +61,16 @@ for (const colorScheme of ["light", "dark"] as const) {
       isMobile,
     }) => {
       await page.goto("/raw-material");
+      if (!isMobile) {
+        // The pill truncates a long name, so the shell's styled label carries
+        // the full one and the control keeps no native `title`.
+        const pill = page.locator(".company-switcher:visible");
+        await expect(pill).not.toHaveAttribute("title");
+        await pill.hover();
+        await expect(page.locator(".ui-tooltip")).toHaveText(/^Company: .+$/);
+        await page.mouse.move(0, 0);
+        await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+      }
       const menu = await openCompanyMenu(page);
       const add = menu.getByRole("button", {
         name: "Add company",

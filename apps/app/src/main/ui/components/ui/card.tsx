@@ -29,12 +29,26 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * A card heading. The element stays a plain container by default because the
+ * sign-in and approval cards render it with `role="heading" aria-level={1}`
+ * and hold a ref typed to a `div`; a caller that wants a real heading element
+ * in the document outline passes `headingLevel`, and then it renders that tag
+ * with the same classes.
+ */
+function CardTitle({
+  className,
+  headingLevel = "div",
+  ...props
+}: React.ComponentProps<"h3"> & {
+  headingLevel?: "h2" | "h3" | "h4" | "div";
+}) {
+  const Tag = headingLevel;
   return (
-    <div
+    <Tag
       data-slot="card-title"
       className={cn(
-        "font-heading text-(length:--text-section) leading-snug font-semibold tracking-(--tracking-heading)",
+        "font-heading text-(length:--text-section) leading-(--leading-heading) font-semibold tracking-(--tracking-section)",
         className,
       )}
       {...props}

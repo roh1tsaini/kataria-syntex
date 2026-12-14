@@ -166,6 +166,7 @@ const SORT_OPTIONS: RegisterSortOption<PvcSortKey>[] = [
   { label: "Supplier: A to Z", sort: DEFAULT_SORT },
   { label: "Supplier: Z to A", sort: { key: "supplier", direction: "desc" } },
   { label: "Tube size: A to Z", sort: { key: "size", direction: "asc" } },
+  { label: "Tube size: Z to A", sort: { key: "size", direction: "desc" } },
   {
     label: "Balance: high to low",
     sort: { key: "balance", direction: "desc" },
@@ -378,7 +379,10 @@ type PvcFact = { label: string; value: string };
 
 function PvcFacts({ facts }: { facts: readonly PvcFact[] }) {
   return (
-    <section className="ui-surface" aria-label="Tube item details">
+    <section
+      className="ui-surface pvc-facts-frame"
+      aria-label="Tube item details"
+    >
       <dl className="pvc-facts">
         {facts.map((fact) => (
           <div key={fact.label}>
@@ -576,9 +580,15 @@ const PvcTubeTableList = memo(function PvcTubeTableList({
                       >
                         {item.supplierName}
                       </button>
-                      <div className="table-secondary">
+                      {/* The opening weight is a kg figure, so it keeps
+                          tabular figures and lines up with the totals. The
+                          year range stays whole: a break at its own hyphen
+                          would read as two facts. */}
+                      <div className="table-secondary tabular-nums">
                         Opening {kgLabel(item.totals.openingKg)} ·{" "}
-                        {item.openingYear}
+                        <span className="whitespace-nowrap">
+                          {item.openingYear}
+                        </span>
                       </div>
                     </div>
                   </td>
@@ -756,6 +766,7 @@ export function PvcTubesPage() {
           <MetricStrip
             className="register-summary"
             label="PVC tube summary"
+            reserveNotes
             metrics={[
               {
                 label: "Inward",
@@ -834,7 +845,7 @@ export function PvcTubesPage() {
                   />
                 </DelayedSkeleton>
               ) : items.length === 0 ? (
-                <Empty className="m-3 border-0 md:m-4">
+                <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <Cylinder aria-hidden />
@@ -1520,7 +1531,7 @@ const PvcMovementsList = memo(function PvcMovementsList({
                 </div>
               </div>
               {canManage && (
-                <div className="pvc-movement-actions">
+                <div className="pvc-movement-actions register-row-actions">
                   <Button
                     type="button"
                     variant="secondary"
@@ -1996,7 +2007,7 @@ function PvcLedgerPage({
 
       <RegisterCard>
         {rows.length === 0 ? (
-          <Empty className="m-3 border-0 md:m-4">
+          <Empty className="register-empty">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <Layers aria-hidden />

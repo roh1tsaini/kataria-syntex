@@ -99,7 +99,11 @@ function Calendar({
           selected.getMonth() === monthIndex
         ? selected
         : localDate(year, monthIndex, 1);
-  useEffect(() => {
+  // The roving day follows an arrow key in the same commit that painted the
+  // new month, never one frame later: a passive effect would leave the caret
+  // on the old day for a frame, and a held arrow key would then read as two
+  // separate moves.
+  useLayoutEffect(() => {
     if (focusPending.current) {
       grid.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
       focusPending.current = false;

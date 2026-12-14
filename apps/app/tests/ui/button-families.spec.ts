@@ -167,7 +167,7 @@ test("pressing an on toggle changes its fill while held", async ({ page }) => {
 test.describe("full motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("buttons change their fill while pressed and never shrink", async ({
+  test("buttons press with compositor depth and never shift their layout", async ({
     page,
   }) => {
     await page.goto(FIXTURE);
@@ -178,11 +178,36 @@ test.describe("full motion", () => {
     const canHover = await page.evaluate(
       () => matchMedia("(hover: hover)").matches,
     );
+    // The two depth steps the press rules read: a boundary control in a dense
+    // bar takes the subtle one, a filled one takes the full step.
+    const depth = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const read = (name: string) =>
+        Number.parseFloat(root.getPropertyValue(name));
+      return {
+        subtle: read("--press-scale-subtle"),
+        full: read("--press-scale"),
+      };
+    });
+    expect(depth.subtle).toBeLessThan(1);
+    expect(depth.full).toBeLessThan(depth.subtle);
+    expect(depth.full).toBeGreaterThan(0.9);
 
     for (const name of ["Plain outline", "Delete"]) {
       const control = section.getByRole("button", { name });
       const resting = await style(control, "background-color");
       const restingBox = await box(control);
+      // `offsetWidth` and `offsetHeight` are the layout box, which a composited
+      // `scale` never touches, so the page around a press cannot reflow.
+      const layout = (locator: typeof control) =>
+        locator.evaluate((element) => ({
+          width: (element as HTMLElement).offsetWidth,
+          height: (element as HTMLElement).offsetHeight,
+        }));
+      const restingLayout = await layout(control);
+      const variant = await control.getAttribute("data-variant");
+      const expected =
+        variant === "destructive-solid" ? depth.full : depth.subtle;
 
       await control.hover();
       // Let the hover fill settle so the press fill is a separate change.
@@ -191,20 +216,27 @@ test.describe("full motion", () => {
       if (canHover) expect(hovered).not.toBe(resting);
 
       await page.mouse.down();
-      // The press reads through the semantic fill, never through size.
+      // A press reads through the semantic fill and the tactile depth, never
+      // through size: `scale` shrinks the paint, the layout box stays put.
       await expect
         .poll(() => style(control, "background-color"))
         .not.toBe(hovered);
+      await expect
+        .poll(async () => Number.parseFloat(await style(control, "scale")))
+        .toBeCloseTo(expected, 3);
       expect(await style(control, "transform")).toBe("none");
-      expect(await style(control, "scale")).toBe("none");
+      expect(await layout(control)).toEqual(restingLayout);
+      // The painted box is the layout box at the depth step, so the shrink is
+      // the visible press and nothing else on the page moved.
       const held = await box(control);
-      expect(held.width).toBe(restingBox.width);
-      expect(held.height).toBe(restingBox.height);
+      expect(held.width).toBeCloseTo(restingBox.width * expected, 0);
+      expect(held.height).toBeCloseTo(restingBox.height * expected, 0);
 
       await page.mouse.up();
       await expect.poll(() => style(control, "background-color")).toBe(hovered);
+      await expect.poll(() => style(control, "scale")).toBe("none");
       expect(await style(control, "transform")).toBe("none");
-      expect(await style(control, "scale")).toBe("none");
+      expect(await layout(control)).toEqual(restingLayout);
     }
   });
 });

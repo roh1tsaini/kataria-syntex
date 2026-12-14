@@ -29,12 +29,38 @@ export function RegisterCardHeader({
   quantity?: ReactNode;
 }) {
   return (
-    <div className="receipt-summary">
+    // The summary states its own shape, so the card's grid needs no `:has()`
+    // walk to learn whether a quantity sits beside the identity.
+    <div
+      className="receipt-summary"
+      data-weight={quantity != null ? "yes" : "none"}
+    >
       <div className="receipt-identity">{children}</div>
       {quantity != null && (
         <div className="receipt-summary-weight">{quantity}</div>
       )}
     </div>
+  );
+}
+
+/**
+ * A year range (`2026-27`) and a reference code (`SY-267`) break at their own
+ * hyphen when a meta line runs out of room, which reads as two facts. Splitting
+ * on the hyphenated tokens lets each one take a nowrap span of its own, so a
+ * line wraps between facts and never inside one.
+ */
+const HYPHENATED_TOKEN = /([^\s·]+-[^\s·]+)/;
+
+function factContent(fact: string): ReactNode {
+  if (!fact.includes("-")) return fact;
+  return fact.split(HYPHENATED_TOKEN).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
   );
 }
 
@@ -46,33 +72,56 @@ export function RegisterCardFacts({
   // One pass builds both the rendered spans and the title's text: filtering,
   // joining and mapping separately read and allocated three arrays per card,
   // and a register renders one of these per row.
+  let count = 0;
+  for (const fact of facts) if (fact) count += 1;
+  if (count === 0) return null;
   const parts: ReactNode[] = [];
   let text = "";
   let shown = 0;
   for (const fact of facts) {
     if (!fact) continue;
-    if (shown > 0) {
-      parts.push(" · ");
-      text += " · ";
-    }
+    // A fact is one element holding exactly its own text, so a lookup by the
+    // record's number finds it on a card the way a table cell does. A short
+    // fact keeps one line of its own, as before.
     parts.push(
       <span
         key={shown}
         className={fact.length <= 24 ? "receipt-fact-nowrap" : undefined}
       >
-        {fact}
+        {factContent(fact)}
       </span>,
     );
-    text += fact;
+    // The dot follows the fact behind a non-breaking space inside a span that
+    // assistive technology never reads, so a reader hears the facts and no
+    // dots. The plain space after that span is the meta line's only break
+    // point and the word boundary a reader needs: a wrapped line never opens
+    // with a dot, and two facts never run together. Both stay outside the fact
+    // element because they are punctuation between facts, not part of one, so
+    // a fact's own text is exactly the fact.
+    if (shown < count - 1)
+      parts.push(
+        <span key={`dot-${shown}`} aria-hidden>
+          {"\u00a0·"}
+        </span>,
+        " ",
+      );
+    text += `${shown > 0 ? " · " : ""}${fact}`;
     shown += 1;
   }
-  if (shown === 0) return null;
   return (
-    <p className="receipt-details tabular-nums" title={text}>
+    <p className="receipt-details" title={text}>
       {parts}
     </p>
   );
 }
+
+/**
+ * Row, receipt-card and board actions share one labelled soft capsule so
+ * Send, Check stock, History, Details and Restore read as one set. A loading
+ * frame renders the same control, disabled, so its column keeps the width the
+ * loaded group asks for.
+ */
+export const REGISTER_ACTION = { variant: "secondary", size: "sm" } as const;
 
 export function RegisterCardActions({
   children,
@@ -82,7 +131,7 @@ export function RegisterCardActions({
   status?: ReactNode;
 }) {
   return (
-    <div className="receipt-footer">
+    <div className="receipt-footer" data-status={status ? "yes" : "none"}>
       {status && <div className="receipt-status">{status}</div>}
       <div className="receipt-actions">{children}</div>
     </div>
@@ -249,7 +298,7 @@ export function RegisterBar({
 }) {
   return (
     <div className="register-bar">
-      <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) text-foreground">
+      <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-section) text-foreground">
         {title}
         {count !== undefined && <CountPill>{count}</CountPill>}
       </div>
@@ -284,7 +333,7 @@ export function PendingRegisterToolbar({
   title,
   searchLabel = "Search records",
   placeholder = "Search",
-  sortLabel = "Newest first",
+  sortLabel = "Date: newest first",
   view = "list",
 }: {
   showViewControl?: boolean;

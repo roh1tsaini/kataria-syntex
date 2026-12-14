@@ -149,8 +149,8 @@ const DEFAULT_SORT: RegisterSort<PackingSortKey> = {
 };
 
 const SORT_OPTIONS: RegisterSortOption<PackingSortKey>[] = [
-  { label: "Newest first", sort: DEFAULT_SORT },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: DEFAULT_SORT },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Lot: A to Z", sort: { key: "lotNo", direction: "asc" } },
   { label: "Lot: Z to A", sort: { key: "lotNo", direction: "desc" } },
   { label: "Net kg: high to low", sort: { key: "netKg", direction: "desc" } },
@@ -682,6 +682,7 @@ export function PackingPage() {
             label="Packing summary"
             filtered={Boolean(search.trim() || activeFilters.length)}
             pending={recordsQuery.isPlaceholderData}
+            reserveNotes
             metrics={[
               {
                 label: "Total net",
@@ -788,7 +789,7 @@ export function PackingPage() {
                   />
                 </DelayedSkeleton>
               ) : !companyId || totalSaved === 0 ? (
-                <Empty className="m-3 border-0 md:m-4">
+                <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       {noCompany ? (

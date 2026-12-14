@@ -114,10 +114,18 @@ import {
 import "@/ui/styles/job-work.css";
 
 const SORT_OPTIONS: RegisterSortOption<JobSendSortKey>[] = [
-  { label: "Newest first", sort: { key: "date", direction: "desc" } },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Worker: A to Z", sort: { key: "workerName", direction: "asc" } },
-  { label: "Most kg pending", sort: { key: "pendingKg", direction: "desc" } },
+  { label: "Worker: Z to A", sort: { key: "workerName", direction: "desc" } },
+  {
+    label: "Pending kg: high to low",
+    sort: { key: "pendingKg", direction: "desc" },
+  },
+  {
+    label: "Pending kg: low to high",
+    sort: { key: "pendingKg", direction: "asc" },
+  },
 ];
 const SEND_COLUMNS = [
   { id: "open", label: "Open" },
@@ -1096,7 +1104,7 @@ export function JobWorkPage() {
           )}
           {companiesLoaded && !activeCompanyId ? (
             <RegisterCard>
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
@@ -1126,6 +1134,7 @@ export function JobWorkPage() {
                   label="Job-work summary"
                   filtered={Boolean(search.trim() || chips.length)}
                   pending={register.isPlaceholderData}
+                  reserveNotes
                   metrics={[
                     {
                       label:
@@ -1223,7 +1232,7 @@ export function JobWorkPage() {
                       )
                     )
                   ) : !summary?.total ? (
-                    <Empty className="m-3 border-0 md:m-4">
+                    <Empty className="register-empty">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
                           <ArrowUpFromLine aria-hidden />

@@ -6,7 +6,9 @@
 
 .calculator-panel {
   position: fixed;
-  z-index: 40;
+  /* Above the shell's floating action and its pinned nav, below the Search page
+     and the dialog ladder. */
+  z-index: calc(var(--z-fab) + 1);
   /* The panel's own box sizes its keypad, so a short window keeps pill keys
      instead of wide flat strips. */
   container: calculator-panel / size;
@@ -15,8 +17,12 @@
   --calculator-gutter: var(--space-4);
   --calculator-panel-bottom: max(var(--space-4), var(--safe-area-inset-bottom));
   --calculator-panel-side: max(var(--space-4), var(--safe-area-inset-right));
+  /* 480px is the whole instrument at this width, display to last key row, the
+     way a macOS calculator window is sized: no dead air above the display, and
+     the frame still gives up height rather than a key when the window is
+     shorter than that. */
   --calculator-panel-height: min(
-    37.5rem,
+    30rem,
     calc(
       100dvh - var(--app-bar-h) - var(--space-4) -
         var(--calculator-panel-bottom)
@@ -62,8 +68,7 @@
   outline: none;
   transition:
     opacity var(--duration-morph-open) var(--ease-morph),
-    transform var(--duration-morph-open) var(--ease-morph),
-    display var(--duration-morph-open) allow-discrete;
+    transform var(--duration-morph-open) var(--ease-morph);
 }
 
 /* The floating calculator shares the frosted popover glass surface over the
@@ -82,22 +87,38 @@
   }
 }
 
-@starting-style {
-  .calculator-panel {
-    opacity: 0;
-    transform: translateY(var(--space-2)) scale(0.98);
+/* The panel arrives on the wide dialog's own step: the first frame is 6px low
+   behind a 0.96 scale, and the base rule's 180ms surface transition carries it
+   in. The starting style is the only entry state, so reduced motion states
+   none of it and the panel lands at once. */
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .calculator-panel {
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+    }
   }
 }
 
+/* The panel leaves on the exit curve while it is still painted. `display` is
+   listed with `allow-discrete`, so it stays `flex` for the 120ms its opacity
+   and transform take and only lands on `display: none` when they end: without
+   that listing the closed rule hid the panel in one frame and no exit ran. */
 .calculator-panel[inert] {
   display: none;
   opacity: 0;
-  transform: translateY(var(--space-2)) scale(0.98);
-  transition-duration: var(--duration-morph-exit);
+  transform: translateY(6px) scale(0.96);
+  transition:
+    opacity var(--duration-morph-exit) var(--ease-exit),
+    transform var(--duration-morph-exit) var(--ease-exit),
+    display var(--duration-morph-exit) allow-discrete;
 }
 
+/* The closed rule outranks the base one, so reduced motion has to name it too:
+   the panel then hides at once with no exit to sit through. */
 @media (prefers-reduced-motion: reduce) {
-  .calculator-panel {
+  .calculator-panel,
+  .calculator-panel[inert] {
     transition: none;
   }
 }
@@ -111,7 +132,7 @@
    close circle at any window height or text size. */
 .calculator-panel-header {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   display: flex;
   min-block-size: var(--control-h);
   flex: none;
@@ -240,7 +261,7 @@
       var(--safe-area-inset-bottom)
     );
     --calculator-panel-height: min(
-      37.5rem,
+      30rem,
       calc(
         100dvh - var(--app-bar-h) - var(--space-2) -
           var(--calculator-panel-bottom)
@@ -272,7 +293,7 @@
 @media (height < 600px) and (pointer: coarse) {
   .calculator-panel {
     --calculator-panel-height: min(
-      37.5rem,
+      30rem,
       calc(
         100dvh - var(--app-bar-h) - var(--space-1) -
           var(--calculator-panel-bottom)

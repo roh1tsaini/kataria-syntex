@@ -35,10 +35,11 @@ export function orderLineSummary(order: OrderRecord): string {
     line.targetCones === null ? null : `Target ${line.targetCones}\u00A0cones`,
   ]
     .filter(Boolean)
-    // The space after each dot cannot break, so a wrapped line starts with
-    // "· next fact" instead of ending on a dangling dot.
-    .join(" ·\u00A0");
+    // The space before each dot cannot break, so a wrapped line starts with
+    // the next fact instead of a bare dot, and the clamped two lines of a
+    // narrow cell never end on a separator with nothing after it.
+    .join("\u00A0· ");
   return order.lines.length > 1
-    ? `${order.lines.length}\u00A0items ·\u00A0${facts}`
+    ? `${order.lines.length}\u00A0items\u00A0· ${facts}`
     : facts;
 }

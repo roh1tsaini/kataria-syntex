@@ -2,6 +2,101 @@
    color comes from globals.css tokens, so skins, modes and the contrast
    settings themselves restyle these controls live. */
 
+/* The open pane, not the window, decides how wide a choice row can be: the
+   wide Settings dialog keeps a pane of about 30rem while a phone page has the
+   same width at 360px. Phone Settings is its own pane, so it registers the
+   container name here; the wide dialog names its own pane in shell.css. */
+.settings-pane {
+  container-name: settings-pane;
+  container-type: inline-size;
+}
+
+/* One rhythm for every Appearance section: the legend, its hint and the
+   control below sit a single step apart, with no browser heading margin in
+   between. The pane then keeps Color mode, Theme and Text size inside the wide
+   Settings window instead of pushing the last card under the fold. The two
+   values are matched to the section's own children rather than stated on the
+   legend alone, so the rhythm does not depend on which stylesheet loads last. */
+.appearance-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.appearance-section .appearance-legend,
+.appearance-section .appearance-hint {
+  margin: 0;
+}
+
+/* A chosen tile also carries a tick, so the choice never rests on a fill
+   difference alone: High contrast, forced colors and a reader who cannot
+   separate the two tints all still see which tile is on. The badge sits inset
+   from the tile edge with a ring of the tile's own surface around it, so the
+   tick cuts cleanly out of the preview frame's border instead of colliding
+   with it. */
+.appearance-check {
+  position: absolute;
+  top: var(--space-2);
+  inset-inline-end: var(--space-2);
+  z-index: var(--z-base);
+  display: grid;
+  width: calc(20px * var(--text-scale));
+  height: calc(20px * var(--text-scale));
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow:
+    0 0 0 2px var(--card),
+    var(--elev-1);
+}
+.appearance-check svg {
+  width: calc(12px * var(--text-scale));
+  height: calc(12px * var(--text-scale));
+  stroke-width: 3;
+}
+
+/* A keyboard shortcut card only helps where a keyboard is likely. */
+.appearance-shortcuts {
+  display: none;
+}
+.appearance-shortcut-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  list-style: none;
+}
+.appearance-shortcut-list li {
+  display: flex;
+  min-height: var(--row-h-data);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-body);
+}
+.appearance-shortcut-list li + li {
+  border-top: var(--border-w) solid var(--border);
+}
+.appearance-shortcut-label {
+  min-width: 0;
+}
+.appearance-shortcut-keys {
+  flex-shrink: 0;
+  padding: var(--space-0-5) var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--shape-sm);
+  background: var(--muted);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .appearance-section-head {
   display: flex;
   min-width: 0;
@@ -880,9 +975,27 @@ legend.contrast-group-title + * {
     outline: var(--focus-outline-w) solid Highlight;
     outline-offset: var(--focus-outline-offset);
   }
+  .appearance-check {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .appearance-shortcut-keys {
+    border: var(--border-w) solid ButtonText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .appearance-shortcut-list {
+    border-color: CanvasText;
+  }
 }
 
-@media (width < 768px) {
+/* The pane's own width is the measure, so a cramped wide pane and a phone
+   page answer the same way. The fallback when no pane container is registered
+   is the roomier base layout, never a broken one. The 34rem step is shared
+   with `shell.css` `.skin-options`, so the Theme tiles and the contrast
+   choices tighten on the same pane width instead of two neighbouring ones. */
+@container settings-pane (inline-size < 34rem) {
   .text-size-control {
     padding: var(--space-3);
   }
@@ -908,5 +1021,11 @@ legend.contrast-group-title + * {
   :root[data-text-large] .contrast-sample {
     width: calc(76px * var(--text-scale));
     flex: none;
+  }
+}
+
+@media (width >= 768px) {
+  .appearance-shortcuts {
+    display: flex;
   }
 }

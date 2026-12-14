@@ -471,7 +471,7 @@ test("the lifted card follows the mouse and Escape leaves the record at source",
   await expect(page.locator('[data-work-page="job-send"]')).toHaveCount(0);
 });
 
-test("phone board uses column tabs with counts, shows one column at a time, and hides drag grips", async ({
+test("phone board uses column tabs with counts, shows one column at a time, and fades drag grips", async ({
   page,
   isMobile,
 }) => {
@@ -487,7 +487,29 @@ test("phone board uses column tabs with counts, shows one column at a time, and 
   await expect(
     page.locator(".register-board-heading:not(.sr-only)"),
   ).toHaveCount(0);
-  await expect(page.locator(".register-board-grip:visible")).toHaveCount(0);
+  // A touch screen cannot hover, so a card that can move keeps its grip faintly
+  // lit instead of hiding that the card moves at all, and a card that cannot
+  // move paints no grip to clear its name.
+  const grips = await page
+    .locator(".register-board-grip")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        opacity: Number.parseFloat(getComputedStyle(node).opacity),
+        draggable:
+          node
+            .closest(".register-board-card")
+            ?.hasAttribute("data-pointer-draggable") ?? false,
+      })),
+    );
+  expect(grips.length).toBeGreaterThan(0);
+  for (const grip of grips) {
+    if (grip.draggable) {
+      expect(grip.opacity).toBeGreaterThan(0);
+      expect(grip.opacity).toBeLessThanOrEqual(0.5);
+      continue;
+    }
+    expect(grip.opacity).toBe(0);
+  }
   const emptyTab = tablist.getByRole("tab", {
     name: /^No remaining stock\b/,
   });
@@ -636,4 +658,47 @@ test("large boards keep mounted cards bounded and retain a focused card", async 
   }
   await expect(focused).toBeFocused();
   expect(await page.locator(".register-board-item").count()).toBeLessThan(40);
+});
+
+/**
+ * The furthest any painted part of a board card's foot row reaches past that
+ * card's inner edge. Zero or less means the foot sits inside the card.
+ */
+async function boardFootOverhang(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let worst = 0;
+    for (const card of document.querySelectorAll(".register-board-card")) {
+      const box = card.getBoundingClientRect();
+      // A phone shows one column, so the other columns' cards have no box.
+      if (box.width === 0) continue;
+      const style = getComputedStyle(card);
+      const innerRight =
+        box.right -
+        parseFloat(style.borderRightWidth) -
+        parseFloat(style.paddingRight);
+      const parts = card.querySelectorAll(
+        ".register-board-foot, .register-board-foot > *, .register-board-foot .ui-button",
+      );
+      for (const part of parts)
+        worst = Math.max(
+          worst,
+          part.getBoundingClientRect().right - innerRight,
+        );
+    }
+    return worst;
+  });
+}
+
+test("the raw material board keeps every card foot inside its card", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide board columns.");
+  await page.goto("/raw-material?view=board");
+  await expect(page.locator(".register-board-card").first()).toBeVisible();
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
+
+  // A 1024px window leaves about 198px inside a card, the tightest wide column.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
 });

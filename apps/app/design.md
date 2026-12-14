@@ -2,7 +2,7 @@
 
 ## 1. Shared design system
 
-One design system serves the shared web, Electron and Android bundle. Width decides the presentation, never the shell: one page renders as a phone layout below 768 pixel and as a wide layout from 768 pixel up.
+One design system serves the shared web, Electron and Android bundle. Width decides the presentation, never the shell: one page renders as a phone layout below 768 pixels and as a wide layout from 768 pixels up.
 
 Three layers, one owner each. Tokens carry geometry, density, type, color, layering and motion. Shared components carry interaction and appearance. Skins change color only. A screen composes those pieces and never invents a style.
 
@@ -26,24 +26,29 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 Every screen, control and change meets these measures, so a review is yes or no answers.
 
 - **Text contrast**: 4.5:1 or more against its own surface, WCAG 2.2 AA.
-- **Control edge, focus ring, icon, boundary**: 3:1 or more against its neighbours, WCAG 2.2 AA.
-- **Dark muted text**: 9.1:1 or more over the dark canvas, APCA Lc -68 or darker.
-- **Light status ink on its soft fill**: 5.7:1 or more. The lowest are destructive at 5.72:1 and warning at 5.78:1.
-- **Dark status ink on its soft fill**: 5.81:1 or more for all five status inks.
+- **Field edge, focus ring and icon**: 3:1 or more against its neighbours, WCAG 2.2 AA. The field edge is `--input` and the ring is `--ring`.
+- **Dividers are not edges**: `--border` and the chrome hairline `--control-border` are quiet visual separators, so neither carries the 3:1 floor.
+- **Light status ink on its soft fill**: 5.5:1 or more, and every status ink clears it. The lowest are info at 5.58:1, destructive at 5.72:1 and warning at 5.78:1.
+- **Dark status ink on its soft fill**: 6.0:1 or more for all five status inks.
+- **Dark muted text**: 7.75:1 or more on the card at Standard contrast, stepping above 9.1:1 at High contrast.
+- **APCA readability target**: design intent alongside those measured floors, Lc -68 or darker for muted text on a dark card.
+- **Dark card step over the canvas**: 1.15:1 or more.
 - **Dark popover step over the canvas**: 1.35:1 or more.
 - **Scanner scrim against white brackets**: 6.7:1 or more in both modes.
 - **Selection cue**: Always a shape, fill or check plus color, never color alone, and always a system highlight under forced colors.
 - **Press feedback**: Composited scale only. A pressed control never changes its layout.
 
-- **Selection is never color-only.** Active chips, filter pills, tabs, segmented controls and the appearance tiles use a filled primary capsule or an explicit outline, check mark or raised thumb beside the color change, and each restates its state with system highlight colors under forced colors.
-- **Light mode uses elevation, not a hairline alone.** A resting surface keeps its crisp border and adds the first elevation step, raised controls take the second, popovers the third and floating layers the fourth. A card or a table never sits flat on its outline alone.
-- **Dark mode builds depth from surface steps.** Each step raises the surface luminance, keeps the crisp border and adds a top specular rim, so a raised layer reads as lit rather than as an invisible blur. The dialog scrim is the strong 72 percent step, because a quiet dark canvas needs a firm dim to move the eye into the card.
-- **Frosted glass stays legible.** Navigation chrome mixes a 76 percent tinted card in light mode and a 74 percent popover in dark mode, blurs with `blur(16px) saturate(150%)`, wears a 16 percent hairline and a specular rim, and falls back to an opaque surface with no blur wherever blur is unsupported or reduced.
-- **Data stays selectable.** Text in pages, cards, tables and notices can be selected and copied. Only chrome refuses a selection: `button`, `[role="button"]`, `[role="tab"]`, `[role="menuitem"]`, `[role="option"]`, `summary`, `.ui-button`, `.ui-chip` and `kbd`. A field accepts a selection only where it is readable.
+- **Selection is never color-only.** Active chips, filter pills, tabs, segmented controls and the appearance tiles use a filled primary capsule or an explicit outline, check mark or raised thumb beside the color change, and each restates its state with system highlight colors under forced colors. An active chip also counts in a darker pill, `color-mix(in srgb, var(--foreground) 16%, var(--primary))`, at least 6.45:1 in light mode and 7.93:1 in dark mode across all five skins.
+- **Light mode uses surface depth, not a wireframe.** An airy canvas such as `#f5f6fa` on Tokyo pairs with a quiet cool hairline such as `#e1e3ea`, and a resting surface keeps that border plus the first elevation step `--elev-1`, a contact shadow under a soft ambient spread. Raised controls take the second step, popovers the third and floating layers the fourth. High and Maximum contrast step the edges up sharply instead.
+- **Dark mode builds depth from surface steps.** A deep obsidian canvas such as `#0e1015` on Tokyo carries lifted slate cards such as `#1d1f26`, 1.15:1 or more over the canvas, and raised popovers such as `#292c35` at 1.35:1 or more. Each keeps a subtle border such as `#2c303c` and a top specular rim (`inset 0 1px 0`), so a raised layer reads as lit rather than as an invisible blur. The dialog scrim is the strong 72 percent step.
+- **Frosted glass stays legible.** Navigation chrome mixes a 76 percent tinted card in light mode and a 74 percent popover in dark mode, blurs with `blur(16px) saturate(150%)`, wears a 16 percent hairline in light mode and 20 percent in dark mode, and adds a specular rim. It falls back to an opaque surface with no blur wherever blur is unsupported or reduced.
+- **Menus keep their labels crisp.** A dropdown popover or menu frosts at a 92 percent tint in light mode and 88 percent in dark mode, so page text behind it never smears through a menu label.
+- **Phone save bars frost the canvas.** A sticky phone save bar mixes `--background` at 88 percent in light mode and 86 percent in dark mode, and falls back to the opaque canvas.
+- **Data stays selectable.** Page, card and table text can be selected and copied. A notice is the exception: its text cannot be selected, because the notice lets a tap through to the control beneath it, and only its own action buttons take the pointer. Only chrome refuses a selection: `button`, `[role="button"]`, `[role="tab"]`, `[role="menuitem"]`, `[role="option"]`, `summary`, `.ui-button` and `kbd`. A field accepts a selection only where it is readable.
 - **Feedback is tactile, never structural.** Press depth rides the composited `scale` property through `--press-scale` (0.975) on a lone tap target and `--press-scale-subtle` (0.985) in dense chrome. Reduced motion pins both to 1, so the control still shows its state color and never moves.
 - **One primary action per screen.** Plain English, a clear reading order, real records and real totals. Empty, loading and error states each name the current task. No decorative charts, dummy activity or promotional copy.
 
-Layer order is one token ladder: base 1, sticky 10, chrome 25, drawer 30, page 31, swipe 32, nav 33, floating action 35, search 45, overlay 50, popover 60, toast 65 and skip link 100.
+Layer order is one token ladder: base 1, sticky 10, calculator page 25, drawer 30, page 31, swipe 32, nav 33, floating action 35, search 45, overlay 50, popover 60, toast 65 and skip link 100.
 
 ```mermaid
 flowchart TB
@@ -69,14 +74,14 @@ flowchart TB
 
 ### 2.0 Two presentations
 
-One bundle, one route tree and one component set serve both form factors. Only CSS and one media-list hook decide which presentation paints, so a page crossing 768 pixel keeps its mount, its drafts and its scroll position. The shell keys deliberately exclude the form factor.
+One bundle, one route tree and one component set serve both form factors. Only CSS and one media-list hook decide which presentation paints, so a page crossing 768 pixels keeps its mount, its drafts and its scroll position. The shell keys deliberately exclude the form factor.
 
-| Token         | Phone, under 768px                                     | Wide, 768px and up                                          |
+| Token         | Phone, below 768 pixels                                | Wide, 768 pixels and up                                     |
 | ------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
 | `--gutter`    | 18px                                                   | 28px                                                        |
 | `--app-bar-h` | 68px                                                   | 60px, or 52px once work tabs are present                    |
-| `--touch-min` | 44px                                                   | 32px                                                        |
-| `--control-h` | 44px                                                   | 36px                                                        |
+| `--touch-min` | 44px at 100 percent text, 66px at 150                  | 32px                                                        |
+| `--control-h` | 44px at 100 percent text, 66px at 150                  | 36px                                                        |
 | `--text-page` | 28px                                                   | 30px                                                        |
 | Navigation    | Sliding drawer, floating circles, bottom sheet islands | Persistent sidebar track, work tab bar, sticky page actions |
 
@@ -91,35 +96,51 @@ One bundle, one route tree and one component set serve both form factors. Only C
 | Form dialog     | `--form-dialog-w`        | 780px  | Dialog-hosted forms          |
 | Search launcher | `--palette-w`            | 680px  | Wide command palette         |
 
-**The phone drawer is full-bleed.** `inset-block: 0` on the drawer, no top or bottom gap, and the panel keeps `width: min(320px, 100vw - 56px)`. The header and footer carry their own padding inside that bleed and both respect the safe areas, so the drawer reaches the screen edges while its rows stay inset.
+**The phone drawer is full-bleed.** `inset-block: 0` on the drawer, no top or bottom gap, and the panel keeps `width: min(320px, 100vw - 56px)`. The header stays pinned at the top with compact spacing (`--space-unit` bottom padding) and the Close circle locked to the page trigger, while `.shell-drawer-scroll` scrolls the navigation groups and the Settings footer together inside one `.scroll-edge-fade-y` container so every row and Settings stay reachable down to 360 by 740 without clipping.
 
-- The page travels under the swipe on `--drawer-swipe-progress` and rounds its opened corner at 40px. The drawer clips rather than squashes, and its company switcher tightens at 290px and drops its mark below 16em.
-- The wide sidebar is a real track. It transitions its own inline size on the navigation duration with the surface curve, and the panel inside keeps its full 248px so its rows never squash while the track clips it. Collapsed sets the track to 0.
+- The page travels under the swipe on `--drawer-swipe-progress` and rounds its opened corner at 40px. The drawer clips rather than squashes, and its company switcher tightens at 290px and drops its mark at 16em and below.
+- The wide sidebar is a real track. It transitions its own inline size on the navigation duration with the surface curve, and the panel inside keeps its full 248px so its rows never squash while the track clips it. Collapsed sets the track to 0. Every interactive control in the shell takes its label from `useTooltip` and carries no native `title` attribute, so one tooltip style serves the sidebar toggles, Search, the work tabs, the company pill, the phone Calculator circle, the drawer close and the floating primary action.
 
-**Floating chrome on phone.** The header circles, the drawer close and the scrolled title pill share one glass surface: a 76 percent tinted fill, the navigation hairline, the glass rim and `blur(16px) saturate(150%)`. Under them sits the top-edge scroll scrim: a gradient from 88 percent of the canvas at the top edge through 55 percent at 62 percent to transparent, one half control taller than the header padding, taking no pointer and hidden under forced colors. It washes a scrolled row back to the canvas instead of painting a solid bar.
+**Floating chrome on phone.** The header circles, the drawer close and the scrolled title pill share the navigation glass recipe stated once in Section 1: the tinted fill, the navigation hairline, the specular rim and `blur(16px) saturate(150%)`.
+
+- **A tall veil, not a bar.** Under the controls sits a progressive top fade, a gradient from 96 percent of the canvas at the top edge through 82 percent at 58 percent and 38 percent at 82 percent to transparent, its band `calc(var(--shell-header-padding-top) + var(--control-h) + 24px)`. A row scrolled under the controls dissolves into the canvas, the veil takes no pointer and it is hidden under forced colors.
+
+**One box for every floating control.** Every floating control on a phone is one `--control-h` box, and on a phone that box follows the text size setting with the 44px floor: `max(44px, calc(44px * var(--text-scale)))`, so it is 44px at 100 percent text, 57.2px at 130 and 66px at 150, and a 44px-class circle keeps its glyph at the same share of the box at every step. The same rule carries `--touch-min` and `--control-h-sm`, and the wide tokens stay 36 and 32px. That covers the navigation toggle, the page Back circle, Calculator, the drawer close, the bottom-left search circle, the Search page's pill and its Exit circle, the scrolled title pill, the drawer's company pill and the floating primary action in both its expanded capsule and its folded circle. None of them reads `--control-h-lg`, and none adds a half-step offset to line up with a taller neighbour.
+
+- **Top line.** The page toggle and the drawer close sit at `(18, 12)` on a 390 by 844 phone with the top safe area at zero, from the one `--shell-header-padding-top` and `--shell-header-padding-inline-start` set on `:root`, and they hand the corner over on one settled frame with identical paint. The drawer's company pill keeps the nav rows' right edge and the same `--control-h` height.
+- **Bottom line.** The search circle and the primary action share `bottom: calc(var(--space-group) + var(--safe-area-inset-bottom))` and `max(var(--gutter), var(--safe-area-inset-left or -right))`, so their outer edges and their bottom edges land on the same pixels at 100 and 150 percent text.
+- **The drawer never carries them.** Both hosts are siblings of the page column (`.mobile-search-host` follows the page column so keyboard Tab order matches top-to-bottom visual order), because the column takes a `transform` while the drawer slides and a transformed ancestor becomes the containing block for `position: fixed`. The instant the drawer opens (`data-drawer-open="true"`), moves (`data-drawer-moving="true"`) or swipes (`data-drawer-swiping`), both controls cancel any active enter animation (`animation: none`) and fade in place from frame zero to `opacity: 0` and `scale: 0.94` on `--duration-morph-exit` and `--ease-exit` (instantly under reduced motion), restoring when it closes.
+- **The bottom pair fades in place.** The bottom search circle and the floating action fade smoothly from frame zero where they sit as the drawer opens, and the search circle hides while the page shows its own action row (`.work-page-actions`).
+- **Work-page sticky save bar.** On phone the bar keeps the bottom edge of the window even on a page shorter than the window: the work page fills the visible area below the shell's top chrome, its body takes the line left over and holds the bar at the end of that line, so a short detail page or a short form never leaves empty canvas under the bar. Both wide and phone work-page scrollers reserve `scroll-padding-bottom` above `.work-page-actions` (plus `--keyboard-inset` and safe area on phone via `PhoneWorkActionsSync`), so scrolling or tabbing to the bottom field (`Remarks` or `Steps`) keeps it clear of the sticky bar even on a cold page load.
 
 ### Responsive breakpoints and containers
 
 Two width bands and one pointer policy carry the layout. Everything else is a container query on the piece that actually needs to reflow.
 
-- `width < 768px` (`globals.css`, `shell.css`, `screens.css`): Phone tokens, drawer navigation, floating circles, sheet islands, bottom bars, single-column recipes.
-- `width >= 768px` (`globals.css`, `shell.css`, `work-tabs.css`): Wide tokens, sidebar track, work tab bar, sticky page actions, table layout.
-- `width <= 360px` (`primitives.css`, `job-work.css`, `draft-forms.css`, `signed-out.css`, `android-permissions.css`): the compact phone stack takes dialog footers at full width, a download target as a column, one-column receipt and draft grids, and hidden tiles.
-- `width < 380px` (`signed-out.css`): The brand lockup name caps at 132px and wraps or truncates.
-- `width <= 340px` (`calculator-surface.css`): Calculator keys shorten to `clamp(48px, 7.6dvh, 64px)` with a tighter gap.
-- `pointer: coarse` (`globals.css`): 44px touch minimum, control heights take it, the work tab bar grows to 56px, calendar days grow.
-- `any-pointer: coarse` with `pointer: fine` (`globals.css`): a hybrid machine keeps a 44px touch minimum, a 40px control height and a 148px minimum tab.
-- `@container register-table` 62rem and 64rem (`screens.css`): Two-line row clamp, sticky actions column, owner column reveal, tighter widths.
-- `@container register-tools` 34rem (`screens.css`): The register search takes a full row above the sort control.
-- `@container settings-pane` 34rem (`shell.css`, `appearance-settings.css`): Theme tiles drop from five columns to three, contrast choices tighten.
-- `@container history-diff` 32rem (`history-diff.css`): The two-column comparison stacks to one.
-- `@container work-page` 36rem (`masters.css`, `job-work.css`, `draft-forms.css`, `pvc-tubes.css`): Field grids drop from three columns to two and then one.
-- `@container calculator-panel` 560px block (`calculator-panel.css`, `calculator-surface.css`): The tape window drops from two rows to one.
-- `@container calculator-page` 680px (`calculator-page.css`): The page splits into a keypad column and a history column.
-- `@container choice-options` 290px and 12em (`choice-page.css`): Option rows lose their arrow, then their lead icon.
-- `@container phone-drawer` 290px and 16em (`shell.css`): The drawer company switcher tightens and drops its mark.
+| Query                                       | Files                                                                                                                      | What it changes                                                                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Width below 768 pixels                      | `globals.css`, `shell.css`, `screens.css`                                                                                  | Phone tokens, drawer navigation, floating circles, sheet islands, bottom bars, single-column recipes              |
+| Width 768 pixels and up                     | `globals.css`, `shell.css`, `work-tabs.css`                                                                                | Wide tokens, sidebar track, work tab bar, sticky page actions, table layout                                       |
+| Width below 480 pixels                      | `draft-forms.css`                                                                                                          | The draft pair grid drops to one column at enlarged text                                                          |
+| Width 360 pixels and below                  | `primitives.css`, `job-work.css`, `draft-forms.css`, `signed-out.css`, `android-permissions.css`, `device-info-dialog.css` | Compact phone stack, full-width dialog footers, a download target as a column, one-column receipt and draft grids |
+| Width below 380 pixels                      | `signed-out.css`                                                                                                           | The brand lockup name caps at 132px and wraps or truncates                                                        |
+| Width 340 pixels and below                  | `calculator-surface.css`                                                                                                   | Calculator keys shorten to `clamp(48px, 7.6dvh, 64px)` with a tighter gap                                         |
+| Width 30rem and up                          | `error-boundary.css`                                                                                                       | The crash state puts its two actions side by side                                                                 |
+| `pointer: coarse`                           | `globals.css`                                                                                                              | 44px touch minimum, control heights take it, the work tab bar grows to 56px, calendar days grow                   |
+| `any-pointer: coarse` with `pointer: fine`  | `globals.css`                                                                                                              | A hybrid machine keeps a 44px touch minimum, a 40px control height and a 148px minimum tab                        |
+| `@container register-table` 62rem and 64rem | `job-work.css`, `screens.css`                                                                                              | Two-line record and secondary clamp, single-line dates and status badges, owner column reveal, tighter widths     |
+| `@container register-tools` 34rem           | `screens.css`                                                                                                              | The register search takes a full row above the sort control                                                       |
+| `@container receipt-card` 18rem and 19rem   | `screens.css`                                                                                                              | The receipt summary stacks its quantity under the title and its actions take a full row                           |
+| `@container settings-pane` 34rem            | `shell.css`, `appearance-settings.css`                                                                                     | Theme tiles drop from five columns to three, contrast choices tighten                                             |
+| `@container history-diff` 32rem             | `history-diff.css`                                                                                                         | The two-column comparison stacks to one                                                                           |
+| `@container work-page` 36rem                | `masters.css`, `job-work.css`, `draft-forms.css`, `pvc-tubes.css`                                                          | Field grids drop from three columns to two and then one                                                           |
+| `@container calculator-panel` 560px block   | `calculator-panel.css`, `calculator-surface.css`                                                                           | The tape window drops from two rows to one                                                                        |
+| `@container calculator-page` 680px          | `calculator-page.css`                                                                                                      | The page splits into a keypad column and a history column                                                         |
+| `@container` anonymous, 290px and 12em      | `choice-page.css`                                                                                                          | Option rows lose their arrow, then their lead icon                                                                |
+| `@container date-picker` 294px and 17em     | `primitives.css`                                                                                                           | The calendar heading shortens and the shortcut row stacks                                                         |
+| `@container phone-drawer` 290px and 16em    | `shell.css`                                                                                                                | The drawer company switcher tightens and drops its mark                                                           |
 
-The touch policy in one line: a coarse primary pointer raises every control to the 44px touch minimum, while a fine pointer keeps the dense 32px and 36px steps, so a mouse layout never becomes airy and a tablet wider than 768 pixel never becomes cramped. A control inside a field keeps the touch minimum without changing the field's own height.
+The touch policy in one line: a coarse primary pointer raises every control to the 44px touch minimum, while a fine pointer keeps the dense 32px and 36px steps, so a mouse layout never becomes airy and a tablet wider than 768 pixels never becomes cramped. A control inside a field keeps the touch minimum without changing the field's own height.
 
 ### Wide work tabs
 
@@ -131,14 +152,14 @@ Chrome-style work tabs appear on wide web and wide Electron only. Phone layouts 
 - **Width.** A slot is at most 220px and at least 136px, 148px on a hybrid machine and 160px on a coarse pointer. The tab cap is measured, not fixed: the bar divides its free space by the minimum slot plus the gap, and the add control disables itself at the limit.
 - **Drag reorder.** A 5px mouse move starts a drag; a touch press needs 300ms or 8px. The dragged tab lifts at 1.03 with the drag shadow, the neighbours shift over 150ms, and an edge hold auto-scrolls at 48px from the edge.
 - **Close.** A 26px circle with a 12px glyph, hidden until a hover or focus on a fine pointer, and a 44px target on a coarse pointer. The active tab always shows it.
-- **WhatsApp tab.** The in-tab toolbar row is as tall as the greater of the docked-notice height, the control height and the touch minimum, so a docked notice and the account pill share one line without moving WhatsApp.
+- **WhatsApp tab.** Its own toolbar height rule lives in Section 4 WhatsApp tab, so the tab row here names no height of its own.
 
 ### Soft keyboard
 
 The app window stays edge to edge under the soft keyboard. Android reports the covered height, the page reads it as one registered length, and every consumer lifts by it.
 
-- **Window policy**: `adjustResize` in the manifest, `WindowCompat.setDecorFitsSystemWindows(window, false)` in the activity, `insetsHandling: "disable"` for the system bars, and `interactive-widget=resizes-visual` in the viewport meta tag.
-- **One token**: `--keyboard-inset`, a registered length at 0 by default, written by [keyboard-inset.ts](src/main/ui/lib/keyboard-inset.ts). A platform that reports the inset in one step sets `data-keyboard-animated="false"`, so the lift never animates a stepped value.
+- **Window configuration**: the Android manifest, the Capacitor system-bar handling and the viewport meta tag are shell settings, owned by [spec.md](spec.md) Section 5.1.
+- **One token**: `--keyboard-inset`, a registered length at 0 by default, written by [keyboard-inset.ts](src/main/ui/lib/keyboard-inset.ts) and published on Android by [KeyboardInsetsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/KeyboardInsetsPlugin.kt). A platform that reports the inset in one step sets `data-keyboard-animated="false"`, so the lift never animates a stepped value.
 - **App shell pages** absorb it through the floating-control clearance, the floating action clearance, a work page's bottom padding and scroll padding, and the bottom bar, which sits exactly on the inset. The phone search bar and its results lift by the same value.
 - **Signed-out pages**: `.auth-page`, `.download-page` and `.approval-page` share one padding rule whose bottom edge adds the inset, so a sign-in or approval form above the keyboard keeps its last row reachable.
 - **Sheets** rise just enough to clear the keyboard, publishing a lift, a pad and a covered height, so an island body keeps a scrollable floor.
@@ -154,7 +175,7 @@ Physical Android verification across API 24 to 36 stays an open item in [backlog
 | Surface | `--radius-surface` | 20px  | Cards, summary strips, tiles, sheet panels                 |
 | Overlay | `--radius-overlay` | 28px  | Dialogs, sheet islands, the command palette                |
 
-- Capsules are fully rounded: primary and secondary buttons, chips, the sliding switch thumb, tooltips and the sheet grabber.
+- Capsules are fully rounded: primary and secondary buttons, chips, the sliding switch thumb and the sheet grabber.
 - Concentric corners are computed, never hand-picked: a surface radius minus its padding, an overlay radius minus its padding, a board card radius minus its column padding. A nested radius clamps at 0 rather than going negative.
 
 ### 2.2 Density and type
@@ -170,9 +191,10 @@ Type is one ladder, and the text-size setting scales every step, so the layout r
 | `--text-title`   | 20px | 20px  | Card titles and summary figures              |
 | `--text-page`    | 30px | 28px  | Page titles                                  |
 
+- **Typeface**: self-hosted **Inter Variable** ([fonts.css](src/main/ui/fonts.css), `latin` and `latin-ext` optical-size subsets, paired with the metric-matched local fallback `"Inter Fallback"`), enabling `ss01` for open 4, 6 and 9 digits while keeping the double-story `a` (no `cv11`). Codes and identifiers use the system monospace stack `--font-code` with slashed zeros.
 - **Weights**: 400 body, 500 labels, active navigation and every work tab, 600 headings, summary figures and the selected chip. Nothing above 600.
 - **Figures**: numeric metrics, weights, quantities, counts, dates and table columns use tabular numerals, so digits keep one column and a right-aligned total stays aligned.
-- **The proportional exception**: a line that mixes a reference code with a date, such as `ORD-2` or `SY-267` inside `06-26`, keeps proportional figures, because tabular figures spread the hyphen in those codes apart. The register secondary line and the receipt details line state the exception.
+- **The proportional exception**: a line that mixes a reference code with a date, such as `ORD-2` or `SY-267` inside `06-26`, keeps proportional figures, because tabular figures spread the hyphen in those codes apart. Five rules state the exception: `.register-record-secondary`, `.data-table .table-secondary`, `.receipt-details`, `.register-board-meta` and `.register-board-detail`.
 - **Tracking**: -0.025em on a page title, -0.015em on a section heading, -0.02em everywhere else, with 1.2 leading on headings against 1.5 on body.
 - **Density**: control heights of 36 and 44px, small control 32 and 44px, large control 44 and 48px, data row 48 and 52px, menu row 36 and 48px, table head 40px, table cell padding 16px, table row padding 8px and surface padding 12px.
 - **Text size setting**: 90 to 150 percent in steps of 5, with one-tap presets at 90, 100, 115, 130 and 150. It scales type and control height together and never scales the layout, so long labels wrap as the text grows.
@@ -192,14 +214,20 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 - `ThinCreateDialog`: The name-only create popup a list offers when a master does not exist yet; it never becomes a second master form.
 - `DateField`, `Calendar`: Typed dates and calendar selection share one value, with a centered month header, equal navigation controls, seven equal columns and six stable weeks.
 - `MonthField`: Month entry with the same input group and popover or phone sheet, twelve months behind a year stepper, values read as `November 2026`.
-- `Tooltip`: A dependency-free hint, 450ms on hover and immediate on keyboard focus, fixed against its trigger and never part of the accessible name.
+- `Tooltip`: A dependency-free inverted chip (`--foreground` fill, `--background` ink, `--radius-control` corners), 450ms on hover and immediate on keyboard focus, fixed against its trigger and never part of the accessible name. It sizes to its own text with `max-content` up to `min(240px, calc(100vw - 16px))`, clamps inside the viewport at an 8px edge gutter, wraps its label at word ends and breaks a word only when that word alone is wider than the cap, uses system `Canvas` and `CanvasText` under forced colors and hides where `hover: none`.
 - `Card`, register components: One surface with deliberate grouping; avoid a card inside a card.
-- `Dialog`, `ConfirmDialog`: Named purpose, accessible dismissal, clear confirmation. The popup never scrolls, so the close circle in its corner stays in view while the body scrolls.
+- `Dialog`, and the `useConfirm` dialog: Named purpose, accessible dismissal, clear confirmation. The popup never scrolls, so the close circle in its corner stays in view while the body scrolls.
 - `RowSheetDialog`, `RowSummaryCard`: The phone island for adding or editing repeating rows, with a pinned top bar, default focus on the title and dirty-draft protection.
 - `SheetTopBar`: Phone top bar: circular back or close at the start, one-line title, circular tick at the end, and the drag band that dismisses the island.
 - `LoadingButton`, `Skeleton`, toast: Pending state stays in place; feedback is brief and readable.
 - `LoadErrorNotice`: The one error notice a panel shows when its read fails, with a single **Try again** that spins in place so a retry never moves it.
-- `PageHeader`, `PageLayout`, `WorkPage`: Title, optional context and one main action; token-based content width; one task heading, aligned sections and one action at the end.
+- `PageHeader`, `PageLayout`, `WorkPage`: Title, optional context and one main action; token-based content width; one task heading, aligned sections and one action at the end whose box stays inside the header's own height, so no region below it overlaps. The action shares the title's row while it fits there and otherwise takes a row of its own on the content's right edge, with no empty band above it.
+
+**Pending labels.** Every pending label ends in the single ellipsis character (`…`), never three full stops, in visible text and in accessible names.
+
+**Announced, not shouted.** `FieldError` and a sheet's own dynamic hint, such as **Tap again to discard** or **Saving…**, carry `role="status"`, so a reader hears the change without a focus jump.
+
+**Search launcher.** The wide command palette keeps its categories on one scrollable row of chips, with a bottom scroll-edge fade on the results list, so the results stay inside the first fold. On wide the search field is a shared field: the field edge at rest, and the shared ring and halo when focused. A phone wraps compact chips across rows so no label is clipped, and keeps each `.phone-search-results` row on one horizontal line (`flex-wrap: nowrap`) with a wrapping title on the left and a consistently right-aligned status badge beside the trailing arrow. An idle prompt is plain text with no orphan bullet dot beside it.
 
 **Elevation.** Resting fields, selects and outline buttons are flat on a hairline border with no shadow, and secondary buttons are flat on the muted fill. Shadows mark filled, raised and floating layers only.
 
@@ -212,7 +240,16 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 
 **Focus.** The ring color is the skin's own, 2px wide at a 3px offset, and 2.5px at Maximum contrast. A field pulls its outline inside the border so the edge never doubles. A focused control always paints the whole ring, and any scroll fade or clipping container stands down for it.
 
-**Fields.** A required field carries a quiet asterisk after its label, drawn in CSS with empty alternative text so it never joins the accessible name, while the control keeps its required state. Optional fields are never marked optional. Example placeholders start with `e.g.` so they never read as filled values, and a picker placeholder names the choice, as in **Choose sender**. An optional picker whose clear label names a real default, such as **Undyed / Raw**, shows that label in the normal text color, while a genuine prompt keeps the muted placeholder color. A derived value such as a calculated net weight carries a read-only flag and takes the borderless muted look. An invalid submission focuses the first visible invalid control after its inline error renders.
+**Fields.**
+
+- A required field carries a quiet asterisk after its label, drawn in CSS with empty alternative text, so it never joins the accessible name while the control keeps its required state.
+- Optional fields are never marked optional.
+- An example placeholder starts with `e.g.`, so it never reads as a filled value.
+- A picker placeholder names the choice, as in **Choose sender**.
+- An optional picker whose clear label names a real default, such as **Undyed / Raw**, shows that label in the normal text color, while a genuine prompt keeps the muted placeholder color.
+- A derived value such as a calculated net weight carries a read-only flag and takes the borderless muted look.
+- An invalid submission focuses the first visible invalid control after its inline error renders.
+- An active field takes the soft focus halo (`--field-halo`), a 3px outer ring mixed from 16 percent of `--field-edge` (the focus ring color on valid fields, or `--destructive` on invalid fields). On `.ui-input-group`, the outer group container owns the border, the inner 2px focus outline and `--field-halo`, while the inner input control (`[data-slot="input-group-control"]`) drops its border, outline and shadow so there is never an inner double halo. High contrast, Maximum contrast, `prefers-contrast: more` and forced colors drop `--field-halo` to `none` to keep crisp edges.
 
 #### Record detail actions
 
@@ -251,7 +288,7 @@ Five skins, each with a light and a dark palette, selected by a skin attribute; 
 | `nord`       | Nord       | Cool slate      |
 | `graphite`   | Graphite   | Pure essentials |
 
-Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes 8 to 9 percent of its ink into the card in light mode and 14 to 15 percent in dark mode, so a badge reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink.
+Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes its own ink into the card. In light mode all five mix 8 percent of their ink, and warning mixes 9. In dark mode at Standard and High contrast, destructive and warning mix 15 percent and success 14, while info and update keep the light mix of 8 percent. A badge therefore reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink. The dark Maximum step uses a 6 percent soft fill for all five statuses and lifts destructive and update toward white, so each ink stays readable on its fill.
 
 Three setting groups and one switch drive contrast, all owned by [globals.css](src/main/ui/globals.css) and previewed live in Appearance:
 
@@ -270,49 +307,60 @@ Android paints the stored skin before the WebView mounts. [LaunchAppearance.kt](
 
 ### 3.2 Focus, keyboard and motion
 
+**Hover only where a pointer can hover.** Every custom CSS `:hover` rule sits inside `@media (hover: hover)`, apart from the forced-colors overrides, which sit inside `@media (forced-colors: active)` where a system Highlight replaces the fill. A touch screen therefore never keeps a stuck fill after a tap.
+
 #### Motion contract
 
 Four curves, one job each, and every duration is a token so no screen invents its own timing.
 
-| Token             | Value                               | Job                                                                |
-| ----------------- | ----------------------------------- | ------------------------------------------------------------------ |
-| `--ease-feedback` | `cubic-bezier(0.16, 1, 0.3, 1)`     | Presses, hovers and small reveals that must feel immediate         |
-| `--ease-surface`  | `cubic-bezier(0.32, 0.72, 0, 1)`    | Sheets, the drawer, the sidebar track, page pushes and morphs      |
-| `--ease-exit`     | `cubic-bezier(0.32, 0, 0.67, 0)`    | Anything leaving, so a closing layer accelerates away              |
-| `--ease-spring`   | `cubic-bezier(0.34, 1.22, 0.64, 1)` | Sliding indicators and small pills, one overshoot that still lands |
+| Token             | Value                               | Job                                                                 |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| `--ease-feedback` | `cubic-bezier(0.16, 1, 0.3, 1)`     | Presses, hovers and small reveals that must feel immediate          |
+| `--ease-surface`  | `cubic-bezier(0.32, 0.72, 0, 1)`    | Sheets, the drawer, the sidebar track, phone page pushes and morphs |
+| `--ease-exit`     | `cubic-bezier(0.32, 0, 0.67, 0)`    | Anything leaving, so a closing layer accelerates away               |
+| `--ease-spring`   | `cubic-bezier(0.34, 1.22, 0.64, 1)` | Sliding indicators and small pills, one overshoot that still lands  |
 
 | Duration          | Value          | Used by                                              |
 | ----------------- | -------------- | ---------------------------------------------------- |
 | Fast              | 100ms          | Color and press feedback                             |
 | Morph exit        | 120ms          | Every closing overlay, menu and popover              |
+| Dialog exit       | 130ms          | A closing wide dialog                                |
 | Tab reorder       | 150ms          | A tab sliding into its new slot                      |
 | Sheet exit        | 170ms          | A closing phone island and its scrim                 |
 | Morph open        | 180ms          | Every opening overlay, morph and glyph swap          |
 | Theme             | 200ms          | A light and dark mode switch                         |
+| Dialog entrance   | 200ms          | A wide dialog settling into place                    |
 | Navigation        | 220ms          | Sheet entry, the drawer, the sidebar track           |
 | Loading, skeleton | 1000ms, 2000ms | Spinners, indeterminate progress, the skeleton sheen |
 
-**Enter and exit are not symmetric.** Leaving is always shorter than arriving, so a closing layer never lingers. Every overlay exits in 120ms with the exit curve, and a phone island and its scrim are the one exception at 170ms, because a tall island must clear the screen before the portal unmounts. That longer exit stays local to the sheet.
+**Enter and exit are not symmetric.** Leaving is always shorter than arriving, so a closing layer never lingers, and every layer that leaves accelerates away on the exit curve. The shared exit is 120ms. Two layers state their own longer step: a wide dialog leaves in 130ms, and a phone island and its scrim in 170ms, because a tall island must clear the screen before the portal unmounts. Each of those longer exits stays local to its own layer.
 
+- **A page push slides on phone only.** On a phone a task layer push and pop animate the outgoing ghost, the dim and the incoming frame over the navigation duration. On wide a task layer or a route change appears at once, by design: a transformed page frame would become the containing block for every fixed layer inside it, and a fade from transparent would show a blank frame.
+
+- **A wide dialog settles on one step.** A plain dialog, a form dialog and an alert dialog are all centered cards on wide, so all three lift 6px from a 0.96 scale over 200ms on the surface curve, and leave in 130ms on the exit curve instead of lingering under the scrim. A phone island keeps its own sheet motion. The search launcher states the same step in `@starting-style`, so a palette that mounts after its lazy chunk loads still travels in, and reduced motion lands it at once.
+- **The floating calculator takes the wide dialog's step.** It lifts from that same scale on the overlay entrance, and its opacity and transform leave on the exit curve while the panel is still painted, so `display: none` lands only after they end.
 - **Large sheet morphs reveal, they never resize.** Under 72px of height change an island animates its real height so the fields travel with it, and a change under 4px does not animate at all. Above 72px the box lands on its new height at once and only its top edge is revealed with a bottom-anchored clip path whose band equals the height delta and whose corners match the island's own radius.
-- **Drag to dismiss belongs to the top bar.** On a phone the top bar grabs the gesture, so the body under it still scrolls, and a 32 by 4 pixel grabber at 45 percent of the muted ink marks the band. A drag past 12px commits when it passes 80px or 0.55 pixel per millisecond, and otherwise springs back on the surface curve. A mouse, a wide layout and reduced motion each refuse the gesture.
+- **Drag to dismiss belongs to the top bar.** On a phone the top bar grabs the gesture, so the body under it still scrolls, and a 32 by 4 pixel grabber at 45 percent of the muted ink marks the band. A mouse, a wide layout and reduced motion each refuse the gesture.
+- **A drag commits or springs back.** Past 12px it commits when it passes 80px or 0.55 pixel per millisecond, and otherwise springs back on the surface curve. A cancelled pointer springs back the same way, so a stolen gesture never leaves the island half open.
 - **Anchored popups retract toward their trigger.** A closing menu, select or popover moves 4px away from its anchor side, scales to 0.96 and leaves on its anchored origin, so the exit reads as returning to the control that opened it.
 - **The phone search morph is opacity and transform only.** A clip path over a backdrop-filtered pill would rasterize the blur on every frame, so the surface, pill, exit circle and results cross-fade and slide instead. Opening runs on the morph duration; closing runs at 120ms plus a 50ms settle before the overlay unmounts.
 - **Phone corner circles cross-fade.** A decorative copy of the leaving glyph fades to 0.72 scale over 180ms while the arriving glyph comes in from 4px away at 0.76 scale. Reduced motion draws only the arriving glyph.
 - **The scrolled title docks once.** Heading and description fade together and the title pill arrives at the same moment, so a page never shows two names for the same thing.
 
-Reduced motion is one global rule: both press scales pin to 1, and every animation and transition is removed. Three things stay, because they carry information rather than movement: the spinner and skeleton pulse on a gentle opacity cycle, the scroll-edge fades keep tracking the scroll position, and the skeleton keeps its phase offset.
+Reduced motion is one global rule: both press scales pin to 1, and every animation and transition is removed. Four things stay, because they carry information rather than movement: the spinner and skeleton pulse on a gentle opacity cycle, the scroll-edge fades keep tracking the scroll position, the skeleton keeps its phase offset, and a notice still crossfades in place on opacity alone (220ms in, 120ms out), because a notice that pops in and out is harder to notice and a fade with no travel is not movement.
 
 ```mermaid
 flowchart LR
-  subgraph Enter["Arriving, 180ms on the surface curve"]
-    E1["Overlay rises 8px and scales from 0.98"]
-    E2["Phone island slides from one full height below"]
-    E3["Large island reveals its top edge with a clip path"]
+  subgraph Enter["Arriving, on the surface curve"]
+    E1["Wide dialog lifts 6px from a 0.96 scale over 200ms"]
+    E2["Phone dialog rises 8px from a 0.98 scale over 180ms"]
+    E3["Phone island slides from one full height below over 220ms"]
+    E4["Large island reveals its top edge with a clip path"]
   end
-  subgraph Exit["Leaving, 120ms, or 170ms for a phone island"]
-    X1["Overlay scales to 0.96 and retracts 4px"]
-    X2["Island returns to the place it came from"]
+  subgraph Exit["Leaving, on the exit curve"]
+    X1["Wide dialog leaves in 130ms"]
+    X2["Menu, popover and scrim leave in 120ms, a popup scaling to 0.96 and retracting 4px"]
+    X3["Phone island returns to the place it came from in 170ms"]
   end
   Enter --> Exit
 ```
@@ -321,14 +369,14 @@ flowchart LR
 
 `Ctrl` or `Cmd` plus one key, listed in Settings on wide screens only, with a hint that `Ctrl` is `Cmd` on an Apple keyboard.
 
-| Shortcut     | Effect                                |
-| ------------ | ------------------------------------- |
-| `Ctrl/Cmd K` | Search. Closes the phone drawer first |
-| `Ctrl/Cmd B` | Toggle the sidebar. Wide layouts only |
-| `Ctrl/Cmd ,` | Settings                              |
-| `N`          | The new action of the page you are on |
+| Shortcut     | Effect                                        |
+| ------------ | --------------------------------------------- |
+| `Ctrl/Cmd K` | Search. Closes the phone drawer first         |
+| `Ctrl/Cmd B` | Toggle the sidebar. Wide layouts only         |
+| `Ctrl/Cmd ,` | Settings                                      |
+| `N`          | The new action of the page. Wide layouts only |
 
-Each shortcut declines while a popup, an overlay or a work page already owns the keyboard, and each declines while focus sits in an input, a textarea, a select, a combobox, a menu or a listbox. `N` additionally needs the page to have a visible new action.
+Each shortcut declines while a popup, an overlay or a work page already owns the keyboard. Focus in a field changes nothing for `Ctrl/Cmd K` and `Ctrl/Cmd ,`, which still open search and Settings from the register search field. The sidebar toggle stands down while focus sits in an input, a textarea, a select, a combobox or a contenteditable element, and `N` lets the field take the keystroke instead, so `N` needs the page to have a visible new action and focus outside every field.
 
 #### Scroll-edge fades
 
@@ -342,12 +390,13 @@ A decorated scroll container fades only an edge that still has content, and neve
 
 ### 3.3 Notifications
 
-- **Where it starts.** The safe-area top plus the app bar height, so the stack never covers the work tab row, the native window buttons or the phone header circles.
+- **Where it starts.** On a wide layout the stack starts at the safe-area top plus the app bar height, so it never covers the work tab row or the native window buttons. A phone docks the stack at the bottom instead: the safe-area bottom, one `--control-h` box for the floating pair and one group gap above it, lifted by the soft keyboard inset and by a work page's sticky save bar when the shell measures one, so a notice never covers the page title, the Search circle, the floating action or a save button. The column grows upward, so a new notice never moves the page.
+- **A notice never blocks the control it covers.** The notice itself takes no pointer events, so only its own buttons and links answer a tap and every other pixel reaches the control beneath it; the expanded list, opened from **+N more** or by hovering the deck, is the one part that takes the pointer, so its own scroll still works.
 - **Width.** A card is 384px. A docked notice grows to 480px and is exactly one dock tall, so it can sit in a toolbar row without moving it.
-- **Wide centers, phone spans.** From 768 pixel up the stack centers under the tab row, because a wide dialog is centered over the workspace and owns both corners. On a phone it spans the gutter.
-- **Stacked, not piled.** Extra notices fold into a deck whose cards peek 12px apart and drop their own content, so the newest notice is the only readable one.
+- **Wide centers, phone spans.** From 768 pixels up the stack centers under the tab row, because a wide dialog is centered over the workspace and owns both corners. On a phone it spans the gutter.
+- **Stacked, not piled.** Up to three visible notices stay open in the corner stack (one at a time when docked in the WhatsApp toolbar). Extra notices fold into up to two deck layers whose cards peek 8px apart (`--toast-peek`, or 4px when docked) and drop their own content, while each deck step insets another 12px from both sides (`--toast-deck-step`).
 - **Live region.** The region announces polite notices politely and a blocking notice assertively, each atomically.
-- **Tone.** A card sits on the card surface with a status edge mixed from its own ink, one status glyph, a title, an optional description and at most two actions. Under forced colors it paints the system canvas with a system border.
+- **Tone.** A card sits on `--popover` (frosted over the popover tint in standard mode, opaque under reduced transparency and contrast settings) with `--border` (switching to `--toast-accent` at High contrast, Maximum contrast and OS high contrast), one muted badge tile tinted with its status glyph, a title, an optional description and at most two actions. Under forced colors it paints the system canvas with a system border.
 
 ## 4. Screen recipes
 
@@ -356,23 +405,25 @@ Each recipe states the shape, the measurements and the one interaction contract 
 ### Register chrome
 
 - Totals sit in a rounded summary above the records, controls between the summary and the table or board, and every region shares the page width.
-- **Wide strip**: a card strip on the surface edge, hairline-separated columns, a muted metadata label above a title-size weight 600 figure, a quieter unit and a quiet note beneath. It always reserves one note line, so every register starts its heading at the same height.
-- **Phone summary** has no box and no edge: figures at body size weight 600, a quieter unit, and a sentence-case metadata label in muted ink with no text-transform, so an acronym such as PVC never reads as `pvc`.
-- The phone grid is fixed two columns, one for a single metric, so a pair never flips between wrapping and fitting. Factual notes take one quiet line under the figures, and explanation-only notes are hidden.
+- **Wide strip**: a card strip on the surface edge, hairline-separated columns, a muted metadata label above a title-size weight 600 figure, a quieter unit, and one optional single-line note per figure. A note sits opposite its figure on the figure's own row while it fits there. When one does not fit, every note moves to one quiet notes row under the figures, divided by the strip's hairline, which is where a phone strip shows them: a note is never cut with an ellipsis.
+- **Phone summary** is one elevated rounded card sharing `--register-divider` with `.ui-register` and `.register-loading`: stacked figures with an 18px weight 600 tabular value above its 13px muted label, 1px hairline dividers between cells, and the card's own surface edge. Factual notes sit in a quiet tinted footer strip inside the card below a divider (reserving an invisible line when empty so the toolbar never shifts), and explanation-only notes are hidden.
+- The phone grid adapts cleanly by count in both skeleton and loaded states: one metric uses one column, three metrics promote the first into a full-width top hero row above the two side-by-side metrics underneath (separated by a top hairline and a middle vertical divider), and even counts stay in two fixed columns.
 - **Rhythm**: 12px between title, toolbar, notes and records, 16px record insets, 4px between a name and its secondary line.
 - **Toolbar**: wide puts a 28rem search beside filters, sort and the list-or-board switch, and splits the search onto its own line below a 34rem container. A phone keeps search in the shell's search page and puts sort and the filter fields in one sheet.
-- Filter registers read **Filter** (accessible name **Filter and sort**); sort-only registers read **Sort**. The switch is one group named **List or board**.
-- **Sort labels are complete in both directions**: **Newest first** and **Oldest first**, and any other field names itself first with a colon, as in **Party: A to Z** and **Party: Z to A**, **Due date: earliest first** and **latest first**, **Net kg: high to low** and **low to high**.
-- **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears.
-- **Wide table**: one framed container on the card surface with a surface-radius edge and no shadow. The 40px header sits at weight 500 in dense size on an opaque tint, with one full-strength divider beneath.
+- A phone reads **Filter** on the control with the accessible name **Filter and sort**, and a phone register that only sorts reads **Sort**. Wide reads **Filters** and opens the **Filter records** popover. The switch is one group named **List or board**.
+- **Sort labels name their field first** with a colon, and each label has exactly one opposite: **Date: newest first** and **Date: oldest first**, **Party: A to Z** and **Party: Z to A**, **Due date: earliest first** and **Due date: latest first**, **Restore until: soonest first** and **Restore until: furthest first**, **Net kg: high to low** and **Net kg: low to high**.
+- **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the Filter control and the sort control go disabled there. The List or board switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
+- **Wide table**: one framed container on the card surface at the surface radius, taking the surface edge `--surface-edge` so a dark skin draws its faint top highlight. The 40px header sits at weight 500 in dense size on an opaque `--table-head-surface` tint (`color-mix(in srgb, var(--muted) 42%, var(--card))` in light mode, and `color-mix(in srgb, var(--foreground) 6%, var(--card))` in dark mode so `--muted-foreground` clears 4.5:1 across all five dark skins), with one full-strength divider beneath.
 - Rows are separated by full-width hairlines, with no stripes. Cells take 16px inline and 8px block padding, a single-line row is 48px (52px on a phone), and numeric columns are right-aligned and tabular.
-- **The first column is a sticky identity column** holding the record name and its badges. Its shade strip appears once the table scrolls sideways, sized from the measured identity width, and that width is also reserved as start padding so a focused first cell never lands under the edge.
-- The shade drops at High and Maximum contrast, under Solid surfaces, OS high contrast and forced colors. A register table fades only its trailing edge; a ledger with no pinned column fades both.
+- **The first column is a sticky identity column** holding the record name and its badges. Its shade strip appears once the table scrolls sideways, sized from the measured identity width, and that width is also reserved as start padding so a focused first cell never lands under the edge. Below a 40rem table container the column stops pinning, so its cells travel with the row and its shade strip clears, and only the action column stays pinned.
+- **The last column is a sticky action column.** Actions pin to the scroller's trailing edge the way the identity column pins to its leading edge, so a row's actions can be seen and clicked at any width without scrolling the table sideways. The column takes exactly the width of the action group it shows and states no floor, so the table's spare width lands on the data columns and the figures beside it stay whole at rest. Its cell is opaque in every row state (rest, hover, focus within and pressed) and casts the same inner shade strip as the identity column, shown only while the table is wider than its scroller and cleared at the table's sideways end, where nothing is left to travel beneath it. Data columns travel under it, so a column that does not fit is reached by scrolling the table, never by scrolling the page.
+- The shade drops at High and Maximum contrast, under Solid surfaces, OS high contrast and forced colors. A register table paints no horizontal band at either cut edge: its pinned identity and action columns mark both with their own shade strips, while a ledger with no pinned column fades both.
+- **Under a 62rem table container** the table tightens instead of wrapping: record names and secondary text clamp to two lines while `.table-owner` and flex badge rows stay unclamped, dates and status badges stay single-line and nowrap, an owner name stays on one line in its own column, the action column keeps the compact group, and the table scrolls sideways on thin scrollbars with an edge fade at the cut edge.
+- **Row actions** are quiet labelled buttons that rest muted in dense size and turn to foreground with the row. On a fine pointer each is a 30px pill on a quiet resting hairline, filling on its own hover and keyboard focus. In-card shortcuts use the soft secondary style; toolbar, filter and dialog secondary buttons use the outline style.
+- **A row shows one action group at a time.** The full labelled group paints only while the table container is 70rem wide, the content column's own cap, and the text size is at most 110 percent. In a narrower container, or at a larger text size, the row shows its first action as a labelled button beside one More menu button that holds the rest, the pair a phone card already shows, and the action column takes exactly that pair's width. Both groups sit in the row and in the loading frame's row, so the frame lands at the loaded width, and only the painted group is reachable by keyboard and assistive technology. Both groups keep every touch target on one line at any container width, the heading lines up with the last button's edge, and the group keeps 24px of clear space before it, 12px under a 62rem container.
+- **Phone card**: 12px padding, a semibold name with any right-aligned quantity on one baseline, a muted secondary amount beneath it, then 4px to a middle-dot meta line of date, lot, denier, challan and owner. A year range and a reference code keep one line of their own, so the hyphen inside `2026-27` or `SY-267` never splits a fact in two.
+- Two lines are allowed by default and wrap as text grows, then 12px before the footer, or 8px when it holds actions only. A line cut at that limit feathers its end under the Board and list views rule. Status badges sit beside the right-aligned labelled pills at 44px tall, with the small icon step and a one-line label. Below a 19rem card container (such as 360px phones), `.receipt-actions` keeps compact pills sized to their content on the right (`flex: 0 1 auto`) instead of stretching full width, while enlarged text wraps the action row onto its own full width.
 - **Sort state is legible**: the active header sits at weight 600 with a full-opacity chevron in the primary ink and the sort state announced, and the others reveal a faint chevron on hover and keyboard focus.
-- **Actions**: wide actions are quiet labelled ghost buttons that rest muted and turn to foreground with the row. In-card shortcuts use the soft secondary style; toolbar, filter and dialog secondary buttons use the outline style.
-- Actions keep one line and keep their touch target. The column is only as wide as its widest group, the heading lines up with the last button's edge, and 24px of clear space always precedes the group.
-- **Phone card**: 12px padding, a semibold name with any right-aligned quantity on one baseline, a muted secondary amount beneath it, then 4px to a middle-dot meta line of date, lot, denier, challan and owner.
-- Two lines are allowed by default and wrap as text grows, then 12px before the footer, or 8px when it holds actions only. Status badges sit beside the right-aligned labelled pills at 44px tall, with the small icon step and a one-line label.
 
 [metric-strip.tsx](src/main/ui/components/metric-strip.tsx) and [screens.css](src/main/ui/styles/screens.css).
 
@@ -383,8 +434,12 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **Waits**: register rows and cards, summary figures, count pills, release versions, device, session and permission states, QR approval claims, and a fetched record title or field value.
 - **Never waits**: sidebar branding, the search launcher, navigation and footer, page headings, primary actions, tab and section chips, the register's own controls, the Settings headings, the public brand, Android permission titles, and a work page's static title.
 - A mounted register keeps the real toolbar with its loading state, and only the count pill becomes a pill skeleton at the loaded height.
+- **A summary strip holds one height.** A strip whose notes can arrive with the data reserves its notes row in both states, at its own chosen placement, so the toolbar under it never moves as the figures land.
 - The row skeleton covers wide columns, phone cards and board columns in the loaded geometry, and virtualized rows start from a fixed estimate before measurement.
+- **A loading frame holds the register's real row actions.** Each register's skeleton renders the group every row shows, with the same labels and icons as its loaded rows, as disabled controls, so the action column starts at the width of the group the rows share. A row that adds an action of its own lands into the widths below once the register has painted its rows.
+- **A skeleton keeps the columns its rows painted.** After a register has shown its rows once, its loading skeleton keeps those column widths at the same table container width, so the columns hold until the rows land again; the first load of a session keeps the skeleton's own layout.
 - A delayed skeleton accepts a reserved floor, so a bordered card holds 14rem (12rem on a phone) through the 180ms wait instead of collapsing to a sliver that jumps.
+- A route skeleton renders the page's own primary action with its real label, disabled, so the action is in place before the page mounts: on a phone that is the floating capsule in the shell's host, at its final place and size, and it never appears after the rows do.
 - The boot skeleton mirrors the real chrome while auth resolves, and the shell keeps the floating action's bottom clearance, so the scroll extent never jumps when the real rows land.
 - **No totals and no paging.** A zero-height anchor holds the end so a virtualized list keeps its measurement and its load trigger. There is no bottom count footer, page-size selector, page numbers, previous and next, or routine load-more button.
 - The end band spans the full card width on a phone, mounts only while a batch loads or has failed, and keeps clearance for the floating action.
@@ -396,16 +451,17 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Board and list views
 
 - Home provides the company-wide process board and its matching list, starting on board, and the view may live in the URL. One heading, toolbar and criteria set serve both.
-- **Columns** are a faint surface at the surface radius with 8px inner padding and 8px gaps. Light mode uses a muted wash; dark mode uses a tray between canvas and card with a hairline edge, so cards sit forward.
+- **Columns** are a faint surface at the surface radius with 12px inner padding and 8px gaps. Light mode uses a muted wash; dark mode uses a tray between canvas and card with a hairline edge, so cards sit forward. On wide layouts, columns share equal tracks (`flex: 1 1 0; min-width: 15.5rem;`), empty columns stay top-aligned at the same equal width, fitted boards clip horizontal overflow (`overflow-x: clip`) and `.register-board-heading` sticks at `top: 0` while scrolling.
 - The header is a title and a muted count pill. A phone hides it where the selected tab already names the column, except for a **See all** link. An empty column shows one centered muted **No records here** line with no box.
 - A drop cue is an outline, so a drag never shifts layout: a valid column takes a soft primary tint with a dashed outline, and the hovered one a solid 2px primary ring.
-- **Cards** are compact with concentric corners, a card fill, a 1px edge and no resting shadow, and each line clamps to two.
-- A card carries a one-line name with its full text in a `title`, a muted meta line, the recorded quantity at weight 600 in tabular figures, a quiet detail line, and a foot row with status chips left and actions right on its own hairline band.
-- A summary line rather than a figure, such as **2 items · 150/48 · Maroon**, reads at weight 400 muted, so name, summary and meta keep three levels. A phone card lifts its name to section size.
+- **Cards** are compact with concentric corners, a card fill, a 1px edge and the surface edge `--surface-edge`, and each line keeps to two lines, its cut feathered as the summary line states below.
+- A card leads with its name at 15px weight 600 in the foreground, above a quiet 13px weight 400 secondary line in the secondary ink, then the recorded quantity at weight 600 in tabular figures and a quiet detail line. Its foot row carries status chips left and actions right on its own hairline band; when a narrow column cannot hold both, the actions wrap onto a line beneath the chips, and no part of the foot crosses the card's inner edge.
+- A summary line rather than a figure, such as **2 items · 150/48 · Maroon**, reads at weight 400 muted, so name, summary and meta keep three levels. Its separator dots stay bound to the fact before them: a wrapped line begins with a word, may end on the dot of its last whole fact and never ends on a lone separator. A two-line clamp takes the dot's own line instead: it cuts at the second line and feathers that line's trailing edge with a mask, so a cut line never prints an ellipsis after a separator, and a line that already fits paints no feather. A phone card lifts its name to section size.
+- A fine pointer lifts a card on hover with a subtle rise and a stronger hairline, and reduced motion keeps the hairline change alone.
 - **Dragging** starts outside a card's controls. A mouse starts after 5px; touch needs a 300ms hold that cancels past 8px, so a swipe still scrolls.
 - The lifted preview keeps the measured width, scales to 1.03 with no tilt, and carries the lifted shadow. The original stays at lower opacity with a dashed outline, and the preview paints below dialogs and notifications.
 - The grip sits at the card's top right: 0.8 opacity on a fine-pointer hover, and a faint 0.38 wherever hover is unavailable, so a touch user can still find it.
-- **Phone** column tabs show counts and switch one visible column through the shared scrolling chip row. **Wide** shows adjacent columns in one sideways scroller that keeps its place and fades its edges.
+- **Phone** column tabs show counts and switch one visible column through the shared scrolling chip row. **Wide** shows adjacent columns in one sideways scroller that keeps its place and fades both edges.
 
 [register-board.css](src/main/ui/components/register-board.css).
 
@@ -432,7 +488,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **Delivery location** sits directly under the header whenever the party has saved locations. Order type, the party reference or PO, and notes sit after the lines in one collapsed row that opens itself when anything inside holds a value or an error.
 - A target reads **about 100 kg**, the same wording the register uses.
 - **Detail** is a dedicated page whose heading carries the party name with the order number beneath. Its summary card is labelled **Order target** and leads with that figure, and the status badge follows the figure. Notes and the status reason sit in a full-width block below the fact grid.
-- It follows the record detail actions: the next order-level step is the single primary button, **More order actions** holds the rest with **Change history**, and **Delete order** sits alone at the end.
+- It follows the record detail actions: the next order-level step is the single primary button, **More order actions** holds the rest with **Change history**, per-item **Cancel** buttons use the destructive outline style, and **Delete order** sits alone at the end.
 - Repeated items use plain batch cards with the shared fact grid: three columns wide, two for a record holding exactly two or four facts, two below a 36rem form body and two on a phone.
 - A deleted or missing order opens a not-found state that offers the way back, never a retry.
 
@@ -524,7 +580,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Every row keeps its **Restore** action from the shared definition.
 - The phone facts line leads with the deletion time (**Deleted yesterday**) so the two-line clamp never cuts it, then the record type, the company and the description. Wide deletion and restore-until dates read in full foreground.
 - Wide columns share spare width proportionally rather than pinning the record column, and the restore-until text wraps in the card footer under enlarged text.
-- One quiet note above the records explains retention once the bin holds a record; the empty bin states the 30-day rule in its empty state alone.
+- One quiet note above the records explains retention once the bin holds a record; the empty bin states the same rule in its empty state alone, and [spec.md](spec.md) owns the retention rule itself.
 - A source protected by retained stock evidence reads **Retained for stock evidence** instead of an expiry date, stays out of the deadline filters, and sorts after the dated records.
 
 ### Change history
@@ -533,6 +589,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Each shows a record description and the shared version cards with the author, change badges and relative time, with the exact time on hover, long press and keyboard activation.
 - The newest version opens by default and older ones open on demand. A record with no saved change shows the shared empty state with one description line and no action.
 - Each changed field gets one row: label, the muted struck-through old value, an arrow, and the new value, wrapping when space is tight.
+- A creation instead reads one column of new values in the success tint, each pill sized to its own text (`fit-content`) and never wider than its column.
 - A blank value reads **Not recorded**, an unweighed weight reads **Weight unknown**, and a checkbox reads **Yes** or **No**.
 
 ### Masters
@@ -547,13 +604,13 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 ### Packing, Challans and Color recipes
 
-- Persisted workspaces at packing, challans and color recipes sharing one layout sheet. Business rules, numbering, stock effects and permissions live in spec.md.
+- Persisted workspaces at packing, challans and color recipes sharing one layout sheet. Business rules, numbering, stock effects and permissions live in [spec.md](spec.md).
 - **Rows lead with the action that matters**: challans rows lead with **Print** and **Print 3 copies**, and packing rows lead with **Stickers** when the entry has a packed box. A phone card names print and keeps the rest under more.
 - The challans header pairs **More challan actions** with **New challan**, holding series settings when saving is allowed and the sales report once a challan is saved.
 - **Printed documents** (challan, carton stickers, sales report) follow one print identity and never read app tokens or the screen theme: system text on canvas with a light color scheme, millimetre and point sizes, Arial with a Georgia masthead.
 - They use black rules and bold weight instead of fills, because the desktop print window prints no backgrounds, so the challan's column head prints as bold text over a heavy rule. Challan copies are 105 by 148 mm with a dashed cut line; stickers are 96 by 88.5 mm in a 2 by 3 grid.
 - A record's name opens a read-first compact detail page following the record detail actions, leading with total net and its box or row count, then one plain card per box or item. Print and change history sit behind more, and deletion is the only trailing action.
-- Editing a deleted entry opens the shared not-found state, which says deleted entries stay in the recycle bin for 30 days and offers the way back rather than a retry.
+- Editing a deleted entry opens the shared not-found state, which names the recycle bin instead of a purge date and offers the way back rather than a retry.
 - Each form shows a live totals bar once a row holds a value, as one compact value-first line on a phone rather than a grid of zero cells, stating a below-zero net in words.
 - **Packing** groups date, source, optional customer, lot, shade, denier, active tube and box tare above the rows, and remembers the last tube and box tare per company.
 - Lot, shade and denier sit in one summary row from the start: **Fills from stock source** before a source is picked, and it opens itself when a value is empty, changed or invalid.
@@ -586,17 +643,19 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **Device approval** opens with **Scan QR code** and **Enter login code** in a content-sized dialog wide and a morphing floating sheet with method, code, review and success steps on a phone.
 - Full codes accept paste, uppercase and group into fours, and a scanned request shows the claimed device and account before asking for the last four characters.
 - The **QR scanner** is a full-viewport view with a fixed header and a live stage. Four equal corner marks outline a centered square capped by the 288px frame token, with a 64px feedback band reserved beneath. Only the outside dims, and only the inside decodes.
-- The bracket is 4px thick, 36px long, rounded at 14px, over the scanner scrim: an own tone at 64 percent black in both modes, deepening to 78 percent at High and Maximum contrast, so the white brackets keep at least 6.7:1 against it.
+- The bracket is 4px thick, 36px long, rounded at 14px, over the scanner scrim: an own tone at 66 percent black in both modes, deepening to 78 percent at High and Maximum contrast, so the white brackets keep at least 6.7:1 against it.
 
 ### Settings
 
-- **Wide** is a floating window at most 960px wide and 720px tall with at least 24px of viewport clearance, on the overlay radius over a quiet scrim, with the shared circular close.
+- **Wide** is a floating window at most 960px wide and 720px tall with at least 24px of viewport clearance, on the overlay radius over a quiet scrim, with the shared circular close. Its left rail stretches the full height of the dialog (`min-block-size: 100%`) beside the scrolling pane, which carries the bottom scroll-edge fade so the last row never stops against the edge.
 - Its rail is the main sidebar seen inside Settings, so it uses the sidebar's own row tokens, and selection is kept on hover and press so every skin shows it.
 - Web and desktop keep appearance, updates and security. A shell exposing device permissions adds permissions between updates and security. Settings defaults to appearance and preserves the workspace behind it.
-- **Phone** is a full-screen page whose index is one grouped card holding only the sections, at the surface radius with hairline row dividers and inset focus rings.
-- Every section has one heading, a back-to-settings action and the shared scrolled title, and rows are content-height with a leading icon, the current value and a chevron aligned to the first text line.
+- **Phone** is a full-screen page whose index is one grouped card holding only the sections, at the surface radius with hairline row dividers and inset focus rings. It scrolls with the page rather than in a pane of its own, and paints no edge fade.
+- Every section has one heading, a back-to-settings action and the shared scrolled title. Index rows use a 4-track CSS grid (`var(--icon-size) minmax(0, 1fr) auto auto`) so the leading icon, title, current value (`[data-setting-value]`) and chevron center-align on the first row while the description spans columns 2 to -1 below.
 - A phone index row states where it stands from state already in the client, with no new request: appearance reads the skin and text size (**Tokyo · 100%**) and updates reads the installed version or **Update ready**, muted and truncating just before the chevron.
 - Both layouts share the controls, the saved values and the section query. There is no search bar for these fixed sections and the section name never appears as both breadcrumb and heading.
+- **Appearance tiles** keep the legend flush at `margin: 0` on `.appearance-legend`, and a chosen tile carries a 20px primary check badge inset from its edge with a 2px card halo, so the tick cuts cleanly out of the preview frame.
+- The skin and contrast tile grids step from five columns to three at a 34rem pane container, on the pane's own width rather than the viewport.
 - **Add staff** takes name and username, then mobile beside work role, then an optional email. **Work roles** take a role name, then all-work-permissions above groups named for the work they unlock.
 - Every checkbox uses plain words, with a muted **N of M selected** count beside the legend, and account and security administration never appears.
 - A section list keeps one pattern: a short heading and hint, an optional section action, then one rounded list surface with fine dividers. An empty list keeps the surface with one quiet line.
@@ -605,7 +664,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Android permissions
 
 - **Guided setup** is a full-height centered column capped at 480px, opened from Settings or on first run.
-- Its top bar holds the page back circle and a centered segmented progress bar, whose segments shrink from 40px to 32px at 360 pixel and below, fill with the primary ink and shift to success on completion.
+- Its top bar holds the page back circle and a centered segmented progress bar, whose segments shrink from 40px to 32px at 360 pixels and below, fill with the primary ink and shift to success on completion.
 - Each step slides directionally on the morph duration and leads with a 64px medallion on the surface radius, whose glyph scales with the icon step capped at 32px so enlarged text never crowds it.
 - Below sit a tabular **Step N of M** eyebrow, a page-size heading focused on each step change, a summary, and a neutral status badge reading **Not allowed yet**, **Allowed**, **Blocked in Android settings** or **Not available on this device**.
 - Actions stack full width, primary first, inside a sticky frosted bottom bar on a phone, falling back to an opaque canvas without blur. Wide layouts center content-sized actions with the primary last.
@@ -631,10 +690,10 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 ### WhatsApp tab
 
-- Desktop rules live in spec.md. WhatsApp opens inside one dedicated work tab in the main Electron window, and the existing strip handles switching, closing and reordering, with no second window.
+- Which shells and windows carry the tab is a capability rule owned by [spec.md](spec.md) Section 5.1 and Desktop: WhatsApp sharing. WhatsApp opens inside one dedicated work tab in the main Electron window, and the existing strip handles switching, closing and reordering, with no second window.
 - **The tab mark is WhatsApp's own current logo**, at the icon step in the same box as other tab icons, keeping its own colors in both modes and never tinted primary when the tab is active.
-- **Share on WhatsApp** is an outline loading button beside **Print challan**, wrapping below when tight and hidden on web, Android and any window below 768 pixel. One loading notification is updated in place for pending, success and failure.
-- **The in-tab toolbar** is one fixed three-column row on the page canvas with no separate bar fill, exactly as tall as the greater of the docked-notice height, the control height and the touch minimum.
+- **Share on WhatsApp** is an outline loading button beside **Print challan**, wrapping below when tight and hidden on web, Android and any window below 768 pixels. One loading notification is updated in place for pending, success and failure.
+- **The in-tab toolbar** is one fixed three-column row on the page canvas with no separate bar fill, exactly as tall as the greatest of the docked-notice height, the control height and the touch minimum.
 - The account pill is a full-radius card button with a hairline edge, the control shadow and at most 320px. Its status dot shows the active account's state in color and in shape, and the tooltip and accessible name carry it too.
 - **The waiting-challan chip** centers the middle column only when files wait on another account, as an accent capsule with a file icon, a count and the account label, holding a concentric switch button.
 - **The canvas frame** is a card-colored frame at the surface radius with a hairline edge and the surface shadow. Its size follows only the window, the sidebar and the tab layout, so a notice or menu never resizes or moves WhatsApp.
@@ -649,8 +708,8 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 Read this list against the change and report each answer.
 
 - **Bar**: every measure in Section 1 holds for the changed screen, and anything new reuses the surrounding tokens, shapes and families.
-- **Widths**: phone at 320, 360 and 767 pixel, the 768 boundary, an intermediate wide width and the widest page, each with a long company name and a safe-area inset.
-- **Presentations**: the same page keeps its drafts, its scroll position and its open calculator when the window crosses 768 pixel.
+- **Widths**: phone at 320, 360 and 767 pixels, the 768 boundary, an intermediate wide width and the widest page, each with a long company name and a safe-area inset.
+- **Presentations**: the same page keeps its drafts, its scroll position and its open calculator when the window crosses 768 pixels.
 - **Skins**: all five in light and dark, a live System switch, a saved appearance after reload, and High, Maximum and each border contrast step on the changed surface.
 - **States**: populated, empty, loading, error, disabled, focused, hovered, selected, dragging and pressed.
 - **Text fit**: labels, units, suffixes and action labels inside their bounds at 100 percent and at 150 percent, then recheck a dropdown selection and reopening and the phone-to-wide transition.
@@ -664,11 +723,13 @@ Read this list against the change and report each answer.
 
 These suites encode the rules above, so a design change keeps them green.
 
-- **Tokens, type and motion**: `typography.contract.test.ts`, `skeleton-styles.contract.test.ts`, `sheet-motion.contract.test.ts` and `sheet-motion-markers.contract.test.ts` guard the type ladder, the tabular and proportional figures, the icon steps, the skeleton geometry and every curve and duration.
+- **Tokens, type and motion**: `typography.contract.test.ts`, `design-overhaul.contract.test.ts`, `skeleton-contract.test.ts`, `skeleton-styles.contract.test.ts`, `sheet-motion.contract.test.ts` and `sheet-motion-markers.contract.test.ts` guard the type ladder, the tabular and proportional figures, the icon steps, the token-only colors, the forced-colors choices, the skeleton geometry and every curve and duration.
 - **Color**: `contrast-settings.spec.ts`, `theme-mode-motion.spec.ts` and `colour-program.spec.ts` guard the contrast steps, the mode switch and every skin in both modes, and `color-motion-consistency.spec.ts` rejects a hardcoded color outside the token layer.
 - **Overlays and structure**: `overlays.spec.ts`, `action-sheet-motion.spec.ts`, `sheet-morph.spec.ts`, `sheet-breakpoint-motion.spec.ts`, `scroll-edge-fade.spec.ts`, `popup-edge-fade.spec.ts`, `page-heading.spec.ts` and `discard-guard.spec.ts` guard the layering, the sheet travel, the morph threshold, the 768 boundary, the fade edges, the scrolled title dock and unsaved-changes protection.
-- **Loading**: `no-flicker.spec.ts`, `loading-consistency.spec.ts` and `cold-boot.spec.ts` guard the first paint, the skeleton parity and the Android launch skin.
-- **Screens**: `registers.spec.ts`, `orders.spec.ts`, `raw-stock.spec.ts`, `job-work.spec.ts`, `masters.spec.ts`, `pvc-tubes.spec.ts` and `history-comparison.spec.ts` guard the register chrome, the sort labels and sticky columns, the summary strips, the board behavior and the version cards.
-- **Navigation, controls and reach**: `work-tabs.spec.ts`, `navigation.spec.ts`, `search.spec.ts`, `button-families.spec.ts`, `controls.spec.ts`, `primary-action.spec.ts`, `calculator.spec.ts`, `list-add-row-forced-colors.spec.ts`, `android-permissions.spec.ts`, `toasts.spec.ts`, `weight-scan.spec.ts` and `text-size.spec.ts` guard the tab geometry, the drawer, the shortcuts, the control families, the one primary action, the calculator, forced-colors coverage, the permission steps, the notification stack, the scan flows and the text-size ladder.
+- **Loading**: `no-flicker.spec.ts` and `loading-consistency.spec.ts` guard the first paint and the skeleton parity, and `cold-boot.spec.ts` guards the boot frame against drift.
+- **Screens**: `registers.spec.ts`, `orders.spec.ts`, `raw-stock.spec.ts`, `job-work.spec.ts`, `job-reconciliation.spec.ts`, `kanban-arrivals.spec.ts`, `kanban-raw.spec.ts`, `kanban-send.spec.ts`, `masters.spec.ts`, `pvc-tubes.spec.ts` and `history-comparison.spec.ts` guard the register chrome, the sort labels and sticky columns, the summary strips, the numeric alignment, the equal-track board behavior and the version cards.
+- **Navigation, controls and reach**: `work-tabs.spec.ts`, `work-pages.spec.ts`, `navigation.spec.ts`, `search.spec.ts`, `button-families.spec.ts`, `controls.spec.ts`, `primary-action.spec.ts`, `calculator.spec.ts`, `list-add-row-forced-colors.spec.ts`, `android-permissions.spec.ts`, `toasts.spec.ts`, `weight-scan.spec.ts` and `text-size.spec.ts` guard the tab geometry, work-page focus order, the drawer and sidebar tooltips, the shortcuts, the control families, the single outer `--field-halo` on `[data-slot="input-group"]` with no inner control ring or shadow (plus destructive halo sync and High-contrast halo removal), the one primary action, the calculator, forced-colors coverage, the permission steps, the notification stack, the scan flows and the text-size ladder.
+
+The Android launch skin sits outside these browser suites: no automated check covers it, and the check on a physical Android phone is listed with the owner-verified device checks in [backlog.md](backlog.md#tidb-launch-work).
 
 A new shared visual rule needs a token and a contract test first.

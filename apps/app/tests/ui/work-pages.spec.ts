@@ -2,14 +2,12 @@ import {
   test,
   expect,
   newReceipt,
-  openReceiptDetail,
   openReceiptEdit,
   openReceiptHistory,
   receiptDetailPage,
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
-import type { Page } from "@playwright/test";
 import { openTab } from "./fixtures/work-tab";
 
 const SCROLL_CONTAINER =
@@ -589,11 +587,8 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   if (isMobile) {
-    // Phone steps back through the shell's bottom-left search circle and
-    // the header's Calculator circle before the header's own back circle:
-    // the page's back nav is wide only.
-    await expect(page.locator(".mobile-search-circle")).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
+    // Phone steps back through the header's Calculator circle before its own
+    // back circle; bottom Search sits after the page column in visual order.
     await expect(
       page.getByRole("button", { name: "Calculator", exact: true }),
     ).toBeFocused();
@@ -750,4 +745,105 @@ test("a stale receipt link explains the missing receipt and returns to the regis
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).not.toHaveURL(/task=/);
+});
+
+test("phone bottom controls follow the page in keyboard order", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone keyboard order");
+  await page.goto("/raw-material");
+  await expect(receiptRows(page).first()).toBeVisible();
+
+  // The page column's own last stop, wherever the register scrolls to: the
+  // walk starts there so the two floating controls that follow are read as the
+  // next stops instead of being assumed.
+  const lastPageStop = await page.evaluate(() => {
+    const focusable = [
+      ...document.querySelectorAll<HTMLElement>(
+        [
+          ".app-shell-col a[href]",
+          ".app-shell-col button:not([disabled])",
+          ".app-shell-col input:not([disabled])",
+          ".app-shell-col select:not([disabled])",
+          ".app-shell-col textarea:not([disabled])",
+          '.app-shell-col [tabindex]:not([tabindex="-1"])',
+        ].join(", "),
+      ),
+    ].filter(
+      (element) =>
+        element.getClientRects().length > 0 &&
+        element.closest('[inert], [aria-hidden="true"]') === null,
+    );
+    const last = focusable.at(-1) ?? null;
+    last?.focus();
+    return last?.outerHTML.slice(0, 40) ?? null;
+  });
+  expect(lastPageStop, "the page column owns at least one stop").not.toBeNull();
+  expect(
+    await page.evaluate(() =>
+      Boolean(document.activeElement?.closest(".app-shell-col")),
+    ),
+    "the walk starts inside the page column",
+  ).toBe(true);
+
+  // Section 2.0: both hosts are siblings that follow the page column, so Tab
+  // reaches the bottom Search circle and then the floating action at the
+  // corner, matching the top-to-bottom layout of the screen.
+  await page.keyboard.press("Tab");
+  await expect(
+    page.locator(".mobile-search-host .mobile-search-circle"),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.locator(".mobile-primary-action-host .page-primary-action"),
+  ).toBeFocused();
+});
+
+/** How far a work page's sticky save bar sits above the bottom of its scroller. */
+async function saveBarGap(page: import("@playwright/test").Page) {
+  return page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>(".shell-scroll");
+    const bar = document.querySelector<HTMLElement>(".work-page-actions");
+    if (!scroller || !bar) return null;
+    return Math.round(
+      scroller.getBoundingClientRect().bottom -
+        bar.getBoundingClientRect().bottom,
+    );
+  });
+}
+
+test("a phone work page keeps its save bar on the bottom edge", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The pinned bottom bar is the phone presentation");
+  // A short detail page and a short form leave the page shorter than the
+  // window; the bar still owns the bottom edge instead of floating above it.
+  await page.goto("/raw-material");
+  await expect(receiptRows(page).first()).toBeVisible();
+  await receiptRows(page)
+    .first()
+    .locator(".record-link, .receipt-title")
+    .click();
+  await expect(receiptDetailPage(page)).toBeVisible();
+  await expect(page.locator(".work-page-actions")).toBeVisible();
+  const detailGap = await saveBarGap(page);
+  expect(detailGap, "a short receipt page docks its bar").not.toBeNull();
+  expect(
+    Math.abs(detailGap ?? 99),
+    "the bar sits on the bottom edge",
+  ).toBeLessThanOrEqual(1);
+
+  await page.goto("/raw-material");
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  const form = page.locator('[data-work-page="receipt"]');
+  await expect(form).toBeVisible();
+  await expect(form.locator(".work-page-actions")).toBeVisible();
+  const formGap = await saveBarGap(page);
+  expect(formGap, "a short form docks its bar").not.toBeNull();
+  expect(
+    Math.abs(formGap ?? 99),
+    "the form's bar sits on the bottom edge",
+  ).toBeLessThanOrEqual(1);
 });

@@ -8,7 +8,7 @@
 @property --background {
   syntax: "<color>";
   inherits: true;
-  initial-value: #f3f4f8;
+  initial-value: #f5f6fa;
 }
 @property --card {
   syntax: "<color>";
@@ -23,7 +23,7 @@
 @property --sidebar {
   syntax: "<color>";
   inherits: true;
-  initial-value: #eceef2;
+  initial-value: #eef0f5;
 }
 @property --muted {
   syntax: "<color>";
@@ -38,7 +38,7 @@
 @property --border {
   syntax: "<color>";
   inherits: true;
-  initial-value: #caccd2;
+  initial-value: #e1e3ea;
 }
 @property --input {
   syntax: "<color>";
@@ -78,17 +78,17 @@
 @property --destructive {
   syntax: "<color>";
   inherits: true;
-  initial-value: #b73545;
+  initial-value: #ad2e3e;
 }
 @property --success {
   syntax: "<color>";
   inherits: true;
-  initial-value: #27724e;
+  initial-value: #1f6644;
 }
 @property --warning {
   syntax: "<color>";
   inherits: true;
-  initial-value: #89600e;
+  initial-value: #7c5608;
 }
 @property --info {
   syntax: "<color>";
@@ -99,6 +99,35 @@
   syntax: "<color>";
   inherits: true;
   initial-value: #6b46b5;
+}
+/* The soft status fills mix the card with their own ink, so a mode switch must
+   interpolate them as colors too. Registered here they animate with the
+   surfaces around them instead of snapping a badge halfway through the
+   switch. */
+@property --destructive-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fdf5f6;
+}
+@property --success-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f4f8f6;
+}
+@property --warning-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f8f5ee;
+}
+@property --info-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f4f7fa;
+}
+@property --update-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6f4fa;
 }
 /* The soft keyboard's covered height, kept as a registered length so theme
    motion never tries to interpolate it and consumers read a real px value. */
@@ -201,9 +230,10 @@
   );
   --radius-full: 9999px;
   --icon-size: calc(16px * var(--text-scale));
-  /* The quieter icon step for dense pills whose labels must stay on one line;
-   * it keeps the same width on phone and wide layouts. */
-  --icon-size-sm: calc(16px * var(--text-scale));
+  /* The quieter icon step for dense pills whose labels must stay on one line.
+     Wide layouts read it slightly smaller than the standing icon; phone keeps
+     the full step at 16px because every touch target there is already large. */
+  --icon-size-sm: calc(14px * var(--text-scale));
   --icon-stroke: 1.75px;
   --app-bar-h: 60px;
   --work-tab-bar-h: 52px;
@@ -249,7 +279,9 @@
   --form-dialog-w: 780px;
   --form-dialog-max-h: 820px;
   --calendar-w: 320px;
-  --calendar-day-size: 40px;
+  /* A day cell never drops below the touch minimum, so a table calendar on a
+     touch laptop reads and taps like the phone one. */
+  --calendar-day-size: max(40px, var(--touch-min));
   --calendar-gap: 4px;
   --calendar-padding: 12px;
   --border-w: 1px;
@@ -265,6 +297,10 @@
   --table-row-padding: 8px;
   --table-head-h: 40px;
   --focus-room: 6px;
+  /* Tailwind v4 reads these six to build its `.text-xs` to `.text-2xl`
+     utilities, so they carry the same `--text-scale` step as the app's own
+     type tokens. Without them the utility family would fall back to fixed
+     rem sizes and ignore the text-size setting. */
   --text-xs: calc(12px * var(--text-scale));
   --text-sm: calc(14px * var(--text-scale));
   --text-base: calc(16px * var(--text-scale));
@@ -272,7 +308,9 @@
   --text-xl: calc(20px * var(--text-scale));
   --text-2xl: calc(24px * var(--text-scale));
   --text-dense: calc(13px * var(--text-scale));
-  --text-meta: calc(12px * var(--text-scale));
+  /* Metadata reads at 13px on both form factors: 12px was the one step the
+     text-size setting could not rescue on a bright office monitor. */
+  --text-meta: calc(13px * var(--text-scale));
   --text-body: calc(15px * var(--text-scale));
   --text-section: calc(16px * var(--text-scale));
   --text-title: calc(20px * var(--text-scale));
@@ -281,6 +319,11 @@
      height, so they read at body size there. */
   --text-control-sm: var(--text-dense);
   --tracking-heading: -0.02em;
+  /* Per-level heading tracking: a page title carries the tightest step, a
+     section or card heading a looser one, so the two never read as the same
+     rank. `--tracking-heading` stays for every consumer that has no level. */
+  --tracking-page: -0.025em;
+  --tracking-section: -0.015em;
   --tracking-code: 0.04em;
   --check-size: 18px;
   --check-border-w: 1.5px;
@@ -288,27 +331,71 @@
   --leading-heading: 1.2;
   --overlay-backdrop-filter: blur(12px) saturate(140%);
   --popover-backdrop-filter: blur(8px) saturate(200%);
-  --overlay-popover-tint: 46%;
-  --navigation-control-backdrop-filter: blur(6px) saturate(200%);
+  /* Nearly solid glass: a menu floats over the very text it was opened to act
+     on, so the tint keeps the frosted edge and the blur, and stops the words
+     behind a dropdown from bleeding through as a smudge. */
+  --overlay-popover-tint: 92%;
+  /* Frosted navigation chrome: a visible fill over white cards and the canvas
+     alike, and enough blur and saturation to erase the text sliding behind it.
+     Phone runs the same recipe below. */
+  --navigation-control-backdrop-filter: blur(16px) saturate(150%);
   /* The same glass without its blur, for the Appearance sample bar: it floats
      on the preview's own flat gradient, where a blur paints nothing, and it
      drops this stage wherever the fallbacks below drop the glass. */
-  --navigation-control-saturation-filter: saturate(200%);
+  --navigation-control-saturation-filter: saturate(150%);
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
   --duration-morph-exit: 120ms;
+  --duration-sheet-exit: 170ms;
   --duration-navigation: 220ms;
   --duration-theme: 200ms;
+  /* A centered dialog settles a touch slower than a small popup: the card is
+     large enough that the extra travel needs one more beat to read as motion
+     instead of a jump, and it leaves faster than it arrived. */
+  --duration-dialog: 200ms;
+  --duration-dialog-exit: 130ms;
   --duration-loading: 1000ms;
   --delay-loading-skeleton: 180ms;
   --duration-skeleton: 2000ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-drawer: var(--ease-out);
-  --ease-morph: var(--ease-out);
+  /* Motion curves. Feedback is snappy for presses, hovers and small reveals;
+     surface is the fluid deceleration a sheet, drawer, sidebar or page push
+     travels on; exit accelerates away so a closing layer never lingers; and
+     spring gives sliding indicators and tiny pills one tactile overshoot that
+     still lands exactly on its resting place. */
+  --ease-feedback: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-surface: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.32, 0, 0.67, 0);
+  --ease-spring: cubic-bezier(0.34, 1.22, 0.64, 1);
+  --ease-out: var(--ease-feedback);
+  --ease-drawer: var(--ease-surface);
+  --ease-morph: var(--ease-surface);
+  --ease-morph-exit: var(--ease-exit);
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;
   --ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
+  /* Tactile press depth, GPU only: a control scales by the subtle step when it
+     sits in dense chrome and by the full one where a tap is the only
+     feedback. Reduced motion pins both back to one. */
+  --press-scale: 0.975;
+  --press-scale-subtle: 0.985;
+  /* The stacking ladder. Every layer that portals, floats or pins reads one
+     step, so two features can never land on the same integer by accident. */
+  --z-base: 1;
+  --z-sticky: 10;
+  /* The phone Calculator page covers the workspace and stays under the
+     navigation drawer, which opens over it. */
+  --z-calculator-page: 25;
+  --z-drawer: 30;
+  --z-page: 31;
+  --z-swipe: 32;
+  --z-nav: 33;
+  --z-fab: 35;
+  --z-search: 45;
+  --z-overlay: 50;
+  --z-popover: 60;
+  --z-toast: 65;
+  --z-skip: 100;
 
   --safe-area-inset-top: env(safe-area-inset-top, 0px);
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
@@ -428,6 +515,10 @@
   --popover-foreground: var(--foreground);
   --secondary: var(--muted);
   --ring: var(--primary);
+  /* Link ink starts as the primary ink. High and Maximum contrast deepen the
+     canvas and the muted fills a link sits on, so the light mode step below
+     moves it onto the ring's own stepped shade instead. */
+  --link: var(--primary);
   --primary-hover: color-mix(in srgb, var(--primary), var(--foreground) 12%);
   --primary-active: color-mix(in srgb, var(--primary), var(--foreground) 20%);
   --secondary-hover: color-mix(in srgb, var(--muted), var(--foreground) 7%);
@@ -443,7 +534,7 @@
      a token, so a weaker contrast setting only lowers the alpha, while every
      promoting step below, including reduced transparency, high contrast and
      forced colors, still wins with an opaque edge. */
-  --control-border-alpha: 10%;
+  --control-border-alpha: 11%;
   --control-border-hover-alpha: 20%;
   --control-border: color-mix(
     in srgb,
@@ -455,19 +546,29 @@
     var(--foreground) var(--control-border-hover-alpha),
     transparent
   );
-  --chip-active-border: color-mix(in srgb, var(--primary) 26%, transparent);
+  --chip-active-border: color-mix(in srgb, var(--primary) 70%, transparent);
+  /* A soft badge keeps a hairline of its own ink, so the fill still reads as a
+     status chip on a white card instead of a pale smudge. */
+  --badge-border-mix: 28%;
+  /* The camera scanner draws white brackets over live video in both modes, so
+     its scrim is its own theme-invariant tone rather than a mode scrim. At 66
+     percent it leaves the brackets 7.26:1 over the whitest frame, one step
+     above the 6.7:1 floor the earlier 64 percent only just missed. */
+  --scanner-scrim: rgb(0 0 0 / 66%);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--card) 28%,
+    color-mix(in srgb, var(--foreground) 3.5%, var(--card)) 76%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--foreground) 12%,
+    var(--foreground) 16%,
     transparent
   );
-  --navigation-control-hover: color-mix(in srgb, var(--card) 48%, transparent);
-  --destructive: #b73545;
+  --navigation-control-hover: color-mix(in srgb, var(--card) 88%, transparent);
+  /* Status inks are deepened so each reads at 5.5:1 or more on its own soft
+     fill, which is the surface a badge or a notice actually paints them on. */
+  --destructive: #ad2e3e;
   --destructive-foreground: #ffffff;
   --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 8%);
   --destructive-hover: color-mix(in srgb, var(--card), var(--destructive) 14%);
@@ -494,9 +595,9 @@
     var(--destructive),
     var(--foreground) 20%
   );
-  --success: #27724e;
+  --success: #1f6644;
   --success-soft: color-mix(in srgb, var(--card), var(--success) 8%);
-  --warning: #89600e;
+  --warning: #7c5608;
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 9%);
   /* Notification-only hues: blue for information, violet for a record that
      changed. Shared by every skin like the other status colors. */
@@ -514,50 +615,57 @@
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --sliding-thumb: var(--card);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 44%, transparent);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 88%, transparent);
   --scrim: rgb(15 17 28 / 42%);
-  --overlay-scrim: rgb(15 17 28 / 22%);
+  /* A dialog dims the page enough to pull the eye into the card in both
+     modes; the phone drawer keeps its lighter band. */
+  --overlay-scrim: rgb(15 17 28 / 32%);
   /* Plain scrim once overlays drop their backdrop blur. */
-  --overlay-scrim-solid: rgb(15 17 28 / 38%);
-  /* Flat in-page surfaces rest on their hairline alone in light mode, where
-     the edge already reads. Dark skins give them one faint highlight instead
-     (see the .dark block), because a dark hairline is too weak to carry depth
-     on its own. */
-  --surface-edge: none;
+  --overlay-scrim-solid: rgb(15 17 28 / 46%);
+  /* The light elevation ladder: each step pairs a crisp contact shadow with a
+     wider ambient spread, so a raised surface reads as lifted rather than
+     outlined. Dark mode restates the same four steps with a specular rim and a
+     black contact pair, so one recipe serves both modes. */
+  --elev-1: 0 1px 2px rgb(15 23 42 / 4%), 0 2px 8px -2px rgb(15 23 42 / 5%);
+  --elev-2: 0 1px 2px rgb(15 23 42 / 5%), 0 4px 12px -2px rgb(15 23 42 / 7%);
+  --elev-3:
+    0 2px 4px rgb(15 23 42 / 5%), 0 10px 26px -6px rgb(15 23 42 / 12%),
+    0 24px 48px -14px rgb(15 23 42 / 14%);
+  --elev-4:
+    0 4px 8px rgb(15 23 42 / 5%), 0 18px 36px -8px rgb(15 23 42 / 14%),
+    0 42px 84px -18px rgb(15 23 42 / 20%);
+  /* A flat in-page surface rests on its hairline plus the first elevation
+     step, so a card and a table row feel crisp on an office monitor. */
+  --surface-edge: var(--shadow-surface);
   /* Layered elevation: a tight contact shadow plus a soft ambient spread. */
-  --shadow-surface: 0 1px 2px rgb(20 24 44 / 4%);
-  --shadow-control:
-    0 1px 2px rgb(20 24 44 / 5%), 0 2px 6px -1px rgb(20 24 44 / 4%);
+  --shadow-surface: var(--elev-1);
+  --shadow-control: var(--elev-2);
   /* A neutral contact shadow; a primary-tinted glow reads as decoration. */
   --shadow-primary:
-    0 1px 2px rgb(20 24 44 / 16%), 0 1px 1px rgb(20 24 44 / 6%),
+    0 1px 2px rgb(15 23 42 / 16%), 0 1px 1px rgb(15 23 42 / 6%),
     inset 0 1px 0 rgb(255 255 255 / 12%);
-  --shadow-popover:
-    0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
-    0 18px 36px -10px rgb(20 24 44 / 16%);
+  --shadow-popover: var(--elev-3);
+  /* Glass wears a soft rim, never a white glare along its top edge, over a
+     short ambient spread and one crisp contact layer. */
   --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 92%),
-    inset 0 0 0 1px rgb(255 255 255 / 46%), 0 4px 16px -4px rgb(20 24 44 / 13%),
-    0 1px 3px rgb(20 24 44 / 7%);
+    inset 0 1px 0 rgb(255 255 255 / 48%),
+    inset 0 0 0 1px rgb(255 255 255 / 46%), 0 2px 10px -2px rgb(15 23 42 / 10%),
+    0 1px 2px rgb(15 23 42 / 6%);
   --shadow-glass-popover:
-    inset 0 1px 0 rgb(255 255 255 / 86%),
+    inset 0 1px 0 rgb(255 255 255 / 44%),
     inset 0 0 0 1px rgb(255 255 255 / 38%),
-    0 12px 28px -8px rgb(20 24 44 / 15%), 0 2px 6px rgb(20 24 44 / 6%);
+    0 12px 28px -8px rgb(15 23 42 / 15%), 0 2px 6px rgb(15 23 42 / 6%);
   /* The sliding page casts one clean edge across the sidebar it covers: a
      tight contact layer and a soft left spread, so the seam reads as a lifted
      page without drawing a ring around the screen. */
   --shadow-drawer:
-    -2px 0 12px rgb(20 24 44 / 10%), -1px 0 3px rgb(20 24 44 / 6%);
-  --shadow-float:
-    0 2px 4px rgb(20 24 44 / 4%), 0 12px 28px -6px rgb(20 24 44 / 12%),
-    0 36px 80px -16px rgb(20 24 44 / 24%);
-  /* The floating primary action reads as pressed against the page: a tight
-     contact layer and a short ambient spread instead of the wide halo. */
-  --shadow-fab:
-    0 2px 6px rgb(20 24 44 / 14%), 0 8px 16px -4px rgb(20 24 44 / 18%),
-    inset 0 1px 0 rgb(255 255 255 / 14%);
+    -2px 0 12px rgb(15 23 42 / 10%), -1px 0 3px rgb(15 23 42 / 6%);
+  --shadow-float: var(--elev-4);
+  /* The floating primary action reads as pressed against the page: the third
+     step plus its own top rim, instead of the wide halo. */
+  --shadow-fab: var(--elev-3), inset 0 1px 0 rgb(255 255 255 / 14%);
   --shadow-drag:
-    0 8px 16px -4px rgb(20 24 44 / 22%), 0 26px 56px -10px rgb(20 24 44 / 36%);
+    0 8px 16px -4px rgb(15 23 42 / 22%), 0 26px 56px -10px rgb(15 23 42 / 36%);
   --wc-icon: var(--foreground);
   --wc-hover: var(--muted);
   --wc-active: var(--secondary-hover);
@@ -584,66 +692,72 @@
   --success-soft: color-mix(in srgb, var(--card), var(--success) 14%);
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 15%);
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 42%, transparent);
-  --overlay-popover-tint: 44%;
-  --scrim: rgb(4 6 12 / 65%);
-  --overlay-scrim: rgb(4 6 12 / 46%);
-  --overlay-scrim-solid: rgb(4 6 12 / 62%);
-  --control-border-alpha: 9%;
-  --control-border-hover-alpha: 18%;
-  --chip-active-border: color-mix(in srgb, var(--primary) 24%, transparent);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 86%, transparent);
+  --overlay-popover-tint: 88%;
+  /* A dark dialog needs a deeper dim than the light one: the canvas is already
+     quiet, so only a strong scrim pulls the eye into the raised card. */
+  --scrim: rgb(2 3 8 / 68%);
+  --overlay-scrim: rgb(2 3 8 / 72%);
+  --overlay-scrim-solid: rgb(2 3 8 / 82%);
+  --control-border-alpha: 12%;
+  --control-border-hover-alpha: 22%;
+  --chip-active-border: color-mix(in srgb, var(--primary) 70%, transparent);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--popover) 32%,
+    var(--popover) 74%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--foreground) 18%,
+    var(--foreground) 20%,
     transparent
   );
   --navigation-control-hover: color-mix(
     in srgb,
-    var(--popover) 52%,
+    var(--popover) 92%,
     transparent
   );
-  /* Dark elevation relies on surface lightness; the calibrated hairline on
-     each control carries the floating edge. */
-  --shadow-surface: 0 1px 2px rgb(0 0 0 / 18%);
-  --shadow-control: 0 2px 8px -2px rgb(0 0 0 / 36%), 0 1px 2px rgb(0 0 0 / 20%);
+  /* Dark elevation is glass: a crisp specular rim along the top edge plus a
+     tight black contact pair, so a raised surface reads as a lit layer instead
+     of an invisible blur on an already dark canvas. */
+  --elev-1:
+    inset 0 1px 0 rgb(255 255 255 / 7%), 0 1px 2px rgb(0 0 0 / 26%),
+    0 2px 6px rgb(0 0 0 / 18%);
+  --elev-2:
+    inset 0 1px 0 rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 30%),
+    0 4px 10px -2px rgb(0 0 0 / 30%);
+  --elev-3:
+    inset 0 1px 0 rgb(255 255 255 / 9%), 0 2px 4px rgb(0 0 0 / 32%),
+    0 10px 24px -6px rgb(0 0 0 / 36%), 0 26px 52px -14px rgb(0 0 0 / 44%);
+  --elev-4:
+    inset 0 1px 0 rgb(255 255 255 / 10%), 0 2px 6px rgb(0 0 0 / 30%),
+    0 18px 40px -10px rgb(0 0 0 / 40%), 0 48px 96px -20px rgb(0 0 0 / 52%);
+  --shadow-surface: var(--elev-1);
+  --shadow-control: var(--elev-2);
   --shadow-primary:
     0 1px 2px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 16%);
-  --shadow-popover:
-    inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
-    0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
+  --shadow-popover: var(--elev-3);
   --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 26%),
-    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 6px 20px -4px rgb(0 0 0 / 54%),
-    0 1px 3px rgb(0 0 0 / 32%);
+    inset 0 1px 0 rgb(255 255 255 / 16%),
+    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 2px 10px -2px rgb(0 0 0 / 48%),
+    0 1px 2px rgb(0 0 0 / 32%);
   --shadow-glass-popover:
-    inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 9%),
+    inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 0 0 1px rgb(255 255 255 / 9%),
     0 14px 32px -8px rgb(0 0 0 / 58%), 0 2px 8px rgb(0 0 0 / 34%);
   --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
-  --shadow-float:
-    inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
-    0 16px 36px -8px rgb(0 0 0 / 40%), 0 44px 88px -18px rgb(0 0 0 / 52%);
-  --shadow-fab:
-    inset 0 1px 0 rgb(255 255 255 / 10%), 0 2px 6px rgb(0 0 0 / 32%),
-    0 10px 20px -6px rgb(0 0 0 / 44%);
+  --shadow-float: var(--elev-4);
+  --shadow-fab: var(--elev-3);
   --shadow-drag:
     0 8px 20px -4px rgb(0 0 0 / 48%), 0 28px 60px -10px rgb(0 0 0 / 68%);
-  /* A dark card separates from the page by a hairline the border token is too
-     dark to supply, so one faint top inner highlight draws the card's own
-     light edge before the resting surface shadow. */
-  --surface-edge:
-    inset 0 1px 0 color-mix(in srgb, var(--foreground) 4%, transparent),
-    var(--shadow-surface);
+  /* The first elevation step already draws the dark card's own lit top edge,
+     so the resting surface reuses it rather than stacking a second highlight. */
+  --surface-edge: var(--shadow-surface);
 }
 
 :root,
 [data-skin="tokyo"],
 :root.dark [data-mode-preview="light"][data-skin="tokyo"] {
-  --background: #f3f4f8;
+  --background: #f5f6fa;
   --foreground: #171920;
   --card: #ffffff;
   --popover: #ffffff;
@@ -654,34 +768,34 @@
   --muted-foreground: #60636c;
   --accent: #e4ebff;
   --accent-foreground: #354396;
-  --border: #caccd2;
+  --border: #e1e3ea;
   --input: #81838b;
-  --sidebar: #eceef2;
+  --sidebar: #eef0f5;
 }
 
 .dark:not([data-skin]),
 .dark[data-skin="tokyo"],
 .dark [data-skin="tokyo"],
 [data-mode-preview="dark"][data-skin="tokyo"] {
-  --background: #101115;
+  --background: #0e1015;
   --foreground: #eeeff3;
-  --card: #181a1f;
-  --popover: #1f2025;
+  --card: #1d1f26;
+  --popover: #292c35;
   --primary: #889ef6;
   --primary-foreground: #0f153e;
-  --muted: #292b30;
+  --muted: #20232c;
   --secondary-foreground: #d0d2d9;
-  --muted-foreground: #a5a7b0;
-  --accent: #222841;
+  --muted-foreground: #adb2bf;
+  --accent: #282f4d;
   --accent-foreground: #baceff;
-  --border: #3e4045;
-  --input: #6a6b70;
-  --sidebar: #0c0d11;
+  --border: #2c303c;
+  --input: #717276;
+  --sidebar: #0b0c10;
 }
 
 [data-skin="solar-blue"],
 :root.dark [data-mode-preview="light"][data-skin="solar-blue"] {
-  --background: #f2f5f8;
+  --background: #f3f6fa;
   --foreground: #141a20;
   --card: #ffffff;
   --popover: #ffffff;
@@ -692,33 +806,33 @@
   --muted-foreground: #5d646c;
   --accent: #dbeeff;
   --accent-foreground: #004e8f;
-  --border: #c8cdd2;
+  --border: #dde4eb;
   --input: #7d848b;
-  --sidebar: #ebeef2;
+  --sidebar: #ebf0f5;
 }
 
 .dark[data-skin="solar-blue"],
 .dark [data-skin="solar-blue"],
 [data-mode-preview="dark"][data-skin="solar-blue"] {
-  --background: #0f1215;
+  --background: #0d1116;
   --foreground: #eceff3;
-  --card: #171b1e;
-  --popover: #1d2125;
+  --card: #1b2027;
+  --popover: #262d36;
   --primary: #6db0f4;
   --primary-foreground: #001b3a;
-  --muted: #282c2f;
+  --muted: #1e252e;
   --secondary-foreground: #ced3d9;
-  --muted-foreground: #a2a8b0;
-  --accent: #172c40;
+  --muted-foreground: #aab4c0;
+  --accent: #1d364d;
   --accent-foreground: #a4d6ff;
-  --border: #3d4144;
-  --input: #686c6f;
-  --sidebar: #0b0e11;
+  --border: #2a333e;
+  --input: #6f7275;
+  --sidebar: #0a0d12;
 }
 
 [data-skin="matcha"],
 :root.dark [data-mode-preview="light"][data-skin="matcha"] {
-  --background: #f2f5f2;
+  --background: #f3f6f3;
   --foreground: #151b16;
   --card: #ffffff;
   --popover: #ffffff;
@@ -729,33 +843,33 @@
   --muted-foreground: #5e665e;
   --accent: #dff2e1;
   --accent-foreground: #2f5836;
-  --border: #c8cec9;
+  --border: #dde4de;
   --input: #7f867f;
-  --sidebar: #ebefeb;
+  --sidebar: #ebf0ec;
 }
 
 .dark[data-skin="matcha"],
 .dark [data-skin="matcha"],
 [data-mode-preview="dark"][data-skin="matcha"] {
-  --background: #0f130f;
+  --background: #0d120e;
   --foreground: #edf0ed;
-  --card: #171b18;
-  --popover: #1d221e;
+  --card: #1b211c;
+  --popover: #272f28;
   --primary: #84c38d;
   --primary-foreground: #022209;
-  --muted: #282c29;
+  --muted: #1e261f;
   --secondary-foreground: #cfd4cf;
-  --muted-foreground: #a2aaa3;
-  --accent: #1c301f;
+  --muted-foreground: #adb6ae;
+  --accent: #233b26;
   --accent-foreground: #b0dfb6;
-  --border: #3d413e;
-  --input: #696c69;
-  --sidebar: #0b0e0b;
+  --border: #2a342b;
+  --input: #6f736f;
+  --sidebar: #0a0e0b;
 }
 
 [data-skin="nord"],
 :root.dark [data-mode-preview="light"][data-skin="nord"] {
-  --background: #f0f5f9;
+  --background: #f1f6fa;
   --foreground: #111b21;
   --card: #ffffff;
   --popover: #ffffff;
@@ -766,33 +880,33 @@
   --muted-foreground: #58656e;
   --accent: #ddeffa;
   --accent-foreground: #305265;
-  --border: #c5ced3;
+  --border: #dbe3ea;
   --input: #7a868c;
-  --sidebar: #e8eff3;
+  --sidebar: #e9f0f5;
 }
 
 .dark[data-skin="nord"],
 .dark [data-skin="nord"],
 [data-mode-preview="dark"][data-skin="nord"] {
-  --background: #0d1216;
+  --background: #0c1116;
   --foreground: #ebf0f3;
-  --card: #151b1f;
-  --popover: #1a2226;
+  --card: #1a2026;
+  --popover: #252d35;
   --primary: #8db8d3;
   --primary-foreground: #081d29;
-  --muted: #262c30;
+  --muted: #1d252d;
   --secondary-foreground: #cbd4da;
-  --muted-foreground: #9eaab1;
-  --accent: #1a2d38;
+  --muted-foreground: #a9b5bf;
+  --accent: #203743;
   --accent-foreground: #b6d6eb;
-  --border: #3b4145;
-  --input: #676c70;
-  --sidebar: #090e11;
+  --border: #28333d;
+  --input: #6e7376;
+  --sidebar: #090d11;
 }
 
 [data-skin="graphite"],
 :root.dark [data-mode-preview="light"][data-skin="graphite"] {
-  --background: #f4f4f6;
+  --background: #f5f5f7;
   --foreground: #18191c;
   --card: #ffffff;
   --popover: #ffffff;
@@ -803,28 +917,28 @@
   --muted-foreground: #626366;
   --accent: #dfe2e7;
   --accent-foreground: #202124;
-  --border: #cccdce;
+  --border: #e2e3e6;
   --input: #838487;
-  --sidebar: #edeeef;
+  --sidebar: #ededf0;
 }
 
 .dark[data-skin="graphite"],
 .dark [data-skin="graphite"],
 [data-mode-preview="dark"][data-skin="graphite"] {
-  --background: #111213;
+  --background: #0f1011;
   --foreground: #eeeff0;
-  --card: #191a1c;
-  --popover: #202022;
+  --card: #1e1f21;
+  --popover: #2b2c2f;
   --primary: #dddee1;
   --primary-foreground: #1e1f21;
-  --muted: #2a2b2d;
+  --muted: #212225;
   --secondary-foreground: #d1d2d5;
-  --muted-foreground: #a6a8aa;
-  --accent: #323438;
+  --muted-foreground: #b0b2b6;
+  --accent: #393b3f;
   --accent-foreground: #f0f1f3;
-  --border: #3f4042;
-  --input: #6a6b6d;
-  --sidebar: #0d0d0e;
+  --border: #2e3034;
+  --input: #717273;
+  --sidebar: #0b0c0d;
 }
 
 @media (width < 768px) {
@@ -832,18 +946,22 @@
     --gutter: 18px;
     --space-section: var(--space-6);
     --space-group: var(--space-5);
-    --touch-min: 44px;
+    /* Phone controls grow with the text size setting, never below the 44px
+       touch box, so a floating circle keeps its glyph at the same share of
+       the box at 130 and 150 percent as it does at 100. */
+    --touch-min: max(44px, calc(44px * var(--text-scale)));
     --row-h-data: 52px;
     --row-h-menu: 48px;
     --icon-size: calc(20px * var(--text-scale));
+    /* Phone keeps the standing icon step in dense pills: the label beside it
+       is already at body size there. */
+    --icon-size-sm: calc(16px * var(--text-scale));
     --app-bar-h: 68px;
-    --control-h: 44px;
-    --control-h-sm: 44px;
+    --control-h: max(44px, calc(44px * var(--text-scale)));
+    --control-h-sm: max(44px, calc(44px * var(--text-scale)));
     --control-h-lg: 48px;
     --calendar-w: 356px;
-    --calendar-day-size: 44px;
     --text-page: calc(28px * var(--text-scale));
-    --text-meta: calc(13px * var(--text-scale));
     --text-control-sm: var(--text-body);
     --check-size: 22px;
   }
@@ -863,9 +981,9 @@
   [data-skin] {
     --overlay-backdrop-filter: blur(10px) saturate(135%);
     --popover-backdrop-filter: blur(8px) saturate(200%);
-    --navigation-control-backdrop-filter: blur(6px) saturate(200%);
+    --navigation-control-backdrop-filter: blur(16px) saturate(150%);
     --shadow-float:
-      0 12px 28px -6px rgb(20 24 44 / 18%), 0 2px 8px rgb(20 24 44 / 8%);
+      0 12px 28px -6px rgb(15 23 42 / 18%), 0 2px 8px rgb(15 23 42 / 8%);
   }
   .dark,
   .dark [data-skin] {
@@ -881,6 +999,7 @@
      * screens, including tablets wider than 768px: the 32px dense size stays
      * a fine-pointer value only. */
     --control-h-sm: var(--touch-min);
+    --calendar-day-size: max(40px, var(--touch-min));
     --work-tab-bar-h: 56px;
     --wc-btn-w: 48px;
   }
@@ -899,11 +1018,38 @@
   }
 }
 
+/* A phone inside its Android WebView reports a coarse primary pointer, so the
+   touch policy above would replace the phone tokens. Inside 768 pixels the
+   phone rule wins again: the touch box follows the text size setting with its
+   44px floor, while a wide touch screen keeps the plain 44px minimum. The two
+   control heights above read `--touch-min`, so they follow this one line. */
+@media (pointer: coarse) and (width < 768px) {
+  :root {
+    --touch-min: max(44px, calc(44px * var(--text-scale)));
+  }
+}
+
+/* A hybrid machine (a touch laptop, a tablet with a trackpad) reports a fine
+   primary pointer plus a coarse one, so `pointer: coarse` above never matches
+   it. The touch minimum still rises to the touch size, while a control keeps a
+   dense height a wide layout can hold; the calendar day and the window buttons
+   follow the touch size. The `pointer: fine` half keeps a touch-only tablet on
+   the coarse block's own answer instead of overriding it here. */
+@media (any-pointer: coarse) and (pointer: fine) {
+  :root {
+    --touch-min: 44px;
+    --control-h: 40px;
+    --control-h-sm: var(--touch-min);
+    --calendar-day-size: max(40px, var(--touch-min));
+    --work-tab-min-w: 148px;
+    --wc-btn-w: 48px;
+  }
+}
+
 @media (pointer: coarse) and (width >= 768px) {
   :root {
     --row-h-data: 52px;
     --calendar-w: 360px;
-    --calendar-day-size: 44px;
   }
 }
 
@@ -1308,9 +1454,23 @@
     text-size-adjust: 100%;
     scrollbar-color: var(--input) var(--background);
     scrollbar-width: thin;
+    @apply font-sans;
+  }
+  /* Records, totals, codes and notes are text a reader copies into a message,
+     a sheet or a support thread. Only the chrome around them refuses a
+     selection, so a drag on a pill never pulls a ghost of its label. */
+  :is(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    summary,
+    .ui-button,
+    kbd
+  ) {
     -webkit-user-select: none;
     user-select: none;
-    @apply font-sans;
   }
   body {
     margin: 0;
@@ -1322,13 +1482,15 @@
     line-height: var(--leading-body);
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    /* Figures line up in every row, card and total. */
+    /* Figures line up in every row, card and total, and `ss01` opens the
+       digits 4, 6 and 9. Inter keeps its own double-story `a`: `cv11` would
+       swap it for a single-story geometric one, which reads as another face
+       entirely. */
     font-variant-numeric: tabular-nums;
-    font-feature-settings:
-      "cv11" 1,
-      "ss01" 1;
+    font-feature-settings: "ss01" 1;
     overflow-x: clip;
   }
   button,
@@ -1380,6 +1542,13 @@
     letter-spacing: var(--tracking-heading);
     line-height: var(--leading-heading);
     text-wrap: balance;
+  }
+  /* Running text keeps its last line from stranding a single word; a heading
+     balances instead, so its two lines carry the same weight. The `-style`
+     longhand leaves `text-wrap-mode` alone, so an inherited `white-space`
+     never silently turns into nowrap on a paragraph. */
+  :is(p, li, figcaption, dd) {
+    text-wrap-style: pretty;
   }
   input,
   textarea {
@@ -1481,7 +1650,7 @@
   table thead {
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: var(--z-sticky);
     background: var(--card);
   }
   table tbody tr {
@@ -1609,7 +1778,13 @@
   [data-slot="combobox-content"],
   [data-slot="field-action-sheet-content"]
 )[data-ending-style] {
+  /* Every layer that leaves through this rule leaves on the exit curve, so a
+     closing menu, popover, sheet or scrim accelerates away instead of keeping
+     the surface curve it arrived on. A wide dialog states its own longer exit
+     in primitives.css and a phone island states its own in sheet-motion.css, so
+     neither reads this duration. */
   transition-duration: var(--duration-morph-exit);
+  transition-timing-function: var(--ease-exit);
 }
 
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):is(
@@ -1652,7 +1827,17 @@
     opacity: 0.45;
   }
 }
+/* Reduced motion removes decoration, never information: no sheen, no morph, no
+   slide and no press depth. Focus rings still paint on the same frame because
+   they are an outline change, not a transition, and the load indicators below
+   keep their calm pulse so a working page never reads as frozen. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    /* A press that scales is decoration too, so the primitives that read these
+       two land on their resting size without a second media query. */
+    --press-scale: 1;
+    --press-scale-subtle: 1;
+  }
   *,
   *::before,
   *::after {
@@ -1814,10 +1999,30 @@
   --resting-outline-w: var(--border-w);
   --focus-outline-w: 2.5px;
 }
+/* Maximum contrast sits a dark card on the lighter popover surface, and the
+   ink tint inside each soft fill is what closes the gap to the ink itself. This
+   one step therefore thins every dark soft fill to a 6 percent tint and lifts
+   the two lowest inks, destructive and update, toward white, so all five
+   status pairs measure 6.3:1 or more where they read 5.75 to 6.25 today. Each
+   ink still reads at 7:1 or more on the card. Standard and High keep the 14
+   and 15 percent fills and the standard inks. */
 :root.dark[data-contrast="max"] {
   --contrast-border-mix: 46%;
   --contrast-input-mix: 70%;
   --contrast-muted-mix: 14%;
+  --destructive: #ffa0a4;
+  --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 6%);
+  --success-soft: color-mix(in srgb, var(--card), var(--success) 6%);
+  --warning-soft: color-mix(in srgb, var(--card), var(--warning) 6%);
+  --info-soft: color-mix(in srgb, var(--card), var(--info) 6%);
+  --update: #c8aff6;
+  --update-soft: color-mix(in srgb, var(--card), var(--update) 6%);
+}
+/* The scanner brackets are theme-invariant, so the scrim behind them is too;
+   a stronger contrast setting still deepens it, because the brackets are the
+   only shape naming the reading frame. */
+:root:is([data-contrast="high"], [data-contrast="max"]) {
+  --scanner-scrim: rgb(0 0 0 / 78%);
 }
 :root[data-border-contrast="subtle"] {
   --contrast-border-mix: 9%;
@@ -1987,6 +2192,14 @@
   );
   --ring: var(--foreground);
   --chip-active-border: var(--primary);
+}
+/* High and Maximum deepen the muted fills a link sits on, so a light link ink
+   follows the ring's own stepped shade at those steps: on the tightest skin a
+   board column lifts the link from 4.34:1 to 6.41:1 at High and from 4.16:1 to
+   6.13:1 at Maximum. Dark mode clears its floor on the primary ink already, so
+   its links keep the standard value. */
+:root:not(.dark):is([data-contrast="high"], [data-contrast="max"]) {
+  --link: color-mix(in srgb, var(--primary), var(--foreground) 30%);
 }
 /* A chosen contrast color also draws the keyboard focus ring. */
 :root[data-contrast-color],

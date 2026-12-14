@@ -13,7 +13,7 @@
   container: calculator-page / inline-size;
   position: absolute;
   inset: 0;
-  z-index: 25;
+  z-index: var(--z-calculator-page);
   display: flex;
   min-block-size: 0;
   min-inline-size: 0;
@@ -258,7 +258,8 @@
   font-family: var(--font-heading);
   font-size: var(--text-body);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  /* The pill names the page it stands over, so it takes the page rung. */
+  letter-spacing: var(--tracking-page);
   white-space: nowrap;
 }
 

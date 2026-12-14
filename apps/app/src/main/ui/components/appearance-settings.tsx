@@ -40,6 +40,7 @@ function textSizeCaption(size: number) {
 export function TextSizeControl() {
   const { textSize, setTextSize, resetTextSize } = useTheme();
   const id = useId();
+  const titleId = `${id}-title`;
   const rangeId = `${id}-range`;
   const hintId = `${id}-hint`;
   const captionId = `${id}-caption`;
@@ -54,8 +55,10 @@ export function TextSizeControl() {
     moved: boolean;
   } | null>(null);
   return (
-    <fieldset className="appearance-section">
-      <legend className="appearance-legend">Text size</legend>
+    <section className="appearance-section" aria-labelledby={titleId}>
+      <h2 id={titleId} className="appearance-legend">
+        Text size
+      </h2>
       <p id={hintId} className="appearance-hint">
         Drag the slider or tap a quick size.
       </p>
@@ -253,15 +256,18 @@ export function TextSizeControl() {
           ))}
         </div>
       </div>
-    </fieldset>
+    </section>
   );
 }
 
 /** A small stock card that shows the current text size and contrast. */
 export function AppearancePreview() {
+  const titleId = useId();
   return (
-    <div className="appearance-section">
-      <p className="appearance-legend">Preview</p>
+    <section className="appearance-section" aria-labelledby={titleId}>
+      <h2 id={titleId} className="appearance-legend">
+        Preview
+      </h2>
       <p className="appearance-hint">
         Changes with text size, theme and contrast.
       </p>
@@ -306,7 +312,7 @@ export function AppearancePreview() {
           </span>
         </span>
       </div>
-    </div>
+    </section>
   );
 }
 

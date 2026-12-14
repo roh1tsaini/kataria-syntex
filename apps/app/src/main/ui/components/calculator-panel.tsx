@@ -25,17 +25,59 @@ const movement: Record<string, Position> = {
   ArrowDown: { x: 0, y: moveStep },
 };
 
-/** Moves the panel and reports where it landed. The panel's own clamp keeps the
- *  gap and safe-area room it starts with and the app bar over its top, so a
- *  drag can never park it against the window edge or under the header. */
-function place(panel: HTMLElement, position: Position): Position {
-  panel.style.setProperty("--calculator-panel-left", `${position.x}px`);
-  panel.style.setProperty("--calculator-panel-top", `${position.y}px`);
+/** The window box a drag may reach, in viewport pixels, measured once per open
+ *  and per resize instead of on every frame of the drag. */
+type PanelBounds = {
+  leftMin: number;
+  leftMax: number;
+  topMin: number;
+  topMax: number;
+};
+
+/** Where the panel last settled, kept across a close and a reopen. */
+let savedPosition: Position | null = null;
+
+/** A CSS length on the panel, in pixels, without letting a percentage through. */
+function panelLength(
+  style: CSSStyleDeclaration,
+  name: string,
+  fallback: number,
+) {
+  const value = Number.parseFloat(style.getPropertyValue(name));
+  return Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Reads the box a drag may reach: the app bar over the panel's top, the gap and
+ * safe-area room the layout reserves on the side and the bottom, and the
+ * panel's own measured size. One pass per open and per resize; the drag itself
+ * only compares numbers, so moving the panel never flushes layout in a frame.
+ */
+function measureBounds(panel: HTMLElement): PanelBounds {
   const style = getComputedStyle(panel);
-  return {
-    x: Number.parseFloat(style.left) || 0,
-    y: Number.parseFloat(style.top) || 0,
-  };
+  const width = panel.offsetWidth;
+  const height = panel.offsetHeight;
+  const appBar = panelLength(style, "--app-bar-h", 60);
+  const side = panelLength(style, "--calculator-panel-side", 16);
+  const bottom = panelLength(style, "--calculator-panel-bottom", 16);
+  const leftMax = Math.max(side, window.innerWidth - width - side);
+  const topMax = Math.max(appBar, window.innerHeight - height - bottom);
+  return { leftMin: side, leftMax, topMin: appBar, topMax };
+}
+
+/** Moves the panel and reports where it landed, clamped against the last
+ *  measured box so the panel can never park against the window edge or under
+ *  the header. */
+function place(
+  panel: HTMLElement,
+  bounds: PanelBounds,
+  position: Position,
+): Position {
+  const x = Math.min(Math.max(position.x, bounds.leftMin), bounds.leftMax);
+  const y = Math.min(Math.max(position.y, bounds.topMin), bounds.topMax);
+  panel.style.setProperty("--calculator-panel-left", `${x}px`);
+  panel.style.setProperty("--calculator-panel-top", `${y}px`);
+  return { x, y };
 }
 
 /**
@@ -59,6 +101,13 @@ export function CalculatorPanel({
   const moveHint = useId();
   const position = useRef<Position>(null);
   const dragOffset = useRef<Position>(null);
+  /** The measured window box the drag clamps against, refreshed per open and resize. */
+  const boundsRef = useRef<PanelBounds>({
+    leftMin: 0,
+    leftMax: 0,
+    topMin: 0,
+    topMax: 0,
+  });
   const dragFrame = useRef(0);
   const pendingPosition = useRef<Position>(null);
   const historyToggleRef = useRef<HTMLButtonElement>(null);
@@ -71,8 +120,15 @@ export function CalculatorPanel({
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!open || !panel) return;
+    boundsRef.current = measureBounds(panel);
+    if (!position.current && savedPosition) {
+      // A dragged panel comes back where it was left, clamped into the window
+      // it is reopening in.
+      position.current = place(panel, boundsRef.current, savedPosition);
+    }
     const fit = () => {
-      if (position.current) place(panel, position.current);
+      boundsRef.current = measureBounds(panel);
+      if (position.current) place(panel, boundsRef.current, position.current);
     };
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -109,16 +165,20 @@ export function CalculatorPanel({
   function move(next: Position) {
     const panel = ref.current;
     if (!panel) return;
-    position.current = place(panel, next);
+    position.current = place(panel, boundsRef.current, next);
+    savedPosition = position.current;
   }
 
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
     const panel = ref.current;
     if (!panel || event.button !== 0 || !event.isPrimary) return;
-    const bounds = panel.getBoundingClientRect();
+    const box = panel.getBoundingClientRect();
+    // The window may have resized since the panel opened, and this is a press
+    // rather than a frame of the drag, so the box is re-read once here.
+    boundsRef.current = measureBounds(panel);
     dragOffset.current = {
-      x: event.clientX - bounds.left,
-      y: event.clientY - bounds.top,
+      x: event.clientX - box.left,
+      y: event.clientY - box.top,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -149,8 +209,8 @@ export function CalculatorPanel({
     if (!delta) return;
     event.preventDefault();
     event.stopPropagation();
-    const bounds = panel.getBoundingClientRect();
-    move({ x: bounds.left + delta.x, y: bounds.top + delta.y });
+    const box = panel.getBoundingClientRect();
+    move({ x: box.left + delta.x, y: box.top + delta.y });
   }
 
   /** A released or lost pointer lands the panel on its last painted frame. */

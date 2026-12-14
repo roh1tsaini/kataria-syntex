@@ -149,8 +149,8 @@ const arrivalColumn = (row: ArrivalRow) => row.matchingStatus;
 type ArrivalSortKey = "date" | "workerName";
 
 const SORT_OPTIONS: RegisterSortOption<ArrivalSortKey>[] = [
-  { label: "Newest first", sort: { key: "date", direction: "desc" } },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Worker: A to Z", sort: { key: "workerName", direction: "asc" } },
 ];
 
@@ -1325,6 +1325,7 @@ export function WorkerArrivalsPage() {
               label="Received summary"
               filtered={Boolean(search.trim())}
               pending={register.isPlaceholderData}
+              reserveNotes
               metrics={[
                 {
                   label:
@@ -1352,7 +1353,7 @@ export function WorkerArrivalsPage() {
           )}
           {!companyId ? (
             <RegisterCard>
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
@@ -1408,7 +1409,7 @@ export function WorkerArrivalsPage() {
                     />
                   </DelayedSkeleton>
                 ) : !companyTotal && !search.trim() ? (
-                  <Empty className="m-3 border-0 md:m-4">
+                  <Empty className="register-empty">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <ArrowDownToLine aria-hidden />

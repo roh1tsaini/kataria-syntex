@@ -6,6 +6,7 @@ import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
 
 // The company list menu (the select overlay family) mounts only when the
@@ -51,28 +52,39 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const active = companies.find((c) => c.id === activeCompanyId) ?? null;
   const label = active?.name ?? (loaded ? "No company" : COMPANY_DETAILS.name);
   const drawer = variant === "drawer";
+  // The pill truncates a long name, so the styled tooltip carries the full one
+  // beside the accessible label, the way the wide sidebar toggles do.
+  const tooltip = useTooltip(`Company: ${label}`);
 
   const trigger = (
     <Button
       ref={triggerRef}
       variant={drawer ? "outline" : "ghost"}
       shape={drawer ? "capsule" : "control"}
-      // The pill truncates a long name, so the tooltip always carries the full
-      // one, matching the accessible label in both the sidebar and the drawer.
-      title={`Company: ${label}`}
+      {...tooltip}
       aria-label={`Company: ${label}`}
       // Until the select chunk lands this pill is the trigger, so it carries
       // the combobox contract the loaded trigger owns; the primitive takes
       // these over once it renders the same element.
       role="combobox"
       aria-haspopup="listbox"
-      aria-expanded={false}
+      // The menu owns `open` once its chunk lands, so this pill states the same
+      // thing the loaded trigger does instead of a fixed `false`.
+      aria-expanded={wantMenu && open}
       className={cn(
         "company-switcher",
         drawer ? "company-switcher-drawer" : "company-switcher-sidebar",
       )}
-      onPointerEnter={prefetchCompanySelect}
-      onFocus={prefetchCompanySelect}
+      // The pill warms the menu chunk on the same hover and focus its label
+      // waits on, so one handler runs both instead of a wrapper element.
+      onPointerEnter={(event) => {
+        prefetchCompanySelect();
+        tooltip.onPointerEnter(event);
+      }}
+      onFocus={(event) => {
+        prefetchCompanySelect();
+        tooltip.onFocus(event);
+      }}
       onClick={() => {
         setWantMenu(true);
         setOpen(true);

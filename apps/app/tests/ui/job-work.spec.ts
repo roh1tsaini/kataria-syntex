@@ -447,3 +447,67 @@ test("all skins keep registers and forms readable with enlarged text", async ({
     }
   }
 });
+
+test("the sent register keeps its actions reachable and its summary note whole at 1024", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/job-work");
+  const scroller = page.locator(".register-table-scroll").first();
+  await expect(scroller).toHaveAttribute("data-overflow", "scroll");
+  const measured = await scroller.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const cell = element.querySelector("tbody td[data-actions]");
+    if (!cell) throw new Error("The register needs a row action cell.");
+    const rect = cell.getBoundingClientRect();
+    // The row carries both groups, so only the painted one is measured.
+    const buttons = [
+      ...cell.querySelectorAll(".register-row-actions > .ui-button"),
+    ].filter((button) => button.getBoundingClientRect().width > 0);
+    return {
+      gap: box.right - rect.right,
+      width: rect.width,
+      buttons: buttons.length,
+      lines: new Set(
+        buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
+      ).size,
+      pageOverflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    };
+  });
+  // The action column pins to the scroller's trailing edge, so the row's own
+  // action stays clickable without scrolling the table sideways. Under the
+  // content column's 70rem cap the row paints its first action and one More
+  // menu, and the column asks for exactly that pair's width.
+  expect(
+    measured.gap,
+    "the actions end at the scroller's edge",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    measured.width,
+    "the compact pair takes its own width instead of a 15rem floor",
+  ).toBeLessThan(240);
+  expect(
+    measured.buttons,
+    "the painted group holds one action and its More menu",
+  ).toBeLessThanOrEqual(2);
+  expect(measured.lines, "the action group stays on one line").toBe(1);
+  expect(
+    measured.pageOverflow,
+    "the page never scrolls sideways",
+  ).toBeLessThanOrEqual(1);
+
+  // The note that explains the pending figure does not fit beside it at this
+  // width, so the strip states it on one row under the figures, whole.
+  const strip = page.locator(".register-summary").first();
+  await expect(strip).toHaveAttribute("data-notes", "row");
+  const notes = strip.locator(".metric-strip-notes");
+  await expect(notes).toContainText("From returns and settlements");
+  expect(
+    await notes.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+    "the note is never cut with an ellipsis",
+  ).toBe(true);
+});

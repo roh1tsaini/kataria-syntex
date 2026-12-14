@@ -1297,6 +1297,33 @@ test.describe("work tab strip motion", () => {
     await expectLoneCloseWithoutFlicker(page, "Close Home tab", closedId);
   });
 
+  test("a tab and its close carry the shell's one styled label", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide work tabs only");
+    await page.goto("/");
+    const strip = page.getByRole("tablist", { name: "Open work pages" });
+    const tab = strip.getByRole("tab", { name: "Home", exact: true });
+    // The label a tab states on hover is the styled chip, and the tab keeps no
+    // native `title` beside it.
+    await expect(tab).not.toHaveAttribute("title");
+    await tab.hover();
+    await expect(page.locator(".ui-tooltip")).toHaveText("Home");
+    await page.mouse.move(0, 0);
+    await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+
+    const close = strip.getByRole("button", {
+      name: "Close Home tab",
+      exact: true,
+    });
+    await expect(close).not.toHaveAttribute("title");
+    await close.hover();
+    await expect(page.locator(".ui-tooltip")).toHaveText("Close Home tab");
+    await page.mouse.move(0, 0);
+    await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+  });
+
   test("closing one of several tabs fades its ghost out and leaves no gap", async ({
     page,
     isMobile,
@@ -1343,28 +1370,37 @@ test.describe("work tab strip motion", () => {
     // The last tab's ghost folds the gap on its left, never a missing right
     // one.
     await expect(ghost).toHaveAttribute("data-closing-edge", "end");
-    const closing = await ghost.evaluate((element) => {
-      const pill = element.firstElementChild;
-      const select = element.querySelector(".work-tab-select");
-      const close = element.querySelector(".work-tab-close");
-      const add = document.querySelector<HTMLButtonElement>(".work-tab-add");
-      if (!pill || !select || !close || !add)
-        throw new Error("Missing ghost structure.");
-      const pillBox = pill.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      const pillStyle = getComputedStyle(pill);
-      return {
-        slotWidth: element.getBoundingClientRect().width,
-        slotOverflow: style.overflow,
-        slotClip: style.clipPath,
-        pillOverflow: pillStyle.overflow,
-        pillRadius: pillStyle.borderTopLeftRadius,
-        pillOpacity: Number(pillStyle.opacity),
-        chrome: pillBox.width - select.getBoundingClientRect().width,
-        closeWidth: close.getBoundingClientRect().width,
-        addX: add.getBoundingClientRect().x,
-      };
-    });
+    const measureGhost = () =>
+      ghost.evaluate((element) => {
+        const pill = element.firstElementChild;
+        const select = element.querySelector(".work-tab-select");
+        const close = element.querySelector(".work-tab-close");
+        const add = document.querySelector<HTMLButtonElement>(".work-tab-add");
+        if (!pill || !select || !close || !add)
+          throw new Error("Missing ghost structure.");
+        const pillBox = pill.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const pillStyle = getComputedStyle(pill);
+        return {
+          slotWidth: element.getBoundingClientRect().width,
+          slotOverflow: style.overflow,
+          slotClip: style.clipPath,
+          pillOverflow: pillStyle.overflow,
+          pillRadius: pillStyle.borderTopLeftRadius,
+          pillOpacity: Number(pillStyle.opacity),
+          chrome: pillBox.width - select.getBoundingClientRect().width,
+          closeWidth: close.getBoundingClientRect().width,
+          addX: add.getBoundingClientRect().x,
+        };
+      });
+    // A loaded machine can still paint the full-width start frame when the
+    // sample is taken, so wait for the collapse to be under way before
+    // measuring its middle. The run is held open for two seconds and linear,
+    // so this lands well before the slot retires.
+    await expect
+      .poll(async () => (await measureGhost()).slotWidth, { timeout: 4000 })
+      .toBeLessThan(live.pillWidth);
+    const closing = await measureGhost();
     // The slot never takes a square clip; the pill keeps its capsule.
     expect(closing.slotOverflow).toBe("visible");
     expect(closing.slotClip).toBe("none");

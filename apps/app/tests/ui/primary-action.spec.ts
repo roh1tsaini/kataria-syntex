@@ -16,6 +16,9 @@ type FloatingState = {
 };
 
 type Placement = {
+  /** The shell slot beside the page column, never inside it. */
+  insideShellBody: boolean;
+  /** The sliding column is the action's containing block if it holds it. */
   insideShellColumn: boolean;
   insideScroll: boolean;
   insidePageFrame: boolean;
@@ -125,6 +128,7 @@ async function placement(page: Page): Promise<Placement> {
     const button = buttons.find((node) => node.getClientRects().length > 0);
     if (!button) return null;
     return {
+      insideShellBody: Boolean(button.closest(".shell-body")),
       insideShellColumn: Boolean(button.closest(".app-shell-col")),
       insideScroll: Boolean(button.closest(".shell-scroll, .shell-workspace")),
       insidePageFrame: Boolean(
@@ -483,7 +487,10 @@ test.describe("phone floating primary action", () => {
     const resting = await settledFloatingState(page);
     expect(resting.visible).toBe(true);
     const before = await placement(page);
-    expect(before?.insideShellColumn).toBe(true);
+    // The closing slide of the page column must never become the action's
+    // containing block: the slot lives beside the column, not inside it.
+    expect(before?.insideShellColumn).toBe(false);
+    expect(before?.insideShellBody).toBe(true);
     expect(before?.portaledIntoSlot).toBe(true);
     expect(before?.insideScroll).toBe(false);
     expect(before?.insidePageFrame).toBe(false);
@@ -528,7 +535,8 @@ test.describe("phone floating primary action", () => {
     await expect(empty.getByRole("button")).toHaveCount(0);
     await expect(visiblePrimaryAction(page)).toHaveCount(1);
     expect(await placement(page)).toMatchObject({
-      insideShellColumn: true,
+      insideShellBody: true,
+      insideShellColumn: false,
       insideScroll: false,
       insidePageFrame: false,
     });
@@ -547,7 +555,20 @@ test.describe("phone floating primary action", () => {
     const expanded = await settledFloatingState(page);
     expect(expanded.visible).toBe(true);
     expect(expanded.width).toBeGreaterThan(expanded.height);
-    expect(expanded.height).toBeGreaterThanOrEqual(48);
+    // One floating-control family: the action is the same 44px box as the
+    // bottom-left search circle, on the same bottom edge.
+    expect(expanded.height).toBeCloseTo(44, 0);
+    expect(expanded.height).toBeGreaterThanOrEqual(44);
+    const searchCircle = page.locator(".mobile-search-circle");
+    const circleBox = await searchCircle.boundingBox();
+    if (!circleBox) throw new Error("Missing the bottom search circle");
+    expect(circleBox.height).toBeCloseTo(expanded.height, 0);
+    // `bottom` is a distance from the viewport's lower edge, so the circle is
+    // measured the same way: one line, to the half pixel.
+    const circleInset = await searchCircle.evaluate(
+      (element) => window.innerHeight - element.getBoundingClientRect().bottom,
+    );
+    expect(Math.abs(circleInset - expanded.bottom)).toBeLessThanOrEqual(0.5);
     await expect(visiblePrimaryAction(page).first()).toHaveAttribute(
       "data-fab-measured",
       "true",
@@ -685,6 +706,79 @@ test.describe("phone floating primary action", () => {
     await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
   });
 
+  // Reduced motion removes the transition, never the fold (design.md Section
+  // 3.2). This block states the preference the rest of the suite disables, so
+  // the folded state is pinned where it used to be skipped.
+  test.describe("under reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+
+    test("a downward scroll folds the action at once and an upward move brings the capsule back", async ({
+      page,
+    }) => {
+      test.skip(!phoneLayout(page), "Phone layout only");
+      await page.goto("/raw-material");
+      await expect(
+        page.locator(".receipt-card:not(.register-loading-card)").first(),
+      ).toBeVisible();
+      await ensureScrollable(page);
+      const capsule = await settledFloatingState(page);
+      expect(capsule.visible).toBe(true);
+      expect(capsule.width).toBeGreaterThan(capsule.height + 20);
+      // The folded box is one `--control-h` square, resolved from the token so
+      // the check follows the text size setting instead of a literal.
+      const controlH = await page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.style.height = "var(--control-h)";
+        probe.style.position = "absolute";
+        probe.style.visibility = "hidden";
+        document.body.append(probe);
+        const height = probe.getBoundingClientRect().height;
+        probe.remove();
+        return height;
+      });
+      expect(controlH).toBeCloseTo(44, 0);
+      const foldHost = page.locator(".mobile-primary-action-host").first();
+      await expect(foldHost).not.toHaveAttribute(
+        "data-scroll-direction",
+        "down",
+      );
+
+      // Down: the state lands on the scroll move and the width is the control
+      // height with no transition left to run.
+      await scrollSteps(page, 0, 400, 40);
+      await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
+      const folded = await floatingState(page);
+      expect(Math.abs(folded.width - controlH)).toBeLessThanOrEqual(1);
+      expect(Math.abs(folded.height - controlH)).toBeLessThanOrEqual(1);
+      expect(
+        await visiblePrimaryAction(page)
+          .first()
+          .evaluate((element) => element.getAnimations().length),
+      ).toBe(0);
+      // The label leaves on the same frame, so the circle never shows a cut
+      // word.
+      await expect(
+        visiblePrimaryAction(page).first().locator("span"),
+      ).toHaveCSS("opacity", "0");
+
+      // Up: the same move unfolds it and the labelled capsule is back.
+      await scrollSteps(page, 400, 40, 40);
+      await expect(foldHost).not.toHaveAttribute(
+        "data-scroll-direction",
+        "down",
+      );
+      await expect
+        .poll(async () => {
+          const state = await floatingState(page);
+          return state.width - state.height;
+        })
+        .toBeGreaterThan(20);
+      const restored = await floatingState(page);
+      expect(Math.abs(restored.width - capsule.width)).toBeLessThanOrEqual(2);
+      expect(Math.abs(restored.height - capsule.height)).toBeLessThanOrEqual(1);
+    });
+  });
+
   test("bottom-left search circle and the action share one line at 390px and 320px", async ({
     page,
   }) => {
@@ -781,7 +875,13 @@ test.describe("phone floating primary action", () => {
       exact: true,
     });
     await expect(create).toBeVisible();
-    await expect(create).toHaveAttribute("title", "New packing (N)");
+    // One tooltip system in the shell: the shortcut rides the styled label,
+    // never the browser's own bubble.
+    await expect(create).not.toHaveAttribute("title");
+    await create.hover();
+    await expect(page.locator(".ui-tooltip")).toHaveText("New packing (N)");
+    await page.mouse.move(0, 0);
+    await expect(page.locator(".ui-tooltip")).toHaveCount(0);
     const placed = await placement(page);
     expect(placed?.inPageHeader).toBe(true);
     expect(placed?.insideEmpty).toBe(false);

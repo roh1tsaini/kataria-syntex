@@ -39,7 +39,13 @@
 
 [data-sheet-surface][data-slot][data-ending-style],
 [data-sheet-scrim][data-slot][data-ending-style] {
+  /* A tall island needs the family's own slightly longer exit so it clears the
+     screen before the portal unmounts. The shared short exit is aliased to
+     that step here, on the surface and the scrim only, so nothing else in the
+     app reads a different exit for leaving. */
+  --duration-morph-exit: var(--duration-sheet-exit);
   transition-duration: var(--duration-morph-exit);
+  transition-timing-function: var(--ease-exit);
 }
 
 [data-sheet-surface][data-slot]:is(
@@ -48,4 +54,39 @@
     [data-closed]
   ) {
   transform: translateY(var(--sheet-travel));
+}
+
+/* The top bar is the island's one drag band. Only the bar takes the gesture,
+   so the body under it still scrolls the way it always did, and only on phone:
+   a wide popup is a centered dialog with nothing below it to travel to. */
+@media (width < 768px) {
+  .sheet-top-bar {
+    touch-action: none;
+  }
+
+  /* The pill sits in the bar's own top padding, out of the grid, so the X,
+     title and Tick keep the one row they share and the bar keeps its height.
+     The bar prefix outranks the base rule in primitives.css, which owns the
+     hidden state this stylesheet's import order puts after it. */
+  .sheet-top-bar .sheet-top-bar-grabber {
+    display: block;
+    position: absolute;
+    inset-block-start: var(--space-1);
+    inset-inline-start: 50%;
+    inline-size: 32px;
+    block-size: 4px;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+    pointer-events: none;
+    translate: -50% 0;
+  }
+
+  /* While the finger is down the surface follows it one to one, so its own
+     travel transition must stay out of the way; releasing it hands the popup
+     back to that transition, on the surface curve, for the spring back. The
+     `[data-slot]` marker outranks the shared overlay timing in globals.css
+     whatever the stylesheets' load order. */
+  [data-sheet-dragging][data-slot] {
+    transition: none;
+  }
 }

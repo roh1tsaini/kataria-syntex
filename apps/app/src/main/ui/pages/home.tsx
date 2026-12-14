@@ -568,7 +568,7 @@ export function HomePage() {
           )}
           {noCompany ? (
             <RegisterCard>
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
@@ -609,6 +609,7 @@ export function HomePage() {
                   label="Company raw material summary"
                   caption="Raw material receipts"
                   pending={initialQuery.isPlaceholderData}
+                  reserveNotes
                   metrics={rawMetrics}
                 />
               )}

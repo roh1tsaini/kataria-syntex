@@ -1,5 +1,19 @@
-import { describe, expect, test } from "bun:test";
-import { createOverlaySheet, OVERLAY_SHEET_PARAM } from "./work-layers";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import {
+  clearWorkLayerScrollOffsets,
+  createOverlaySheet,
+  OVERLAY_SHEET_PARAM,
+  rememberWorkLayerScroll,
+  restoreLayerScroll,
+  workLayerScrollOffset,
+} from "./work-layers";
 
 type Sheet = { kind: "order_status"; id: string };
 
@@ -58,5 +72,116 @@ describe("createOverlaySheet", () => {
       kind: "order_status",
       id: "ord-2",
     });
+  });
+});
+
+describe("work layer scroll offsets", () => {
+  test("the reset leaves no stored offset behind", () => {
+    rememberWorkLayerScroll("/raw-material", 480);
+    rememberWorkLayerScroll("/challans?task=check:raw-1", 96);
+    expect(workLayerScrollOffset("/raw-material")).toBe(480);
+    expect(workLayerScrollOffset("/challans?task=check:raw-1")).toBe(96);
+
+    clearWorkLayerScrollOffsets();
+
+    // Null is the map's own answer for an absent layer, so both readings prove
+    // the entries are gone rather than reset to an offset of zero.
+    expect(workLayerScrollOffset("/raw-material")).toBeNull();
+    expect(workLayerScrollOffset("/challans?task=check:raw-1")).toBeNull();
+  });
+});
+
+/**
+ * The restore loop is one frame at a time, so these checks stand the frame
+ * hooks in with fakes and step the loop by hand. The box is the smallest one
+ * the loop reads: its connection, its two heights and its offset.
+ */
+class FakeScrollBox {
+  scrollTop = 0;
+  scrollHeight = 1000;
+  clientHeight = 800;
+  isConnected = true;
+  readonly listeners = new Map<string, () => void>();
+
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, listener);
+  }
+
+  removeEventListener(type: string) {
+    this.listeners.delete(type);
+  }
+}
+
+const restoreGlobals: (() => void)[] = [];
+
+function setGlobal(name: string, value: unknown) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, name);
+  Object.defineProperty(globalThis, name, { value, configurable: true });
+  restoreGlobals.push(() => {
+    if (original) Object.defineProperty(globalThis, name, original);
+    else Reflect.deleteProperty(globalThis, name);
+  });
+}
+
+let frames = new Map<number, FrameRequestCallback>();
+let nextFrameId = 0;
+
+function flush() {
+  const pending = [...frames.values()];
+  frames.clear();
+  for (const callback of pending) callback(0);
+}
+
+beforeAll(() => {
+  setGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    nextFrameId += 1;
+    frames.set(nextFrameId, callback);
+    return nextFrameId;
+  });
+  setGlobal("cancelAnimationFrame", (id: number) => {
+    frames.delete(id);
+  });
+});
+
+afterAll(() => {
+  for (const restore of restoreGlobals.reverse()) restore();
+});
+
+beforeEach(() => {
+  frames.clear();
+});
+
+describe("restoreLayerScroll", () => {
+  test("stops once the layer it was started for is no longer the one", () => {
+    const box = new FakeScrollBox();
+    let key = "/raw-material";
+    restoreLayerScroll(box as unknown as HTMLElement, 600, () => key);
+    // The box can hold 200 of the wanted 600, so the loop keeps trying.
+    expect(box.scrollTop).toBe(200);
+    expect(frames.size).toBe(1);
+
+    // The person navigates: the box repaints the new page at its top.
+    key = "/orders";
+    box.scrollTop = 0;
+    flush();
+
+    expect(box.scrollTop).toBe(0);
+    expect(frames.size).toBe(0);
+    expect(box.listeners.size).toBe(0);
+  });
+
+  test("keeps applying the offset while the layer stays the same", () => {
+    const box = new FakeScrollBox();
+    const key = "/raw-material";
+    restoreLayerScroll(box as unknown as HTMLElement, 600, () => key);
+    expect(box.scrollTop).toBe(200);
+
+    // The pane grows enough to hold the offset it was asked for.
+    box.scrollHeight = 2000;
+    flush();
+
+    expect(box.scrollTop).toBe(600);
+    expect(frames.size).toBe(0);
+    expect(box.listeners.size).toBe(0);
   });
 });

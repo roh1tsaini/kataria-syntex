@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
-import { rowColors } from "./fixtures/row-colors";
+import { rowColors, rowStyle } from "./fixtures/row-colors";
 
 /**
  * Forced colors (design.md, Add rows in list menus): the system flattens a
@@ -56,20 +56,26 @@ test.describe("forced colors", () => {
   }) => {
     const list = await openRoleList(page);
     const add = list.getByRole("option", { name: /Add work role/ });
-    const first = list.getByRole("option").first();
-    const plain = list.getByRole("option").nth(1);
-    // The list opens on its first role, highlighted: the mark an add row has
-    // to match.
-    await expect(first).toHaveAttribute("data-highlighted", "");
-    const highlight = await rowColors(first);
+    // The wide popup opens with no highlighted option, because it hangs from
+    // the trigger's own box instead of laying a row over it. One ArrowDown
+    // reaches a role row on either form factor, and that row is the mark an
+    // add row has to match.
+    await page.keyboard.press("ArrowDown");
+    const highlighted = list.locator('[role="option"][data-highlighted]');
+    await expect(highlighted).toHaveCount(1);
+    const highlight = await rowColors(highlighted.first());
 
     // At rest the add row paints no fill of its own, exactly as a role row
     // beside it that nothing has reached.
+    const plain = list
+      .locator('[role="option"]:not([data-highlighted])')
+      .filter({ hasNotText: /Add work role/ })
+      .first();
     const rest = await rowColors(add);
     expect(rest).toEqual(await rowColors(plain));
     expect(rest.background).not.toBe(highlight.background);
 
-    // Arrow keys walk from the first role to the add row.
+    // Arrow keys walk on from that role to the add row.
     for (let step = 0; step < 3; step += 1) {
       if (await add.evaluate((row) => row.hasAttribute("data-highlighted")))
         break;
@@ -116,5 +122,74 @@ test.describe("forced colors", () => {
     await expect(menu).toBeVisible();
     await tabToAddRow(page, add);
     await expect.poll(() => rowColors(add)).toEqual(highlight);
+  });
+});
+
+/** The system pair the browser paints under forced colors. */
+async function systemPair(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.display = "none";
+    document.body.append(probe);
+    probe.style.backgroundColor = "Highlight";
+    const highlight = getComputedStyle(probe).backgroundColor;
+    probe.style.color = "HighlightText";
+    const text = getComputedStyle(probe).color;
+    probe.style.color = "CanvasText";
+    const canvasText = getComputedStyle(probe).color;
+    probe.remove();
+    return { background: highlight, color: text, canvasText };
+  });
+}
+
+test.describe("forced colors", () => {
+  test.use({ forcedColors: "active" });
+
+  test("a highlighted menu row and option row paint the system highlight", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "The wide menu and select rows.");
+    const system = await systemPair(page);
+
+    // A real dropdown menu: the register toolbar's more menu.
+    await page.goto("/raw-material");
+    await page
+      .getByRole("button", { name: "More raw material actions", exact: true })
+      .click();
+    const menu = page.locator('[data-slot="menu-content"]');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    const highlighted = menu.locator(".ui-menu-item[data-highlighted]");
+    await expect(highlighted).toHaveCount(1);
+    // The keyboard row is the only row the system highlight names, and it
+    // takes the system ink so its icon and label stay readable in the fill.
+    expect(await rowColors(highlighted)).toEqual({
+      background: system.background,
+      color: system.color,
+    });
+    const plain = menu.locator(".ui-menu-item:not([data-highlighted])").first();
+    expect((await rowColors(plain)).background).not.toBe(system.background);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+
+    // An option list: the work role select in the staff form. The arrow key
+    // moves the highlight, so the row read here is whichever row the list
+    // actually reached rather than a fixed position.
+    const list = await openRoleList(page);
+    await page.keyboard.press("ArrowDown");
+    const option = list.locator(".ui-menu-item[data-highlighted]").first();
+    await expect(option).toBeVisible();
+    expect(await rowColors(option)).toEqual({
+      background: system.background,
+      color: system.color,
+    });
+    // The one ring an option row already had stays, on the system canvas ink.
+    expect(await rowStyle(option, "outline-style")).toBe("solid");
+    expect(await rowStyle(option, "outline-color")).toBe(system.canvasText);
+    const untouched = list
+      .locator(".ui-menu-item:not([data-highlighted])")
+      .first();
+    expect((await rowColors(untouched)).background).not.toBe(system.background);
   });
 });

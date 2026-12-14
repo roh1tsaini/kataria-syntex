@@ -3,6 +3,6 @@
     <!-- The bundled launch look for a dark-mode phone, before the page stores
          its own skin and color mode (LaunchAppearance.kt, read in
          MainActivity). -->
-    <color name="app_launch_background">#101115</color>
+    <color name="app_launch_background">#0e1015</color>
     <bool name="app_launch_light_bars">false</bool>
 </resources>

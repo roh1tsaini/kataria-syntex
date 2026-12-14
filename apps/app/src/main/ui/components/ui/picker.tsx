@@ -102,6 +102,7 @@ export function ThinCreateDialog({
   const savingRef = useRef(false);
   const fieldId = useId();
   const formId = useId();
+  const errorId = `${fieldId}-error`;
   const phone = useFormFactor();
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -148,6 +149,9 @@ export function ThinCreateDialog({
         {phone ? (
           <SheetTopBar
             title={title}
+            // While the save lands the island holds its draft, so the bar says
+            // so instead of leaving a backdrop tap with no visible answer.
+            hint={saving ? "Saving…" : undefined}
             back={{
               label: "Cancel",
               onClick: () => handleOpenChange(false),
@@ -185,8 +189,9 @@ export function ThinCreateDialog({
               placeholder={placeholder}
               autoComplete="off"
               aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
             />
-            {error && <FieldError>{error}</FieldError>}
+            {error && <FieldError id={errorId}>{error}</FieldError>}
           </Field>
           {!phone && (
             <DialogFooter>
@@ -508,6 +513,9 @@ export function PickerField({
   const creatingRef = useRef(false);
   const previousValueRef = useRef(value);
   const inputRef = useRef<HTMLInputElement>(null);
+  // True while the field's own focus came from a tap, so the whole name is
+  // never selected out from under a finger that meant to place the caret.
+  const pointerFocusRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -872,7 +880,30 @@ export function PickerField({
           autoComplete="off"
           enterKeyHint="next"
           maxLength={160}
-          onFocus={(event) => event.currentTarget.select()}
+          onPointerDown={() => {
+            pointerFocusRef.current = true;
+          }}
+          onPointerUp={() => {
+            pointerFocusRef.current = false;
+          }}
+          // A press can also end in a cancel or leave the field, and a flag
+          // left standing would keep the next keyboard focus from selecting
+          // the whole name for replacing.
+          onPointerCancel={() => {
+            pointerFocusRef.current = false;
+          }}
+          onBlur={() => {
+            pointerFocusRef.current = false;
+          }}
+          onFocus={(event) => {
+            // A tap keeps the caret where the finger landed; only a keyboard
+            // or programmatic focus selects the whole name for replacing.
+            if (pointerFocusRef.current) {
+              pointerFocusRef.current = false;
+              return;
+            }
+            event.currentTarget.select();
+          }}
           className="w-full"
         />
         <ComboboxContent anchor={anchorRef} className="picker-dropdown">

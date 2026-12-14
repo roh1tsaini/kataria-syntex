@@ -174,8 +174,8 @@ const DEFAULT_SORT: RegisterSort<RawEntrySortKey> = {
   direction: "desc",
 };
 const SORT_OPTIONS: RegisterSortOption<RawEntrySortKey>[] = [
-  { label: "Newest first", sort: DEFAULT_SORT },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: DEFAULT_SORT },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   {
     label: "Sender: A to Z",
     sort: { key: "supplierName", direction: "asc" },
@@ -184,8 +184,8 @@ const SORT_OPTIONS: RegisterSortOption<RawEntrySortKey>[] = [
     label: "Sender: Z to A",
     sort: { key: "supplierName", direction: "desc" },
   },
-  { label: "Lot: low to high", sort: { key: "lotNo", direction: "asc" } },
-  { label: "Lot: high to low", sort: { key: "lotNo", direction: "desc" } },
+  { label: "Lot: A to Z", sort: { key: "lotNo", direction: "asc" } },
+  { label: "Lot: Z to A", sort: { key: "lotNo", direction: "desc" } },
   { label: "Owner: A to Z", sort: { key: "ownerName", direction: "asc" } },
   { label: "Owner: Z to A", sort: { key: "ownerName", direction: "desc" } },
   {
@@ -472,8 +472,17 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           </p>
         )}
         {counts && (
+          // One count keeps one line: `20 bags × 42.8 kg` never breaks after
+          // its `×`, while the separator still lets a longer set of counts
+          // wrap between facts. The no-break space holds the dot to the fact
+          // before it, so a wrapped line opens with a word, never a dot.
           <p className="mt-0.5 text-(length:--text-meta) tabular-nums text-muted-foreground">
-            {counts}
+            {counts.split(" · ").map((count, index) => (
+              <Fragment key={index}>
+                {index > 0 && "\u00a0· "}
+                <span className="whitespace-nowrap">{count}</span>
+              </Fragment>
+            ))}
           </p>
         )}
       </td>
@@ -1674,6 +1683,7 @@ export function RawMaterialPage() {
                   className="register-summary"
                   filtered={Boolean(searchQuery.trim() || activeFilters.length)}
                   pending={register.isPlaceholderData}
+                  reserveNotes
                   metrics={metrics}
                 />
               )}
@@ -1747,7 +1757,7 @@ export function RawMaterialPage() {
                       />
                     </DelayedSkeleton>
                   ) : noCompany ? (
-                    <Empty className="m-3 border-0 md:m-4">
+                    <Empty className="register-empty">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
                           <Building2 aria-hidden />
@@ -1761,7 +1771,7 @@ export function RawMaterialPage() {
                       </EmptyHeader>
                     </Empty>
                   ) : !hasEntries ? (
-                    <Empty className="m-3 border-0 md:m-4">
+                    <Empty className="register-empty">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
                           <PackageOpen aria-hidden />

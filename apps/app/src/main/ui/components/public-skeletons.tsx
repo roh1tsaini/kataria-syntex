@@ -58,30 +58,44 @@ function PublicHeaderSkeleton() {
 }
 
 /**
- * The sign-in card's heading copy for the steps a URL can open, mirrored
- * from auth.tsx's STEP_COPY (its owning module): the loading frame shows
- * the words the loaded card opens with, so the handoff never re-wraps or
- * re-announces the heading.
+ * One line of context per sign-in step, so a first visit explains itself.
+ *
+ * The map lives in this boot module because the loading frame paints these
+ * words before the sign-in page's own lazy chunk exists; `pages/auth.tsx`
+ * imports it, so the loaded card and its loading frame can never drift apart.
+ * It states all three steps, including the owner step a URL never opens, so a
+ * new step cannot land with copy the frame cannot show.
  */
-const AUTH_STEP_COPY = {
+export type AuthStep = "staff" | "owner" | "setup";
+
+export const STEP_COPY: Record<
+  AuthStep,
+  { title: string; description: string }
+> = {
   staff: {
     title: "Sign in",
     description: "Use the account your owner set up for you.",
+  },
+  owner: {
+    title: "Owner sign in",
+    description: "Only the owner can approve a new device.",
   },
   setup: {
     title: "Owner setup or recovery",
     description:
       "Set up or recover the owner account from the private Telegram chat.",
   },
-} as const;
+};
 
-type AuthSkeletonStep = keyof typeof AUTH_STEP_COPY;
+/** The steps a URL can open: `?mode=owner-setup` lands on setup, otherwise
+ *  staff. The owner step is reached by its button, never by a link. */
+type AuthSkeletonStep = Extract<AuthStep, "staff" | "setup">;
 
 export function AuthSkeleton() {
   const [params] = useSearchParams();
   const step: AuthSkeletonStep =
     params.get("mode") === "owner-setup" ? "setup" : "staff";
-  const copy = AUTH_STEP_COPY[step];
+  const copy = STEP_COPY[step];
   const demo = import.meta.env.MODE === "demo";
   return (
     <main className="auth-page" role="status" aria-label="Loading sign-in…">
@@ -102,10 +116,10 @@ export function AuthSkeleton() {
                * only the loaded page can move steps. */}
               <div className="flex flex-col gap-4">
                 <div className="auth-step">
-                  <div
-                    className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-                    role="status"
-                  >
+                  {/* The page's own waiting block. The frame's `main` already
+                   * announces the load, so this copy holds no second live
+                   * region that would re-announce it. */}
+                  <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
                     <Spinner aria-hidden />
                     <p className="text-(length:--text-body)">
                       Loading sign-in settings…
@@ -282,7 +296,6 @@ export function DownloadSkeleton() {
             <div
               className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-(length:--text-body) tabular-nums text-muted-foreground"
               role="status"
-              aria-live="polite"
             >
               <Skeleton className="mt-1 h-4 w-36" />
             </div>
@@ -322,7 +335,7 @@ export function DownloadSkeleton() {
                   <Icon className="size-6 shrink-0 text-foreground" />
                   <h2
                     id={titleId}
-                    className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) min-w-0"
+                    className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-section) min-w-0"
                   >
                     {group.name}
                   </h2>

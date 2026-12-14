@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 import type { ReactNode } from "react";
 import { SHELL_ROUTES, SHELL_SKELETONS } from "./page-skeletons";
+import { STEP_COPY } from "./public-skeletons";
+import { RegisterCardFacts } from "./register-chrome";
 
 /**
  * Contracts for the loading system, checked without a DOM: the route
@@ -104,20 +106,6 @@ function componentSource(source: string, anchor: string): string {
 /** Occurrences of a needle, the way a placeholder count is read. */
 function countOf(source: string, needle: string): number {
   return source.split(needle).length - 1;
-}
-
-/** The `title`/`description` pair one step of a `STEP_COPY`-shaped map states. */
-function stepCopy(
-  source: string,
-  step: string,
-): { title: string; description: string } {
-  const at = source.indexOf(`\n  ${step}: {`);
-  if (at < 0) return { title: "", description: "" };
-  const end = source.indexOf("\n  },", at);
-  const entry = source.slice(at, end < 0 ? undefined : end);
-  const field = (name: string) =>
-    new RegExp(`${name}:\\s*\\n?\\s*"([^"]*)"`).exec(entry)?.[1] ?? "";
-  return { title: field("title"), description: field("description") };
 }
 
 test("every shell route owns one distinct skeleton", () => {
@@ -475,7 +463,7 @@ test("phone registers carry no field of their own and keep the wide inline searc
     toolbar,
     "the compact Filter or Sort button rides the heading row on phone only when the register has no view switch",
   ).toMatch(
-    /trailing=\{\s*phone && !viewControl && enabled \? filterButton : undefined\s*\}/,
+    /trailing=\{\s*phone && !viewControl \? filterButton : undefined\s*\}/,
   );
   // The inline field survives for wide only: the phone branch opens the filter
   // sheet and leaves search to the shell's own Search page.
@@ -652,9 +640,10 @@ test("a wide work tab names the page, so the tabbed heading only stays for scree
 
   // An empty top-level header (no action and no description, where an empty
   // action cell counts as nothing) leaves the page column, so a read-only view
-  // such as `Recycle bin` opens with no empty band above its content.
-  const emptyAt = wide.indexOf(
-    ":has(.page-header-action:not(:empty), .page-description)",
+  // such as `Recycle bin` opens with no empty band above its content. The
+  // header states both facts on itself, so the rule reads no `:has()`.
+  const emptyAt = wide.search(
+    /:not\(\s*\[data-has-action="true"\],\s*\[data-has-description="true"\]\s*\)/,
   );
   expect(emptyAt, "an empty-header rule is stated").toBeGreaterThan(0);
   const emptyRule = wide.slice(
@@ -815,21 +804,29 @@ test("public pages and the Android permission list keep their chrome real", () =
   ).not.toContain("<Skeleton");
   expect(auth).toContain("{copy.title}");
   expect(auth).toContain("{copy.description}");
-  // The boot frame's copy is the loaded card's own: the two steps a URL can
-  // open must read exactly as auth.tsx's STEP_COPY states them.
+  // The boot frame and the loaded card read one map, so the two steps a URL
+  // can open read exactly the same words and cannot drift apart. auth.tsx
+  // imports STEP_COPY from the boot module instead of stating its own copy.
   const loadedSteps = readSource("..", "pages", "auth.tsx");
-  for (const step of ["staff", "setup"] as const) {
-    const loaded = stepCopy(loadedSteps, step);
-    const boot = stepCopy(publicSource, step);
-    expect(loaded.title, `auth.tsx states the ${step} step title`).not.toBe("");
-    expect(boot.title, `the sign-in frame mirrors the ${step} step title`).toBe(
-      loaded.title,
-    );
+  expect(
+    loadedSteps,
+    "the sign-in page imports the boot module's step copy",
+  ).toContain("STEP_COPY");
+  expect(
+    countOf(loadedSteps, 'description: "'),
+    "the sign-in page adds no second copy of the step words",
+  ).toBe(0);
+  for (const step of ["staff", "owner", "setup"] as const) {
+    expect(STEP_COPY[step].title, `${step} states a step title`).not.toBe("");
     expect(
-      boot.description,
-      `the sign-in frame mirrors the ${step} step copy`,
-    ).toBe(loaded.description);
+      STEP_COPY[step].description,
+      `${step} states its step copy`,
+    ).not.toBe("");
   }
+  expect(
+    auth,
+    "the sign-in frame paints the words the loaded card paints",
+  ).toContain("const copy = STEP_COPY[step]");
   // The waiting line is the page's own first frame, so the spinner size and
   // the token spacing are the loaded block's, not a second style that jumps on
   // handoff.
@@ -1136,6 +1133,19 @@ test("the static page header keeps its wide actions apart", () => {
     header.slice(wrapperAt, moreAt),
     "no hidden gate stands between the wrapper and the More circle",
   ).not.toContain("hidden");
+
+  // The capsule is the page's own primary action component, disabled: on a
+  // phone that component portals it into the shell's host, so the floating
+  // action is in its final place from the route skeleton onward instead of
+  // arriving after the rows.
+  expect(header, "the capsule routes through the shared action").toContain(
+    "<PagePrimaryAction",
+  );
+  expect(header, "the loading capsule cannot act yet").toContain("disabled");
+  expect(
+    header,
+    "the capsule never hand-rolls the floating pill",
+  ).not.toContain('className="page-primary-action"');
 });
 
 test("the work layer placeholder requires Back and paints no topline bar", () => {
@@ -1190,4 +1200,105 @@ test("the work layer placeholder requires Back and paints no topline bar", () =>
     missing.join(", "),
     "every WorkLayerSkeleton call site passes onBack=",
   ).toBe("");
+});
+
+/** One React element's props, read without a DOM. */
+function reactProps(node: ReactNode): Record<string, unknown> | null {
+  if (typeof node !== "object" || node === null) return null;
+  if (!("props" in node)) return null;
+  const props: unknown = node.props;
+  if (typeof props !== "object" || props === null) return null;
+  return props as Record<string, unknown>;
+}
+
+/** The text a React node renders, its own children included. */
+function nodeText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean")
+    return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join("");
+  const props = reactProps(node);
+  return props ? nodeText(props.children as ReactNode) : "";
+}
+
+test("a phone card fact is its own element, so an exact-text lookup finds it", () => {
+  const facts = ["JW1-1", "10 Dec 2026", "2026-27", "SY-267"];
+  const line = RegisterCardFacts({ facts });
+  const props = reactProps(line);
+  expect(props, "the facts line renders").not.toBeNull();
+  const children = props?.children;
+  expect(Array.isArray(children), "the line holds one node per part").toBe(
+    true,
+  );
+  const nodes = Array.isArray(children) ? (children as ReactNode[]) : [];
+  const parts = nodes
+    .map((node) => ({ node, props: reactProps(node) }))
+    .filter(
+      (part): part is { node: ReactNode; props: Record<string, unknown> } =>
+        part.props !== null,
+    );
+  // The separator is punctuation between facts, so it stands outside them and
+  // assistive technology never reads it. A screen reader therefore hears each
+  // fact, and an exact-text lookup, such as a test finding a record by its own
+  // number, matches the fact's element instead of the whole line.
+  const separator = "\u00a0·";
+  const separators = parts.filter((part) => part.props["aria-hidden"] === true);
+  const factParts = parts.filter((part) => part.props["aria-hidden"] !== true);
+  expect(factParts.map((part) => nodeText(part.node))).toEqual(facts);
+  expect(separators.map((part) => nodeText(part.node))).toEqual(
+    facts.slice(0, -1).map(() => separator),
+  );
+  // The plain space after each hidden separator is the word boundary a screen
+  // reader announces: the hidden span keeps the non-breaking space and the
+  // dot, so a line never opens with a dot and no two facts run together.
+  expect(
+    nodes.flatMap((node, index) =>
+      reactProps(node)?.["aria-hidden"] === true ? [nodes[index + 1]] : [],
+    ),
+    "a plain space follows each hidden separator",
+  ).toEqual(facts.slice(0, -1).map(() => " "));
+  expect(nodeText(line), "the line keeps a space between its facts").toBe(
+    facts.join("\u00a0· "),
+  );
+  for (const part of factParts)
+    expect(nodeText(part.node), "a fact never carries its dot").not.toContain(
+      "·",
+    );
+  expect(props?.title, "the title still reads the facts with dots").toBe(
+    "JW1-1 · 10 Dec 2026 · 2026-27 · SY-267",
+  );
+});
+
+test("the sign-in page states the ended-session notice design.md owns", () => {
+  // The words belong to design.md, so the page reads them from the doc here
+  // instead of keeping a second copy that can drift.
+  const design = readSource("..", "..", "..", "..", "design.md");
+  const stated =
+    /An expired session shows one status notice: \*\*(.+?)\*\*/.exec(design);
+  expect(stated, "design.md states the ended-session notice").not.toBeNull();
+  const copy = stated?.[1] ?? "";
+  expect(copy, "the notice carries words").not.toBe("");
+
+  const auth = readSource("..", "pages", "auth.tsx");
+  // Only the store's expired reason opens the notice: a cold visit, a sign-out
+  // and a fresh sign-in all leave it null, so nothing else claims the card.
+  expect(auth, "the notice reads the store's ended reason").toContain(
+    'const sessionEnded = useAuth((s) => s.endedReason === "expired");',
+  );
+  const gate = auth.indexOf("{sessionEnded && (");
+  expect(
+    gate,
+    "the notice is gated on the ended session",
+  ).toBeGreaterThanOrEqual(0);
+  const close = auth.indexOf("</p>", Math.max(gate, 0));
+  const notice = gate < 0 || close < 0 ? "" : auth.slice(gate, close);
+  expect(notice, "the notice is the card's own status line").toContain(
+    'role="status"',
+  );
+  // JSX wraps the sentence over two lines and renders it as one, so the page's
+  // words compare against the doc's with the wrap collapsed.
+  expect(
+    notice.replace(/\s+/g, " "),
+    "the page states the doc's copy",
+  ).toContain(copy);
 });

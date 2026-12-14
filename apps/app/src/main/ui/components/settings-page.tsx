@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -18,6 +19,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
+  Check,
   ChevronRight,
   KeyRound,
   SunMoon,
@@ -237,6 +239,14 @@ function AppearancePane() {
               <span className="mode-option-caption">
                 <span>{option.label}</span>
               </span>
+              {/* A tick beside the fill, so the chosen tile also reads as
+                  chosen in High contrast, in forced colors and to anyone who
+                  cannot separate the two fills. */}
+              {preference === option.value && (
+                <span className="appearance-check" aria-hidden="true">
+                  <Check />
+                </span>
+              )}
             </label>
           ))}
         </div>
@@ -290,6 +300,11 @@ function AppearancePane() {
               <span className="skin-option-copy">
                 <span>{option.label}</span>
               </span>
+              {skin === option.value && (
+                <span className="appearance-check" aria-hidden="true">
+                  <Check />
+                </span>
+              )}
             </label>
           ))}
         </div>
@@ -297,7 +312,44 @@ function AppearancePane() {
       <TextSizeControl />
       <AppearancePreview />
       <ContrastSettings />
+      <KeyboardShortcuts />
     </div>
+  );
+}
+
+/** The four shortcuts the shell really answers (see `lib/work-shortcuts.ts`
+ *  and the page action's own N handler). A phone has no keyboard, so the card
+ *  appears only where one is likely. */
+const KEYBOARD_SHORTCUTS = [
+  { label: "Search", keys: "Ctrl K" },
+  { label: "Sidebar", keys: "Ctrl B" },
+  { label: "Settings", keys: "Ctrl ," },
+  { label: "New record", keys: "N" },
+] as const;
+
+function KeyboardShortcuts() {
+  const titleId = useId();
+  return (
+    <section
+      className="appearance-section appearance-shortcuts"
+      aria-labelledby={titleId}
+    >
+      <h2 id={titleId} className="appearance-legend">
+        Keyboard shortcuts
+      </h2>
+      <p className="appearance-hint">
+        Ctrl is Cmd on an Apple keyboard. N opens the New action of the page you
+        are on.
+      </p>
+      <ul className="appearance-shortcut-list">
+        {KEYBOARD_SHORTCUTS.map((shortcut) => (
+          <li key={shortcut.label}>
+            <span className="appearance-shortcut-label">{shortcut.label}</span>
+            <kbd className="appearance-shortcut-keys">{shortcut.keys}</kbd>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -738,7 +790,13 @@ function SettingsPage() {
         />
       </div>
       {active ? (
-        <section aria-label={SECTION_META[active].label}>
+        // The phone page is its own settings pane, so the pane container it
+        // names in appearance-settings.css drives the same choice-row query the
+        // wide dialog's pane answers.
+        <section
+          className="settings-pane"
+          aria-label={SECTION_META[active].label}
+        >
           <PaneBody key={active} id={active} />
         </section>
       ) : (

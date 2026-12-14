@@ -774,6 +774,10 @@ function RouteSearchList({
   // it states its own edge fade; the phone page scrolls with the shell.
   const resultsRef = useRef<HTMLDivElement>(null);
   useScrollEdgeFade(resultsRef);
+  // The wide palette keeps its categories on one line, so the strip is the box
+  // that overflows and the one that wears the horizontal edge fade.
+  const chipsRef = useRef<HTMLDivElement>(null);
+  useScrollEdgeFade(chipsRef);
   const inputRef = suppliedInputRef ?? localInputRef;
   const [phase, setPhase] = useState<"closed" | "open">(() =>
     !closing && (reducedMotionList()?.matches ?? false) ? "open" : "closed",
@@ -1096,9 +1100,13 @@ function RouteSearchList({
     inputRef.current?.focus({ preventScroll: true });
   };
   const settled = Boolean(trimmed) && !loading && !pending && !error;
+  // The wide palette's field wears the shared field class, so the focus ring,
+  // the halo and their contrast steps come from primitives.css. A phone pill
+  // draws its own surface and keeps a frameless input inside it.
   const input = (
     <input
       ref={inputRef}
+      className={phone ? undefined : "ui-input"}
       value={query}
       maxLength={100}
       onChange={(event) => {
@@ -1163,7 +1171,12 @@ function RouteSearchList({
     />
   );
   const chips = (
-    <div className="search-chips" role="group" aria-label="Search categories">
+    <div
+      ref={chipsRef}
+      className={phone ? "search-chips" : "search-chips scroll-edge-fade-x"}
+      role="group"
+      aria-label="Search categories"
+    >
       {availableFilters.map((item) => (
         <button
           type="button"

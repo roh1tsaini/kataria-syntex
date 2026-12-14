@@ -274,9 +274,16 @@ test("shared motion tokens are the single authority for timing and easing", asyn
         ].map((name) => [name, ms(name)]),
       ),
       easings: Object.fromEntries(
-        ["--ease-out", "--ease-drawer", "--ease-morph", "--ease-theme"].map(
-          (name) => [name, style.getPropertyValue(name).trim()],
-        ),
+        [
+          "--ease-feedback",
+          "--ease-surface",
+          "--ease-exit",
+          "--ease-spring",
+          "--ease-out",
+          "--ease-drawer",
+          "--ease-morph",
+          "--ease-theme",
+        ].map((name) => [name, style.getPropertyValue(name).trim()]),
       ),
     };
   });
@@ -293,10 +300,20 @@ test("shared motion tokens are the single authority for timing and easing", asyn
     expect(value, `${name} is missing or malformed`).toMatch(
       /^cubic-bezier\([\d.,\s-]+\)$/,
     );
-  // --ease-morph and --ease-drawer are aliases of --ease-out; enter/exit and
-  // navigation share the feedback curve.
-  expect(tokens.easings["--ease-morph"]).toBe(tokens.easings["--ease-out"]);
-  expect(tokens.easings["--ease-drawer"]).toBe(tokens.easings["--ease-out"]);
+  // Four motion categories, each stated once: feedback is the snappy curve for
+  // presses, hovers and small reveals; surface is the fluid deceleration a
+  // sheet, drawer, sidebar or page push travels on; exit accelerates away so a
+  // closing layer never lingers; theme keeps its own symmetrical cross-fade.
+  expect(tokens.easings["--ease-out"]).toBe(tokens.easings["--ease-feedback"]);
+  expect(tokens.easings["--ease-morph"]).toBe(tokens.easings["--ease-drawer"]);
+  expect(tokens.easings["--ease-drawer"]).toBe(
+    tokens.easings["--ease-surface"],
+  );
+  expect(tokens.easings["--ease-out"]).not.toBe(
+    tokens.easings["--ease-drawer"],
+  );
+  expect(tokens.easings["--ease-exit"]).not.toBe(tokens.easings["--ease-out"]);
+  expect(tokens.easings["--ease-theme"]).not.toBe(tokens.easings["--ease-out"]);
 });
 
 test("representative shared controls share the feedback timing", async ({
@@ -331,7 +348,7 @@ test("representative shared controls share the feedback timing", async ({
   }
 });
 
-test("shared overlays enter with the morph-open timing and leave with the exit timing", async ({
+test("shared overlays enter with the morph-open timing and leave with the exit timing, and a wide dialog takes its own step", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -345,8 +362,18 @@ test("shared overlays enter with the morph-open timing and leave with the exit t
     return {
       open: ms("--duration-morph-open"),
       exit: ms("--duration-morph-exit"),
+      dialogOpen: ms("--duration-dialog"),
+      dialogExit: ms("--duration-dialog-exit"),
     };
   });
+  // A wide dialog settles on its own step (design.md Section 3.2): 200ms in
+  // on the surface curve and 130ms out on the exit curve. Every other overlay
+  // keeps the shared morph-open and exit timing, the dialog a phone draws
+  // included, because the dialog motion starts at 768px.
+  const wide = (page.viewportSize()?.width ?? 1440) >= 768;
+  const step = wide
+    ? { open: tokens.dialogOpen, exit: tokens.dialogExit }
+    : { open: tokens.open, exit: tokens.exit };
 
   await page.getByTestId("toggle").click();
   const content = page.locator('[data-slot="dialog-content"]');
@@ -357,7 +384,7 @@ test("shared overlays enter with the morph-open timing and leave with the exit t
       .map((entry) => parseFloat(entry.trim()) * 1000),
   );
   for (const duration of enterDurations)
-    expect(duration).toBeCloseTo(tokens.open, 1);
+    expect(duration).toBeCloseTo(step.open, 1);
 
   // Capture the exit style in the page before the surface can unmount.
   const exitDurations = await content.evaluate((element) => {
@@ -383,7 +410,7 @@ test("shared overlays enter with the morph-open timing and leave with the exit t
     });
   });
   for (const duration of exitDurations)
-    expect(duration).toBeCloseTo(tokens.exit, 1);
+    expect(duration).toBeCloseTo(step.exit, 1);
 });
 
 test("sheet height refits animate with the shared enter timing", async ({
@@ -418,11 +445,19 @@ test("sheet height refits animate with the shared enter timing", async ({
     const deadline = performance.now() + timeoutMs;
     while (performance.now() < deadline) {
       await new Promise(requestAnimationFrame);
+      // A small step animates the box's height; a large one lands the box at
+      // its new size and reveals only the top edge from a clip mask. Both are
+      // the same refit and ride the same enter timing.
       const refit = element.getAnimations().find((animation) => {
         const effect = animation.effect;
         return (
           effect instanceof KeyframeEffect &&
-          effect.getKeyframes().some((frame) => frame.height !== undefined)
+          effect
+            .getKeyframes()
+            .some(
+              (frame) =>
+                frame.height !== undefined || frame.clipPath !== undefined,
+            )
         );
       });
       const timing = refit?.effect?.getTiming();

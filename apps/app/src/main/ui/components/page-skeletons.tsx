@@ -33,11 +33,8 @@ import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
-import {
-  BackButton,
-  CloseButton,
-  SidebarIcon,
-} from "@/ui/components/icon-button";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import {
@@ -57,6 +54,7 @@ import {
   RegisterCardActions,
   RegisterCardHeader,
   PendingRegisterToolbar,
+  REGISTER_ACTION,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
@@ -123,24 +121,19 @@ function StaticPageHeader({
   action?: { icon: React.ComponentType<{ className?: string }>; label: string };
 }) {
   const Icon = action?.icon;
+  // The skeleton holds the action through the same component the page uses: on
+  // a phone that means the floating capsule is in its final place, label and
+  // size from the first paint, waiting in the shell's host for the rows. A bare
+  // header capsule left the host empty until the page mounted, so the action
+  // jumped in after the register had already painted.
   const capsule = action && Icon && (
-    <Button
+    <PagePrimaryAction
       type="button"
-      variant="default"
-      shape="capsule"
-      className="page-primary-action"
       disabled
-    >
-      <Icon aria-hidden />
-      <span>{action.label}</span>
-    </Button>
+      icon={<Icon aria-hidden />}
+      label={action.label}
+    />
   );
-  // The capsule lives inside a `hidden md:flex` wrapper rather than wearing
-  // `max-md:hidden` itself: the phone `.page-primary-action` rule is unlayered
-  // CSS, so it out-ranks any utility and the capsule would paint as a second
-  // floating pill. Only an ancestor's `display: none` hides it on phone, where
-  // the loaded page floats its action from the shell's FAB host and keeps
-  // nothing in the header.
   const headerAction = more ? (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <Button
@@ -154,11 +147,11 @@ function StaticPageHeader({
       >
         <Ellipsis aria-hidden />
       </Button>
-      {capsule && <div className="hidden md:flex">{capsule}</div>}
+      {capsule}
     </div>
-  ) : capsule ? (
-    <div className="hidden md:flex">{capsule}</div>
-  ) : undefined;
+  ) : (
+    capsule
+  );
   return <PageHeader title={title} action={headerAction} />;
 }
 
@@ -416,6 +409,7 @@ function CompanySummarySkeleton() {
       className="register-summary"
       label="Company raw material summary"
       caption="Raw material receipts"
+      reserveNotes
       metrics={[
         { label: "Total received", value: undefined, unit: "kg" },
         { label: "Receipts", singular: "Receipt", value: undefined },
@@ -547,7 +541,7 @@ function SettingsWindowSkeleton({
         <header className="settings-dialog-header">
           <h2
             data-slot="dialog-title"
-            className="font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)"
+            className="font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-section)"
           >
             Settings
           </h2>
@@ -706,6 +700,7 @@ function RawMaterialSkeleton() {
       />
       <MetricStrip
         className="register-summary"
+        reserveNotes
         metrics={[
           { label: "Total received", value: undefined, unit: "kg" },
           { label: "Receipts", singular: "Receipt", value: undefined },
@@ -834,6 +829,9 @@ function OrdersSkeleton() {
           { label: "Open", value: undefined },
           { label: "In progress", value: undefined },
           { label: "Completed", value: undefined },
+          // Cancelled holds its own figure on the loaded strip, so the fourth
+          // tile keeps the same phone grid and the same column tracks.
+          { label: "Cancelled", value: undefined },
         ]}
       />
       <section className="register-section" aria-hidden>
@@ -871,6 +869,7 @@ function JobWorkSkeleton() {
       <MetricStrip
         className="register-summary"
         label="Job-work summary"
+        reserveNotes
         metrics={[
           {
             label: "Recorded pending",
@@ -926,6 +925,7 @@ function WorkerArrivalsSkeleton() {
       <MetricStrip
         className="register-summary"
         label="Received summary"
+        reserveNotes
         metrics={[
           { label: "Received", value: undefined, unit: "kg" },
           { label: "Entries", singular: "Entry", value: undefined },
@@ -965,6 +965,7 @@ function PackingSkeleton() {
       <MetricStrip
         className="register-summary"
         label="Packing summary"
+        reserveNotes
         metrics={[
           { label: "Total net", value: undefined, unit: "kg" },
           { label: "Saved batches", singular: "Saved batch", value: undefined },
@@ -1078,6 +1079,7 @@ function PvcTubesSkeleton() {
       <MetricStrip
         className="register-summary"
         label="PVC tube summary"
+        reserveNotes
         metrics={[
           { label: "Inward", value: undefined, unit: "kg" },
           { label: "Outward", value: undefined, unit: "kg" },
@@ -1127,7 +1129,7 @@ function ColourProgramSkeleton() {
       <JobWorkTabsSkeleton active="Color program" />
       {noCompany ? (
         <RegisterCard>
-          <Empty className="m-3 border-0 md:m-4" aria-hidden>
+          <Empty className="register-empty" aria-hidden>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <Building2 aria-hidden />
@@ -1151,6 +1153,7 @@ function ColourProgramSkeleton() {
           <MetricStrip
             className="register-summary"
             label="Color program summary"
+            reserveNotes
             metrics={[
               { label: "Planned", value: undefined, unit: "kg" },
               { label: "Delivered", value: undefined, unit: "kg" },
@@ -1280,19 +1283,26 @@ function ReconciliationTableSkeleton({ canSettle }: { canSettle: boolean }) {
                   data-actions={column === "Actions" ? "" : undefined}
                 >
                   {column === "Actions" ? (
+                    /* The loaded row's own action, disabled: a plain bar here
+                       made the action column narrower than the loaded one and
+                       the loading table scrolled sideways where the rows fit. */
                     <div className="register-row-actions">
-                      <Skeleton
-                        shape="pill"
-                        className="h-(--control-h-sm) min-h-(--touch-min) w-16"
-                      />
+                      <Button type="button" {...REGISTER_ACTION} disabled>
+                        <Scale aria-hidden />
+                        Settle
+                      </Button>
                     </div>
                   ) : (
                     <div>
                       <div className="flex h-[1lh] items-center">
+                        {/* A narrow figure's bar, so the loading table fits
+                            the scroller exactly as the loaded one does: a
+                            wider bar raised every numeric column's floor and
+                            pushed the whole table sideways. */}
                         <Skeleton
                           className={cn(
                             "h-3.5 max-w-full",
-                            index === 0 ? "w-36" : "w-20",
+                            index === 0 ? "w-36" : "w-16",
                             index > 0 && "ml-auto",
                           )}
                         />
@@ -1403,6 +1413,7 @@ function ReconciliationSkeleton() {
       <MetricStrip
         className="register-summary job-reconciliation-summary"
         label="Monthly summary"
+        reserveNotes
         metrics={[
           { label: "Closing", value: undefined, unit: "kg" },
           { label: "Out", value: undefined, unit: "kg" },

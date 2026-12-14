@@ -474,6 +474,9 @@ export function RegisterBoard<T extends { id: string }>({
             aria-label={column.label}
             className="register-board-column"
             data-empty={isEmpty ? "" : undefined}
+            /* A phone column with no visible heading states that itself, so
+               the CSS adds its top inset without a `:has()` walk. */
+            data-heading={phone && !column.seeAllTo ? "hidden" : undefined}
             data-drop-target={column.id}
             data-drop-available={move ? "" : undefined}
             data-drop-over={
@@ -520,11 +523,17 @@ export function RegisterBoard<T extends { id: string }>({
               >
                 {[0, 1].map((slot) => (
                   <div key={slot} className="register-board-item" aria-hidden>
-                    <div className="register-board-card">
+                    {/* The placeholder holds the height the virtualizer
+                        estimates, so a column never changes size as the real
+                        cards replace the skeletons. */}
+                    <div
+                      className="register-board-card"
+                      style={{ blockSize: BOARD_CARD_ESTIMATE }}
+                    >
                       <div className="register-board-record">
                         <Skeleton className="h-[1lh] w-36 max-w-full" />
                         <Skeleton className="h-3 w-24 max-w-full" />
-                        <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
+                        <Skeleton className="h-[1lh] w-28 max-w-full" />
                         <div className="register-board-foot">
                           <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
                           <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
@@ -584,7 +593,11 @@ export function RegisterBoard<T extends { id: string }>({
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                aria-controls={`${tabPrefix}-panel-${column.id}`}
+                /* Phone mounts one panel at a time, so only the selected tab
+                   names a panel that exists in the document. */
+                aria-controls={
+                  selected ? `${tabPrefix}-panel-${column.id}` : undefined
+                }
                 tabIndex={selected ? 0 : -1}
                 className="section-chip register-board-tab"
                 onClick={() => setPickedColumn(column.id)}

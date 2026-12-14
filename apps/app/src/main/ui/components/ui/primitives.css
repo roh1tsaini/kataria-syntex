@@ -85,13 +85,49 @@
 }
 
 /* Shared feedback transition for every interactive control. Consumers share
-   the fast category; reduced motion is handled by globals.css. */
+   the fast category; reduced motion is handled by globals.css, which also
+   pins `--press-scale` to 1, so a press never moves under reduced motion. */
 .ui-button {
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    box-shadow var(--duration-fast) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+
+/* Tactile press depth, GPU only. A boundary control takes the subtle step so a
+   dense bar of them never wobbles; a filled or circular control takes the full
+   one, because a tap is the only feedback it has. A full-width list row never
+   scales: a pressed menu row that shrinks reads as a wobble next to its
+   neighbours, and its highlight is already the feedback. Both tokens are 1
+   under reduced motion, so the same rules read as no motion there. */
+.ui-button:is(
+    [data-variant="outline"],
+    [data-variant="secondary"],
+    [data-variant="ghost"],
+    [data-variant="destructive"],
+    [data-variant="destructive-outline"]
+  ):active:not(:disabled, [aria-disabled="true"]) {
+  scale: var(--press-scale-subtle);
+}
+
+.ui-button:is(
+    [data-variant="default"],
+    [data-variant="destructive-solid"],
+    [data-shape="circle"]
+  ):active:not(:disabled, [aria-disabled="true"]),
+.ui-menu-add-row:active:not([data-disabled], :disabled) {
+  scale: var(--press-scale);
+}
+
+/* A tonal fill needs one crisp boundary on a white card: `--secondary` alone
+   reads as a soft wash against `--card`. The token follows every contrast
+   and skin setting, so the edge never becomes a second palette value. A
+   circular tonal control keeps no edge, because that family is a soft fill
+   with no ring (the overlay Back and Close circles). */
+.ui-button[data-variant="secondary"]:not([data-shape="circle"]) {
+  border-color: var(--control-border);
 }
 
 .ui-button[aria-disabled="true"]:not(:disabled) {
@@ -115,12 +151,34 @@
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    box-shadow var(--duration-fast) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
 }
 
 [data-slot="progress-indicator"] {
   transform-origin: left center;
   transition: transform var(--duration-morph-open) var(--ease-morph);
+}
+
+/* An unknown-length bar has no measured completion to show, so it states work
+   in flight itself: one segment crossing the track on the shared loading
+   token. The rule lives on the primitive, so every consumer of `Progress`
+   reads the same segment instead of each one re-stating it in utilities, and
+   reduced motion swaps it for the calm pulse in globals.css. */
+@keyframes ui-progress-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  60%,
+  to {
+    transform: translateX(260%);
+  }
+}
+
+[data-slot="progress-indicator"][data-indeterminate] {
+  inline-size: 40%;
+  animation: ui-progress-indeterminate var(--duration-loading)
+    var(--ease-linear) infinite;
 }
 
 .ui-loading-button-label {
@@ -191,15 +249,46 @@
   outline-offset: var(--focus-outline-offset);
 }
 
+/* A filled primary or destructive button is the same tone as the ring, so the
+   ring sits one clear step out over a canvas-colored gap: the two read as ring
+   then button instead of one thicker blurred edge. Forced colors drop the
+   `box-shadow` and keep the system outline on its own. */
+.ui-button:is(
+    [data-variant="default"],
+    [data-variant="destructive-solid"]
+  ):focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 2px var(--background),
+    var(--shadow-primary);
+}
+
+/* A segmented List/Board choice is one capsule inside a shared pill, so its
+   focus ring tucks two pixels inside its own box: the three-pixel outside ring
+   would cross the divider and paint over the neighbouring segment. */
+[data-slot="sliding-choice-group"] [data-choice-item]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* One continuous focus edge, with no glow or gap outside the field. */
 .ui-input,
 .ui-select-trigger,
 [data-slot="textarea"],
 .ui-input-group {
   --field-edge: var(--ring);
+  /* A soft halo under that crisp edge, drawn from the field's own edge tone at
+     one quiet step: wide enough to read as a lift on a bright monitor and
+     never as a second border, and the same red as an invalid field's border
+     instead of a blue ring around a red edge. Contrast needs and forced colors
+     drop it to none below. */
+  --field-halo: 0 0 0 3px color-mix(in srgb, var(--field-edge) 16%, transparent);
 }
 
-.ui-input[aria-invalid="true"],
+/* An invalid edge belongs to the field, which is the whole group on a group
+   control. The control inside a group keeps no edge of its own, so it is
+   excluded from every rule that would paint one. */
+.ui-input:not([data-slot="input-group-control"])[aria-invalid="true"],
 .ui-select-trigger[aria-invalid="true"],
 [data-slot="textarea"][aria-invalid="true"],
 .ui-input-group:has([aria-invalid="true"]) {
@@ -207,13 +296,14 @@
   border-color: var(--destructive);
 }
 
-.ui-input:focus-visible,
+.ui-input:not([data-slot="input-group-control"]):focus-visible,
 .ui-select-trigger:focus-visible,
 [data-slot="textarea"]:focus-visible,
 .ui-input-group:has([data-slot="input-group-control"]:focus-visible) {
   border-color: var(--field-edge);
   outline: var(--focus-outline-w) solid var(--field-edge);
   outline-offset: var(--field-focus-offset);
+  box-shadow: var(--field-halo);
 }
 
 .ui-input-group:has([data-slot="input-group-control"]:disabled) {
@@ -240,8 +330,10 @@
 }
 
 /* Coarse pointers raise every control to the touch minimum height
-   (globals.css). Raise the width with it so circles never become ovals. */
-@media (pointer: coarse) {
+   (globals.css). Raise the width with it so circles never become ovals. A
+   laptop with a touch screen reports a fine primary pointer and a coarse
+   secondary one, so both queries are read here. */
+@media (pointer: coarse), (any-pointer: coarse) {
   .ui-button:is([data-shape="circle"], [data-size^="icon"]):where(
       :not(.ui-input-group-button)
     ),
@@ -309,16 +401,24 @@
   margin-inline-end: var(--space-unit);
 }
 
+/* An inline field button paints its own hover fill and its focus ring inside
+   its rounded box: the ring sits three pixels in, so it never crosses the
+   field's edge or clips against its corner, and the fill behind it is the
+   accent the button already uses for a hover. */
 .ui-input-group .ui-input-group-button:focus-visible {
-  outline-offset: var(--field-focus-offset);
+  outline-offset: -3px;
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
-/* Inline field buttons are --touch-min on every pointer: they fill a phone
-   or coarse-pointer field (44px), and fit inside the 36px wide field as 32px
-   targets. The addon drops the padding it held around a smaller button, so
-   the field keeps its token height instead of growing by it. */
+/* Inline field buttons are the touch minimum on every pointer, minus the
+   field's own border on each side: a 44px button inside a 44px field with a
+   1px edge would sit one pixel outside the border, so its hover fill and its
+   focus ring spilled over the field's edge on a phone. The addon drops the
+   padding it held around a smaller button, so the field keeps its token
+   height instead of growing by it. */
 .ui-input-group .ui-input-group-button {
-  min-height: var(--touch-min);
+  min-height: calc(var(--touch-min) - var(--border-w) * 2);
 }
 
 .ui-input-group [data-slot="input-group-addon"]:has(.ui-input-group-button) {
@@ -327,13 +427,20 @@
 
 .ui-input-group
   .ui-input-group-button:is([data-size="icon-xs"], [data-size="icon-sm"]) {
-  width: var(--touch-min);
-  height: var(--touch-min);
+  width: calc(var(--touch-min) - var(--border-w) * 2);
+  height: calc(var(--touch-min) - var(--border-w) * 2);
 }
 
-.ui-input-group [data-slot="input-group-control"] {
+/* A group control is text inside the field's one box: the field paints the
+   edge, the halo and the focus ring, so the control inside it never draws a
+   second one. The `:focus-visible` half repeats the reset, because that is the
+   state the `.ui-input` focus rules would otherwise paint. */
+.ui-input-group [data-slot="input-group-control"],
+.ui-input-group [data-slot="input-group-control"]:focus-visible {
   height: auto;
+  border-color: transparent;
   outline: none;
+  box-shadow: none;
 }
 
 .ui-input {
@@ -443,6 +550,7 @@
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  contain: layout style;
 }
 
 .ui-select-menu {
@@ -462,13 +570,86 @@
   inline-size: max(var(--anchor-width, 0px), calc(18rem * var(--text-scale)));
 }
 
+/* A field dropdown spans the field it hangs from. The positioner anchors to
+   the input group itself, so the popup starts on the field's own inline edge
+   instead of the inner control's padded one, and it is never narrower than the
+   field it belongs to. */
+[data-slot="combobox-content"] {
+  min-inline-size: var(--anchor-width, 0px);
+}
+
+/* Closing popups retract toward the control they came from: four pixels on the
+   axis the popup is anchored on, on the crisp exit curve. `translate` is a
+   separate property from the shared `transform` scale, so the retraction adds
+   to that motion instead of replacing it, and the direction comes from the
+   side Base UI already publishes on the popup. */
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+) {
+  --popup-exit-x: 0px;
+  --popup-exit-y: 0px;
+}
+
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+)[data-side="top"] {
+  --popup-exit-y: var(--space-1);
+}
+
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+)[data-side="bottom"] {
+  --popup-exit-y: calc(-1 * var(--space-1));
+}
+
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+):is([data-side="left"], [data-side="inline-start"]) {
+  --popup-exit-x: var(--space-1);
+}
+
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+):is([data-side="right"], [data-side="inline-end"]) {
+  --popup-exit-x: calc(-1 * var(--space-1));
+}
+
+:is(
+    [data-slot="popover-content"],
+    [data-slot="menu-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"]
+  )[data-ending-style][data-side] {
+  translate: var(--popup-exit-x) var(--popup-exit-y);
+  transition:
+    opacity var(--duration-morph-exit) var(--ease-exit),
+    transform var(--duration-morph-exit) var(--ease-exit),
+    translate var(--duration-morph-exit) var(--ease-exit);
+}
+
 .ui-menu-item {
   flex-shrink: 0;
   overflow-wrap: anywhere;
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
 }
 
 /* The row that adds a new record to a list menu or choice sheet, such as
@@ -499,6 +680,46 @@
   ) {
   background: var(--accent);
   color: var(--accent-foreground);
+}
+
+/* Forced colors repaint every fill with the system canvas, so the row the
+   keyboard or the pointer is on would read like every other row in its list.
+   The system Highlight names that row instead, for the option rows a menu,
+   select or combobox offers and for the add row beneath them, and the row's
+   own marks take the system ink so an icon, a check or a second line stays
+   readable inside the fill. */
+@media (forced-colors: active) {
+  :is(
+      [data-slot="menu-content"],
+      [data-slot="select-content"],
+      [data-slot="combobox-content"]
+    )
+    :is(.ui-menu-item, .ui-menu-add-row):is(
+      [data-highlighted],
+      :focus-visible,
+      :active
+    ):not([data-disabled], :disabled) {
+    background: Highlight;
+    /* The row's own ring sits outside the fill on the canvas, so the system
+       canvas ink keeps the ring an option row already had. */
+    outline-color: CanvasText;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  :is(
+      [data-slot="menu-content"],
+      [data-slot="select-content"],
+      [data-slot="combobox-content"]
+    )
+    :is(.ui-menu-item, .ui-menu-add-row):is(
+      [data-highlighted],
+      :focus-visible,
+      :active
+    )
+    :is(svg, span) {
+    color: inherit;
+  }
 }
 
 .ui-field-sheet {
@@ -610,8 +831,65 @@
   );
 }
 
-.ui-dialog:is([data-has-close="true"], :has(> [data-slot="dialog-close"]))
-  [data-slot="dialog-header"] {
+/* A centered dialog settles on one step: a short lift and a 0.96 scale resolve
+   into place over the surface curve, and it leaves on the faster exit curve
+   instead of lingering under the scrim. A plain dialog, a wide form dialog and
+   a wide alert dialog are all centered cards, so all three read this one step;
+   the alert marker states its own slot so it ranks beside the presentation
+   markers. A fullscreen dialog states `transform: none` so it fills the screen,
+   a phone island keeps its own sheet motion (this block starts at 768px), and
+   reduced motion drops the travel while globals.css already drops the
+   transitions. */
+@media (width >= 768px) and (prefers-reduced-motion: no-preference) {
+  :is(
+    .ui-dialog:is([data-presentation="dialog"], [data-presentation="form"]),
+    .ui-alert-dialog[data-slot]
+  ) {
+    transition:
+      opacity var(--duration-dialog) var(--ease-surface),
+      transform var(--duration-dialog) var(--ease-surface);
+  }
+
+  :is(
+    .ui-dialog:is([data-presentation="dialog"], [data-presentation="form"]),
+    .ui-alert-dialog[data-slot]
+  ):is([data-starting-style], [data-ending-style], [data-closed]) {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+
+  :is(
+    .ui-dialog:is([data-presentation="dialog"], [data-presentation="form"]),
+    .ui-alert-dialog[data-slot]
+  )[data-ending-style] {
+    transition:
+      opacity var(--duration-dialog-exit) var(--ease-exit),
+      transform var(--duration-dialog-exit) var(--ease-exit);
+  }
+}
+
+/* A plain dialog keeps its Close circle in view: the popup itself never
+   scrolls, so the circle pinned at its corner cannot ride away on a long
+   dialog, and the body under the header is the one scroller. */
+.ui-dialog[data-presentation="dialog"] {
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.ui-dialog-body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--overlay-padding);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A dialog that renders a Close circle reserves its corner in the header. The
+   `data-has-close` flag is written by the primitive, which is the only thing
+   that knows whether the circle is there, so the rule needs no `:has()` walk
+   of the popup's children. */
+.ui-dialog[data-has-close="true"] [data-slot="dialog-header"] {
   /* Clear the close button, which grows to the touch minimum on coarse
      pointers. */
   padding-inline-end: calc(
@@ -631,6 +909,62 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
+}
+
+/* The one tooltip: a label over a circular control, above it by default and
+   below it when the control sits near the top of the viewport. It portals to
+   the document body, so no island's `overflow: hidden` can clip it, and it
+   sits at the popover step of the stacking ladder, above any open dialog. */
+.ui-tooltip {
+  position: fixed;
+  z-index: var(--z-popover);
+  /* The label takes the width its words need and only wraps at the viewport's
+     own edge, so "Close settings" stays one clean line near the screen edge
+     instead of breaking mid-word into "Clos|e|setti|ngs". */
+  width: max-content;
+  max-inline-size: min(240px, calc(100vw - 16px));
+  padding: var(--space-1) var(--space-inline);
+  /* An inverted pill: the page ink as its fill and the page canvas as its
+     words, so a label over a white dialog reads as a dark chip instead of
+     white on white. Both tokens follow every skin and color mode, so the pair
+     stays opposite wherever the app is painted. */
+  border: var(--border-w) solid
+    color-mix(in srgb, var(--background) 14%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--foreground);
+  box-shadow: var(--elev-2);
+  color: var(--background);
+  font-size: var(--text-meta);
+  line-height: var(--leading-heading);
+  overflow-wrap: break-word;
+  pointer-events: none;
+  text-align: center;
+  /* Centered on the control, just clear of its ring. */
+  translate: -50% -100%;
+  margin-block-start: calc(-1 * var(--space-1-5));
+}
+
+.ui-tooltip[data-placement="bottom"] {
+  translate: -50% 0;
+  margin-block-start: var(--space-1-5);
+}
+
+/* The system pair replaces the inversion: one canvas filled label with its
+   system ink, so forced colors never paints an unreadable chip. */
+@media (forced-colors: active) {
+  .ui-tooltip {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* Suppressed wherever there is no hover to leave: a tap must never stash a
+   label over the page, and the focus branch already needs a real hover. */
+@media (hover: none) {
+  .ui-tooltip {
+    display: none;
+  }
 }
 
 .system-notice-header [data-slot="dialog-title"] {
@@ -657,6 +991,9 @@
 
 .ui-form-dialog {
   --form-top-inset: max(var(--safe-area-inset-top), var(--chrome-top-inset));
+  /* The island's own box is what morphs; containing its layout keeps a field
+     or list change inside it from re-laying out the page behind the sheet. */
+  contain: layout style;
   top: calc(50% + (var(--form-top-inset) - var(--safe-area-inset-bottom)) / 2);
   left: calc(
     50% + (var(--safe-area-inset-left) - var(--safe-area-inset-right)) / 2
@@ -691,12 +1028,13 @@
 
 .ui-alert-dialog {
   --alert-top-inset: max(var(--safe-area-inset-top), var(--chrome-top-inset));
+  contain: layout style;
   top: calc(50% + (var(--alert-top-inset) - var(--safe-area-inset-bottom)) / 2);
   left: calc(
     50% + (var(--safe-area-inset-left) - var(--safe-area-inset-right)) / 2
   );
   width: min(
-    28rem,
+    30rem,
     calc(
       100vw - var(--space-8) - var(--safe-area-inset-left) -
         var(--safe-area-inset-right)
@@ -728,6 +1066,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  contain: layout style;
   /* Scroll edge to edge so focus outlines and the scrollbar are never cut. */
   margin-inline: calc(-1 * var(--overlay-padding));
   padding-inline: var(--overlay-padding);
@@ -744,8 +1083,23 @@
   padding-bottom: 0;
 }
 
+/* Seven full day cells plus their six gaps and the popover's own padding are
+   the grid's real minimum inline size. A 320px popover used to squeeze 44px
+   cells down to 39px, which is under the touch minimum the token promises, so
+   the popover takes the wider of the token and that measured grid and still
+   never runs past the room the positioner measured. A phone sheet is the one
+   place the width has to give: there the popover keeps `min(100%, ...)`. */
 .date-picker-popover.ui-popover {
-  width: var(--calendar-w);
+  width: min(
+    max(
+      var(--calendar-w),
+      calc(
+        var(--calendar-day-size) * 7 + var(--calendar-gap) * 6 +
+          var(--calendar-padding) * 2
+      )
+    ),
+    var(--available-width, 100dvw)
+  );
   max-height: min(
     var(--available-height, 100dvh),
     calc(100dvh - var(--space-6))
@@ -765,7 +1119,9 @@
   display: flex;
   container: date-picker / inline-size;
   width: 100%;
-  max-width: var(--calendar-w);
+  /* The popover owns the width the day cells need; capping the column here
+     would squeeze them back under the touch minimum. */
+  max-width: 100%;
   min-width: 0;
   flex-direction: column;
   gap: var(--calendar-padding);
@@ -789,12 +1145,14 @@
   gap: var(--space-inline);
 }
 
+/* The month header names the section under the calendar, so it takes the
+   section rung rather than the level-less default. */
 .calendar-heading {
   color: var(--foreground);
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
   text-align: center;
 }
 
@@ -813,6 +1171,10 @@
   margin-top: var(--space-inline);
 }
 
+/* Seven equal columns, never wider than the calendar: the popover width above
+   is what makes a column at least one day cell wide, and the cell itself stays
+   square. A phone sheet narrows the calendar to its own width instead of
+   overflowing it, so the days keep their gaps and simply fill less room. */
 .calendar-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -961,13 +1323,15 @@
   height: var(--month-picker-navigation-size);
 }
 
+/* The year stepper's month grid has the same rank as the calendar's month
+   header, so it states the same section rung. */
 .month-picker-heading {
   color: var(--foreground);
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
   text-align: center;
 }
 
@@ -1072,6 +1436,8 @@
   min-height: 0;
   max-height: none;
   flex: 1 1 auto;
+  /* Rows recycle inside this list; containing it keeps that churn local. */
+  contain: layout style;
   /* Room for the selected row's focus outline at the list edges. */
   margin: calc(-1 * var(--focus-room));
   padding: var(--focus-room);
@@ -1270,6 +1636,24 @@
   }
 }
 
+/* A wide confirmation keeps its actions on one balanced row, sized to their
+   own words and ending at the right edge: the widest label never squeezes onto
+   a second line under the first one. The phone island keeps the equal-width
+   wrapping row while it holds the sheet. */
+@media (width >= 768px) {
+  .ui-alert-dialog-footer {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+}
+
+/* One inset for every island edge: the top bar's circles, the form fields and
+   the row sheet body all sit this far in, so an X above a field lines up with
+   it instead of standing two pixels off. */
+:is(.ui-form-dialog, .ui-field-sheet) {
+  --sheet-inset: var(--overlay-padding);
+}
+
 /* Phone popup top bar: X, title, Tick, pinned above a scrolling body. The
    equal end circles keep the title centered whether or not there is an
    action. The bar cancels its form island's padding so it and its hairline
@@ -1278,7 +1662,7 @@
 .sheet-top-bar {
   position: sticky;
   inset-block-start: 0;
-  z-index: 1;
+  z-index: var(--z-base);
   display: grid;
   flex-shrink: 0;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1287,12 +1671,26 @@
   row-gap: var(--space-unit);
   /* Cancel the island's own side padding so the bar runs edge to edge;
      its top padding is cancelled on the dialog below. */
-  margin-inline: calc(-1 * var(--overlay-padding));
+  margin-inline: calc(-1 * var(--sheet-inset, var(--overlay-padding)));
   padding: var(--space-grid)
-    max(var(--space-grid), var(--safe-area-inset-right)) var(--space-grid)
-    max(var(--space-grid), var(--safe-area-inset-left));
+    max(
+      var(--sheet-inset, var(--overlay-padding)),
+      var(--safe-area-inset-right)
+    )
+    var(--space-grid)
+    max(var(--sheet-inset, var(--overlay-padding)), var(--safe-area-inset-left));
   background: var(--popover);
   box-shadow: inset 0 calc(-1 * var(--border-w)) 0 0 var(--border);
+  /* A morph moves the island, not the bar's own row, so its layout is
+     contained. The drag band's `touch-action` is phone-only, and lives with
+     the rest of the sheet motion in sheet-motion.css. */
+  contain: layout style;
+}
+
+/* The grabber is phone-only: it says the bar can be pulled down. Wide popups
+   are centered dialogs with no such gesture. */
+.sheet-top-bar-grabber {
+  display: none;
 }
 
 .sheet-top-bar-title {
@@ -1354,7 +1752,7 @@
 
 .sheet-scan-slot {
   position: relative;
-  z-index: 2;
+  z-index: var(--z-sticky);
   display: flex;
   flex-shrink: 0;
   justify-content: center;
@@ -1394,7 +1792,9 @@
 }
 
 .row-sheet {
-  --row-sheet-scroll-room: var(--overlay-padding);
+  /* The body's inline padding is the island's own inset, so a field starts
+     where the top bar's circle does. */
+  --row-sheet-scroll-room: var(--sheet-inset, var(--overlay-padding));
   /* The bar's own padding spaces the fields from its hairline. */
   row-gap: 0;
 }
@@ -1409,6 +1809,9 @@
   /* At least about two fields stay in view, even at 320px with large text
      and the keyboard up; past that the whole island scrolls instead. */
   min-height: min(calc(var(--control-h) * 2.5), 40dvh);
+  /* A morph moves the island, not this scroller's internals, so its layout is
+     contained: a resize inside it never re-lays out the page behind the sheet. */
+  contain: layout style;
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1743,10 +2146,30 @@
   overflow: visible;
 }
 
-/* Pause infinite descendant animations (skeletons, spinners) while collapsed
-   without stopping `.ui-expand`'s own grid-row/opacity transition. */
-.ui-expand[data-open="false"] *,
-.ui-expand[data-open="false"] *::before,
-.ui-expand[data-open="false"] *::after {
+/* Pause the one infinite animation family a collapsed section can hold, the
+   load indicators, without stopping `.ui-expand`'s own grid-row/opacity
+   transition. The selector stays a wildcard with an `:is()` filter so the
+   pause reaches a spinner nested any number of layers down, and a collapsed
+   section no longer pauses every animation of every control inside it. */
+.ui-expand[data-open="false"]
+  *:is([data-slot="spinner"], .ui-skeleton, .animate-spin),
+.ui-expand[data-open="false"]
+  *:is([data-slot="spinner"], .ui-skeleton, .animate-spin)::before,
+.ui-expand[data-open="false"]
+  *:is([data-slot="spinner"], .ui-skeleton, .animate-spin)::after {
   animation-play-state: paused !important;
+}
+
+/* The field halo is decoration. Contrast needs and forced colors keep the
+   crisp edge on its own, so a focused field never blooms into a tinted wash
+   over the system colours or a high-contrast skin. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  :is(.ui-input, .ui-select-trigger, [data-slot="textarea"], .ui-input-group) {
+    --field-halo: none;
+  }
+}
+
+:root:is([data-contrast="high"], [data-contrast="max"])
+  :is(.ui-input, .ui-select-trigger, [data-slot="textarea"], .ui-input-group) {
+  --field-halo: none;
 }

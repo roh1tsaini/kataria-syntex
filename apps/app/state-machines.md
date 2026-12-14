@@ -681,16 +681,18 @@ stateDiagram-v2
 
 ### Client auth session store
 
-`useAuth` in [auth.ts](../../packages/app-core/src/store/auth.ts) holds `status` as `loading`, `guest` or `authed`.
+`useAuth` in [auth.ts](../../packages/app-core/src/store/auth.ts) holds `status` as `loading`, `guest` or `authed`, and `endedReason` as `expired` or null.
 
-| From      | To       | Trigger                  | Guard                                       |
-| --------- | -------- | ------------------------ | ------------------------------------------- |
-| `loading` | `authed` | `/auth/me` succeeds      | token present                               |
-| `loading` | `guest`  | `/auth/me` answers 401   | token cleared                               |
-| `authed`  | `guest`  | logout, or a session 401 | generation still current                    |
-| `guest`   | `authed` | sign-in, QR claim        | payload validated                           |
-| `authed`  | `authed` | foreground reconcile     | inside 60 seconds it reuses the last answer |
-| `authed`  | `guest`  | mid-flight revocation    | generation still current                    |
+| From      | To       | Trigger                                       | Guard                                                            |
+| --------- | -------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| `loading` | `authed` | `/auth/me` succeeds                           | token present                                                    |
+| `loading` | `guest`  | `/auth/me` answers 401 with no cached profile | token cleared, `endedReason` stays null                          |
+| `loading` | `guest`  | `/auth/me` answers 401 on a cached profile    | token cleared, `endedReason` becomes `expired`                   |
+| `authed`  | `guest`  | logout                                        | generation still current, `endedReason` stays null               |
+| `authed`  | `guest`  | a session 401 from any route                  | generation still current, `endedReason` becomes `expired`        |
+| `guest`   | `authed` | sign-in, QR claim                             | payload validated, `endedReason` cleared                         |
+| `authed`  | `authed` | foreground reconcile                          | generation still current, and every return re-checks the session |
+| `authed`  | `guest`  | mid-flight revocation                         | generation still current, `endedReason` becomes `expired`        |
 
 Two generations make late answers harmless.
 

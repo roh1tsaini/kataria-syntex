@@ -1,19 +1,37 @@
 import { useEffect, useState } from "react";
 
 type MotionKind =
-  "feedback" | "enter" | "exit" | "navigation" | "theme" | "loading";
+  | "feedback"
+  | "enter"
+  | "exit"
+  | "navigation"
+  | "theme"
+  | "loading"
+  | "sheet"
+  | "spring";
 
 // globals.css is the single numeric authority; this module only reads it.
+// Every curve below is the Wave 1 alias of one of the four motion tokens:
+// `--ease-morph` is `--ease-surface`, `--ease-out` is `--ease-feedback`, so a
+// caller asks for the step it wants and never repeats a cubic-bezier.
 const MOTION_TOKENS: Record<
   MotionKind,
   { duration: `--duration-${string}`; easing: `--ease-${string}` }
 > = {
   feedback: { duration: "--duration-fast", easing: "--ease-out" },
   enter: { duration: "--duration-morph-open", easing: "--ease-morph" },
-  exit: { duration: "--duration-morph-exit", easing: "--ease-morph" },
+  // Leaving is not arriving backwards: every exit takes the exit curve, so a
+  // closing layer accelerates away instead of easing in like an entrance.
+  exit: { duration: "--duration-morph-exit", easing: "--ease-exit" },
   navigation: { duration: "--duration-navigation", easing: "--ease-drawer" },
   theme: { duration: "--duration-theme", easing: "--ease-theme" },
   loading: { duration: "--duration-loading", easing: "--ease-linear" },
+  // A sheet leaves on its own longer step and the crisp exit curve, so a tall
+  // island clears the screen before the portal unmounts.
+  sheet: { duration: "--duration-sheet-exit", easing: "--ease-exit" },
+  // The one tactile overshoot: a sliding indicator and a tiny pill land on
+  // their resting box instead of merely arriving at it.
+  spring: { duration: "--duration-morph-open", easing: "--ease-spring" },
 };
 
 const VAR_ALIAS = /^var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)$/;
@@ -369,7 +387,10 @@ export type PageTransitionPlan = {
  *   the new one in blanks the page and stalls the commit on large registers.
  * - Wide `?task=`/`?section=` change: an instant swap without a scroll
  *   reset, so task opens and closes feel crisp and the page frame never
- *   drops below full opacity.
+ *   drops below full opacity. A transformed page frame would also become the
+ *   containing block for every fixed layer inside it, and a fade from
+ *   transparent would show a blank frame, so a page push slides on phone and
+ *   on wide a task layer or a route change appears at once.
  * - Phone `?task=`/`?section=` depth change: directional `push` and `pop`
  *   slides. A same-depth change swaps instantly.
  * - Reduced motion: always an instant swap.

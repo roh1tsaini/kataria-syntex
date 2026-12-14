@@ -586,26 +586,35 @@ test("the phone bottom search sits level with the primary action and rides the k
   expect(circle).toContain(
     "left: max(var(--gutter), var(--safe-area-inset-left))",
   );
-  expect(circle, "the circle rides above the page content").toContain(
-    "z-index: 25",
+  expect(
+    circle,
+    "the circle rides above the page column it is a sibling of",
+  ).toContain("z-index: var(--z-fab)");
+  // One baseline for the whole bottom line: the circle and the primary action
+  // both keep `--space-group` off the safe area, with no height compensation
+  // between them, because both are the same `--control-h` box.
+  expect(circle, "the circle sits on the shared bottom baseline").toContain(
+    "bottom: calc(var(--space-group) + var(--safe-area-inset-bottom))",
   );
-  // The exact centre line of the 48px primary action, whose own rule keeps the
-  // shared bottom offset and height.
-  expect(circle).toContain("(var(--control-h-lg) - var(--control-h)) / 2");
+  expect(circle).not.toContain("var(--control-h-lg)");
   const action = ruleBlock(screens, ".page-primary-action {");
   expect(action, "the primary action keeps its own bottom offset").toContain(
     "bottom: calc(var(--space-group) + var(--safe-area-inset-bottom))",
   );
   expect(
     action,
-    "the primary action states the height the circle centres on",
-  ).toContain("height: var(--control-h-lg)");
+    "the primary action is the same height as the circle it shares the line with",
+  ).toContain("height: var(--control-h)");
+  expect(
+    action,
+    "nothing on the bottom line compensates for a taller action",
+  ).not.toContain("var(--control-h-lg)");
 
   // The Search page's bar keeps the circle's own slot, so opening search is a
   // horizontal morph with no vertical jump.
   const bar = ruleBlock(shell, ".phone-search-bar {");
   expect(bar.length, "the Search page owns one bottom bar").toBeGreaterThan(0);
-  expect(bar).toContain("(var(--control-h-lg) - var(--control-h)) / 2");
+  expect(bar).not.toContain("var(--control-h-lg)");
   expect(bar, "the bar floats above the soft keyboard").toContain(
     "var(--keyboard-inset, 0px) + var(--space-3)",
   );
@@ -615,18 +624,21 @@ test("the phone bottom search sits level with the primary action and rides the k
   expect(
     bar,
     "the pill and its Exit search stay inside the page surface",
-  ).toContain("z-index: 2");
+  ).toContain("z-index: calc(var(--z-base) + 1)");
 
-  // The closed pill is the circle itself, so the two hand over in place.
+  // The closed pill hands the corner to the circle with a compositor-only
+  // cross-fade: a clip mask over a backdrop-filtered pill re-rasterised the
+  // blur on every frame, so the pill fades and slides out of that slot instead
+  // and the circle blooms in behind it.
   const closedPill = ruleBlock(
     shell,
     '[data-phase="closed"] > .phone-search-pill {',
   );
-  expect(closedPill).toContain(
-    "inset(\n      0 calc(100% - var(--control-h)) 0 0 round var(--radius-full)\n    )",
+  expect(closedPill, "the closed pill fades instead of clipping").toContain(
+    "opacity: 0",
   );
   expect(closedPill, "the closed pill never shifts sideways").toContain(
-    "transform: translate3d(0, 0, 0)",
+    "transform: translate3d(calc(-1 * var(--space-2)), 0, 0)",
   );
 
   // The dead page-filter bar and its marked circle leave nothing behind.
@@ -637,6 +649,26 @@ test("the phone bottom search sits level with the primary action and rides the k
   const fab = ruleBlock(screens, "--fab-max-w: calc(");
   expect(fab).toContain("var(--control-h) -");
   expect(fab).toContain("var(--space-inline)");
+
+  // The folded primary action is the same 44px square as every other floating
+  // circle, and its inline pad centres the glyph inside that exact box.
+  const circlePad = ruleBlock(screens, "--fab-circle-pad: calc(");
+  expect(
+    circlePad,
+    "the folded glyph centres on the shared control height",
+  ).toContain(
+    "(var(--control-h) - var(--fab-icon-size)) / 2 - var(--border-w)",
+  );
+  // The fold state sits outside the reduced-motion query, because reduced
+  // motion removes the transition and never the folded state.
+  const folded = ruleBlock(
+    screens,
+    '.mobile-primary-action-host[data-scroll-direction="down"]\n    .page-primary-action:not(:focus-visible) {',
+  );
+  expect(
+    folded,
+    "the folded action closes to the shared control height",
+  ).toContain("width: var(--control-h)");
 });
 
 test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
@@ -652,7 +684,7 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
   );
   expect(overlay).toContain("inset: 0");
   expect(overlay, "the page sits above the floating phone chrome").toContain(
-    "z-index: 45",
+    "z-index: var(--z-search)",
   );
 
   // Its surface is the app's own opaque background: no scrim, no blur, so the
@@ -710,12 +742,13 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
       `the page content is not a floating card (${floating})`,
     ).not.toContain(floating);
 
-  // A dedicated page needs its own title, in the page heading's own type.
+  // A dedicated page needs its own title, in the page heading's own type and on
+  // the page rung of the tracking ladder.
   const title = ruleBlock(shell, ".phone-search-title {");
   expect(title).toContain("font-family: var(--font-heading)");
   expect(title).toContain("font-size: var(--text-page)");
   expect(title).toContain("font-weight: 600");
-  expect(title).toContain("letter-spacing: var(--tracking-heading)");
+  expect(title).toContain("letter-spacing: var(--tracking-page)");
   expect(source).toContain('className="phone-search-title">Search</h1>');
 
   // Each record group is one grouped card drawn on its own rows, so the list
@@ -776,12 +809,13 @@ test("a work page's save bar moves the phone search circle out of its corner", (
   // The save bar paints at z-index 20 and the circle at 25, so the circle would
   // sit on top of Save and Cancel unless its host leaves while the bar is on
   // screen. `PhoneWorkActionsSync` mirrors the visible, non-inert bar onto
-  // `.app-shell-col[data-work-actions="true"]` so no document-wide `:has()`
-  // scans `.shell-main` on every DOM mutation.
+  // `[data-work-actions="true"]` on the page column and the shell root, so no
+  // document-wide `:has()` scans `.shell-main` on every DOM mutation. The circle
+  // is a sibling of the column now, so it answers the root flag.
   const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
   const tight = phone.replace(/\s+/g, "");
   expect(tight, "a visible save bar hides the circle's host").toContain(
-    '.app-shell-col[data-work-actions="true"].mobile-search-host{display:none;',
+    '.app-shell-root[data-work-actions="true"].mobile-search-host{display:none;',
   );
   expect(source, "the shell syncs the work-actions flag").toContain(
     "PhoneWorkActionsSync",
@@ -834,6 +868,17 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   const tight = (css: string) => css.replace(/\s+/g, "");
   const topInset =
     "calc( var(--surface-padding) + max(var(--safe-area-inset-top), var(--chrome-top-inset)) )";
+  /** The phone's two chrome headers read one shared inset set, so the corner
+   * circle lands on the same line for the page and the drawer. */
+  const sharedTop = "var(--shell-header-padding-top)";
+  expect(
+    flat(
+      ruleBlocks(shell, ".app-shell-root {").find((block) =>
+        block.includes("--shell-header-padding-top"),
+      ) ?? "",
+    ),
+    "the shell owns the one top inset both phone headers read",
+  ).toContain(`--shell-header-padding-top: ${topInset}`);
 
   // The drawer header leads with the Close circle and puts the company pill to
   // its right, so no second `panel-left` circle can appear beside it.
@@ -849,7 +894,10 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     closeAt,
   );
   expect(header).toContain('aria-label="Close navigation"');
-  expect(header).toContain('title="Close navigation"');
+  // The Close circle takes the shell's styled label, so it carries no native
+  // `title` beside it and no second tooltip style can appear at that corner.
+  expect(header).toContain("{...drawerCloseTooltip}");
+  expect(header).not.toContain('title="Close navigation"');
 
   // The page's own circle no longer lives in the page column: it is pinned in
   // the shell layer beside it, so the sliding page travels under the circle
@@ -874,10 +922,13 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   expect(
     host,
     "the circle sits above the drawer and the sliding page",
-  ).toContain("z-index: 33");
+  ).toContain("z-index: var(--z-nav)");
   expect(host).toContain("position: fixed");
-  expect(host, "the circle never moves off the page header's corner").toContain(
-    "left: max(var(--gutter), var(--safe-area-inset-left))",
+  expect(
+    tight(host),
+    "the circle never moves off the page header's corner, and reads the same inset the drawer does",
+  ).toContain(
+    "left:var(--shell-header-padding-inline-start,max(var(--gutter),var(--safe-area-inset-left)))",
   );
   expect(
     flat(host),
@@ -933,10 +984,22 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   );
   expect(
     tightPhone,
-    "the drawer's Close takes the same spot on that one boolean (or on a work page with Back), with no fade, inside the phone block",
+    "the drawer's Close takes the same spot on that one boolean, with no fade and no second flag, inside the phone block",
   ).toContain(
-    '.shell-nav-drawer[data-settled="true"].shell-drawer-close[data-slot="button"],.shell-nav-drawer[data-has-back="true"].shell-drawer-close[data-slot="button"]{opacity:1;-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
+    '.shell-nav-drawer[data-settled="true"].shell-drawer-close[data-slot="button"]{opacity:1;-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
   );
+  // A work page's Back circle travels the corner with the page, so the drawer's
+  // Close is gated on the settled flag there too: no rule may paint it mid-slide
+  // and stack a second frosted circle on the same pixels.
+  expect(
+    cssRules(shell).filter(
+      (rule) =>
+        rule.selector.includes('[data-has-back="true"]') &&
+        !rule.selector.includes(':not([data-has-back="true"])') &&
+        rule.selector.includes(".shell-drawer-close"),
+    ),
+    "a work page paints one circle at a time",
+  ).toEqual([]);
   // Every other state leaves the drawer's Close invisible, so exactly one circle
   // is painted on every frame of an open, a close and an edge swipe.
   const closeDefault =
@@ -1146,17 +1209,33 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     );
   const drawerHeader = withPadding(".shell-drawer-header {");
   const pageHeader = withPadding(".mobile-shell-header {");
+  // The drawer popup is portaled to the body, so its header reads the `:root`
+  // tokens with the expression spelled out as a fallback: a host or a skin that
+  // unsets one still lands the Close circle on the page toggle's pixel.
   expect(
-    drawerHeader,
-    "the drawer header starts on the page header's line",
-  ).toContain(topInset);
-  expect(pageHeader).toContain(topInset);
+    tight(drawerHeader),
+    "the drawer header starts on the page header's line, with a safe fallback",
+  ).toContain(
+    "var(--shell-header-padding-top,calc(var(--surface-padding)+max(var(--safe-area-inset-top),var(--chrome-top-inset))))",
+  );
+  expect(pageHeader).toContain(sharedTop);
+  const sharedStart = "var(--shell-header-padding-inline-start)";
   expect(
-    drawerHeader,
-    "the drawer header starts on the page header's column",
-  ).toContain("max(var(--gutter), var(--safe-area-inset-left))");
-  expect(pageHeader).toContain(
-    "max(var(--gutter), var(--safe-area-inset-left))",
+    tight(drawerHeader),
+    "the drawer header starts on the page header's column, with a safe fallback",
+  ).toContain(
+    "var(--shell-header-padding-inline-start,max(var(--gutter),var(--safe-area-inset-left)))",
+  );
+  expect(pageHeader).toContain(sharedStart);
+  expect(
+    flat(
+      ruleBlocks(shell, ".app-shell-root {").find((block) =>
+        block.includes("--shell-header-padding-inline-start"),
+      ) ?? "",
+    ),
+    "the shell owns the one start inset both phone headers read",
+  ).toContain(
+    "--shell-header-padding-inline-start: max( var(--gutter), var(--safe-area-inset-left) )",
   );
 
   // The one circle is the page toggle's own 44px circle, down to the hairline
@@ -1254,9 +1333,10 @@ test("the phone header owns Calculator as one more circle of its own family", ()
   expect(header, "the closed circle is named Calculator").toMatch(
     /aria-label=\{\s*calculatorPageOpen\s*\?\s*"Close calculator"\s*:\s*"Calculator"\s*\}/,
   );
-  expect(header, "the tooltip follows the same two names").toMatch(
-    /title=\{\s*calculatorPageOpen\s*\?\s*"Close calculator"\s*:\s*"Calculator"\s*\}/,
+  expect(source, "the styled label follows the same two names").toMatch(
+    /useTooltip\(\s*calculatorPageOpen\s*\?\s*"Close calculator"\s*:\s*"Calculator",?\s*\)/,
   );
+  expect(header, "the circle keeps no native title").not.toMatch(/title=/);
   // The popup contract left with the dialog it announced: this trigger has no
   // `aria-haspopup`, because what it opens is a page of the shell.
   expect(header, "the trigger announces no popup any more").not.toMatch(
@@ -1265,11 +1345,16 @@ test("the phone header owns Calculator as one more circle of its own family", ()
   expect(header, "the circle reads the page's own open state").toContain(
     "aria-expanded={calculatorPageOpen}",
   );
+  // One hover and one focus warm the page and open the styled label, so the
+  // control keeps its own prefetch instead of trading it for the tooltip.
   expect(header, "the circle warms the page it opens").toContain(
-    "onPointerEnter={prefetchCalculatorPage}",
+    "prefetchCalculatorPage();",
+  );
+  expect(header, "the circle keeps its styled label while it warms").toContain(
+    "calculatorTooltip.onPointerEnter(event);",
   );
   expect(header, "the circle warms the page on focus too").toContain(
-    "onFocus={prefetchCalculatorPage}",
+    "calculatorTooltip.onFocus(event);",
   );
   // Only the glyph inside the circle changes hands, so the frosted frame a
   // thumb is already on never moves and the pair reads as one control changing
@@ -1487,7 +1572,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     tight(phone),
     "the corner caps are promoted squares that scale on the drawer's curve",
   ).toContain(
-    ".app-shell-corner{position:absolute;z-index:33;display:block;inline-size:var(--radius-navigation);block-size:var(--radius-navigation);background:var(--sidebar);pointer-events:none;transform:translateZ(0)scale(var(--drawer-corner-scale,0));transition:transformvar(--duration-navigation)var(--ease-drawer);}",
+    ".app-shell-corner{position:absolute;z-index:var(--z-nav);display:block;inline-size:var(--radius-navigation);block-size:var(--radius-navigation);background:var(--sidebar);pointer-events:none;transform:translateZ(0)scale(var(--drawer-corner-scale,0));transition:transformvar(--duration-navigation)var(--ease-drawer);}",
   );
   // Each cap paints only outside its quarter-disc: the transparent hole is
   // centered on the box corner facing the page interior, the origin the
@@ -2029,8 +2114,8 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).toContain("--overlay-backdrop-filter:blur(10px)saturate(135%);");
   expect(
     phone,
-    "phone navigation glass uses a tight 6px refractive blur with 200% saturate",
-  ).toContain("--navigation-control-backdrop-filter:blur(6px)saturate(200%);");
+    "phone navigation glass runs the wide 16px frosted recipe with 150% saturate",
+  ).toContain("--navigation-control-backdrop-filter:blur(16px)saturate(150%);");
   expect(
     phone,
     "phone popovers use an 8px refractive blur with 200% saturate",
@@ -2040,13 +2125,13 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     tightGlobals,
     "light navigation glass lets scrolling content visibly frost through",
   ).toContain(
-    "--navigation-control-surface:color-mix(insrgb,var(--card)28%,transparent);",
+    "--navigation-control-surface:color-mix(insrgb,color-mix(insrgb,var(--foreground)3.5%,var(--card))76%,transparent);",
   );
   expect(
     tightGlobals,
     "dark navigation glass lets scrolling content visibly frost through",
   ).toContain(
-    "--navigation-control-surface:color-mix(insrgb,var(--popover)32%,transparent);",
+    "--navigation-control-surface:color-mix(insrgb,var(--popover)74%,transparent);",
   );
   expect(
     tightGlobals,
@@ -2188,7 +2273,7 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     allPhoneShell,
     "a closing bar only re-times the exit, never zeroing the glass",
   ).toContain(
-    '[data-state="closing"]>:is(.phone-search-pill,.phone-search-exit,.phone-search-surface,.phone-search-results){transition-duration:var(--duration-morph-exit);}',
+    '[data-state="closing"]>:is(.phone-search-pill,.phone-search-exit,.phone-search-surface,.phone-search-results){transition-duration:var(--duration-morph-exit);transition-timing-function:var(--ease-exit);}',
   );
   // The full-screen Search page itself stays one opaque surface: it reads as a
   // page, not a popup, so it carries no backdrop filter of its own.
@@ -2230,13 +2315,14 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).toContain(
     "transition-duration: var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s",
   );
-  // Enter is the morph category, so the fade and the travel share the morph
-  // curve. The mode-switch curve belongs to theme changes alone.
+  // Enter rides the surface curve, the same fluid deceleration every sheet,
+  // drawer and page push travels on. The mode-switch curve belongs to theme
+  // changes alone.
   expect(
     pillArrival?.body,
-    "the pill's fade and travel enter on the same curve",
+    "the pill's fade and travel enter on the surface curve",
   ).toContain(
-    "transition-timing-function: var(--ease-morph), var(--ease-morph), linear, linear, linear",
+    "transition-timing-function: var(--ease-surface), var(--ease-surface), linear, linear, linear",
   );
   // The pinned navigation circle sits outside the page column and keeps its
   // frosted glass through a slide and a page transition too: only the Search
@@ -2272,10 +2358,20 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).toEqual([]);
 
   // The chips row still clips its own overflow: the fade is a shared mask on
-  // the row, never a second scroller style or a script.
-  expect(screens.includes("mask-image"), "the chips row draws no mask").toBe(
-    false,
-  );
+  // the row, never a second scroller style or a script. One family in
+  // screens.css draws its masks itself, the two-line cut that feathers a cut
+  // facts line and a cut cell in a narrow table container.
+  const maskedSelectors = cssRules(screens)
+    .filter((rule) => rule.body.includes("mask-image"))
+    .map((rule) => rule.selector);
+  expect(
+    maskedSelectors.every(
+      (selector) =>
+        selector.includes(".receipt-details") ||
+        selector.includes(".data-table"),
+    ),
+    "the chips row draws no mask of its own",
+  ).toBe(true);
   expect(hook.includes("data-fade"), "the hook marks no edge fades").toBe(
     false,
   );
@@ -2423,17 +2519,22 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
   expect(hook.includes("data-fade"), "no script marks an edge fade").toBe(
     false,
   );
-  // A register table already owns its leading edge with a pinned identity
-  // column and a shade, so it takes the trailing class and keeps its own
-  // start padding for keyboard focus.
+  // A register table owns both cut edges with its pinned identity and action
+  // columns and the shade strip each one casts, so it paints no band of its
+  // own and keeps the plain clip.
   const card = readSource("..", "components", "register-card.tsx");
-  expect(card, "the register table feathers its end edge alone").toContain(
-    '"register-table-scroll scroll-edge-fade-x scroll-edge-fade-trailing"',
+  expect(card, "the register table takes no fade class").not.toContain(
+    "scroll-edge-fade-x",
+  );
+  expect(card, "the register table is the plain scroller").toContain(
+    'className="register-table-scroll"',
   );
   expect(
-    tight(ruleBlock(screens, ".register-table-scroll.scroll-edge-fade-x {")),
-    "the table keeps its identity clearance under the fade",
-  ).toContain("scroll-padding-inline:10remvar(--scroll-fade-size,20px);");
+    tight(ruleBlock(screens, ".register-table-scroll {")),
+    "the table keeps its identity and action focus clearance",
+  ).toContain(
+    "scroll-padding-inline-start:calc(var(--register-identity-w,11rem)+var(--space-inline));scroll-padding-inline-end:calc(var(--register-actions-w,0px)+var(--space-3));",
+  );
   expect(
     tight(globals),
     "a decorated container keeps its whole ring on focus and on a focused control",
@@ -2471,7 +2572,9 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
     watcher.includes('addEventListener("scroll"'),
     "the fitted pass adds no scroll listener",
   ).toBe(false);
-  expect(card, "the register table hands its scroller to the pass").toContain(
+  // A register table paints no band, so it never hands its scroller to the
+  // fitted pass: its pinned columns answer for both cut edges.
+  expect(card, "the register table takes no fitted fade pass").not.toContain(
     "useScrollEdgeFade(viewport);",
   );
 
@@ -2719,13 +2822,27 @@ test("MetricStrip keeps its phone geometry fixed between loading and loaded figu
   ).toContain("self-center");
 
   // Phone gathers its notes on one line under the figures; a summary whose
-  // metrics carry no note reserves the same line instead of dropping it.
-  const notesTernaryAt = source.indexOf("{phoneNotes.length > 0 ?");
+  // metrics carry no note reserves the same line instead of dropping it. A
+  // wide strip shows that same row whenever a note does not fit beside its
+  // figure, so no note is ever cut with an ellipsis.
+  const notesTernaryAt = source.indexOf("{showRow ? (");
   expect(notesTernaryAt).toBeGreaterThan(0);
   expect(
     source.indexOf("metric-strip-notes metric-strip-notes-empty"),
     "the empty notes placeholder exists and renders when no metric carries a note",
   ).toBeGreaterThan(notesTernaryAt);
+  expect(
+    source.indexOf('data-notes={notesRow ? "row" : undefined}'),
+    "the strip states the row placement it measured, so CSS owns the look",
+  ).toBeGreaterThan(0);
+  expect(
+    source,
+    "a strip that reserves a notes line keeps it at every width, so the summary holds one height from skeleton to rows",
+  ).toContain("const notesRow = !phone && (reserveNotes || notesFit);");
+  expect(
+    source,
+    "the fit is measured on the note's own line, never guessed from its length",
+  ).toContain("note.scrollWidth > note.clientWidth + 1");
 
   const screens = readSource("..", "styles", "screens.css");
   const phoneSummary = mediaBlocks(screens, "@media (width < 768px)").find(
@@ -2756,6 +2873,27 @@ test("MetricStrip keeps its phone geometry fixed between loading and loaded figu
     anchoredRuleBlock(screens, /^\.metric-strip-notes-empty\s*\{/m),
     "the base rule keeps the empty notes line out of every other summary shape",
   ).toContain("display: none");
+  // Wide owns the fallback that row: a note too long for the figure's line
+  // moves every note onto that row instead of being cut with an ellipsis, and
+  // the reserved line keeps its height there while a strip loads.
+  const wideSummary = mediaBlocks(screens, "@media (width >= 768px)").find(
+    (block) => block.includes('.register-summary[data-notes="row"]'),
+  );
+  expect(
+    wideSummary,
+    "screens.css owns a wide block that places the notes row",
+  ).toBeDefined();
+  const rowNotes = wideSummary?.match(
+    /\.register-summary\[data-notes="row"\][\s\S]*?:is\(\.metric-strip-notes, \.metric-strip-notes-empty\) \{([\s\S]*?)\}/,
+  );
+  expect(rowNotes, "the wide row is one line under the figures").not.toBeNull();
+  expect((rowNotes?.[1] ?? "").replace(/\s+/g, "")).toContain(
+    "border-top:var(--border-w)solidvar(--border);",
+  );
+  expect(
+    ruleBlock(screens, ".register-summary .metric-detail"),
+    "a wide note is never cut with an ellipsis",
+  ).not.toContain("text-overflow");
 });
 
 test("phone board column tabs keep their gap above the board card", () => {
@@ -2802,6 +2940,15 @@ test("a register end never states a total or count line", () => {
     ruleBlock(screens, ".register-reveal-end,"),
     "the end band is still the gapped row that carries loading and errors",
   ).toContain("gap: var(--space-inline)");
+  // The phone band keeps a full control height plus the grid gap of clearance
+  // above the floating action, so the action never covers its last line.
+  const phoneBand = ruleBlocks(screens, ".register-reveal-end {").find(
+    (block) => block.includes("padding-bottom"),
+  );
+  expect(
+    phoneBand ?? "",
+    "the phone end band stays clear of the floating action",
+  ).toContain("padding-bottom: calc(var(--control-h-lg) + var(--space-grid))");
 
   // Rows that closed a list with "Showing all 12 records" are gone for good:
   // the heading count pill owns the total. Both rules that served that line are
@@ -2850,9 +2997,13 @@ test("register end anchors draw nothing and only a load or error shows", () => {
   ).toBe(false);
 
   // The sentinel is the register's scroll anchor and the virtual window's
-  // scroll origin, so it stays mounted at rest as a zero-height empty box.
+  // scroll origin, so it stays mounted at rest with no text of its own. It
+  // keeps one real pixel of height: a zero-area target intersects with an
+  // empty rect, so an observer that outlives its first frame never reports it
+  // entering the scroll end and the next page is never requested.
   expect(
-    serverEnd.includes('<div ref={sentinelRef} aria-hidden="true" />'),
+    serverEnd.includes("ref={sentinelRef}") &&
+      serverEnd.includes('className="register-edge-sentinel"'),
     "the end sentinel stays mounted unconditionally",
   ).toBe(true);
   expect(
@@ -2876,6 +3027,18 @@ test("register end anchors draw nothing and only a load or error shows", () => {
   expect(revealEnd).toContain('className="register-server-end"');
   expect(revealEnd).toContain("data-shown={shown}");
   expect(revealEnd).toContain("data-total={total}");
+
+  // The trigger's own pixel row is what makes an observer see it arrive.
+  const sentinelRule = ruleBlock(
+    readSource("..", "styles", "screens.css"),
+    ".register-edge-sentinel {",
+  );
+  expect(sentinelRule, "the trigger owns its own rule").toContain(
+    "block-size: 1px;",
+  );
+  expect(sentinelRule, "the trigger paints nothing").toContain(
+    "pointer-events: none;",
+  );
 
   // A hidden or collapsed anchor stops the scroll-to-load trigger and empties
   // the virtual window, so no stylesheet may hide either anchor.
@@ -3002,6 +3165,35 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     "month picker reads the shared reduced-motion list instead of calling matchMedia per step",
   ).toContain("reducedMotionList()");
 
+  /* Phone corner glyph hands over to the one on the opposite edge: a fixed,
+     untouchable copy that leaves on the surface curve. */
+  const glyphCross = ruleBlock(shell, ".mobile-glyph-cross {");
+  expect(
+    tight(glyphCross),
+    "the handing-over glyph rides a fixed layer",
+  ).toContain("position:fixed;");
+  expect(
+    tight(glyphCross),
+    "the handing-over glyph never catches a pointer",
+  ).toContain("pointer-events:none;");
+  expect(
+    glyphCross,
+    "the handed-over glyph leaves on the surface curve",
+  ).toMatch(
+    /animation:\s*mobile-glyph-leave var\(--duration-morph-open\) var\(--ease-surface\)\s*forwards;/,
+  );
+  const glyphReduced = mediaBlocks(
+    shell,
+    "@media (prefers-reduced-motion: reduce)",
+  ).find((block) => block.includes(".mobile-glyph-cross"));
+  expect(
+    glyphReduced,
+    "globals.css drops the handing-over glyph under reduced motion",
+  ).toBeDefined();
+  expect(
+    tight(glyphReduced ?? ""),
+    "reduced motion removes the glyph",
+  ).toContain(".mobile-glyph-cross{display:none;}");
   /* Wide sidebar: one glyph gliding, one column sliding on the GPU. */
   expect(
     appShell,
@@ -3027,14 +3219,38 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     ),
     "the incoming glyph waits behind the flying copy",
   ).toContain("opacity:0;");
-  // The page column glides on `translate3d` and ends on no transform at all.
+  // Wide layouts open the sidebar as a real track: the panel's own inline size
+  // travels on `--ease-surface` and the page column follows it in the same
+  // layout, so the seam between the two paints on one frame every frame. A
+  // translated column over a jumped inset is what this replaced, so no column
+  // flight may come back.
+  const wideCss = mediaBlocks(shell, "@media (width >= 768px)").join("\n");
+  expect(
+    wideCss,
+    "the wide sidebar is a real track that travels its own inline size",
+  ).toMatch(
+    /\.shell-sidebar\s*\{[^}]*transition:\s*inline-size var\(--duration-navigation\) var\(--ease-surface\)/,
+  );
+  expect(
+    wideCss,
+    "a closed track takes no width and no transform of its own",
+  ).toMatch(
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*inline-size:\s*0;[^}]*transform:\s*none;/,
+  );
+  expect(
+    wideCss,
+    "the page column follows the track in layout, never as a translated copy",
+  ).toMatch(
+    /\.app-shell-root\[data-sidebar="open"\]\s+\.app-shell-col\s*\{\s*margin-inline-start:\s*0;/,
+  );
   expect(
     appShell,
-    "the column is flown from the edge it measured before the flip",
-  ).toContain("translate3d(${dx}px, 0, 0)");
-  expect(appShell, "the flight settles on no resting transform").toContain(
-    '{ transform: "translate3d(0, 0, 0)" }',
-  );
+    "the page column is never flown across the seam",
+  ).not.toContain("translate3d(${dx}px, 0, 0)");
+  expect(
+    appShell,
+    "the glyph flight lands and is removed, so no resting transform is left behind",
+  ).toContain("flight.ghost.remove()");
   expect(
     appShell,
     "no `fill: forwards` keeps a containing block off the column",
@@ -3079,4 +3295,133 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     flip,
     "no `fill` survives the FLIP, so sticky table headers keep working",
   ).not.toContain("fill");
+});
+
+test("a register loading frame holds its real row actions, disabled", () => {
+  const source = readSource("register-loading.tsx");
+  const screens = readSource("..", "styles", "screens.css");
+  const tight = (css: string) => css.replace(/\s+/g, "");
+
+  // The frame renders the same labelled, icon-led controls the loaded rows
+  // render, so the action column holds the loaded width instead of collapsing
+  // to grey pills the moment the rows land.
+  expect(source, "one action list serves every register kind").toContain(
+    "const ROW_ACTIONS: Record<RegisterKind",
+  );
+  for (const label of [
+    'label: "Complete"',
+    'label: "Change status"',
+    'label: "Stock"',
+    'label: "Record delivery"',
+    'label: "Print 3 copies"',
+    'label: "Turn off link"',
+  ])
+    expect(source, `the skeleton holds ${label}`).toContain(label);
+  // The frame's own action button is the shared register capsule, held
+  // disabled: one group class rides beside it, exactly as a loaded row states.
+  const frameButton = source.slice(
+    source.indexOf("function LoadingActionButton("),
+    source.indexOf("/** Route and data loading"),
+  );
+  expect(frameButton, "the action is the shared register capsule").toContain(
+    "{...REGISTER_ACTION}",
+  );
+  expect(frameButton, "the frame's action waits disabled").toContain(
+    "disabled",
+  );
+  expect(
+    frameButton,
+    "the frame's action states which group it paints",
+  ).toContain("className={group ? `register-row-action-${group}` : undefined}");
+
+  const cell = source.slice(source.indexOf('column === "Actions" ? ('));
+  expect(cell, "the action cell renders a real control").toContain(
+    "<LoadingActionButton",
+  );
+  expect(
+    cell.slice(0, cell.indexOf(") : (")),
+    "the action cell paints no placeholder pill",
+  ).not.toContain("<Skeleton");
+  // The frame's action cells and the loaded rows' cells carry one class, so a
+  // single rule keeps the column at exactly the width of the group it paints: a
+  // percentage width gives the column no growth of its own, and a one-line
+  // group then measures its own labels rather than a share of the table's
+  // leftover space.
+  const actionColumn = tight(
+    cssRules(screens).find((rule) => rule.selector === ".register-col-actions")
+      ?.body ?? "",
+  );
+  expect(
+    actionColumn,
+    "the action column asks for exactly the group's width",
+  ).toContain("width:1%;");
+  expect(
+    actionColumn,
+    "the group's labels never wrap inside the pinned cell",
+  ).toContain("white-space:nowrap;");
+
+  // A row carries both action groups and the stylesheet paints one, so the
+  // frame holds the same two groups: whichever the container and the text size
+  // call for, the column lands at the width the loaded rows keep.
+  const frameCell = cell.slice(0, cell.indexOf(") : ("));
+  expect(frameCell, "the frame holds the full labelled group").toContain(
+    'group="full"',
+  );
+  expect(
+    frameCell,
+    "the frame holds the compact first action beside its More menu",
+  ).toContain('group="compact"');
+  expect(
+    tight(frameCell),
+    "the frame's More menu wears the loaded trigger's class",
+  ).toContain('className="register-more-button"');
+  const actions = readSource("register-card.tsx");
+  expect(actions, "a row renders the full group").toContain(
+    'button(action, "full")',
+  );
+  expect(actions, "a row renders the compact group").toContain(
+    'button(next, "compact")',
+  );
+  // The full group paints only at the content column's cap with normal text,
+  // and the compact pair paints everywhere else.
+  expect(
+    tight(ruleBlock(screens, ".data-table .register-row-action-full {")),
+    "the full group is the exception that a cap rule switches on",
+  ).toContain("display:none;");
+  const capQuery = "@container register-table (width >= calc(70rem - 2px))";
+  const capStart = screens.indexOf(capQuery);
+  expect(
+    capStart,
+    "screens.css states the cap as a container query",
+  ).toBeGreaterThan(0);
+  // The block itself, balanced: its two rules decide which group paints.
+  const capOpen = screens.indexOf("{", capStart);
+  let depth = 0;
+  let capEnd = screens.length;
+  for (let index = capOpen; index < screens.length; index += 1) {
+    if (screens[index] === "{") depth += 1;
+    else if (screens[index] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        capEnd = index + 1;
+        break;
+      }
+    }
+  }
+  const capRule = tight(screens.slice(capStart, capEnd));
+  expect(capRule, "the cap rule paints the full group").toContain(
+    "display:inline-flex;",
+  );
+  for (const selector of [
+    ".register-row-action-compact",
+    ".register-more-button",
+  ]) {
+    expect(capRule, `the cap rule hides ${selector}`).toContain(selector);
+  }
+  for (const size of ["115", "120", "125", "130", "135", "140", "145", "150"]) {
+    expect(
+      capRule,
+      `the cap rule stands down above 110 percent text, at ${size}`,
+    ).toContain(`[data-text-size="${size}"]`);
+  }
 });

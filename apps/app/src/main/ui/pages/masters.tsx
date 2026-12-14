@@ -891,7 +891,7 @@ export function MastersPage() {
                     />
                   </DelayedSkeleton>
                 ) : firstPage?.total === 0 ? (
-                  <Empty className="m-3 border-0 md:m-4">
+                  <Empty className="register-empty">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <BookOpen aria-hidden />

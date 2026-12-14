@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
@@ -92,6 +93,179 @@ export function createOverlaySheet<Sheet>(
   }
 
   return { parse, withSheet };
+}
+
+/**
+ * One scroll offset per work layer, keyed by the layer's own href.
+ *
+ * The phone column and a wide work tab pane are two different scroll boxes,
+ * so a window crossing 768 pixels renders a fresh, empty one and the same page
+ * would jump back to its top. This store outlives both boxes: it keeps the
+ * offset the layer was last scrolled to, and the handoff below reapplies it to
+ * whichever box the new presentation paints. Module scope is deliberate, since
+ * the page itself remounts into the other box.
+ */
+const layerScrollOffsets = new Map<string, number>();
+
+/** Frames the handoff keeps reapplying an offset while the new box grows. */
+const SCROLL_HANDOFF_FRAMES = 40;
+
+/** Records where a layer was last scrolled to, for the handoff below. */
+export function rememberWorkLayerScroll(key: string, top: number) {
+  layerScrollOffsets.set(key, top);
+}
+
+/** The offset kept for a layer, or null when that layer has none. */
+export function workLayerScrollOffset(key: string): number | null {
+  return layerScrollOffsets.get(key) ?? null;
+}
+
+/**
+ * Forgets every stored offset. An offset belongs to the session that scrolled
+ * it, so a sign-out, a fresh sign-in and an account or permission change wipe
+ * it with the page caches, and the shell calls it again for a company switch.
+ */
+export function clearWorkLayerScrollOffsets() {
+  layerScrollOffsets.clear();
+}
+
+// The map is one of the page caches: `invalidateDataCaches()` runs on logout,
+// on a 401 and on any account or permission change, so no offset can outlive
+// the account that scrolled it.
+registerDataCache(clearWorkLayerScrollOffsets);
+
+/**
+ * Applies an offset to a scroll box and keeps trying for a few frames: a pane
+ * that mounts with a skeleton has no room for the offset yet, and the content
+ * arrives after the first paint. A pointer, wheel or key cancels the attempts,
+ * so the handoff never fights the person scrolling. Returns its own cancel.
+ *
+ * A restore belongs to the layer that asked for it: the box it writes is the
+ * one box the shell reuses for every page, so a navigation during the window
+ * would otherwise pin the new page at the old offset. `currentKey` is the key
+ * the handoff is tracking now, and a different one ends the attempts.
+ *
+ * Exported for its unit test, which drives it with a fake box.
+ */
+export function restoreLayerScroll(
+  element: HTMLElement,
+  target: number,
+  currentKey: () => string,
+) {
+  const startedFor = currentKey();
+  let frame = 0;
+  let attempts = 0;
+  const stop = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    for (const type of ["pointerdown", "wheel", "touchstart", "keydown"])
+      element.removeEventListener(type, stop, true);
+  };
+  const step = () => {
+    frame = 0;
+    if (!element.isConnected || currentKey() !== startedFor) {
+      stop();
+      return;
+    }
+    const max = element.scrollHeight - element.clientHeight;
+    const wanted = Math.min(target, Math.max(0, max));
+    if (element.scrollTop !== wanted) element.scrollTop = wanted;
+    attempts += 1;
+    if (wanted >= target || attempts >= SCROLL_HANDOFF_FRAMES) {
+      stop();
+      return;
+    }
+    frame = requestAnimationFrame(step);
+  };
+  for (const type of ["pointerdown", "wheel", "touchstart", "keydown"])
+    element.addEventListener(type, stop, true);
+  step();
+  return stop;
+}
+
+/**
+ * Carries the open layer's scroll offset across a presentation swap.
+ *
+ * `presentation` names the layout that paints the scroll box and `layerKey`
+ * the layer inside it (its href, so an open task keeps its own offset). While
+ * the box stays the same this only records where it has scrolled to; when the
+ * layout swaps it for the other presentation's box, the recorded offset is
+ * reapplied there, clamped to that box's own maximum.
+ */
+export function useWorkLayerScrollHandoff(
+  presentation: string,
+  layerKey: string,
+  resolveScroller: () => HTMLElement | null,
+) {
+  const resolver = useRef(resolveScroller);
+  resolver.current = resolveScroller;
+  const keyRef = useRef(layerKey);
+  keyRef.current = layerKey;
+  /** The box whose scroll is being recorded, with its listener and restore. */
+  const listening = useRef<{
+    element: HTMLElement;
+    record: () => void;
+    cancel: () => void;
+  } | null>(null);
+  /**
+   * The presentation the recorded box belongs to. It survives a commit where
+   * no box is painted yet, so a wide pane that mounts one render later still
+   * knows the phone column just handed over to it.
+   */
+  const applied = useRef("");
+  // No dependency list: the wide work tab pane is painted by a child that can
+  // mount a render after the presentation flips, so the handoff looks again on
+  // every commit and leaves after one query while the box stays the same.
+  useLayoutEffect(() => {
+    const element = resolver.current();
+    const last = listening.current;
+    if (last?.element !== element) {
+      if (last) {
+        last.element.removeEventListener("scroll", last.record);
+        last.cancel();
+        listening.current = null;
+      }
+      if (!element) return;
+      const record = () => {
+        // The swap empties the outgoing box in the same commit and clamps its
+        // offset to zero, and that scroll event would overwrite the offset
+        // being handed over. A box with nothing to scroll has no offset worth
+        // keeping, so its events are ignored.
+        if (!element.isConnected) return;
+        if (element.scrollHeight <= element.clientHeight + 1) return;
+        rememberWorkLayerScroll(keyRef.current, element.scrollTop);
+      };
+      element.addEventListener("scroll", record, { passive: true });
+      listening.current = { element, record, cancel: () => {} };
+    }
+    const current = listening.current;
+    if (!current) return;
+    const swapped = applied.current !== "" && applied.current !== presentation;
+    applied.current = presentation;
+    if (!swapped) return;
+    const remembered = workLayerScrollOffset(keyRef.current) ?? 0;
+    // A box that has never held this layer keeps its native resting offset, so
+    // a first visit is untouched; only a swap hands an offset across.
+    if (remembered > 0) {
+      current.cancel();
+      current.cancel = restoreLayerScroll(
+        element,
+        remembered,
+        () => keyRef.current,
+      );
+    }
+  });
+  // A listener must never outlive the shell that attached it.
+  useLayoutEffect(
+    () => () => {
+      const last = listening.current;
+      if (!last) return;
+      last.element.removeEventListener("scroll", last.record);
+      last.cancel();
+      listening.current = null;
+    },
+    [],
+  );
 }
 
 /**

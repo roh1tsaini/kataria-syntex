@@ -25,7 +25,11 @@ const SCRIM = {
 type Kind = keyof typeof SURFACE;
 type Mode = "enter" | "exit";
 
-type TransitionTiming = { property: string; duration: number };
+type TransitionTiming = {
+  property: string;
+  duration: number;
+  easing: string;
+};
 type Timings = { surface: TransitionTiming[]; scrim: TransitionTiming[] };
 
 type Frame = {
@@ -81,6 +85,7 @@ async function beginTransition(
                 ? animation.transitionProperty
                 : animation.id || "other",
             duration: typeof active === "number" ? active : 0,
+            easing: String(animation.effect?.getTiming().easing ?? ""),
           };
         };
         for (const animation of [...surfaceAnimations, ...scrimAnimations]) {
@@ -361,10 +366,13 @@ test.describe("phone action sheets", () => {
       expect(last.opacity).toBeLessThan(0.01);
       expect(last.scrimBlur).toMatch(/^blur\(/);
 
+      // A tall island leaves on the sheet's own longer exit, on both the
+      // surface and the scrim, so it clears the screen before the portal
+      // unmounts.
       expect(timings.surface.map((entry) => entry.duration)).toEqual([
-        120, 120,
+        170, 170,
       ]);
-      expect(timings.scrim.map((entry) => entry.duration)).toEqual([120]);
+      expect(timings.scrim.map((entry) => entry.duration)).toEqual([170]);
     });
 
     test(`${kind} sheet takes taps while it travels`, async ({ page }) => {
@@ -469,7 +477,7 @@ test.describe("phone action sheets", () => {
     await page.goto("/tests/ui/fixtures/overlays.html?kind=sheet");
     const timings = await beginTransition(page, "sheet", "exit");
     const rest = await measure(page, "sheet", 0, timings);
-    // A quarter into the real 120ms exit: the island is still on the page and
+    // A quarter into the real 170ms exit: the island is still on the page and
     // already travelling, which is the frame a second tap lands on.
     const mid = await measure(page, "sheet", 0.25, timings);
     expect(mid.opacity).toBeGreaterThan(0);
@@ -556,15 +564,26 @@ test.describe("wide dialogs and anchored menus", () => {
   test.skip(({ isMobile }) => Boolean(isMobile), "Wide presentation");
 
   for (const kind of ["form", "alert"] as const) {
-    test(`wide ${kind} dialog keeps its own rise and scale`, async ({
+    test(`wide ${kind} dialog settles on the one dialog step`, async ({
       page,
     }) => {
       await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
       const timings = await beginTransition(page, kind, "enter");
       const first = await measure(page, kind, 0, timings);
-      expect(first.scale).toBeCloseTo(0.98, 2);
-      expect(first.translateY).toBeCloseTo(8, 1);
+      // A wide alert dialog is a centered card like a wide form dialog, so both
+      // take the dialog step design.md Section 3.2 states: 6px up from a 0.96
+      // scale over 200ms on the surface curve, never the overlay step.
+      expect(first.scale).toBeCloseTo(0.96, 2);
+      expect(first.translateY).toBeCloseTo(6, 1);
       expect(await page.locator("[data-sheet-surface]").count()).toBe(0);
+      expect(
+        timings.surface
+          .map(({ property, duration }) => `${property}:${duration}`)
+          .sort(),
+      ).toEqual(["opacity:200", "transform:200"]);
+      for (const { easing } of timings.surface)
+        expect(easing).toBe("cubic-bezier(0.32, 0.72, 0, 1)");
+      // The scrim keeps the shared overlay entrance behind the card.
       expect(timings.scrim.map((entry) => entry.duration)).toEqual([180]);
     });
   }

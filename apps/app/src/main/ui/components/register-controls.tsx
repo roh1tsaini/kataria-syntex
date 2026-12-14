@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -83,6 +84,67 @@ export type RegisterSortOption<Key extends string> = {
   label: string;
   sort: RegisterSort<Key>;
 };
+
+/**
+ * The direction pairs the sort labels speak: a text, lot or code field reads
+ * A to Z and back, a weight high to low, a date newest first, a due date its
+ * earliest date and latest date, and a queue of work its own count.
+ *
+ * The opposite of a label is read from its ending, so one label may close only
+ * one pair: two pairs that both ended in "latest first" resolved to whichever
+ * was written first, which turned "Due date: latest first" back into
+ * "soonest first". A due date owns "latest first"; a queue of work ends at
+ * "furthest first". `design-overhaul.contract.test.ts` holds that apart.
+ */
+export const SORT_LABEL_PAIRS: readonly (readonly [string, string])[] = [
+  ["A to Z", "Z to A"],
+  ["high to low", "low to high"],
+  ["newest first", "oldest first"],
+  ["earliest first", "latest first"],
+  ["soonest first", "furthest first"],
+  ["most first", "fewest first"],
+];
+
+/**
+ * The label the opposite direction reads, or `null` when a label does not
+ * follow the shared grammar. A register that declares one direction still
+ * offers the other through this, so toggling a column header never leaves the
+ * picker showing no label at all.
+ */
+export function oppositeSortLabel(label: string): string | null {
+  for (const [first, second] of SORT_LABEL_PAIRS) {
+    if (label.endsWith(first))
+      return `${label.slice(0, -first.length)}${second}`;
+    if (label.endsWith(second))
+      return `${label.slice(0, -second.length)}${first}`;
+  }
+  return null;
+}
+
+/**
+ * Every declared sort, plus the direction it left out. Declared options keep
+ * their own order, so the register's default sort stays first; a synthesized
+ * opposite sits directly after its sibling.
+ */
+export function completeSortOptions<Key extends string>(
+  options: readonly RegisterSortOption<Key>[],
+): RegisterSortOption<Key>[] {
+  const known = new Set(
+    options.map((option) => `${option.sort.key}:${option.sort.direction}`),
+  );
+  const completed: RegisterSortOption<Key>[] = [];
+  for (const option of options) {
+    completed.push(option);
+    const direction = option.sort.direction === "asc" ? "desc" : "asc";
+    const value = `${option.sort.key}:${direction}`;
+    if (known.has(value)) continue;
+    const label = oppositeSortLabel(option.label);
+    if (label === null) continue;
+    known.add(value);
+    completed.push({ label, sort: { key: option.sort.key, direction } });
+  }
+  return completed;
+}
 
 export function RegisterFilterField<Value extends string>({
   label,
@@ -363,22 +425,38 @@ export function RegisterToolbar<Key extends string>({
   // A register whose counts have not arrived is still loading, so the toolbar
   // never unmounts for the wait and pops back in when the data lands.
   const pending = loading || (total === undefined && count === undefined);
-  // Criteria keep the controls in place even when nothing matches them.
-  const enabled =
-    pending ||
-    (total !== undefined && total > 0) ||
-    filters.length > 0 ||
-    search.length > 0;
+  // No records and no criteria: the controls stay in place to be read, and
+  // every one of them states that it cannot act yet.
+  const idle =
+    !pending && total === 0 && filters.length === 0 && search.length === 0;
+  const controlsDisabled = pending || idle;
   const sortValue = `${sort.key}:${sort.direction}`;
   const needSortControls = !phone || filtersMounted;
+  // Both directions of every declared sort: a blank label in the picker is a
+  // dead control, so the picker never lacks the one the current sort reads.
+  const completeSorts = useMemo(
+    () => completeSortOptions(sortOptions),
+    [sortOptions],
+  );
   const sortItems = needSortControls
-    ? sortOptions.map((option) => ({
+    ? completeSorts.map((option) => ({
         value: `${option.sort.key}:${option.sort.direction}`,
         label: option.label,
       }))
     : [];
+  // One width for the sort control, that of its longest option label in this
+  // register, so choosing a sort never widens the control, wraps the toolbar
+  // onto another line and moves the table down. The count is all the
+  // stylesheet needs: screens.css turns characters into `ch` at the trigger's
+  // own font size, beside the trigger's icons, gaps and padding.
+  const sortLabelChars = sortItems.reduce(
+    (longest, item) => Math.max(longest, item.label.length),
+    0,
+  );
   const changeSort = (value: string | null) => {
-    const option = sortOptions.find(
+    // The list the picker draws from, so a direction it synthesized is
+    // reachable as well as the declared ones.
+    const option = completeSorts.find(
       (item) => `${item.sort.key}:${item.sort.direction}` === value,
     );
     if (option) onSortChange(option.sort);
@@ -407,7 +485,7 @@ export function RegisterToolbar<Key extends string>({
     <Button
       variant="outline"
       className="register-filter-button"
-      disabled={pending}
+      disabled={controlsDisabled}
       data-active={filters.length > 0 || undefined}
       aria-label={
         filters.length ? `${filterName}, ${filters.length} active` : filterName
@@ -538,143 +616,145 @@ export function RegisterToolbar<Key extends string>({
         /* Phone pairs the compact Filter or Sort button with the heading when
            the register has no view switch, so no half-empty toolbar row sits
            above the list. A register with one shares the row below instead. */
-        trailing={phone && !viewControl && enabled ? filterButton : undefined}
+        trailing={phone && !viewControl ? filterButton : undefined}
       />
-      {enabled && (
-        <>
-          {phone ? (
-            <>
-              {/* A register with a view switch gives its first phone control a
-                  row of its own under the heading: the switch at the start
-                  edge and the Filter or Sort button at the end. */}
-              {viewControl && (
-                <div
-                  className="register-toolbar"
-                  data-loading={pending || undefined}
-                  aria-busy={pending || undefined}
-                >
-                  {viewControl}
-                  {filterButton}
-                </div>
-              )}
-              {filtersMounted && (
-                <FieldActionSheet
-                  open={filtersOpen}
-                  onOpenChange={setFiltersOpen}
-                  onOpenChangeComplete={(next) => {
-                    if (!next && !pendingFiltersOpen.current)
-                      setFiltersMounted(false);
-                  }}
-                  title={filterName}
-                >
-                  {filterContent}
-                </FieldActionSheet>
-              )}
-            </>
-          ) : (
-            <div
-              className="register-toolbar"
-              data-loading={pending || undefined}
-              aria-busy={pending || undefined}
-            >
-              <InputGroup className="register-search" role="search">
-                <InputGroupAddon align="inline-start">
-                  <Search aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label={searchLabel}
-                  placeholder={placeholder}
-                  value={search}
-                  onChange={(event) => onSearchChange(event.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={pending}
-                />
-                {search.length > 0 && (
-                  <InputGroupButton
-                    size="icon-sm"
-                    shape="circle"
-                    className="ui-search-clear"
-                    aria-label="Clear search"
-                    onClick={() => onSearchChange("")}
-                  >
-                    <X aria-hidden />
-                  </InputGroupButton>
-                )}
-              </InputGroup>
-              {children && (
-                <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-                  <PopoverTrigger render={filterButton} />
-                  <PopoverContent
-                    align="end"
-                    collisionPadding={12}
-                    className="register-filter-popover"
-                  >
-                    <PopoverTitle>Filter records</PopoverTitle>
-                    <div
-                      ref={filterScrollRef}
-                      className="ui-popup-scroll scroll-edge-fade-y"
-                    >
-                      {filterContent}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              )}
-              <Select
-                value={sortValue}
-                items={sortItems}
-                onValueChange={changeSort}
-                sheetTitle="Sort records"
-                disabled={pending}
+      <>
+        {phone ? (
+          <>
+            {/* A register with a view switch gives its first phone control a
+                row of its own under the heading: the switch at the start
+                edge and the Filter or Sort button at the end. */}
+            {viewControl && (
+              <div
+                className="register-toolbar"
+                data-loading={pending || undefined}
+                aria-busy={pending || undefined}
               >
-                <SelectTrigger
-                  className="register-sort-picker"
-                  aria-label="Sort records"
-                  layout="content"
+                {viewControl}
+                {filterButton}
+              </div>
+            )}
+            {filtersMounted && (
+              <FieldActionSheet
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                onOpenChangeComplete={(next) => {
+                  if (!next && !pendingFiltersOpen.current)
+                    setFiltersMounted(false);
+                }}
+                title={filterName}
+              >
+                {filterContent}
+              </FieldActionSheet>
+            )}
+          </>
+        ) : (
+          <div
+            className="register-toolbar"
+            data-loading={pending || undefined}
+            aria-busy={pending || undefined}
+            style={{ "--register-sort-ch": sortLabelChars } as CSSProperties}
+          >
+            <InputGroup className="register-search" role="search">
+              <InputGroupAddon align="inline-start">
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label={searchLabel}
+                placeholder={placeholder}
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={controlsDisabled}
+              />
+              {search.length > 0 && (
+                <InputGroupButton
+                  size="icon-sm"
+                  shape="circle"
+                  className="ui-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => onSearchChange("")}
                 >
-                  <ArrowDownUp
-                    className="size-(--icon-size) text-muted-foreground"
-                    aria-hidden
-                  />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  {sortChoices}
-                </SelectContent>
-              </Select>
-              {viewControl}
-            </div>
-          )}
-          {filters.length > 0 && (
-            <div
-              className="register-filter-chips"
-              ref={chipsRef}
-              role="group"
-              aria-label="Active filters"
-            >
-              {filters.map((filter) => (
-                <RegisterFilterChip
-                  key={filter.key}
-                  chipKey={filter.key}
-                  label={filter.label}
-                  onRemove={filter.onRemove}
-                />
-              ))}
-              {count !== 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-filter-chip="__clear_all__"
-                  onClick={onClearAll}
-                >
-                  Clear all
-                </Button>
+                  <X aria-hidden />
+                </InputGroupButton>
               )}
-            </div>
-          )}
-        </>
-      )}
+            </InputGroup>
+            {children && (
+              <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+                <PopoverTrigger render={filterButton} />
+                <PopoverContent
+                  align="end"
+                  collisionPadding={12}
+                  className="register-filter-popover"
+                >
+                  <PopoverTitle>Filter records</PopoverTitle>
+                  <div
+                    ref={filterScrollRef}
+                    className="ui-popup-scroll scroll-edge-fade-y"
+                  >
+                    {filterContent}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+            <Select
+              value={sortValue}
+              items={sortItems}
+              onValueChange={changeSort}
+              sheetTitle="Sort records"
+              disabled={controlsDisabled}
+            >
+              <SelectTrigger
+                className="register-sort-picker"
+                aria-label="Sort records"
+                layout="content"
+              >
+                <ArrowDownUp
+                  className="size-(--icon-size) text-muted-foreground"
+                  aria-hidden
+                />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                alignItemWithTrigger={false}
+                className="register-sort-menu"
+              >
+                {sortChoices}
+              </SelectContent>
+            </Select>
+            {viewControl}
+          </div>
+        )}
+        {filters.length > 0 && (
+          <div
+            className="register-filter-chips"
+            ref={chipsRef}
+            role="group"
+            aria-label="Active filters"
+          >
+            {filters.map((filter) => (
+              <RegisterFilterChip
+                key={filter.key}
+                chipKey={filter.key}
+                label={filter.label}
+                onRemove={filter.onRemove}
+              />
+            ))}
+            {count !== 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                data-filter-chip="__clear_all__"
+                onClick={onClearAll}
+              >
+                Clear all
+              </Button>
+            )}
+          </div>
+        )}
+      </>
     </div>
   );
 }
@@ -873,7 +953,7 @@ export function RegisterNoMatches({
   description?: string;
 }) {
   return (
-    <Empty className="m-3 border-0 md:m-4">
+    <Empty className="register-empty">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <SearchX aria-hidden />

@@ -66,7 +66,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: var(--surface-padding) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4);
 }
 
 .register-summary .metric + .metric {
@@ -85,7 +85,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-unit);
-  margin-top: var(--space-inline);
+  margin-top: var(--space-1);
   font-family: var(--font-sans);
   font-size: var(--text-title);
   font-weight: 600;
@@ -105,34 +105,102 @@
   white-space: nowrap;
 }
 
+/* The placeholder bar centres on the figure's line instead of
+ * baseline-aligning its own 1lh box: a bar's baseline is its bottom edge, so
+ * aligning it to the figure's baseline would grow the row a few pixels while
+ * the figures load and shrink it again as they land. */
+.metric-strip .metric-value .ui-skeleton {
+  align-self: center;
+}
+
 .register-summary .metric-unit {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-weight: 400;
 }
 
+/* A wide note holds one line beside its figure, so a tile never grows taller
+ * than its neighbours. MetricStrip measures that line and moves every note
+ * onto the strip's own notes row when one does not fit, so a note is never cut
+ * with an ellipsis; the title attribute keeps the full text on hover. */
 .register-summary .metric-detail {
   margin-top: var(--space-unit);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: var(--leading-body);
-  /* Wide keeps every tile's note at one line, so a long note at the 768px
-     step never wraps the tile taller than its neighbours; the full text
-     stays on hover through the title attribute. */
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Wide strips keep one note line even when no tile has a note, so every
- * register starts its heading at the same height. The placeholder is blank
- * and has empty alternative text, so nothing is read aloud. */
+/* Wide tiles keep the note on the figure's own line, opposite it, so a note
+ * never grows a tile or the strip: the summary keeps one fixed height and the
+ * heading under it holds its place whether a note arrives with the data or
+ * not. A note too long for that seat is never cut to an ellipsis: MetricStrip
+ * measures the line, and states `data-notes="row"` so the notes gather on one
+ * quiet line under the figures, where a phone strip shows them too. */
 @media (width >= 768px) {
-  .register-summary .metric:not(:has(.metric-detail))::after {
-    content: "\00a0" / "";
-    margin-top: var(--space-unit);
+  .register-summary .metric {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    /* Bottom edges, not baselines: a placeholder bar's baseline is its own
+       bottom edge, so a baseline row would grow the tile while the figures
+       load and shrink it again as they land. */
+    align-items: end;
+    column-gap: var(--space-2);
+  }
+
+  .register-summary .metric-label {
+    grid-area: 1 / 1 / 2 / 3;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .register-summary .metric-value {
+    grid-area: 2 / 1;
+    min-width: 0;
+  }
+
+  .register-summary .metric-detail {
+    grid-area: 2 / 2;
+    min-width: 0;
+    margin-top: 0;
+    text-align: end;
+  }
+
+  /* The fallback reads as one caption of the whole grid: the tile drops its
+   * own note seat and the figure takes the full width of the tile. The tile
+   * then carries a wide inset above the label and a narrow one below the
+   * figure, which the reserved line on its own line balances: a strip of the
+   * same height whether a note lands or not, and no blank band at its foot. */
+  .register-summary[data-notes="row"] .metric {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-7) var(--space-1);
+  }
+
+  .register-summary[data-notes="row"] .metric-detail {
+    display: none;
+  }
+
+  /* The line keeps only its own text and padding, so the reserved seat reads
+   * as the card's padding below the figures instead of a gap under them. */
+  .register-summary[data-notes="row"]
+    :is(.metric-strip-notes, .metric-strip-notes-empty) {
+    display: flex;
+    align-items: center;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-4);
+    border-top: var(--border-w) solid var(--border);
+    color: var(--muted-foreground);
     font-size: var(--text-meta);
     line-height: var(--leading-body);
+  }
+
+  /* The reserved line keeps its place without showing anything, so a strip
+   * whose notes arrive with the data lands at the height it loaded at. */
+  .register-summary[data-notes="row"] .metric-strip-notes-empty {
+    visibility: hidden;
   }
 }
 
@@ -185,6 +253,7 @@
 /* Divider for lines inside one record (card footers, table rows); the
  * stronger --border still separates whole surfaces and records. Strong
  * border and app contrast settings raise --divider-mix to a full line. */
+.register-summary,
 .ui-register,
 .register-loading {
   --register-divider: color-mix(
@@ -272,6 +341,7 @@
 .register-record-secondary {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
+  font-variant-numeric: normal;
   line-height: var(--leading-body);
 }
 
@@ -299,7 +369,7 @@
 .register-badges [data-slot="badge"],
 .receipt-status [data-slot="badge"] {
   border: var(--border-w) solid
-    color-mix(in srgb, currentColor 16%, transparent);
+    color-mix(in srgb, currentColor var(--badge-border-mix, 28%), transparent);
   border-radius: var(--shape-sm);
   padding: var(--space-0-5) var(--space-1-5);
   background-clip: padding-box;
@@ -376,56 +446,74 @@
   margin-inline-start: auto;
 }
 
-/* A record's actions stay on one line in a table, so Send, Stock and History
- * never break into a ragged second row. A table too narrow to hold them
- * scrolls sideways instead. */
+/* A record's actions keep one line wherever the table can hold them, so the
+ * column asks for exactly that width and a table narrower than its content
+ * scrolls under the pinned column instead of breaking the group into a ragged
+ * second row. */
 .data-table .register-row-actions {
   flex-wrap: nowrap;
 }
 
-/* Ghost actions rest quietly and strengthen with the row, then fill on their
- * own hover and keyboard focus. */
-.data-table .register-row-actions > .ui-button {
-  min-height: var(--touch-min);
-  padding-inline: var(--space-2);
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  white-space: nowrap;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
+/* Wide row actions are compact pills, the way a Linear or Stripe table states
+ * them: a quiet hairline at rest that steps to the hover edge and fill with the
+ * row, then fills on its own hover and keyboard focus. One set serves every
+ * wide frame that shows a row's actions, from a register table to a supplier
+ * ledger; phone keeps the labelled secondary pill its cards use. */
+@media (width >= 768px) {
+  .register-row-actions > .ui-button {
+    min-height: 30px;
+    padding-inline: var(--space-2-5);
+    border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+    background: transparent;
+    box-shadow: none;
+    color: var(--muted-foreground);
+    font-size: var(--text-meta);
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      scale var(--duration-fast) var(--ease-out);
+  }
 
-.data-table tr:focus-within .register-row-actions > .ui-button {
-  color: var(--foreground);
-}
+  /* A hybrid laptop reports a fine pointer while its own screen is touched, so
+     a coarse pointer anywhere keeps the full touch minimum. */
+  @media (pointer: coarse), (any-pointer: coarse) {
+    .register-row-actions > .ui-button {
+      min-height: var(--touch-min);
+    }
+  }
 
-@media (hover: hover) {
-  .data-table tr:hover .register-row-actions > .ui-button {
+  .data-table tr:focus-within .register-row-actions > .ui-button {
+    border-color: var(--control-border-hover);
     color: var(--foreground);
   }
-}
 
-.data-table .register-row-actions > .ui-button:focus-visible {
-  background: var(--muted);
-  color: var(--foreground);
-}
-
-@media (hover: hover) {
-  .data-table .register-row-actions > .ui-button:hover {
+  .register-row-actions > .ui-button:focus-visible {
+    border-color: var(--control-border);
     background: var(--muted);
     color: var(--foreground);
   }
-}
 
-/* Pressing matches Button variant="ghost". */
-.data-table .register-row-actions > .ui-button:active {
-  background: var(--secondary-hover);
-  color: var(--foreground);
+  /* Pressing matches Button variant="ghost". */
+  .register-row-actions > .ui-button:active {
+    border-color: var(--control-border-hover);
+    background: var(--secondary-hover);
+    color: var(--foreground);
+  }
+
+  @media (hover: hover) {
+    .data-table tr:hover .register-row-actions > .ui-button {
+      border-color: var(--control-border-hover);
+      color: var(--foreground);
+    }
+
+    .register-row-actions > .ui-button:hover {
+      border-color: var(--control-border-hover);
+      background: var(--surface-hover);
+      color: var(--foreground);
+    }
+  }
 }
 
 .query-more {
@@ -469,6 +557,23 @@
 
 .register-loading {
   min-width: 0;
+}
+
+/* An empty register state fills the card it sits in: the card already draws
+ * the surface and its edge, so the empty block adds only the card's own inset,
+ * tighter on phone and roomier on wide layouts. The width is taken from the
+ * card rather than stated at 100 percent, so the block keeps equal margins on
+ * both sides and its content stays centred on the card's centre line. */
+.register-empty {
+  inline-size: auto;
+  margin: var(--space-3);
+  border: 0;
+}
+
+@media (width >= 768px) {
+  .register-empty {
+    margin: var(--space-4);
+  }
 }
 
 /* Floor for a register card whose rows are still behind the loading delay:
@@ -534,7 +639,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
   line-height: var(--leading-heading);
 }
 
@@ -588,6 +693,21 @@
 /* Inset the visible pill while keeping the entire segment clickable. */
 .segmented-choice [data-slot="sliding-choice-indicator"] {
   inset-block: var(--space-unit);
+}
+
+/* Forced colors drops the sliding thumb's own fill, so the chosen segment
+ * states itself with the system highlight pair instead of leaving a thin
+ * outline as the only sign of which one is pressed. The thumb steps aside
+ * there, and the group's outline stays as the segment's own edge. */
+@media (forced-colors: active) {
+  .segmented-choice > [data-choice-item][aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .segmented-choice [data-slot="sliding-choice-indicator"] {
+    display: none;
+  }
 }
 
 /* Section switchers: chip row for sibling lists on a page (Job work tabs,
@@ -647,10 +767,13 @@
   [aria-selected="true"],
   [aria-pressed="true"]
 ) {
-  border-color: var(--chip-active-border);
-  background: var(--accent);
-  color: var(--accent-foreground);
-  font-weight: 500;
+  /* Selection is a filled primary capsule. A faint accent tint alone left a
+     chosen tab reading as a slightly different hue from its neighbours, so
+     the fill, its ink and the border now state the choice outright. */
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
 }
 
 @media (hover: hover) {
@@ -659,8 +782,9 @@
       [aria-selected="true"],
       [aria-pressed="true"]
     ):hover {
-    background: color-mix(in srgb, var(--accent), var(--foreground) 6%);
-    color: var(--accent-foreground);
+    border-color: var(--primary-hover);
+    background: var(--primary-hover);
+    color: var(--primary-foreground);
   }
 }
 
@@ -669,8 +793,9 @@
     [aria-selected="true"],
     [aria-pressed="true"]
   ):active {
-  background: color-mix(in srgb, var(--accent), var(--foreground) 12%);
-  color: var(--accent-foreground);
+  border-color: var(--primary-active);
+  background: var(--primary-active);
+  color: var(--primary-foreground);
 }
 
 /* A chip's count wears the same muted pill as `CountPill` (register-chrome),
@@ -695,8 +820,11 @@
     [aria-pressed="true"]
   )
   .section-chip-count {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-  color: var(--accent-foreground);
+  /* The count rides the filled capsule on a darker step of the selected ink
+     over the primary fill, so the figure keeps at least 6.45:1 in every light
+     skin and 7.93:1 in every dark one instead of dissolving into the wash. */
+  background: color-mix(in srgb, var(--foreground) 16%, var(--primary));
+  color: var(--primary-foreground);
 }
 
 @media (forced-colors: active) {
@@ -781,21 +909,46 @@
   display: none;
 }
 
+/* A toolbar whose filters are narrowing the list says so with the selected
+   tint, so it never reads as the same resting outline as an unused button. */
 .register-filter-button[data-active] {
-  border-color: var(--primary);
-  color: var(--primary);
+  border-color: var(--chip-active-border);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/* One width for the sort control, that of its longest option label in this
+ * register: RegisterToolbar states the label's character count on its toolbar,
+ * and the value slot reserves that many `ch` at its own font size, so the
+ * trigger's own content sizing takes the longest label's width and choosing a
+ * longer sort never widens the control, wraps the toolbar and moves the table
+ * down. Measured at the trigger's 15px Inter, one character of these labels
+ * runs 0.72 to 0.84 `ch`, so 0.85 leaves the longest label's line unbroken. A
+ * toolbar that states no count, such as the route skeleton's, keeps its own
+ * natural width. */
+.register-sort-picker [data-slot="select-value"] {
+  min-width: calc(var(--register-sort-ch, 14) * 0.85 * 1ch);
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .register-sort-picker {
   max-width: 100%;
 }
 
-.register-sort-picker [data-slot="select-value"] {
-  min-width: 0;
-  justify-content: flex-start;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
+/* The width above lands on a fraction of a pixel, and the popup's own anchor
+ * width arrives rounded down, so the sort list measured 0.188px narrower than
+ * the control it hangs from. One pixel more keeps the list at least as wide as
+ * its trigger at every width, which is what makes it read as that control's
+ * list. The popup is portalled out of the toolbar, so it states its own class
+ * from `register-controls.tsx` instead of being found through the open
+ * trigger: a `body:has()` would re-check the whole document on every DOM
+ * change. Only the register's sort picker carries it, so no other select
+ * popup takes the extra pixel. */
+[data-slot="select-content"].register-sort-menu {
+  min-inline-size: calc(var(--anchor-width, 0px) + 1px);
 }
 
 /* The List/Board choice belongs to the toolbar, not a second presentation bar. */
@@ -896,6 +1049,17 @@
   border-top: 0;
 }
 
+/* The scroll-to-load trigger at each end of the list. It holds one real pixel
+   of height: a zero-height target intersects with an empty rect, so an
+   observer that outlives its first frame never reports it entering the scroll
+   end and the next page is never requested. The row is transparent and takes
+   no tap, so it draws nothing at rest. */
+.register-edge-sentinel {
+  inline-size: 100%;
+  block-size: 1px;
+  pointer-events: none;
+}
+
 .register-virtual-list {
   position: relative;
   contain: layout style;
@@ -964,11 +1128,27 @@
   line-height: var(--leading-body);
 }
 
+/* Dark mode: --muted sits too close to --card to separate the header band, so
+ * step the header surface cleanly toward --foreground while keeping >= 4.5:1
+ * contrast for --muted-foreground across all five dark skins and contrast levels. */
+.dark .data-table {
+  --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
+}
+
 /* Every register frame that paints a card surface takes the shared surface
  * edge, which dark skins draw as a faint top highlight. Boards reset it and
  * sit on the page background instead. */
 .ui-register {
   box-shadow: var(--surface-edge);
+}
+
+/* The pinned identity column's measured width, written by RegisterTable onto
+ * the table scroller. It does not inherit, so a layout pass that refreshes it
+ * never restyles the rows mounted beneath it. */
+@property --register-identity-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 11rem;
 }
 
 /* Wide tables sit in one quiet framed container with the summary's corners.
@@ -982,30 +1162,35 @@
 /* The page scrolls the rows and the header sticks to the top of the page.
  * A table that fits is clipped rather than scrolled, so sticking works; a
  * wider one scrolls sideways and its header follows the page through a
- * scroll-linked timeline. RegisterTable sets data-overflow and the travel. */
+ * scroll-linked timeline. RegisterTable sets data-overflow and the travel.
+ * A register table feathers no edge of its own: its pinned identity and action
+ * columns mark both cut edges with their own shade strips. */
 .register-table-scroll {
   container: register-table / inline-size;
   contain: layout style;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   overflow-anchor: none;
+  /* A table that overflows keeps a slim, visible rail instead of no cue at
+     all, so the sideways travel is discoverable at 768px and 1024px. */
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 24%, transparent)
+    transparent;
   view-timeline: --register-table block;
-  /* Keyboard focus scrolls clear of the sticky identity column. */
-  scroll-padding-inline-start: 10rem;
+  /* Keyboard focus scrolls clear of both pinned columns, whose widths
+     RegisterTable measures onto this scroller. The trailing room is the action
+     column plus the shade strip it casts on its inner edge, so a cell in a
+     travelling column lands clear of the column and of its strip. */
+  scroll-padding-inline-start: calc(
+    var(--register-identity-w, 11rem) + var(--space-inline)
+  );
+  scroll-padding-inline-end: calc(
+    var(--register-actions-w, 0px) + var(--space-3)
+  );
 }
 
 .register-table-scroll[data-overflow="fit"] {
   overflow-x: clip;
-}
-
-/* The shared fade owns the end band, and this table keeps the identity
- * column's own focus clearance at the start: the sticky column and its shade
- * already read as the leading edge, so no band feathers it. Two classes, so
- * this rule outranks the shared one-class rule whatever order the stylesheets
- * load in. */
-.register-table-scroll.scroll-edge-fade-x {
-  scroll-padding-inline: 10rem var(--scroll-fade-size, 20px);
 }
 
 .register-table-scroll:focus-visible {
@@ -1015,7 +1200,7 @@
 
 .register-table-scroll thead {
   position: sticky;
-  z-index: 3;
+  z-index: calc(var(--z-base) + 2);
   inset-block-start: 0;
   background: var(--card);
 }
@@ -1025,6 +1210,21 @@
   scroll-margin-block-start: max(
     var(--table-head-h),
     calc(2lh + var(--space-inline))
+  );
+}
+
+/* A focused control inside a travelling cell stops clear of the pinned action
+ * column. The scroller's end scroll padding only moves a control that starts
+ * outside its scrollport, so each travelling control reserves the same trailing
+ * room as its own end scroll margin: the pinned column plus the strip it casts,
+ * the two lengths RegisterTable measures onto the scroller. */
+.register-table-scroll thead th:not(:first-child) .table-sort-button,
+.register-table-scroll
+  tbody
+  :is(td:not([data-actions]), th:not(:first-child))
+  :is(a, button, input, [tabindex]) {
+  scroll-margin-inline-end: calc(
+    var(--register-actions-w, 0px) + var(--space-3)
   );
 }
 
@@ -1086,7 +1286,7 @@
   position: sticky;
   inset-block-start: 0;
   inset-inline-start: var(--register-shade-start, 0px);
-  z-index: 1;
+  z-index: var(--z-base);
   display: block;
   inline-size: var(--space-3);
   block-size: var(--register-shade-height, 0px);
@@ -1125,27 +1325,116 @@
 
 .register-table-scroll :is(th, td):first-child {
   position: sticky;
-  z-index: 2;
+  z-index: calc(var(--z-base) + 1);
   inset-inline-start: 0;
   background: var(--card);
 }
 
 .register-table-scroll th:first-child {
-  z-index: 4;
+  z-index: calc(var(--z-base) + 3);
 }
 
 /* The pinned identity header carries the header tint too, so the first cell
- * is not a lighter notch in the band while it still paints over the rows. */
-.register-table-scroll .data-table th:first-child {
+ * is not a lighter notch in the band while it still paints over the rows. A
+ * row heading in the body or a totals footer keeps its row's surface. */
+.register-table-scroll .data-table thead th:first-child {
   background: var(--table-head-surface);
+}
+
+/* A table container narrower than 40rem, such as a 768 to 1023 pixel window
+ * with the sidebar open, cannot hold two pinned columns: the identity column
+ * and the action column would leave every figure a sliver of the scroller. The
+ * identity column stops pinning there, so its cells travel with the row and
+ * the strip they cast clears; only the action column stays pinned. */
+@container register-table (width < 40rem) {
+  .register-table-scroll :is(th, td):first-child {
+    position: static;
+  }
+
+  .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
+    border-inline-end-color: transparent;
+  }
+
+  .register-table-shade {
+    display: none;
+  }
+}
+
+/* The action column pins to the scroller's trailing edge the way the identity
+ * column pins to its leading edge, so a row's actions can be seen and clicked
+ * at every width without scrolling the table sideways. Its own fill is opaque
+ * so data columns travelling beneath never show through; the row's own hover,
+ * focus and press rules repaint it because they outrank this one. */
+.register-table-scroll :is(td[data-actions], th.register-col-actions) {
+  position: sticky;
+  z-index: calc(var(--z-base) + 1);
+  inset-inline-end: 0;
+  background: var(--card);
+}
+
+.register-table-scroll th.register-col-actions {
+  z-index: calc(var(--z-base) + 3);
+}
+
+.register-table-scroll .data-table thead th.register-col-actions {
+  background: var(--table-head-surface);
+}
+
+/* A shade on the pinned action column's inner edge, cast leftward onto the
+ * column sliding underneath it, mirrors the identity column's shade. It
+ * shows only while the table is wider than its scroller, which is the only
+ * time content travels under the pinned cell, and a table that fits draws
+ * none. */
+.register-table-scroll[data-overflow="scroll"]
+  :is(td[data-actions], th.register-col-actions)::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--space-3));
+  inline-size: var(--space-3);
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--foreground) 8%, transparent),
+    transparent
+  );
+  content: "";
+  pointer-events: none;
+}
+
+/* At the table's sideways end nothing is left to travel under the pinned
+ * action column, so the strip clears instead of drawing an edge that no content
+ * crosses. RegisterTable states that end on the scroller, because a scroller
+ * has no CSS state of its own to key on. */
+.register-table-scroll[data-scroll-end]
+  :is(td[data-actions], th.register-col-actions)::before {
+  display: none;
+}
+
+/* Readers who ask for more contrast keep the hairline as the only edge cue,
+ * and forced colors and the app's High, Maximum and Solid surfaces settings
+ * draw no shade. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .register-table-scroll[data-overflow="scroll"]
+    :is(td[data-actions], th.register-col-actions)::before {
+    display: none;
+  }
+}
+
+:root:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  )
+  .register-table-scroll[data-overflow="scroll"]
+  :is(td[data-actions], th.register-col-actions)::before {
+  display: none;
 }
 
 .raw-material-table {
   min-width: 44rem;
 }
 
-/* Below a wide container the cells tighten so labelled actions still fit on
- * one or two lines instead of pushing the table sideways. */
+/* Below a wide container the cells tighten so every control keeps one line
+ * instead of pushing the table sideways. */
 @container register-table (width < 64rem) {
   .data-table {
     --table-px: var(--space-3);
@@ -1161,25 +1450,93 @@
   width: 10rem;
 }
 
+/* Owner and company names are staff names, not sentences: the column holds
+ * the longest one on one line (`Kataria Syntex` needs about 7rem of text) so
+ * a name never splits across two lines while the table has room to give. */
 .register-col-owner {
   width: 11%;
-  min-width: 8rem;
+  min-width: 9rem;
 }
 
 .register-col-date {
-  width: 8.5rem;
+  width: 9rem;
+  /* A day and its month never split: the column keeps room for
+     `04 Dec 2026`, and the table scrolls sideways rather than squeezing it. */
+  min-width: 9rem;
+}
+
+/* The orders items line reads as one sentence of figures. The column keeps
+ * enough room that its line breaks fall on the spaces between facts, so a
+ * separator dot never opens a line, and a longer summary clamps to two. */
+.register-col-items {
+  min-width: 11rem;
 }
 
 .register-col-weight {
   width: 9rem;
 }
 
-/* The action column hugs its widest button group, so the Actions heading
- * stands over the whole group and the neighbouring columns take the rest of
- * the width. The 1% width is the smallest measurement an auto table layout
- * keeps, which leaves the group's own width in charge. */
+/* The action column hugs the group on screen, so the Actions heading stands
+ * over that group and the neighbouring columns take the rest of the width. A
+ * percentage width gives the column no growth of its own, so the group alone
+ * sets it and the table's spare width lands on the figures beside it. Every
+ * label inside the cell holds its one line, so a narrower table scrolls
+ * sideways under the pinned cell instead of wrapping the group, and the column
+ * states no floor: a floor wider than the group would push a table that
+ * already fits into a sideways scroll. */
 .register-col-actions {
   width: 1%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* A row carries both action groups: the full labelled one for the widest
+ * tables and the compact first-action plus More pair everywhere else, the
+ * same pair a phone card shows. The full group needs the whole content column,
+ * whose cap is 70rem, and normal text: the register card's own 1px border
+ * leaves 2px less inside that cap, and text above 110 percent widens every
+ * label enough that the last figure column loses its rest, so the eight
+ * larger sizes compact as well. The sizes are the TEXT_SIZE_STEP steps above
+ * 110 up to MAX_TEXT_SIZE in lib/appearance.ts. These rules pick the group, so
+ * the choice costs no layout read, and the hidden group is `display: none`,
+ * which takes it out of the tab order too. */
+.data-table .register-row-action-full {
+  display: none;
+}
+
+@container register-table (width >= calc(70rem - 2px)) {
+  :root:not(
+      [data-text-size="115"],
+      [data-text-size="120"],
+      [data-text-size="125"],
+      [data-text-size="130"],
+      [data-text-size="135"],
+      [data-text-size="140"],
+      [data-text-size="145"],
+      [data-text-size="150"]
+    )
+    .data-table
+    .register-row-action-full {
+    display: inline-flex;
+  }
+
+  :root:not(
+      [data-text-size="115"],
+      [data-text-size="120"],
+      [data-text-size="125"],
+      [data-text-size="130"],
+      [data-text-size="135"],
+      [data-text-size="140"],
+      [data-text-size="145"],
+      [data-text-size="150"]
+    )
+    .data-table
+    :is(
+      .register-row-action-compact,
+      .register-row-actions .register-more-button
+    ) {
+    display: none;
+  }
 }
 
 .raw-material-table td:nth-child(2) {
@@ -1191,11 +1548,12 @@
   min-width: 10.5rem;
 }
 
-/* Narrow containers: tighter columns keep the action group on one line for
- * as long as the table can hold it. */
+/* Narrow containers: tighter columns keep every figure readable beside the
+ * pinned action column, and the table scrolls under that column when the
+ * figures still need more room. */
 @container register-table (width < 64rem) {
   .raw-material-table {
-    min-width: 40rem;
+    min-width: 39rem;
   }
 
   .raw-material-table th:first-child {
@@ -1207,13 +1565,14 @@
   }
 
   .register-col-date {
-    width: 7rem;
+    width: 7.5rem;
+    min-width: 7.5rem;
   }
 
   .register-col-weight,
   .raw-material-table td:nth-last-child(2) {
-    width: 8.5rem;
-    min-width: 8.5rem;
+    width: 7.5rem;
+    min-width: 7.5rem;
   }
 }
 
@@ -1267,12 +1626,28 @@
     background: var(--muted);
     color: var(--foreground);
   }
+
+  .dark .data-table .table-sort-button:hover {
+    background: color-mix(
+      in srgb,
+      var(--table-head-surface),
+      var(--foreground) 6%
+    );
+  }
 }
 
 /* The header has no press state of its own, so a press on it fills one step
    deeper than its hover and the click registers before the rows reorder. */
 .table-sort-button:active {
   background: color-mix(in srgb, var(--muted), var(--foreground) 6%);
+}
+
+.dark .data-table .table-sort-button:active {
+  background: color-mix(
+    in srgb,
+    var(--table-head-surface),
+    var(--foreground) 11%
+  );
 }
 
 /* Only the sorted column shows its chevron. The others reveal a faint one on
@@ -1291,6 +1666,13 @@
 
 .table-sort-button:focus-visible .sort-icon[data-idle] {
   opacity: 0.55;
+}
+
+/* The header band clips at the table's own top edge, so the heading's ring is
+ * drawn two pixels inside its own box: a sorted or idle heading keeps its whole
+ * outline at every width instead of losing the top of it under the card. */
+.table-sort-button:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
@@ -1368,6 +1750,55 @@
   padding-inline-end: calc(var(--table-px) - var(--space-2));
 }
 
+/* A register table in a container narrower than 62rem, which is a 768px or
+ * 1024px window with the sidebar open, has less room than its columns need.
+ * The cells tighten and every second level stops at two lines, so a five-line
+ * items summary never inflates a row to 145px and a long party name stays two
+ * lines instead of four. The cut is the facts line's: the box hides its third
+ * line instead of printing a clamp ellipsis, and the feather further down this
+ * file paints the cut. The table scrolls sideways on the thin rail
+ * `.register-table-scroll` already draws, under the pinned action column, so
+ * no live figure is ever covered by a column the table cannot fit. */
+@container register-table (width < 62rem) {
+  .data-table {
+    --table-px: var(--space-2-5);
+  }
+
+  .data-table
+    td
+    :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
+    display: block;
+    max-height: 2lh;
+    overflow: hidden;
+    overflow-wrap: break-word;
+  }
+
+  /* A clipped link already hides the shared hit area's block overhang, because
+     `overflow: hidden` clips it. Stating that overhang as zero keeps the
+     clipped 7px out of the box's scrollable overflow, where it would read as a
+     cut second line and paint the feather on a link that already fits. */
+  .data-table td .record-link::after {
+    inset-block: 0;
+  }
+
+  /* A status badge is one short word on one line: a squeezed column may hide
+     the cell's text but never splits the badge or squeezes it to a sliver. */
+  .data-table [data-slot="badge"] {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* The action column takes exactly the width of the group it shows, the
+     compact pair below 70rem included, and states no floor: a floor wider than
+     the group was what pushed the last figure column under the pinned cell at
+     rest. The gap before the group narrows with the other cells, so one more
+     column of figures fits beside it. Both groups sit on one line, so the pair
+     never wraps inside the pinned cell. */
+  .data-table :is(td[data-actions], th.register-col-actions) {
+    padding-inline-start: var(--space-3);
+  }
+}
+
 .data-table .record-link,
 .data-table .receipt-weight-number {
   color: var(--foreground);
@@ -1380,13 +1811,48 @@
   white-space: nowrap;
 }
 
+/* Every date stays on one line: the primary date never splits between
+ * `04 Dec` and `2026`, and the due line under it stays whole rather than
+ * breaking into `Due 20` and `Dec 2026`. A dates column too tight for a whole
+ * date scrolls the table sideways under the pinned action column instead. */
+.data-table td.register-col-date > p,
+.data-table td.tabular-nums > p:not(.table-secondary) {
+  white-space: nowrap;
+}
+
 .data-table .table-secondary {
   margin-top: var(--space-0-5);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: 1.3;
+  /* A reference code beside a date, such as `DO-412` or `Challan SY-267`,
+   * reads with proportional figures: tabular figures spread the hyphen in a
+   * code apart. A second-level figure that lines up in a column keeps tabular
+   * figures from the cell rule below. */
+  font-variant-numeric: proportional-nums;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* An amount, weight or count under a figure keeps its column: the numeric
+ * cells state tabular figures, so their second level inherits the alignment
+ * the column needs instead of the proportional code reading. */
+.data-table :is(td.numeric, td.tabular-nums) .table-secondary,
+.data-table .table-secondary.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The orders items line breaks only at its spaces, so a separator dot never
+ * opens a line, and it stops at two lines instead of inflating the row. The
+ * text keeps its own dot group whole; this cell only decides where a line may
+ * end, and it cuts the third line away rather than printing a clamp ellipsis
+ * after a dot. The feather further down this file paints that cut. */
+.data-table td.register-col-items > p {
+  display: block;
+  min-width: 0;
+  max-height: 2lh;
+  overflow: hidden;
+  overflow-wrap: break-word;
 }
 
 .table-owner {
@@ -1441,14 +1907,18 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
-.record-link::after {
+/* One hit area for every inline record control. The pseudo-element grows to
+   the touch minimum around the text without moving it, so a one-line link is
+   never a 20px sliver under a fingertip on phone or on a coarse pointer. */
+:is(.record-link, button.receipt-title)::after {
   position: absolute;
   inset-block: min(0px, calc((1lh - var(--touch-min)) / 2));
-  inset-inline: calc(-1 * var(--space-unit));
+  inset-inline: calc(-1 * var(--space-2));
   content: "";
 }
 
 button.receipt-title {
+  position: relative;
   display: block;
   max-width: 100%;
   border-radius: var(--shape-sm);
@@ -1498,13 +1968,39 @@ button.receipt-title {
   :is(button.receipt-title, a.record-link, button.record-link)::after {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: var(--z-base);
   content: "";
+}
+
+/* The stretched ring runs along the card's own edge, so at the first and last
+ * card the register frame's corner curve cut a square one. Those two cards
+ * carry the frame's inner radius on their outer corners, and the ring follows
+ * the same curve, which keeps it whole and concentric inside the corner. A
+ * virtual window states its true first and last row, because the mounted first
+ * card is not the list's first while the window has moved. */
+.receipt-cards
+  > .receipt-card:is([data-index="0"])
+  :is(button.receipt-title, a.record-link, button.record-link)::after,
+.receipt-cards:not(.register-virtual-list)
+  > .receipt-card:first-child
+  :is(button.receipt-title, a.record-link, button.record-link)::after {
+  border-start-start-radius: calc(var(--radius-surface) - var(--border-w));
+  border-start-end-radius: calc(var(--radius-surface) - var(--border-w));
+}
+
+.receipt-cards
+  > .receipt-card[data-last]
+  :is(button.receipt-title, a.record-link, button.record-link)::after,
+.receipt-cards:not(.register-virtual-list)
+  > .receipt-card:last-child
+  :is(button.receipt-title, a.record-link, button.record-link)::after {
+  border-end-start-radius: calc(var(--radius-surface) - var(--border-w));
+  border-end-end-radius: calc(var(--radius-surface) - var(--border-w));
 }
 
 .receipt-card .receipt-actions {
   position: relative;
-  z-index: 2;
+  z-index: calc(var(--z-base) + 1);
 }
 
 .receipt-card:focus-within {
@@ -1517,12 +2013,11 @@ button.receipt-title {
   }
 }
 
-/* A tap anywhere on the card presses its stretched title, so the card shows
- * the press; tapping a card action does not. Leading with `:active` lets the
- * selector reject every non-pressed card in O(1) without evaluating `:has()`. */
-.receipt-card:active:has(
-    :is(button.receipt-title, a.record-link, button.record-link):active
-  ) {
+/* A tap anywhere on the card presses its stretched title, and that title's
+ * overlay is what paints the press, so tapping a card action leaves the card
+ * alone and no `:has()` walk runs across the virtual window. */
+.receipt-card
+  :is(button.receipt-title, a.record-link, button.record-link):active::after {
   background: var(--surface-active);
 }
 
@@ -1566,7 +2061,9 @@ button.receipt-title {
   line-height: 1.3;
 }
 
-.receipt-summary:not(:has(> .receipt-summary-weight)) {
+/* A card with no quantity writes `data-weight="none"`, so the summary reads
+ * its own two-column choice instead of a `:has()` walk over every card. */
+.receipt-summary[data-weight="none"] {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1590,8 +2087,8 @@ button.receipt-title {
   .receipt-weight {
     text-align: left;
   }
-  .receipt-weight-value:has(> .receipt-weight-unit),
-  .receipt-weight-number:has(> .receipt-weight-unit) {
+  .receipt-weight-value,
+  .receipt-weight-number {
     justify-content: flex-start;
   }
 }
@@ -1606,8 +2103,8 @@ button.receipt-title {
   text-align: left;
 }
 
-:root[data-text-large] .receipt-weight-value:has(> .receipt-weight-unit),
-:root[data-text-large] .receipt-weight-number:has(> .receipt-weight-unit) {
+:root[data-text-large] .receipt-weight-value,
+:root[data-text-large] .receipt-weight-number {
   justify-content: flex-start;
 }
 
@@ -1632,16 +2129,108 @@ button.receipt-title {
   line-clamp: 2;
 }
 
+/* The facts line stops at two lines. A line clamp prints its own ellipsis,
+ * which landed after the separator dot that belongs to the last whole fact and
+ * read as "·…". The box cuts at the second line instead and feathers that cut,
+ * so a cut line never claims a fact ended. */
 .receipt-details {
-  display: -webkit-box;
+  display: block;
+  max-height: 2lh;
   margin-top: var(--space-unit);
   overflow: hidden;
   overflow-wrap: break-word;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
+  /* A reference line mixes dates and codes, which read better at their own
+     widths than in a tabular grid. */
+  font-variant-numeric: normal;
   line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+}
+
+/* The feather reads its width from the box's own vertical overflow, so it only
+ * paints while the line is actually cut: a box that already fits leaves the
+ * scroll timeline inactive, the property at zero and the mask opaque. Its
+ * first layer keeps the first line whole, so a cut never fades a word the
+ * reader already read in full, and the second layer feathers the trailing edge
+ * of the last line alone.
+ *
+ * One family owns every two-line cut in a register: the facts line, the orders
+ * items cell and every second-level cell the container query above stops at
+ * two lines. Only those rules state a height, so no other cell ever overflows,
+ * and the mask on a cell that fits stays opaque. */
+@supports (animation-timeline: scroll()) {
+  .receipt-details,
+  .data-table
+    td
+    :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
+    --fact-fade: 0px;
+    mask-repeat: no-repeat;
+    mask-image:
+      linear-gradient(
+        to bottom,
+        black 0 calc(100% - 1lh),
+        transparent calc(100% - 1lh)
+      ),
+      linear-gradient(
+        to right,
+        black 0 calc(100% - var(--fact-fade)),
+        transparent 100%
+      );
+    mask-size:
+      100% 100%,
+      100% 1lh;
+    mask-position:
+      0 0,
+      0 100%;
+    animation-name: fact-fade;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self block);
+  }
+}
+
+@keyframes fact-fade {
+  from,
+  to {
+    --fact-fade: 2.5em;
+  }
+}
+
+/* The feather reports a cut rather than animating one, so it stays under
+ * reduced motion the way the scroll edge fades do. */
+@media (prefers-reduced-motion: reduce) {
+  @supports (animation-timeline: scroll()) {
+    .receipt-details,
+    .data-table
+      td
+      :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
+      animation-name: fact-fade !important;
+      animation-duration: auto !important;
+      animation-timing-function: linear !important;
+      animation-fill-mode: both !important;
+      animation-timeline: scroll(self block) !important;
+    }
+  }
+}
+
+/* A reader who asks for their own edges keeps the plain cut. */
+@media (forced-colors: active), (prefers-contrast: more) {
+  .receipt-details,
+  .data-table
+    td
+    :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
+    mask-image: none !important;
+  }
+}
+:root:is([data-contrast="high"], [data-contrast="max"])
+  :is(
+    .receipt-details,
+    .data-table
+      td
+      :is(.record-link, p, .table-secondary):not(.table-owner, .flex)
+  ) {
+  mask-image: none !important;
 }
 
 .receipt-fact-nowrap {
@@ -1652,8 +2241,11 @@ button.receipt-title {
   white-space: normal;
 }
 
+/* Enlarged text lifts the two-line cut, so a card grows instead of hiding a
+   fact the reader asked for in a larger size. */
 [data-text-large] .receipt-details {
   display: block;
+  max-height: none;
 }
 
 .receipt-meta {
@@ -1682,12 +2274,15 @@ button.receipt-title {
   overflow-wrap: normal;
 }
 
-.receipt-weight-number:not(:has(> .receipt-weight-unit)) {
+.receipt-weight-number {
   white-space: nowrap;
 }
 
-.receipt-weight-value:has(> .receipt-weight-unit),
-.receipt-weight-number:has(> .receipt-weight-unit) {
+/* The figure and its unit share one wrapping line: the number stays whole and
+ * the unit steps to the next line when the column is tight. Both states read
+ * the same markup, so no `:has()` runs per card. */
+.receipt-weight-value,
+.receipt-weight-number {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1731,9 +2326,9 @@ button.receipt-title {
 }
 
 /* Without a status badge beside them the actions have no second line to sit
-   level with, so they close up under the facts instead of hanging low. An
-   empty wrapper still counts as nothing to sit level with. */
-.receipt-footer:not(:has(> .receipt-status:not(:empty))) {
+   level with, so they close up under the facts instead of hanging low. The
+   footer states its own shape, so no `:has()` runs per card. */
+.receipt-footer[data-status="none"] {
   margin-top: var(--space-2);
 }
 
@@ -1801,15 +2396,19 @@ button.receipt-title {
   padding-inline: var(--space-2);
 }
 
+/* Narrow phone cards (360px and below) keep compact pills hugged to content
+   on the right instead of stretching a short label across the card; multi-button
+   rows wrap cleanly inside the footer while enlarged text keeps full-width room. */
 @container receipt-card (width < 19rem) {
   .receipt-actions {
-    flex-basis: 100%;
-    justify-content: stretch;
+    flex: 1 0 auto;
+    justify-content: flex-end;
   }
   .receipt-card
     .receipt-actions
     > [data-slot="button"]:not(.register-more-button) {
-    flex: 1 1 0;
+    flex: 0 1 auto;
+    max-width: 100%;
   }
 }
 
@@ -1829,7 +2428,32 @@ button.receipt-title {
   font-family: var(--font-heading);
   font-size: var(--text-body);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
+}
+
+/* A phone work page keeps its save bar on the bottom edge. The sticky bar only
+ * pins where its own column reaches past the window, so a short detail page or
+ * a short form left it floating above the edge with empty canvas beneath. The
+ * page frame fills the visible area below the shell's top chrome, the body
+ * takes the line left over, and the bar's auto margin holds it at the end of
+ * that line. The last step subtracted is the clearance the shell already keeps
+ * under a work page, so the frame ends on the bar's own box and a short page
+ * gains no empty scroll. */
+@media (width < 768px) {
+  .work-page {
+    min-height: calc(
+      100dvh - var(--app-bar-h) - var(--gutter) -
+        max(var(--space-7), var(--safe-area-inset-bottom))
+    );
+  }
+
+  .work-page-body {
+    flex: 1 1 auto;
+  }
+
+  .work-page-body > .work-page-actions {
+    margin-top: auto;
+  }
 }
 
 .receipt-recovery {
@@ -1869,10 +2493,12 @@ button.receipt-title {
   gap: var(--space-grid);
 }
 
-/* Dates stay compact and the party or sender picker takes the room; the third
-   column holds a date or an owner name, so it is bounded too. */
+/* The two dates hold one field each and share one track width, so Order date
+   and Due date are the same width on every window instead of the 24px apart
+   the old 11.5rem and 13rem pair drew; the party picker between them takes
+   every pixel the two do not need. */
 .receipt-details-grid {
-  grid-template-columns: minmax(0, 11.5rem) minmax(0, 1fr) minmax(0, 13rem);
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(0, 12rem);
 }
 
 .receipt-details-grid-opening {
@@ -1968,18 +2594,12 @@ button.receipt-title {
   color: var(--muted-foreground);
 }
 
-/* Wide rows are much wider than the identity, so a growing copy would strand
-   the chevron beside the Last active column and read as part of it. Keep the
-   chevron trailing the name and meta; phone keeps it at the row's right edge. */
-@media (width >= 768px) {
-  .device-identity-copy {
-    flex: 0 1 auto;
-  }
-  .device-open-chevron {
-    margin-inline-end: auto;
-  }
-}
-
+/* The identity button is the row's link, so its chevron closes the row: the
+   copy takes the room it needs, and the arrow sits at the column's trailing
+   edge in every row of the table, at the same x whatever the device name's
+   length, the way a phone row puts it at the row's own end. An arrow trailing
+   each name's text instead floated at a different x per row, in the middle of
+   a wide cell, and read as a stray glyph. */
 .device-activity-column {
   width: 10rem;
 }
@@ -2064,20 +2684,21 @@ button.receipt-title {
 }
 
 @media (width < 768px) {
+  /* Phone states the summary as a raised card of its own instead of figures
+     floating on the page canvas: one rounded surface, one hairline grid. */
   .register-summary {
     display: flex;
     flex-direction: column;
-    gap: var(--space-0-5);
-    overflow: visible;
-    border: 0;
-    border-radius: var(--radius-none);
-    background: transparent;
-    /* No card here, so no card edge either. */
-    box-shadow: none;
+    gap: 0;
+    overflow: clip;
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--card);
+    box-shadow: var(--surface-edge);
   }
   .register-summary .metric-strip-caption {
-    padding: 0;
-    border-bottom: 0;
+    padding: var(--space-1-5) var(--space-3);
+    border-bottom: var(--border-w) solid var(--register-divider);
     line-height: var(--leading-body);
   }
   /* The register heading already shows "1 of 9" while searching, and an
@@ -2086,79 +2707,107 @@ button.receipt-title {
   .register-summary[data-filtered] .metric-strip-caption {
     display: none;
   }
-  /* A fixed two-column grid gives every count the same row layout at every
-     phone width: three metrics read 2 + 1 and six read 2 + 2 + 2, in the
-     skeleton and the loaded strip alike, so pairs never flip between wrap
-     and fit as figures arrive. */
+  /* A fixed two-column grid gives every count a balanced row layout at every
+     phone width: three metrics promote the first into a full-width hero row
+     above the pair, and even counts read 2 + 2 (+ 2), in both skeleton and
+     loaded strips, so pairs never flip as figures arrive. */
   .register-summary .metric-strip-grid,
   .register-summary[data-count] .metric-strip-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--space-1);
-    column-gap: var(--space-3);
+    row-gap: 0;
+    column-gap: 0;
   }
   .register-summary[data-count="1"] .metric-strip-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* One stacked KPI cell: the figure on top and the words beneath it, so a
+     scan reads the number first and its name second. */
   .register-summary .metric {
     display: flex;
     min-width: 0;
-    flex-direction: row;
+    flex-direction: column;
     flex-wrap: nowrap;
-    align-items: baseline;
-    gap: var(--space-1);
+    align-items: flex-start;
+    gap: 2px;
     max-width: 100%;
-    padding: 0;
-    white-space: nowrap;
+    padding: var(--space-2-5) var(--space-3);
+    white-space: normal;
   }
   .register-summary .metric + .metric {
     border-inline-start: 0;
   }
+  .register-summary .metric:nth-child(even) {
+    border-inline-start: var(--border-w) solid var(--register-divider);
+  }
+  .register-summary .metric:nth-child(n + 3) {
+    border-top: var(--border-w) solid var(--register-divider);
+  }
+  .register-summary[data-count="3"] .metric:first-child {
+    grid-column: 1 / -1;
+  }
+  .register-summary[data-count="3"] .metric:nth-child(2),
+  .register-summary[data-count="3"] .metric:nth-child(3) {
+    border-top: var(--border-w) solid var(--register-divider);
+  }
+  .register-summary[data-count="3"] .metric:nth-child(2) {
+    border-inline-start: 0;
+  }
+  .register-summary[data-count="3"] .metric:nth-child(3) {
+    border-inline-start: var(--border-w) solid var(--register-divider);
+  }
   .register-summary .metric-value {
     order: 1;
-    display: inline-flex;
+    display: flex;
     min-height: 1lh;
-    flex-shrink: 0;
     flex-wrap: nowrap;
     align-items: baseline;
     gap: var(--space-1);
     margin-top: 0;
     color: var(--foreground);
-    font-size: var(--text-meta);
+    font-size: calc(18px * var(--text-scale));
     font-weight: 600;
-    line-height: var(--leading-body);
+    line-height: 1.2;
   }
-  /* Phone figure placeholders share the component's own scope, so every
-     MetricStrip keeps the same compact geometry, not just register
-     summaries. The wide skeleton already rides its 1lh utility class. */
+  /* A placeholder holds the loaded figure's own line box and roughly its
+     width, so the strip never resizes when the figures land. */
   .metric-strip .metric-value .ui-skeleton {
-    width: 3.75rem;
-    height: 1em;
+    width: calc(4ch + var(--space-4));
+    height: 1lh;
+    align-self: center;
   }
+  /* The label keeps its own case: lowercasing mangled acronyms such as PVC
+     into "pvc", and the number above already carries the emphasis. One line
+     holds every full name this app states, "Total received" and "Shortage
+     settled" included, so a word never truncates mid-way at 360px. */
   .register-summary .metric-label {
     order: 2;
     min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-meta);
     font-weight: 400;
-    line-height: var(--leading-body);
-    text-transform: lowercase;
+    line-height: 1.3;
+    text-transform: none;
   }
   .register-summary .metric-detail {
     display: none;
   }
-  /* Notes gather the facts the tiles keep quiet. A short step below the figures
-     keeps the line a caption rather than a fourth metric wrapped behind them. */
+  /* Notes gather the facts the tiles keep quiet, on one quiet footer strip
+     inside the card, so they read as a caption of the whole grid. */
   .register-summary .metric-strip-notes {
     display: block;
-    margin-top: var(--space-1);
+    margin-top: 0;
+    padding: var(--space-1-5) var(--space-3);
+    border-top: var(--border-w) solid var(--register-divider);
+    background: color-mix(in srgb, var(--muted) 40%, var(--card));
     color: var(--muted-foreground);
     font-size: var(--text-meta);
     line-height: var(--leading-body);
   }
-  /* A summary whose figures carry no note still reserves the same line, so
+  /* A summary whose figures carry no note still reserves the same strip, so
      the toolbar under it starts at one fixed height whether notes arrive
      with the data or not. The placeholder is invisible and aria-hidden. */
   .register-summary .metric-strip-notes-empty {
@@ -2241,15 +2890,13 @@ button.receipt-title {
     flex-wrap: wrap;
   }
   .register-reveal-end {
+    /* The band spans the full card width so a loading or error line is never
+       squeezed into a sliver; the clearance it needs above the floating action
+       pill is vertical, so it takes that as bottom padding. */
     padding: var(--space-grid);
-    /* The floating action pill rides the viewport's bottom corner, where a
-       short register can place this loading or error band right beside it. The
-       reserve matches the pill's expanded labelled width (not just the folded
-       circle), so the message reads from the start edge and wraps, staying
-       completely clear of the capsule on 360px phones. */
+    padding-bottom: calc(var(--control-h-lg) + var(--space-grid));
     justify-content: flex-start;
     text-align: start;
-    padding-inline-end: calc(var(--control-h-lg) + var(--space-6) + 6.5rem);
   }
   /* The phone cards sit inside the view panel wrapper, so the sibling rule
      above never reaches them. A virtual card list keeps the divider under its
@@ -2300,14 +2947,18 @@ button.receipt-title {
     contain: layout style;
     /* The bottom-left search circle owns the start corner of the same bottom
        line, so the capsule's widest state stops short of it: the round trip of
-       both gutters, the circle and one inline gap. */
+       both gutters, the circle and one inline gap. Both controls are one
+       `--control-h` box on one baseline, so the circle's own height is the
+       number this stops short by. */
     --fab-max-w: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
         max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) -
         var(--space-inline)
     );
+    /* The folded capsule is an exact `--control-h` square, so one inline pad of
+       half the leftover inside the border centres the glyph on both axes. */
     --fab-circle-pad: calc(
-      (var(--control-h-lg) - var(--fab-icon-size)) / 2 - var(--border-w)
+      (var(--control-h) - var(--fab-icon-size)) / 2 - var(--border-w)
     );
     --fab-label-max-w: calc(
       var(--fab-max-w) - var(--space-grid) * 2 - var(--fab-icon-size) -
@@ -2316,13 +2967,17 @@ button.receipt-title {
     position: fixed;
     right: max(var(--gutter), var(--safe-area-inset-right));
     bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
-    z-index: 25;
+    /* A sibling of the page column now, not a child of it, so the circle names
+       its own rung above that column's 31 instead of inheriting the column's
+       stacking context: the pair sits with the floating action at 35, under
+       the Search page at 45 and under every overlay. */
+    z-index: var(--z-fab);
     display: inline-flex;
     align-items: center;
     justify-content: flex-start;
     overflow: hidden;
-    min-width: var(--control-h-lg);
-    height: var(--control-h-lg);
+    min-width: var(--control-h);
+    height: var(--control-h);
     max-width: var(--fab-max-w);
     gap: var(--space-inline);
     padding-block: 0;
@@ -2367,7 +3022,8 @@ button.receipt-title {
         color var(--duration-fast) var(--ease-out),
         box-shadow var(--duration-fast) var(--ease-out),
         transform var(--duration-fast) var(--ease-out),
-        opacity var(--duration-fast) var(--ease-out),
+        opacity var(--duration-morph-open) var(--ease-morph),
+        scale var(--duration-morph-open) var(--ease-morph),
         width var(--duration-morph-open) var(--ease-morph),
         gap var(--duration-morph-open) var(--ease-morph),
         padding-inline var(--duration-morph-open) var(--ease-morph);
@@ -2380,26 +3036,33 @@ button.receipt-title {
           calc(var(--duration-morph-open) - var(--duration-morph-exit)),
         transform var(--duration-morph-open) var(--ease-morph);
     }
-    /* Folded: the width closes to the exact button height and inline padding
-       centers the icon into a 1:1 circle with no jump. The state sits on the
-       action's own slot, so a fold mid-scroll restyles the action and nothing
-       else on the page. */
-    .mobile-primary-action-host[data-scroll-direction="down"]
-      .page-primary-action:not(:focus-visible) {
-      width: var(--control-h-lg);
-      gap: 0;
-      padding-inline: var(--fab-circle-pad);
-    }
-    /* Folding clears the label first so text never smears as the circle closes. */
+    /* Folding clears the label first so text never smears as the circle
+       closes. */
     .mobile-primary-action-host[data-scroll-direction="down"]
       .page-primary-action:not(:focus-visible)
       > span {
-      opacity: 0;
-      transform: translateX(6px);
       transition:
         opacity var(--duration-fast) var(--ease-out),
         transform var(--duration-morph-exit) var(--ease-morph);
     }
+  }
+  /* Folded: the width closes to the exact button height and inline padding
+     centers the icon into a 1:1 circle with no jump. The state sits on the
+     action's own slot, so a fold mid-scroll restyles the action and nothing
+     else on the page. It stays outside the motion query above, because reduced
+     motion removes the transition and never the folded state. */
+  .mobile-primary-action-host[data-scroll-direction="down"]
+    .page-primary-action:not(:focus-visible) {
+    width: var(--control-h);
+    gap: 0;
+    padding-inline: var(--fab-circle-pad);
+  }
+  /* Folding clears the label first so text never smears as the circle closes. */
+  .mobile-primary-action-host[data-scroll-direction="down"]
+    .page-primary-action:not(:focus-visible)
+    > span {
+    opacity: 0;
+    transform: translateX(6px);
   }
   /* The primary button, lifted to float above the page. Pressing drops the
      shadow, like Button variant="default", alongside the shared press scale. */

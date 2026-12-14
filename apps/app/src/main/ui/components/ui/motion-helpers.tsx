@@ -31,6 +31,14 @@ const SMALL_VIEW_NODES_PHONE = 400;
 const SMALL_VIEW_NODES_WIDE = 1500;
 
 /**
+ * The largest height difference a List/Board switch still morphs on the main
+ * thread. Past it the outgoing ghost and the incoming content cross-fade and
+ * the host takes its new height at once: animating a large height re-lays out
+ * the whole list on every frame, for a movement nobody can follow anyway.
+ */
+const VIEW_SWITCH_HEIGHT_MORPH_MAX = 72;
+
+/**
  * The outgoing subtree copied for a transition, or null when it is at or
  * over the cap (the live collection counts it without cloning). Identity
  * stripping and the primary-action trim share one selector pass over the
@@ -486,9 +494,15 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
 
       // Measure before starting scale so the natural height is untransformed.
       const nextHeight = currentContent.getBoundingClientRect().height;
+      const heightDelta = Math.abs(nextHeight - snapshot.height);
+      // A small height change morphs on the main thread, which is cheap and
+      // keeps the card around the view in place. A large one would re-lay out
+      // the whole host on every frame, so past the cap the incoming height
+      // lands at once and the content's own scale carries the switch.
       const heightChanged =
         snapshot.animateHeight &&
-        Math.abs(nextHeight - snapshot.height) > 0.5 &&
+        heightDelta > 0.5 &&
+        heightDelta <= VIEW_SWITCH_HEIGHT_MORPH_MAX &&
         enterTiming.duration > 0 &&
         typeof currentHost.animate === "function";
       // The incoming height is already in place, so clip the outgoing view to

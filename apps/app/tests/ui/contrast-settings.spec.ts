@@ -326,11 +326,16 @@ for (const mode of MODES) {
       ]);
 
     // Resting controls draw an alpha step of the foreground, never an opaque
-    // edge, and the selected chip's edge is a light primary tint.
+    // edge, and the selected chip's edge is a crisp 70% primary tint: faint
+    // enough to stay a tint on a card, strong enough that a chosen chip still
+    // reads as chosen on a busy register.
     const resting = await edges();
     expect(resting["--control-border"][3]).toBeLessThan(60);
     expect(resting["--navigation-control-border"][3]).toBeLessThan(60);
-    expect(resting["--chip-active-border"][3]).toBeLessThan(120);
+    expect(
+      resting["--chip-active-border"][3] / 255,
+      "the selected chip wears a 70% primary edge",
+    ).toBeCloseTo(0.7, 2);
 
     // High and Maximum swap that hairline for the calibrated edge, and
     // Maximum takes the selected chip all the way to the primary ink.
@@ -533,9 +538,9 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
     bar.evaluate((element) => getComputedStyle(element).backgroundColor);
   // The bar floats on the preview's own flat gradient, so it keeps only the
   // saturation stage of the glass its host family wears.
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
   expect(await rootToken(page, "--navigation-control-saturation-filter")).toBe(
-    "saturate(200%)",
+    "saturate(150%)",
   );
   const glassFill = await barFill();
 
@@ -550,7 +555,7 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
   );
   expect(await barFill()).not.toBe(glassFill);
   await solid.click();
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
 
   // App contrast reaches the same fallback on its own.
   for (const level of ["High", "Maximum"] as const) {
@@ -558,7 +563,7 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
     expect(await barFilter(), level).toBe("none");
   }
   await choose(page, "App contrast", "Standard");
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
 
   // The OS level contrast and reduced transparency settings reach it too.
   await page.emulateMedia({ contrast: "more" });
@@ -566,7 +571,7 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
   await page.emulateMedia({ forcedColors: "active" });
   expect(await barFilter()).toBe("none");
   await page.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
@@ -577,18 +582,18 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
       { name: "prefers-reduced-transparency", value: "no-preference" },
     ],
   });
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
 
   // Dark keeps the same stage and drops it on the same fallback.
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root(page)).toHaveClass(/\bdark\b/);
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
   await solid.click();
   await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
   expect(await barFilter()).toBe("none");
   await solid.click();
   await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
-  expect(await barFilter()).toBe("saturate(2)");
+  expect(await barFilter()).toBe("saturate(1.5)");
 });
 
 test("contrast choices survive reload and Reset contrast clears them", async ({
@@ -664,7 +669,7 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         "data-contrast-color": "primary",
         "data-solid-surfaces": "true",
       },
-      bootBackground: "var(--background, #eceef2)",
+      bootBackground: "var(--background, #eef0f5)",
     },
     {
       saved: {
@@ -681,7 +686,7 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         "data-contrast-color": null,
         "data-solid-surfaces": null,
       },
-      bootBackground: "var(--background, #f3f4f8)",
+      bootBackground: "var(--background, #f5f6fa)",
     },
     {
       saved: {
@@ -698,7 +703,7 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         "data-contrast-color": null,
         "data-solid-surfaces": null,
       },
-      bootBackground: "var(--background, #f3f4f8)",
+      bootBackground: "var(--background, #f5f6fa)",
     },
     {
       saved: {
@@ -715,7 +720,7 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         "data-contrast-color": null,
         "data-solid-surfaces": null,
       },
-      bootBackground: "var(--background, #0b0e0b)",
+      bootBackground: "var(--background, #0a0e0b)",
     },
   ];
   for (const { saved, expected, bootBackground } of cases) {
@@ -1086,3 +1091,117 @@ for (const mode of MODES) {
     }
   });
 }
+
+/** The bytes one computed colour paints, read through a 1px canvas. */
+async function paintBytes(page: Page, color: string) {
+  return page.evaluate((value) => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) throw new Error("2D canvas is unavailable");
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    return Array.from(context.getImageData(0, 0, 1, 1).data);
+  }, color);
+}
+
+const SKINS = ["tokyo", "solar-blue", "matcha", "nord", "graphite"] as const;
+
+test("a board column link clears its floor on every skin at High and Maximum contrast", async ({
+  page,
+}) => {
+  // The column tray is a muted fill, so both contrast steps deepen the surface
+  // a link sits on. Link ink follows the ring's stepped shade there, which
+  // keeps every skin at 4.5:1 on its own tray instead of 4.34:1 on the
+  // tightest one.
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const skin of SKINS) {
+    const inks: Record<string, string> = {};
+    for (const level of ["Standard", "High", "Maximum"] as const) {
+      await page.goto("/");
+      await page.evaluate(
+        ({ skin, level }) => {
+          localStorage.setItem("kataria-skin.v1", skin);
+          localStorage.removeItem("kataria-theme");
+          if (level === "Standard")
+            localStorage.removeItem("kataria-contrast.v1");
+          else
+            localStorage.setItem(
+              "kataria-contrast.v1",
+              level === "High" ? "high" : "max",
+            );
+        },
+        { skin, level },
+      );
+      await page.reload();
+      const link = page.locator(".register-board-see-all").first();
+      await expect(link).toBeVisible();
+      const column = page.locator(".register-board-column").first();
+      await expect(column).toBeVisible();
+      const ink = await link.evaluate(
+        (element) => getComputedStyle(element).color,
+      );
+      const surface = await column.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+      const measured = ratio(
+        rgb(await paintBytes(page, ink)),
+        rgb(await paintBytes(page, surface)),
+      );
+      expect(
+        measured,
+        `${skin} link on its own board column at ${level} contrast`,
+      ).toBeGreaterThanOrEqual(4.5);
+      inks[level] = ink;
+    }
+    // The link ink is the stepped shade, not the raw primary, at both steps.
+    expect(inks.High, `${skin} link ink steps at High contrast`).not.toBe(
+      inks.Standard,
+    );
+    expect(inks.Maximum, `${skin} link ink steps at Maximum contrast`).not.toBe(
+      inks.Standard,
+    );
+  }
+});
+
+/** The five status inks and the soft fill each one sits on. */
+const STATUS_PAIRS = [
+  ["destructive", "--destructive", "--destructive-soft"],
+  ["success", "--success", "--success-soft"],
+  ["warning", "--warning", "--warning-soft"],
+  ["info", "--info", "--info-soft"],
+  ["update", "--update", "--update-soft"],
+] as const;
+
+test("every dark status ink clears 6:1 on its soft fill at Maximum contrast on all skins", async ({
+  page,
+}) => {
+  // Maximum contrast thins each dark soft fill to a 6 percent tint of its own
+  // ink, and lifts the destructive and update inks toward white. The pair is
+  // what a badge paints, so the pair is what has to clear the floor: the ink on
+  // the card is a different, easier reading and never substitutes for it.
+  await page.emulateMedia({ colorScheme: "dark" });
+  for (const skin of SKINS) {
+    await page.goto("/settings?section=appearance");
+    await page.evaluate((name) => {
+      localStorage.setItem("kataria-skin.v1", name);
+      localStorage.setItem("kataria-contrast.v1", "max");
+      localStorage.removeItem("kataria-theme");
+    }, skin);
+    await page.reload();
+    await expect(slider(page)).toBeVisible();
+    await expect(root(page)).toHaveClass(/\bdark\b/);
+    await expect(root(page)).toHaveAttribute("data-skin", skin);
+    await expect(root(page)).toHaveAttribute("data-contrast", "max");
+    const tokens = await colors(
+      page,
+      STATUS_PAIRS.flatMap(([, ink, fill]) => [ink, fill]),
+    );
+    for (const [status, ink, fill] of STATUS_PAIRS) {
+      const measured = ratio(rgb(tokens[ink]), rgb(tokens[fill]));
+      expect(
+        measured,
+        `${skin} ${status} ink on its own soft fill at Maximum contrast`,
+      ).toBeGreaterThanOrEqual(6);
+    }
+  }
+});

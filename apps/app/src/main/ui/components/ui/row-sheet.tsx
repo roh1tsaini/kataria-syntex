@@ -1,8 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { CircleAlert, PencilLine, Trash } from "lucide-react";
@@ -40,6 +42,32 @@ export function focusFirstInvalid(root: HTMLElement | null) {
   invalid?.focus({ preventScroll: true });
   invalid?.scrollIntoView({ block: "center", behavior: "instant" });
   return Boolean(invalid);
+}
+
+/**
+ * Every editable value in the row's form, as one comparable string. The draft
+ * belongs to the caller, so comparing a snapshot taken when the island opened
+ * with one taken on a backdrop tap is how this sheet knows a tap would throw
+ * typed weights away.
+ */
+function formSnapshot(root: HTMLFormElement | null): string {
+  if (!root) return "";
+  const values: string[] = [];
+  for (const control of root.elements) {
+    if (control instanceof HTMLInputElement) {
+      values.push(
+        control.type === "checkbox" || control.type === "radio"
+          ? `${control.name}:${control.checked ? "1" : "0"}`
+          : `${control.name}:${control.value}`,
+      );
+    } else if (
+      control instanceof HTMLSelectElement ||
+      control instanceof HTMLTextAreaElement
+    ) {
+      values.push(`${control.name}:${control.value}`);
+    }
+  }
+  return values.join("|");
 }
 
 /**
@@ -84,6 +112,64 @@ export function RowSheetDialog({
   const phone = useFormFactor();
   const latest = useRef({ open, onOpenChange });
   const openedOnPhone = useRef<boolean | null>(null);
+  // The draft as it looked when the island opened, and whether a backdrop tap
+  // has already asked once about throwing it away.
+  const openedSnapshot = useRef<string | null>(null);
+  const openedTitle = useRef("");
+  const [discardPending, setDiscardPending] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      openedSnapshot.current = null;
+      openedTitle.current = "";
+      setDiscardPending(false);
+      return;
+    }
+    // The snapshot belongs to the record, not to the island: Add item can
+    // become Edit item 3 while the island stays open, so a new title starts
+    // from its own baseline instead of judging one row against another draft.
+    if (title !== openedTitle.current) {
+      openedTitle.current = title;
+      setDiscardPending(false);
+    }
+    openedSnapshot.current = formSnapshot(formRef.current);
+  }, [open, title]);
+
+  useEffect(() => {
+    if (!discardPending) return;
+    // A prompt that outlives the moment reads as an error. It clears itself,
+    // and the next backdrop tap asks again from a clean slate.
+    const timer = setTimeout(() => setDiscardPending(false), 4000);
+    return () => clearTimeout(timer);
+  }, [discardPending]);
+
+  /**
+   * A backdrop tap is the one dismissal that needs no aim and no confirmation,
+   * so it never discards typed weights on the first tap: the island asks once,
+   * inline, and the second tap agrees. The X, Cancel and Escape stay immediate
+   * because those are deliberate.
+   */
+  const handleOpenChange = useCallback(
+    (
+      next: boolean,
+      details?: { reason?: string; cancel?: () => void },
+    ): void => {
+      if (
+        next ||
+        details?.reason !== "outside-press" ||
+        discardPending ||
+        openedSnapshot.current === null ||
+        formSnapshot(formRef.current) === openedSnapshot.current
+      ) {
+        setDiscardPending(false);
+        onOpenChange(next);
+        return;
+      }
+      details.cancel?.();
+      setDiscardPending(true);
+    },
+    [discardPending, onOpenChange],
+  );
   useLayoutEffect(() => {
     latest.current = { open, onOpenChange };
   });
@@ -113,7 +199,7 @@ export function RowSheetDialog({
   useEnterToNext(formRef);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         presentation="form"
         showCloseButton={false}
@@ -125,6 +211,8 @@ export function RowSheetDialog({
         <SheetTopBar
           title={title}
           titleRef={titleRef}
+          // The one inline answer a backdrop tap gets: tap again to agree.
+          hint={discardPending ? "Tap again to discard" : undefined}
           back={{ label: "Cancel", onClick: () => onOpenChange(false) }}
           action={{ label: submitLabel, form: formId }}
         />

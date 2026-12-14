@@ -148,6 +148,14 @@ const SHEET_TOP_GAP_FALLBACK = 16;
 /** The island's bottom gap when the token cannot be read back. */
 const SHEET_ISLAND_GAP_FALLBACK = 12;
 
+/**
+ * The largest structural height change the island still animates on the main
+ * thread. Past it the box lands on its new size at once and only a mask on its
+ * top edge travels, so a step that adds or removes a whole section never
+ * re-lays out every field for the length of the animation.
+ */
+const SHEET_HEIGHT_MORPH_MAX = 72;
+
 /** The island's known scrollers, most specific first: a searchable picker's
  *  option list wins over the island's generic scroll wrappers. */
 const KNOWN_SHEET_SCROLLERS =
@@ -230,6 +238,7 @@ export function useSheetResizeMotion(enabled: boolean) {
     let animation: Animation | null = null;
     let animFrom = 0;
     let animTo = 0;
+    let animKind: "height" | "reveal" | null = null;
     let unlock = 0;
     let liftGeometry: LiftGeometryCache | null = null;
 
@@ -244,6 +253,7 @@ export function useSheetResizeMotion(enabled: boolean) {
       syncTargetFrame.cancel();
       animation?.cancel();
       animation = null;
+      animKind = null;
       target = isOpen() ? height() : null;
     }
 
@@ -252,31 +262,69 @@ export function useSheetResizeMotion(enabled: boolean) {
       const running = animation?.playState === "running" ? animation : null;
       let from: number | null = target;
       if (running) {
-        // Compute the currently displayed animated height from WAAPI progress
-        // instead of toggling `running.effect = null` (which forces an extra
-        // synchronous style/layout flush).
-        const progress = running.effect?.getComputedTiming().progress;
-        from =
-          typeof progress === "number"
-            ? animFrom + (animTo - animFrom) * progress
-            : animTo;
+        if (animKind === "height") {
+          // Compute the currently displayed animated height from WAAPI
+          // progress instead of toggling `running.effect = null` (which forces
+          // an extra synchronous style/layout flush).
+          const progress = running.effect?.getComputedTiming().progress;
+          from =
+            typeof progress === "number"
+              ? animFrom + (animTo - animFrom) * progress
+              : animTo;
+        } else {
+          // A reveal paints the island at its new size for the whole run, so
+          // the layout height is already the answer; only the masked top edge
+          // is mid-flight.
+          from = height();
+        }
         running.cancel();
         animation = null;
+        animKind = null;
       }
       const nextTarget = height();
       target = nextTarget;
-      if (from === null || Math.abs(nextTarget - from) < 4) return;
+      if (from === null) return;
+      const delta = nextTarget - from;
+      if (Math.abs(delta) < 4) return;
 
-      animFrom = from;
-      animTo = nextTarget;
-      const next = element.animate(
-        [{ height: `${from}px` }, { height: `${nextTarget}px` }],
-        { ...getMotionTiming("enter"), fill: "backwards" },
-      );
+      const timing = {
+        ...getMotionTiming("enter"),
+        fill: "backwards" as const,
+      };
+      let next: Animation;
+      if (Math.abs(delta) <= SHEET_HEIGHT_MORPH_MAX) {
+        // A small step is cheap to animate on the main thread and keeps the
+        // island's box a real box: the fields below it move with it.
+        animKind = "height";
+        animFrom = from;
+        animTo = nextTarget;
+        next = element.animate(
+          [{ height: `${from}px` }, { height: `${nextTarget}px` }],
+          timing,
+        );
+      } else {
+        // A large structural change would re-lay out the whole island on every
+        // frame for a movement nobody can follow. The box takes its new height
+        // at once and only the top edge is revealed, bottom-anchored, from a
+        // mask: the compositor moves the clip while the browser lays out once.
+        animKind = "reveal";
+        animFrom = nextTarget;
+        animTo = nextTarget;
+        const radius = getComputedStyle(element).borderTopLeftRadius || "0px";
+        const hidden = Math.round(Math.abs(delta));
+        next = element.animate(
+          [
+            { clipPath: `inset(${hidden}px 0 0 0 round ${radius})` },
+            { clipPath: `inset(0 0 0 0 round ${radius})` },
+          ],
+          timing,
+        );
+      }
       animation = next;
       next.onfinish = () => {
         if (animation !== next) return;
         animation = null;
+        animKind = null;
         // The resting size may have moved under the animation (a list that
         // filtered while it ran), so read it back for the next switch.
         target = isOpen() ? height() : null;

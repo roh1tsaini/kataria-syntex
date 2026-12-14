@@ -66,8 +66,11 @@
   object-fit: cover;
 }
 
+/* The guide's corner brackets read as one crisp rounded L, so they take the
+   control radius: a quarter of an overlay ring left a thin curved sliver that
+   disappeared over a bright feed. */
 .camera-scanner-guide {
-  --scanner-guide-radius: var(--radius-overlay);
+  --scanner-guide-radius: var(--radius-control);
   position: absolute;
   top: calc(50% - var(--scanner-feedback-space) / 2);
   left: 50%;
@@ -78,7 +81,10 @@
   );
   aspect-ratio: 1;
   border-radius: var(--scanner-guide-radius);
-  box-shadow: 0 0 0 100vmax var(--scrim);
+  /* The scanner dims its own frame with a theme-invariant tone: the shared
+     `--scrim` changes with the skin and mode, and a light dim let a bright
+     scale display wash the brackets out. */
+  box-shadow: 0 0 0 100vmax var(--scanner-scrim);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -218,7 +224,7 @@
   top: var(--space-grid);
   right: max(var(--space-grid), var(--safe-area-inset-right));
   /* Above the reading tips, so Torch always takes the tap. */
-  z-index: 3;
+  z-index: var(--z-sticky);
 }
 
 /* The stage is always dark camera ink in every skin and mode, so Torch uses
@@ -323,7 +329,7 @@
   position: absolute;
   top: var(--space-grid);
   left: 50%;
-  z-index: 2;
+  z-index: var(--z-base);
   display: flex;
   width: min(var(--approval-dialog-w), calc(100% - var(--space-group) * 2));
   flex-direction: column;

@@ -13,14 +13,56 @@
   min-height: 0;
   flex: 1;
 }
-/* The wide sidebar slides on the GPU as an anchored layer while the page
-   updates its inset once at toggle time, avoiding per-frame page reflow. */
+/* One inset set for the phone's two chrome headers. The floating page header and
+   the drawer's own header hand the corner circle over on a single frame, so both
+   read the same top and side insets instead of each repeating the sum. The set
+   lives on the root because the drawer's popup is portaled to the body, outside
+   the shell root, and an inherited token would arrive empty and leave its
+   header unpadded. */
+:root,
+.app-shell-root {
+  --shell-header-padding-top: calc(
+    var(--surface-padding) +
+      max(var(--safe-area-inset-top), var(--chrome-top-inset))
+  );
+  --shell-header-padding-inline-start: max(
+    var(--gutter),
+    var(--safe-area-inset-left)
+  );
+  --shell-header-padding-inline-end: max(
+    var(--gutter),
+    var(--safe-area-inset-right)
+  );
+  /* Room a page must leave at its own end so the floating circles never cover
+     its last row, floored by the scaled text so 150% text never squeezes it.
+     Every bottom floating control is one `--control-h` tall on one baseline,
+     so this is that height plus the gap above it and the gap below it. */
+  --shell-float-clearance: calc(
+    max(
+        var(--control-h),
+        calc(var(--text-body) * var(--leading-body) + var(--space-inline) * 2)
+      ) +
+      var(--space-group) + var(--space-grid) + var(--safe-area-inset-bottom) +
+      var(--keyboard-inset, 0px)
+  );
+  --shell-fab-clearance: calc(
+    max(
+        var(--control-h),
+        calc(
+          var(--text-section) * var(--leading-body) + var(--space-inline) * 2
+        )
+      ) +
+      var(--space-group) * 2 + var(--space-grid) +
+      var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
+  );
+}
+/* Phone never paints the wide sidebar, so its box carries no size there: the
+   drawer owns every phone navigation surface. */
 .shell-sidebar {
   position: absolute;
   inset-block: 0;
   left: 0;
-  /* Above the top bar (30), so a closing sidebar slides over it cleanly. */
-  z-index: 31;
+  z-index: var(--z-page);
   display: flex;
   width: var(--sidebar-w);
   min-height: 0;
@@ -28,7 +70,7 @@
   visibility: visible;
   transform: translateX(0);
   transition:
-    transform var(--duration-navigation) var(--ease-drawer),
+    transform var(--duration-navigation) var(--ease-surface),
     visibility 0s;
 }
 .shell-sidebar-panel {
@@ -46,12 +88,48 @@
   transform: translateX(-100%);
   visibility: hidden;
   transition:
-    transform var(--duration-navigation) var(--ease-drawer),
+    transform var(--duration-navigation) var(--ease-surface),
     visibility 0s var(--duration-navigation);
 }
+/* Wide layouts open the sidebar as a real track: the panel's own inline size
+   travels on `--ease-surface` and the page column follows it in the same
+   layout, so the seam between the two is painted on one frame every frame. A
+   translated column over a jumped inset could not do that: it left an empty
+   248px band on the right while opening and a 248px clip on the page while
+   closing. The panel inside the track keeps its full width, so its rows never
+   squash, and the track clips it until the slide reveals it. */
 @media (width >= 768px) {
+  .shell-sidebar {
+    position: relative;
+    inset-block: auto;
+    left: auto;
+    flex: 0 0 auto;
+    width: var(--sidebar-w);
+    inline-size: var(--sidebar-w);
+    overflow: clip;
+    transition:
+      inline-size var(--duration-navigation) var(--ease-surface),
+      visibility 0s;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar {
+    width: 0;
+    inline-size: 0;
+    transform: none;
+    visibility: hidden;
+    transition:
+      inline-size var(--duration-navigation) var(--ease-surface),
+      visibility 0s var(--duration-navigation);
+  }
   .app-shell-root[data-sidebar="open"] .app-shell-col {
-    margin-inline-start: var(--sidebar-w);
+    margin-inline-start: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-sidebar,
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar {
+    transition:
+      visibility 0s,
+      inline-size 0s;
   }
 }
 .shell-brand-row {
@@ -103,7 +181,7 @@
    from the box the flight measured so it lands exactly on the real glyph. */
 .shell-sidebar-toggle-ghost {
   position: fixed;
-  z-index: 35;
+  z-index: var(--z-fab);
   inset-block-start: 0;
   inset-inline-start: 0;
   color: var(--muted-foreground);
@@ -120,6 +198,74 @@
    pointer target, so a second click still lands on a real control. */
 .shell-sidebar-toggle[data-icon-morphing="true"] > svg {
   opacity: 0;
+}
+/* The glyph that just left a phone corner circle, painted over the circle that
+   arrived there so the two cross-fade instead of the corner standing empty for
+   the length of the entry animation. It sits on the same fixed spot as the real
+   circle and takes no pointer, no name and no focus. */
+.mobile-glyph-cross {
+  position: fixed;
+  z-index: calc(var(--z-nav) + 1);
+  inset-block-start: var(--shell-header-padding-top);
+  display: grid;
+  width: var(--control-h);
+  height: var(--control-h);
+  place-items: center;
+  color: var(--foreground);
+  pointer-events: none;
+  user-select: none;
+  animation: mobile-glyph-leave var(--duration-morph-open) var(--ease-surface)
+    forwards;
+}
+.mobile-glyph-cross[data-edge="start"] {
+  inset-inline-start: var(--shell-header-padding-inline-start);
+}
+.mobile-glyph-cross[data-edge="end"] {
+  inset-inline-end: var(--shell-header-padding-inline-end);
+}
+.mobile-glyph-cross > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+@keyframes mobile-glyph-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-glyph-cross {
+    display: none;
+  }
+}
+/* Wave 1's tactile press depth, adopted by the shell's own controls. `scale` is a
+   composited property, so a press never re-rasterises a frosted fill, and the
+   depth tokens already pin themselves to one under reduced motion. */
+:is(
+  .mobile-shell-circle[data-slot="button"],
+  .mobile-search-circle[data-slot="button"],
+  .shell-nav-link,
+  .shell-search-trigger,
+  .shell-sidebar-toggle[data-slot="button"],
+  .work-tab-close,
+  .work-tab-add,
+  .company-switcher[data-slot="button"]
+):active {
+  scale: var(--press-scale);
+}
+/* A touch screen at wide width needs the shell rows at the touch minimum: a
+   hybrid laptop reports a fine pointer while its own screen is touched, so this
+   answers `any-pointer` as well as `pointer`. */
+@media (width >= 768px) and (any-pointer: coarse) {
+  .shell-nav-link,
+  .shell-search-trigger,
+  .settings-nav-item {
+    min-height: var(--control-h-lg);
+  }
+
+  .shell-brand-row {
+    min-height: max(var(--app-bar-h), var(--control-h-lg));
+  }
 }
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
@@ -300,6 +446,21 @@
     color: var(--primary);
   }
 }
+/* Forced colors drops the active tint, which left the current row painted
+   exactly like an idle one in the drawer and in the sidebar. It restates
+   itself with the system Highlight fill and HighlightText ink, the way
+   `.section-chip` does, so the current page never reads as a plain link. */
+@media (forced-colors: active) {
+  .shell-nav-link-active,
+  .shell-nav-link-active:is(:hover, :active) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .shell-nav-link-active svg {
+    color: HighlightText;
+  }
+}
 .shell-sidebar-footer {
   display: flex;
   flex-shrink: 0;
@@ -331,7 +492,7 @@
    and leaves room for macOS traffic lights and Windows caption controls. */
 .shell-topbar {
   position: relative;
-  z-index: 30;
+  z-index: var(--z-drawer);
   display: flex;
   min-height: calc(var(--app-bar-h) + var(--tl-inset));
   flex-shrink: 0;
@@ -344,8 +505,12 @@
 .shell-topbar-tabbed {
   padding: calc(var(--tl-inset) + var(--space-inline))
     calc(var(--gutter) + var(--wc-w)) var(--space-inline) var(--surface-padding);
+  /* The tabs strip bleeds one step into the row on both sides, so the open
+     toggle and the first tab need three steps of gap between them to leave the
+     documented eight pixels of air instead of touching. */
+  gap: var(--space-3);
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) {
   .shell-topbar-tabbed {
     padding-block: calc(var(--tl-inset) + var(--space-1-5)) var(--space-1-5);
   }
@@ -363,7 +528,9 @@
   line-height: var(--leading-body);
   visibility: hidden;
   opacity: 0;
-  transform: translateY(var(--space-2)) scale(0.92);
+  /* A six pixel rise and a hair of scale: enough to read as a lift, small
+     enough that the label never looks like it jumps. */
+  transform: translateY(var(--space-1-5)) scale(0.98);
   transform-origin: left center;
   /* The pill's glass leaves with its paint. `page-heading.tsx` clears
      `data-visible` on the first frame of the exit fade, so a filter that
@@ -372,9 +539,11 @@
      length of the fade. Both filter entries take the same exit delay as
      `visibility`, so the pass runs to the last painted frame and stops on the
      frame the pill hides. */
+  /* The pill leaves on the exit curve: it accelerates away instead of lingering
+     over the page it is uncovering. */
   transition:
-    opacity var(--duration-morph-exit) var(--ease-morph),
-    transform var(--duration-morph-exit) var(--ease-morph),
+    opacity var(--duration-morph-exit) var(--ease-morph-exit),
+    transform var(--duration-morph-exit) var(--ease-morph-exit),
     visibility 0s var(--duration-morph-exit),
     backdrop-filter 0s var(--duration-morph-exit),
     -webkit-backdrop-filter 0s var(--duration-morph-exit);
@@ -394,7 +563,7 @@
   transition-duration:
     var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s;
   transition-timing-function:
-    var(--ease-morph), var(--ease-morph), linear, linear, linear;
+    var(--ease-surface), var(--ease-surface), linear, linear, linear;
   transition-delay: 0s;
 }
 /* The decorative copy of the page heading that carries the phone's title
@@ -403,7 +572,7 @@
    page, out of the way of every pointer and of text selection. */
 .shell-page-topic-morph-ghost {
   position: fixed;
-  z-index: 34;
+  z-index: calc(var(--z-nav) + 1);
   inset-block-start: 0;
   inset-inline-start: 0;
   color: var(--foreground);
@@ -489,7 +658,7 @@
   position: fixed;
   top: var(--skip-link-top);
   left: max(var(--space-3), var(--safe-area-inset-left));
-  z-index: 100;
+  z-index: var(--z-skip);
   transform: translateY(calc(-100% - var(--skip-link-top) - var(--space-1)));
   padding: var(--space-2-5) var(--space-4);
   border-radius: var(--radius-control);
@@ -641,10 +810,12 @@
 }
 .shell-nav-swipe-area {
   position: fixed;
-  z-index: 32;
+  z-index: var(--z-swipe);
   inset-block: max(var(--safe-area-inset-top), var(--chrome-top-inset)) 0;
   left: 0;
-  width: var(--phone-nav-swipe-w);
+  /* Strictly inside the phone gutter, so the strip that starts an edge swipe
+     can never take the first two pixels of a card's own tap. */
+  width: min(var(--phone-nav-swipe-w), calc(var(--gutter) - var(--space-1)));
 }
 .shell-nav-swipe-area[data-open] {
   pointer-events: none;
@@ -652,7 +823,7 @@
 .shell-drawer-scrim {
   position: fixed;
   inset: 0 0 0 var(--phone-nav-w);
-  z-index: 32;
+  z-index: var(--z-swipe);
 }
 /* The drawer is one column holding the header and the scroll body. The header
    stays put on the popup, so the body below it is the phone's single scroll
@@ -672,7 +843,7 @@
   );
   container: phone-drawer / inline-size;
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-drawer);
   inset-block: 0;
   left: 0;
   display: flex;
@@ -754,7 +925,10 @@
   /* The header holds the Close circle and the company pill at the drawer's top
      edge, one tap away at any scroll offset, because nothing scrolls under it.
      The drawer paints it on its own `--sidebar` fill, and its padding is the
-     page header's own, so the circle never moves off that spot. */
+     page header's own, so the circle never moves off that spot. The insets are
+     declared on `:root` because this popup is portaled to the body, and each
+     read carries the same expression as a fallback so a skin or a host that
+     unsets the token still lands the circle on the page toggle's pixel. */
   position: relative;
   background: var(--sidebar);
   display: flex;
@@ -765,12 +939,18 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-inline);
-  padding: calc(
-      var(--surface-padding) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+  padding: var(
+      --shell-header-padding-top,
+      calc(
+        var(--surface-padding) +
+          max(var(--safe-area-inset-top), var(--chrome-top-inset))
+      )
     )
-    var(--space-grid) var(--space-group)
-    max(var(--gutter), var(--safe-area-inset-left));
+    var(--space-grid) var(--space-unit)
+    var(
+      --shell-header-padding-inline-start,
+      max(var(--gutter), var(--safe-area-inset-left))
+    );
 }
 .shell-drawer-header .shell-company-control {
   /* Exactly the pill's height, so enlarged text grows the row the sticky header
@@ -865,13 +1045,17 @@
    own width and no finger owns the gesture. `app-shell.tsx` mirrors that one
    boolean onto `.shell-nav-drawer[data-settled="true"]` and
    `.app-shell-root[data-drawer-settled="true"]` on the same frame so the two
-   circles swap atomically with zero document-wide `:has()` selectors. A work
-   page's Back circle owns the corner instead of the pinned toggle, so
-   `data-has-back="true"` lets the drawer's Close keep the spot throughout. */
+   circles swap atomically with zero document-wide `:has()` selectors.
+
+   The visibility gate is the settled flag alone, whether the page behind holds
+   a Back circle or not. A work page's Back circle travels with the sliding
+   page, so on the first frames of an open it sits exactly on the drawer's own
+   circle; painting both there would stack a second frosted circle on the same
+   pixels. The traveling circle owns the corner for the length of the slide and
+   the settled frame hands it to this one, so exactly one circle is ever
+   painted. */
 @media (width < 768px) {
   .shell-nav-drawer[data-settled="true"]
-    .shell-drawer-close[data-slot="button"],
-  .shell-nav-drawer[data-has-back="true"]
     .shell-drawer-close[data-slot="button"] {
     opacity: 1;
     -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
@@ -880,8 +1064,8 @@
   /* A settled drawer puts its own opaque sticky header behind that corner, so
      the pass there can only sample a flat surface. The pinned toggle it swaps
      with drops its filter on the same frame, so the hand-over stays exact. A
-     work page's Back circle travels the corner with the page instead, which is
-     why `data-has-back` keeps its live glass. */
+     work page keeps the live glass, because its Back circle re-enters that
+     corner on the way out and the family never changes paint mid-handoff. */
   .shell-nav-drawer[data-settled="true"]:not([data-has-back="true"])
     .shell-drawer-close[data-slot="button"] {
     -webkit-backdrop-filter: none;
@@ -1004,7 +1188,7 @@
   .work-page-actions {
     position: sticky;
     bottom: 0;
-    z-index: 20;
+    z-index: var(--z-sticky);
     padding-bottom: var(--space-grid);
     background: var(--background);
   }
@@ -1017,7 +1201,7 @@
   }
   .shell-scroll:has(.work-page-actions) {
     scroll-padding-bottom: calc(
-      var(--control-h) + var(--space-grid) * 3 + var(--border-w)
+      var(--control-h) * 2 + var(--space-grid) * 3 + var(--border-w)
     );
   }
 }
@@ -1092,6 +1276,18 @@
   padding: 0;
   translate: none;
 }
+/* The dialog's body wrapper holds the header above the rail and the pane, and
+   it is the box the fixed frame gives its room to. It fills that frame instead
+   of stopping at its own content height: a short section such as Updates would
+   otherwise end 400px above the dialog's bottom edge and leave the rail
+   floating in the void beside it. */
+.settings-dialog > .ui-dialog-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  /* The same clip the frame uses: the pane and the rail scroll, never this
+     wrapper, so a focused control can never scroll the header away. */
+  overflow: clip;
+}
 .settings-dialog-header {
   display: flex;
   min-height: var(--control-h-lg);
@@ -1107,8 +1303,10 @@
 .settings-dialog-body {
   display: grid;
   min-height: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  align-items: stretch;
   grid-template-columns: fit-content(260px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .settings-dialog-navigation,
 .settings-dialog-pane {
@@ -1119,7 +1317,44 @@
   scrollbar-width: thin;
   padding: var(--overlay-padding);
 }
+/* The pane answers its own inline size, because the Theme tiles and the text
+   size controls have to fit the panel and not the window. */
+.settings-dialog-pane {
+  container: settings-pane / inline-size;
+  /* The pane's own end padding keeps the last row (the quick text-size buttons)
+     clear of the dialog's edge at 768 by 1024, where the pane is shortest. */
+  padding-bottom: calc(var(--overlay-padding) + var(--space-8));
+}
+/* The pane's section heading takes the dialog's opening focus, and a heading
+   focused with `tabindex="-1"` draws no ring of its own, so it is not one of
+   the controls the shared ring-safe stand-down was written for: `globals.css`
+   drops a fading scroller's mask while a `:focus-visible` control sits inside
+   it, which left the pane on the plain clip from the very first frame and cut
+   its last controls off at the dialog's edge. The pane keeps its two soft
+   bands while the heading alone holds focus; the shared rule takes over again
+   as soon as a control inside the pane holds keyboard focus. */
+@supports (animation-timeline: scroll()) {
+  .settings-dialog-pane.scroll-edge-fade-y:has(
+      > .settings-dialog-pane-heading > h1:focus-visible
+    ):not(:has(:is(a, button, input, select, textarea):focus-visible)) {
+    mask-image:
+      linear-gradient(
+        to bottom,
+        transparent 0,
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        transparent 100%
+      ),
+      linear-gradient(black, black);
+  }
+}
 .settings-dialog-navigation {
+  /* The rail spans the whole dialog, from the header's divider straight down
+     to the bottom edge, on every section and however short its pane is: a rail
+     sized to its own rows left a white void beside it on Updates. */
+  align-self: stretch;
+  block-size: auto;
+  min-block-size: 100%;
   border-right: var(--border-w) solid var(--border);
   background: var(--sidebar);
 }
@@ -1179,7 +1414,8 @@
   font-family: var(--font-heading);
   font-size: var(--text-title);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  /* A settings pane names its section, so it takes the section rung. */
+  letter-spacing: var(--tracking-section);
   outline: none;
 }
 .settings-page-heading,
@@ -1276,6 +1512,7 @@
   margin-top: var(--space-group);
 }
 .appearance-legend {
+  margin: 0;
   padding: 0;
   color: var(--foreground);
   font-size: var(--text-body);
@@ -1485,9 +1722,17 @@
 }
 .skin-options {
   display: grid;
-  /* All five Theme tiles share one row on wide layouts. */
+  /* All five Theme tiles share one row on a wide pane. */
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
+}
+/* At 768 to 900 pixels the five tiles would crush to about 80 pixels each, which
+   is narrower than their own preview. Three across keeps every tile legible and
+   the row count short. */
+@container settings-pane (inline-size < 34rem) {
+  .skin-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .skin-option {
   --skin-padding: var(--space-1-5);
@@ -1512,6 +1757,17 @@
   border-color: var(--primary);
   background: var(--accent);
   color: var(--foreground);
+}
+/* Windows High Contrast replaces both fills, so a selected tile says so with the
+   system Highlight edge and HighlightText instead of a tint that disappears. */
+@media (forced-colors: active) {
+  .mode-option:has(input:checked),
+  .skin-option:has(input:checked) {
+    border: 2px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 .skin-preview {
   --skin-preview-padding: var(--space-1-5);
@@ -1697,7 +1953,8 @@
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  /* A settings section heading takes the section rung. */
+  letter-spacing: var(--tracking-section);
   overflow-wrap: anywhere;
 }
 .settings-section-hint {
@@ -1851,7 +2108,7 @@
      opacity on the compositor. */
   .app-shell-col {
     position: relative;
-    z-index: 31;
+    z-index: var(--z-page);
     border-radius: var(--radius-none);
     background: var(--background);
     box-shadow: none;
@@ -1891,7 +2148,7 @@
   }
   .app-shell-col::after {
     position: absolute;
-    z-index: 32;
+    z-index: var(--z-swipe);
     inset: 0;
     border-radius: inherit;
     background: var(--scrim);
@@ -1920,7 +2177,7 @@
      compositor instead of repainting the sheet. */
   .app-shell-corner {
     position: absolute;
-    z-index: 33;
+    z-index: var(--z-nav);
     display: block;
     inline-size: var(--radius-navigation);
     block-size: var(--radius-navigation);
@@ -2118,12 +2375,18 @@
      header gap or the page behind it. */
   .mobile-nav-host {
     position: fixed;
-    top: calc(
-      var(--surface-padding) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    top: var(
+      --shell-header-padding-top,
+      calc(
+        var(--surface-padding) +
+          max(var(--safe-area-inset-top), var(--chrome-top-inset))
+      )
     );
-    left: max(var(--gutter), var(--safe-area-inset-left));
-    z-index: 33;
+    left: var(
+      --shell-header-padding-inline-start,
+      max(var(--gutter), var(--safe-area-inset-left))
+    );
+    z-index: var(--z-nav);
     display: grid;
     width: var(--control-h);
     height: var(--control-h);
@@ -2133,7 +2396,7 @@
     position: absolute;
     top: 0;
     inset-inline: 0;
-    z-index: 30;
+    z-index: var(--z-drawer);
     display: grid;
     min-height: calc(
       var(--app-bar-h) +
@@ -2142,13 +2405,37 @@
     grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
     align-items: start;
     gap: var(--space-2-5);
-    padding: calc(
-        var(--surface-padding) +
-          max(var(--safe-area-inset-top), var(--chrome-top-inset))
-      )
-      max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
-      max(var(--gutter), var(--safe-area-inset-left));
+    padding: var(--shell-header-padding-top)
+      var(--shell-header-padding-inline-end) var(--surface-padding)
+      var(--shell-header-padding-inline-start);
     pointer-events: none;
+  }
+  /* A scrolled row can reach the very top edge above this floating header, where
+     a badge would clash with the circles and the title pill. This generous
+     top veil washes that band back to the page canvas one step at a time, so a
+     heading or badge dissolves softly behind the floating circles instead of
+     crashing into the Menu button, and it takes no pointer. */
+  .mobile-shell-header::before {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    block-size: calc(
+      var(--shell-header-padding-top) + var(--control-h) + var(--space-6)
+    );
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--background) 96%, transparent) 0%,
+      color-mix(in srgb, var(--background) 82%, transparent) 58%,
+      color-mix(in srgb, var(--background) 38%, transparent) 82%,
+      transparent 100%
+    );
+    content: "";
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .mobile-shell-header::before {
+      display: none;
+    }
   }
   /* Header circles and the title pill share one surface order: opaque
      --card first, frosted glass only where backdrop blur works (below). */
@@ -2224,7 +2511,8 @@
     font-family: var(--font-heading);
     font-size: var(--text-body);
     font-weight: 600;
-    letter-spacing: var(--tracking-heading);
+    /* The pill carries the page title, so it takes the page rung. */
+    letter-spacing: var(--tracking-page);
     line-height: var(--leading-heading);
     text-align: center;
     transform-origin: center;
@@ -2261,9 +2549,15 @@
     opacity: 0;
   }
   /* The real heading hides while the pill stands in for it, so the title never
-     appears twice behind the frosted Menu circle. */
+     appears twice behind the frosted Menu circle. `page-heading.tsx` states the
+     same dock on the header it belongs to, which takes the description with it:
+     a stray line of muted copy would otherwise hang under the frosted pill. */
   .page-title[data-heading-docked="true"] {
     opacity: 0;
+  }
+  .page-header[data-heading-docked="true"] {
+    opacity: 0;
+    transition: opacity var(--duration-morph-open) var(--ease-surface);
   }
   .shell-scroll {
     border-radius: inherit;
@@ -2281,35 +2575,28 @@
   }
   .app-shell-col[data-work-actions="true"] > .shell-scroll {
     scroll-padding-bottom: calc(
-      var(--control-h) + var(--surface-padding) * 2 + var(--space-grid) +
+      var(--control-h) * 2 + var(--surface-padding) * 2 + var(--space-grid) +
         var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
     );
   }
   .shell-main {
     min-height: 0;
-    /* The bottom-left search circle sits on every phone page, so the page's own
-       end padding clears it even where no floating action exists. */
-    padding: var(--gutter) max(var(--gutter), var(--safe-area-inset-right))
-      calc(
-        var(--space-group) + (var(--control-h-lg) - var(--control-h)) / 2 +
-          var(--control-h) + var(--space-grid) + var(--safe-area-inset-bottom) +
-          var(--keyboard-inset, 0px)
-      )
-      max(var(--gutter), var(--safe-area-inset-left));
+    /* The bottom-left search circle sits on every phone page, so the page always
+       reserves its own clearance, floored by the scaled text. */
+    padding: var(--gutter) var(--shell-header-padding-inline-end)
+      var(--shell-float-clearance) var(--shell-header-padding-inline-start);
   }
-  /* Keep the last row clear of the floating action. The portalled action is a
-     preceding sibling of `.shell-scroll`, so `:not(:empty) ~` avoids an
-     ancestor `:has()` check on `.app-shell-col`. The loading placeholder holds
-     the same clearance, so the scroll extent never jumps when data arrives. */
-  .shell-main:has(.page-primary-action),
-  .mobile-primary-action-host:not(:empty) ~ .shell-scroll > .shell-main,
+  /* Keep the last row clear of the floating action. The action portals into a
+     slot that follows the page column, so no sibling selector can reach the
+     page from it: the shell states the action's presence on the column as
+     `data-page-action`, beside the `data-work-` attributes it already writes,
+     and this rule reads that. The loading placeholder holds the same clearance,
+     so the scroll extent never jumps when data arrives. */
+  .app-shell-col[data-page-action="true"] > .shell-scroll > .shell-main,
   .shell-main:has(.register-board),
   .shell-main:has(.receipt-cards),
   .shell-main:has(.register-loading) {
-    padding-bottom: calc(
-      var(--control-h-lg) + var(--space-group) * 2 + var(--space-grid) +
-        var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
-    );
+    padding-bottom: var(--shell-fab-clearance);
   }
   /* A dedicated work page hides the background register's FAB, so cancel the
      FAB clearance even while a background register remains mounted. */
@@ -2334,7 +2621,7 @@
        never resizes for the IME, and KeyboardInsetsPlugin exposes the occlusion
        to the page through --keyboard-inset. */
     bottom: var(--keyboard-inset, 0px);
-    z-index: 20;
+    z-index: var(--z-sticky);
     margin-inline: calc(-1 * max(var(--gutter), var(--safe-area-inset-left)))
       calc(-1 * max(var(--gutter), var(--safe-area-inset-right)));
     margin-bottom: calc(
@@ -2385,12 +2672,12 @@
      than the wide sidebar's tighter `--surface-padding`: every row shares one
      start and end edge. */
   .shell-nav-drawer .shell-navigation {
-    gap: var(--space-group);
-    padding: var(--space-grid) var(--space-grid) var(--space-grid)
+    gap: var(--space-unit);
+    padding: var(--space-unit) var(--space-grid) var(--space-unit)
       max(var(--space-grid), var(--safe-area-inset-left));
   }
   .shell-nav-drawer .shell-section-label {
-    margin: 0 var(--space-grid) var(--space-inline);
+    margin: 0 var(--space-grid) var(--space-unit);
   }
   .shell-nav-drawer .shell-nav-list {
     gap: var(--space-unit);
@@ -2418,8 +2705,8 @@
   }
   .shell-nav-drawer .shell-sidebar-footer {
     gap: var(--space-unit);
-    padding: var(--surface-padding) var(--space-grid)
-      calc(var(--surface-padding) + var(--safe-area-inset-bottom))
+    padding: var(--space-unit) var(--space-grid)
+      calc(var(--space-inline) + var(--safe-area-inset-bottom))
       max(var(--space-grid), var(--safe-area-inset-left));
   }
   .mode-options {
@@ -2558,22 +2845,51 @@
     background: var(--card);
   }
   .settings-page-navigation .settings-nav-item {
+    display: grid;
     min-height: var(--touch-min);
-    align-items: flex-start;
+    grid-template-columns: var(--icon-size) minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: var(--surface-padding);
+    row-gap: var(--space-unit);
     border: 0;
     border-radius: var(--radius-none);
     background: transparent;
   }
-  /* Rows carry a description line, so the icon, the current value and the
-     chevron line up with the first text line instead of the row's middle. */
+  /* Keep icon, title, current value and chevron centered on the first row while
+     allowing the description to use the full width across the trailing edge. */
   .settings-page-navigation .settings-nav-item > svg:first-child {
-    margin-top: var(--space-0-5);
+    grid-column: 1;
+    grid-row: 1;
+    margin-top: 0;
+  }
+  .settings-page-navigation .settings-nav-item > span:first-of-type {
+    display: contents;
+  }
+  .settings-page-navigation
+    .settings-nav-item
+    > span:first-of-type
+    > span:first-child {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .settings-page-navigation .settings-nav-item [data-setting-description] {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    margin-top: 0;
   }
   .settings-page-navigation .settings-nav-item > svg:last-child {
-    margin-top: var(--space-1);
+    grid-column: 4;
+    grid-row: 1;
+    margin-top: 0;
   }
   .settings-page-navigation .settings-nav-item > [data-setting-value] {
-    margin-top: var(--space-0-5);
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    max-width: none;
+    margin-top: 0;
   }
   .settings-page-navigation .settings-nav-item + .settings-nav-item {
     border-top: var(--border-w) solid var(--border);
@@ -2663,8 +2979,8 @@
   display: contents;
 }
 /* The slot the floating phone action portals into: it has no box of its own and
-   lives in the shell column, which keeps the full viewport height on an empty
-   page and slides with the page while the navigation drawer opens. */
+   sits beside the page column in the shell body, so the column's own slide
+   transform never becomes the containing block for the fixed action. */
 .mobile-primary-action-host {
   display: contents;
 }
@@ -2841,37 +3157,77 @@
   .mobile-search-host {
     display: contents;
   }
+  /* Opening the drawer only dims the two bottom floating controls in place. They
+     used to live in the page column, which takes a `transform` while the drawer
+     slides; a transform makes that column the containing block for a fixed
+     child, so the pair was carried sideways onto the dimmed strip and the
+     Search circle smeared along the 70px edge. They are siblings of the column
+     now, so this rule only fades them where they stand and restores them when
+     the drawer lands closed. `scale` is a composited property, so the fade never
+     re-rasterises a frosted fill, and reduced motion zeroes both durations. */
+  .app-shell-root:is(
+      [data-drawer-open="true"],
+      [data-drawer-moving="true"],
+      [data-drawer-swiping]
+    )
+    :is(.mobile-primary-action-host, .mobile-search-host)
+    > :is(.page-primary-action, .mobile-search-circle) {
+    animation: none;
+    opacity: 0;
+    scale: 0.94;
+    pointer-events: none;
+    transition:
+      opacity var(--duration-morph-exit) var(--ease-exit),
+      scale var(--duration-morph-exit) var(--ease-exit);
+  }
   /* A work page's own save bar owns the bottom-left corner: while a visible bar
-     is on screen (`PhoneWorkActionsSync` sets `data-work-actions="true"` on
-     `.app-shell-col`), the circle steps out so Save and Cancel are never covered. */
-  .app-shell-col[data-work-actions="true"] .mobile-search-host {
+     is on screen (`PhoneWorkActionsSync` sets `data-work-actions="true"`), the
+     circle steps out so Save and Cancel are never covered. The flag is mirrored
+     on the shell root, because the circle is a sibling of the page column. */
+  .app-shell-root[data-work-actions="true"] .mobile-search-host {
     display: none;
   }
   /* The Calculator page owns the whole screen, so the floating action and the
      bottom-left search circle step out while it is up and come back with the
-     page they belong to. The shell writes that one attribute on the column it
+     page they belong to. The shell writes that one attribute on the root it
      already owns, so no selector above it has to answer for a page below it,
      and the floating panel never writes it: there the workspace, its form and
      its own corner controls stay exactly as they were. */
-  .app-shell-col[data-calculator-page-open="true"] .mobile-primary-action-host,
-  .app-shell-col[data-calculator-page-open="true"] .mobile-search-host {
+  .app-shell-root[data-calculator-page-open="true"] .mobile-primary-action-host,
+  .app-shell-root[data-calculator-page-open="true"] .mobile-search-host {
     display: none;
   }
+  /* One baseline for every bottom floating control: the same 44px box, the same
+     gutter inset and the same `--space-group` lift off the safe area. Nothing
+     here compensates for a taller primary action any more, because that action
+     is this same `--control-h` tall. */
   .mobile-search-circle[data-slot="button"] {
     position: fixed;
     left: max(var(--gutter), var(--safe-area-inset-left));
-    bottom: calc(
-      var(--space-group) + var(--safe-area-inset-bottom) +
-        (var(--control-h-lg) - var(--control-h)) / 2
-    );
-    z-index: 25;
+    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
+    /* A sibling of the page column now, not a child of it, so the circle names
+       its own rung above that column's 31 instead of inheriting the column's
+       stacking context: the pair sits with the floating action at 35, under
+       the Search page at 45 and under every overlay. */
+    z-index: var(--z-fab);
     transition:
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
       box-shadow var(--duration-fast) var(--ease-out),
       opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph);
+      transform var(--duration-morph-open) var(--ease-morph),
+      scale var(--duration-morph-open) var(--ease-morph);
+  }
+  /* A work page's sticky action bar docks on the bottom edge, exactly where this
+     circle sits, so the circle steps back while that bar is really pinned there.
+     The shell states that on its root, because the bar lives inside the page
+     column and an ancestor `:has()` would re-check the whole page. */
+  .app-shell-root[data-work-actions-pinned="true"]
+    .mobile-search-circle[data-slot="button"] {
+    opacity: 0;
+    transform: scale(0.95);
+    pointer-events: none;
   }
   /* The circle hands its slot to the Search page's own pill and fades back
      only as that page folds away, so the two are never painted side by side. */
@@ -2891,7 +3247,7 @@
      collapsing to 0px never snaps `bottom` by a frame. */
   .phone-search-bar {
     position: fixed;
-    z-index: 2;
+    z-index: calc(var(--z-base) + 1);
     left: max(var(--gutter), var(--safe-area-inset-left));
     right: max(var(--gutter), var(--safe-area-inset-right));
     bottom: 0;
@@ -2899,8 +3255,7 @@
       calc(
         -1 *
           max(
-            var(--space-group) + var(--safe-area-inset-bottom) +
-              (var(--control-h-lg) - var(--control-h)) / 2,
+            var(--space-group) + var(--safe-area-inset-bottom),
             var(--keyboard-inset, 0px) + var(--space-3)
           )
       );
@@ -2959,7 +3314,7 @@
   .phone-search-overlay {
     position: fixed;
     inset: 0;
-    z-index: 45;
+    z-index: var(--z-search);
     pointer-events: none;
   }
   /* Search replaces the app instead of floating over it: one opaque page
@@ -2981,10 +3336,7 @@
     top: 0;
     bottom: calc(
       max(
-          calc(
-            var(--space-group) + var(--safe-area-inset-bottom) +
-              (var(--control-h-lg) - var(--control-h)) / 2
-          ),
+          calc(var(--space-group) + var(--safe-area-inset-bottom)),
           calc(var(--keyboard-inset, 0px) + var(--space-3))
         ) +
         var(--control-h) + var(--space-3)
@@ -3015,32 +3367,42 @@
     font-family: var(--font-heading);
     font-size: var(--text-page);
     font-weight: 600;
-    letter-spacing: var(--tracking-heading);
+    /* The Search page names itself with its own page title. */
+    letter-spacing: var(--tracking-page);
     line-height: 1.15;
   }
   /* The pill's own clear sits inside it, so dropping the words never closes
-     the page or moves the field out from under the keyboard. Its circle stays
-     32px inside the pill's 42px inner height, which leaves 5px of air above
-     and below: a hover or press fill never touches the pill's hairline border,
-     and its keyboard ring stays wholly inside the pill's own clip. */
+     the page or moves the field out from under the keyboard. It is a small
+     trailing X, not a second circle: one glyph means one action, so only the
+     Exit circle beside the bar carries the 20px step and this one stays on
+     the 16px step inside a 28px box. The box reads as part of the field, and
+     the tap target below still reaches the touch minimum. */
   .phone-search-pill .phone-search-clear[data-slot="button"] {
     position: relative;
     flex: none;
-    width: var(--space-8);
-    height: var(--space-8);
-    min-width: var(--space-8);
-    min-height: var(--space-8);
+    width: var(--space-7);
+    height: var(--space-7);
+    min-width: var(--space-7);
+    min-height: var(--space-7);
     margin-inline-end: calc(-1 * var(--space-1));
     color: var(--muted-foreground);
   }
-  /* The circle stays small; the tap target keeps the 44px touch minimum by
-     reaching into the pill's padding around it. */
+  /* The quiet step: the trailing X is one icon step smaller than the Exit
+     circle's, whatever the text size setting has done to the shared step. */
+  .phone-search-pill
+    .phone-search-clear[data-slot="button"]
+    svg:not([class*="size-"]) {
+    width: var(--icon-size-sm);
+    height: var(--icon-size-sm);
+  }
+  /* The box stays small; the tap target keeps the touch minimum by reaching
+     into the pill's padding around it. */
   .phone-search-pill .phone-search-clear[data-slot="button"]::after {
     content: "";
     position: absolute;
-    inset: calc(-1 * var(--space-1-5));
+    inset: calc((var(--space-7) - var(--touch-min)) / 2);
   }
-  /* 32px plus the 2px gap and 2px stroke of the ring is 40px, which clears the
+  /* 28px plus the 2px gap and 2px stroke of the ring is 36px, which clears the
      pill's 42px inner height on every side, including Maximum contrast. */
   .phone-search-pill .phone-search-clear[data-slot="button"]:focus-visible {
     outline-offset: var(--space-0-5);
@@ -3069,12 +3431,16 @@
       opacity var(--duration-morph-open) var(--ease-morph),
       transform var(--duration-morph-open) var(--ease-morph);
   }
+  /* Opening and closing ride `transform` and `opacity` only. An animated
+     `clip-path` over a backdrop-filtered pill re-rasterises the blur on every
+     frame, which is the one thing a mid-range Android phone cannot pay for; a
+     composited translate and fade costs the compositor nothing extra and the
+     capsule keeps its true radius at every frame. */
   .phone-search-pill {
-    clip-path: inset(-24px -24px -24px -24px round var(--radius-full));
+    overflow: hidden;
     transition:
-      opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph),
-      clip-path var(--duration-morph-open) var(--ease-morph);
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface);
   }
   .phone-search-surface,
   .phone-search-results {
@@ -3100,19 +3466,16 @@
   [data-phase="closed"] > :is(.phone-search-surface, .phone-search-results) {
     pointer-events: none;
   }
-  /* The closed pill is the bottom-left circle exactly: same size, same left
-     edge, same bottom line. Opening only widens it to the right. */
+  /* The pill fades and slides out of the circle's own slot as that circle hands
+     the corner over: a compositor-only cross-fade between the two, with no clip
+     pass and no squashed glyphs. */
   [data-phase="open"] > .phone-search-pill {
     opacity: 1;
-    clip-path: inset(-24px -24px -24px -24px round var(--radius-full));
     transform: translate3d(0, 0, 0);
   }
   [data-phase="closed"] > .phone-search-pill {
-    opacity: 0.92;
-    clip-path: inset(
-      0 calc(100% - var(--control-h)) 0 0 round var(--radius-full)
-    );
-    transform: translate3d(0, 0, 0);
+    opacity: 0;
+    transform: translate3d(calc(-1 * var(--space-2)), 0, 0);
   }
   [data-phase="open"] > .phone-search-results {
     transform: translate3d(0, 0, 0);
@@ -3137,6 +3500,14 @@
       .phone-search-results
     ) {
     transition-duration: var(--duration-morph-exit);
+    transition-timing-function: var(--ease-exit);
+  }
+  /* The closing bar takes the pill with it: the circle behind is already
+     blooming back into that slot, so leaving a full-width capsule on screen for
+     the length of the exit would paint both at once. */
+  [data-state="closing"] > .phone-search-pill {
+    opacity: 0;
+    transform: translate3d(calc(-1 * var(--space-2)), 0, 0);
   }
   /* The closing bar hands the exit its own exit curve while the circle's colour
      feedback stays in the fast category, so a hover or press released mid-close

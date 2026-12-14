@@ -282,7 +282,7 @@ function PlatformSection({
         <Icon className="size-6 shrink-0 text-foreground" />
         <h2
           id={titleId}
-          className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) min-w-0"
+          className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-section) min-w-0"
         >
           {group.name}
         </h2>
@@ -378,6 +378,11 @@ export function DownloadPage() {
         return rows.length > 0 ? [{ group, rows }] : [];
       });
 
+  // Nothing to download once the manifest has answered: either no release is
+  // published or the published one lists no build. Both say the same thing, so
+  // a valid empty manifest never leaves a blank page under the heading.
+  const noDownloads = checked && groups.length === 0;
+
   return (
     <main className="download-page">
       <header className="public-page-header">
@@ -393,7 +398,6 @@ export function DownloadPage() {
               <div
                 className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-(length:--text-body) tabular-nums text-muted-foreground"
                 role="status"
-                aria-live="polite"
               >
                 {loading ? (
                   <Skeleton className="mt-1 h-4 w-36" />
@@ -416,7 +420,7 @@ export function DownloadPage() {
           </Button>
         </div>
 
-        {releaseMissing && (
+        {noDownloads && (
           <div className="mb-(--space-group)">
             <ScreenNotice
               tone="warning"

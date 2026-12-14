@@ -432,3 +432,77 @@ test("weight correction validates plain English errors, derives net, and retries
   expect(seenIds).toHaveLength(2);
   expect(seenIds[0]).toBe(seenIds[1]);
 });
+
+test("an owner name stays on one line in its own column", async ({ page }) => {
+  // The wide table gives the owner its own track from a 62rem container up, so
+  // a company name never splits while the labels beside it take the spare
+  // width instead.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  const owner = page
+    .locator(".data-table td.register-owner-cell .record-owner-name")
+    .first();
+  await expect(owner).toBeVisible();
+  const measured = await owner.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const tops = new Set(
+      [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+    );
+    return {
+      text: element.textContent ?? "",
+      lines: tops.size,
+      clipped: element.scrollWidth > element.clientWidth + 1,
+    };
+  });
+  expect(measured.lines, `${measured.text} stays on one line`).toBe(1);
+  expect(measured.clipped, `${measured.text} is not cut by its column`).toBe(
+    false,
+  );
+});
+
+/**
+ * A receipt's packing phrase is two facts, `20 bags` and `× 42.8 kg`, and a
+ * break between them left `×` at the end of a line and grew every row that
+ * carried one. Each count keeps one line of its own, so a row's height comes
+ * from its text and not from a split phrase.
+ */
+test("a raw receipt keeps each packing count on one line", async ({ page }) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 768,
+    "Phone shows the counts on its own card",
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  await expect(receiptRows(page).first()).toBeVisible();
+  const counts = page.locator(
+    ".raw-material-table tbody td:nth-child(2) p span.whitespace-nowrap",
+  );
+  await expect(counts.filter({ hasText: "bags" }).first()).toBeVisible();
+  const measured = await counts.evaluateAll((spans) =>
+    spans.map((span) => {
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      return {
+        text: span.textContent ?? "",
+        lines: new Set(
+          [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+        ).size,
+        whiteSpace: getComputedStyle(span).whiteSpace,
+      };
+    }),
+  );
+  expect(measured.length, "the register shows packing counts").toBeGreaterThan(
+    0,
+  );
+  for (const count of measured) {
+    expect(count.lines, `${count.text} stays on one line`).toBe(1);
+    expect(count.whiteSpace, `${count.text} asks for no break`).toBe("nowrap");
+  }
+  // One packed receipt: bags with the weight of each bag, the phrase that used
+  // to break after its multiplication sign.
+  expect(
+    measured.some((count) => /bags? × [\d.,]+ kg/.test(count.text)),
+    "a bags line carries its bag weight",
+  ).toBe(true);
+});

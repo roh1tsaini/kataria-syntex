@@ -37,6 +37,15 @@ type AuthState = {
   status: "loading" | "guest" | "authed";
   user: AuthUser | null;
   devices: Device[];
+  /**
+   * Why a signed-in session ended without a sign-out: `"expired"` after the
+   * server answered a definite 401, otherwise null. A cold visit, a sign-out
+   * and a fresh sign-in all leave it null, so the sign-in page can tell "your
+   * session ended" apart from "you were never signed in". It lives in the
+   * store, not a URL parameter, because a bookmarked or shared `?reason=` link
+   * would claim an expiry that never happened.
+   */
+  endedReason: "expired" | null;
   bootstrap: () => Promise<void>;
   /** Foreground re-check of the session, skipped when one just succeeded. */
   reconcileForeground: () => Promise<void>;
@@ -101,6 +110,7 @@ async function applySession(
     status: "authed",
     user,
     devices: [],
+    endedReason: null,
   });
   cacheSession({ user });
 }
@@ -150,7 +160,7 @@ async function signOut(set: SetAuthState): Promise<void> {
       bootstrapFlight = null;
       clearSessionCache();
       invalidateDataCaches();
-      set({ status: "guest", user: null, devices: [] });
+      set({ status: "guest", user: null, devices: [], endedReason: null });
     }
   }
 }
@@ -186,7 +196,7 @@ async function reconcileSession(generation: number): Promise<void> {
     ) {
       invalidateDataCaches();
     }
-    useAuth.setState({ status: "authed", user });
+    useAuth.setState({ status: "authed", user, endedReason: null });
     cacheSession({ user });
   } catch (err) {
     if (generation !== bootstrapGeneration) return;
@@ -194,7 +204,16 @@ async function reconcileSession(generation: number): Promise<void> {
       ++sessionGeneration;
       clearSessionCache();
       invalidateDataCaches();
-      useAuth.setState({ status: "guest", user: null, devices: [] });
+      // A cached profile that the server has now rejected is a session that
+      // ended under the user; a cold visit has no profile and stays a plain
+      // signed-out visit.
+      const ended = useAuth.getState().user !== null;
+      useAuth.setState({
+        status: "guest",
+        user: null,
+        devices: [],
+        endedReason: ended ? "expired" : null,
+      });
       await persistToken(null).catch(() => {});
     } else if (!useAuth.getState().user) {
       // Only a definite 401 rejects an existing session.
@@ -210,6 +229,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
   status: "loading",
   user: null,
   devices: [],
+  endedReason: null,
 
   startStaffLogin: async (input) => {
     const result = await api<Omit<StaffLoginRequest, "claimSecret">>(
@@ -443,7 +463,14 @@ setPermissionHandlers(
     bootstrapFlight = null;
     clearSessionCache();
     invalidateDataCaches();
-    useAuth.setState({ status: "guest", user: null, devices: [] });
+    // Only a live session reaches here, so the sign-in page may say the
+    // session ended: this is the server ending it, never the user.
+    useAuth.setState({
+      status: "guest",
+      user: null,
+      devices: [],
+      endedReason: "expired",
+    });
     // The server has already rejected the token; a keychain that cannot erase it
     // is a local failure, not a reason to keep showing the session.
     void persistToken(null).catch(() => undefined);

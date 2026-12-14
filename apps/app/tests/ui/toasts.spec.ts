@@ -35,6 +35,16 @@ const slots = (page: Page) =>
 const front = (page: Page) =>
   page.locator('.toast-slot[data-tier="front"]:not([data-closing="true"])');
 
+/**
+ * A notice takes no pointer events of its own, so a hover is aimed by
+ * coordinates at the card's middle instead of through the card's hit box.
+ */
+async function hoverStack(page: Page) {
+  const box = await front(page).first().boundingBox();
+  if (!box) throw new Error("Expected a notice to hover");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 test.describe("notification stack", () => {
   test("keeps only three notices open and folds the rest into a deck that expands on demand", async ({
     page,
@@ -59,7 +69,7 @@ test.describe("notification stack", () => {
     await expect(more).toHaveText("+3 more");
 
     if (isMobile) await more.click();
-    else await front(page).first().hover();
+    else await hoverStack(page);
     await expect(front(page)).toHaveCount(6);
     await expect(page.locator(".toast-stack")).toHaveAttribute(
       "data-expanded",
@@ -293,7 +303,7 @@ test.describe("notification stack", () => {
       const toast = (window as unknown as Win).__toast;
       toast.success("Hold me", { duration: 900 });
     });
-    await front(page).first().hover();
+    await hoverStack(page);
     await page.waitForTimeout(1500);
     await expect(slots(page)).toHaveCount(1);
     await page.mouse.move(10, 500);
@@ -310,7 +320,7 @@ test.describe("notification stack", () => {
       const toast = (window as unknown as Win).__toast;
       toast.info("Under the pointer", { duration: 0 });
     });
-    await front(page).first().hover();
+    await hoverStack(page);
     await expect(page.locator(".toast-stack")).toHaveAttribute(
       "data-paused",
       "true",
@@ -512,7 +522,7 @@ test.describe("notification stack", () => {
     expect(metrics.descriptionHeight).toBeLessThan(70);
   });
 
-  test("sits below the tab row on wide layouts and below the header buttons on phones", async ({
+  test("docks under the tab row on wide layouts and above the bottom pair on phones", async ({
     page,
     isMobile,
   }) => {
@@ -529,25 +539,220 @@ test.describe("notification stack", () => {
     const viewport = page.viewportSize();
     if (!box || !viewport) throw new Error("Missing geometry");
     if (isMobile) {
-      // Two circles: the pinned navigation toggle at the start edge and
-      // Calculator at the end edge, on one line under the toast.
-      const buttons = await page
-        .locator(
-          ".mobile-nav-host .mobile-shell-circle, .mobile-shell-header .mobile-shell-circle",
-        )
-        .evaluateAll((elements) =>
-          elements.map((element) => element.getBoundingClientRect().bottom),
-        );
-      expect(buttons).toHaveLength(2);
-      expect(box.y).toBeGreaterThanOrEqual(Math.max(...buttons));
+      // A phone docks the stack at the bottom, one group gap above the pair:
+      // the Search circle and the floating action hold that line, and the page
+      // title under the header stays readable while a notice is up.
+      const geometry = await page.evaluate(() => {
+        const rect = (selector: string) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const box = element.getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom };
+        };
+        const probe = document.createElement("div");
+        probe.style.cssText = "position:absolute;visibility:hidden";
+        probe.style.height = "var(--space-group)";
+        document.body.append(probe);
+        const group = probe.getBoundingClientRect().height;
+        probe.remove();
+        return {
+          search: rect(".mobile-search-circle"),
+          action: rect(".mobile-primary-action-host .page-primary-action"),
+          title: rect(".page-title"),
+          group,
+        };
+      });
+      if (!geometry.search || !geometry.action || !geometry.title)
+        throw new Error("The phone pair and title must be on screen");
+      const pairTop = Math.min(geometry.search.top, geometry.action.top);
+      expect(box.y + box.height).toBeLessThanOrEqual(pairTop);
+      expect(pairTop - (box.y + box.height)).toBeCloseTo(geometry.group, 0);
+      expect(box.y).toBeGreaterThan(geometry.title.bottom);
       expect(box.x).toBeCloseTo(18, 0);
       expect(viewport.width - (box.x + box.width)).toBeCloseTo(18, 0);
     } else {
       const bar = await page.locator(".shell-topbar").boundingBox();
       expect(box.y).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
-      expect(viewport.width - (box.x + box.width)).toBeCloseTo(28, 0);
+      // Wide centers the stack instead of claiming the right corner: a dialog
+      // on wide is centered over the workspace and owns that corner with its
+      // Close circle and its footer action, so a notice centered here covers
+      // neither.
+      expect(box.x + box.width / 2).toBeCloseTo(viewport.width / 2, 0);
+      expect(box.x).toBeGreaterThanOrEqual(27);
+      expect(viewport.width - (box.x + box.width)).toBeGreaterThanOrEqual(27);
       expect(box.width).toBeLessThanOrEqual(385);
     }
+  });
+
+  test("a notice never blocks the control under it", async ({
+    page,
+    isMobile,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const win = window as unknown as Win;
+      win.__clicks = 0;
+      win.__toast.info("Version restored", {
+        duration: 0,
+        action: {
+          label: "View",
+          onClick: () => {
+            win.__clicks = (win.__clicks ?? 0) + 1;
+          },
+        },
+      });
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    // Let the slide-in settle before hit-testing.
+    await page.waitForTimeout(300);
+    if (isMobile) {
+      // Put a page control under the notice's own title line, where nothing the
+      // notice paints takes the pointer: the register scrolls, the docked
+      // notice does not, so one small scroll puts the two on the same point.
+      const aligned = await page.evaluate(() => {
+        const notice = document.querySelector(".toast-card");
+        const scroller = [...document.querySelectorAll(".shell-scroll")].find(
+          (element) => element.getClientRects().length > 0,
+        );
+        if (!notice || !scroller) throw new Error("Missing notice or scroller");
+        const box = notice.getBoundingClientRect();
+        const target = {
+          x: box.left + box.width * 0.45,
+          y: box.top + box.height * 0.3,
+        };
+        const view = scroller.getBoundingClientRect();
+        for (const control of scroller.querySelectorAll<HTMLElement>(
+          "button, a[href]",
+        )) {
+          if (control.closest(".toast-region")) continue;
+          const rect = control.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          if (rect.top < view.top || rect.bottom > view.bottom) continue;
+          const centre = {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+          };
+          if (centre.x < box.left || centre.x > box.right) continue;
+          // Only a control below the line can be scrolled up onto it.
+          if (centre.y <= target.y) continue;
+          scroller.scrollTop += centre.y - target.y;
+          return true;
+        }
+        return false;
+      });
+      expect(aligned, "a page control the notice can cover").toBe(true);
+      await page.waitForTimeout(200);
+    }
+    const hits = await page.evaluate(() => {
+      const notice = document.querySelector(".toast-card");
+      if (!notice) throw new Error("Missing notice");
+      const box = notice.getBoundingClientRect();
+      // A point on the notice's own words, clear of its buttons.
+      const body = document.elementFromPoint(
+        box.left + box.width * 0.45,
+        box.top + box.height * 0.3,
+      );
+      const bodyInStack = body ? body.closest(".toast-region") !== null : null;
+      const noticeButtons = [...notice.querySelectorAll("button")].map(
+        (button) => button.getBoundingClientRect(),
+      );
+      // The control the notice covers: a page control whose own centre sits
+      // under the notice and outside the notice's buttons.
+      for (const control of document.querySelectorAll<HTMLElement>(
+        "button, a[href]",
+      )) {
+        if (control.closest(".toast-region")) continue;
+        const rect = control.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom)
+          continue;
+        if (
+          noticeButtons.some(
+            (other) =>
+              x >= other.left &&
+              x <= other.right &&
+              y >= other.top &&
+              y <= other.bottom,
+          )
+        )
+          continue;
+        const target = document.elementFromPoint(x, y);
+        return {
+          bodyInStack,
+          covered:
+            control.getAttribute("aria-label") ??
+            control.textContent?.trim().slice(0, 40) ??
+            null,
+          coveredReached: target !== null && control.contains(target),
+          coveredReachedNotice:
+            target !== null && target.closest(".toast-region") !== null,
+        };
+      }
+      return {
+        bodyInStack,
+        covered: null,
+        coveredReached: false,
+        coveredReachedNotice: false,
+      };
+    });
+    // The notice paints over the page but takes no pointer of its own, so a tap
+    // on its words finds the page and not the notice.
+    expect(hits.bodyInStack, "the notice takes no pointer of its own").toBe(
+      false,
+    );
+    if (isMobile) {
+      // A phone docks the stack over the page's own controls, which is the case
+      // this rule exists for: the covered control is the one a tap reaches.
+      expect(
+        hits.covered,
+        "a page control under the docked notice",
+      ).not.toBeNull();
+      expect(hits.coveredReached, `a tap reaches ${hits.covered}`).toBe(true);
+      expect(hits.coveredReachedNotice).toBe(false);
+    }
+    // A notice with an action stays usable: its own button takes the click.
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    expect(await page.evaluate(() => (window as unknown as Win).__clicks)).toBe(
+      1,
+    );
+    await expect(slots(page)).toHaveCount(0);
+  });
+
+  test("a phone notice clears a sticky save bar's buttons", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Phone save bars");
+    await openApp(page);
+    await page
+      .getByRole("button", { name: "New receipt", exact: true })
+      .click();
+    const save = page.getByRole("button", {
+      name: "Save receipt",
+      exact: true,
+    });
+    await expect(save).toBeVisible();
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Placement", { duration: 0 });
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    // Let the slide-in settle before measuring.
+    await page.waitForTimeout(300);
+    const box = await card.boundingBox();
+    if (!box) throw new Error("Missing notice geometry");
+    const buttons = await page
+      .locator(".work-page-actions button")
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().top),
+      );
+    expect(buttons.length).toBeGreaterThan(0);
+    // The bar is taller than the floating pair it replaces, so the stack is
+    // measured against the bar the shell publishes, not against one control.
+    expect(box.y + box.height).toBeLessThanOrEqual(Math.min(...buttons));
   });
 
   test("stays above Settings and keeps working while the dialog is open", async ({
@@ -557,13 +762,40 @@ test.describe("notification stack", () => {
     test.skip(isMobile, "Settings window is wide only");
     await openApp(page);
     await page.keyboard.press("Control+,");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
       toast.warning("Above the dialog", { duration: 0 });
     });
     const close = page.getByRole("button", { name: "Dismiss notification" });
     await expect(close).toBeVisible();
+    // The centered stack clears the dialog's own Close circle, so a notice
+    // never covers the one control that leaves the open dialog.
+    await page.waitForTimeout(300);
+    const clearance = await page.evaluate(() => {
+      const card = document.querySelector(".toast-card");
+      const close = document.querySelector<HTMLElement>(
+        '.settings-dialog [aria-label="Close settings"]',
+      );
+      if (!card || !close)
+        throw new Error("Missing toast card or dialog Close");
+      const box = card.getBoundingClientRect();
+      const circle = close.getBoundingClientRect();
+      return {
+        overlap:
+          box.left < circle.right &&
+          box.right > circle.left &&
+          box.top < circle.bottom &&
+          box.bottom > circle.top,
+        width: circle.width,
+      };
+    });
+    expect(clearance.width).toBeGreaterThan(0);
+    expect(
+      clearance.overlap,
+      "the notice clears the dialog's Close circle",
+    ).toBe(false);
     await close.click();
     await expect(slots(page)).toHaveCount(0);
   });
@@ -676,10 +908,10 @@ test.describe("notification motion", () => {
       };
       return { second: read(second), first: read(first) };
     });
-    // The newcomer starts to the right of its final place, faded and scaled.
-    expect(frames.second.x).toBeGreaterThan(
-      (page.viewportSize()?.width ?? 0) - 450,
-    );
+    // The newcomer starts to the right of the settled notice above it, faded
+    // and scaled: the entry reads as a slide in from that edge of the stack,
+    // wherever the stack itself sits.
+    expect(frames.second.x).toBeGreaterThan(frames.first.x + 8);
     expect(frames.second.opacity).toBeLessThan(1);
     expect(frames.second.scaled).toBe(true);
     // The older notice slides down into its new position instead of jumping.

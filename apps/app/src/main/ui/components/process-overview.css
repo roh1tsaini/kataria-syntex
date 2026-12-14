@@ -26,9 +26,11 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
+/* The why trigger reads as a quiet inline word but keeps a full touch target
+   around itself, so a thumb reaches it on a phone or any coarse pointer. */
 .process-why-trigger::after {
   position: absolute;
-  inset: calc((1lh - var(--touch-min)) / 2) calc(-1 * var(--space-inline));
+  inset: min(0px, calc((1lh - var(--touch-min)) / 2)) calc(-1 * var(--space-2));
   content: "";
 }
 

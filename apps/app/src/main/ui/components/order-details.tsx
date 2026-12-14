@@ -1013,7 +1013,7 @@ export function OrderDetailsPage({
                 {line.status !== "cancelled" && (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="destructive-outline"
                     disabled={disabled}
                     onClick={() =>
                       start({

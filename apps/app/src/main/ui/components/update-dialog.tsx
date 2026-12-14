@@ -116,7 +116,6 @@ export function UpdateDialog() {
         {status === "error" && !staleInstallBlock && !statusLine && (
           <p
             role="status"
-            aria-live="polite"
             className="text-center text-(length:--text-meta) text-muted-foreground"
           >
             {failure ? UPDATE_FAILURE_COPY[failure] : "Try again."}

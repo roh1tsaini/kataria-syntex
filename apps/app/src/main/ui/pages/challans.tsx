@@ -169,8 +169,8 @@ const DEFAULT_SORT: RegisterSort<ChallanSortKey> = {
 };
 
 const SORT_OPTIONS: RegisterSortOption<ChallanSortKey>[] = [
-  { label: "Newest first", sort: DEFAULT_SORT },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: DEFAULT_SORT },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Challan no: A to Z", sort: { key: "challanNo", direction: "asc" } },
   {
     label: "Challan no: Z to A",
@@ -909,7 +909,7 @@ export function ChallansPage() {
                   />
                 </DelayedSkeleton>
               ) : !companyId || totalSaved === 0 ? (
-                <Empty className="m-3 border-0 md:m-4">
+                <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       {noCompany ? (

@@ -128,19 +128,25 @@
   height: var(--icon-size);
 }
 
+/* Request facts: one facts-list recipe, mirrored value for value by
+   `.approval-details` in signed-out.css, so the same two facts read the same
+   on the approval page and here. Label left, value right, and 62% is the width
+   a long device name may take before it wraps. */
 .device-approval-request {
   display: flex;
   flex-direction: column;
-  gap: var(--space-grid);
-  padding-block: var(--space-grid);
+  gap: var(--space-3);
+  margin: 0;
+  padding-block: var(--space-3);
   border-block: var(--border-w) solid var(--border);
+  font-size: var(--text-body);
 }
 
 .device-approval-request > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-grid);
+  gap: var(--space-3);
 }
 
 .device-approval-request dt {
@@ -153,7 +159,7 @@
 
 .device-approval-request dd {
   min-width: 0;
-  max-width: 60%;
+  max-width: 62%;
   overflow-wrap: anywhere;
   font-weight: 500;
   text-align: right;

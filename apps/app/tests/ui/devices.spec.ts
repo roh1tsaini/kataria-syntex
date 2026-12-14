@@ -267,6 +267,27 @@ test("revoke from the popup keeps confirmation, cancel and session removal worki
   await expect(dialog).toBeVisible();
   await expect(revoke).toBeFocused();
 
+  // A success notice lives four seconds by design, so a loaded run can watch it
+  // expire between the revoke and this check. Record every title the stack
+  // announces, then prove the notice was raised without racing its countdown.
+  // The notification stack mounts only with its first notice, so watch the
+  // document rather than a region that does not exist yet.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __toastTitles: string[] }).__toastTitles = seen;
+    const record = () => {
+      for (const node of document.querySelectorAll(".toast-title")) {
+        const text = node.textContent?.trim();
+        if (text && !seen.includes(text)) seen.push(text);
+      }
+    };
+    new MutationObserver(record).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    record();
+  });
   await revoke.click();
   await confirmation
     .getByRole("button", { name: "Revoke", exact: true })
@@ -275,11 +296,19 @@ test("revoke from the popup keeps confirmation, cancel and session removal worki
   await expect(rows(page)).toHaveCount(2);
   await expect(page.locator(".register-bar")).toContainText("2");
   await expect(rows(page).first()).toContainText("This device");
-  await expect(
-    page
-      .getByRole("list", { name: "Notifications" })
-      .getByText("Device signed out"),
-  ).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __toastTitles?: string[] }).__toastTitles ??
+            [],
+        ),
+      { message: "the revoked device is announced" },
+    )
+    .toEqual(
+      expect.arrayContaining([expect.stringContaining("Device signed out")]),
+    );
   // The removed row is gone, so focus lands on the first remaining device.
   await expect(
     page.getByRole("button", { name: "View This browser", exact: true }),
@@ -490,4 +519,93 @@ test("long device names, details and actions fit every skin and enlarged text", 
     }
   }
   await expectPopupGeometry(page);
+});
+
+/**
+ * The identity button is the row's link, so its chevron closes the row at the
+ * identity column's trailing edge in every row, whatever the device name's
+ * length: one x for the table, never a glyph trailing each name's own text in
+ * the middle of a wide cell.
+ */
+test("every device row link ends its chevron at the identity column's edge", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A phone row keeps its own trailing edge");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/devices");
+  await expect(rows(page)).toHaveCount(3);
+  const measured = await page
+    .locator(".device-table tbody")
+    .evaluate((body) => {
+      const round = (value: number) => Math.round(value * 10) / 10;
+      const table = body.closest("table");
+      if (!table) throw new Error("The device table is missing its table.");
+      const scroller = table.closest(".register-table-scroll");
+      if (!scroller) throw new Error("The device table needs its scroller.");
+      const scrollerRight = scroller.getBoundingClientRect().right;
+      return [...body.querySelectorAll("tr")].map((row) => {
+        const cell = row.cells[0];
+        const chevron = row.querySelector(".device-open-chevron");
+        const copy = row.querySelector(".device-identity-copy");
+        if (!cell || !chevron || !copy)
+          throw new Error("A device row needs its cell, copy and chevron.");
+        const cellBox = cell.getBoundingClientRect();
+        const cellStyle = getComputedStyle(cell);
+        // The copy fills the row and its child lines are full-width flex
+        // boxes, so neither box says where the text ends: the rects of the
+        // text nodes inside it do.
+        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+        const ends: number[] = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) ends.push(rect.right);
+        }
+        const textRight = Math.max(...ends);
+        return {
+          text: (copy.textContent ?? "").replace(/\s+/g, " ").trim(),
+          chevronLeft: round(chevron.getBoundingClientRect().left),
+          chevronRight: round(chevron.getBoundingClientRect().right),
+          cellRight: round(cellBox.right),
+          contentRight: round(
+            cellBox.right - Number.parseFloat(cellStyle.paddingRight),
+          ),
+          textRight: round(textRight),
+          insideScroller:
+            chevron.getBoundingClientRect().right <= scrollerRight,
+        };
+      });
+    });
+  const rowsMeasured = measured.filter((row) => row.text);
+  expect(rowsMeasured.length, "the table shows its rows").toBe(3);
+  const firstLeft = rowsMeasured[0].chevronLeft;
+  for (const row of rowsMeasured) {
+    expect(
+      Math.abs(row.chevronLeft - firstLeft),
+      `${row.text}: the chevron holds one x for the whole table`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      row.contentRight - row.chevronRight,
+      `${row.text}: the chevron ends at the identity column's edge`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      row.cellRight - row.chevronRight,
+      `${row.text}: the chevron sits inside the cell's own padding`,
+    ).toBeGreaterThan(0);
+    expect(
+      row.insideScroller,
+      `${row.text}: the chevron stays inside the scroller`,
+    ).toBe(true);
+  }
+  // Two rows of different text length close at the same place, so the arrow
+  // follows the column and never a name's own end.
+  const short = rowsMeasured.reduce((left, row) =>
+    row.textRight < left.textRight ? row : left,
+  );
+  const long = rowsMeasured.reduce((left, row) =>
+    row.textRight > left.textRight ? row : left,
+  );
+  expect(short.textRight).toBeLessThan(long.textRight - 20);
+  expect(short.chevronLeft).toBe(long.chevronLeft);
 });

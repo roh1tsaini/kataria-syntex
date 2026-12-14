@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, receiptRows, test } from "./fixtures/app";
+import { expect, test } from "./fixtures/app";
 import { createDemoApi } from "../../scripts/demo/api";
 
 /**
@@ -10,7 +10,17 @@ import { createDemoApi } from "../../scripts/demo/api";
  */
 async function openWholeAppSearch(page: Page, isMobile: boolean) {
   if (!isMobile) {
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    const trigger = page.getByRole("button", { name: "Search", exact: true });
+    // The wide trigger states its shortcut in the shell's one styled label and
+    // carries no native `title` beside it.
+    await expect(trigger).not.toHaveAttribute("title");
+    await trigger.hover();
+    await expect(page.locator(".ui-tooltip")).toHaveText(
+      "Search (Ctrl or Cmd + K)",
+    );
+    await page.mouse.move(0, 0);
+    await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+    await trigger.click();
     await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
     return;
   }
@@ -269,9 +279,12 @@ test("the phone Search page bar rides above the keyboard", async ({
   // before a probe can resolve them.
   await page.goto("/raw-material");
   const gap = await lengthPx(page, "var(--space-3)");
+  // One baseline for the whole bottom line: the bar keeps the circle's own
+  // `--space-group` lift with no height compensation, because the circle and
+  // the floating action are both one `--control-h` box.
   const resting = await lengthPx(
     page,
-    "calc(var(--space-group) + var(--safe-area-inset-bottom) + (var(--control-h-lg) - var(--control-h)) / 2)",
+    "calc(var(--space-group) + var(--safe-area-inset-bottom))",
   );
   expect(gap).toBeGreaterThan(0);
   expect(resting).toBeGreaterThan(0);
@@ -480,6 +493,50 @@ test("phone search clears its words without leaving the page", async ({
     exact: true,
   });
   await expect(clear).toBeVisible();
+
+  // One glyph means one action: the pill's clear is a small trailing X on the
+  // 16px step, and only the Exit circle beside the bar carries the 20px X.
+  // The clear's visible box is smaller than the touch minimum, so its target
+  // reaches past it into the pill's own padding.
+  const marks = await page.evaluate(() => {
+    const read = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      const glyph = element.querySelector("svg")?.getBoundingClientRect();
+      const after = getComputedStyle(element, "::after");
+      const inset = Number.parseFloat(after.inset);
+      const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      return {
+        name: element.getAttribute("aria-label"),
+        width: box.width,
+        height: box.height,
+        glyph: glyph ? glyph.width : null,
+        target: box.width + (Number.isFinite(inset) ? Math.abs(inset) * 2 : 0),
+        reach:
+          document
+            .elementFromPoint(centre.x - 18, centre.y)
+            ?.closest('[data-slot="button"]')
+            ?.getAttribute("aria-label") ?? null,
+      };
+    };
+    return {
+      clear: read(".phone-search-clear"),
+      exit: read(".phone-search-exit"),
+    };
+  });
+  if (!marks.clear || !marks.exit)
+    throw new Error("Both search controls must be on screen");
+  expect(marks.clear.name).toBe("Clear search");
+  expect(marks.exit.name).toBe("Exit search");
+  expect(marks.clear.glyph).toBe(16);
+  expect(marks.exit.glyph).toBe(20);
+  expect(marks.clear.width).toBeLessThan(marks.exit.width);
+  expect(marks.clear.width).toBeLessThanOrEqual(28);
+  expect(marks.exit.width).toBeGreaterThanOrEqual(44);
+  expect(marks.clear.target).toBeGreaterThanOrEqual(44);
+  expect(marks.clear.reach).toBe("Clear search");
+
   await clear.click();
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
@@ -645,22 +702,35 @@ test("wide search is a spacious command palette with a fixed search field", asyn
       ),
     ),
   );
+  // The wide palette keeps its categories on one scrolling strip so the
+  // results stay inside the first fold. Every chip must fill the touch
+  // minimum, ride that single line, and scroll fully into the palette when
+  // the strip is scrolled to it; the strip clips its overflow inside the
+  // palette rather than widening the page.
+  const chipTops: number[] = [];
   for (const name of SEARCH_CHIPS) {
     const chip = chips.getByRole("button", { name, exact: true });
     await expect(chip).toBeVisible();
     const chipBox = await chip.boundingBox();
     if (!chipBox) throw new Error(`Missing ${name} chip`);
-    expect(chipBox.x).toBeGreaterThanOrEqual(box.x);
-    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(box.x + box.width);
     // A short label such as All still fills the touch minimum.
     expect(chipBox.width).toBeGreaterThanOrEqual(touchMin);
     expect(chipBox.height).toBeGreaterThanOrEqual(touchMin);
+    chipTops.push(chipBox.y);
+    await chip.scrollIntoViewIfNeeded();
+    const scrolled = await chip.boundingBox();
+    if (!scrolled) throw new Error(`Missing ${name} chip after scroll`);
+    expect(scrolled.x).toBeGreaterThanOrEqual(box.x);
+    expect(scrolled.x + scrolled.width).toBeLessThanOrEqual(box.x + box.width);
   }
+  expect(Math.max(...chipTops) - Math.min(...chipTops)).toBeLessThanOrEqual(1);
+  const chipsBox = await chips.boundingBox();
+  if (!chipsBox) throw new Error("Missing chip strip");
+  expect(chipsBox.x).toBeGreaterThanOrEqual(box.x);
+  expect(chipsBox.x + chipsBox.width).toBeLessThanOrEqual(box.x + box.width);
   expect(
-    await chips.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth,
-    ),
-  ).toBe(true);
+    await chips.evaluate((element) => getComputedStyle(element).flexWrap),
+  ).toBe("nowrap");
 
   const footer = palette.locator(".command-palette-footer");
   for (const key of ["Enter", "Esc"])
@@ -688,7 +758,7 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   await expect(palette).toBeHidden();
 });
 
-test("wide search palette shows keyboard focus on the header, not the field", async ({
+test("wide search palette rings the launcher field and leaves the header a quiet divider", async ({
   page,
   isMobile,
 }) => {
@@ -700,17 +770,6 @@ test("wide search palette shows keyboard focus on the header, not the field", as
   const header = palette.locator(".command-palette-header");
   await expect(input).toBeFocused();
 
-  // The field stays frameless while focused: no outline box of its own.
-  const fieldOutline = await input.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { style: style.outlineStyle, width: style.outlineWidth };
-  });
-  expect(fieldOutline.style).toBe("none");
-  expect(fieldOutline.width).toBe("0px");
-
-  // The header row carries the accent instead. Its bottom divider takes the
-  // skin's own ring colour and paints a crisp inner hairline edge to edge,
-  // so the cue never collides with the palette's rounded corner.
   const [ring, border] = await palette.evaluate(() => {
     const resolve = (token: string) => {
       const probe = document.createElement("div");
@@ -723,16 +782,40 @@ test("wide search palette shows keyboard focus on the header, not the field", as
     };
     return [resolve("--ring"), resolve("--border")];
   });
-  await expect(header).toHaveCSS("border-bottom-color", ring);
-  expect(
-    await header.evaluate((element) => getComputedStyle(element).boxShadow),
-  ).not.toBe("none");
 
-  // Moving focus to a category chip clears the accent from the header.
+  // The launcher field is a real field now: focus paints the shared 2px ring
+  // in the ring colour, pulled inside its own edge so the palette's rounded
+  // corner never doubles it into a second frame around the field.
+  const fieldRing = await input.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      color: style.outlineColor,
+      offset: style.outlineOffset,
+    };
+  });
+  expect(fieldRing.style).toBe("solid");
+  expect(fieldRing.width).toBe("2px");
+  expect(fieldRing.color).toBe(ring);
+  expect(
+    parseFloat(fieldRing.offset),
+    "the ring is pulled inside the field by its own width",
+  ).toBe(-parseFloat(fieldRing.width));
+
+  // The header keeps only its quiet divider: the border token, no shadow and
+  // no accent of its own, so the field's edge is the whole focus cue.
+  await expect(header).toHaveCSS("border-bottom-color", border);
+  await expect(header).toHaveCSS("box-shadow", "none");
+
+  // Moving focus to a category chip drops the field's ring with the focus.
   await input.press("Tab");
   await expect(
     palette.getByRole("button", { name: "All", exact: true }),
   ).toBeFocused();
+  expect(
+    await input.evaluate((element) => getComputedStyle(element).outlineStyle),
+  ).toBe("none");
   await expect(header).toHaveCSS("box-shadow", "none");
   await expect(header).toHaveCSS("border-bottom-color", border);
 });
@@ -975,10 +1058,19 @@ test("search palette stays inside a narrow wide window", async ({
   expect(box.x).toBeGreaterThanOrEqual(16 - 1);
   expect(box.x + box.width).toBeLessThanOrEqual(800 - 16 + 1);
   expect(box.y + box.height).toBeLessThanOrEqual(600);
-  for (const name of SEARCH_CHIPS)
-    await expect(
-      palette.getByRole("button", { name, exact: true }),
-    ).toBeInViewport({ ratio: 1 });
+  const chips = palette.locator(".search-chips");
+  const strip = await chips.boundingBox();
+  if (!strip) throw new Error("Missing chip strip");
+  expect(strip.x).toBeGreaterThanOrEqual(box.x);
+  expect(strip.x + strip.width).toBeLessThanOrEqual(box.x + box.width);
+  // A narrow wide window cannot fit every category, so the strip scrolls
+  // sideways. Each chip still has to land whole inside the palette once the
+  // strip is scrolled to it, and nothing may widen the page.
+  for (const name of SEARCH_CHIPS) {
+    const chip = palette.getByRole("button", { name, exact: true });
+    await chip.scrollIntoViewIfNeeded();
+    await expect(chip).toBeInViewport({ ratio: 1 });
+  }
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

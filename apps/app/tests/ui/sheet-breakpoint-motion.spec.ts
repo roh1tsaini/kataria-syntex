@@ -31,6 +31,17 @@ const SCRIM = {
 
 type Kind = keyof typeof SURFACE;
 
+/**
+ * The wide exit each popup family takes, as `design.md` Section 3.2 states it.
+ * A wide form dialog and a wide alert dialog are both centered cards, so both
+ * settle on one 6px lift from a 0.96 scale over 200ms and leave in 130ms. A
+ * phone island is neither: it states its own sheet motion below.
+ */
+const WIDE_EXIT = {
+  form: { translateY: 6, scale: 0.96, surfaceDurations: [130, 130] },
+  alert: { translateY: 6, scale: 0.96, surfaceDurations: [130, 130] },
+} as const;
+
 type Frame = {
   top: number;
   bottom: number;
@@ -165,11 +176,11 @@ function closeSide(page: Page) {
  *
  * The close commit and the transitions it starts land in one microtask, so the
  * exit is taken there, ahead of any frame. Polling frames instead races the
- * exit: one frame that takes longer than its 120ms leaves the same transitions
- * finished before the next read, and `getAnimations()` then answers nothing
- * beside a popup that is already gone. That reads like a missing exit but is
- * only a lost sample, so the transitions are paused and stepped to their own
- * end in that task and the end reads from them, whatever the frame pacing.
+ * exit: one slow frame outlasts the whole short exit and leaves the same
+ * transitions finished before the next read, and `getAnimations()` then answers
+ * nothing beside a popup that is already gone. That reads like a missing exit
+ * but is only a lost sample, so the transitions are paused and stepped to their
+ * own end in that task and the end reads from them, whatever the frame pacing.
  */
 async function exitEnd(page: Page, kind: Kind): Promise<Frame> {
   return page.evaluate(
@@ -377,12 +388,14 @@ test.describe("sheet motion across a resize during a pending save", () => {
       if (kind === "form") expect(await closeSide(page)).toBe("start");
 
       // The wide popup keeps its own short rise and slight scale, never a
-      // full-height slide from below.
+      // full-height slide from below, and both families take the one wide
+      // dialog step design.md Section 3.2 states.
+      const wideExit = WIDE_EXIT[kind];
       const exit = await exitEnd(page, kind);
-      expect(exit.translateY).toBeCloseTo(8, 1);
-      expect(exit.scale).toBeCloseTo(0.98, 2);
+      expect(exit.translateY).toBeCloseTo(wideExit.translateY, 1);
+      expect(exit.scale).toBeCloseTo(wideExit.scale, 2);
       expect(exit.top).toBeLessThan(exit.viewportHeight);
-      expect(exit.surfaceDurations).toEqual([120, 120]);
+      expect(exit.surfaceDurations).toEqual([...wideExit.surfaceDurations]);
       expect(exit.scrimDurations).toEqual([120]);
     });
 
@@ -409,8 +422,10 @@ test.describe("sheet motion across a resize during a pending save", () => {
       expect(exit.opacity).toBeLessThan(0.01);
       expect(exit.top).toBeGreaterThanOrEqual(exit.viewportHeight - 0.5);
       expect(exit.scale).toBeCloseTo(1, 2);
-      expect(exit.surfaceDurations).toEqual([120, 120]);
-      expect(exit.scrimDurations).toEqual([120]);
+      // The island leaves on the sheet's own longer exit, taller than the wide
+      // popup's short rise, so it clears the screen before the portal unmounts.
+      expect(exit.surfaceDurations).toEqual([170, 170]);
+      expect(exit.scrimDurations).toEqual([170]);
       await expect.poll(() => page.locator(SURFACE[kind]).count()).toBe(0);
 
       const enter = await enterStart(page, kind);
@@ -440,5 +455,59 @@ test.describe("sheet motion across a resize during a pending save", () => {
     const exit = await exitEnd(page, "sheet");
     expect(exit.top).toBeGreaterThanOrEqual(exit.viewportHeight - 0.5);
     expect(exit.scale).toBeCloseTo(1, 2);
+  });
+});
+
+test.describe("a register keeps its place across the 768 pixel boundary", () => {
+  test.skip(
+    ({ isMobile }) => Boolean(isMobile),
+    "One window resizes across the breakpoint in both directions",
+  );
+
+  test("the scroll offset survives the presentation swap and clamps to the new room", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 767, height: 844 });
+    await page.goto("/raw-material");
+    await expect(
+      page.getByRole("heading", { name: "Raw material", exact: true }),
+    ).toBeVisible();
+    // The phone column and a wide work tab pane are two different scroll boxes,
+    // so this walks the offset across all three states of one window.
+    const phone = page.locator(".shell-scroll").first();
+    await expect
+      .poll(() => phone.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeGreaterThan(600);
+    const phoneMax = await phone.evaluate(
+      (element) => element.scrollHeight - element.clientHeight,
+    );
+    await phone.evaluate((element) => {
+      element.scrollTop = 400;
+    });
+    await expect.poll(() => phone.evaluate((el) => el.scrollTop)).toBe(400);
+
+    await page.setViewportSize({ width: 768, height: 844 });
+    const wide = page.locator(".shell-tab-pane.shell-scroll");
+    await expect(wide).toBeVisible();
+    await expect
+      .poll(() => wide.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    const wideState = await wide.evaluate((element) => ({
+      top: element.scrollTop,
+      max: element.scrollHeight - element.clientHeight,
+    }));
+    // The same page keeps its place, clamped to the room the wide pane has.
+    expect(wideState.top).toBe(Math.min(400, wideState.max));
+    expect(wideState.max).toBeLessThan(phoneMax);
+
+    await page.setViewportSize({ width: 767, height: 844 });
+    await expect(phone).toBeVisible();
+    await expect
+      .poll(() => phone.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    // Coming back keeps the clamped offset instead of jumping to the top.
+    expect(await phone.evaluate((element) => element.scrollTop)).toBe(
+      Math.min(wideState.top, phoneMax),
+    );
   });
 });

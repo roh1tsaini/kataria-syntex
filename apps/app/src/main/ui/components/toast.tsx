@@ -8,7 +8,6 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   CircleAlert,
@@ -166,74 +165,109 @@ const ToastCard = memo(function ToastCard({
     [],
   );
 
-  const onPointerDown = (event: ReactPointerEvent) => {
-    // A mouse never swipes; touch and pen do. Vertical scrolling stays native.
-    if (event.pointerType === "mouse" || tier !== "front") return;
-    // A gesture that never saw its pointerup would otherwise hold every
-    // countdown for the rest of the session.
-    if (swipe.current?.active) setToastPaused("drag", false);
-    swipe.current = {
-      x: event.clientX,
-      y: event.clientY,
-      at: event.timeStamp,
-      active: false,
-      moved: false,
+  // The notice paints over the page without taking the pointer, so the press
+  // that starts a swipe lands on whatever control the notice covers, and the
+  // browser cancels that pointer sequence the moment it treats the drag as a
+  // scroll. The touch sequence itself survives, so the swipe is read from its
+  // own events: a tap still reaches the covered control and a right swipe still
+  // moves the newest notice away.
+  useEffect(() => {
+    if (tier !== "front" || notice.closing) return;
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) return;
+      const card = cardRef.current;
+      const touch = event.touches[0];
+      if (!card || !touch) return;
+      // A press on the notice's own button belongs to that button.
+      if (event.target instanceof Node && card.contains(event.target)) return;
+      const rect = card.getBoundingClientRect();
+      if (
+        touch.clientX < rect.left ||
+        touch.clientX > rect.right ||
+        touch.clientY < rect.top ||
+        touch.clientY > rect.bottom
+      ) {
+        return;
+      }
+      // A gesture that never saw its touchend would otherwise hold every
+      // countdown for the rest of the session.
+      if (swipe.current?.active) setToastPaused("drag", false);
+      swipe.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        at: event.timeStamp,
+        active: false,
+        moved: false,
+      };
     };
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = swipe.current;
-    const card = cardRef.current;
-    if (!gesture || !card) return;
-    const dx = event.clientX - gesture.x;
-    const dy = event.clientY - gesture.y;
-    if (!gesture.active) {
-      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-      gesture.active = true;
-      try {
-        card.setPointerCapture(event.pointerId);
-      } catch {
-        // The pointer already ended; the gesture simply stops tracking.
+    const onTouchMove = (event: TouchEvent) => {
+      const gesture = swipe.current;
+      const card = cardRef.current;
+      const touch = event.touches[0];
+      if (!gesture || !card || !touch) return;
+      const dx = touch.clientX - gesture.x;
+      const dy = touch.clientY - gesture.y;
+      if (!gesture.active) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+        gesture.active = true;
+        setToastPaused("drag", true);
       }
-      setToastPaused("drag", true);
-    }
-    // Pulling left meets resistance; only the dismiss direction moves freely.
-    const x = dx > 0 ? dx : dx * 0.15;
-    gesture.moved = true;
-    card.style.translate = `${x}px 0`;
-    card.style.opacity = String(1 - Math.min(Math.max(x, 0) / 240, 0.6));
-  };
-  const endSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = swipe.current;
-    const card = cardRef.current;
-    swipe.current = null;
-    if (!gesture?.active || !card) return;
-    setToastPaused("drag", false);
-    const dx = event.clientX - gesture.x;
-    const speed = dx / Math.max(event.timeStamp - gesture.at, 1);
-    if (
-      event.type !== "pointercancel" &&
-      (dx > SWIPE_DISTANCE || speed > SWIPE_VELOCITY)
-    ) {
-      toast.dismiss(notice.id);
-      return;
-    }
-    if (gesture.moved && !reduced) {
-      const timing = getMotionTiming("enter");
-      if (timing.duration > 0) {
-        card
-          .animate(
-            [
-              { translate: card.style.translate, opacity: card.style.opacity },
-              { translate: "0 0", opacity: "1" },
-            ],
-            { duration: timing.duration, easing: timing.easing },
-          )
-          .finished.catch(() => {});
+      // Pulling left meets resistance; only the dismiss direction moves freely.
+      const x = dx > 0 ? dx : dx * 0.15;
+      gesture.moved = true;
+      card.style.translate = `${x}px 0`;
+      card.style.opacity = String(1 - Math.min(Math.max(x, 0) / 240, 0.6));
+    };
+    const endSwipe = (event: TouchEvent) => {
+      const gesture = swipe.current;
+      const card = cardRef.current;
+      swipe.current = null;
+      if (!gesture?.active || !card) return;
+      setToastPaused("drag", false);
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - gesture.x;
+      const speed = dx / Math.max(event.timeStamp - gesture.at, 1);
+      if (
+        event.type !== "touchcancel" &&
+        (dx > SWIPE_DISTANCE || speed > SWIPE_VELOCITY)
+      ) {
+        toast.dismiss(notice.id);
+        return;
       }
-    }
-    card.style.translate = "";
-    card.style.opacity = "";
-  };
+      if (gesture.moved && !reduced) {
+        const timing = getMotionTiming("enter");
+        if (timing.duration > 0) {
+          card
+            .animate(
+              [
+                {
+                  translate: card.style.translate,
+                  opacity: card.style.opacity,
+                },
+                { translate: "0 0", opacity: "1" },
+              ],
+              { duration: timing.duration, easing: timing.easing },
+            )
+            .finished.catch(() => {});
+        }
+      }
+      card.style.translate = "";
+      card.style.opacity = "";
+    };
+    // Capture phase, so a page control under the notice cannot swallow the
+    // start of a swipe with its own touch handling.
+    window.addEventListener("touchstart", onTouchStart, true);
+    window.addEventListener("touchmove", onTouchMove, true);
+    window.addEventListener("touchend", endSwipe, true);
+    window.addEventListener("touchcancel", endSwipe, true);
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      window.removeEventListener("touchend", endSwipe, true);
+      window.removeEventListener("touchcancel", endSwipe, true);
+    };
+  }, [tier, notice.closing, notice.id, reduced]);
 
   return (
     <li
@@ -256,10 +290,6 @@ const ToastCard = memo(function ToastCard({
             ? [notice.title, notice.description].filter(Boolean).join("\n")
             : undefined
         }
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endSwipe}
-        onPointerCancel={endSwipe}
       >
         <span className="toast-badge" aria-hidden="true">
           <Icon
@@ -342,6 +372,9 @@ export const Toaster = memo(function Toaster() {
   // emulated mouseenter there would expand the deck on hover and swap the
   // footer button under the tap, so the tap folds instead of opening.
   const lastTouchEndRef = useRef(0);
+  // Whether the pointer is over the stack right now. The notices take no
+  // pointer events, so this is read from the window instead of from `:hover`.
+  const hoverInside = useRef(false);
   const enterTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -386,6 +419,57 @@ export const Toaster = memo(function Toaster() {
     },
     [],
   );
+  // The stack's cards pass the pointer through to the page, so a mouse never
+  // enters them and `pointerenter` never arrives. The same hold is read from
+  // the window against the stack's own box, which is the one thing a
+  // pass-through notice still knows about the pointer.
+  useEffect(() => {
+    if (items.length === 0) return;
+    const over = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return false;
+      if (performance.now() - lastTouchEndRef.current < 600) return false;
+      const stack = stackRef.current;
+      if (!stack) return false;
+      const rect = stack.getBoundingClientRect();
+      return (
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom
+      );
+    };
+    const release = () => {
+      hoverInside.current = false;
+      clearTimeout(enterTimer.current);
+      clearTimeout(leaveTimer.current);
+      leaveTimer.current = setTimeout(() => holdPointer(false), LEAVE_DELAY);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const next = over(event);
+      if (next === hoverInside.current) return;
+      hoverInside.current = next;
+      clearTimeout(enterTimer.current);
+      clearTimeout(leaveTimer.current);
+      if (next) {
+        enterTimer.current = setTimeout(() => holdPointer(true), ENTER_DELAY);
+        return;
+      }
+      leaveTimer.current = setTimeout(() => holdPointer(false), LEAVE_DELAY);
+    };
+    // A pointer that leaves the window sends no further move, so the one event
+    // with no related target ends the hold instead of leaving it stuck on.
+    const onPointerOut = (event: PointerEvent) => {
+      if (event.relatedTarget === null && hoverInside.current) release();
+    };
+    window.addEventListener("pointermove", onPointerMove, true);
+    window.addEventListener("pointerout", onPointerOut);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove, true);
+      window.removeEventListener("pointerout", onPointerOut);
+      hoverInside.current = false;
+    };
+  }, [items.length, holdPointer]);
+
   // Removing the element under the pointer or focus sends no leave or blur
   // event, so a hold would stay on forever. Check the real state after changes.
   useEffect(() => {
@@ -397,7 +481,7 @@ export const Toaster = memo(function Toaster() {
       return;
     }
     if (focus && !region?.contains(document.activeElement)) holdFocus(false);
-    if (hover && !region?.matches(":hover")) holdPointer(false);
+    if (hover && !hoverInside.current) holdPointer(false);
   }, [items, focus, hover, holdPointer, holdFocus, holdPinned]);
   useEffect(() => {
     if (!hasDeck) {
@@ -431,9 +515,9 @@ export const Toaster = memo(function Toaster() {
       tiers.current.clear();
       return;
     }
-    // A notice's in-place crossfade is the one motion reduced motion keeps, so
-    // these read the crossfade timing; every slide and flip beside it stays
-    // behind the `reduced` checks below.
+    // A notice's in-place crossfade survives reduced motion, one of the few
+    // survivors design.md names, so these read the crossfade timing; every
+    // slide and flip beside it stays behind the `reduced` checks below.
     const enter = getCrossfadeTiming("enter");
     const slide = getCrossfadeTiming("navigation");
     const leave = getCrossfadeTiming("exit");
@@ -618,7 +702,7 @@ export const Toaster = memo(function Toaster() {
       </div>
       {items.length > 0 && (
         // The region only observes events from the buttons inside it.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Hover, focus and Escape are tracked for the whole stack, not performed by the landmark.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Focus and Escape are tracked for the whole stack, not performed by the landmark.
         <section
           ref={regionRef}
           aria-label="Notifications"
@@ -628,25 +712,6 @@ export const Toaster = memo(function Toaster() {
           onKeyDown={onKeyDown}
           onTouchEndCapture={() => {
             lastTouchEndRef.current = performance.now();
-          }}
-          onPointerEnter={(event) => {
-            if (event.pointerType !== "mouse") return;
-            if (performance.now() - lastTouchEndRef.current < 600) return;
-            clearTimeout(leaveTimer.current);
-            clearTimeout(enterTimer.current);
-            enterTimer.current = setTimeout(
-              () => holdPointer(true),
-              ENTER_DELAY,
-            );
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType !== "mouse") return;
-            clearTimeout(enterTimer.current);
-            clearTimeout(leaveTimer.current);
-            leaveTimer.current = setTimeout(
-              () => holdPointer(false),
-              LEAVE_DELAY,
-            );
           }}
           onPointerDownCapture={() => setTouched((count) => count + 1)}
           onFocus={(event) => {

@@ -38,27 +38,12 @@ import {
   CardTitle,
 } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import { AuthSkeleton } from "@/ui/components/public-skeletons";
+import {
+  AuthSkeleton,
+  STEP_COPY,
+  type AuthStep,
+} from "@/ui/components/public-skeletons";
 import "@/ui/styles/signed-out.css";
-
-type AuthStep = "staff" | "owner" | "setup";
-
-/** One line of context per step, so a first visit explains itself. */
-const STEP_COPY: Record<AuthStep, { title: string; description: string }> = {
-  staff: {
-    title: "Sign in",
-    description: "Use the account your owner set up for you.",
-  },
-  owner: {
-    title: "Owner sign in",
-    description: "Only the owner can approve a new device.",
-  },
-  setup: {
-    title: "Owner setup or recovery",
-    description:
-      "Set up or recover the owner account from the private Telegram chat.",
-  },
-};
 
 export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
@@ -66,6 +51,10 @@ export function AuthPage() {
   const user = useAuth((s) => s.user);
   const authLoading = useAuth((s) => s.status === "loading");
   const authed = useAuth((s) => s.status === "authed");
+  // The server ended a live session, so this visit is not a first one and the
+  // card says what happened. A cold visit, a sign-out and a fresh sign-in all
+  // leave this null, and the store drops it as soon as a session lands.
+  const sessionEnded = useAuth((s) => s.endedReason === "expired");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [config, setConfig] = useState<AuthConfig | null>(null);
@@ -200,6 +189,12 @@ export function AuthPage() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-4">
+                {sessionEnded && (
+                  <p className="auth-session-notice" role="status">
+                    Your session ended. Sign in again. Anything you had not
+                    saved was not kept.
+                  </p>
+                )}
                 <div className="auth-step" key={page}>
                   {!config ? (
                     error ? (

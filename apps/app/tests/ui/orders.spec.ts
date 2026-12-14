@@ -1220,3 +1220,121 @@ test("orders support direct completion with Undo and Add reason, while cancel co
     row.getByRole("button", { name: `Reopen ${num}`, exact: true }),
   ).toBeVisible();
 });
+
+/**
+ * The painted line boxes of an items text, read character by character so a
+ * wrapped or cut line is measured as it shows. A two-line cut keeps laying out
+ * the line it hides, so anything below the element's own box is dropped.
+ */
+async function paintedLines(target: Locator): Promise<string[]> {
+  return target.evaluate((element) => {
+    const bottom = element.getBoundingClientRect().top + element.clientHeight;
+    const lines = new Map<number, string>();
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent ?? "";
+      for (let index = 0; index < text.length; index += 1) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        const rect = Array.from(range.getClientRects()).find(
+          (entry) => entry.width > 0 || entry.height > 0,
+        );
+        if (!rect || rect.top >= bottom - 0.5) continue;
+        const top = Math.round(rect.top);
+        lines.set(top, (lines.get(top) ?? "") + text[index]);
+      }
+    }
+    return Array.from(lines.entries())
+      .sort(([left], [right]) => left - right)
+      .map(([, line]) => line);
+  });
+}
+
+/**
+ * The furthest any painted part of a board card's foot row reaches past that
+ * card's inner edge. Zero or less means the foot sits inside the card.
+ */
+async function boardFootOverhang(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let worst = 0;
+    for (const card of document.querySelectorAll(".register-board-card")) {
+      const box = card.getBoundingClientRect();
+      // A phone shows one column, so the other columns' cards have no box.
+      if (box.width === 0) continue;
+      const style = getComputedStyle(card);
+      const innerRight =
+        box.right -
+        parseFloat(style.borderRightWidth) -
+        parseFloat(style.paddingRight);
+      const parts = card.querySelectorAll(
+        ".register-board-foot, .register-board-foot > *, .register-board-foot .ui-button",
+      );
+      for (const part of parts)
+        worst = Math.max(
+          worst,
+          part.getBoundingClientRect().right - innerRight,
+        );
+    }
+    return worst;
+  });
+}
+
+test("wide items summaries never begin a painted line with a separator dot", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The wide board card and the wide orders table.");
+  await page.goto("/");
+  const summaries = page.locator(".register-board-quantity[data-text]:visible");
+  await expect(summaries.first()).toBeVisible();
+  const cardLines: string[][] = [];
+  for (let index = 0; index < (await summaries.count()); index += 1)
+    cardLines.push(await paintedLines(summaries.nth(index)));
+  const cardPainted = cardLines.flat();
+  // A Home column is about 226px wide, so it wraps its summary: the rule is
+  // under test on this page rather than passing on a single unbroken line.
+  expect(cardLines.some((lines) => lines.length > 1)).toBe(true);
+  expect(
+    cardPainted.filter((line) => line.trimStart().startsWith("·")),
+  ).toEqual([]);
+  expect(cardPainted.map((line) => line.trim())).not.toContain("·");
+
+  // The two-line cell of a 1024px orders table is the other half: its second
+  // line starts with a word, and no visible line is a lone separator.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/orders");
+  const items = page.locator(
+    ".data-table tbody tr:not(.register-virtual-spacer) td:nth-child(2) p:not(.table-secondary):visible",
+  );
+  await expect(items.first()).toBeVisible();
+  const cellLines: string[][] = [];
+  for (let index = 0; index < (await items.count()); index += 1)
+    cellLines.push(await paintedLines(items.nth(index)));
+  const cellPainted = cellLines.flat();
+  expect(cellLines.some((lines) => lines.length > 1)).toBe(true);
+  expect(
+    cellPainted.filter((line) => line.trimStart().startsWith("·")),
+  ).toEqual([]);
+  expect(cellPainted.map((line) => line.trim())).not.toContain("·");
+});
+
+test("board card feet stay inside their cards on Home and Orders", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide board columns.");
+  await page.goto("/");
+  await expect(page.locator(".register-board-card").first()).toBeVisible();
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
+
+  await page.goto("/orders?view=board");
+  await expect(page.locator(".register-board-card").first()).toBeVisible();
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
+
+  // 768px is the narrowest wide window, so its columns are the tightest case.
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/");
+  await expect(page.locator(".register-board-card").first()).toBeVisible();
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
+});

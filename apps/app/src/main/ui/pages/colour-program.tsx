@@ -138,8 +138,8 @@ import "@/ui/styles/job-work.css";
 type ColourProgramSortKey = "date" | "pendingKg";
 
 const SORT_OPTIONS: RegisterSortOption<ColourProgramSortKey>[] = [
-  { label: "Newest first", sort: { key: "date", direction: "desc" } },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   {
     label: "Pending kg: high to low",
     sort: { key: "pendingKg", direction: "desc" },
@@ -2829,7 +2829,7 @@ export function ColourProgramPage() {
           )}
           {companiesLoaded && !companyId ? (
             <RegisterCard>
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
@@ -2857,6 +2857,7 @@ export function ColourProgramPage() {
                 <MetricStrip
                   className="register-summary"
                   label="Color program summary"
+                  reserveNotes
                   filtered={filtered}
                   pending={refreshing}
                   metrics={summaryMetrics(summary)}
@@ -2934,7 +2935,7 @@ export function ColourProgramPage() {
                       )
                     )
                   ) : !items.length && !filtered ? (
-                    <Empty className="m-3 border-0 md:m-4">
+                    <Empty className="register-empty">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
                           <Palette aria-hidden />

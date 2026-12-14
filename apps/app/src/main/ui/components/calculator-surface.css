@@ -143,7 +143,7 @@
 
 /* A touch screen never gives up its target, so the panel's floor rises to the
    touch minimum while the roomy cap stays. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) {
   .calculator-surface[data-variant="panel"] {
     --calc-key-h: clamp(var(--touch-min), 8.4cqb, 50px);
   }
@@ -152,7 +152,7 @@
 /* A touch screen gives every button the touch minimum, the tape's own lines
    included, so the band is measured from that same floor and never clips the
    row it holds. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) {
   .calculator-surface {
     --calc-tape-row: max(
       calc(var(--text-dense) * 1.45 + var(--space-1) * 2 + var(--border-w) * 2),
@@ -335,6 +335,29 @@
   flex: 1 1 auto;
   justify-content: flex-end;
   padding-block: var(--space-5) var(--space-3);
+}
+
+/* A tall phone has more room than the instrument needs, so the display keeps
+   its content on the keypad's own edge: the spare room collects above the
+   expression, beside the tape, instead of splitting into an empty band that
+   leaves Copy floating 134 pixels above the first key row. The page also
+   reserves real air under its last key row instead of the one step it had,
+   which is what leaves a phone with a home indicator pressed against the
+   keypad, and the quiet capsules end on the readout's own right edge so Copy
+   lines up with the figure it copies. */
+@media (width < 768px) {
+  .calculator-surface[data-variant="page"] .calculator-display {
+    justify-content: flex-end;
+    gap: var(--space-3);
+  }
+
+  .calculator-surface[data-variant="page"] .calculator-utility {
+    justify-content: flex-end;
+  }
+
+  .calculator-surface[data-variant="page"] {
+    padding-block-end: calc(var(--safe-area-inset-bottom) + var(--space-2));
+  }
 }
 
 .calculator-expression {
@@ -764,7 +787,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
 }
 
 .calculator-history-clear {

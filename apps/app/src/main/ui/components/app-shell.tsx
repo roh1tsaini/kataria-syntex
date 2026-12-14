@@ -12,7 +12,6 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -27,7 +26,7 @@ import {
   prefetchRouteDataSoon,
 } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import { Calculator, Search, X } from "lucide-react";
+import { Calculator, ChevronLeft, Search, X } from "lucide-react";
 import { useNetworkState } from "@kataria-syntex/app-core/network";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -63,6 +62,7 @@ import {
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { Button } from "@/ui/components/ui/button";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
@@ -73,8 +73,14 @@ import {
   SettingsReturnContext,
   useOpenSettings,
 } from "@/ui/hooks/use-settings-navigation";
+import { clearRegisterColumnWidths } from "@/ui/components/register-loading";
 import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
-import { OVERLAY_SHEET_PARAM, WORK_LAYER_PARAM } from "@/ui/lib/work-layers";
+import {
+  clearWorkLayerScrollOffsets,
+  OVERLAY_SHEET_PARAM,
+  useWorkLayerScrollHandoff,
+  WORK_LAYER_PARAM,
+} from "@/ui/lib/work-layers";
 import {
   subscribeWorkShortcuts,
   type WorkShortcut,
@@ -312,11 +318,13 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // sign-in, permission or role change. A company switch stays out of the
   // chrome key on purpose: the sidebar, headers and drawer keep their mount,
   // and the workspace region inside the shell is keyed instead, so switching
-  // companies never flashes the chrome.
+  // companies never flashes the chrome. The form factor stays out of it for the
+  // same reason: one shell serves both layouts, so a window crossing 768px
+  // keeps its sidebar, its open calculator and the page it was holding instead
+  // of tearing the whole subtree down and building it again.
   const accountScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}`;
   const accessScope = `${accountScope}:${company.switches}`;
   const scope = `${accessScope}:${workspacePhone}`;
-  const chromeScope = `${accountScope}:${workspacePhone}`;
   const settledScope = useRef<string | null>(null);
   // A new scope or leaving the shell (sign-out) ends the workspace. The first
   // mount and React's development remount keep the same scope, and a cleanup
@@ -345,6 +353,13 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     const previous = settledScope.current;
     settledScope.current = accessScope;
     if (previous === null || previous === accessScope) return;
+    // A stored scroll offset belongs to the account and company that scrolled
+    // it, so a switch of either drops every one before this page is read
+    // again: a visit to the same address starts at its own top instead of the
+    // previous session's place. The column widths a register painted belong to
+    // that scope too, so the next company measures its own.
+    clearWorkLayerScrollOffsets();
+    clearRegisterColumnWidths();
     const params = new URLSearchParams(location.search);
     // Page layers and a floating sheet belong to the previous company or
     // account, so a scope change closes them together.
@@ -391,7 +406,7 @@ export function AppShell({ children, renderPage }: AppShellProps) {
             value={phone ? primaryActionHost : null}
           >
             <Shell
-              key={chromeScope}
+              key={accountScope}
               companySwitches={company.switches}
               workspacePhone={workspacePhone}
               renderPage={renderPage}
@@ -533,14 +548,90 @@ function PhoneHeaderStartSlot({
   );
 }
 
+/** The corner glyph that just left, held on screen for one cross-fade. */
+type LeavingGlyph = {
+  /** Which glyph left: the navigation pair or the calculator pair. */
+  glyph: "menu" | "back" | "calculator" | "close";
+  /** The edge the corner sits on, so one layer serves both circles. */
+  edge: "start" | "end";
+  /** Bumped per swap, so two swaps in a row restart the animation. */
+  id: number;
+};
+
+/**
+ * The decorative copy of the glyph that just left a phone corner circle, so the
+ * outgoing and incoming glyphs cross-fade over one another instead of the
+ * circle standing empty for the length of the entry animation. It paints in the
+ * same fixed spot as the real circle and takes no pointer, name or focus: the
+ * incoming button owns all three from its first frame.
+ */
+function LeavingGlyphLayer({ leaving }: { leaving: LeavingGlyph | null }) {
+  if (!leaving) return null;
+  return (
+    <span
+      key={leaving.id}
+      className="mobile-glyph-cross"
+      data-edge={leaving.edge}
+      aria-hidden="true"
+      style={noDragStyle}
+    >
+      {leaving.glyph === "menu" ? (
+        <SidebarIcon />
+      ) : leaving.glyph === "back" ? (
+        <ChevronLeft className="-translate-x-px" aria-hidden />
+      ) : leaving.glyph === "calculator" ? (
+        <Calculator aria-hidden />
+      ) : (
+        <X aria-hidden />
+      )}
+    </span>
+  );
+}
+
+/** Frames of slack past the leave animation, so the glyph never blinks back
+ * for a render before its own CSS animation has finished. */
+const LEAVING_GLYPH_SLACK_MS = 60;
+
+/**
+ * Keeps one leaving glyph on screen for the swap that just happened, and
+ * retires it on the frame its animation ends. The timer is the fallback for a
+ * window that never reports the animation end.
+ */
+function useLeavingGlyph(): {
+  leaving: LeavingGlyph | null;
+  show: (glyph: LeavingGlyph["glyph"], edge: LeavingGlyph["edge"]) => void;
+} {
+  const [leaving, setLeaving] = useState<LeavingGlyph | null>(null);
+  const sequence = useRef(0);
+  const timer = useRef(0);
+  const show = useCallback(
+    (glyph: LeavingGlyph["glyph"], edge: LeavingGlyph["edge"]) => {
+      sequence.current += 1;
+      setLeaving({ glyph, edge, id: sequence.current });
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(
+        () => setLeaving(null),
+        // The glyph's own leave animation runs on the shared enter timing, so
+        // the fallback follows that token instead of a second hardcoded number
+        // that drifts from it. Under reduced motion the animation is gone and
+        // the glyph retires on the slack alone.
+        getMotionTiming("enter").duration + LEAVING_GLYPH_SLACK_MS,
+      );
+    },
+    [],
+  );
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return { leaving, show };
+}
+
 /**
  * The phone's top-left corner wears one circle at a time: the navigation
  * button on the register and the top-level pages, and a work page's Back
  * button inside a page or a Settings section. Both real buttons keep their
  * name, their `aria-expanded` and their focus treatment, and exactly one of
- * them is ever mounted; this only cross-morphs the incoming glyph, so the swap
- * reads as one control changing shape instead of two swapping places. It lives
- * in its own component so the Back action never re-renders the shell for it.
+ * them is ever mounted; this cross-morphs the pair, so the swap reads as one
+ * control changing shape instead of two teleporting. It lives in its own
+ * component so the Back action never re-renders the shell for it.
  */
 function PhoneStartGlyphMorph({
   phone,
@@ -561,6 +652,7 @@ function PhoneStartGlyphMorph({
       : "menu";
   const shown = useRef<"menu" | "back" | null>(null);
   const glyphRef = useRef<Animation | null>(null);
+  const { leaving, show } = useLeavingGlyph();
   useLayoutEffect(() => {
     const previous = shown.current;
     shown.current = kind;
@@ -576,6 +668,9 @@ function PhoneStartGlyphMorph({
     if (!incoming || timing.duration === 0) return;
     if (typeof incoming.animate !== "function") return;
     glyphRef.current?.cancel();
+    // The outgoing glyph stays painted under the incoming one for the same
+    // beat, so the circle never shows an empty centre mid-swap.
+    show(previous, "start");
     // The glyph arrives from the side it came from: a Back circle slides in
     // from the end of the row, the navigation circle from the start of it.
     const travel = kind === "back" ? 4 : -4;
@@ -591,7 +686,7 @@ function PhoneStartGlyphMorph({
       if (glyphRef.current === motion) glyphRef.current = null;
     };
     void motion.finished.then(clear, clear);
-  }, [kind, backRef, menuRef]);
+  }, [kind, backRef, menuRef, show]);
   // No `fill: forwards` anywhere: the glyph settles on its own resting
   // transform and the circle's frame never carries one, while the chevron's
   // optical shift rides `translate` rather than `transform` and stays intact.
@@ -602,15 +697,15 @@ function PhoneStartGlyphMorph({
     },
     [],
   );
-  return null;
+  return <LeavingGlyphLayer leaving={leaving} />;
 }
 
 /**
  * The phone's top-right circle keeps one steady frame while the glyph inside it
  * changes hands: `Calculator` while the page is closed, `X` while it is open.
- * Only the incoming glyph travels, so the circle a thumb is already on never
- * moves, and a first mount, a breakpoint switch or reduced motion cuts straight
- * to it.
+ * Both glyphs take the swap together, so the circle a thumb is already on never
+ * moves and never empties, and a first mount, a breakpoint switch or reduced
+ * motion cuts straight to it.
  */
 function CalculatorTriggerGlyphMorph({
   phone,
@@ -623,6 +718,7 @@ function CalculatorTriggerGlyphMorph({
 }) {
   const shown = useRef<boolean | null>(null);
   const glyphRef = useRef<Animation | null>(null);
+  const { leaving, show } = useLeavingGlyph();
   useLayoutEffect(() => {
     const previous = shown.current;
     shown.current = open;
@@ -633,6 +729,7 @@ function CalculatorTriggerGlyphMorph({
     if (!incoming || timing.duration === 0) return;
     if (typeof incoming.animate !== "function") return;
     glyphRef.current?.cancel();
+    show(previous ? "close" : "calculator", "end");
     // The cross arrives from the end of the row and hands the spot back from
     // the start of it, so the pair reads as one control changing purpose.
     const travel = open ? 4 : -4;
@@ -648,7 +745,7 @@ function CalculatorTriggerGlyphMorph({
       if (glyphRef.current === motion) glyphRef.current = null;
     };
     void motion.finished.then(clear, clear);
-  }, [phone, open, triggerRef]);
+  }, [phone, open, triggerRef, show]);
   useLayoutEffect(
     () => () => {
       glyphRef.current?.cancel();
@@ -656,7 +753,7 @@ function CalculatorTriggerGlyphMorph({
     },
     [],
   );
-  return null;
+  return <LeavingGlyphLayer leaving={leaving} />;
 }
 
 function setBoolAttr(element: HTMLElement | null, name: string, on: boolean) {
@@ -806,66 +903,199 @@ function DrawerBackFlagSync({
   return null;
 }
 
-function hasVisibleWorkPageActions(container: HTMLElement | null): boolean {
-  if (!container) return false;
+/** The first visible sticky action bar a phone page holds, if any. */
+function visibleWorkPageActions(
+  container: HTMLElement | null,
+): HTMLElement | null {
+  if (!container) return null;
   for (const bar of container.querySelectorAll<HTMLElement>(
     ".work-page-actions",
   )) {
-    if (bar.closest("[hidden], [inert], .shell-page-exit") === null) {
-      return true;
-    }
+    if (bar.closest("[hidden], [inert], .shell-page-exit") === null) return bar;
   }
-  return false;
+  return null;
 }
 
+/** How close to the bottom edge a docked action bar has to sit. */
+const WORK_ACTIONS_PINNED_SLACK = 8;
+
 /**
- * Mirrors whether the visible phone page holds a sticky `.work-page-actions`
- * bar onto `.app-shell-col[data-work-actions="true"]`. Reading `useShellBack`
- * here keeps work-page navigation from re-rendering `Shell`, and replaces the
- * ancestor `:has(.work-page-actions:not(...))` selectors in `shell.css`.
+ * Mirrors the visible phone page's sticky action bar onto `.app-shell-col` and
+ * the shell root: one attribute says a bar is on screen, and one says whether it
+ * is really docked at the bottom edge, which is what makes it collide with the
+ * floating Search circle. It lives in its own component, so a work page's
+ * navigation never re-renders `Shell`, and it replaces the ancestor
+ * `:has(.work-page-actions)` selectors that `shell.css` used to answer with.
  */
 function PhoneWorkActionsSync({
   phone,
+  rootRef,
   pageRef,
   scrollRef,
   deferredHref,
   companySwitches,
 }: {
   phone: boolean;
+  rootRef: RefObject<HTMLDivElement | null>;
   pageRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
   deferredHref: string;
   companySwitches: number;
 }) {
-  const backAction = useShellBack();
+  // Run synchronous sync before paint on client navigation when the shell refs
+  // are already attached, avoiding a 1-frame flash of the bottom search circle.
   useLayoutEffect(() => {
+    const root = rootRef.current;
     const column = pageRef.current;
     const container = scrollRef.current;
-    if (!phone || !column || !container) {
-      if (column) delete column.dataset.workActions;
+    if (!phone || !root || !column || !container) return;
+    const bar = visibleWorkPageActions(container);
+    setBoolAttr(column, "data-work-actions", bar !== null);
+    setBoolAttr(root, "data-work-actions", bar !== null);
+  }, [phone, rootRef, deferredHref, companySwitches, pageRef, scrollRef]);
+
+  // Attach observers in an effect after mount commit: when AppShell boots
+  // behind an outer Suspense boundary, DOM refs may still be unset during the
+  // initial layout effect pass and populate before effects run.
+  useEffect(() => {
+    const root = rootRef.current;
+    const column = pageRef.current;
+    const container = scrollRef.current;
+    if (!phone || !root || !column || !container) {
+      if (column) {
+        delete column.dataset.workActions;
+        delete column.dataset.workActionsPinned;
+      }
+      if (root) {
+        delete root.dataset.workActions;
+        delete root.dataset.workActionsPinned;
+      }
+      document.documentElement.style.removeProperty("--work-actions-h");
       return;
     }
+    let bar: HTMLElement | null = null;
+    // The notice stack docks above this line and the toast region is a sibling
+    // of the shell, so the bar's measured height is published on the document
+    // root where the toast stylesheet reads it. Written only when it changes:
+    // the sync runs on every page change, resize and reveal.
+    let publishedBarHeight = "";
+    const publishBarHeight = () => {
+      const next = bar ? `${bar.offsetHeight}px` : "0px";
+      if (next === publishedBarHeight) return;
+      publishedBarHeight = next;
+      document.documentElement.style.setProperty("--work-actions-h", next);
+    };
+    // One rect read per coalesced frame, and only while a bar exists: the bar
+    // is sticky, so its own edge is the answer for both the docked state and
+    // the bottom padding the page reserves for it.
+    const syncPinned = () => {
+      const pinned =
+        bar !== null &&
+        bar.getBoundingClientRect().bottom >=
+          window.innerHeight - WORK_ACTIONS_PINNED_SLACK;
+      setBoolAttr(column, "data-work-actions-pinned", pinned);
+      // The floating Search circle is a sibling of the page column, so the one
+      // attribute it answers to is written on the shell root instead of an
+      // ancestor `:has()` scan.
+      setBoolAttr(root, "data-work-actions-pinned", pinned);
+    };
+    const pinnedFrame = createLayoutFrame(syncPinned);
     const sync = () => {
-      setBoolAttr(
-        column,
-        "data-work-actions",
-        hasVisibleWorkPageActions(container),
-      );
+      bar = visibleWorkPageActions(container);
+      setBoolAttr(column, "data-work-actions", bar !== null);
+      // The Search circle and the floating action are siblings of the page
+      // column, so the one attribute they answer to is written on the shell
+      // root as well, and no ancestor `:has()` scan is needed.
+      setBoolAttr(root, "data-work-actions", bar !== null);
+      publishBarHeight();
+      pinnedFrame.schedule();
     };
     sync();
-    if (!backAction) return;
-    // A work page can reveal `.work-page-actions` once async record data loads,
+    // A work page can reveal its action bar once async record data loads,
     // which resizes `.shell-main` / `.shell-page-stage` before paint while
-    // keeping register scrolling completely free of observer callbacks.
+    // keeping register scrolling free of observer callbacks.
     const resize = new ResizeObserver(sync);
     const main = container.firstElementChild;
     if (main) resize.observe(main);
     const stage = container.querySelector(".shell-page-stage");
     if (stage && stage !== main) resize.observe(stage);
+    // The docked state moves with the scroll, so it is sampled through the
+    // shared layout frame instead of inside the scroll event.
+    container.addEventListener("scroll", pinnedFrame.schedule, {
+      passive: true,
+    });
     return () => {
       resize.disconnect();
+      container.removeEventListener("scroll", pinnedFrame.schedule);
+      pinnedFrame.cancel();
+      delete column.dataset.workActions;
+      delete column.dataset.workActionsPinned;
+      delete root.dataset.workActions;
+      delete root.dataset.workActionsPinned;
+      document.documentElement.style.removeProperty("--work-actions-h");
     };
-  }, [phone, backAction, deferredHref, companySwitches, pageRef, scrollRef]);
+  }, [phone, rootRef, deferredHref, companySwitches, pageRef, scrollRef]);
+  return null;
+}
+
+/**
+ * Mirrors the phone floating action's presence onto the page column.
+ *
+ * The action portals into `.mobile-primary-action-host`, a slot that follows the
+ * column so the drawer's transform never carries it, which also means no rule
+ * below the column can select the action and its page together. The shell
+ * states the fact on the column as `data-page-action`, beside the `data-work-`
+ * attributes it already writes there, and the page's own clearance rule in
+ * `shell.css` reads it instead of a sibling `:has()` sweep. The slot gains and
+ * loses its child in its own commit, so the attribute follows a child-list
+ * observer on that one node rather than a render dependency.
+ */
+function PhonePageActionSync({
+  phone,
+  rootRef,
+  pageRef,
+}: {
+  phone: boolean;
+  rootRef: RefObject<HTMLDivElement | null>;
+  pageRef: RefObject<HTMLDivElement | null>;
+}) {
+  /** The slot and column the observer watches, once both refs are attached. */
+  const tracked = useRef<{
+    host: HTMLElement;
+    column: HTMLElement;
+    observer: MutationObserver;
+  } | null>(null);
+  const attach = useCallback(() => {
+    const root = rootRef.current;
+    const column = pageRef.current;
+    if (!phone || !root || !column) return;
+    const host = root.querySelector<HTMLElement>(".mobile-primary-action-host");
+    if (!host) return;
+    const publish = () => {
+      setBoolAttr(column, "data-page-action", host.childElementCount > 0);
+    };
+    publish();
+    const current = tracked.current;
+    if (current?.host === host && current.column === column) return;
+    current?.observer.disconnect();
+    const observer = new MutationObserver(publish);
+    observer.observe(host, { childList: true });
+    tracked.current = { host, column, observer };
+  }, [phone, rootRef, pageRef]);
+  // The layout pass covers a client navigation, where the refs are attached by
+  // the time the shell's effects run. A shell that boots behind an outer
+  // Suspense boundary still has them empty here, so the mount effect below
+  // attaches on the commit that fills them.
+  useLayoutEffect(attach);
+  useEffect(attach, [attach]);
+  // The observer never outlives the shell that attached it.
+  useLayoutEffect(
+    () => () => {
+      tracked.current?.observer.disconnect();
+      tracked.current = null;
+    },
+    [],
+  );
   return null;
 }
 
@@ -902,10 +1132,9 @@ function NavigationSwipeArea({
   );
 }
 
-/** One wide sidebar toggle's before-paint state: the page column's live left
- *  edge and the outgoing toggle glyph's own box, both measured on the frame
- *  before the state flips. */
-type WideToggleSnapshot = { left: number; icon: DOMRect | null };
+/** One wide sidebar toggle's before-paint state: the outgoing toggle glyph's
+ *  own box, measured on the frame before the state flips. */
+type WideToggleSnapshot = { icon: DOMRect | null };
 
 /** The decorative glyph one wide toggle flies between the two real buttons. */
 type ToggleGlyphFlight = {
@@ -917,12 +1146,11 @@ type ToggleGlyphFlight = {
 
 /**
  * Where an incoming toggle glyph comes to rest, in viewport pixels. The
- * sidebar's Close button rides the panel's own `translateX(-100%) -> 0` slide,
- * so its live box is a frame behind the panel's resting edge: the glyph's
- * offset inside the panel, added to the edge the panel rests on - the shell
- * body's own start edge, which keeps RTL and a non-zero body inset exact - is
- * the settled spot without waiting for the transition to finish. The top bar's
- * Open button never travels, so its own box is already settled.
+ * sidebar's own inline size travels on the shell's track, while the panel
+ * inside it keeps its full width, so the Close glyph's own box is already the
+ * settled spot: the offset inside the panel, added to the edge the panel rests
+ * on - the shell body's own start edge, which keeps RTL and a non-zero body
+ * inset exact - holds if a future layout ever translates it again.
  */
 function settledToggleGlyph(glyph: SVGSVGElement, opening: boolean): DOMRect {
   const rect = glyph.getBoundingClientRect();
@@ -1166,6 +1394,18 @@ function Shell({
     });
   }
   const [navigationHandle] = useState(() => Drawer.createHandle());
+  // The shell owns one tooltip system: every control below takes its label from
+  // `useTooltip` and drops the native `title`, so a hover never draws the
+  // browser's bubble beside the styled one.
+  const closeSidebarTooltip = useTooltip("Close sidebar (Ctrl or Cmd + B)");
+  const openSidebarTooltip = useTooltip("Open sidebar (Ctrl or Cmd + B)");
+  const searchTooltip = useTooltip("Search (Ctrl or Cmd + K)");
+  // The same circle opens and closes the Calculator page, so its label follows
+  // the one aria-label the glyph swap already states.
+  const calculatorTooltip = useTooltip(
+    calculatorPageOpen ? "Close calculator" : "Calculator",
+  );
+  const drawerCloseTooltip = useTooltip("Close navigation");
   const navigationActionsRef = useRef<Drawer.Root.Actions>(null);
   const closeNavigation = useCallback(
     () => navigationActionsRef.current?.close(),
@@ -1262,12 +1502,12 @@ function Shell({
   // The shell owns its drag surfaces through `data-shell-mounted`, which the
   // document carries while either this shell or the boot frame is mounted.
   useDocumentShellMounted();
-  // A company switch remounts the workspace region on wide layouts, so the
-  // work-tab workspace starts empty exactly like a fresh shell while this
-  // chrome keeps its mount. Phone layouts have no work tabs: the region
-  // keeps its mount and only the page content inside is keyed, so the phone
-  // header and floating action never rebuild mid-use.
-  const workspaceKey = workspacePhone ? "phone" : `company-${companySwitches}`;
+  // A company switch remounts the workspace region, so the work-tab workspace
+  // starts empty exactly like a fresh shell while this chrome keeps its mount.
+  // The form factor is not part of the key: moving the window across 768px
+  // reflows the same tree, and a remount here would throw away the page's
+  // drafts and its scroll position for a layout the CSS already paints.
+  const workspaceKey = `company-${companySwitches}`;
   const workspaceHref = settingsWide ? lastWorkHref.current : currentHref;
   const deferredHref = useDeferredValue(workspaceHref);
   useLayoutEffect(() => {
@@ -1280,6 +1520,26 @@ function Shell({
   const openSettings = useOpenSettings();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // The phone column and a wide work tab pane are two different scroll boxes,
+  // so a window crossing 768 pixels would start the layer at its top. This
+  // hands the open layer's offset to whichever box the new presentation paints.
+  useWorkLayerScrollHandoff(
+    workspacePhone ? "phone" : "wide",
+    currentHref,
+    () => {
+      const root = rootRef.current;
+      if (!root) return null;
+      return (
+        root.querySelector<HTMLElement>(
+          ".shell-tab-pane.shell-scroll:not([hidden])",
+        ) ??
+        root.querySelector<HTMLElement>(
+          ".settings-task-workspace.shell-scroll:not([hidden])",
+        ) ??
+        (tabbed ? null : scrollRef.current)
+      );
+    },
+  );
   const pageRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerScrollRef = useRef<HTMLDivElement>(null);
@@ -1433,8 +1693,6 @@ function Shell({
   const backCircleRef = useRef<HTMLButtonElement>(null);
   /** The wide toggle a click or shortcut has decided, read on the next commit. */
   const wideToggleRef = useRef<WideToggleSnapshot | null>(null);
-  /** The page column's running FLIP, so the next toggle reads its live edge. */
-  const wideSlideRef = useRef<Animation | null>(null);
   /** The toggle glyph in flight, with the real button it stands in for. */
   const toggleGlyphRef = useRef<ToggleGlyphFlight | null>(null);
   /**
@@ -1463,18 +1721,23 @@ function Shell({
 
   // Fold the floating phone action into an icon circle on a deliberate downward
   // scroll, and unfold it on any upward move, near the top, or on a new route or
-  // layer.
+  // layer. Reduced motion removes the transition, never the state: this effect
+  // reads no motion preference and writes the same fold either way, because the
+  // stylesheet is what cuts the circle at once instead of animating its width.
+  // Nothing here waits on an animation frame either: the one frame used below
+  // only coalesces resize writes, which run under any motion preference.
   useEffect(() => {
-    const col = pageRef.current;
+    const root = rootRef.current;
     const container = scrollRef.current;
-    if (!phone || !col || !container) return;
+    if (!phone || !root || !container) return;
     // The fold belongs to the floating action, so it is written on the slot the
     // action is portaled into and no selector above that slot answers for it.
-    const foldHost = col.querySelector<HTMLElement>(
+    // That slot is a sibling of the page column, so it is read from the shell
+    // root instead of the column.
+    const foldHost = root.querySelector<HTMLElement>(
       ".mobile-primary-action-host",
     );
     if (!foldHost) return;
-    const reducedQuery = reducedMotionList();
     let lastTop = container.scrollTop;
     // Same-direction travel since the last reversal, so slow drags that move
     // a pixel or two per event still cross the thresholds.
@@ -1502,13 +1765,7 @@ function Shell({
     };
 
     const checkUnfold = () => {
-      if (
-        reducedQuery?.matches ||
-        container.scrollTop <= PRIMARY_ACTION_TOP ||
-        !canScroll
-      ) {
-        expand();
-      }
+      if (container.scrollTop <= PRIMARY_ACTION_TOP || !canScroll) expand();
     };
 
     const onScroll = () => {
@@ -1519,7 +1776,7 @@ function Shell({
         travel =
           Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
       }
-      if (reducedQuery?.matches || top <= PRIMARY_ACTION_TOP || !canScroll) {
+      if (top <= PRIMARY_ACTION_TOP || !canScroll) {
         expand();
         return;
       }
@@ -1545,7 +1802,6 @@ function Shell({
     updateScrollable();
     expand();
     container.addEventListener("scroll", onScroll, { passive: true });
-    reducedQuery?.addEventListener("change", expand);
     resize.observe(container);
     const main = container.firstElementChild;
     if (main) resize.observe(main, { box: "border-box" });
@@ -1553,7 +1809,6 @@ function Shell({
     if (stage && stage !== main) resize.observe(stage);
     return () => {
       container.removeEventListener("scroll", onScroll);
-      reducedQuery?.removeEventListener("change", expand);
       resize.disconnect();
       layoutFrame.cancel();
       expand();
@@ -1575,6 +1830,14 @@ function Shell({
   useLayoutEffect(() => {
     setBoolAttr(
       pageRef.current,
+      "data-calculator-page-open",
+      calculatorPageMounted,
+    );
+    // The floating action and the bottom-left search circle sit beside the page
+    // column, so the same flag is mirrored on the shell root they do descend
+    // from.
+    setBoolAttr(
+      rootRef.current,
       "data-calculator-page-open",
       calculatorPageMounted,
     );
@@ -1604,25 +1867,18 @@ function Shell({
 
   /**
    * Reads the state a wide toggle is about to destroy, on the frame before it
-   * destroys it: the page column's live left edge - a toggle that interrupts a
-   * running FLIP has to reverse from where the column really is, not from an
-   * inset it never reached - and the outgoing toggle glyph's box, which a
-   * second toggle takes from the copy still in the air. Only a real toggle
-   * calls this, so the first mount, a breakpoint crossing and the phone
-   * drawer's own open and close never animate the column.
+   * destroys it: the outgoing toggle glyph's box, which a second toggle takes
+   * from the copy still in the air. Only a real toggle calls this, so the first
+   * mount, a breakpoint crossing and the phone drawer's own open and close never
+   * animate the glyph.
+   *
+   * The sidebar's own width and the page column's inset are one CSS transition
+   * now, so nothing here measures the column: a FLIP that translated a column
+   * whose inset had already jumped painted the page short of the viewport for
+   * the length of the flight, which read as an empty band on open and a clipped
+   * page on close.
    */
   function snapshotWideToggle() {
-    const column = pageRef.current;
-    if (!column) {
-      wideToggleRef.current = null;
-      return;
-    }
-    const left = column.getBoundingClientRect().left;
-    // Read the live edge above, and only then drop the old slide: cancelling
-    // first would snap the column to its settled inset and hand the next FLIP
-    // a distance of zero.
-    wideSlideRef.current?.cancel();
-    wideSlideRef.current = null;
     const flight = toggleGlyphRef.current;
     const icon = flight
       ? flight.ghost.getBoundingClientRect()
@@ -1630,7 +1886,7 @@ function Shell({
           ?.querySelector("svg")
           ?.getBoundingClientRect() ?? null);
     if (flight) endToggleGlyph(toggleGlyphRef);
-    wideToggleRef.current = { left, icon };
+    wideToggleRef.current = { icon };
   }
 
   function toggleWideSidebar(moveFocus: boolean) {
@@ -1648,34 +1904,27 @@ function Shell({
     toggleSidebar(sidebarOpen);
   }
   /**
-   * The wide sidebar's two relocating motions, run once on the commit that
-   * flips the sidebar: the column's GPU FLIP glide and the toggle glyph's
-   * flight between the two real buttons. Both read the snapshot `toggleWideSidebar`
-   * took, so a mount, a breakpoint crossing and the phone drawer never start
-   * them, and the pair always starts from the frame the user actually saw.
+   * The wide sidebar's relocating motion, run once on the commit that flips the
+   * sidebar: the toggle glyph's flight between the two real buttons. It reads
+   * the snapshot `toggleWideSidebar` took, so a mount, a breakpoint crossing and
+   * the phone drawer never start it. The sidebar panel's own width now travels
+   * on `--ease-surface` inside `shell.css`, and the page column's inset follows
+   * it in the same layout, so the two ends of the seam are painted on the same
+   * frame instead of a translated column over a jumped inset.
    */
   useLayoutEffect(() => {
     const snapshot = wideToggleRef.current;
     wideToggleRef.current = null;
-    const column = pageRef.current;
     const reducedQuery = reducedMotionList();
-    /** Ends both motions at once, handing the glyph and the column back. */
-    const stop = () => {
-      const slide = wideSlideRef.current;
-      if (!slide) return endToggleGlyph(toggleGlyphRef);
-      wideSlideRef.current = null;
-      slide.cancel();
-      endToggleGlyph(toggleGlyphRef);
-    };
     // Phone has no wide column inset and hands its own corner over instead;
     // reduced motion reports a zero duration, which means a straight cut.
     const timing = !phone && snapshot ? getMotionTiming("navigation") : null;
-    if (!column || !snapshot || !timing || timing.duration === 0) {
-      stop();
+    if (!snapshot || !timing || timing.duration === 0) {
+      endToggleGlyph(toggleGlyphRef);
       return;
     }
     // The glyph first: the incoming button has to be measured at its settled
-    // spot, before the column's own transform can skew the box it reports.
+    // spot, before the sidebar's own transition can skew the box it reports.
     flyToggleGlyph(
       toggleGlyphRef,
       { open: sidebarOpenRef, close: sidebarCloseRef },
@@ -1683,38 +1932,11 @@ function Shell({
       sidebarOpen,
       timing,
     );
-    // Electron paints the native WhatsApp canvas above every DOM layer, so a
-    // translated column would slide out from under it. `work-tabs.tsx` holds
-    // its own edge through that tab's transitions; the DOM-only glyph above
-    // still flies, and every other page glides.
-    const nativePane =
-      desktopWindow() &&
-      column.querySelector(".shell-tab-pane:not([hidden]) .whatsapp-stage");
-    const dx = snapshot.left - column.getBoundingClientRect().left;
-    if (!nativePane && Math.abs(dx) >= 1) {
-      // No `fill: forwards`: the column always settles on `transform: none`, so
-      // it never becomes a containing block for its own fixed and sticky
-      // content at rest.
-      const slide = column.animate(
-        [
-          { transform: `translate3d(${dx}px, 0, 0)` },
-          { transform: "translate3d(0, 0, 0)" },
-        ],
-        timing,
-      );
-      wideSlideRef.current = slide;
-      const clear = () => {
-        if (wideSlideRef.current === slide) wideSlideRef.current = null;
-      };
-      void slide.finished.then(clear, clear);
-    }
     // A live change of mind ends the motion mid-air rather than leaving a
     // travelling copy over a still page.
+    const stop = () => endToggleGlyph(toggleGlyphRef);
     reducedQuery?.addEventListener("change", stop);
-    return () => {
-      reducedQuery?.removeEventListener("change", stop);
-      stop();
-    };
+    return () => reducedQuery?.removeEventListener("change", stop);
   }, [sidebarOpen, phone]);
   useLayoutEffect(() => {
     if (!sidebarFocusRef.current) return;
@@ -1971,7 +2193,7 @@ function Shell({
                         className="shell-sidebar-toggle"
                         style={noDragStyle}
                         aria-label="Close sidebar"
-                        title="Close sidebar (Ctrl or Cmd + B)"
+                        {...closeSidebarTooltip}
                         aria-expanded={true}
                         aria-controls="desktop-sidebar"
                         onClick={() => toggleWideSidebar(true)}
@@ -1982,11 +2204,20 @@ function Shell({
                     <div className="shell-search-trigger-wrap">
                       <button
                         type="button"
+                        // The label is spread first so the hover and focus that
+                        // warm the dialog chunk run beside it, not instead of
+                        // it.
+                        {...searchTooltip}
                         onClick={(event) => openSearch(event.currentTarget)}
-                        onPointerEnter={preloadSearchDialog}
-                        onFocus={preloadSearchDialog}
+                        onPointerEnter={(event) => {
+                          preloadSearchDialog();
+                          searchTooltip.onPointerEnter(event);
+                        }}
+                        onFocus={(event) => {
+                          preloadSearchDialog();
+                          searchTooltip.onFocus(event);
+                        }}
                         aria-label="Search"
-                        title="Search (Ctrl or Cmd + K)"
                         className="shell-search-trigger"
                       >
                         <Search aria-hidden />
@@ -2022,16 +2253,17 @@ function Shell({
                 searchOpen={phone && Boolean(choice.current)}
                 forceMenu={calculatorPageOpen}
               />
-              {/* Renders nothing: it only hears which circle owns the corner
-                  and cross-morphs the glyph that just arrived there. */}
+              {/* Outside the page column so its slide never carries the copy:
+                  it paints the glyph that just left the corner under the one
+                  that arrived, so no frame of the swap shows an empty circle. */}
               <PhoneStartGlyphMorph
                 phone={phone}
                 menuRef={menuRef}
                 backRef={backCircleRef}
                 forceMenu={calculatorPageOpen}
               />
-              {/* Renders nothing either: the top-right circle's glyph changes
-                  hands on the same enter timing. */}
+              {/* The top-right circle's pair uses the same layer and the same
+                  enter timing. */}
               <CalculatorTriggerGlyphMorph
                 phone={phone}
                 open={calculatorPageOpen}
@@ -2121,10 +2353,16 @@ function Shell({
                 />
                 <PhoneWorkActionsSync
                   phone={phone}
+                  rootRef={rootRef}
                   pageRef={pageRef}
                   scrollRef={scrollRef}
                   deferredHref={deferredHref}
                   companySwitches={companySwitches}
+                />
+                <PhonePageActionSync
+                  phone={phone}
+                  rootRef={rootRef}
+                  pageRef={pageRef}
                 />
                 <WorkspaceRegion key={workspaceKey} enabled={tabbed}>
                   {(workTabs) => (
@@ -2147,7 +2385,7 @@ function Shell({
                                 className="shell-sidebar-toggle"
                                 style={noDragStyle}
                                 aria-label="Open sidebar"
-                                title="Open sidebar (Ctrl or Cmd + B)"
+                                {...openSidebarTooltip}
                                 aria-expanded={false}
                                 aria-controls="desktop-sidebar"
                                 onClick={() => toggleWideSidebar(true)}
@@ -2204,19 +2442,23 @@ function Shell({
                               size="icon"
                               shape="circle"
                               className="mobile-shell-circle mobile-calculator-trigger"
+                              {...calculatorTooltip}
                               aria-label={
                                 calculatorPageOpen
                                   ? "Close calculator"
                                   : "Calculator"
                               }
-                              title={
-                                calculatorPageOpen
-                                  ? "Close calculator"
-                                  : "Calculator"
-                              }
                               aria-expanded={calculatorPageOpen}
-                              onPointerEnter={prefetchCalculatorPage}
-                              onFocus={prefetchCalculatorPage}
+                              // The warm-up runs beside the label instead of
+                              // replacing it, so the circle keeps its tooltip.
+                              onPointerEnter={(event) => {
+                                prefetchCalculatorPage();
+                                calculatorTooltip.onPointerEnter(event);
+                              }}
+                              onFocus={(event) => {
+                                prefetchCalculatorPage();
+                                calculatorTooltip.onFocus(event);
+                              }}
                               onClick={(event) =>
                                 calculatorPageOpen
                                   ? closeCalculator()
@@ -2234,24 +2476,6 @@ function Shell({
                           )}
                         </div>
                       </header>
-                      {/* The floating phone action lives outside the scroll
-                          container and outside the page frame, so a page
-                          transition transform can never re-anchor it. */}
-                      <div
-                        ref={primaryActionHostRef}
-                        className="mobile-primary-action-host"
-                        data-search-open={
-                          phone && Boolean(choice.current) ? "true" : undefined
-                        }
-                        inert={phone && Boolean(choice.current)}
-                        aria-hidden={
-                          phone && Boolean(choice.current) ? "true" : undefined
-                        }
-                      />
-                      <PhoneBottomSearch
-                        openSearch={openSearch}
-                        occluded={phone && Boolean(choice.current)}
-                      />
                       <div
                         ref={scrollRef}
                         // The page under the Calculator and the Search pages
@@ -2373,6 +2597,29 @@ function Shell({
                   </Suspense>
                 )}
               </Drawer.Indent>
+              {/* Bottom Search sits after `.app-shell-col` as a sibling in `.shell-body`,
+                  so column transforms never drag it and keyboard Tab order follows the
+                  visual top-to-bottom layout: header circles -> page -> bottom Search. */}
+              <PhoneBottomSearch
+                openSearch={openSearch}
+                occluded={phone && Boolean(choice.current)}
+              />
+              {/* The floating action is the last stop of that walk: it sits at the
+                  bottom-right corner, so it comes after the page column and after the
+                  bottom Search circle instead of jumping ahead of both. It stays a
+                  sibling of the column for the same `transform` reason: the drawer
+                  slide makes the column a containing block for `position: fixed`. */}
+              <div
+                ref={primaryActionHostRef}
+                className="mobile-primary-action-host"
+                data-search-open={
+                  phone && Boolean(choice.current) ? "true" : undefined
+                }
+                inert={phone && Boolean(choice.current)}
+                aria-hidden={
+                  phone && Boolean(choice.current) ? "true" : undefined
+                }
+              />
               {/* Outside the page column, whose `z-index: 31` would trap the
                   phone Search page inside its stacking context and paint it
                   under the pinned circle (33) while the two morph past each
@@ -2503,8 +2750,8 @@ function Shell({
                               size="icon"
                               shape="circle"
                               className="shell-drawer-close"
+                              {...drawerCloseTooltip}
                               aria-label="Close navigation"
-                              title="Close navigation"
                             >
                               <SidebarIcon open />
                             </Button>

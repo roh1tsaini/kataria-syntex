@@ -36,11 +36,14 @@ for (const colorScheme of ["light", "dark"] as const) {
       const add = list.getByRole("option", { name: /Add work role/ });
       await expect(add).toBeVisible();
 
-      // The list opens on its first role, highlighted: that row is the
+      // The wide popup opens with no highlighted option, because it hangs
+      // from the trigger's own box instead of laying a row over it. One
+      // ArrowDown reaches a role row on either form factor: that row is the
       // reference every add-row state has to match.
-      const first = list.getByRole("option").first();
-      await expect(first).toHaveAttribute("data-highlighted", "");
-      const highlight = await rowColors(first);
+      await page.keyboard.press("ArrowDown");
+      const reference = list.locator('[role="option"][data-highlighted]');
+      await expect(reference).toHaveCount(1);
+      const highlight = await rowColors(reference.first());
       expect(highlight.background).not.toBe(NO_FILL);
 
       // At rest the add row is an action in the menu's primary text, with no

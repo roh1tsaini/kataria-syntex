@@ -15,7 +15,6 @@
 import { formatUpdateProgress } from "@kataria-syntex/shared/format";
 import { Progress } from "@/ui/components/ui/progress";
 import { cn } from "@/ui/lib/cn";
-import "./progress-bar.css";
 
 export function ProgressBar({
   percent,
@@ -31,14 +30,11 @@ export function ProgressBar({
 
   return (
     <Progress
+      // An unknown size has no measured completion to draw, so the primitive's
+      // own indeterminate segment states the work in flight; this bar passes
+      // the null value and adds no styling of its own.
       value={known ? clamped : null}
-      className={cn(
-        "w-full flex-col gap-1.5",
-        // Unknown size, so an honest shimmer instead of a bar pinned at 0%.
-        "[&_[data-slot=progress-indicator][data-indeterminate]]:w-2/5",
-        "[&_[data-slot=progress-indicator][data-indeterminate]]:motion-safe:animate-[shimmer_var(--duration-loading)_var(--ease-linear)_infinite]",
-        className,
-      )}
+      className={cn("w-full flex-col gap-1.5", className)}
     >
       <span className="text-right text-(length:--text-meta) tabular-nums text-muted-foreground">
         {known

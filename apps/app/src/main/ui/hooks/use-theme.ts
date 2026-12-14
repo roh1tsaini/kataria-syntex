@@ -67,6 +67,15 @@ const MODE_SURFACE_COLORS = [
   "--destructive",
   "--success",
   "--warning",
+  "--info",
+  "--update",
+  // The soft status fills are registered colors too, so a badge keeps its tint
+  // on the same curve as the card it sits on instead of snapping mid-switch.
+  "--destructive-soft",
+  "--success-soft",
+  "--warning-soft",
+  "--info-soft",
+  "--update-soft",
 ] as const;
 const MODE_TEXT_COLORS = [
   "--foreground",

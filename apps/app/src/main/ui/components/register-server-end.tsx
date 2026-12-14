@@ -26,6 +26,11 @@ function useEdgeAutoLoad(
   // down and recreate the observer: several callers rebuild their load
   // callback on every render, and each recreation re-fires an intersection
   // the scroll never asked for.
+  //
+  // The trigger keeps one real pixel of height (`.register-edge-sentinel`): a
+  // zero-height target intersects with an empty rect, so an observer that
+  // outlives its first frame never reports it entering the scroll end and the
+  // next page is never requested.
   const loadRef = useRef(load);
   loadRef.current = load;
   useEffect(() => {
@@ -87,7 +92,11 @@ export function RegisterServerStart({
   if (!active && !loading && !error) return null;
   return (
     <div className="register-server-start">
-      <div ref={sentinelRef} aria-hidden="true" />
+      <div
+        ref={sentinelRef}
+        className="register-edge-sentinel"
+        aria-hidden="true"
+      />
       {(loading || error) && (
         <div className="register-reveal-start">
           <p role="status">
@@ -150,7 +159,7 @@ export function RegisterServerEnd({
   // The list never states a total at its end: the heading count pill owns it,
   // and this row is a loading or error band at most. The bare sentinel holds
   // the virtual window's scroll anchor and the scroll-to-load trigger, so it
-  // stays mounted as a zero-height, empty box that draws nothing.
+  // stays mounted as one transparent pixel row that draws nothing.
   return (
     <div
       ref={end}
@@ -158,7 +167,11 @@ export function RegisterServerEnd({
       data-shown={shown}
       data-total={total}
     >
-      <div ref={sentinelRef} aria-hidden="true" />
+      <div
+        ref={sentinelRef}
+        className="register-edge-sentinel"
+        aria-hidden="true"
+      />
       {(loading || error) && (
         <div className="register-reveal-end">
           <p role="status" data-state={loading ? "loading" : "error"}>

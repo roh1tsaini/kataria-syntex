@@ -136,9 +136,9 @@ export function StaffSections({
       <section className="settings-section" aria-labelledby="staff-heading">
         <div className="settings-section-header items-start">
           <div className="settings-section-heading">
-            <h3 id="staff-heading" className="settings-section-title">
+            <h2 id="staff-heading" className="settings-section-title">
               Staff
-            </h3>
+            </h2>
             <p className="settings-section-hint">
               Role changes apply immediately without signing active staff out.
             </p>
@@ -206,9 +206,9 @@ export function StaffSections({
       >
         <div className="settings-section-header items-start">
           <div className="settings-section-heading">
-            <h3 id="work-roles-heading" className="settings-section-title">
+            <h2 id="work-roles-heading" className="settings-section-title">
               Work roles
-            </h3>
+            </h2>
             <p className="settings-section-hint">
               Changes apply to everyone assigned this role. Staff stay signed
               in.

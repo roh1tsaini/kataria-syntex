@@ -4,9 +4,12 @@
 
 /* ── Guided setup page ───────────────────────────────────────────────────── */
 
+/* A narrow desktop window clips the decorative bleed instead of growing a
+   horizontal scrollbar under the guided steps. */
 .perm-setup {
   display: flex;
   min-height: 100dvh;
+  overflow-x: clip;
   justify-content: center;
   padding-top: calc(
     max(var(--safe-area-inset-top), var(--chrome-top-inset)) + var(--space-3)
@@ -134,7 +137,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-page);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-page);
   line-height: var(--leading-heading);
   outline: none;
   overflow-wrap: anywhere;
@@ -169,9 +172,17 @@
    and solid fallbacks as a work form's save bar, full width with the primary
    action on top. */
 @media (width < 768px) {
+  /* The page reserves the room its pinned bar really takes, so the last step
+     can always scroll clear of it. Each of the two stacked actions is the large
+     control height raised by the coarse pointer's touch minimum, which follows
+     the text size: 44px at 100 percent text, 57.2 at 130 and 66 at 150, while
+     the large control height alone stays 48. The rest of the sum is the bar's
+     gap, its own padding, its top hairline and the safe area, plus one 4px step
+     so the last line never touches that hairline. */
   :root[data-perm-setup] {
     scroll-padding-bottom: calc(
-      var(--control-h-lg) * 2 + var(--space-2) + var(--surface-padding) * 2 +
+      max(var(--control-h-lg), var(--touch-min)) * 2 + var(--space-2) +
+        var(--surface-padding) * 2 + var(--border-w) + var(--space-1) +
         var(--safe-area-inset-bottom)
     );
   }
@@ -179,7 +190,7 @@
   .perm-setup-actions {
     position: sticky;
     bottom: 0;
-    z-index: 1;
+    z-index: var(--z-base);
     flex-direction: column;
     margin-inline: calc(50% - 50vw);
     padding: var(--surface-padding) calc(50vw - 50%)
@@ -249,6 +260,9 @@
 
 /* ── Shared pieces ───────────────────────────────────────────────────────── */
 
+/* Icon tiles follow one shape ladder: 64px takes the extra-large step, the
+   40px row tile the medium one, so a tile keeps a crisp corner at any size
+   instead of reading as a pill. */
 .perm-medallion {
   display: flex;
   width: var(--space-16);
@@ -257,7 +271,7 @@
   align-items: center;
   justify-content: center;
   border: var(--border-w) solid transparent;
-  border-radius: var(--radius-surface);
+  border-radius: var(--shape-xl);
   background: var(--accent);
   color: var(--accent-foreground);
 }
@@ -320,7 +334,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: var(--shape-xs);
+  border-radius: var(--shape-md);
   background: var(--muted);
   color: var(--foreground);
 }

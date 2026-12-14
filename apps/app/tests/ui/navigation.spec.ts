@@ -804,6 +804,9 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await expect(menu).toHaveCSS("pointer-events", "none");
   const close = drawer.locator(".shell-drawer-close");
   await expect(close).toHaveAttribute("aria-label", "Close navigation");
+  // The drawer's Close takes the shared styled label the wide toggles wear and
+  // keeps no native `title`, so the shell shows one tooltip system.
+  await expect(close).not.toHaveAttribute("title");
   await expect(close).toHaveCSS("opacity", "1");
   // Opening the sidebar never repaints the corner: the settled-open Close
   // computes the exact same fill, hairline, glyph colour and bloom as the
@@ -1571,7 +1574,10 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(sidebar).toBeHidden();
   await expect(sidebar).toHaveAttribute("inert", "");
   await expect(open).toBeFocused();
-  await expect(open).toHaveAttribute("title", /Ctrl or Cmd \+ B/);
+  await expect(open).not.toHaveAttribute("title");
+  await open.hover();
+  await expect(page.locator(".ui-tooltip")).toHaveText(/Ctrl or Cmd \+ B/);
+  await page.mouse.move(0, 0);
   await expect(
     page.getByRole("link", { name: "Raw material", exact: true }),
   ).toHaveCount(0);
@@ -1613,6 +1619,37 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     page.getByRole("heading", { name: "Security", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+});
+
+test("the Settings shortcut card lists the shortcuts the shell answers and stays off a phone", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/settings?section=appearance");
+  const card = page.locator(".appearance-shortcuts");
+  // A phone has no keyboard, so the card is hidden there.
+  if (isMobile) {
+    await expect(card).toBeHidden();
+    return;
+  }
+  await expect(
+    card.getByRole("heading", { name: "Keyboard shortcuts", exact: true }),
+  ).toBeVisible();
+  // The four shortcuts the shell binds, in the card's order: the search
+  // launcher, the sidebar toggle, Settings and the new-record key.
+  await expect(card.locator(".appearance-shortcut-list > li")).toHaveCount(4);
+  await expect(card.locator(".appearance-shortcut-label")).toHaveText([
+    "Search",
+    "Sidebar",
+    "Settings",
+    "New record",
+  ]);
+  await expect(card.locator("kbd")).toHaveText([
+    "Ctrl K",
+    "Ctrl B",
+    "Ctrl ,",
+    "N",
+  ]);
 });
 
 test("a settled phone drawer paints its scrim blur over the page strip only", async ({
@@ -1667,4 +1704,389 @@ test("a settled phone drawer paints its scrim blur over the page strip only", as
   expect(landed.opacity).toBe(0);
   expect(landed.blur).toBe("none");
   expect(landed.width).toBe(landed.columnWidth);
+});
+
+/** The one box every phone floating control is held to, in CSS pixels. */
+const FLOATING_CONTROL = 44;
+/** The phone gutter: every floating control's outer margin is this wide. */
+const PHONE_GUTTER = 18;
+
+/** A floating control's viewport box plus the centre the drawer fade scales
+ *  about, so a sideways shift stays measurable while the control is dimmed. */
+type FloatBox = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  right: number;
+  bottom: number;
+  centerX: number;
+  centerY: number;
+};
+
+async function floatBox(locator: Locator): Promise<FloatBox> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("The floating control is on screen");
+  return {
+    ...box,
+    right: box.x + box.width,
+    bottom: box.y + box.height,
+    centerX: box.x + box.width / 2,
+    centerY: box.y + box.height / 2,
+  };
+}
+
+/** Waits until the floating action has landed at rest: its enter animation
+ *  scales it from 0.95, and a box read mid-flight is not its settled box. */
+async function waitForRestingAction(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const action = Array.from(
+          document.querySelectorAll<HTMLElement>(".page-primary-action"),
+        ).find((node) => node.getClientRects().length > 0);
+        if (!action) return false;
+        const style = getComputedStyle(action);
+        const scale = style.scale === "none" ? 1 : Number(style.scale);
+        return (
+          Number(style.opacity) >= 0.99 &&
+          style.transform === "none" &&
+          scale === 1 &&
+          action.getBoundingClientRect().height > 0
+        );
+      }),
+    )
+    .toBe(true);
+}
+
+/** Scrolls in small steps so each one dispatches its own scroll event. */
+async function scrollThePage(page: Page, to: number) {
+  const scroll = page.locator(".shell-scroll:visible").first();
+  for (let top = 0; top < to; top += 40) {
+    await scroll.evaluate(
+      (element, value) => {
+        element.scrollTop = value;
+      },
+      Math.min(top + 40, to),
+    );
+    await page.waitForTimeout(24);
+  }
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 360, height: 740 },
+]) {
+  test.describe(`phone floating controls hold one pixel lock at ${viewport.width}`, () => {
+    test.use({
+      viewport,
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: "no-preference",
+    });
+
+    test("the drawer hands the corner to a Close circle on the toggle's exact pixels", async ({
+      page,
+    }) => {
+      const menu = page.locator(".mobile-nav-trigger");
+      await expect(menu).toHaveCSS("opacity", "1");
+      const closed = await floatBox(menu);
+      // The page toggle owns the corner at the one shared header inset.
+      expect(closed.x).toBeCloseTo(PHONE_GUTTER, 0);
+      expect(closed.y).toBeCloseTo(12, 0);
+      expect(closed.width).toBeCloseTo(FLOATING_CONTROL, 0);
+      expect(closed.height).toBeCloseTo(FLOATING_CONTROL, 0);
+
+      // The top-right Calculator circle is the same box on the same line.
+      const calculator = await floatBox(
+        page.locator(".mobile-calculator-trigger"),
+      );
+      expect(calculator.y).toBeCloseTo(closed.y, 0);
+      expect(calculator.width).toBeCloseTo(closed.width, 0);
+      expect(calculator.height).toBeCloseTo(closed.height, 0);
+      expect(calculator.right).toBeCloseTo(viewport.width - PHONE_GUTTER, 0);
+
+      await menu.click();
+      const drawer = page.getByRole("dialog", { name: "Main navigation" });
+      await expect(drawer).toBeVisible();
+      await expect(page.locator(".app-shell-root")).toHaveAttribute(
+        "data-drawer-settled",
+        "true",
+      );
+      const close = drawer.locator(".shell-drawer-close");
+      await expect(close).toHaveCSS("opacity", "1");
+      const opened = await floatBox(close);
+      // One circle in one spot: the drawer's Close lands on the toggle's own
+      // pixels, within half a pixel on every edge.
+      expect(Math.abs(opened.x - closed.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(opened.y - closed.y)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(opened.width - closed.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(opened.height - closed.height)).toBeLessThanOrEqual(0.5);
+      expect(opened.height).toBeGreaterThanOrEqual(FLOATING_CONTROL);
+
+      // The company pill keeps the nav rows' right edge and the circle's height.
+      const pill = await floatBox(drawer.locator(".company-switcher-drawer"));
+      const row = await floatBox(
+        drawer.locator(".shell-nav-link").filter({ visible: true }).first(),
+      );
+      expect(Math.abs(pill.right - row.right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(pill.height - opened.height)).toBeLessThanOrEqual(0.5);
+      expect(pill.height).toBeGreaterThanOrEqual(FLOATING_CONTROL);
+    });
+
+    test("the bottom floating controls never drift while the drawer slides", async ({
+      page,
+    }) => {
+      const circle = page.locator(".mobile-search-circle");
+      const action = page
+        .locator(".page-primary-action")
+        .filter({ visible: true });
+      await expect(action).toHaveCount(1);
+      await waitForRestingAction(page);
+      const closed = {
+        circle: await floatBox(circle),
+        action: await floatBox(action),
+      };
+      // One size, one baseline, one outer margin on both sides of the page.
+      expect(closed.circle.height).toBeCloseTo(FLOATING_CONTROL, 0);
+      expect(closed.action.height).toBeCloseTo(FLOATING_CONTROL, 0);
+      expect(closed.circle.x).toBeCloseTo(PHONE_GUTTER, 0);
+      expect(closed.action.right).toBeCloseTo(viewport.width - PHONE_GUTTER, 0);
+      expect(
+        Math.abs(closed.circle.bottom - closed.action.bottom),
+      ).toBeLessThanOrEqual(0.5);
+
+      // Opening the drawer only dims the pair in place: the page column takes a
+      // transform, and a fixed control inside it would ride 320px sideways onto
+      // the dimmed strip. Their centres, which the fade's own scale never moves,
+      // are what a drift would show.
+      await page.locator(".mobile-nav-trigger").click();
+      const drawer = page.getByRole("dialog", { name: "Main navigation" });
+      await expect(drawer).toBeVisible();
+      await expect(page.locator(".app-shell-root")).toHaveAttribute(
+        "data-drawer-settled",
+        "true",
+      );
+      await expect(circle).toHaveCSS("opacity", "0");
+      await expect
+        .poll(async () => (await floatBox(circle)).centerX)
+        .toBeCloseTo(closed.circle.centerX, 0);
+      const moving = await floatBox(circle);
+      expect(
+        Math.abs(moving.centerX - closed.circle.centerX),
+      ).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(moving.centerY - closed.circle.centerY),
+      ).toBeLessThanOrEqual(0.5);
+      expect(
+        await action.evaluate((element) =>
+          Number(getComputedStyle(element).opacity),
+        ),
+      ).toBe(0);
+
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(circle).toHaveCSS("opacity", "1");
+      const restored = await floatBox(circle);
+      expect(restored.x).toBeCloseTo(closed.circle.x, 0);
+      expect(restored.bottom).toBeCloseTo(closed.circle.bottom, 0);
+
+      // Folding the action closes it to the same circle, on the same baseline.
+      await scrollThePage(page, 320);
+      await expect
+        .poll(async () =>
+          Math.abs((await floatBox(action)).width - FLOATING_CONTROL),
+        )
+        .toBeLessThanOrEqual(1.5);
+      const folded = await floatBox(action);
+      expect(folded.height).toBeCloseTo(FLOATING_CONTROL, 0);
+      expect(Math.abs(folded.right - closed.action.right)).toBeLessThanOrEqual(
+        0.5,
+      );
+      expect(
+        Math.abs(folded.bottom - closed.action.bottom),
+      ).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(folded.bottom - restored.bottom)).toBeLessThanOrEqual(
+        0.5,
+      );
+    });
+  });
+}
+
+test("the floating clearances stay generous at 100 and 150 percent text", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone chrome");
+  /** The app writes these two on the root for a chosen text size. */
+  const setTextSize = (size: number) =>
+    page.evaluate((value) => {
+      document.documentElement.dataset.textSize = String(value);
+      document.documentElement.style.setProperty(
+        "--text-scale",
+        String(value / 100),
+      );
+    }, size);
+  /** The clearances resolved to used pixels, the way a page reads them. */
+  const clearances = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.position = "absolute";
+      probe.style.visibility = "hidden";
+      document.body.append(probe);
+      const px = (value: string) => {
+        probe.style.width = value;
+        return probe.getBoundingClientRect().width;
+      };
+      const measured = {
+        float: px("var(--shell-float-clearance)"),
+        fab: px("var(--shell-fab-clearance)"),
+        control: px("var(--control-h)"),
+        group: px("var(--space-group)"),
+      };
+      probe.remove();
+      return measured;
+    });
+
+  for (const size of [100, 150]) {
+    await setTextSize(size);
+    const measured = await clearances();
+    // A page always reserves the control's own height plus the gap under it, so
+    // the bottom floating line never covers its last row at either size.
+    expect(
+      measured.float,
+      `${size}% keeps the floating clearance`,
+    ).toBeGreaterThanOrEqual(measured.control + measured.group);
+    expect(
+      measured.fab,
+      `${size}% keeps the action clearance`,
+    ).toBeGreaterThanOrEqual(measured.control + measured.group);
+  }
+  await setTextSize(100);
+});
+
+test("the floating control family grows together at 125 percent text", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone chrome");
+  await page.addInitScript(() => {
+    localStorage.setItem("kataria-text-size.v1", "125");
+  });
+  await page.goto("/raw-material");
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "125");
+  await waitForRestingAction(page);
+  await expect(page.locator(".mobile-search-circle")).toHaveCSS("opacity", "1");
+  const circle = await floatBox(page.locator(".mobile-search-circle"));
+  const action = await floatBox(
+    page.locator(".page-primary-action").filter({ visible: true }),
+  );
+  const menu = await floatBox(page.locator(".mobile-nav-trigger"));
+  // The family's box follows the text size setting with the 44px floor, so at
+  // 125 percent every floating control is one 55px square on the same margins,
+  // and a circle keeps its glyph at the share it holds at 100 percent.
+  const control = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden";
+    probe.style.height = "var(--control-h)";
+    probe.style.width = "var(--control-h)";
+    document.body.append(probe);
+    const box = probe.getBoundingClientRect();
+    probe.remove();
+    return { width: box.width, height: box.height };
+  });
+  expect(control.height).toBeCloseTo(55, 1);
+  for (const box of [circle, action, menu]) {
+    expect(box.height).toBeCloseTo(control.height, 1);
+  }
+  for (const box of [circle, menu]) {
+    expect(box.width).toBeCloseTo(control.width, 1);
+    expect(box.width).toBeCloseTo(box.height, 1);
+  }
+  expect(circle.x).toBeCloseTo(PHONE_GUTTER, 0);
+  expect(menu.x).toBeCloseTo(PHONE_GUTTER, 0);
+  expect(Math.abs(circle.bottom - action.bottom)).toBeLessThanOrEqual(0.5);
+});
+
+test("the current navigation row restates itself with the system highlight under forced colors", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/raw-material");
+  await expect(
+    page.getByRole("heading", { name: "Raw material", exact: true }),
+  ).toBeVisible();
+  await page.emulateMedia({ forcedColors: "active" });
+  const navigation = isMobile
+    ? page.getByRole("dialog", { name: "Main navigation" })
+    : page.getByRole("complementary", { name: "Sidebar", exact: true });
+  if (isMobile) {
+    await page.getByRole("button", menuName).click();
+    await expect(navigation).toBeVisible();
+  } else if (!(await navigation.isVisible())) {
+    await page
+      .getByRole("button", { name: "Open sidebar", exact: true })
+      .click();
+    await expect(navigation).toBeVisible();
+  }
+
+  // The system palette is read from a live probe, so the check names the
+  // Highlight and HighlightText the browser really paints instead of a copy.
+  const read = () =>
+    navigation.evaluate((root) => {
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "position:absolute;left:-9999px;background:Highlight;color:HighlightText;forced-color-adjust:none";
+      document.body.append(probe);
+      const system = getComputedStyle(probe);
+      const highlight = system.backgroundColor;
+      const highlightText = system.color;
+      probe.remove();
+      const row = (element: Element | null | undefined) => {
+        if (!element) return null;
+        const style = getComputedStyle(element);
+        const glyph = element.querySelector("svg");
+        return {
+          background: style.backgroundColor,
+          color: style.color,
+          glyph: glyph ? getComputedStyle(glyph).color : null,
+        };
+      };
+      const active = root.querySelector(".shell-nav-link-active");
+      const idle = Array.from(root.querySelectorAll(".shell-nav-link")).find(
+        (element) => !element.classList.contains("shell-nav-link-active"),
+      );
+      return {
+        highlight,
+        highlightText,
+        active: row(active),
+        idle: row(idle),
+      };
+    });
+
+  await expect
+    .poll(async () => {
+      const state = await read();
+      return (
+        state.active?.background === state.highlight &&
+        state.active?.color === state.highlightText
+      );
+    }, "forced colors reaches the current row")
+    .toBe(true);
+
+  const state = await read();
+  expect(
+    state.active,
+    "the sidebar or drawer has a current row",
+  ).not.toBeNull();
+  expect(state.idle, "the row list has an idle row").not.toBeNull();
+  // A tinted fill is dropped by forced colors, which left every row identical.
+  // The current row states the selection with the system Highlight instead.
+  expect(state.active?.background).toBe(state.highlight);
+  expect(state.active?.color).toBe(state.highlightText);
+  expect(state.active?.glyph).toBe(state.highlightText);
+  expect(state.idle?.background).not.toBe(state.highlight);
+  expect(state.idle?.color).not.toBe(state.highlightText);
+  expect(state.active?.background).not.toBe(state.idle?.background);
+  expect(state.active?.color).not.toBe(state.idle?.color);
 });

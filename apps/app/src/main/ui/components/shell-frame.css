@@ -49,10 +49,14 @@
   font-family: var(--font-heading);
   font-size: var(--text-page);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  /* A page title takes the tightest rung of the tracking ladder, so it never
+     reads as the same rank as a section heading. */
+  letter-spacing: var(--tracking-page);
   line-height: 1.15;
   overflow-wrap: anywhere;
-  text-wrap: balance;
+  /* No balanced wrapping: it re-lays the heading out once Inter Variable lands
+     and once more on every resize, so a page title would reflow after first
+     paint. */
 }
 .page-description {
   max-width: 64ch;
@@ -68,6 +72,16 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-inline);
+  margin-inline-start: auto;
+}
+/* A title too wide to share its row with the action pushes the action onto a
+   row of its own. That row still ends on the content's right edge: the auto
+   margin above is the one thing `space-between` leaves to the action, and the
+   phone's own left-aligned copy of this cell would otherwise drop the action
+   into the page's left gutter, under the title's first letters. Beside the
+   title the auto margin spends the same free space `space-between` already
+   spends, so nothing moves on a row that holds both. */
+.page-header-main > .page-header-action {
   margin-inline-start: auto;
 }
 
@@ -99,11 +113,13 @@
   /* A top-level header holding nothing but that clipped label (no action and
      no description, where an empty action cell counts as nothing) leaves the
      page column entirely, so a read-only view such as `Recycle bin` opens
-     straight into its content with no empty band above it. */
+     straight into its content with no empty band above it. `page-heading.tsx`
+     states what the header holds on the header itself, so this reads two
+     attributes instead of running a `:has()` over the frame. */
   .shell-tab-page
-    .page-header:not(
-      .work-page-heading .page-header,
-      :has(.page-header-action:not(:empty), .page-description)
+    .page-header:not(.work-page-heading .page-header):not(
+      [data-has-action="true"],
+      [data-has-description="true"]
     ) {
     position: absolute;
     width: 1px;
@@ -111,6 +127,14 @@
     padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  /* A header that keeps a real action keeps one row, so the section gap the
+     page stack puts around it reads as a band of empty air for a single
+     button. Closing that gap to the tight control step starts the summary one
+     beat under the action instead of most of a section later. */
+  .shell-tab-page
+    .page-header:not(.work-page-heading .page-header)[data-has-action="true"] {
+    margin-block-end: calc(var(--space-3) - var(--space-section));
   }
 }
 

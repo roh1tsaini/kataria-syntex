@@ -227,7 +227,10 @@ export function SlidingChoiceIndicator({
     // slide still leaves a usable baseline behind.
     if (next) group.rect = next;
     const from = slidingTransform(previous, next);
-    const timing = getMotionTiming("enter");
+    // The tactile step: the pill lands on its resting box with one small
+    // overshoot instead of sliding flat, and reduced motion removes the whole
+    // slide through the same check below.
+    const timing = getMotionTiming("spring");
     if (reduced || !from || timing.duration <= 0) return;
     const animation = element.animate(
       [

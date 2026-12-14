@@ -98,9 +98,9 @@ export function TelegramAdminsPanel({
       aria-labelledby="telegram-admins-heading"
     >
       <div className="settings-section-heading">
-        <h3 id="telegram-admins-heading" className="settings-section-title">
+        <h2 id="telegram-admins-heading" className="settings-section-title">
           Telegram administrators
-        </h3>
+        </h2>
         <p className="settings-section-hint">
           These numeric IDs can manage staff accounts, work roles, sign-in codes
           and management logs through the bot. Group membership alone does not

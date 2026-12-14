@@ -956,8 +956,11 @@ export function ColorRecipeForm({
           </div>
         </div>
 
+        {/* The calculator is its own card between the bath fields and the
+            ingredient list, so it states the base grid step on all four sides
+            and its target figure never sits on the card's border. */}
         <section
-          className="ui-surface draft-calc-card"
+          className="ui-surface draft-calc-card p-(--space-4)"
           aria-label="Batch calculator"
         >
           <div className="draft-calc-head">

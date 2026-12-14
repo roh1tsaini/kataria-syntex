@@ -518,3 +518,47 @@ test("job sends bounds cache to five pages, skips send-form dependencies on init
   await prevResponse;
   await expect(end).toHaveAttribute("data-shown", "250");
 });
+
+/**
+ * The furthest any painted part of a board card's foot row reaches past that
+ * card's inner edge. Zero or less means the foot sits inside the card.
+ */
+async function boardFootOverhang(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let worst = 0;
+    for (const card of document.querySelectorAll(".register-board-card")) {
+      const box = card.getBoundingClientRect();
+      // A phone shows one column, so the other columns' cards have no box.
+      if (box.width === 0) continue;
+      const style = getComputedStyle(card);
+      const innerRight =
+        box.right -
+        parseFloat(style.borderRightWidth) -
+        parseFloat(style.paddingRight);
+      const parts = card.querySelectorAll(
+        ".register-board-foot, .register-board-foot > *, .register-board-foot .ui-button",
+      );
+      for (const part of parts)
+        worst = Math.max(
+          worst,
+          part.getBoundingClientRect().right - innerRight,
+        );
+    }
+    return worst;
+  });
+}
+
+test("the send board keeps every card foot inside its card", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide board columns.");
+  await page.goto("/send-to-job-worker");
+  await switchView(page, "Board");
+  await expect(page.locator(".register-board-card").first()).toBeVisible();
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
+
+  // A 1024px window leaves about 198px inside a card, the tightest wide column.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
+});

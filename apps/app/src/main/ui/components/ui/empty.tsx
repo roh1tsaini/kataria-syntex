@@ -67,7 +67,7 @@ function EmptyTitle({
     <Tag
       data-slot="empty-title"
       className={cn(
-        "font-heading text-(length:--text-section) leading-snug font-semibold tracking-(--tracking-heading) text-foreground",
+        "font-heading text-(length:--text-section) leading-(--leading-heading) font-semibold tracking-(--tracking-section) text-foreground",
         className,
       )}
       {...props}
@@ -92,8 +92,12 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty-content"
+      // One measure for the whole empty state: the content column and the
+      // description both read at 46 characters, and neither opts into
+      // `text-balance`, which re-wrapped long help sentences differently at
+      // every width.
       className={cn(
-        "flex w-full max-w-sm min-w-0 flex-col items-center gap-(--space-3) text-(length:--text-body) text-balance",
+        "flex w-full max-w-[46ch] min-w-0 flex-col items-center gap-(--space-3) text-(length:--text-body)",
         className,
       )}
       {...props}

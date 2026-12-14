@@ -171,15 +171,23 @@ const orderColumn = (row: OrderRecord) => row.status;
 const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
 
 type SortKey = "date" | "due" | "party" | "number";
+/* Both directions of every sort key, so toggling a column header always finds
+ * the label the picker has to show. */
 const sortOptions: RegisterSortOption<SortKey>[] = [
-  { label: "Newest first", sort: { key: "date", direction: "desc" } },
-  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
+  { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
   {
     label: "Due date: earliest first",
     sort: { key: "due", direction: "asc" },
   },
+  {
+    label: "Due date: latest first",
+    sort: { key: "due", direction: "desc" },
+  },
   { label: "Party: A to Z", sort: { key: "party", direction: "asc" } },
+  { label: "Party: Z to A", sort: { key: "party", direction: "desc" } },
   { label: "Order number: A to Z", sort: { key: "number", direction: "asc" } },
+  { label: "Order number: Z to A", sort: { key: "number", direction: "desc" } },
 ];
 
 /** Matches server order-level transition rules in spec.md Orders. */
@@ -297,13 +305,13 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
           <span className="record-id">{orderName(row)}</span>
         </p>
       </td>
-      <td>
+      <td className="register-col-items">
         <p className="text-foreground">{orderLineSummary(row)}</p>
         {row.orderType && (
           <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
         )}
       </td>
-      <td className="tabular-nums whitespace-nowrap">
+      <td className="register-col-date tabular-nums whitespace-nowrap">
         <p>{fmtDay(row.date)}</p>
         <p className="table-secondary">
           {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
@@ -866,9 +874,12 @@ export function OrdersPage() {
       {
         label: "Completed",
         value: firstPage ? fmtInt(firstPage.summary.completedCount) : undefined,
-        detail: firstPage?.summary.cancelledCount
-          ? `${fmtInt(firstPage.summary.cancelledCount)} cancelled`
-          : undefined,
+      },
+      // Cancelled is a status of its own, so it reads as its own figure
+      // instead of a note under Completed that looked like part of it.
+      {
+        label: "Cancelled",
+        value: firstPage ? fmtInt(firstPage.summary.cancelledCount) : undefined,
       },
     ],
     [firstPage],
@@ -1090,7 +1101,7 @@ export function OrdersPage() {
           />
           {loaded && companies.length === 0 ? (
             <RegisterCard>
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
@@ -1190,7 +1201,7 @@ export function OrdersPage() {
                     filters.length || search ? (
                       <RegisterNoMatches onClear={clear} />
                     ) : (
-                      <Empty className="m-3 border-0 md:m-4">
+                      <Empty className="register-empty">
                         <EmptyHeader>
                           <EmptyMedia variant="icon">
                             <ClipboardList aria-hidden />

@@ -43,9 +43,30 @@ export function usePageHeading(
   forwardedRef?: Ref<HTMLHeadingElement>,
 ) {
   const register = useContext(RegisterHeadingContext);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  // The header answers its own layout from attributes, never from a `:has()`
+  // on the frame, which would re-check the header on every DOM change.
+  // `PageHeader` renders the action cell and the description beside this
+  // heading, so the heading states what its header holds on every commit.
+  useLayoutEffect(() => {
+    const header = headingRef.current?.closest<HTMLElement>(".page-header");
+    if (!header) return;
+    const action = header.querySelector(".page-header-action");
+    setHeaderFlag(
+      header,
+      "data-has-action",
+      (action?.childElementCount ?? 0) > 0,
+    );
+    setHeaderFlag(
+      header,
+      "data-has-description",
+      header.querySelector(".page-description") !== null,
+    );
+  });
   return useCallback(
     (element: HTMLHeadingElement | null) => {
       if (!element) return;
+      headingRef.current = element;
       const cleanup =
         typeof forwardedRef === "function" ? forwardedRef(element) : undefined;
       if (forwardedRef && typeof forwardedRef !== "function") {
@@ -53,6 +74,7 @@ export function usePageHeading(
       }
       const unregister = register?.({ element, title });
       return () => {
+        headingRef.current = null;
         unregister?.();
         if (cleanup) cleanup();
         else if (typeof forwardedRef === "function") forwardedRef(null);
@@ -61,6 +83,16 @@ export function usePageHeading(
     },
     [forwardedRef, register, title],
   );
+}
+
+/** Writes one header flag only when it changed, so a repeated commit never
+ *  rewrites an attribute the browser already holds. */
+function setHeaderFlag(header: HTMLElement, name: string, on: boolean) {
+  if (on) {
+    if (header.getAttribute(name) !== "true") header.setAttribute(name, "true");
+    return;
+  }
+  if (header.hasAttribute(name)) header.removeAttribute(name);
 }
 
 /** A point the decorative heading copy flies between, in viewport pixels. */
@@ -110,6 +142,45 @@ function createScrollTimeline(source: Element): AnimationTimeline | null {
   }
 }
 
+/** The text styles a heading keeps until the window or the text size changes. */
+type HeadingText = {
+  fontFamily: string;
+  fontWeight: string;
+  fontSize: number;
+  letterSpacing: string;
+  lineHeight: string;
+  stamp: string;
+};
+
+/** One cache per heading element, so crossing the scroll threshold twice on the
+ *  same page reads no computed style at all. */
+const headingText = new WeakMap<HTMLElement, HeadingText>();
+
+/** A key that changes whenever the heading's text size can change. */
+function textStamp(): string {
+  const scale =
+    document.documentElement.style.getPropertyValue("--text-scale") || "";
+  return `${window.innerWidth}x${window.innerHeight}:${scale}`;
+}
+
+/** The heading's immutable text styles, read once per window size. */
+function readHeadingText(element: HTMLElement): HeadingText {
+  const stamp = textStamp();
+  const cached = headingText.get(element);
+  if (cached && cached.stamp === stamp) return cached;
+  const styles = getComputedStyle(element);
+  const next: HeadingText = {
+    fontFamily: styles.fontFamily,
+    fontWeight: styles.fontWeight,
+    fontSize: Number.parseFloat(styles.fontSize) || 16,
+    letterSpacing: styles.letterSpacing,
+    lineHeight: styles.lineHeight,
+    stamp,
+  };
+  headingText.set(element, next);
+  return next;
+}
+
 /** All layout and computed-style readings needed to launch a heading flight. */
 type MorphMeasurement = {
   fontSize: number;
@@ -120,6 +191,8 @@ type MorphMeasurement = {
   maxWidth: number;
   scaleX: number;
   scaleY: number;
+  /** Tracking, in pixels, that lands the copy on the pill label's width. */
+  trackingAdjust: number;
   wrapped: boolean;
   pill: { x: number; y: number };
   lineSpot: MorphSpot;
@@ -138,13 +211,13 @@ function measureMorph(
   undock: boolean,
 ): MorphMeasurement | null {
   if (topic.offsetWidth === 0) return null;
-  const headingStyles = getComputedStyle(heading.element);
+  const text = readHeadingText(heading.element);
   const pillStyles = getComputedStyle(topic);
   const barStyles = getComputedStyle(bar);
   const barRect = bar.getBoundingClientRect();
 
   const pillFont = Number.parseFloat(pillStyles.fontSize) || 16;
-  const headingFont = Number.parseFloat(headingStyles.fontSize) || pillFont;
+  const headingFont = text.fontSize || pillFont;
   const fontSize = Math.min(headingFont, pillFont * 2);
   const scaleY = pillFont / fontSize;
   const inner =
@@ -204,18 +277,19 @@ function measureMorph(
 
   // Variable fonts (Inter Variable) widen glyphs slightly at smaller optical
   // sizes, so scaling the 28px heading uniformly to 15px lands narrower than
-  // the real 15px pill label and snaps wider on handoff. Match the laid-out
-  // label's width for single-line non-truncated titles so handoff is seamless.
+  // the real 15px pill label and snaps wider on handoff. The copy is scaled
+  // uniformly, because a per-axis `scaleX` distorts every glyph; the few pixels
+  // of width are recovered from tracking instead, which never reshapes a glyph.
   const label = topic.querySelector<HTMLElement>(".shell-page-topic-label");
   const labelWidth = label ? label.offsetWidth : 0;
   const truncated = label ? label.scrollWidth > label.clientWidth + 1 : false;
-  let scaleX = scaleY;
+  const scaleX = scaleY;
+  let trackingAdjust = 0;
   if (!wrapped && !truncated && labelWidth > 0 && box.width > 0) {
     const expectedWidth = box.width * (fontSize / headingFont);
-    if (expectedWidth > 0) {
-      const ratio = labelWidth / expectedWidth;
-      scaleX = Math.min(Math.max(ratio, scaleY * 0.85), scaleY * 1.15);
-    }
+    const gaps = Math.max(heading.title.length - 1, 1);
+    if (expectedWidth > 0)
+      trackingAdjust = (labelWidth / scaleY - expectedWidth) / gaps;
   }
 
   // Estimate the single-line ghost width strictly from the already-read range
@@ -264,13 +338,14 @@ function measureMorph(
 
   return {
     fontSize,
-    fontFamily: headingStyles.fontFamily,
-    fontWeight: headingStyles.fontWeight,
-    letterSpacing: headingStyles.letterSpacing,
-    lineHeight: headingStyles.lineHeight,
+    fontFamily: text.fontFamily,
+    fontWeight: text.fontWeight,
+    letterSpacing: text.letterSpacing,
+    lineHeight: text.lineHeight,
     maxWidth,
     scaleX,
     scaleY,
+    trackingAdjust,
     wrapped,
     pill,
     lineSpot,
@@ -297,10 +372,20 @@ function liveSpot(flight: MorphFlight): MorphSpot | null {
   };
 }
 
-/** Hides the real heading while the pill stands in for it on phone. */
+/**
+ * Hides the real heading while the pill stands in for it on phone, and states
+ * the same dock on the header the heading belongs to, so its description fades
+ * with it instead of hanging under the frosted pill.
+ */
 function setDocked(element: HTMLHeadingElement, docked: boolean) {
-  if (docked) element.dataset.headingDocked = "true";
-  else delete element.dataset.headingDocked;
+  const header = element.closest<HTMLElement>(".page-header");
+  if (docked) {
+    element.dataset.headingDocked = "true";
+    if (header) header.dataset.headingDocked = "true";
+    return;
+  }
+  delete element.dataset.headingDocked;
+  if (header) delete header.dataset.headingDocked;
 }
 
 /** Ends a flight at once, handing the pill and the heading back to the page. */
@@ -359,7 +444,15 @@ function launchMorph({
   ghost.style.fontSize = `${measurement.fontSize}px`;
   ghost.style.fontFamily = measurement.fontFamily;
   ghost.style.fontWeight = measurement.fontWeight;
-  ghost.style.letterSpacing = measurement.letterSpacing;
+  // Tracking, not a per-axis scale, lands the copy on the label's width: a
+  // `scaleX` would reshape every glyph on its way into the pill.
+  const trackingBase = Number.parseFloat(measurement.letterSpacing);
+  const baseIsPx = /^-?[\d.]+px$/.test(measurement.letterSpacing.trim());
+  ghost.style.letterSpacing = measurement.trackingAdjust
+    ? baseIsPx && Number.isFinite(trackingBase)
+      ? `${trackingBase + measurement.trackingAdjust}px`
+      : `${measurement.trackingAdjust}px`
+    : measurement.letterSpacing;
   ghost.style.lineHeight = measurement.lineHeight;
   ghost.style.maxWidth = `${measurement.maxWidth}px`;
 

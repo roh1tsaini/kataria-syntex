@@ -205,3 +205,104 @@ test("the slider remains usable without horizontal overflow at 150%", async ({
     expect(bounds?.height).toBe(bounds?.width);
   }
 });
+
+test("phone control height follows the text size with the 44px floor", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone control heights");
+  await page.goto("/raw-material");
+  /** The box the floating controls wear, plus the share its glyph holds. */
+  const measure = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden";
+      probe.style.width = "var(--control-h)";
+      probe.style.height = "var(--control-h)";
+      document.body.append(probe);
+      const control = probe.getBoundingClientRect();
+      probe.remove();
+      const box = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        const glyph = element.querySelector("svg");
+        const glyphRect = glyph ? glyph.getBoundingClientRect() : null;
+        return {
+          width: rect.width,
+          height: rect.height,
+          glyph: glyphRect ? glyphRect.width : null,
+        };
+      };
+      return {
+        controlWidth: control.width,
+        controlHeight: control.height,
+        nav: box(".mobile-nav-host .mobile-nav-trigger"),
+        calculator: box(".mobile-shell-header .mobile-calculator-trigger"),
+        action: box(".mobile-primary-action-host .page-primary-action"),
+      };
+    });
+
+  for (const [size, expected] of [
+    [90, 44],
+    [100, 44],
+    [130, 57.2],
+    [150, 66],
+  ] as const) {
+    await page.evaluate((value) => {
+      localStorage.setItem("kataria-text-size.v1", String(value));
+    }, size);
+    await page.reload();
+    // The slider lives on Settings, so the page under test is asked for the
+    // root attribute the theme store writes instead.
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-text-size",
+      String(size),
+    );
+    const nav = page.locator(".mobile-nav-host .mobile-nav-trigger");
+    const calculator = page.locator(
+      ".mobile-shell-header .mobile-calculator-trigger",
+    );
+    await expect(nav).toBeVisible();
+    await expect(calculator).toBeVisible();
+    await expect
+      .poll(async () => (await measure()).controlHeight)
+      .toBeCloseTo(expected, 1);
+    const measured = await measure();
+    if (!measured.nav || !measured.calculator || !measured.action)
+      throw new Error("The floating controls must be on screen");
+    for (const [name, box] of [
+      ["navigation", measured.nav],
+      ["calculator", measured.calculator],
+      ["primary action", measured.action],
+    ] as const) {
+      expect(box.height, `${size}% sets the ${name} box`).toBeCloseTo(
+        expected,
+        0,
+      );
+    }
+    for (const [name, box] of [
+      ["navigation", measured.nav],
+      ["calculator", measured.calculator],
+    ] as const) {
+      expect(box.width, `${size}% keeps the ${name} box square`).toBeCloseTo(
+        expected,
+        0,
+      );
+      // The glyph follows the text size step. From 100 percent up the box
+      // grows with it, so a circle keeps the share it holds at 100 percent and
+      // the 44px and 66px boxes read the same, only larger; below 100 the box
+      // stays on its 44px floor and the small circle caps its glyph.
+      expect(box.glyph, `${size}% sets the ${name} glyph`).toBeCloseTo(
+        (20 * size) / 100,
+        1,
+      );
+      if (size >= 100)
+        expect(
+          (box.glyph ?? 0) / box.width,
+          `${size}% keeps the ${name} glyph share`,
+        ).toBeCloseTo(20 / 44, 2);
+    }
+  }
+  await page.evaluate(() => localStorage.removeItem("kataria-text-size.v1"));
+});

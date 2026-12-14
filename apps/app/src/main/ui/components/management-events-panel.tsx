@@ -54,9 +54,9 @@ export function ManagementEventsPanel({
       aria-labelledby="management-events-heading"
     >
       <div className="settings-section-heading">
-        <h3 id="management-events-heading" className="settings-section-title">
+        <h2 id="management-events-heading" className="settings-section-title">
           Management history
-        </h3>
+        </h2>
         <p className="settings-section-hint">
           Staff, role, access and Telegram administrator changes. Sign-in codes
           and confirmation details are not included.

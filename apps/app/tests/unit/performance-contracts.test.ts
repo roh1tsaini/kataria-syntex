@@ -340,9 +340,12 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
   );
   expect(appShell).toContain("observer.disconnect()");
   expect(appShell).not.toContain("subtree");
+  // The fold's own slot is a sibling of the page column now, so the effect
+  // reads it from the shell root. The guard line is unique to that effect: the
+  // work-bar mirror reads the same root but keeps the column as well.
   const fabFoldEffect = enclosingBlock(
     appShell,
-    "const col = pageRef.current;",
+    "if (!phone || !root || !container) return;",
   );
   expect(fabFoldEffect).toContain("createLayoutFrame(");
   expect(fabFoldEffect).toContain("new ResizeObserver(");
@@ -599,8 +602,11 @@ test("view cache and native theme, IME and IPC writes are deduplicated", () => {
   ).toBeLessThan(themeHandler.indexOf("saveDesktopState("));
 });
 
-/** Every non-test TypeScript source under `dir`, with JS comments stripped. */
-function appSources(dir: string): Array<{ file: string; source: string }> {
+/** Every non-test source under `dir` matching `pattern`, JS comments stripped. */
+function appSources(
+  dir: string,
+  pattern = /\.tsx?$/,
+): Array<{ file: string; source: string }> {
   const sources: Array<{ file: string; source: string }> = [];
   const visit = (relative: string) => {
     for (const entry of readdirSync(resolve(APP_DIR, relative), {
@@ -608,7 +614,7 @@ function appSources(dir: string): Array<{ file: string; source: string }> {
     })) {
       const next = `${relative}/${entry.name}`;
       if (entry.isDirectory()) visit(next);
-      else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
+      else if (pattern.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
         sources.push({ file: next, source: stripJsComments(readApp(next)) });
     }
   };
@@ -784,6 +790,19 @@ test("UI state, root selectors and picker options stay allocation-free", () => {
       `${file} answers root state with :root[data-tabbed], never :root:has()`,
     ).not.toContain(":root:has(");
   }
+
+  // Document-level state is an attribute on the root, never a `:has()` that
+  // makes the whole document re-check on every DOM change, in any stylesheet.
+  expect(
+    appSources("src/main", /\.css$/).flatMap(({ file, source }) =>
+      cssRules(source)
+        .filter((rule) =>
+          /(?:^|[\s,>+~])(?:body|:root):has\(/.test(rule.selector),
+        )
+        .map((rule) => `${file}: ${rule.selector}`),
+    ),
+    "no stylesheet scans the document root with body:has() or :root:has()",
+  ).toEqual([]);
 
   const iconButton = stripJsComments(
     readApp("src/main/ui/components/icon-button.tsx"),
@@ -979,6 +998,41 @@ test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and
     "shell.css never scans document.body with :has()",
   ).toEqual([]);
 
+  // The floating action portals into a slot that follows the page column, so
+  // no sibling selector can reach the page from it. The column states the
+  // action's presence itself, and only that attribute sizes the clearance.
+  const clearance = rulesMatching(shellCss, 'data-page-action="true"');
+  expect(
+    clearance.length,
+    "one rule sizes the page under the floating action",
+  ).toBe(1);
+  expect(
+    clearance[0]?.selector.split(",")[0]?.trim(),
+    "the floating action's clearance reads the page column's own attribute",
+  ).toBe(
+    '.app-shell-col[data-page-action="true"] > .shell-scroll > .shell-main',
+  );
+  expect(
+    clearance[0]?.body,
+    "the clearance keeps the floating action's own measurement",
+  ).toContain("padding-bottom: var(--shell-fab-clearance)");
+  expect(
+    rulesMatching(shellCss, ":has(.page-primary-action)").map(
+      (rule) => rule.selector,
+    ),
+    "the action's presence never comes from a :has() on the page frame",
+  ).toEqual([]);
+  expect(
+    rulesMatching(shellCss, ".mobile-primary-action-host:not(:empty)").map(
+      (rule) => rule.selector,
+    ),
+    "the action slot follows the column, so no sibling rule can size the page",
+  ).toEqual([]);
+  expect(
+    stripJsComments(readApp("src/main/ui/components/app-shell.tsx")),
+    "the shell publishes the floating action's presence on the page column",
+  ).toContain('setBoolAttr(column, "data-page-action"');
+
   const actionSheet = stripJsComments(
     readApp("src/main/ui/components/ui/action-sheet.tsx"),
   );
@@ -992,6 +1046,30 @@ test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and
     globalsCss,
     "html drops optimizeLegibility so Latin text shaping stays on Blink's fast path",
   ).not.toContain("text-rendering: optimizeLegibility");
+});
+
+test("the page header states its own action and description", () => {
+  // A `:has()` on the header re-checks it on every DOM change under a page
+  // that keeps rendering rows. `page-heading.tsx` owns the header's heading, so
+  // it publishes what the header holds and the stylesheet reads those flags.
+  const frame = readApp("src/main/ui/components/shell-frame.css");
+  expect(
+    rulesMatching(frame, ".page-header:has(").map((rule) => rule.selector),
+    "the page header answers its own content with attributes, never a :has()",
+  ).toEqual([]);
+  expect(
+    rulesMatching(frame, '[data-has-action="true"]').length,
+    "the header's action flag drives its own rule",
+  ).toBeGreaterThan(0);
+
+  const heading = stripJsComments(
+    readApp("src/main/ui/components/page-heading.tsx"),
+  );
+  for (const attribute of ["data-has-action", "data-has-description"])
+    expect(
+      heading,
+      `page-heading.tsx publishes ${attribute} on the header`,
+    ).toContain(`"${attribute}"`);
 });
 
 test("a register frame states its own layout, reveal band and scroll state", () => {
@@ -1130,21 +1208,20 @@ test("frosted glass keeps its radius and paints no pass it cannot show", () => {
   expect(
     globals,
     "the saturation stage is declared once for the glass",
-  ).toContain("--navigation-control-saturation-filter: saturate(200%);");
+  ).toContain("--navigation-control-saturation-filter: saturate(150%);");
   expect(
     globals.match(/--navigation-control-saturation-filter: none;/g)?.length,
     "every block that drops the glass drops its saturation stage too",
   ).toBe(globals.match(/--navigation-control-backdrop-filter: none;/g)?.length);
-  // A work page's Back circle travels the corner with the page, so that state
-  // keeps its live glass through the slide.
+  // A work page's Back circle travels the corner with the page, so the drawer's
+  // Close is gated on the settled flag there too: painting it mid-slide would
+  // stack a second frosted circle on the same pixels. One gate, one circle.
   expect(
-    rulesMatching(shell, '.shell-nav-drawer[data-has-back="true"]')
-      .filter((rule) => rule.selector.includes(".shell-drawer-close"))
-      .some((rule) =>
-        rule.body.includes(
-          "backdrop-filter: var(--navigation-control-backdrop-filter)",
-        ),
-      ),
-    "a work page keeps the Close circle's glass through the slide",
-  ).toBe(true);
+    rulesMatching(shell, '[data-has-back="true"]').filter(
+      (rule) =>
+        !rule.selector.includes(':not([data-has-back="true"])') &&
+        rule.selector.includes(".shell-drawer-close"),
+    ),
+    "a work page no longer paints a second Close circle through the slide",
+  ).toEqual([]);
 });

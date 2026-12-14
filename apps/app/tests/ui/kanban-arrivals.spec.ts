@@ -108,6 +108,35 @@ function watchWrites(page: Page) {
   return writes;
 }
 
+/**
+ * The furthest any painted part of a board card's foot row reaches past that
+ * card's inner edge. Zero or less means the foot sits inside the card.
+ */
+async function boardFootOverhang(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    let worst = 0;
+    for (const card of document.querySelectorAll(".register-board-card")) {
+      const box = card.getBoundingClientRect();
+      // A phone shows one column, so the other columns' cards have no box.
+      if (box.width === 0) continue;
+      const style = getComputedStyle(card);
+      const innerRight =
+        box.right -
+        parseFloat(style.borderRightWidth) -
+        parseFloat(style.paddingRight);
+      const parts = card.querySelectorAll(
+        ".register-board-foot, .register-board-foot > *, .register-board-foot .ui-button",
+      );
+      for (const part of parts)
+        worst = Math.max(
+          worst,
+          part.getBoundingClientRect().right - innerRight,
+        );
+    }
+    return worst;
+  });
+}
+
 test("list and board show the same arrivals with matching, failed quality and recovery separate", async ({
   page,
   demoApi,
@@ -155,6 +184,8 @@ test("list and board show the same arrivals with matching, failed quality and re
     done.locator(`[data-record-id="${matched.arrival.id}"]`),
   ).toContainText("BOARD-MATCHED");
   await expect(done).toContainText("1 failed portion");
+  // Every card's foot row stays inside its own card at this column width.
+  expect(await boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
   await switchView(page, "List");
   for (const name of ["BOARD-UNMATCHED", "BOARD-PARTIAL", "BOARD-MATCHED"])
     await expect(
@@ -490,16 +521,21 @@ test("viewers can open details but cannot move, edit or create", async ({
   expect(writes).toEqual([]);
 });
 
-test("empty arrivals register keeps one create action and hides view controls", async ({
+test("empty arrivals register keeps one create action and its mounted toolbar", async ({
   page,
 }) => {
   await page.goto("/receive-from-job-worker?view=board");
   await expect(
     page.getByText("No yarn received yet", { exact: true }),
   ).toBeVisible();
+  // The toolbar stays mounted for an empty register, so saving its first
+  // arrival never grows a new row above the list. Its List or board switch is
+  // mounted with it and follows the URL's view.
+  const view = page.getByRole("group", { name: "List or board", exact: true });
+  await expect(view).toHaveCount(1);
   await expect(
-    page.getByRole("group", { name: "List or board", exact: true }),
-  ).toHaveCount(0);
+    view.getByRole("button", { name: "Board", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   const receive = page.getByRole("button", {
     name: "Receive yarn",
     exact: true,

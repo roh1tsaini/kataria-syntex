@@ -33,9 +33,9 @@ export function StaffLoginCodes() {
     <section className="settings-section" aria-labelledby="staff-codes-heading">
       <div className="settings-section-header items-start">
         <div className="settings-section-heading">
-          <h3 id="staff-codes-heading" className="settings-section-title">
+          <h2 id="staff-codes-heading" className="settings-section-title">
             Staff sign-in codes
-          </h3>
+          </h2>
           <p className="settings-section-hint">
             Give a code only to the staff member requesting sign-in. Used and
             expired codes disappear.

@@ -64,7 +64,9 @@ function FieldError({
 
   return (
     <div
-      aria-live="polite"
+      // Polite, not assertive: a form with several problems reports each one
+      // in turn instead of every message cutting off the last.
+      role="status"
       data-slot="field-error"
       className={cn(
         "text-(length:--text-meta) leading-normal font-medium wrap-anywhere text-destructive",

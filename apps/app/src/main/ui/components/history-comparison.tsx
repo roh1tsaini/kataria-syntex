@@ -35,7 +35,10 @@ export function HistoryComparison({
         {filled.length === 0 ? (
           <p className="history-diff-note">No recorded fields.</p>
         ) : (
-          <dl className="history-diff-list history-diff-created">
+          <dl
+            className="history-diff-list history-diff-created"
+            aria-label="Values recorded when this record was created"
+          >
             {filled.map((row) => (
               <div key={row.key} className="history-diff-row">
                 <dt className="history-diff-label">{row.label}</dt>

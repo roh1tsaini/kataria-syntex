@@ -337,3 +337,46 @@ test("month field reads the chosen month and picks another from its grid", async
   await expect(grid).toHaveCount(0);
   await expect(field).toHaveValue(monthLabel(1));
 });
+
+test("the reconciliation statement keeps its settlement action inside the scroller", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/job-work/reconciliation");
+  const scroller = page.locator(".register-table-scroll").first();
+  await expect(scroller).toHaveAttribute("data-overflow", "scroll");
+  // The settlement action for the quality row sits in the pinned column, so it
+  // is on screen without scrolling the table sideways. Under the content
+  // column's 70rem cap the row paints the compact group, so the painted button
+  // is the one to look for.
+  const action = scroller
+    .locator("tbody td[data-actions] .ui-button:visible")
+    .first();
+  await expect(action).toBeVisible();
+  const measured = await scroller.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const cells = [...element.querySelectorAll("tbody td[data-actions]")];
+    return {
+      scrollLeft: element.scrollLeft,
+      gaps: cells.map((cell) => box.right - cell.getBoundingClientRect().right),
+      widths: cells.map((cell) => cell.getBoundingClientRect().width),
+    };
+  });
+  expect(measured.scrollLeft, "the table starts unscrolled").toBe(0);
+  expect(
+    measured.gaps.length,
+    "the table shows a settlement row",
+  ).toBeGreaterThan(0);
+  for (const gap of measured.gaps) {
+    expect(
+      gap,
+      "the action column sits at the trailing edge",
+    ).toBeLessThanOrEqual(1);
+  }
+  for (const width of measured.widths) {
+    expect(
+      width,
+      "the painted group alone sets the action column's width",
+    ).toBeLessThan(240);
+  }
+});

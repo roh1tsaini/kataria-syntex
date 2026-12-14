@@ -107,9 +107,9 @@ function deletedFact(label: string) {
 }
 
 const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
-  { label: "Newest first", sort: DEFAULT_SORT },
+  { label: "Date: newest first", sort: DEFAULT_SORT },
   {
-    label: "Oldest first",
+    label: "Date: oldest first",
     sort: { key: "deletedAt", direction: "asc" },
   },
   { label: "Record: A to Z", sort: { key: "title", direction: "asc" } },
@@ -119,7 +119,7 @@ const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
     sort: { key: "purgeAt", direction: "asc" },
   },
   {
-    label: "Restore until: latest first",
+    label: "Restore until: furthest first",
     sort: { key: "purgeAt", direction: "desc" },
   },
 ];
@@ -625,7 +625,7 @@ export function RecycleBinPage() {
                 />
               </DelayedSkeleton>
             ) : (summary?.total ?? 0) === 0 ? (
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Trash aria-hidden />

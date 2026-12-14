@@ -617,7 +617,10 @@ test("phone: the header keeps the Menu circle, the Calculator pill and the X", a
     '.mobile-shell-header .mobile-calculator-trigger[aria-label="Close calculator"]',
   );
   await expect(close).toBeVisible();
-  await expect(close).toHaveAttribute("title", "Close calculator");
+  // The circle names itself through the shell's styled label, so it carries no
+  // native `title`; a tap on the phone opens no label either.
+  await expect(close).not.toHaveAttribute("title");
+  await expect(page.locator(".ui-tooltip")).toBeHidden();
   await expect(close).toHaveAttribute("aria-expanded", "true");
   await expect(close).not.toHaveAttribute("aria-haspopup", "dialog");
   await expect(close.locator("svg")).toHaveClass(/lucide-x/);
@@ -1862,3 +1865,311 @@ for (const [presentation, phone] of [
     }
   });
 }
+
+test("wide: the panel arrives on the surface curve and stays painted through its exit", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide layouts float the panel");
+  // The suite runs on reduced motion by default, which removes the panel's
+  // transition at its source; this test is about the curves it takes when it
+  // does animate.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/raw-material");
+  await openCalculator(page, false);
+  const dialog = calculatorPanel(page);
+  await expect(dialog).toBeVisible();
+  // The closed panel is display:none, so the frame is read by its class rather
+  // than through the accessibility tree, which only holds the open dialog.
+  const panel = page.locator(".calculator-panel");
+
+  /** A curve token resolved the way the transition reads it. */
+  const curve = (token: string) =>
+    panel.evaluate((element, name) => {
+      const probe = document.createElement("div");
+      probe.style.transition = `opacity 0s var(${name})`;
+      element.append(probe);
+      const resolved = getComputedStyle(probe).transitionTimingFunction;
+      probe.remove();
+      return resolved;
+    }, token);
+
+  const opening = await panel.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      display: style.display,
+      property: style.transitionProperty,
+      duration: style.transitionDuration,
+      timing: style.transitionTimingFunction,
+    };
+  });
+  // An arrival, so the surface curve carries it and `display` is never part of
+  // it: the starting style paints the first frame 6px low behind a 0.96 scale,
+  // and the 180ms transition lands it.
+  expect(opening.display).toBe("flex");
+  expect(opening.property).toBe("opacity, transform");
+  expect(opening.duration).toBe("0.18s, 0.18s");
+  expect(opening.timing).toBe(
+    `${await curve("--ease-surface")}, ${await curve("--ease-surface")}`,
+  );
+  // The arrival is left to settle, so the close below starts from the resting
+  // panel and its own full exit step instead of a shortened reversing one.
+  await expect
+    .poll(() => panel.evaluate((element) => element.getAnimations().length))
+    .toBe(0);
+
+  // The exit is taken on the frame the close lands, through the same `inert`
+  // attribute the panel is closed by. Every animation is paused there, so the
+  // sample is the exit this close started whatever the frame pacing.
+  const leaving = await panel.evaluate(async (element) => {
+    /** One transition as the CSS states it: property, step and end frames. */
+    function read(animation: Animation) {
+      const value = (frame: Keyframe | undefined, name: string) => {
+        const raw = frame?.[name];
+        return raw === undefined || raw === null ? null : String(raw);
+      };
+      const effect =
+        animation.effect instanceof KeyframeEffect ? animation.effect : null;
+      const timing = effect?.getComputedTiming();
+      const frames = effect?.getKeyframes() ?? [];
+      const first = frames[0];
+      const last = frames[frames.length - 1];
+      return {
+        property:
+          animation instanceof CSSTransition
+            ? animation.transitionProperty
+            : null,
+        duration:
+          typeof timing?.activeDuration === "number"
+            ? Math.round(timing.activeDuration)
+            : 0,
+        easing: typeof timing?.easing === "string" ? timing.easing : null,
+        fromOpacity: value(first, "opacity"),
+        toOpacity: value(last, "opacity"),
+        fromTransform: value(first, "transform"),
+        toTransform: value(last, "transform"),
+        fromDisplay: value(first, "display"),
+        toDisplay: value(last, "display"),
+      };
+    }
+    /** Reads the panel the moment it gains a state, ahead of any frame. */
+    const when = (holds: () => boolean) =>
+      new Promise<{
+        display: string;
+        animations: ReturnType<typeof read>[];
+      } | null>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!holds()) return;
+          observer.disconnect();
+          // Reading the style first settles the change, so the transitions it
+          // starts are already on the element when they are taken.
+          const display = getComputedStyle(element).display;
+          const animations = element.getAnimations();
+          for (const animation of animations) animation.pause();
+          resolve({ display, animations: animations.map(read) });
+        });
+        observer.observe(element, {
+          attributes: true,
+          attributeFilter: ["inert"],
+        });
+        window.setTimeout(() => {
+          observer.disconnect();
+          resolve(null);
+        }, 5_000);
+      });
+
+    const closing = when(() => element.hasAttribute("inert"));
+    // Escape is the panel's own close: its keydown listener runs the same
+    // close the X circle and Back run.
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const exit = await closing;
+    if (!exit) throw new Error("The panel never started leaving.");
+    // Step only the named properties to their own end, so the frame the exit
+    // lands on is read while `display` still holds the panel on the page.
+    const animations = element.getAnimations();
+    const stepToEnd = (properties: readonly string[]) => {
+      for (const animation of animations) {
+        const property =
+          animation instanceof CSSTransition
+            ? animation.transitionProperty
+            : "";
+        if (!properties.includes(property)) continue;
+        const end = animation.effect?.getComputedTiming().endTime;
+        if (typeof end === "number") animation.currentTime = end;
+      }
+      const style = getComputedStyle(element);
+      const matrix = new DOMMatrixReadOnly(
+        style.transform === "none" ? undefined : style.transform,
+      );
+      return {
+        display: style.display,
+        opacity: style.opacity,
+        scale: matrix.a,
+        translateY: matrix.f,
+      };
+    };
+    const painted = stepToEnd(["opacity", "transform"]);
+    const landed = stepToEnd(["display"]).display;
+    // Let the exit run to its end, so the panel is closed when this reads back.
+    for (const animation of animations) animation.finish();
+    return { exit, painted, landed };
+  });
+
+  const exitCurve = await curve("--ease-exit");
+  const byProperty = (property: string) =>
+    leaving.exit.animations.find((item) => item.property === property);
+  const opacity = byProperty("opacity");
+  const transform = byProperty("transform");
+  const display = byProperty("display");
+
+  // The panel is still painted on the frame it starts leaving, and its opacity
+  // and transform leave together over the shorter exit step on the exit curve.
+  expect(leaving.exit.display).toBe("flex");
+  expect(opacity?.duration).toBe(120);
+  expect(transform?.duration).toBe(120);
+  expect(opacity?.easing).toBe(exitCurve);
+  expect(transform?.easing).toBe(exitCurve);
+  expect(opacity?.fromOpacity).toBe("1");
+  expect(opacity?.toOpacity).toBe("0");
+  expect(transform?.fromTransform).toBe("none");
+  expect(transform?.toTransform).toBe("translateY(6px) scale(0.96)");
+  // `display` is the discrete step that keeps the panel on the page: it is
+  // listed with the exit step and `allow-discrete`, so it lands on none last.
+  expect(display?.duration).toBe(120);
+  expect(display?.fromDisplay).toBe("flex");
+  expect(display?.toDisplay).toBe("none");
+  // The last painted frame of the exit: transparent, 6px low, behind 0.96 and
+  // still on the page, which is what a visible close looks like.
+  expect(leaving.painted.display).toBe("flex");
+  expect(leaving.painted.opacity).toBe("0");
+  expect(leaving.painted.scale).toBeCloseTo(0.96, 2);
+  expect(leaving.painted.translateY).toBeCloseTo(6, 1);
+  // Only once those end does the panel leave the page.
+  expect(leaving.landed).toBe("none");
+  await expect(dialog).toBeHidden();
+
+  // The reopen runs the arrival again, from the starting style. The style read
+  // settles that starting frame before the transitions are taken, so the first
+  // paint the panel shows is the one measured here.
+  const surfaceCurve = await curve("--ease-surface");
+  const entering = await panel.evaluate(async (element) => {
+    const summary = (animation: Animation) => {
+      const timing = animation.effect?.getComputedTiming();
+      return {
+        property:
+          animation instanceof CSSTransition
+            ? animation.transitionProperty
+            : null,
+        duration:
+          typeof timing?.activeDuration === "number"
+            ? Math.round(timing.activeDuration)
+            : 0,
+        easing: typeof timing?.easing === "string" ? timing.easing : null,
+      };
+    };
+    return new Promise<{
+      display: string;
+      opacity: string;
+      scale: number;
+      translateY: number;
+      animations: ReturnType<typeof summary>[];
+    } | null>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (element.hasAttribute("inert")) return;
+        observer.disconnect();
+        const style = getComputedStyle(element);
+        const animations = element.getAnimations();
+        for (const animation of animations) animation.pause();
+        const matrix = new DOMMatrixReadOnly(
+          style.transform === "none" ? undefined : style.transform,
+        );
+        resolve({
+          display: style.display,
+          opacity: style.opacity,
+          scale: matrix.a,
+          translateY: matrix.f,
+          animations: animations.map(summary),
+        });
+      });
+      observer.observe(element, {
+        attributes: true,
+        attributeFilter: ["inert"],
+      });
+      window.setTimeout(() => {
+        observer.disconnect();
+        resolve(null);
+      }, 5_000);
+      const trigger = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.shell-nav-link[aria-haspopup="dialog"]',
+        ),
+      ).find((button) => button.getClientRects().length > 0);
+      if (!trigger) throw new Error("The sidebar has no Calculator row.");
+      trigger.click();
+    });
+  });
+  expect(entering?.display).toBe("flex");
+  expect(entering?.animations.map((item) => item.property).sort()).toEqual([
+    "opacity",
+    "transform",
+  ]);
+  for (const animation of entering?.animations ?? []) {
+    expect(animation.duration).toBe(180);
+    expect(animation.easing).toBe(surfaceCurve);
+  }
+  // The starting style's own frame: transparent, 6px low behind a 0.96 scale.
+  expect(entering?.opacity).toBe("0");
+  expect(entering?.scale).toBeCloseTo(0.96, 2);
+  expect(entering?.translateY).toBeCloseTo(6, 1);
+  // Resume the arrival, so the panel settles for the reduced-motion close.
+  await panel.evaluate((element) => {
+    for (const animation of element.getAnimations()) animation.play();
+  });
+
+  // The entry is left to finish before the media change, so the reduced-motion
+  // close below starts from a settled panel and its own zero animations.
+  await expect
+    .poll(() => panel.evaluate((element) => element.getAnimations().length))
+    .toBe(0);
+
+  // Reduced motion has no exit to sit through: the panel hides on the frame
+  // the close lands, with nothing running.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reduced = await panel.evaluate(async (element) => {
+    return new Promise<{ display: string; running: number } | null>(
+      (resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!element.hasAttribute("inert")) return;
+          observer.disconnect();
+          resolve({
+            display: getComputedStyle(element).display,
+            running: element.getAnimations().length,
+          });
+        });
+        observer.observe(element, {
+          attributes: true,
+          attributeFilter: ["inert"],
+        });
+        window.setTimeout(() => {
+          observer.disconnect();
+          resolve(null);
+        }, 5_000);
+        element.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      },
+    );
+  });
+  expect(reduced?.display).toBe("none");
+  expect(reduced?.running).toBe(0);
+});

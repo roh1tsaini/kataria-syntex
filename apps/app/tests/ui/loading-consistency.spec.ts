@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
 
 /** One measured element box: its offset from the viewport top and height. */
@@ -73,14 +73,13 @@ function expectStableBox(
 
 // `/send-to-job-worker` and `/receive-from-job-worker` are the legacy paths
 // App.tsx redirects to `/job-work` and `/job-work/received`.
-for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
+for (const { path, request, label, summary, boardColumns } of [
   {
     path: "/",
     request: "**/api/overview?*",
     label: "Loading process records…",
     summary: true,
     boardColumns: 4,
-    keepsToolbar: true,
   },
   {
     path: "/raw-material",
@@ -88,7 +87,6 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
     label: "Loading entries…",
     summary: true,
     boardColumns: 3,
-    keepsToolbar: true,
   },
   {
     path: "/send-to-job-worker",
@@ -100,15 +98,16 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
     // add the third. The register toolbar stays mounted through the swap:
     // it carries the loading state itself.
     boardColumns: 2,
-    keepsToolbar: true,
   },
   {
     path: "/receive-from-job-worker",
     request: "**/api/job-work/arrivals?**",
     label: "Loading received yarn…",
     summary: true,
+    // The demo seeds no arrivals, so this register loads into its empty state.
+    // The toolbar stays mounted there too, so the count pill filling in and
+    // the empty card landing move nothing above them.
     boardColumns: 3,
-    keepsToolbar: false,
   },
 ]) {
   for (const view of ["list", "board"] as const) {
@@ -203,29 +202,20 @@ for (const { path, request, label, summary, boardColumns, keepsToolbar } of [
           loadedBoxes.heading,
           "top",
         );
-        if (keepsToolbar) {
-          expectStableBox(
-            "the toolbar",
-            loadingBoxes.toolbar,
-            loadedBoxes.toolbar,
-            "top and height",
-          );
-          expectStableBox(
-            ".ui-register",
-            loadingBoxes.register,
-            loadedBoxes.register,
-            "top",
-          );
-        } else {
-          // The demo's empty job-work registers offer nothing to search, so
-          // the toolbar leaves with the empty state by design and the card
-          // moves up with it; the header still holds its exact box.
-          expect(loadedBoxes.toolbar).toBeNull();
-          expect(
-            loadedBoxes.register,
-            "the register card stays mounted",
-          ).not.toBeNull();
-        }
+        // The toolbar never unmounts, the empty register included, so the
+        // swap fills in its count pill without moving a control.
+        expectStableBox(
+          "the toolbar",
+          loadingBoxes.toolbar,
+          loadedBoxes.toolbar,
+          "top and height",
+        );
+        expectStableBox(
+          ".ui-register",
+          loadingBoxes.register,
+          loadedBoxes.register,
+          "top",
+        );
       }
     });
   }
@@ -291,3 +281,246 @@ test("job-work load failure can be retried", async ({ page }) => {
   await retry.click();
   await expect(retry).toHaveCount(0);
 });
+
+test("the phone primary action holds its place while a register loads", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The floating action is the phone presentation");
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/raw-material/register?**", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  const action = page.locator(
+    ".mobile-primary-action-host .page-primary-action",
+  );
+  let loadingBox: Awaited<ReturnType<typeof action.boundingBox>> = null;
+  try {
+    await page.goto("/raw-material");
+    const register = page.locator(".ui-register").filter({
+      has: page.locator(".register-loading"),
+    });
+    await expect(register).toBeVisible();
+    // The action never waits for the rows: it is already the page's own
+    // labelled capsule, in its final place, so nothing appears or moves once
+    // the rows land.
+    await expect(action).toHaveCount(1);
+    await expect(action).toHaveAttribute("aria-label", "New receipt");
+    await expect(action).toBeVisible();
+    loadingBox = await action.boundingBox();
+    expect(
+      loadingBox,
+      "the action paints while the skeleton stands",
+    ).not.toBeNull();
+  } finally {
+    release();
+  }
+  await expect(page.locator(".register-loading")).toHaveCount(0);
+  const loadedBox = await action.boundingBox();
+  expect(
+    loadedBox,
+    "the action stays mounted once the rows land",
+  ).not.toBeNull();
+  if (!loadingBox || !loadedBox) return;
+  // The capsule settles in the same box, so nothing jumps as the rows arrive.
+  for (const key of ["x", "y", "width", "height"] as const) {
+    expect(
+      Math.abs(loadedBox[key] - loadingBox[key]),
+      `the action keeps its ${key} across the loading swap`,
+    ).toBeLessThanOrEqual(1);
+  }
+});
+
+/** One wide table's column widths by position, and its pinned action cell. */
+type TableColumns = {
+  /** Every header cell's painted width, in column order. */
+  headers: number[];
+  /** Where the action column sits in that list. */
+  actionColumn: number;
+  /** The first body row's action cell, the column the audit measured. */
+  action: number;
+  /** Which action group that cell paints, so the frame is compared on it. */
+  group: "full" | "compact" | null;
+};
+
+async function tableColumns(page: Page): Promise<TableColumns | null> {
+  return page.evaluate(() => {
+    const table = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".ui-register .data-table, .register-loading .data-table",
+      ),
+    ).find((node) => node.getClientRects().length > 0);
+    if (!table) return null;
+    const round = (value: number) => Math.round(value * 10) / 10;
+    const header = table.querySelector("thead tr");
+    const headers = header
+      ? Array.from(header.children).map((cell) =>
+          round(cell.getBoundingClientRect().width),
+        )
+      : [];
+    const cells = header ? Array.from(header.children) : [];
+    const actionCell = table.querySelector("tbody td[data-actions]");
+    if (!actionCell || !actionCell.getClientRects().length) return null;
+    const painted = [
+      ...actionCell.querySelectorAll(".register-row-actions .ui-button"),
+    ].find((button) => button.getBoundingClientRect().width > 0);
+    const group = painted
+      ? painted.classList.contains("register-row-action-full")
+        ? "full"
+        : painted.classList.contains("register-row-action-compact")
+          ? "compact"
+          : null
+      : null;
+    return {
+      headers,
+      actionColumn: cells.findIndex((cell) =>
+        cell.classList.contains("register-col-actions"),
+      ),
+      action: round(actionCell.getBoundingClientRect().width),
+      group,
+    };
+  });
+}
+
+/**
+ * Holds the next matching read until the test releases it, so the register's
+ * loading frame stays on screen long enough to measure. Releasing also removes
+ * the route, so a later read passes straight through.
+ */
+async function requestGate(page: Page, request: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const handler = async (route: Route) => {
+    await held;
+    await route.fallback();
+  };
+  await page.route(request, handler);
+  return async () => {
+    release();
+    await page.unroute(request, handler);
+  };
+}
+
+// The loading frame renders each register's real row action group, disabled, so
+// the action column asks for the width its loaded group does and no column
+// moves as the rows land (design.md Section 4, "Register loading").
+for (const { path, request } of [
+  { path: "/orders", request: "**/api/orders?**" },
+  { path: "/raw-material", request: "**/api/raw-material/register?**" },
+]) {
+  // A row carries both action groups and CSS paints one, so the frame holds the
+  // loaded width at the content column's cap (the full labelled group) and
+  // under it (the compact first action and its More menu) alike.
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+  ] as const) {
+    test(`${path} holds its action column on the first load at ${width}`, async ({
+      page,
+      viewport,
+    }) => {
+      test.skip((viewport?.width ?? 0) < 768, "The wide table only");
+      await page.setViewportSize({ width, height });
+      const release = await requestGate(page, request);
+      let skeleton: TableColumns | null = null;
+      try {
+        await page.goto(path);
+        await expect(page.locator(".register-loading")).toBeVisible();
+        await expect(
+          page.locator(".register-loading table thead"),
+        ).toBeVisible();
+        // A session's first load has no widths to keep, so the skeleton paints
+        // its own layout instead of a stored colgroup.
+        await expect(
+          page.locator(".register-loading table colgroup"),
+        ).toHaveCount(0);
+        skeleton = await tableColumns(page);
+      } finally {
+        await release();
+      }
+      expect(skeleton, "the loading frame paints its own table").not.toBeNull();
+      await expect(page.locator(".register-loading")).toHaveCount(0);
+      await expect(page.locator(".ui-register table thead")).toBeVisible();
+      const loaded = await tableColumns(page);
+      expect(loaded, "the loaded rows paint their own table").not.toBeNull();
+      if (!skeleton || !loaded) return;
+
+      // The frame paints the group the rows share, disabled, and the action
+      // column takes exactly that group's width at every container width
+      // (design.md, Register chrome), so the frame lands on the loaded box and
+      // no column moves as the rows arrive. The frame lists the actions a
+      // register's rows can show, while one row narrows to the actions its own
+      // status allows (a cancelled order offers Reopen and History only), so
+      // the group is compared and the column width, never the button count.
+      expect(
+        skeleton.group,
+        "the frame paints the group the loaded rows share",
+      ).toBe(loaded.group);
+      expect(
+        Math.abs(loaded.action - skeleton.action),
+        "the action column keeps the loaded width",
+      ).toBeLessThanOrEqual(1);
+      expect(skeleton.actionColumn).toBeGreaterThanOrEqual(0);
+      expect(loaded.actionColumn).toBe(skeleton.actionColumn);
+    });
+  }
+
+  // Once the rows have painted, the skeleton a register shows again at the same
+  // container width keeps their column widths, so no column moves while the
+  // next read is in flight (design.md Section 4, "Register loading").
+  test(`${path} keeps the column widths its rows painted`, async ({
+    page,
+    viewport,
+  }) => {
+    test.skip((viewport?.width ?? 0) < 768, "The wide table only");
+    // A register keeps its rows on screen while a search or a filter reloads,
+    // so its loading frame can only return once the cached rows have expired.
+    // The clock steps past that retention window inside one session instead of
+    // waiting for it, which is what leaves the stored widths in place.
+    await page.clock.install();
+    await page.goto(path);
+    await expect(page.locator(".ui-register table thead")).toBeVisible();
+    // The table states its own overflow once its layout pass has settled the
+    // columns, so that pass is the frame whose widths the skeleton keeps.
+    await expect(
+      page.locator(".ui-register .register-table-scroll[data-overflow]"),
+    ).toBeVisible();
+    const loaded = await tableColumns(page);
+    expect(loaded, "the loaded rows paint their own table").not.toBeNull();
+    if (!loaded) return;
+
+    // Leave the register, then let its cached rows expire while it is gone.
+    await page.locator('a[href="/devices"]').first().click();
+    await expect(page.locator(".ui-register table thead")).toBeVisible();
+    await page.clock.fastForward(6 * 60 * 1000);
+
+    const release = await requestGate(page, request);
+    let skeleton: TableColumns | null = null;
+    try {
+      await page.locator(`a[href="${path}"]`).first().click();
+      await expect(page.locator(".register-loading table thead")).toBeVisible();
+      skeleton = await tableColumns(page);
+    } finally {
+      await release();
+    }
+    expect(skeleton, "the loading frame paints its own table").not.toBeNull();
+    if (!skeleton) return;
+
+    const moved = skeleton.headers.flatMap((width, index) => {
+      const delta = Math.abs((loaded.headers[index] ?? 0) - width);
+      return delta > 1 ? [{ index, delta: Math.round(delta * 10) / 10 }] : [];
+    });
+    expect(
+      moved,
+      `every skeleton column equals the loaded one (${path}: skeleton ${skeleton.headers.join(
+        " / ",
+      )} px, loaded ${loaded.headers.join(" / ")} px)`,
+    ).toEqual([]);
+  });
+}

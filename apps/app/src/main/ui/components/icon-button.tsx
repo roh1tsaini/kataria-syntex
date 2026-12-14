@@ -1,6 +1,7 @@
 import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { ChevronLeft, PanelLeft, X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
@@ -22,7 +23,10 @@ type CircleButtonProps = Omit<
   ButtonPrimitive.Props,
   "children" | "aria-label"
 > & {
-  /** Accessible name; also the tooltip unless `title` is given. */
+  /**
+   * Accessible name. It is also the styled tooltip label; a caller that
+   * passes its own `title` keeps the browser's tooltip instead.
+   */
   label: string;
   surface?: CircleSurface;
 };
@@ -35,14 +39,18 @@ export function BackButton({
   ...props
 }: CircleButtonProps) {
   const family = CIRCLE_SURFACE[surface];
+  // The styled label replaces the browser's own tooltip, so the native
+  // `title` is only kept for a caller that writes its own one.
+  const tooltip = useTooltip(title === undefined ? label : null);
   return (
     <Button
       variant={family.variant}
       size={family.size}
       shape="circle"
       aria-label={label}
-      title={title ?? label}
+      title={title}
       data-circle-surface={surface}
+      {...tooltip}
       {...props}
     >
       {/* The chevron's visual weight sits right of its box; shift it back. */}
@@ -62,14 +70,16 @@ export function CloseButton({
   ...props
 }: Omit<CircleButtonProps, "label"> & { label?: string }) {
   const family = CIRCLE_SURFACE[surface];
+  const tooltip = useTooltip(title === undefined ? label : null);
   return (
     <Button
       variant={family.variant}
       size={family.size}
       shape="circle"
       aria-label={label}
-      title={title ?? label}
+      title={title}
       data-circle-surface={surface}
+      {...tooltip}
       {...props}
     >
       {/* The cross keeps the default glyph size (capped in small circles by

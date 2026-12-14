@@ -18,6 +18,8 @@
   border-bottom: var(--border-w) solid var(--border);
 }
 
+/* A 48px icon tile takes the shared large shape step, so every icon tile in
+   the app rounds to the same ladder instead of borrowing an overlay inset. */
 .device-popup-tile {
   display: flex;
   width: var(--space-12);
@@ -25,7 +27,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-overlay-inner);
+  border-radius: var(--shape-lg);
   background: var(--muted);
   color: var(--foreground);
 }

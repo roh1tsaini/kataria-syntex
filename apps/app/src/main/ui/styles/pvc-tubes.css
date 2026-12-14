@@ -2,10 +2,19 @@
  * dyeing"). Values come from tokens only; layouts follow the shared
  * phone-below-768px and wide split. */
 
+/* The card hands its inset to the facts block, so the grid itself carries the
+ * 16-pixel step every sibling card uses: a label never starts on the surface
+ * border, and the two insets never add up to an over-padded box. The frame
+ * states this on itself instead of asking every card whether it holds facts. */
+.ui-surface.pvc-facts-frame {
+  padding: 0;
+}
+
 .pvc-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-grid) var(--space-group);
+  padding: var(--space-4);
 }
 
 .pvc-facts > div {
@@ -101,6 +110,9 @@
   }
 }
 
+/* The work page's own room decides the fact columns, so this step stays after
+ * the width query: a wide window with the sidebar open leaves the detail body
+ * under 36rem, where three columns would squeeze their labels. */
 @container work-page (inline-size < 36rem) {
   .pvc-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -125,16 +137,16 @@
 .pvc-form-title {
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-section);
 }
 
 /* This ledger's form is short and sits under the movement list, so its action
- * closes the form instead of pinning to the window and covering the fields. */
+ * closes the form instead of pinning to the window and covering the fields.
+ * Only the sticky bar's own properties are reset; the shared rule keeps the
+ * row, the gap and the closing hairline. */
 .work-page-actions.pvc-ledger-actions {
   position: static;
-  margin: 0;
   padding: var(--space-grid) 0;
-  border-top: var(--border-w) solid var(--border);
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -145,46 +157,18 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* A wide ledger row's action rests quietly and strengthens with its row,
-   * like a register row action. Phone keeps its full-size button. */
-  .pvc-movement-actions > .ui-button {
-    min-height: var(--touch-min);
-    padding-inline: var(--space-2);
-    border-color: transparent;
-    background: transparent;
-    box-shadow: none;
-    color: var(--muted-foreground);
-    font-size: var(--text-dense);
-    white-space: nowrap;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      transform var(--duration-fast) var(--ease-out);
-  }
-
-  .pvc-movement:focus-within .pvc-movement-actions > .ui-button {
-    color: var(--foreground);
-  }
-
-  .pvc-movement-actions > .ui-button:focus-visible {
-    background: var(--muted);
+  /* A wide ledger row's action rests quietly and strengthens with its row: the
+   * pill itself is the shared `.register-row-actions` rule, so only this
+   * frame's own hover and focus step lives here. Phone keeps its full-size
+   * button. */
+  .pvc-movement:focus-within .register-row-actions > .ui-button {
     color: var(--foreground);
   }
 
   @media (hover: hover) {
-    .pvc-movement:hover .pvc-movement-actions > .ui-button {
+    .pvc-movement:hover .register-row-actions > .ui-button {
       color: var(--foreground);
     }
-
-    .pvc-movement-actions > .ui-button:hover {
-      background: var(--muted);
-      color: var(--foreground);
-    }
-  }
-
-  .pvc-movement-actions > .ui-button:active {
-    background: var(--secondary-hover);
-    color: var(--foreground);
   }
 }
 

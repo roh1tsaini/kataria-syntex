@@ -11,7 +11,6 @@ import {
   subscribeKeyboardInset,
   type KeyboardInsetSample,
 } from "@/lib/platform";
-import { reducedMotionList } from "@/ui/lib/motion";
 
 export type KeyboardInsetState = {
   /** Soft keyboard occlusion from layout viewport bottom in CSS px (0 when closed). */
@@ -211,12 +210,12 @@ function revealFocusedField(field: Element | null): void {
   if (rect.bottom > limit) delta = rect.bottom - limit;
   else if (rect.top < top) delta = rect.top - top;
   if (delta === 0) return;
-  scroller.scrollBy({
-    top: delta,
-    // The shared cached list: safe with no window, so importing this module
-    // in a DOM-less test never crashes.
-    behavior: (reducedMotionList()?.matches ?? false) ? "auto" : "smooth",
-  });
+  // The reveal is instant, not smooth: a smooth scroll takes ~300ms, and fast
+  // field tapping starts a second one on top of the first, so the page drifts
+  // while the caret stays put. An instant nearest nudge lands on one frame and
+  // the scroller's own `scroll-padding-block` keeps the line clear of the
+  // floating header, so the field never jumps under the bar either.
+  scroller.scrollBy({ top: delta, behavior: "instant" });
 }
 
 // ── boot wiring ──────────────────────────────────────────────────────────────

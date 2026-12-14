@@ -35,8 +35,12 @@
 .register-board-scroll,
 .register-loading-board,
 .register-board-drag-preview {
-  --board-column-padding: var(--space-inline);
-  --board-column-surface: color-mix(in srgb, var(--muted) 55%, transparent);
+  --board-column-padding: var(--space-3);
+  --board-column-surface: color-mix(
+    in srgb,
+    var(--muted) 68%,
+    var(--background)
+  );
   --board-column-edge-w: 0px;
   --board-column-edge: transparent;
   --board-card-radius: calc(
@@ -94,11 +98,15 @@
   padding: 0;
 }
 
-/* Columns are a faint surface on the page. A drop cue is an outline, so the
- * layout never shifts while dragging. */
+/* Columns are a faint tray on the page, and the tray holds the cards: one
+ * 12px inset all round so the column's own corner and the first card's corner
+ * read as a pair. A drop cue is an outline, so the layout never shifts while
+ * dragging. Equal 0-basis tracks keep every wide column identical regardless
+ * of card or empty-state content. */
 .register-board-column {
-  flex: 1 0 15rem;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 15.5rem;
+  padding: var(--board-column-padding);
   border-radius: var(--radius-surface);
   background: var(--board-column-surface);
   /* Strong borders and higher contrast give resting columns a full-strength
@@ -114,32 +122,64 @@
     background-color var(--duration-fast) var(--ease-out);
 }
 
-/* Wide board: empty columns shrink to header plus a short note. */
+/* Wide board: fitted boards clip sideways overflow rather than creating a
+ * vertical scroll container so sticky column headers follow the page scroll.
+ * Empty columns stay aligned to the top at the same equal track width. */
 @media (width >= 768px) {
+  .register-board-scroll[data-scroll-fade="none"] {
+    overflow-x: clip;
+  }
+
   .register-board-column[data-empty] {
-    flex: 0.65 1 11.5rem;
     align-self: flex-start;
+  }
+
+  .register-board-heading {
+    position: sticky;
+    top: 0;
+    z-index: calc(var(--z-base) + 1);
+    margin-inline: calc(-1 * var(--board-column-padding) + var(--border-w));
+    margin-block-start: calc(
+      -1 * var(--board-column-padding) + var(--border-w)
+    );
+    padding: calc(var(--board-column-padding) - var(--border-w))
+      calc(
+        var(--board-column-padding) + var(--surface-padding) - var(--border-w)
+      )
+      var(--space-2);
+    border-start-start-radius: calc(var(--radius-surface) - var(--border-w));
+    border-start-end-radius: calc(var(--radius-surface) - var(--border-w));
+    background: var(--board-column-bg, var(--board-column-surface));
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+
+  .register-board-card {
+    scroll-margin-block-start: calc(
+      var(--space-8) + var(--board-column-padding) + var(--space-2)
+    );
   }
 }
 
 .register-board-column[data-drop-available] {
-  outline-color: var(--board-drop-line);
-  background: color-mix(
+  --board-column-bg: color-mix(
     in srgb,
     var(--board-drop-tint),
     var(--board-column-surface)
   );
+  outline-color: var(--board-drop-line);
+  background: var(--board-column-bg);
 }
 
 .register-board-column[data-drop-over] {
-  outline-style: solid;
-  outline-width: var(--focus-outline-w);
-  outline-color: var(--primary);
-  background: color-mix(
+  --board-column-bg: color-mix(
     in srgb,
     var(--board-drop-tint-strong),
     var(--board-column-surface)
   );
+  outline-style: solid;
+  outline-width: var(--focus-outline-w);
+  outline-color: var(--primary);
+  background: var(--board-column-bg);
 }
 
 .register-board-heading {
@@ -148,10 +188,9 @@
   justify-content: space-between;
   gap: var(--space-inline);
   min-height: var(--space-8);
-  /* The heading's text starts where the cards' own text does: the item inset
-   * plus the card's inner padding. */
-  padding: var(--space-inline)
-    calc(var(--board-column-padding) + var(--surface-padding)) var(--space-unit);
+  /* The column's own inset already places the cards; the heading adds the
+   * card's inner padding, so its label and a card's title share one edge. */
+  padding: 0 var(--surface-padding) var(--space-2);
   color: var(--muted-foreground);
   font-size: var(--text-body);
   font-weight: 600;
@@ -166,9 +205,13 @@
   gap: var(--space-inline);
 }
 
+/* The column label names the tray above its cards, so it stays a step quieter
+ * than a card's own title: the dense step in the muted ink, not a second
+ * foreground heading competing with the party names below it. */
 .register-board-title {
   min-width: 0;
-  color: var(--foreground);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
 }
 
 /* The column count wears `CountPill`'s muted fill and padding, so a heading
@@ -189,11 +232,25 @@
   line-height: var(--leading-body);
 }
 
+/* A selected tab's count rides the filled primary capsule. The shared chip
+ * draws it on a translucent wash of the capsule's own ink, which lightens the
+ * fill enough to drop the count under 4.5:1 in the light skins, so the board's
+ * pill presses the page's foreground into the fill instead: the same hue, one
+ * step deeper, and the capsule ink stays legible on every skin and both modes.
+ * The shared `.section-chip-count` belongs to screens.css; this rule answers
+ * the board's own tab and outranks it by one class. */
+.section-chips .register-board-tab[aria-selected="true"] .section-chip-count {
+  background: color-mix(in srgb, var(--foreground) 16%, var(--primary));
+  color: var(--primary-foreground);
+}
+
 .register-board-see-all {
   position: relative;
   flex-shrink: 0;
   border-radius: var(--shape-sm);
-  color: var(--primary);
+  /* The column tray is a muted fill, which High and Maximum contrast deepen,
+     so the link reads the stepped link ink instead of the raw primary. */
+  color: var(--link);
   font-size: var(--text-meta);
   font-weight: 500;
   white-space: nowrap;
@@ -201,9 +258,11 @@
   transition: color var(--duration-fast) var(--ease-out);
 }
 
+/* The link reads at meta size but keeps a full touch target around its text
+   through the hit area, so a thumb finds it on a coarse pointer. */
 .register-board-see-all::after {
   position: absolute;
-  inset: calc((1lh - var(--touch-min)) / 2) calc(-1 * var(--space-inline));
+  inset: min(0px, calc((1lh - var(--touch-min)) / 2)) calc(-1 * var(--space-2));
   content: "";
 }
 
@@ -219,23 +278,24 @@
 }
 
 /* An empty column is one calm centred line; dashes belong to the drag source.
- * Its inline inset matches the column heading's, so the copy sits on the same
- * edge a card does. */
+ * The column's own inset places it, and it adds only the card's inner padding,
+ * so the copy sits on the same edge a card's title does. */
 .register-board-empty {
   margin: 0;
-  padding: var(--space-3)
-    calc(var(--board-column-padding) + var(--surface-padding)) var(--space-4);
+  padding: var(--space-1) var(--surface-padding) var(--space-2);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   text-align: center;
 }
 
+/* The column owns the inset, so a row only separates itself from the next. */
 .register-board-item {
-  padding: 0 var(--board-column-padding) var(--board-column-padding);
+  padding: 0 0 var(--space-2);
 }
 
-/* Board cards rest flat; hover changes only border. Dark skins draw the same
-   faint top highlight the page's other cards take. */
+/* Board cards rest flat on the tray with the surface edge and lift one step on
+   a fine pointer. Dark skins draw the same faint top highlight the page's
+   other cards take. */
 .register-board-card {
   position: relative;
   min-width: 0;
@@ -247,13 +307,25 @@
   box-shadow: var(--surface-edge);
   overflow-wrap: anywhere;
   transition:
-    border-color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out);
+    transform var(--duration-fast) var(--ease-feedback),
+    box-shadow var(--duration-fast) var(--ease-feedback),
+    border-color var(--duration-fast) var(--ease-feedback);
 }
 
+/* A fine pointer picks the card up with a hairline change alone; motion adds
+   the one-pixel rise and the next elevation step, so reduced motion keeps the
+   cue and only skips the travel. A card in flight keeps flat: the drag reads
+   its source box, so the source must not move under the pointer. */
 @media (hover: hover) {
-  .register-board-card:hover {
-    border-color: var(--input-hover);
+  .register-board-card:hover:not([data-drag-source]) {
+    border-color: var(--control-border-hover);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .register-board-card:hover:not([data-drag-source]) {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-control);
   }
 }
 
@@ -263,17 +335,6 @@
 
 .register-board-card[data-pointer-draggable] {
   cursor: grab;
-}
-
-.register-board-card[data-tappable] {
-  cursor: pointer;
-}
-
-/* A tapped card confirms the press; its own buttons and links keep theirs. */
-.register-board-card[data-tappable]:active:not([data-drag-source]):not(
-    :has(:is(button, a):active)
-  ) {
-  background: var(--surface-active);
 }
 
 .register-board-card[data-drag-source] {
@@ -288,7 +349,7 @@
    notifications, so a notice or a dialog always covers a card in flight. */
 .register-board-drag-preview {
   position: fixed;
-  z-index: 44;
+  z-index: calc(var(--z-fab) + 1);
   top: 0;
   left: 0;
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
@@ -329,12 +390,17 @@
   }
 }
 
+/* A touch screen cannot hover, so the grip stays faintly visible on every card
+ * that can be dragged: a tablet or touch laptop then shows the affordance
+ * instead of hiding that the card moves at all. */
 @media (hover: none), (pointer: coarse) {
-  .register-board-grip {
-    display: none;
+  .register-board-card[data-pointer-draggable] .register-board-grip {
+    opacity: 0.38;
   }
 
-  .register-board-name {
+  /* A card that cannot move has no grip to clear, so its name takes the full
+     width back. */
+  .register-board-card:not([data-pointer-draggable]) .register-board-name {
     padding-inline-end: 0;
   }
 }
@@ -348,39 +414,63 @@
   line-height: 1.35;
 }
 
-/* Card titles may wrap to two lines; the full text is in title. */
+/* Card titles may wrap to two lines; the full text is in title. The party or
+ * record name is the card's unmistakable primary title: body size, semibold,
+ * foreground ink and the heading's line-height. The third line is cut away
+ * rather than left to a clamp ellipsis, and the feather below paints the cut. */
 .register-board-name {
   min-width: 0;
   padding-inline-end: var(--space-5);
   color: var(--foreground);
+  font-size: var(--text-body);
   font-weight: 600;
+  line-height: var(--leading-heading);
 }
 
 .register-board-name .record-link,
 .register-board-name-text {
-  display: -webkit-box;
+  display: block;
+  max-height: 2lh;
   overflow: hidden;
   font-weight: 600;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
-/* Up to two lines before the ellipsis, so long details stay readable on
- * touch screens where the hover title never shows. */
+/* A clipped link already hides the shared hit area's block overhang, because
+ * `overflow: hidden` clips it. Stating that overhang as zero keeps the clipped
+ * 7px out of the box's scrollable overflow, where it would read as a cut
+ * second line and paint the feather on a name that already fits. */
+.register-board-name .record-link::after {
+  inset-block: 0;
+}
+
+/* Up to two lines before the cut, so long details stay readable on touch
+ * screens where the hover title never shows. The two lines differ in weight
+ * and ink only: the detail is the card's second level and the meta line its
+ * quietest, so neither ever reads heavier than the party name above. */
 .register-board-meta,
 .register-board-detail {
-  display: -webkit-box;
+  display: block;
+  max-height: 2lh;
   overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
   /* Proportional figures: these lines mix references and dates, and Inter's
    * tabular hyphen spreads "ORD-2" into "ORD - 2". */
-  line-height: 1.4;
+  font-variant-numeric: normal;
   overflow-wrap: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+}
+
+.register-board-meta {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.4;
+}
+
+.register-board-detail {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--secondary-foreground);
+  font-size: var(--text-dense);
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 /* Quantity and detail share a row when they fit; when the detail line wraps
@@ -396,16 +486,14 @@
 }
 
 .register-board-quantity {
-  display: -webkit-box;
+  display: block;
   min-width: 0;
+  max-height: 2lh;
   overflow: hidden;
   color: var(--foreground);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 /* A summary line reads as the card's second level: regular weight in the
@@ -416,9 +504,84 @@
   font-weight: 400;
 }
 
-.register-board-detail {
-  min-width: 0;
-  max-width: 100%;
+/* Every card line that stops at two lines feathers its own cut, the way the
+ * facts line in screens.css does: the same `--fact-fade` property, the same
+ * two mask layers and the same `fact-fade` keyframes there, read through a
+ * scroll timeline on the line itself. A cut line therefore never prints a
+ * clamp ellipsis after a separator dot, and a line that already fits paints no
+ * feather because its timeline never leaves the start. */
+@supports (animation-timeline: scroll()) {
+  .register-board-name .record-link,
+  .register-board-name-text,
+  .register-board-meta,
+  .register-board-detail,
+  .register-board-quantity {
+    --fact-fade: 0px;
+    mask-repeat: no-repeat;
+    mask-image:
+      linear-gradient(
+        to bottom,
+        black 0 calc(100% - 1lh),
+        transparent calc(100% - 1lh)
+      ),
+      linear-gradient(
+        to right,
+        black 0 calc(100% - var(--fact-fade)),
+        transparent 100%
+      );
+    mask-size:
+      100% 100%,
+      100% 1lh;
+    mask-position:
+      0 0,
+      0 100%;
+    animation-name: fact-fade;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self block);
+  }
+}
+
+/* The feather reports a cut rather than animating one, so it stays under
+ * reduced motion the way the facts line does. */
+@media (prefers-reduced-motion: reduce) {
+  @supports (animation-timeline: scroll()) {
+    .register-board-name .record-link,
+    .register-board-name-text,
+    .register-board-meta,
+    .register-board-detail,
+    .register-board-quantity {
+      animation-name: fact-fade !important;
+      animation-duration: auto !important;
+      animation-timing-function: linear !important;
+      animation-fill-mode: both !important;
+      animation-timeline: scroll(self block) !important;
+    }
+  }
+}
+
+/* A reader who asks for their own edges keeps the plain cut. */
+@media (forced-colors: active), (prefers-contrast: more) {
+  :is(
+    .register-board-name .record-link,
+    .register-board-name-text,
+    .register-board-meta,
+    .register-board-detail,
+    .register-board-quantity
+  ) {
+    mask-image: none !important;
+  }
+}
+:root:is([data-contrast="high"], [data-contrast="max"])
+  :is(
+    .register-board-name .record-link,
+    .register-board-name-text,
+    .register-board-meta,
+    .register-board-detail,
+    .register-board-quantity
+  ) {
+  mask-image: none !important;
 }
 
 /* The card's last row is its own band: a hairline in the register divider
@@ -455,7 +618,7 @@
   max-width: 100%;
   overflow: hidden;
   border: var(--border-w) solid
-    color-mix(in srgb, currentColor 16%, transparent);
+    color-mix(in srgb, currentColor var(--badge-border-mix, 28%), transparent);
   border-radius: var(--shape-sm);
   padding: var(--space-0-5) var(--space-1-5);
   font-size: var(--text-meta);
@@ -465,7 +628,10 @@
 }
 
 /* Actions are quiet until the card is hovered or focused, then match the
- * foreground. Each keeps a full touch target through an invisible hit area. */
+ * foreground. Each keeps a full touch target through an invisible hit area.
+ * The group ends on the card's inner edge: the foot wraps it onto a line of
+ * its own when it cannot sit beside the chips, so a narrow column never pushes
+ * the action past that edge. */
 .register-board-actions {
   display: flex;
   min-width: 0;
@@ -475,7 +641,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-0-5);
-  margin-inline: auto calc(-1 * var(--space-1-5));
+  margin-inline: auto 0;
 }
 
 .register-board-card .register-board-actions > .ui-button {
@@ -550,12 +716,7 @@
 
   .register-board-column {
     flex: 1 1 100%;
-  }
-
-  /* A phone column without a heading starts its cards at the inset the heading
-   * would have taken, so the first card never touches the column edge. */
-  .register-board-column:not(:has(> .register-board-heading:not(.sr-only))) {
-    padding-block-start: var(--board-column-padding);
+    min-width: 0;
   }
 
   /* A phone card leads with its record name, one type step above the quantity
@@ -573,14 +734,13 @@
   .register-board-card .register-board-name .record-link::after {
     position: absolute;
     inset: 0;
-    z-index: 1;
+    z-index: var(--z-base);
     content: "";
   }
 
   .register-board-card .register-board-actions {
     position: relative;
-    z-index: 2;
-    margin-inline-end: 0;
+    z-index: calc(var(--z-base) + 1);
     gap: var(--space-1-5);
   }
 
@@ -624,6 +784,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .register-board-column,
+  .register-board-heading,
   .register-board-card,
   .register-board-grip,
   .register-board-see-all,
@@ -652,6 +813,14 @@
 
   .register-board-count {
     border: var(--border-w) solid CanvasText;
+  }
+
+  /* The board's own count rule outranks the shared chip's answer one class
+     above, so the system ink the selected chip states is restated here. */
+  .section-chips .register-board-tab[aria-selected="true"] .section-chip-count {
+    border: var(--border-w) solid HighlightText;
+    background: transparent;
+    color: HighlightText;
   }
 
   .register-board-card {

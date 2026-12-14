@@ -419,6 +419,9 @@ export function DateField({
                 .join(" ") || undefined
             }
             autoComplete="off"
+            /* Text, not a numeric keypad: Android's numeric board has no slash,
+               and both accepted forms need one or a dash. The safer board is
+               the one that can finish the field. */
             inputMode="text"
             placeholder={smallScreen ? "Choose date" : "DD/MM/YYYY"}
             spellCheck={false}
@@ -458,7 +461,7 @@ export function DateField({
         )}
         {effectiveInvalid && (
           <FieldError id={errorId}>
-            {invalid ? "Enter a valid date (DD/MM/YYYY)." : error}
+            {invalid ? "Enter a real date as DD/MM/YYYY or YYYY-MM-DD." : error}
           </FieldError>
         )}
         <PopoverContent

@@ -19,6 +19,7 @@ import {
   isAnchorVisible,
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -233,13 +234,17 @@ export function PagePrimaryAction({
         : `${title} (N)`
       : `${label} (N)`;
 
+  // The capsule states the shortcut its key fires, in the one styled label the
+  // shell's other controls use, instead of the browser's own bubble.
+  const tooltip = useTooltip(resolvedTitle);
+
   const button = (
     <Button
       ref={assignButtonRef}
       shape="capsule"
       className={cn("page-primary-action", className)}
+      {...tooltip}
       aria-label={ariaLabel ?? label}
-      title={resolvedTitle}
       data-fab-handoff={handoff ? "true" : undefined}
       {...props}
     >

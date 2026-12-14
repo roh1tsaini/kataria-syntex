@@ -211,6 +211,8 @@ test("nested filter options resize the same island in both directions", async ({
       const duration = parseFloat(token) * (token.endsWith("ms") ? 1 : 1000);
       const boxes = [island.getBoundingClientRect()];
       const durations = new Set<number>();
+      const masks = new Set<string>();
+      const heightFrames = new Set<string>();
       button.click();
       const deadline = performance.now() + duration + 160;
       while (performance.now() < deadline) {
@@ -219,8 +221,16 @@ test("nested filter options resize the same island in both directions", async ({
         for (const animation of island.getAnimations()) {
           const effect = animation.effect;
           if (!(effect instanceof KeyframeEffect)) continue;
+          const keyframes = effect.getKeyframes();
+          const clipped = keyframes
+            .map((frame) => String(frame.clipPath ?? ""))
+            .filter(Boolean);
+          if (clipped.length > 0) masks.add(clipped.join(" | "));
+          if (keyframes.some((frame) => frame.height !== undefined))
+            heightFrames.add(keyframes.length.toString());
           if (
-            !effect.getKeyframes().some((frame) => frame.height !== undefined)
+            clipped.length === 0 &&
+            !keyframes.some((f) => f.height !== undefined)
           )
             continue;
           const timing = effect.getTiming().duration;
@@ -230,24 +240,50 @@ test("nested filter options resize the same island in both directions", async ({
       return {
         duration,
         durations: [...durations],
+        masks: [...masks],
+        heightFrames: [...heightFrames],
         heights: boxes.map((box) => box.height),
         bottoms: boxes.map((box) => box.bottom),
       };
     }, selector);
     const start = change.heights[0] ?? 0;
     const end = change.heights.at(-1) ?? 0;
-    const low = Math.min(start, end);
-    const high = Math.max(start, end);
-    expect(high - low).toBeGreaterThan(20);
-    expect(change.durations).toEqual([change.duration]);
     expect(
-      change.heights.some((height) => height > low + 4 && height < high - 4),
-    ).toBe(true);
-    const direction = Math.sign(end - start);
-    for (const [index, height] of change.heights.entries()) {
-      const previous = change.heights[index - 1] ?? height;
-      expect((height - previous) * direction).toBeGreaterThanOrEqual(-2);
+      Math.abs(end - start),
+      "the nested view really changes the island's size",
+    ).toBeGreaterThan(20);
+    // A structural change this large lands its box at once and reveals only
+    // the top edge from a mask: `height` never animates, so no field under the
+    // island re-lays out for the length of the run.
+    expect(
+      change.heights.filter((height) => Math.abs(height - end) > 1).length,
+      "the island takes its new height at once",
+    ).toBeLessThanOrEqual(1);
+    expect(change.heightFrames, "nothing animates the island's height").toEqual(
+      [],
+    );
+    expect(change.durations, "one compositor run on the enter timing").toEqual([
+      change.duration,
+    ]);
+    expect(change.masks.length, "the morph animates one clip mask").toBe(1);
+    const masked = (change.masks[0] ?? "").split(" | ");
+    expect(masked.length, "the mask states a start and an end").toBe(2);
+    for (const frame of masked) {
+      // The other three edges stay on the island's own box, and the mask keeps
+      // its rounded corners.
+      // A computed inset drops whichever zero sides it can, so the shorthand
+      // arrives as `inset(266px 0px 0px round 28px)` or, once every side is
+      // zero, as `inset(0px round 28px)`.
+      expect(frame, "the mask only moves the top edge").toMatch(
+        /^inset\(\d+px(?: 0px){0,2} round .+\)$/,
+      );
     }
+    expect(masked[0], "the mask starts fully hidden").not.toMatch(
+      /^inset\(0px /,
+    );
+    expect(masked[1], "the mask ends fully open").toMatch(/^inset\(0px /);
+    // Bottom-anchored: the mask hides the top edge, so the island's bottom
+    // never moves.
     expect(
       Math.max(...change.bottoms) - Math.min(...change.bottoms),
     ).toBeLessThan(2);

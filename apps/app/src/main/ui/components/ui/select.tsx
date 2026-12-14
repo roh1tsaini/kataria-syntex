@@ -116,16 +116,6 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   const internalTriggerRef = React.useRef<HTMLElement | null>(null);
   const triggerRef = externalTriggerRef ?? internalTriggerRef;
   const open = openProp ?? internalOpen;
-
-  // A select that mounts already open never sees the opening event that
-  // records its trigger, so seed the ref from the expanded trigger in the
-  // DOM. The caller-supplied ref (when given) is already attached.
-  React.useLayoutEffect(() => {
-    if (!open || triggerRef.current) return;
-    triggerRef.current = document.querySelector<HTMLElement>(
-      '[data-slot="select-trigger"][aria-expanded="true"]',
-    );
-  }, [open, triggerRef]);
   const selectedLabel = selectedOptionLabel(
     props.items,
     props.value ?? props.defaultValue,
@@ -223,6 +213,7 @@ function SelectTrigger({
   layout = "content",
   children,
   required,
+  ref,
   "aria-required": ariaRequired,
   ...props
 }: SelectPrimitive.Trigger.Props & {
@@ -230,8 +221,26 @@ function SelectTrigger({
   layout?: "content" | "field";
   required?: boolean;
 }) {
+  const sheet = React.useContext(SelectSheetContext);
+  // The trigger hands its own node to the select, so a select that mounts
+  // already open still knows which control opened it and the phone sheet can
+  // return focus there. It used to be a document query for the expanded
+  // trigger, which cost a whole-document walk on every first open.
+  const attachTrigger = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (node && sheet) sheet.triggerRef.current = node;
+      // A caller's own function ref may hand back a cleanup, and React 19
+      // wants that cleanup returned from the callback that produced it, so it
+      // is passed straight through instead of being dropped here.
+      if (typeof ref === "function") return ref(node);
+      if (ref) ref.current = node;
+      return undefined;
+    },
+    [sheet, ref],
+  );
   return (
     <SelectPrimitive.Trigger
+      ref={attachTrigger}
       data-slot="select-trigger"
       data-size={size}
       data-layout={layout}
@@ -266,10 +275,14 @@ function SelectContent({
   children,
   footer,
   side = "bottom",
-  sideOffset = 4,
+  sideOffset = 6,
   align = "start",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  // The popup hangs from the trigger's own box and starts flush with its
+  // inline-start edge. Laying the selected row over the trigger instead
+  // (`true`) shifts the whole menu by the popup's padding, so it overhangs
+  // whichever side the padding sits on.
+  alignItemWithTrigger = false,
   ...props
 }: SelectContentProps) {
   const sheet = React.useContext(SelectSheetContext);
@@ -403,14 +416,14 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
-        className="isolate z-50"
+        className="isolate z-(--z-popover)"
       >
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           data-searchable={count > 8 ? "" : undefined}
           className={cn(
-            "ui-menu ui-select-menu isolate z-50 flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
+            "ui-menu ui-select-menu isolate z-(--z-popover) flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
             className,
           )}
           {...props}

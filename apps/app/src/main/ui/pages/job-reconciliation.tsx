@@ -579,6 +579,7 @@ function StatementLoading({
       <MetricStrip
         className="register-summary job-reconciliation-summary"
         label="Monthly summary"
+        reserveNotes
         metrics={summaryMetrics(null)}
       />
       <section className="register-section" aria-busy="true">
@@ -840,7 +841,7 @@ function QualityBalanceSection({
       </div>
       <RegisterCard>
         {statement.qualities.length === 0 ? (
-          <Empty className="m-3 border-0 md:m-4">
+          <Empty className="register-empty">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <Scale aria-hidden />
@@ -2923,8 +2924,33 @@ export default function JobReconciliationPage() {
     URL.revokeObjectURL(url);
   };
 
-  const wideReportActions =
-    !phone && statement ? (
+  // One header action slot for the report: wide shows both buttons, a phone
+  // folds them into one More circle. The circle rides the page header like
+  // every other page action, so the header's own height holds its box and it
+  // never paints over the summary card below it.
+  const reportActions = statement ? (
+    phone ? (
+      <div className="job-reconciliation-report-actions">
+        <MoreMenu
+          label="Report actions"
+          disabled={refreshing}
+          items={[
+            {
+              id: "export-csv",
+              label: "Export CSV",
+              onSelect: handleExportCsv,
+            },
+            {
+              id: "print-a4",
+              label: "Print A4",
+              onSelect: () => {
+                void handlePrintStatement();
+              },
+            },
+          ]}
+        />
+      </div>
+    ) : (
       <>
         <Button
           type="button"
@@ -2945,7 +2971,8 @@ export default function JobReconciliationPage() {
           Print A4
         </Button>
       </>
-    ) : null;
+    )
+  ) : null;
 
   const primaryAction =
     canSettle && activeCompanyId ? (
@@ -2958,9 +2985,9 @@ export default function JobReconciliationPage() {
     ) : null;
 
   const headerAction =
-    wideReportActions || primaryAction ? (
+    reportActions || primaryAction ? (
       <>
-        {wideReportActions}
+        {reportActions}
         {primaryAction}
       </>
     ) : undefined;
@@ -3197,7 +3224,7 @@ export default function JobReconciliationPage() {
 
           {companiesLoaded && !activeCompanyId ? (
             <RegisterCard>
-              <Empty className="m-3 border-0 md:m-4">
+              <Empty className="register-empty">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <Building2 aria-hidden />
@@ -3370,32 +3397,11 @@ export default function JobReconciliationPage() {
                           : undefined
                       }
                     >
-                      {phone && (
-                        <div className="job-reconciliation-report-actions">
-                          <MoreMenu
-                            label="Report actions"
-                            disabled={refreshing}
-                            items={[
-                              {
-                                id: "export-csv",
-                                label: "Export CSV",
-                                onSelect: handleExportCsv,
-                              },
-                              {
-                                id: "print-a4",
-                                label: "Print A4",
-                                onSelect: () => {
-                                  void handlePrintStatement();
-                                },
-                              },
-                            ]}
-                          />
-                        </div>
-                      )}
                       <MetricStrip
                         className="register-summary job-reconciliation-summary"
                         label={`Monthly summary for ${statement.workerName} (${statement.monthLabel})`}
                         pending={refreshing}
+                        reserveNotes
                         metrics={summaryMetrics(statement)}
                       />
                     </section>
@@ -3439,7 +3445,7 @@ export default function JobReconciliationPage() {
                 ) : (
                   reconciliation.data && (
                     <RegisterCard>
-                      <Empty className="m-3 border-0 md:m-4">
+                      <Empty className="register-empty">
                         <EmptyHeader>
                           <EmptyMedia variant="icon">
                             <Users aria-hidden />

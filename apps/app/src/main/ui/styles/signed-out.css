@@ -4,18 +4,24 @@
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
+  /* The soft keyboard covers the bottom of the screen, so the page keeps its
+     own bottom padding plus the covered height. Every primary action, Back
+     and inline error on these pages then stays reachable instead of hiding
+     under the keyboard. */
   padding: calc(
       var(--gutter) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
     )
     max(var(--gutter), var(--safe-area-inset-right))
-    calc(var(--gutter) + var(--safe-area-inset-bottom))
+    calc(
+      var(--gutter) + var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
+    )
     max(var(--gutter), var(--safe-area-inset-left));
   background: var(--background);
 }
 
 .public-page-header {
   position: relative;
-  z-index: 21;
+  z-index: var(--z-base);
   display: flex;
   width: 100%;
   max-width: var(--content-max);
@@ -46,16 +52,32 @@
   max-width: var(--content-max-auth);
 }
 
+/* A card is a surface, not an overlay: `--radius-surface` with the shared
+   card spacing leaves a positive inner corner (20px - 16px), so the panel
+   reads as one nested shape instead of a soft slab with square contents. */
 .auth-card {
-  --card-spacing: var(--space-8);
-  border-radius: var(--radius-overlay);
+  --card-spacing: var(--space-4);
+  border-radius: var(--radius-surface);
+}
+
+/* The server ended the session, so the card says so before the form. It is a
+   plain tint, not an alarm: the person has nothing to fix, only to sign in. */
+.auth-session-notice {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid
+    color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
 }
 
 .auth-title {
   font-family: var(--font-heading);
   font-size: var(--text-page);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-page);
 }
 
 /* A step change fades and rises once, so the next form reads as the next
@@ -196,7 +218,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-page);
   font-weight: 600;
-  letter-spacing: var(--tracking-heading);
+  letter-spacing: var(--tracking-page);
 }
 
 .download-grid {
@@ -286,19 +308,38 @@
   max-width: var(--content-max-auth);
 }
 
+/* Request facts: one facts-list recipe, mirrored value for value by
+   `.device-approval-request` in device-approval.css, so the same two facts
+   read identically on this page and in the owner's approval dialog. Rows keep
+   the label left and the value right, and 62% is the width a long device name
+   may take before it wraps. */
 .approval-details {
   display: flex;
   flex-direction: column;
-  gap: var(--space-grid);
-  padding-block: var(--space-grid);
+  gap: var(--space-3);
+  margin: 0;
+  padding-block: var(--space-3);
   border-block: var(--border-w) solid var(--border);
   font-size: var(--text-body);
 }
 
+.approval-details > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.approval-details dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
 .approval-details dd {
   min-width: 0;
-  max-width: 65%;
+  max-width: 62%;
   overflow-wrap: anywhere;
+  font-weight: 500;
   text-align: right;
 }
 
@@ -310,11 +351,6 @@
   .auth-body {
     align-items: flex-start;
     padding: var(--space-10) 0 var(--space-8);
-  }
-
-  .auth-card {
-    --card-spacing: var(--space-6);
-    border-radius: var(--radius-overlay);
   }
 
   .download-content {
@@ -351,7 +387,7 @@
   }
 }
 
-@media (width < 360px) {
+@media (width <= 360px) {
   .download-target {
     flex-direction: column;
     align-items: stretch;
@@ -366,10 +402,6 @@
 }
 
 @media (width < 380px) {
-  .auth-card {
-    --card-spacing: var(--space-5);
-  }
-
   .approval-page .public-page-header .brand-lockup-name {
     max-width: 132px;
     overflow: hidden;

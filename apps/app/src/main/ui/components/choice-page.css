@@ -35,6 +35,32 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
+/* Forced colors repaint every fill with the system canvas, so the row the
+   keyboard or the pointer is on would read like every other row in the list.
+   The system Highlight names it instead, and the row's own icon and arrow
+   take the system ink so they stay readable inside the fill. A status badge in
+   the row keeps its own system canvas pair, because the highlight names the
+   row rather than the status chip that sits in it. */
+@media (forced-colors: active) {
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active) {
+    background: Highlight;
+    /* A focused row pulls its ring inside its own fill, so the system
+       highlight ink is what keeps that ring visible. */
+    outline-color: HighlightText;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+    :is(svg, span) {
+    color: inherit;
+  }
+
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+    :is([data-slot="badge"], .search-badge) {
+    forced-color-adjust: auto;
+  }
+}
 .choice-option-main {
   display: flex;
   min-width: 0;
@@ -64,7 +90,7 @@
   color: var(--accent-foreground);
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) {
   .choice-option {
     min-height: var(--touch-min);
   }
@@ -119,19 +145,31 @@
   background: var(--surface-active);
   color: var(--foreground);
 }
+/* A chip's ring sits inside its own capsule, so a focused category never
+   paints over the chip beside it or past the strip's edge. */
+.search-chips button:focus-visible {
+  outline-offset: -2px;
+}
+/* A selected category is a filled primary capsule: the state is carried by the
+   fill and the inverted label, so it reads without relying on hue alone. */
 .search-chips button[aria-pressed="true"] {
-  border-color: var(--chip-active-border);
-  background: var(--accent);
-  color: var(--accent-foreground);
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 500;
+  box-shadow: var(--shadow-primary);
 }
 @media (hover: hover) {
   .search-chips button[aria-pressed="true"]:hover {
-    background: color-mix(in srgb, var(--accent), var(--foreground) 6%);
+    border-color: var(--primary-hover);
+    background: var(--primary-hover);
+    color: var(--primary-foreground);
   }
 }
 .search-chips button[aria-pressed="true"]:active {
-  background: color-mix(in srgb, var(--accent), var(--foreground) 12%);
+  border-color: var(--primary-active);
+  background: var(--primary-active);
+  color: var(--primary-foreground);
 }
 @media (forced-colors: active) {
   .search-chips button[aria-pressed="true"],
@@ -149,9 +187,13 @@
   font-weight: 600;
 }
 .search-status {
-  padding: var(--surface-padding);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-1);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
+  line-height: var(--leading-body);
 }
 .search-status button {
   line-height: inherit;
@@ -231,6 +273,9 @@
   transform-origin: top center;
 }
 
+/* The header row is one band with a quiet divider under it, and it paints no
+   ring of its own: the field's edge, inset ring and halo are the launcher's
+   whole focus cue, so a focused palette never reads as two rings. */
 .command-palette-header {
   display: flex;
   flex-shrink: 0;
@@ -239,9 +284,6 @@
   min-height: calc(var(--control-h-lg) + var(--space-4));
   padding: var(--space-2) var(--space-3) var(--space-2) var(--palette-inline);
   border-bottom: var(--border-w) solid var(--border);
-  transition:
-    border-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .command-palette-search-icon {
@@ -252,48 +294,38 @@
   transition: color var(--duration-fast) var(--ease-out);
 }
 
-/* The header row owns the focus cue: only the field itself lights the icon,
-   so focusing Clear or a category chip leaves the search glyph at rest. */
+/* Only the field lights the icon, so focusing Clear or a category chip leaves
+   the search glyph at rest. */
 .command-palette-header:has(> input:focus-visible)
   .command-palette-search-icon {
   color: var(--primary);
 }
 
-/* A frameless field. The bare input paints no box of its own, so its text runs
-   edge to edge, clear of the palette's rounded corner. */
-.command-palette-header input {
+/* The field box. The palette's input wears the shared `.ui-input` class, so
+   primitives.css paints its focus edge, its 2px inset ring at
+   `--field-focus-offset` and the 3px `--field-halo` on focus, including the
+   contrast and forced-colors steps that drop the halo. This rule adds the
+   resting box: the same `--input` edge and `--card` fill every shared field
+   carries. The ring follows the field's own `--radius-control` corner because
+   the inset outline curves with the border. */
+.command-palette-header input.ui-input {
   min-width: 0;
   flex: 1;
   min-height: var(--control-h-lg);
-  border: 0;
-  background: transparent;
-  outline: none;
-  /* The shorthand resets the width to medium (3px), which the computed
-     style still reports; pin it to zero so the field owns no box at all. */
-  outline-width: 0;
+  padding-inline: var(--control-px);
+  border: var(--border-w) solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  background-clip: padding-box;
   color: var(--foreground);
   font-size: var(--text-section);
 }
 
-/* Unlayered, so this also beats the layered base input focus outline in
-   globals.css and the field never draws a second cue of its own. */
-.command-palette-header input:focus-visible {
-  outline: none;
-  outline-width: 0;
-}
-
-/* Keyboard focus on the field paints the header's bottom divider edge to edge:
-   the hairline border and an inner accent both take the ring colour. */
-.command-palette-header:has(> input:focus-visible) {
-  border-bottom-color: var(--ring);
-  box-shadow: inset 0 calc(-1 * var(--border-w)) 0 0 var(--ring);
-}
-
-/* Forced colours drop box-shadows, so the divider border itself keeps a
-   crisp highlighted edge on Windows High Contrast. */
-@media (forced-colors: active) {
-  .command-palette-header:has(> input:focus-visible) {
-    border-bottom-color: Highlight;
+/* A fine pointer lifts the resting edge one step, the way every shared field
+   answers a hover. */
+@media (hover: hover) {
+  .command-palette-header input.ui-input:hover {
+    border-color: var(--input-hover);
   }
 }
 
@@ -301,12 +333,62 @@
   color: var(--muted-foreground);
 }
 
-.page-launcher .search-chips {
-  gap: var(--space-1-5);
-  padding: var(--space-3) var(--palette-inline) var(--space-1);
+/* The launcher arrives with the wide dialog step. Its content is a lazy chunk,
+   so the popup can mount after Base UI has already dropped the start marker and
+   the entrance then lands in its final state and never plays. A starting style
+   is the same step read from the other end: the first frame is the lifted,
+   scaled one and the 200ms surface transition carries it in on every open,
+   warm chunk or cold. Reduced motion states no starting values here, so the
+   palette appears at once in its final state, and the 130ms exit keeps its own
+   rule in primitives.css. */
+@media (width >= 768px) and (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .page-launcher {
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+    }
+  }
 }
 
+/* The wide palette keeps its categories on one tidy line, so the results stay
+   inside the first fold instead of being pushed down by a second row of chips.
+   The strip scrolls sideways when a narrow wide window cannot fit them, and the
+   phone page keeps its wrapping rows below. A fine pointer gives each category
+   a compact pill, because the touch minimum is what a finger needs and a mouse
+   does not; a touch screen reads the same token at 44px, and `search.spec.ts`
+   holds every chip to it.
+
+   The nine categories have to fit the 678px the 680px palette leaves inside
+   its border, so the strip spends 4px between chips and 7px inside each one:
+   the chips then total about 630px of the 638px the strip has to give, so
+   every label, Settings included, ends before the strip's own edge instead of
+   being sliced by it. */
+.page-launcher .search-chips {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--palette-inline) var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.page-launcher .search-chips::-webkit-scrollbar {
+  display: none;
+}
+.page-launcher .search-chips > button {
+  flex: none;
+}
+.page-launcher .search-chips button {
+  min-height: var(--touch-min);
+  padding: var(--space-1) 7px;
+  font-size: var(--text-meta);
+}
+
+/* The pane is the palette's one scroller, and its own end is the edge that cuts
+   a result in half mid-word: it feathers that edge over the same 20px band the
+   rest of the app uses, so a row dissolves into the footer instead of showing
+   its letters sliced through the middle. */
 .page-launcher .search-results-pane {
+  --scroll-fade-size: 20px;
   flex: 1 1 auto;
   min-height: min(calc(var(--row-h-data) * 3), 40dvh);
   overflow-y: auto;
@@ -319,7 +401,10 @@
   min-height: auto;
   overflow: visible;
   gap: var(--space-0-5);
-  padding: var(--space-1) var(--space-3) var(--space-3);
+  /* The list keeps one step of air at each end of the scroller: a group
+     heading's own top padding already separates it from the chips, and the
+     end padding keeps the last row clear of the palette's footer row. */
+  padding: var(--space-1-5) var(--space-3) var(--space-4);
   scroll-padding-block: var(--space-2);
 }
 
@@ -359,10 +444,22 @@
 /* Phone Search page. Each record group is one grouped card: its heading sits
    above the card and its rows stack with no gap, so a category reads like an
    iOS settings section instead of a list of separate pills. The card is drawn
-   on the rows themselves, so a group never needs a wrapper element. */
+   on the rows themselves, so a group never needs a wrapper element. The page
+   also leads with its categories instead of burying the first quick action
+   under three rows of tall bubbles: the pills stay compact and still wrap
+   rather than scroll, so no label is ever cut off mid-word, and the strip sits
+   right under the page title. `search.spec.ts` holds the strip to no
+   horizontal overflow and every chip to the touch minimum in width. */
 .phone-search-results .search-chips {
   gap: var(--space-1-5);
-  padding: var(--space-3) 0 var(--space-inline);
+  padding: var(--space-0-5) 0;
+}
+
+.phone-search-results .search-chips button {
+  /* Only the label padding tightens on this page: the chip keeps the shared
+     control's own floor, max(--control-h-sm, --touch-min), so a phone chip
+     stays one 44px touch target exactly as the same chip does on a register. */
+  padding: var(--space-1-5) var(--space-3);
 }
 
 .phone-search-results .choice-options {
@@ -384,6 +481,22 @@
   background: var(--card);
 }
 
+.phone-search-results .choice-option-main {
+  flex-wrap: nowrap;
+  gap: var(--space-inline);
+}
+
+.phone-search-results .choice-option-text {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.phone-search-results .search-badge {
+  align-self: center;
+  margin-inline-start: auto;
+  text-align: right;
+}
+
 .phone-search-results .search-group-heading + .choice-option {
   border-top: var(--border-w) solid var(--border);
   border-start-start-radius: var(--radius-surface);
@@ -402,12 +515,6 @@
 @media (forced-colors: active) {
   .phone-search-results .choice-option {
     border-color: CanvasText;
-  }
-  .phone-search-results .choice-option[data-highlighted="true"],
-  .phone-search-results .choice-option:focus-visible {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
   }
 }
 
@@ -521,7 +628,7 @@
 }
 
 /* Touch screens have no arrow keys or Enter to hint at; keep only Close. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) {
   .command-palette-key:not(.command-palette-close) {
     display: none;
   }

@@ -1086,7 +1086,7 @@ export function ProcessOverview({
       {(columns.length > 0 || noMatches || noneAllowed) && (
         <RegisterCard>
           {noneAllowed ? (
-            <Empty className="m-3 border-0 md:m-4">
+            <Empty className="register-empty">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <LockKeyhole aria-hidden />
@@ -1126,7 +1126,7 @@ export function ProcessOverview({
                   />
                 </DelayedSkeleton>
               ) : emptyTotal && !searching && anyReady ? (
-                <Empty className="m-3 border-0 md:m-4">
+                <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <CircleCheck aria-hidden />

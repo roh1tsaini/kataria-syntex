@@ -20,7 +20,9 @@ function setGlobal(name: string, value: unknown) {
 const STYLES: Record<string, string> = {
   "--duration-morph-open": "180ms",
   "--duration-morph-exit": "0.12s",
+  "--duration-sheet-exit": "170ms",
   "--ease-morph": "var(--ease-out)",
+  "--ease-exit": "cubic-bezier(0.32, 0, 0.67, 0)",
   "--ease-out": "cubic-bezier(0.16, 1, 0.3, 1)",
 };
 
@@ -74,6 +76,25 @@ describe("getMotionTiming", () => {
   test("reads a duration written in seconds", () => {
     configureMotion(false, STYLES);
     expect(getMotionTiming("exit").duration).toBe(120);
+  });
+
+  test("pins the curve to the job each kind does", () => {
+    configureMotion(false, STYLES);
+    // Leaving is not arriving backwards: a toast or a list ghost on its way
+    // out takes the exit curve, and so does a real sheet morph leaving. Only
+    // an arrival rides the surface curve.
+    expect(getMotionTiming("exit")).toEqual({
+      duration: 120,
+      easing: "cubic-bezier(0.32, 0, 0.67, 0)",
+    });
+    expect(getMotionTiming("sheet")).toEqual({
+      duration: 170,
+      easing: "cubic-bezier(0.32, 0, 0.67, 0)",
+    });
+    expect(getMotionTiming("enter")).toEqual({
+      duration: 180,
+      easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+    });
   });
 
   // The production CSS minifier rewrites `200ms` to `.2s`, so every built

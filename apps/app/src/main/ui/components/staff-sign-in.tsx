@@ -115,10 +115,12 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
           >
             Sign in
           </LoadingButton>
+          {/* One clear primary action: Sign in above carries the fill and the
+              large height, and Back is a quiet default-size ghost so the two
+              never read as peers. */}
           <Button
             type="button"
-            variant="outline"
-            size="lg"
+            variant="ghost"
             disabled={busy}
             onClick={() => {
               setRequest(null);

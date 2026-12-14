@@ -49,12 +49,12 @@ function PopoverContent({
         side={side}
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
-        className="isolate z-50"
+        className="isolate z-(--z-popover)"
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "ui-popover z-50 flex w-72 origin-(--transform-origin) flex-col gap-(--popover-padding) rounded-(--radius-surface) border border-border bg-popover p-(--popover-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-popover) outline-hidden [--popover-padding:var(--surface-padding)]",
+            "ui-popover z-(--z-popover) flex w-72 origin-(--transform-origin) flex-col gap-(--popover-padding) rounded-(--radius-surface) border border-border bg-popover p-(--popover-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-popover) outline-hidden [--popover-padding:var(--surface-padding)]",
             className,
           )}
           {...props}

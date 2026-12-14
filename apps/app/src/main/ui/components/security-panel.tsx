@@ -583,12 +583,12 @@ export function SecurityPanel({
             aria-labelledby="security-access-heading"
           >
             <div className="settings-section-heading">
-              <h3
+              <h2
                 id="security-access-heading"
                 className="settings-section-title"
               >
                 Account
-              </h3>
+              </h2>
             </div>
             <div className="settings-list">
               <div className="settings-list-row">

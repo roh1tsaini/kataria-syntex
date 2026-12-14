@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
   CameraOff,
   CircleCheck,
@@ -96,6 +96,7 @@ export function WeightScanDialog({
   dismissFocus?: RefObject<HTMLElement | null>;
 }) {
   const phone = useFormFactor();
+  const helpTitleId = useId();
   const { engine, retry: retryEngine } = useScaleReader(open);
   const engineRef = useRef(engine);
   engineRef.current = engine;
@@ -358,9 +359,12 @@ export function WeightScanDialog({
               </div>
             )
           )}
+          {/* Static tips, not a live region: the reading capsule below owns
+              the announcements, so a screen reader is never asked to repeat
+              these three lines on every step of the scan. */}
           {!locked && needsHelp && ready && (
-            <div className="weight-scan-help" role="status">
-              <h2>Can’t read the display</h2>
+            <section className="weight-scan-help" aria-labelledby={helpTitleId}>
+              <h2 id={helpTitleId}>Can’t read the display</h2>
               <ul>
                 <li>Move closer so the digits fill the box.</li>
                 <li>
@@ -368,7 +372,7 @@ export function WeightScanDialog({
                 </li>
                 <li>Hold steady for a moment.</li>
               </ul>
-            </div>
+            </section>
           )}
           {camera.state.status === "ready" && !engineFailed && (
             <p className="camera-scanner-feedback">

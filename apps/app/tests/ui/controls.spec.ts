@@ -185,9 +185,23 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       .evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
+    // A downward scroll folds the capsule into an icon circle. The fold is a
+    // state, not motion, so it holds under reduced motion too: the trailing and
+    // bottom edges stay on their pixels and the width closes to the one phone
+    // control box every floating circle uses.
+    await expect(
+      page
+        .locator('.mobile-primary-action-host[data-scroll-direction="down"]')
+        .first(),
+    ).toHaveCount(1);
     const after = await create.boundingBox();
-    expect(after?.x).toBeCloseTo(before.x, 0);
-    expect(after?.y).toBeCloseTo(before.y, 0);
+    if (!after) throw new Error("Expected the folded action to stay visible");
+    expect(after.x + after.width).toBeCloseTo(before.x + before.width, 0);
+    expect(after.y + after.height).toBeCloseTo(before.y + before.height, 0);
+    const circle = await page.locator(".mobile-search-circle").boundingBox();
+    if (!circle) throw new Error("Expected the search circle to be visible");
+    expect(after.width).toBeCloseTo(circle.height, 0);
+    expect(after.height).toBeCloseTo(before.height, 0);
     // Phone has no register search in its toolbar, so the List/Board switch
     // and the compact Filter or Sort button share one page row: the switch at
     // the start edge, the button at the end.
@@ -777,28 +791,56 @@ test("fields use one focus edge in every skin and retain error feedback", async 
       await expect(group).toHaveCSS("outline-style", "solid");
       await expect(group).toHaveCSS("outline-width", "2px");
       await expect(group).toHaveCSS("outline-offset", "-2px");
-      // Resting and focused fields are flat; only floating layers cast shadows.
-      await expect(group).toHaveCSS("box-shadow", "none");
+      // Focused fields paint one soft outer halo on the group, while the inner
+      // control never draws a second ring or shadow of its own.
+      await expect(group).not.toHaveCSS("box-shadow", "none");
       await expect(weight).toHaveCSS("outline-style", "none");
+      await expect(weight).toHaveCSS("box-shadow", "none");
       await select.focus();
       await expect(select).toHaveCSS("outline-offset", "-2px");
     }
   }
 
+  await weight.focus();
+  const validShadow = await group.evaluate(
+    (element) => getComputedStyle(element).boxShadow,
+  );
   await weight.evaluate((element) =>
     element.setAttribute("aria-invalid", "true"),
   );
   await weight.focus();
   const errorEdge = await group.evaluate((element) => {
     const style = getComputedStyle(element);
-    return { border: style.borderTopColor, outline: style.outlineColor };
+    return {
+      border: style.borderTopColor,
+      outline: style.outlineColor,
+      boxShadow: style.boxShadow,
+    };
   });
   expect(errorEdge.outline).toBe(errorEdge.border);
+  expect(errorEdge.boxShadow).not.toBe("none");
+  expect(errorEdge.boxShadow).not.toBe(validShadow);
   await weight.evaluate((element) => element.removeAttribute("aria-invalid"));
   await page.screenshot({
     path: testInfo.outputPath("field-focus.png"),
     fullPage: true,
   });
+
+  // High contrast drops the soft outer halo while keeping the crisp focus edge.
+  await page.evaluate(() => {
+    document.documentElement.dataset.contrast = "high";
+  });
+  await weight.focus();
+  await expect(group).toHaveCSS("outline-style", "solid");
+  await expect(group).toHaveCSS("outline-width", "2px");
+  await expect(group).toHaveCSS("outline-offset", "-2px");
+  await expect(group).toHaveCSS("box-shadow", "none");
+  await expect(weight).toHaveCSS("outline-style", "none");
+  await expect(weight).toHaveCSS("box-shadow", "none");
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.contrast;
+  });
+
   await weight.evaluate((element) => element.setAttribute("disabled", ""));
   await expect(group).toHaveCSS("opacity", "0.45");
 });
