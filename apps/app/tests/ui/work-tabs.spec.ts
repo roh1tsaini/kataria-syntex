@@ -497,7 +497,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(homeTab).toHaveAttribute("data-shift", "left");
     await expect(homeTab).toHaveCSS(
       "transition-duration",
-      theme === "light" ? "0.15s, 0.1s, 0.1s, 0.1s, 0.1s, 0.1s" : "0s",
+      theme === "light" ? "0.15s, 0.1s, 0.1s, 0.1s, 0.1s" : "0s",
     );
     await expect
       .poll(async () => (await homeTab.boundingBox())?.x)
@@ -855,7 +855,7 @@ test("coarse wide tabs fit the 56px title bar", async ({ page, isMobile }) => {
   await session.detach();
 });
 
-test("wide shell insets tabs and keeps one page within the viewport", async ({
+test("wide shell keeps tabs flush and one page within the viewport", async ({
   page,
   isMobile,
 }) => {
@@ -942,7 +942,11 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
       !lastTabBox
     )
       throw new Error("Missing shell geometry");
-    expect(firstTabBox.x).toBeGreaterThan(sidebarBox.x + sidebarBox.width);
+    // The strip starts flush with the work area's left edge, which is the
+    // sidebar's right edge.
+    expect(
+      Math.abs(firstTabBox.x - (sidebarBox.x + sidebarBox.width)),
+    ).toBeLessThanOrEqual(1);
     // The active company control follows the sidebar state: the full switcher
     // in the open panel and the compact mark in the closed rail footer.
     await expect(company).toBeVisible();
@@ -1032,7 +1036,7 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
   await page.keyboard.press("Escape");
 });
 
-test("the active tab and + rest on the control shadow", async ({
+test("the active tab and + rest flat with no control shadow", async ({
   page,
   isMobile,
 }) => {
@@ -1040,25 +1044,18 @@ test("the active tab and + rest on the control shadow", async ({
   await startWork(page);
   await openTab(page, "Masters");
   const shadows = await page.evaluate(() => {
-    const probe = document.createElement("div");
-    probe.style.boxShadow = "var(--shadow-control)";
-    document.body.append(probe);
-    const expected = getComputedStyle(probe).boxShadow;
-    probe.remove();
     const read = (selector: string) => {
       const element = document.querySelector(selector);
       if (!element) throw new Error(`Missing ${selector}`);
       return getComputedStyle(element).boxShadow;
     };
     return {
-      expected,
       active: read('.work-tab[data-active="true"]'),
       add: read(".work-tab-add"),
     };
   });
-  expect(shadows.expected).not.toBe("none");
-  expect(shadows.active).toBe(shadows.expected);
-  expect(shadows.add).toBe(shadows.expected);
+  expect(shadows.active, "the active tab casts no shadow").toBe("none");
+  expect(shadows.add, "the + control casts no shadow").toBe("none");
 });
 
 test("a lone tab never lifts or jumps when dragged", async ({

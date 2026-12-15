@@ -69,8 +69,8 @@ async function pageOffset(page: Page) {
     .evaluate((element) => element.getBoundingClientRect().x);
 }
 
-/** The swipe mirror as written into the DOM: each cap takes its own copy, and
- *  the column keeps one for the corners of its shadow's `::before`. */
+/** The swipe mirror as written into the DOM: each cap takes its own copy,
+ *  and the column keeps none because it carries no shadow layer. */
 async function cornerMirror(page: Page) {
   return page.evaluate(() => {
     const scale = (selector: string) => {
@@ -809,27 +809,29 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   // keeps no native `title`, so the shell shows one tooltip system.
   await expect(close).not.toHaveAttribute("title");
   await expect(close).toHaveCSS("opacity", "1");
-  // Opening the sidebar never repaints the corner: the settled-open Close
-  // computes the exact same fill, hairline, glyph colour and bloom as the
-  // closed page toggle it replaced, because both wear the family's frosted
-  // glass rather than the drawer's own row tones. Only the filter hand-over
-  // differs on this frame: the drawer paints its own opaque header behind that
-  // corner, so a pass there could only sample a flat surface and the settled
-  // circle paints none, exactly as the pinned toggle it replaced does.
+  // The settled Close is flat: it wears the company pill's opaque card fill and
+  // hairline with no backdrop filter, so the corner never blurs the drawer's
+  // header behind it. The pinned page toggle keeps its frosted glass in flight
+  // and only hands the spot over on the settled frame.
   await page.mouse.move(1, 1);
-  const { backdropFilter: restingFilter, ...restingPaint } = restingGlass;
-  const { backdropFilter: settledFilter, ...settledPaint } =
-    await circleGlass(close);
-  expect(settledPaint).toEqual(restingPaint);
-  expect(restingFilter).toMatch(/^blur\(/);
-  expect(settledFilter).toBe("none");
+  expect(restingGlass.backdropFilter).toMatch(/^blur\(/);
+  const closeGlass = await circleGlass(close);
+  expect(closeGlass.backdropFilter).toBe("none");
+  expect(await paintsOpaqueFill(close)).toBe(true);
+  // The Close pairs with the company pill beside it: one opaque fill, one
+  // hairline.
+  const pillGlass = await circleGlass(
+    drawer.locator(".company-switcher-drawer"),
+  );
+  expect(closeGlass.backgroundColor).toBe(pillGlass.backgroundColor);
+  expect(closeGlass.borderTopColor).toBe(pillGlass.borderTopColor);
   expect(
     await paintsOpaqueFill(drawer.locator(".shell-drawer-header")),
     "the settled drawer's own opaque header is what sits behind the corner",
   ).toBe(true);
   // Solid surfaces has no glass pass in that corner to hand over in the first
-  // place, so the same swap still computes one identical circle there, filter
-  // included.
+  // place, so the toggle it replaces is flat there too, and the Close still
+  // paints no filter.
   await page.evaluate(() => {
     document.documentElement.dataset.solidSurfaces = "true";
   });
@@ -841,8 +843,8 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await expect(drawer).toBeVisible();
   await expect(close).toHaveCSS("opacity", "1");
   await page.mouse.move(1, 1);
-  expect(await circleGlass(close)).toEqual(solidResting);
   expect(solidResting.backdropFilter).toBe("none");
+  expect((await circleGlass(close)).backdropFilter).toBe("none");
   expect(await paintsOpaqueFill(close)).toBe(true);
   await page.evaluate(() => {
     delete document.documentElement.dataset.solidSurfaces;
@@ -1025,18 +1027,18 @@ test("phone drawer clears its page effects with the slide", async ({
     const closing = await record(500);
     return { opening, closing };
   });
-  // The peeking page strip is frosted from the first moving frame: the scrim
-  // blur applies on the drawer's own flags, never once the slide has settled, so
-  // content under the strip never snaps from sharp to blurred on the landing. It
-  // must also really paint there: `::after` dims and blurs on one opacity, so a
-  // frame that has moved while its scrim sits at `0` is the bug this catches.
+  // The peeking page strip is dimmed flatly from the first moving frame and
+  // never blurs: the scrim carries no backdrop filter in any drawer state, so
+  // content under the strip stays crisp through the slide and after it. The
+  // dim must still really paint: `::after` fades on one opacity, so a frame
+  // that has moved while its scrim sits at `0` is the bug this catches.
   // The slide and the scrim share one duration and one curve, and the scrim
   // reaches full opacity exactly when the sheet reaches the drawer's width, so
   // any moved frame carries a proportional, strictly positive opacity.
   const movingIn = frames.opening.filter((frame) => frame.x > 1);
   expect(movingIn.length).toBeGreaterThan(0);
   for (const frame of movingIn) {
-    expect(frame.blur).toMatch(/^blur\(/);
+    expect(frame.blur).toBe("none");
     expect(frame.opacity).toBeGreaterThan(0);
   }
   expect(frames.closing.some((frame) => frame.x > 1)).toBe(true);
@@ -1055,8 +1057,7 @@ test("phone drawer clears its page effects with the slide", async ({
     expect(frame.capWidth).toBe(0);
     expect(frame.shadow).toBe("none");
   }
-  // The blur leaves with the drawer's own motion flag on the landed frame: a
-  // closed page keeps no backdrop filter alive.
+  // A closed page keeps no dim and no filter alive.
   const landed = settled[settled.length - 1];
   expect(landed.opacity).toBe(0);
   expect(landed.blur).toBe("none");
@@ -1196,19 +1197,19 @@ test("phone swipes follow the finger in both directions and cancel without jumpi
     previous = offset;
   }
   expect(previous).toBeGreaterThan(150);
-  // A custom property inherits, so the mirror lands on each cap on its own and
-  // on the column once for its shadow's corners: writing it on the shell root,
-  // or on the column for the caps, would restyle the whole page per frame.
+  // A custom property inherits, so the mirror lands on each cap on its own:
+  // writing it on the shell root or on the column would restyle the whole
+  // page per frame.
   const mirrored = await cornerMirror(page);
   expect(Number(mirrored.top)).toBeGreaterThan(0);
   expect(Number(mirrored.top)).toBeLessThan(1);
   expect(mirrored.bottom).toBe(mirrored.top);
-  expect(Number(mirrored.column)).toBeGreaterThan(0);
+  expect(mirrored.column).toBe("");
   await touch(cdp, 260, "touchEnd");
   await expect(drawer).toBeVisible();
   const width = await drawer.evaluate((element) => element.clientWidth);
   await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
-  // The release hands the caps and the shadow back to their tap states, so no
+  // The release hands the caps back to their tap states, so no
   // inline mirror survives the gesture.
   await expect
     .poll(async () => {
@@ -1353,9 +1354,7 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       popupScrollTop: popup.scrollTop,
       bodyTop: scroller.getBoundingClientRect().top,
       bodyScrollTop: scroller.scrollTop,
-      bodyScrollPaddingTop: Number.parseFloat(
-        getComputedStyle(scroller).scrollPaddingTop,
-      ),
+      bodyScrollPaddingTop: getComputedStyle(scroller).scrollPaddingTop,
     };
   });
   expect(geometry.position).not.toBe("sticky");
@@ -1369,10 +1368,9 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   expect(
     Math.abs(geometry.bodyTop - geometry.headerBottom),
   ).toBeLessThanOrEqual(1);
-  // A focused row or a scroll into view clears the fade band at the body's top
-  // edge, which is a small inset rather than the whole header height.
-  expect(geometry.bodyScrollPaddingTop).toBeGreaterThan(0);
-  expect(geometry.bodyScrollPaddingTop).toBeLessThan(geometry.headerHeight - 1);
+  // No fade band reserves room at the body's top edge: a focused row or a
+  // scroll into view lands against the plain clip.
+  expect(geometry.bodyScrollPaddingTop).toBe("auto");
 
   // Scrolling back up to the list's first row lands at the very top of the
   // body again: the grouped navigation starts the body's own scroll range.
@@ -1395,31 +1393,15 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await expect(drawer).toBeHidden();
 });
 
-test("sidebar scroll edges fade only where the list stays cut off", async ({
+test("sidebar scroll edges stay crisp with no fade or shadow", async ({
   page,
   isMobile,
 }) => {
-  // The shared `.scroll-edge-fade-y` class feathers the edge that still hides
-  // rows and leaves an end the list rests on crisp. Its mask lives behind
-  // `@supports (animation-timeline: scroll())`, where a browser without
-  // scroll-driven animations keeps the plain clip instead.
-  test.skip(
-    !(await page.evaluate(() => CSS.supports("animation-timeline: scroll()"))),
-    "This browser keeps the plain clip",
-  );
-  /** The two bands the mask reads, as live resolved lengths. */
-  const bands = (target: Locator) =>
+  /** The plain clip and flat surface of one scroller. */
+  const edge = (target: Locator) =>
     target.evaluate((element) => {
       const style = getComputedStyle(element);
-      return {
-        start: Number.parseFloat(
-          style.getPropertyValue("--scroll-fade-start") || "0",
-        ),
-        end: Number.parseFloat(
-          style.getPropertyValue("--scroll-fade-end") || "0",
-        ),
-        mask: style.maskImage,
-      };
+      return { mask: style.maskImage, shadow: style.boxShadow };
     });
   const scrollTo = (target: Locator, where: "top" | "mid" | "bottom") =>
     target.evaluate((element, at) => {
@@ -1427,28 +1409,19 @@ test("sidebar scroll edges fade only where the list stays cut off", async ({
       element.scrollTop = at === "top" ? 0 : at === "bottom" ? max : max / 2;
       return max;
     }, where);
-  /** Both edges hold rows, so the two bands stand at their one full depth. */
-  const bothFull = async (target: Locator) => {
-    await expect
-      .poll(async () => (await bands(target)).start)
-      .toBeGreaterThan(0);
-    await expect.poll(async () => (await bands(target)).end).toBeGreaterThan(0);
-    const mid = await bands(target);
-    expect(mid.start).toBeCloseTo(mid.end, 1);
-    expect(mid.mask, "a list cut off at both ends paints the mask").toContain(
-      "linear-gradient",
-    );
-  };
 
   if (isMobile) {
     // A short phone scrolls the drawer body, and the header sits on the popup
-    // above it, so the mask can only ever reach a row.
+    // above it.
     await page.setViewportSize({ width: 360, height: 640 });
     await page.getByRole("button", menuName).click();
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     await expect(drawer).toBeVisible();
     const body = drawer.locator(".shell-drawer-scroll");
-    await expect(body).toHaveClass(/scroll-edge-fade-y/);
+    await expect(body).not.toHaveClass(/scroll-edge-fade/);
+    const bodyEdge = await edge(body);
+    expect(bodyEdge.mask, "the drawer body paints no vignette").toBe("none");
+    expect(bodyEdge.shadow, "the drawer body casts no shadow").toBe("none");
     expect(
       await page.evaluate(
         () =>
@@ -1456,56 +1429,55 @@ test("sidebar scroll edges fade only where the list stays cut off", async ({
             ".shell-drawer-scroll .shell-drawer-header",
           ) !== null,
       ),
-      "the company header and Close circle never sit inside the mask",
+      "the company header and Close circle never sit inside the scroller",
     ).toBe(false);
     await expect(drawer.locator(".shell-drawer-header")).toHaveCSS(
       "mask-image",
       "none",
     );
     expect(await scrollTo(body, "top")).toBeGreaterThan(64);
-    await expect.poll(async () => (await bands(body)).end).toBeGreaterThan(0);
-    await expect.poll(async () => (await bands(body)).start).toBe(0);
-    // Mid-list holds rows above and below, so both edges feather.
-    await scrollTo(body, "mid");
-    await bothFull(body);
-    // The last row lands on the body's own bottom edge, which stays crisp.
-    await scrollTo(body, "bottom");
-    await expect.poll(async () => (await bands(body)).end).toBe(0);
-    await expect.poll(async () => (await bands(body)).start).toBeGreaterThan(0);
+    expect(await scrollTo(body, "mid")).toBeGreaterThan(0);
+    expect(
+      await body.evaluate((element) => element.scrollTop),
+      "the body still scrolls",
+    ).toBeGreaterThan(0);
     // The popup never scrolls: the body below the header owns the whole list.
     expect(await drawer.evaluate((element) => element.scrollTop)).toBe(0);
+    const popupEdge = await edge(drawer);
+    expect(popupEdge.mask, "the drawer popup paints no vignette").toBe("none");
+    expect(popupEdge.shadow, "the drawer popup casts no shadow").toBe("none");
     return;
   }
 
   // The wide sidebar scrolls its own navigation column between a fixed top row
-  // and a footer that stays outside the mask.
+  // and a footer that stays outside the scroller.
+  await page.setViewportSize({ width: 1440, height: 560 });
+  await page.goto("/");
+  await expect(
+    page.locator('[role="status"][aria-label="Loading app…"]'),
+  ).toHaveCount(0);
   const nav = page.locator(".shell-navigation");
-  await expect(nav).toHaveClass(/scroll-edge-fade-y/);
+  await expect(nav).toBeVisible();
+  await expect(nav).not.toHaveClass(/scroll-edge-fade/);
+  const navEdge = await edge(nav);
+  expect(navEdge.mask, "the sidebar paints no vignette").toBe("none");
+  expect(navEdge.shadow, "the sidebar casts no shadow").toBe("none");
   expect(
     await page.evaluate(
       () =>
         document.querySelector(".shell-navigation .shell-sidebar-footer") !==
         null,
     ),
-    "the footer stays outside the masked column",
+    "the footer stays outside the scrolling column",
   ).toBe(false);
-  // A window tall enough for the list shows no band at either end.
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  expect(await scrollTo(nav, "bottom")).toBe(0);
-  await expect.poll(async () => (await bands(nav)).end).toBe(0);
-  await expect.poll(async () => (await bands(nav)).start).toBe(0);
-  // A short window cuts rows off at both ends.
-  await page.setViewportSize({ width: 1440, height: 560 });
+  // A short window cuts rows off, and the column still scrolls without a band.
   expect(await scrollTo(nav, "top")).toBeGreaterThan(64);
-  await expect.poll(async () => (await bands(nav)).end).toBeGreaterThan(0);
-  await expect.poll(async () => (await bands(nav)).start).toBe(0);
-  await scrollTo(nav, "mid");
-  await bothFull(nav);
-  await scrollTo(nav, "bottom");
-  await expect.poll(async () => (await bands(nav)).end).toBe(0);
-  await expect.poll(async () => (await bands(nav)).start).toBeGreaterThan(0);
+  expect(await scrollTo(nav, "mid")).toBeGreaterThan(0);
+  expect(
+    await nav.evaluate((element) => element.scrollTop),
+    "the column still scrolls",
+  ).toBeGreaterThan(0);
 });
-
 test("the wide sidebar starts closed below 1024px until a choice is saved", async ({
   page,
   isMobile,
@@ -1654,30 +1626,67 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect(page).toHaveURL(/\/raw-material$/);
   await expect(page.locator(".work-tab-slot[data-entering]")).toHaveCount(0);
 
-  // Inset rounded work area panel and top-bar divider.
+  // Work tabs sit on the sidebar frame above the inset rounded work area
+  // panel, whose own top border divides them from the page.
   const workArea = await page.locator(".app-shell-col").evaluate((element) => {
     const style = getComputedStyle(element);
     return {
-      borderTopLeftRadius: style.borderTopLeftRadius,
-      marginTop: style.marginTop,
-      marginRight: style.marginRight,
-      marginBottom: style.marginBottom,
+      borderRadius: style.borderRadius,
       borderTopWidth: style.borderTopWidth,
+      marginTop: style.marginTop,
     };
   });
   expect(workArea).toEqual({
+    borderRadius: "0px",
+    borderTopWidth: "0px",
+    marginTop: "0px",
+  });
+  const topbar = await page.locator(".shell-topbar").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      top: rect.top,
+      height: rect.height,
+      borderBottomWidth: getComputedStyle(element).borderBottomWidth,
+    };
+  });
+  expect(topbar).toEqual({ top: 0, height: 52, borderBottomWidth: "0px" });
+  const brandRow = await page
+    .locator(".shell-brand-row")
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, height: rect.height };
+    });
+  expect(brandRow, "the sidebar top row shares the tab strip's line").toEqual({
+    top: 0,
+    height: 52,
+  });
+  const workPanel = await page
+    .locator(".app-shell-col > .shell-workspace")
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        top: rect.top,
+        borderTopLeftRadius: style.borderTopLeftRadius,
+        borderBottomRightRadius: style.borderBottomRightRadius,
+        marginTop: style.marginTop,
+        marginRight: style.marginRight,
+        marginBottom: style.marginBottom,
+        borderTopWidth: style.borderTopWidth,
+      };
+    });
+  expect(workPanel).toMatchObject({
     borderTopLeftRadius: "20px",
-    marginTop: "8px",
+    borderBottomRightRadius: "20px",
+    marginTop: "0px",
     marginRight: "8px",
     marginBottom: "8px",
     borderTopWidth: "1px",
   });
-  const topbar = await page.locator(".shell-topbar").evaluate((element) => ({
-    height: element.getBoundingClientRect().height,
-    borderBottomWidth: getComputedStyle(element).borderBottomWidth,
-  }));
-  expect(topbar.height).toBe(52);
-  expect(topbar.borderBottomWidth).toBe("1px");
+  expect(
+    Math.abs(workPanel.top - (topbar.top + topbar.height)),
+    "the rounded work area starts on the tab strip's bottom edge",
+  ).toBeLessThanOrEqual(1);
   const shellColors = await page.evaluate(() => {
     const root = document.querySelector(".app-shell-root");
     if (!root) throw new Error("Missing shell root");
@@ -1928,7 +1937,7 @@ test("the Settings shortcut card lists the shortcuts the shell answers and stays
   ]);
 });
 
-test("a settled phone drawer paints its scrim blur over the page strip only", async ({
+test("a settled phone drawer dims the peeking page with a flat tint and no blur", async ({
   page,
   isMobile,
 }) => {
@@ -1945,6 +1954,7 @@ test("a settled phone drawer paints its scrim blur over the page strip only", as
         width: Number.parseFloat(style.width),
         right: Number.parseFloat(style.insetInlineEnd),
         blur: style.backdropFilter,
+        background: style.backgroundColor,
         opacity: Number(style.opacity),
         columnWidth: element.clientWidth,
       };
@@ -1961,21 +1971,19 @@ test("a settled phone drawer paints its scrim blur over the page strip only", as
   await page.locator(".mobile-nav-trigger").click();
   await expect(drawer).toBeVisible();
   await expect(root).toHaveAttribute("data-drawer-settled", "true");
-  await expect.poll(async () => (await scrim()).blur).toMatch(/^blur\(/);
+  await expect.poll(async () => (await scrim()).opacity).toBe(1);
   const settled = await scrim();
-  const sheetWidth = await drawer.evaluate((element) => element.clientWidth);
-  // Only the page column's leading strip stays visible once the sheet covers
-  // the rest, so the blur box shrinks to that strip: it still covers the strip,
-  // and its remaining width runs 48px past it behind the sheet or off screen,
-  // which keeps the filter's edge out of the visible pixels.
-  expect(settled.width).toBeCloseTo(settled.columnWidth - sheetWidth + 48, 0);
-  expect(settled.width).toBeGreaterThan(settled.columnWidth - sheetWidth);
-  expect(settled.right).toBeCloseTo(sheetWidth - 48, 0);
+  // The settled scrim still covers the whole column with a flat tint: it never
+  // shrinks to a strip and never blurs the page behind the open sheet.
+  expect(settled.blur).toBe("none");
+  expect(settled.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(settled.width).toBe(settled.columnWidth);
+  expect(settled.right).toBe(0);
 
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(pageColumn).toHaveCSS("transform", "none");
-  await expect.poll(async () => (await scrim()).right).toBe(0);
+  await expect.poll(async () => (await scrim()).opacity).toBe(0);
   const landed = await scrim();
   expect(landed.opacity).toBe(0);
   expect(landed.blur).toBe("none");
@@ -2100,14 +2108,83 @@ for (const viewport of [
       expect(Math.abs(opened.height - closed.height)).toBeLessThanOrEqual(0.5);
       expect(opened.height).toBeGreaterThanOrEqual(FLOATING_CONTROL);
 
-      // The company pill keeps the nav rows' right edge and the circle's height.
+      // The company pill keeps the nav rows' right edge.
       const pill = await floatBox(drawer.locator(".company-switcher-drawer"));
       const row = await floatBox(
         drawer.locator(".shell-nav-link").filter({ visible: true }).first(),
       );
       expect(Math.abs(pill.right - row.right)).toBeLessThanOrEqual(1);
-      expect(Math.abs(pill.height - opened.height)).toBeLessThanOrEqual(0.5);
       expect(pill.height).toBeGreaterThanOrEqual(FLOATING_CONTROL);
+
+      // The pill is a full-round capsule parallel to the Close circle: the
+      // same height and vertical baseline, the same opaque fill and hairline,
+      // and a curvature at least as round as the circle beside it.
+      const pillSurface = await circleGlass(
+        drawer.locator(".company-switcher-drawer"),
+      );
+      const closeSurface = await circleGlass(close);
+      const curvature = await drawer.evaluate((element) => {
+        const radius = (selector: string) => {
+          const node = element.querySelector<HTMLElement>(selector);
+          return node
+            ? parseFloat(getComputedStyle(node).borderTopLeftRadius)
+            : Number.NaN;
+        };
+        return {
+          pill: radius(".company-switcher-drawer"),
+          close: radius(".shell-drawer-close"),
+        };
+      });
+      expect(curvature.pill).toBeGreaterThanOrEqual(pill.height / 2);
+      expect(curvature.close).toBeGreaterThanOrEqual(opened.height / 2);
+      expect(Math.abs(pill.height - opened.height)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(pill.y - opened.y)).toBeLessThanOrEqual(0.5);
+      expect(pillSurface.backgroundColor).toBe(closeSurface.backgroundColor);
+      expect(pillSurface.borderTopColor).toBe(closeSurface.borderTopColor);
+
+      // One vertical rail: the Close circle starts on the nav rows' own start
+      // edge, and the Close glyph, every nav icon and every section label share
+      // one icon column.
+      expect(Math.abs(opened.x - row.x)).toBeLessThanOrEqual(1);
+      const rail = await drawer.evaluate((element) => {
+        const left = (node: Element | null | undefined) =>
+          node?.getBoundingClientRect().left ?? Number.NaN;
+        const closeIcon = left(
+          element.querySelector(".shell-drawer-close svg"),
+        );
+        return {
+          closeIcon,
+          icons: Array.from(
+            element.querySelectorAll(".shell-nav-link svg"),
+          ).map((icon) => left(icon)),
+          labels: Array.from(
+            element.querySelectorAll(".shell-section-label"),
+          ).map((label) => left(label)),
+        };
+      });
+      expect(Number.isFinite(rail.closeIcon)).toBe(true);
+      for (const left of [...rail.icons, ...rail.labels]) {
+        expect(
+          Math.abs(left - rail.closeIcon),
+          `the item at ${left}px plumb-lines with the Close glyph`,
+        ).toBeLessThanOrEqual(1);
+      }
+
+      // The peeking page dims flatly while the drawer is open: no blur.
+      expect(
+        await page
+          .locator(".app-shell-col")
+          .evaluate(
+            (element) => getComputedStyle(element, "::after").backdropFilter,
+          ),
+      ).toBe("none");
+
+      // Every row and Settings stay reachable at this viewport's height.
+      const settings = drawer
+        .locator(".shell-sidebar-footer")
+        .getByRole("link", { name: "Settings", exact: true });
+      await settings.scrollIntoViewIfNeeded();
+      await expect(settings).toBeInViewport();
     });
 
     test("the bottom floating controls never drift while the drawer slides", async ({

@@ -11,7 +11,6 @@ import {
   type ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
-import { useScrollEdgeFadeRef } from "@/ui/lib/scroll-edge-fades";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { BookOpen, RotateCcwClock, Plus } from "lucide-react";
 import { ApiError } from "@kataria-syntex/app-core/api";
@@ -490,9 +489,6 @@ export function MastersPage() {
   const parsed = masterKindSchema.safeParse(searchParams.get("list"));
   const requestedKind = parsed.success ? parsed.data : "company";
   const listNavRef = useSectionChipsScroll(requestedKind);
-  // The list row keeps its selected chip in view through that hook, so the
-  // fade chains onto the same callback ref.
-  const listNavFadeRef = useScrollEdgeFadeRef(listNavRef);
   const user = useAuth((state) => state.user);
   const canManage = canWork(user, "masters.manage");
   const account = registerAccountKey(user);
@@ -816,10 +812,7 @@ export function MastersPage() {
           />
           <div className="flex flex-col gap-2">
             <nav aria-label="Master lists">
-              <div
-                ref={listNavFadeRef}
-                className="section-chips master-list-nav scroll-edge-fade-x"
-              >
+              <div ref={listNavRef} className="section-chips master-list-nav">
                 {MASTER_LISTS.map((item) => (
                   <Link
                     key={item.kind}

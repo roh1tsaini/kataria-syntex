@@ -375,11 +375,10 @@
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;
   --ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
-  /* Tactile press depth, GPU only: a control scales by the subtle step when it
-     sits in dense chrome and by the full one where a tap is the only
-     feedback. Reduced motion pins both back to one. */
-  --press-scale: 0.975;
-  --press-scale-subtle: 0.985;
+  /* Press feedback is fill and border color only: buttons and controls never
+     shrink or scale, so both steps stay at one. */
+  --press-scale: 1;
+  --press-scale-subtle: 1;
   /* The stacking ladder. Every layer that portals, floats or pins reads one
      step, so two features can never land on the same integer by accident. */
   --z-base: 1;
@@ -623,50 +622,25 @@
   --overlay-scrim: rgb(15 17 28 / 32%);
   /* Plain scrim once overlays drop their backdrop blur. */
   --overlay-scrim-solid: rgb(15 17 28 / 46%);
-  /* The light elevation ladder: each step pairs a crisp contact shadow with a
-     wider ambient spread, so a raised surface reads as lifted rather than
-     outlined. Dark mode restates the same four steps with a specular rim and a
-     black contact pair, so one recipe serves both modes. */
-  --elev-1: 0 1px 2px rgb(15 23 42 / 4%), 0 2px 8px -2px rgb(15 23 42 / 5%);
-  --elev-2: 0 1px 2px rgb(15 23 42 / 5%), 0 4px 12px -2px rgb(15 23 42 / 7%);
-  --elev-3:
-    0 2px 4px rgb(15 23 42 / 5%), 0 10px 26px -6px rgb(15 23 42 / 12%),
-    0 24px 48px -14px rgb(15 23 42 / 14%);
-  --elev-4:
-    0 4px 8px rgb(15 23 42 / 5%), 0 18px 36px -8px rgb(15 23 42 / 14%),
-    0 42px 84px -18px rgb(15 23 42 / 20%);
-  /* A flat in-page surface rests on its hairline plus the first elevation
-     step, so a card and a table row feel crisp on an office monitor. */
-  --surface-edge: var(--shadow-surface);
-  /* Layered elevation: a tight contact shadow plus a soft ambient spread. */
-  --shadow-surface: var(--elev-1);
-  --shadow-control: var(--elev-2);
-  /* A neutral contact shadow; a primary-tinted glow reads as decoration. */
-  --shadow-primary:
-    0 1px 2px rgb(15 23 42 / 16%), 0 1px 1px rgb(15 23 42 / 6%),
-    inset 0 1px 0 rgb(255 255 255 / 12%);
-  --shadow-popover: var(--elev-3);
-  /* Glass wears a soft rim, never a white glare along its top edge, over a
-     short ambient spread and one crisp contact layer. */
-  --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 48%),
-    inset 0 0 0 1px rgb(255 255 255 / 46%), 0 2px 10px -2px rgb(15 23 42 / 10%),
-    0 1px 2px rgb(15 23 42 / 6%);
-  --shadow-glass-popover:
-    inset 0 1px 0 rgb(255 255 255 / 44%),
-    inset 0 0 0 1px rgb(255 255 255 / 38%),
-    0 12px 28px -8px rgb(15 23 42 / 15%), 0 2px 6px rgb(15 23 42 / 6%);
-  /* The sliding page casts one clean edge across the sidebar it covers: a
-     tight contact layer and a soft left spread, so the seam reads as a lifted
-     page without drawing a ring around the screen. */
-  --shadow-drawer:
-    -2px 0 12px rgb(15 23 42 / 10%), -1px 0 3px rgb(15 23 42 / 6%);
-  --shadow-float: var(--elev-4);
-  /* The floating primary action reads as pressed against the page: the third
-     step plus its own top rim, instead of the wide halo. */
-  --shadow-fab: var(--elev-3), inset 0 1px 0 rgb(255 255 255 / 14%);
-  --shadow-drag:
-    0 8px 16px -4px rgb(15 23 42 / 22%), 0 26px 56px -10px rgb(15 23 42 / 36%);
+  /* The app is flat and shadow-free in every mode and skin: surfaces and
+     controls separate by tonal fills, crisp hairline borders and overlay
+     scrims, never by drop shadows or rim highlights. The token names stay so
+     component rules keep one vocabulary, and each resolves to none. */
+  --elev-1: none;
+  --elev-2: none;
+  --elev-3: none;
+  --elev-4: none;
+  --surface-edge: none;
+  --shadow-surface: none;
+  --shadow-control: none;
+  --shadow-primary: none;
+  --shadow-popover: none;
+  --shadow-glass: none;
+  --shadow-glass-popover: none;
+  --shadow-drawer: none;
+  --shadow-float: none;
+  --shadow-fab: none;
+  --shadow-drag: none;
   --wc-icon: var(--foreground);
   --wc-hover: var(--muted);
   --wc-active: var(--secondary-hover);
@@ -718,41 +692,23 @@
     var(--popover) 92%,
     transparent
   );
-  /* Dark elevation is glass: a crisp specular rim along the top edge plus a
-     tight black contact pair, so a raised surface reads as a lit layer instead
-     of an invisible blur on an already dark canvas. */
-  --elev-1:
-    inset 0 1px 0 rgb(255 255 255 / 7%), 0 1px 2px rgb(0 0 0 / 26%),
-    0 2px 6px rgb(0 0 0 / 18%);
-  --elev-2:
-    inset 0 1px 0 rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 30%),
-    0 4px 10px -2px rgb(0 0 0 / 30%);
-  --elev-3:
-    inset 0 1px 0 rgb(255 255 255 / 9%), 0 2px 4px rgb(0 0 0 / 32%),
-    0 10px 24px -6px rgb(0 0 0 / 36%), 0 26px 52px -14px rgb(0 0 0 / 44%);
-  --elev-4:
-    inset 0 1px 0 rgb(255 255 255 / 10%), 0 2px 6px rgb(0 0 0 / 30%),
-    0 18px 40px -10px rgb(0 0 0 / 40%), 0 48px 96px -20px rgb(0 0 0 / 52%);
-  --shadow-surface: var(--elev-1);
-  --shadow-control: var(--elev-2);
-  --shadow-primary:
-    0 1px 2px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 16%);
-  --shadow-popover: var(--elev-3);
-  --shadow-glass:
-    inset 0 1px 0 rgb(255 255 255 / 16%),
-    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 2px 10px -2px rgb(0 0 0 / 48%),
-    0 1px 2px rgb(0 0 0 / 32%);
-  --shadow-glass-popover:
-    inset 0 1px 0 rgb(255 255 255 / 16%), inset 0 0 0 1px rgb(255 255 255 / 9%),
-    0 14px 32px -8px rgb(0 0 0 / 58%), 0 2px 8px rgb(0 0 0 / 34%);
-  --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
-  --shadow-float: var(--elev-4);
-  --shadow-fab: var(--elev-3);
-  --shadow-drag:
-    0 8px 20px -4px rgb(0 0 0 / 48%), 0 28px 60px -10px rgb(0 0 0 / 68%);
-  /* The first elevation step already draws the dark card's own lit top edge,
-     so the resting surface reuses it rather than stacking a second highlight. */
-  --surface-edge: var(--shadow-surface);
+  /* Dark mode keeps the same flat, shadow-free system: raised layers read as
+     lit through their lighter tonal fill and hairline border alone. */
+  --elev-1: none;
+  --elev-2: none;
+  --elev-3: none;
+  --elev-4: none;
+  --shadow-surface: none;
+  --shadow-control: none;
+  --shadow-primary: none;
+  --shadow-popover: none;
+  --shadow-glass: none;
+  --shadow-glass-popover: none;
+  --shadow-drawer: none;
+  --shadow-float: none;
+  --shadow-fab: none;
+  --shadow-drag: none;
+  --surface-edge: none;
 }
 
 :root,
@@ -972,28 +928,19 @@
   }
 }
 
-/* Phone glass and float elevation. Floating navigation chrome and popovers use
-   tighter frosted glass (6px and 8px with 200% saturation) and lower surface
-   opacity from `:root` and `.dark` so scrolling text and controls visibly glide
-   through the glass while staying crisp, and modal overlays keep a 10px
-   background blur. Phone also tightens `--shadow-float` to two short layers to
-   cut mobile GPU fill-rate on sheets and dialogs. These tokens sit before every
-   reduced transparency, Solid surfaces, High and Maximum contrast, OS high
-   contrast and forced-colors block below, so each of those still replaces them
-   with an opaque surface and no blur. */
+/* Phone glass. Floating navigation chrome and popovers use tighter frosted
+   glass (6px and 8px with 200% saturation) and lower surface opacity from
+   `:root` and `.dark` so scrolling text and controls visibly glide through the
+   glass while staying crisp, and modal overlays keep a 10px background blur.
+   These tokens sit before every reduced transparency, Solid surfaces, High and
+   Maximum contrast, OS high contrast and forced-colors block below, so each of
+   those still replaces them with an opaque surface and no blur. */
 @media (width < 768px) {
   :root,
   [data-skin] {
     --overlay-backdrop-filter: blur(10px) saturate(135%);
     --popover-backdrop-filter: blur(8px) saturate(200%);
     --navigation-control-backdrop-filter: blur(16px) saturate(150%);
-    --shadow-float:
-      0 12px 28px -6px rgb(15 23 42 / 18%), 0 2px 8px rgb(15 23 42 / 8%);
-  }
-  .dark,
-  .dark [data-skin] {
-    --shadow-float:
-      0 14px 32px -6px rgb(0 0 0 / 58%), 0 2px 10px rgb(0 0 0 / 36%);
   }
 }
 
@@ -1134,298 +1081,6 @@
 @utility touch-44 {
   min-height: var(--touch-min);
   min-width: var(--touch-min);
-}
-
-/* ── Scroll edge fades ─────────────────────────────────────────────────────
-   Add `.scroll-edge-fade-x` or `.scroll-edge-fade-y` to a scroll container
-   that cuts its own content off at an edge. The class feathers only the edges
-   that still hold content: none at the start, none at the end, none on either
-   end when the content fits, and both in the middle. A mask fades paint only,
-   so it never covers a pointer, changes layout or clips a control's hit area.
-
-   The fade rides a CSS scroll-driven animation: two timelines on the one
-   element move `--scroll-fade-start` and `--scroll-fade-end` in step with the
-   real scroll offset, and the gradient reads them. The start band grows over
-   the first `--scroll-fade-travel` of travel; the end band shrinks over the
-   last. With no overflow the timeline is inactive, both properties keep their
-   `0px` and the gradient stays opaque end to end. A resize, a new child, a
-   snap or a layout switch changes the scroll range, so the bands follow with
-   no scroll listener, no geometry read and no frame written by JavaScript.
-   `scroll-padding` matches the band, so a control the browser scrolls into
-   view, such as a tabbed-to chip, lands clear of the fade. A container that
-   already keeps room at a block edge, such as a sheet holding the phone
-   keyboard's padding, states that room in `--scroll-fade-inset-block-start`
-   or `--scroll-fade-inset-block-end`; the fade then keeps whichever of the
-   band and that inset is larger at that edge, so keyboard focus stays clear
-   of both.
-
-   A browser without scroll-driven animations keeps the plain clip: the mask
-   lives behind `@supports`, so nothing fades and nothing changes. Forced
-   colors and a stronger contrast preference drop the mask too, because cut
-   content there keeps its system ink and its own edge. Reduced motion keeps
-   the fade: it is a position readout that tracks the finger, not a timed
-   animation, so the global reset is answered below the way the table header
-   answers it.
-
-   Add `.scroll-edge-fade-trailing` where the leading edge is already owned,
-   such as a register table's pinned identity column and its shade: the same
-   recipe then feathers the end edge alone and leaves the start edge opaque.
-
-   The native scrollbar is part of what a mask paints, so the strip it
-   occupies stays opaque: the fade stops at the scrollbar instead of
-   feathering the thumb a reader reaches for. The companion pass in
-   `scroll-edge-fades.ts` measures that strip when the component that owns the
-   container hands it over, through `useScrollEdgeFade` with its own ref or
-   through `useScrollEdgeFadeRef` where a callback ref already reaches the
-   node, so a platform with overlay scrollbars keeps `0px` and the fade
-   reaches the edge.
-
-   One axis per container, because both classes write the same two properties.
-   A sticky header or footer inside the scroller is masked with the content,
-   so a vertical scroller that pins chrome at its own edge either keeps the
-   plain clip or moves the scrolling part into a wrapper of its own. A
-   container that draws a keyboard ring at its own edge stands the mask down
-   on `:focus-visible`, because the ring is part of what the mask paints. */
-@property --scroll-fade-start {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --scroll-fade-end {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --scroll-fade-scrollbar-inline {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --scroll-fade-scrollbar-block {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-/* The room a container already keeps at a block edge, such as a sheet holding
-   the phone keyboard's padding. The fade reads it as a floor for its own
-   scroll padding, so the larger length wins and a focused control clears both.
-   Registered without inheritance, so a nested scroller never reads its
-   parent's inset. */
-@property --scroll-fade-inset-block-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --scroll-fade-inset-block-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-.scroll-edge-fade-x,
-.scroll-edge-fade-y {
-  /* The size and travel read their defaults at the point of use, so a
-     container's own rule wins whatever order the stylesheets load in. */
-  --scroll-fade-start: 0px;
-  --scroll-fade-end: 0px;
-}
-
-@supports (animation-timeline: scroll()) {
-  .scroll-edge-fade-x,
-  .scroll-edge-fade-y {
-    mask-repeat: no-repeat;
-    animation-name: scroll-fade-start, scroll-fade-end;
-    animation-duration: auto;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(self inline), scroll(self inline);
-    /* Half the scroll range caps the travel, so a short list that scrolls
-       less than twice the travel still reaches both bands in full instead of
-       leaving one partly faded at the start or end. */
-    animation-range:
-      0 min(var(--scroll-fade-travel, 32px), 50%),
-      calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100%;
-  }
-
-  /* The band gradient sits over an opaque strip that covers the native
-     scrollbar footprint, so the fade never feathers the thumb. A zero strip
-     paints nothing and the mask runs edge to edge. */
-  .scroll-edge-fade-x {
-    scroll-padding-inline: var(--scroll-fade-size, 20px);
-    mask-image:
-      linear-gradient(
-        to right,
-        transparent 0,
-        black var(--scroll-fade-start),
-        black calc(100% - var(--scroll-fade-end)),
-        transparent 100%
-      ),
-      linear-gradient(black, black);
-    mask-size:
-      100% calc(100% - var(--scroll-fade-scrollbar-block, 0px)),
-      100% var(--scroll-fade-scrollbar-block, 0px);
-    mask-position:
-      0 0,
-      0 100%;
-  }
-
-  .scroll-edge-fade-y {
-    /* A floor, never a replacement: a scroller that already keeps room at a
-       block edge states it in `--scroll-fade-inset-block-*`, and the larger of
-       that inset and the band wins. This rule is unlayered, so it outranks a
-       component's own `scroll-padding` in the components layer; reading the
-       inset here is what keeps a sheet's keyboard padding alive. */
-    scroll-padding-block-start: max(
-      var(--scroll-fade-size, 20px),
-      var(--scroll-fade-inset-block-start, 0px)
-    );
-    scroll-padding-block-end: max(
-      var(--scroll-fade-size, 20px),
-      var(--scroll-fade-inset-block-end, 0px)
-    );
-    mask-image:
-      linear-gradient(
-        to bottom,
-        transparent 0,
-        black var(--scroll-fade-start),
-        black calc(100% - var(--scroll-fade-end)),
-        transparent 100%
-      ),
-      linear-gradient(black, black);
-    mask-size:
-      calc(100% - var(--scroll-fade-scrollbar-inline, 0px)) 100%,
-      var(--scroll-fade-scrollbar-inline, 0px) 100%;
-    mask-position:
-      0 0,
-      100% 0;
-    animation-timeline: scroll(self block), scroll(self block);
-  }
-
-  /* The leading edge is already owned, so only the end edge feathers. One
-     animation drives that band: the start band never grows, and leaving
-     `--scroll-fade-start` at zero keeps the trailing contract honest for any
-     container that reads it. */
-  .scroll-edge-fade-x.scroll-edge-fade-trailing {
-    animation-name: scroll-fade-end;
-    animation-timeline: scroll(self inline);
-    animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100%;
-    mask-image:
-      linear-gradient(
-        to right,
-        black 0,
-        black calc(100% - var(--scroll-fade-end)),
-        transparent 100%
-      ),
-      linear-gradient(black, black);
-  }
-
-  .scroll-edge-fade-y.scroll-edge-fade-trailing {
-    animation-name: scroll-fade-end;
-    animation-timeline: scroll(self block);
-    animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100%;
-    mask-image:
-      linear-gradient(
-        to bottom,
-        black 0,
-        black calc(100% - var(--scroll-fade-end)),
-        transparent 100%
-      ),
-      linear-gradient(black, black);
-  }
-}
-
-@keyframes scroll-fade-start {
-  from {
-    --scroll-fade-start: 0px;
-  }
-  to {
-    --scroll-fade-start: var(--scroll-fade-size, 20px);
-  }
-}
-
-@keyframes scroll-fade-end {
-  from {
-    --scroll-fade-end: var(--scroll-fade-size, 20px);
-  }
-  to {
-    --scroll-fade-end: 0px;
-  }
-}
-
-/* The companion pass marks a container that has nothing left to scroll. It
-   reaches the container its own component mounts: `useScrollEdgeFade` takes
-   the ref that component already holds, and `useScrollEdgeFadeRef` chains onto
-   a callback ref, so a popup's viewport attaches on mount and releases on
-   unmount. A scroll timeline cannot say that state after a container that
-   overflowed shrinks to fit, so the mask stands down here and starts fresh if
-   the content grows past the box again. The attribute also keeps a mask layer
-   off a row that never scrolled. */
-.scroll-edge-fade-x[data-scroll-fade="none"],
-.scroll-edge-fade-y[data-scroll-fade="none"] {
-  mask-image: none !important;
-  animation: none !important;
-}
-
-/* A mask feathers everything the box paints, including a focus ring drawn on
-   this box or on a control inside it. A keyboard ring reaches outside its
-   control, and the row can rest anywhere the reader leaves it, so no band
-   width can promise the ring stays whole. While a `:focus-visible` control
-   sits inside the container, the mask stands down and every ring paints on the
-   plain clip; the fade returns when focus leaves. */
-:is(.scroll-edge-fade-x, .scroll-edge-fade-y):focus-visible,
-:is(.scroll-edge-fade-x, .scroll-edge-fade-y):has(:focus-visible) {
-  mask-image: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  @supports (animation-timeline: scroll()) {
-    .scroll-edge-fade-x,
-    .scroll-edge-fade-y {
-      animation-name: scroll-fade-start, scroll-fade-end !important;
-      animation-duration: auto !important;
-      animation-timing-function: linear !important;
-      animation-fill-mode: both !important;
-      animation-timeline: scroll(self inline), scroll(self inline) !important;
-      animation-range:
-        0 min(var(--scroll-fade-travel, 32px), 50%),
-        calc(100% - min(var(--scroll-fade-travel, 32px), 50%)) 100% !important;
-    }
-    .scroll-edge-fade-y {
-      animation-timeline: scroll(self block), scroll(self block) !important;
-    }
-    /* A trailing container still runs one band under reduced motion. */
-    .scroll-edge-fade-x.scroll-edge-fade-trailing {
-      animation-name: scroll-fade-end !important;
-      animation-timeline: scroll(self inline) !important;
-      animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%))
-        100% !important;
-    }
-    .scroll-edge-fade-y.scroll-edge-fade-trailing {
-      animation-name: scroll-fade-end !important;
-      animation-timeline: scroll(self block) !important;
-      animation-range: calc(100% - min(var(--scroll-fade-travel, 32px), 50%))
-        100% !important;
-    }
-  }
-}
-
-/* A fancier contrast mode wants its own edges, so the fade stands down. This
-   block follows the reduced-motion restore, so a user who asks for both keeps
-   the plain edge instead of an unanimated mask. */
-@media (forced-colors: active), (prefers-contrast: more) {
-  .scroll-edge-fade-x,
-  .scroll-edge-fade-y {
-    mask-image: none !important;
-    animation: none !important;
-  }
-}
-
-/* The app's stronger contrast steps keep the same crisp cut: a translucent
-   edge is decoration, and these settings trade it for the plain edge. */
-:root:is([data-contrast="high"], [data-contrast="max"])
-  :is(.scroll-edge-fade-x, .scroll-edge-fade-y) {
-  mask-image: none !important;
-  animation: none !important;
 }
 
 @layer base {
@@ -1652,8 +1307,8 @@
 
 @layer components {
   /* One flat in-page surface for grouped facts, panels and option lists.
-     Padding matches screen notices so stacked blocks line up. The surface edge
-     is the dark skins' faint top highlight; light mode draws nothing. */
+     Padding matches screen notices so stacked blocks line up. The surface
+     reads through its hairline border alone, with no shadow. */
   .ui-surface {
     min-width: 0;
     padding: var(--surface-padding) var(--space-grid);
@@ -1661,7 +1316,6 @@
     border-radius: var(--radius-surface);
     background: var(--card);
     background-clip: padding-box;
-    box-shadow: var(--surface-edge);
   }
 }
 
@@ -1716,7 +1370,6 @@
       transparent
     );
     background-clip: padding-box;
-    box-shadow: var(--shadow-glass-popover);
   }
 }
 
@@ -1815,17 +1468,11 @@
     opacity: 0.45;
   }
 }
-/* Reduced motion removes decoration, never information: no sheen, no morph, no
-   slide and no press depth. Focus rings still paint on the same frame because
-   they are an outline change, not a transition, and the load indicators below
-   keep their calm pulse so a working page never reads as frozen. */
+/* Reduced motion removes decoration, never information: no sheen, no morph and
+   no slide. Focus rings still paint on the same frame because they are an
+   outline change, not a transition, and the load indicators below keep their
+   calm pulse so a working page never reads as frozen. */
 @media (prefers-reduced-motion: reduce) {
-  :root {
-    /* A press that scales is decoration too, so the primitives that read these
-       two land on their resting size without a second media query. */
-    --press-scale: 1;
-    --press-scale-subtle: 1;
-  }
   *,
   *::before,
   *::after {
@@ -1890,8 +1537,6 @@
     --control-border-hover: var(--input-hover);
     --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
     --phone-bar-surface: var(--background);
-    --shadow-glass: var(--shadow-control);
-    --shadow-glass-popover: var(--shadow-popover);
   }
   .dark,
   .dark [data-skin],
@@ -2217,11 +1862,6 @@
   --popover-backdrop-filter: none;
   --overlay-popover-tint: 100%;
   --overlay-scrim: var(--overlay-scrim-solid);
-  --shadow-glass: var(--shadow-control);
-  --shadow-glass-popover: var(--shadow-popover);
-  /* The dark surface edge is depth decoration, not information: these
-     settings keep every card one flat fill with its own edge. */
-  --surface-edge: none;
 }
 :root.dark:is(
     [data-solid-surfaces="true"],
@@ -2290,17 +1930,6 @@
   }
   :root:not([data-contrast="max"]) {
     --status-edge-mix: 70%;
-  }
-}
-/* OS high contrast and forced colors flatten the dark surface edge too, in
-   the same scopes the dark palette is set on. */
-@media (prefers-contrast: more), (forced-colors: active) {
-  :root,
-  [data-skin],
-  .dark,
-  .dark [data-skin],
-  [data-mode-preview][data-skin] {
-    --surface-edge: none;
   }
 }
 @media print {

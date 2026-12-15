@@ -4,12 +4,12 @@ import { cn } from "@/ui/lib/utils";
 import "./primitives.css";
 
 const buttonVariants = cva(
-  "ui-button group/button inline-flex max-w-full shrink-0 items-center justify-center border border-transparent bg-clip-padding text-center text-(length:--text-body) leading-snug font-medium whitespace-normal outline-none select-none disabled:pointer-events-none disabled:opacity-45 disabled:shadow-none aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
+  "ui-button group/button inline-flex max-w-full shrink-0 items-center justify-center border border-transparent bg-clip-padding text-center text-(length:--text-body) leading-snug font-medium whitespace-normal outline-none select-none disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-(--shadow-primary) hover:bg-(--primary-hover) active:bg-(--primary-active) active:shadow-none",
+          "bg-primary text-primary-foreground hover:bg-(--primary-hover) active:bg-(--primary-active)",
         outline:
           "border-input bg-card text-foreground hover:border-(--input-hover) hover:bg-(--surface-hover) active:border-(--input-hover) active:bg-(--surface-active) aria-expanded:bg-(--surface-active)",
         secondary:
@@ -21,7 +21,7 @@ const buttonVariants = cva(
         "destructive-outline":
           "border-(--destructive-edge) bg-card text-destructive hover:border-(--destructive-edge-hover) hover:bg-(--destructive-soft) active:border-(--destructive-edge-hover) active:bg-(--destructive-hover) aria-expanded:bg-(--destructive-soft)",
         "destructive-solid":
-          "bg-destructive text-(--destructive-foreground) shadow-(--shadow-control) hover:bg-(--destructive-solid-hover) active:bg-(--destructive-solid-active) active:shadow-none",
+          "bg-destructive text-(--destructive-foreground) hover:bg-(--destructive-solid-hover) active:bg-(--destructive-solid-active)",
         link: "text-primary underline-offset-4 hover:underline active:opacity-75",
       },
       size: {
@@ -44,7 +44,7 @@ const buttonVariants = cva(
     compoundVariants: [
       {
         variant: "link",
-        className: "min-h-0 px-0 py-0 shadow-none",
+        className: "min-h-0 px-0 py-0",
       },
     ],
     defaultVariants: {

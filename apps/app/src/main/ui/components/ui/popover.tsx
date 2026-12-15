@@ -54,7 +54,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "ui-popover z-(--z-popover) flex w-72 origin-(--transform-origin) flex-col gap-(--popover-padding) rounded-(--radius-surface) border border-border bg-popover p-(--popover-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-popover) outline-hidden [--popover-padding:var(--surface-padding)]",
+            "ui-popover z-(--z-popover) flex w-72 origin-(--transform-origin) flex-col gap-(--popover-padding) rounded-(--radius-surface) border border-border bg-popover p-(--popover-padding) text-(length:--text-body) text-popover-foreground outline-hidden [--popover-padding:var(--surface-padding)]",
             className,
           )}
           {...props}

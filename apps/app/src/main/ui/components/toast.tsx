@@ -360,6 +360,8 @@ export const Toaster = memo(function Toaster() {
   const [touched, setTouched] = useState(0);
   const regionRef = useRef<HTMLElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  const stackBounds = useRef<DOMRect | null>(null);
+  const lastMotionKey = useRef<string | null>(null);
   const slots = useRef(new Map<ToastId, HTMLLIElement>());
   const tops = useRef(new Map<ToastId, number>());
   const tiers = useRef(new Map<ToastId, Tier>());
@@ -387,6 +389,23 @@ export const Toaster = memo(function Toaster() {
   const expanded =
     hasDeck && !foldedByUser && (docked ? pinned : hover || focus || pinned);
   const placed = place(items, expanded, limit);
+  const motionKey = JSON.stringify([
+    expanded,
+    docked,
+    reduced,
+    placed.map(({ notice, tier, level }) => [
+      notice.id,
+      tier,
+      level,
+      notice.closing,
+      notice.kind,
+      notice.count,
+      notice.title,
+      notice.description ?? "",
+      notice.action?.label ?? "",
+      notice.secondaryAction?.label ?? "",
+    ]),
+  ]);
   const hiddenCount = Math.max(live.length - limit, 0);
   const hiddenErrors = [...live]
     .reverse()
@@ -421,16 +440,34 @@ export const Toaster = memo(function Toaster() {
   );
   // The stack's cards pass the pointer through to the page, so a mouse never
   // enters them and `pointerenter` never arrives. The same hold is read from
-  // the window against the stack's own box, which is the one thing a
+  // the window against the stack's cached box, which is the one thing a
   // pass-through notice still knows about the pointer.
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    if (!stack) {
+      stackBounds.current = null;
+      return;
+    }
+    const update = () => {
+      stackBounds.current = stack.getBoundingClientRect();
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stack);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      stackBounds.current = null;
+    };
+  }, [items, expanded, docked]);
   useEffect(() => {
     if (items.length === 0) return;
     const over = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return false;
       if (performance.now() - lastTouchEndRef.current < 600) return false;
-      const stack = stackRef.current;
-      if (!stack) return false;
-      const rect = stack.getBoundingClientRect();
+      const rect = stackBounds.current;
+      if (!rect) return false;
       return (
         event.clientX >= rect.left &&
         event.clientX <= rect.right &&
@@ -511,10 +548,16 @@ export const Toaster = memo(function Toaster() {
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!stack) {
+      lastMotionKey.current = null;
       tops.current.clear();
       tiers.current.clear();
       return;
     }
+    // Pausing, hovering without opening the deck, or tapping the footer can
+    // re-render the stack without moving any slot. Skip the layout reads and
+    // animations unless the placed slots or stack shape actually changed.
+    if (lastMotionKey.current === motionKey) return;
+    lastMotionKey.current = motionKey;
     // A notice's in-place crossfade survives reduced motion, one of the few
     // survivors design.md names, so these read the crossfade timing; every
     // slide and flip beside it stays behind the `reduced` checks below.

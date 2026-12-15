@@ -1,53 +1,37 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
 /**
- * Menu and popover lists take the shared scroll edge fade through an inner
+ * Menu and popover lists keep their own scroll containment through an inner
  * viewport ([primitives.css](../src/main/ui/components/ui/primitives.css),
- * `.ui-popup-scroll`). A popup paints its own fill, glass, radius and shadow,
- * so the mask never rides the popup itself: it would feather that surface and
- * drop the blur of a glass child such as the option search. These checks read
- * the popup and the viewport on a real cut-off list, then the phone sheet,
- * which keeps its body as the only scroller.
+ * `.ui-popup-scroll`). A popup paints its own fill and glass, so the viewport
+ * is the one scroller and the popup itself only clips. No popup or viewport
+ * paints a vignette mask or a drop shadow any more; these checks read both on
+ * a real cut-off list, then the phone sheet, which keeps its body as the only
+ * scroller.
  */
 
-type FadeState = {
-  start: number;
-  end: number;
+type EdgeState = {
   mask: string;
-  marker: string | null;
+  shadow: string;
   overflow: number;
   scroll: number;
 };
 
-async function fadeOf(locator: Locator): Promise<FadeState> {
+async function edgeOf(locator: Locator): Promise<EdgeState> {
   return locator.evaluate((element) => {
     const node = element as HTMLElement;
     const style = getComputedStyle(node);
-    const length = (name: string) =>
-      Number.parseFloat(style.getPropertyValue(name)) || 0;
     return {
-      start: length("--scroll-fade-start"),
-      end: length("--scroll-fade-end"),
       mask: style.maskImage,
-      marker: node.getAttribute("data-scroll-fade"),
+      shadow: style.boxShadow,
       overflow: node.scrollHeight - node.clientHeight,
       scroll: node.scrollTop,
     };
   });
 }
 
-/** Waits for the scroll-driven animation to paint a frame at the new offset. */
-async function settle(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
-}
-
-test("a cut-off select list fades inside the popup and never fades its glass", async ({
+test("a cut-off select list scrolls inside the popup with no fade or shadow", async ({
   page,
   isMobile,
 }) => {
@@ -67,7 +51,7 @@ test("a cut-off select list fades inside the popup and never fades its glass", a
   // The popup keeps the whole surface and does no scrolling of its own.
   await expect(popup).toHaveCSS("overflow-y", "hidden");
   await expect(popup).toHaveCSS("mask-image", "none");
-  await expect(popup).toHaveCSS("box-shadow", /rgba?\(/);
+  await expect(popup).toHaveCSS("box-shadow", "none");
   await expect(popup).toHaveCSS("backdrop-filter", /blur\(/);
   expect(
     await popup.evaluate(
@@ -77,23 +61,17 @@ test("a cut-off select list fades inside the popup and never fades its glass", a
     "the popup itself holds no overflow",
   ).toBeLessThanOrEqual(1);
   await expect(search).toHaveCSS("mask-image", "none");
+  await expect(search).toHaveCSS("box-shadow", "none");
 
-  // The list owns the scroll, so the fade feathers rows only.
+  // The list owns the scroll, and paints no mask or shadow of its own.
   await expect(list).toHaveClass(/ui-popup-scroll/);
-  await expect(list).toHaveClass(/scroll-edge-fade-y/);
+  await expect(list).not.toHaveClass(/scroll-edge-fade/);
   await expect
-    .poll(async () => (await fadeOf(list)).overflow)
+    .poll(async () => (await edgeOf(list)).overflow)
     .toBeGreaterThan(0);
-  const start = await fadeOf(list);
-  expect(start.start, "no start band at the start").toBe(0);
-  expect(start.end, "the cut end keeps its band").toBeGreaterThan(0);
-  expect(start.mask, "the list paints the shared mask").toContain(
-    "linear-gradient",
-  );
-  expect(
-    start.marker,
-    "an overflowing list is not marked as fitted",
-  ).toBeNull();
+  const start = await edgeOf(list);
+  expect(start.mask, "the list paints no mask").toBe("none");
+  expect(start.shadow, "the list casts no drop shadow").toBe("none");
 
   // The search field stays where it was while the rows move under it.
   const searchTop = await search.evaluate(
@@ -102,10 +80,10 @@ test("a cut-off select list fades inside the popup and never fades its glass", a
   await list.evaluate((node) => {
     (node as HTMLElement).scrollTop = (node as HTMLElement).scrollHeight;
   });
-  await settle(page);
-  const end = await fadeOf(list);
-  expect(end.start, "the start band fills in at the end").toBeGreaterThan(0);
-  expect(end.end, "nothing hides past the last row").toBe(0);
+  const end = await edgeOf(list);
+  expect(end.scroll, "the rows really scrolled").toBeGreaterThan(0);
+  expect(end.mask, "the scrolled list still paints no mask").toBe("none");
+  expect(end.shadow, "the scrolled list still casts no shadow").toBe("none");
   expect(
     await search.evaluate((node) => node.getBoundingClientRect().top),
     "the search stays pinned above the rows",
@@ -116,7 +94,7 @@ test("a cut-off select list fades inside the popup and never fades its glass", a
   ).toBe(0);
 });
 
-test("the filter popover feathers its panel and holds its title", async ({
+test("the filter popover clips its panel and keeps its title flat", async ({
   page,
   isMobile,
 }) => {
@@ -141,16 +119,16 @@ test("the filter popover feathers its panel and holds its title", async ({
   await expect(viewport.locator('[data-slot="popover-title"]')).toHaveCount(0);
   await expect(popover).toHaveCSS("overflow-y", "hidden");
   await expect(popover).toHaveCSS("mask-image", "none");
-  await expect(popover).toHaveCSS("box-shadow", /rgba?\(/);
+  await expect(popover).toHaveCSS("box-shadow", "none");
   await expect(popover).toHaveCSS("backdrop-filter", /blur\(/);
 
-  await expect(viewport).toHaveClass(/scroll-edge-fade-y/);
+  await expect(viewport).not.toHaveClass(/scroll-edge-fade/);
   await expect
-    .poll(async () => (await fadeOf(viewport)).overflow)
+    .poll(async () => (await edgeOf(viewport)).overflow)
     .toBeGreaterThan(0);
-  const start = await fadeOf(viewport);
-  expect(start.start, "no start band at the start").toBe(0);
-  expect(start.end, "the cut end keeps its band").toBeGreaterThan(0);
+  const start = await edgeOf(viewport);
+  expect(start.mask, "the viewport paints no mask").toBe("none");
+  expect(start.shadow, "the viewport casts no drop shadow").toBe("none");
 
   const titleTop = await popover
     .locator('[data-slot="popover-title"]')
@@ -158,10 +136,9 @@ test("the filter popover feathers its panel and holds its title", async ({
   await viewport.evaluate((node) => {
     (node as HTMLElement).scrollTop = (node as HTMLElement).scrollHeight;
   });
-  await settle(page);
-  const end = await fadeOf(viewport);
-  expect(end.start, "the start band fills in at the end").toBeGreaterThan(0);
-  expect(end.end, "nothing hides past the last row").toBe(0);
+  const end = await edgeOf(viewport);
+  expect(end.scroll, "the filter rows really scrolled").toBeGreaterThan(0);
+  expect(end.mask, "the scrolled viewport still paints no mask").toBe("none");
   expect(
     await popover
       .locator('[data-slot="popover-title"]')
@@ -185,14 +162,18 @@ test("the phone option sheet keeps the sheet body as its only scroller", async (
   const list = page.locator('[role="listbox"]:visible').first();
   await expect(list).toBeVisible();
   // The sheet body scrolls, so the list stays a plain column: no second
-  // scroller and no mask inside a sheet that already feathers its own edge.
+  // scroller and no mask inside a sheet.
   await expect(list).not.toHaveClass(/ui-popup-scroll/);
-  await expect(list).not.toHaveClass(/scroll-edge-fade-y/);
+  await expect(list).not.toHaveClass(/scroll-edge-fade/);
+  await expect(list).toHaveCSS("mask-image", "none");
+  await expect(list).toHaveCSS("box-shadow", "none");
   const body = page.locator(".ui-field-sheet-scroll:visible").first();
-  await expect(body).toHaveClass(/scroll-edge-fade-y/);
+  await expect(body).not.toHaveClass(/scroll-edge-fade/);
+  await expect(body).toHaveCSS("mask-image", "none");
+  await expect(body).toHaveCSS("box-shadow", "none");
 });
 
-test("the calendar popover feathers its grid instead of its own surface", async ({
+test("the calendar popover keeps its grid scrolling with no fade or shadow", async ({
   page,
   isMobile,
 }) => {
@@ -218,20 +199,22 @@ test("the calendar popover feathers its grid instead of its own surface", async 
   await expect(viewport).toBeVisible();
   await expect(popover).toHaveCSS("overflow-y", "hidden");
   await expect(popover).toHaveCSS("mask-image", "none");
+  await expect(popover).toHaveCSS("box-shadow", "none");
   await expect(popover).toHaveCSS("backdrop-filter", /blur\(/);
   await expect(viewport).toHaveCSS("scrollbar-width", "thin");
 
   await expect
-    .poll(async () => (await fadeOf(viewport)).overflow)
+    .poll(async () => (await edgeOf(viewport)).overflow)
     .toBeGreaterThan(0);
-  const start = await fadeOf(viewport);
-  expect(start.start, "no start band at the start").toBe(0);
-  expect(start.end, "the cut end keeps its band").toBeGreaterThan(0);
+  const start = await edgeOf(viewport);
+  expect(start.mask, "the calendar viewport paints no mask").toBe("none");
+  expect(start.shadow, "the calendar viewport casts no shadow").toBe("none");
 
   await viewport.evaluate((node) => {
     (node as HTMLElement).scrollTop = 40;
   });
-  await settle(page);
-  const end = await fadeOf(viewport);
-  expect(end.start, "the start band fills in at the end").toBeGreaterThan(0);
+  const end = await edgeOf(viewport);
+  expect(end.scroll, "the grid really scrolled").toBeGreaterThan(0);
+  expect(end.mask, "the scrolled grid still paints no mask").toBe("none");
+  expect(end.shadow, "the scrolled grid still casts no shadow").toBe("none");
 });

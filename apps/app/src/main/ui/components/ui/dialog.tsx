@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   SheetHostContext,
@@ -99,10 +98,6 @@ function DialogContent({
   const phone = useFormFactor();
   const wide = useWideLayout();
   const sheet = phone && presentation === "form";
-  // The choice list scrolls inside the island, so it states its own edge
-  // fade while the popup keeps its own surface and motion.
-  const choiceScrollRef = React.useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(choiceScrollRef);
   // The island chrome follows the held presentation, but its motion cannot:
   // the CSS moves this popup to the bottom edge at 768px whether or not a
   // save is pending, so the travel marker reads the layout painted now.
@@ -180,8 +175,8 @@ function DialogContent({
           presentation === "fullscreen"
             ? "ui-dialog ui-fullscreen-dialog fixed z-(--z-overlay) flex flex-col overflow-hidden bg-background text-foreground outline-none"
             : presentation === "form"
-              ? "ui-dialog ui-form-dialog fixed z-(--z-overlay) flex flex-col gap-(--overlay-padding) overflow-hidden rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
-              : "ui-dialog fixed top-[calc(50%+(max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))/2)] left-[calc(50%+(var(--safe-area-inset-left)-var(--safe-area-inset-right))/2)] z-(--z-overlay) grid w-[calc(100%-var(--space-8)-var(--safe-area-inset-left)-var(--safe-area-inset-right))] max-w-md max-h-[calc(100dvh-var(--space-8)-max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))] -translate-x-1/2 -translate-y-1/2 gap-(--overlay-padding) overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
+              ? "ui-dialog ui-form-dialog fixed z-(--z-overlay) flex flex-col gap-(--overlay-padding) overflow-hidden rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground outline-none"
+              : "ui-dialog fixed top-[calc(50%+(max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))/2)] left-[calc(50%+(var(--safe-area-inset-left)-var(--safe-area-inset-right))/2)] z-(--z-overlay) grid w-[calc(100%-var(--space-8)-var(--safe-area-inset-left)-var(--safe-area-inset-right))] max-w-md max-h-[calc(100dvh-var(--space-8)-max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))] -translate-x-1/2 -translate-y-1/2 gap-(--overlay-padding) overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground outline-none",
           className,
         )}
         {...props}
@@ -241,10 +236,7 @@ function DialogContent({
                     chevron: true,
                   }}
                 />
-                <div
-                  ref={choiceScrollRef}
-                  className="ui-form-sheet-choice-scroll scroll-edge-fade-y"
-                >
+                <div className="ui-form-sheet-choice-scroll">
                   <div ref={slot} />
                 </div>
               </div>

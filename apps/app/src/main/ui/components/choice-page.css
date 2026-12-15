@@ -157,7 +157,6 @@
   background: var(--primary);
   color: var(--primary-foreground);
   font-weight: 500;
-  box-shadow: var(--shadow-primary);
 }
 @media (hover: hover) {
   .search-chips button[aria-pressed="true"]:hover {
@@ -384,11 +383,9 @@
 }
 
 /* The pane is the palette's one scroller, and its own end is the edge that cuts
-   a result in half mid-word: it feathers that edge over the same 20px band the
-   rest of the app uses, so a row dissolves into the footer instead of showing
-   its letters sliced through the middle. */
+   a result in half mid-word: it clips cleanly at that edge, so a row ends at the
+   footer instead of showing its letters sliced through the middle. */
 .page-launcher .search-results-pane {
-  --scroll-fade-size: 20px;
   flex: 1 1 auto;
   min-height: min(calc(var(--row-h-data) * 3), 40dvh);
   overflow-y: auto;

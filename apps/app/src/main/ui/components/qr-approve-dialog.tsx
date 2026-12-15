@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 
 import { CodeEntryForm } from "@/ui/components/code-entry-form";
 import { BackButton } from "@/ui/components/icon-button";
@@ -23,9 +22,6 @@ export function QrApproveDialog({
   const phone = useFormFactor();
   const busyRef = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  // The approval form is the dialog's one scroller on a short window.
-  const approvalRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(approvalRef);
   const [busy, setBusy] = useState(false);
   const [subStep, setSubStep] = useState(false);
   const [ready, setReady] = useState(false);
@@ -108,10 +104,7 @@ export function QrApproveDialog({
             />
           </DialogHeader>
         )}
-        <div
-          ref={approvalRef}
-          className="device-approval-body scroll-edge-fade-y"
-        >
+        <div className="device-approval-body">
           <CodeEntryForm
             key={formKey}
             formId={formId}

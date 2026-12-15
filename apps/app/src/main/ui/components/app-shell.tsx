@@ -66,7 +66,6 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -295,28 +294,15 @@ function CalculatorSidebarButton({
 const Navigation = memo(function Navigation({
   onNavigate,
   id,
-  scrollFade = false,
   collapsed = false,
 }: {
   onNavigate?: () => void;
   id: string;
-  /** True on the wide sidebar, which scrolls on this element. The phone list
-   *  scrolls with the drawer body instead, and that scroller owns the fade. */
-  scrollFade?: boolean;
   /** True on the collapsed wide icon rail, where rows show tooltips. */
   collapsed?: boolean;
 }) {
-  // The column hands its own box to the shared fade pass, so a list that fits
-  // never keeps a band and the fade returns the moment it outgrows the panel.
-  const columnRef = useRef<HTMLElement>(null);
-  useScrollEdgeFade(columnRef);
   return (
-    <nav
-      ref={columnRef}
-      id={id}
-      aria-label="Main navigation"
-      className={cn("shell-navigation", scrollFade && "scroll-edge-fade-y")}
-    >
+    <nav id={id} aria-label="Main navigation" className="shell-navigation">
       {navigationSections.map((section) => (
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
@@ -823,14 +809,8 @@ function setBoolAttr(element: HTMLElement | null, name: string, on: boolean) {
 
 /** The two decorative caps that carry the phone sheet's rounded left corners. */
 const CORNER_CAP_SELECTOR = ".app-shell-corner";
-/** Swipe mirror the caps and the sheet's shadow corner read while a finger
- *  owns the slide. */
+/** Swipe mirror each corner cap reads while a finger owns the slide. */
 const CORNER_SCALE_VAR = "--drawer-corner-scale";
-/** How far the finger may travel before the column, which owns the shadow's
- *  corners, is restyled again. Each write there restyles the page below the
- *  column and repaints its sheet-sized shadow, so a drag takes a handful of
- *  steps and the shadow's corner follows in them. */
-const CORNER_SHADOW_STEP = 0.25;
 
 /** The caps under `page`, read once per swipe instead of once per frame. */
 function cornerCaps(page: HTMLElement): HTMLElement[] {
@@ -851,23 +831,8 @@ function writeCornerScale(caps: HTMLElement[], value: string) {
 }
 
 /**
- * Steps the column's own copy of the mirror, which only that element's
- * `::before` reads for the shadow's rounded corners: no non-inheriting
- * property reaches a pseudo-element, so this copy has to inherit and its write
- * stays coarse. The value is read back from the column, so a swipe that starts
- * where the last one ended still writes its first step instead of leaving the
- * stale fallback round.
- */
-function writeCornerShadow(page: HTMLElement, value: string) {
-  const current = page.style.getPropertyValue(CORNER_SCALE_VAR);
-  if (current && Math.abs(Number(value) - Number(current)) < CORNER_SHADOW_STEP)
-    return;
-  page.style.setProperty(CORNER_SCALE_VAR, value);
-}
-
-/**
- * Drops the swipe mirror, which hands the caps and the shadow back to their
- * settled tap states on the same frame.
+ * Drops the swipe mirror, which hands the caps back to their settled tap
+ * states on the same frame.
  */
 function clearCornerScale(page: HTMLElement | null) {
   if (!page) return;
@@ -875,8 +840,6 @@ function clearCornerScale(page: HTMLElement | null) {
     if (cap.style.getPropertyValue(CORNER_SCALE_VAR))
       cap.style.removeProperty(CORNER_SCALE_VAR);
   }
-  if (page.style.getPropertyValue(CORNER_SCALE_VAR))
-    page.style.removeProperty(CORNER_SCALE_VAR);
 }
 
 type DrawerPopupSyncSnapshot = {
@@ -1025,21 +988,9 @@ function PhoneWorkActionsSync({
         delete root.dataset.workActions;
         delete root.dataset.workActionsPinned;
       }
-      document.documentElement.style.removeProperty("--work-actions-h");
       return;
     }
     let bar: HTMLElement | null = null;
-    // The notice stack docks above this line and the toast region is a sibling
-    // of the shell, so the bar's measured height is published on the document
-    // root where the toast stylesheet reads it. Written only when it changes:
-    // the sync runs on every page change, resize and reveal.
-    let publishedBarHeight = "";
-    const publishBarHeight = () => {
-      const next = bar ? `${bar.offsetHeight}px` : "0px";
-      if (next === publishedBarHeight) return;
-      publishedBarHeight = next;
-      document.documentElement.style.setProperty("--work-actions-h", next);
-    };
     // One rect read per coalesced frame, and only while a bar exists: the bar
     // is sticky, so its own edge is the answer for both the docked state and
     // the bottom padding the page reserves for it.
@@ -1062,7 +1013,6 @@ function PhoneWorkActionsSync({
       // column, so the one attribute they answer to is written on the shell
       // root as well, and no ancestor `:has()` scan is needed.
       setBoolAttr(root, "data-work-actions", bar !== null);
-      publishBarHeight();
       pinnedFrame.schedule();
     };
     sync();
@@ -1087,7 +1037,6 @@ function PhoneWorkActionsSync({
       delete column.dataset.workActionsPinned;
       delete root.dataset.workActions;
       delete root.dataset.workActionsPinned;
-      document.documentElement.style.removeProperty("--work-actions-h");
     };
   }, [phone, rootRef, deferredHref, companySwitches, pageRef, scrollRef]);
   return null;
@@ -1460,10 +1409,6 @@ function Shell({
   );
   const pageRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
-  const drawerScrollRef = useRef<HTMLDivElement>(null);
-  // The drawer body is the phone's one scroll container, so it states its own
-  // fitted and scrollbar state instead of a page-wide sweep.
-  useScrollEdgeFade(drawerScrollRef);
   const swipeAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
@@ -1507,7 +1452,7 @@ function Shell({
       } else if (root.hasAttribute("data-drawer-swiping")) {
         root.removeAttribute("data-drawer-swiping");
         // The corner mirror ends with the swipe: clearing it here hands the
-        // caps and the shadow back to their tap states on the same frame.
+        // caps back to their tap states on the same frame.
         clearCornerScale(pageRef.current);
       }
     }
@@ -1912,12 +1857,11 @@ function Shell({
   // the slide: opening reports distance revealed, dismissing reports distance
   // still open. Each cap takes the value on itself, because a custom property
   // written on the shell root or on the page column restyles every element
-  // below it, which was most of the frame during a drag. The shadow's rounded
-  // corners live on the column's own `::before`, which only a property written
-  // on the column reaches, so that copy stays and follows the finger in
-  // quarter steps. The observer listens on the column itself, so an accepted
-  // step costs one further callback that finds its own value and writes
-  // nothing; `syncDrawerDom` clears the mirror when the swipe flag drops.
+  // below it, which was most of the frame during a drag, and the column no
+  // longer carries a shadow layer that would need its own copy. The observer
+  // listens on the column itself, so an accepted step costs one further
+  // callback that finds its own value and writes nothing; `syncDrawerDom`
+  // clears the mirror when the swipe flag drops.
   useEffect(() => {
     const page = pageRef.current;
     const root = rootRef.current;
@@ -1933,7 +1877,6 @@ function Shell({
       const scale = swiping === "opening" ? progress : 1 - progress;
       const value = `${Math.min(1, Math.max(0, scale))}`;
       writeCornerScale(caps, value);
-      writeCornerShadow(page, value);
     };
     const observer = new MutationObserver(mirror);
     observer.observe(page, { attributes: true, attributeFilter: ["style"] });
@@ -2077,7 +2020,6 @@ function Shell({
                     </div>
                     <Navigation
                       id="desktop-navigation"
-                      scrollFade
                       collapsed={!sidebarOpen}
                       onNavigate={closeCalculatorForNavigation}
                     />
@@ -2604,14 +2546,8 @@ function Shell({
                           the navigation groups and the Settings footer scroll
                           together under the header that stays on the popup.
                           Search is the phone's bottom-left circle, not a row
-                          here, so the list starts on the first group. The body
-                          carries the edge fade, so rows soften as they leave
-                          either end while the header, the footer and their
-                          shadows stay crisp. */}
-                      <div
-                        ref={drawerScrollRef}
-                        className="shell-drawer-scroll scroll-edge-fade-y"
-                      >
+                          here, so the list starts on the first group. */}
+                      <div className="shell-drawer-scroll">
                         <div className="shell-drawer-content">
                           <Navigation
                             id="phone-navigation"

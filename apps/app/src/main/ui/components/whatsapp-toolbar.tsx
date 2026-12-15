@@ -26,7 +26,6 @@ import {
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { cn } from "@/ui/lib/cn";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { Input } from "@/ui/components/ui/input";
@@ -111,10 +110,6 @@ export function WhatsAppToolbar({
   onTabOut,
 }: ToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  // The account rows scroll inside the popup, so that viewport states its
-  // own edge fade. The popup itself only clips.
-  const accountsScrollRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(accountsScrollRef);
   const [renaming, setRenaming] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -289,12 +284,9 @@ export function WhatsAppToolbar({
             <Menu.Popup
               aria-label="WhatsApp accounts"
               data-slot="menu-content"
-              className="ui-menu whatsapp-account-menu z-50 flex max-h-(--available-height) w-max max-w-[min(20rem,var(--available-width))] min-w-64 origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
+              className="ui-menu whatsapp-account-menu z-50 flex max-h-(--available-height) w-max max-w-[min(20rem,var(--available-width))] min-w-64 origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none"
             >
-              <div
-                ref={accountsScrollRef}
-                className="ui-popup-scroll scroll-edge-fade-y"
-              >
+              <div className="ui-popup-scroll">
                 <Menu.Group>
                   <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
                     WhatsApp accounts on this PC

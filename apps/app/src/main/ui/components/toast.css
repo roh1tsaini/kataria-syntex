@@ -8,17 +8,6 @@
   --toast-top: calc(
     max(var(--safe-area-inset-top), var(--chrome-top-inset)) + var(--app-bar-h)
   );
-  /* Where a phone docks its stack: one control box and one group gap above the
-     bottom line, lifted by the soft keyboard, and above a work page's sticky
-     save bar when the shell measured one. */
-  --toast-bottom: calc(
-    var(--keyboard-inset, 0px) +
-      max(
-        var(--space-group) + var(--safe-area-inset-bottom) + var(--control-h),
-        var(--work-actions-h, 0px)
-      ) +
-      var(--space-group)
-  );
   --toast-tile: var(--space-8);
   --toast-bleed: var(--space-3);
   --toast-peek: var(--space-2);
@@ -35,25 +24,23 @@
 
 @media (width >= 768px) {
   .toast-region {
-    /* Wide: the tab row is the only chrome above, so the stack starts just
-       beneath it. It centers rather than claiming the right corner, because a
-       dialog on wide is centered over the workspace and owns that corner with
-       its Close circle and its footer action: a notice centered here covers
-       neither, only the transient text at the top of the page. */
+    /* Wide: the tab row and the work-area border are the chrome above, so the
+       stack starts just beneath them and claims the top right corner. The
+       gutter inset clears the rounded work-area frame and the native window
+       buttons. */
     --toast-top: calc(
-      max(var(--safe-area-inset-top), var(--tl-inset)) +
-        var(--shell-frame-inset) + var(--border-w) + var(--app-bar-h) +
-        var(--space-inline)
+      max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
+        var(--border-w) + var(--space-inline)
     );
-    right: auto;
-    left: 50%;
-    translate: -50% 0;
+    right: max(var(--gutter), var(--safe-area-inset-right));
+    left: auto;
+    translate: none;
     width: min(var(--toast-w), calc(100vw - var(--gutter) * 2));
   }
 }
 
-/* The bleed keeps shadows and the slide-in from being clipped when the
-   expanded stack scrolls. */
+/* The bleed keeps the slide-in from being clipped when the expanded stack
+   scrolls. */
 .toast-stack {
   position: relative;
   display: flex;
@@ -76,16 +63,26 @@
 }
 
 @media (width < 768px) {
-  /* A phone notice docks at the bottom, not under the header: the stack would
-     otherwise start on the app bar line and cover the page title it is meant
-     to sit beside, while the bottom pair and a sticky save bar own the line
-     below. The column grows upward, so a new notice never moves the page. */
+  /* A phone keeps the stack at the top middle: centered horizontally, one
+     inline gap below the floating header circles, and clear of the status bar,
+     the bottom floating pair, a sticky save bar and the soft keyboard. The
+     column grows downward, so a new notice never moves the page. */
   .toast-region {
-    top: auto;
-    bottom: var(--toast-bottom);
-  }
-  .toast-stack[data-expanded="true"] {
-    max-height: calc(100dvh - var(--toast-bottom) - var(--space-2));
+    --toast-top: calc(
+      var(--shell-header-padding-top) + var(--control-h) + var(--space-inline)
+    );
+    top: var(--toast-top);
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    width: min(
+      var(--toast-w),
+      calc(
+        100vw - max(var(--gutter), var(--safe-area-inset-left)) -
+          max(var(--gutter), var(--safe-area-inset-right))
+      )
+    );
   }
 }
 
@@ -138,7 +135,6 @@
   background: var(--popover);
   background-clip: padding-box;
   color: var(--popover-foreground);
-  box-shadow: var(--shadow-popover);
   pointer-events: none;
   overflow-wrap: anywhere;
 }
@@ -176,7 +172,6 @@
   height: var(--toast-ghost-h);
   overflow: hidden;
   background: var(--popover);
-  box-shadow: var(--shadow-control);
   pointer-events: none;
 }
 .toast-slot[data-tier="deck"] .toast-card > * {
@@ -196,7 +191,6 @@
     );
     -webkit-backdrop-filter: var(--popover-backdrop-filter);
     backdrop-filter: var(--popover-backdrop-filter);
-    box-shadow: var(--shadow-glass-popover);
   }
 }
 

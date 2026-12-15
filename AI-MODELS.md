@@ -70,6 +70,8 @@ The coordinator may inspect screenshots, mockups and rendered UI directly to und
 ## Concurrency and machine load
 
 - Proactively split independent pieces across up to 12 parallel sub-agents whenever it speeds up the work, without waiting to be asked and without sacrificing quality.
+- Never bundle a large Playwright or test suite into one sub-agent: split test runs across parallel sub-agents by file group so one long queue never blocks progress.
+- When Rohit sends a new request while an older test or audit run is still running, cancel the stale verification run immediately (after confirming its file edits are saved) and start the new independent tasks in parallel instead of waiting.
 - Builds, Playwright suites, repo-wide typecheck, lint, tests and installs run locally whenever the work needs them, alongside sub-agents. Never defer them to CI, and never wait for other sub-agents to finish first.
 
 ## Sub-agent briefs

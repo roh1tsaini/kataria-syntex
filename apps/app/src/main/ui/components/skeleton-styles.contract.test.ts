@@ -962,7 +962,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     /transition:\s*([^;]+);/.exec(trigger)?.[1].replace(/\s+/g, ""),
     "the pinned trigger keeps the family's own quick surface feedback and never fades its opacity",
   ).toBe(
-    "background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),box-shadowvar(--duration-fast)var(--ease-out)",
+    "background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out)",
   );
 
   // Zero document-wide `body:has(...)` selectors: `app-shell.tsx` mirrors the
@@ -986,7 +986,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     tightPhone,
     "the drawer's Close takes the same spot on that one boolean, with no fade and no second flag, inside the phone block",
   ).toContain(
-    '.shell-nav-drawer[data-settled="true"].shell-drawer-close[data-slot="button"]{opacity:1;-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
+    '.shell-nav-drawer[data-settled="true"].shell-drawer-close[data-slot="button"]{opacity:1;}',
   );
   // A work page's Back circle travels the corner with the page, so the drawer's
   // Close is gated on the settled flag there too: no rule may paint it mid-slide
@@ -1037,11 +1037,13 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     '.mobile-nav-host.mobile-nav-trigger[data-slot="button"],.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"],.mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"]).mobile-nav-trigger[data-slot="button"]',
   );
 
-  // The drawer's Close and the pinned page toggle are one circle in one spot, so
-  // both wear the family's frosted glass token for token: the swap never
-  // repaints the corner. The extra `data-drawer-owns-corner` hand-off flag that
-  // used to repaint the pinned circle in the drawer's own row tones is gone;
-  // the two circles are a plain boolean complement of the settled state.
+  // The drawer's Close takes the pinned page toggle's spot, but it wears the
+  // drawer's flat control surface instead of the toggle's frosted glass: an
+  // opaque `--card` fill over the drawer's `--sidebar-border` hairline, matching
+  // the company pill beside it, with the neutral hover and press. The extra
+  // `data-drawer-owns-corner` hand-off flag that used to repaint the pinned
+  // circle in the drawer's own row tones is gone; the two circles are a plain
+  // boolean complement of the settled state.
   expect(
     source,
     "the shell no longer hands the corner over with a third flag",
@@ -1050,9 +1052,6 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     shell,
     "no rule still reads the removed corner-owner flag",
   ).not.toContain("data-drawer-owns-corner");
-  /** The declarations of a rule, with its selector and layout whitespace gone. */
-  const body = (block: string) =>
-    block.slice(block.indexOf("{")).replace(/\s+/g, "");
   const circleRule = ruleBlock(
     shell,
     '.mobile-shell-circle[data-slot="button"] {',
@@ -1064,12 +1063,10 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
   expect(circleRule.length, "the circle keeps its own rule").toBeGreaterThan(0);
   expect(closeRule.length, "the Close keeps its own rule").toBeGreaterThan(0);
   for (const declaration of [
-    "border: var(--border-w) solid var(--navigation-control-border);",
     "border-radius: var(--radius-full);",
     "background: var(--card);",
     "background-clip: padding-box;",
     "color: var(--foreground);",
-    "box-shadow: var(--shadow-control);",
   ]) {
     expect(circleRule, `the circle family wears ${declaration}`).toContain(
       declaration,
@@ -1079,36 +1076,43 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     );
   }
   expect(
-    body(ruleBlock(shell, '.shell-drawer-close[data-slot="button"]:hover {')),
-    "the Close hovers exactly like the family's circles",
-  ).toBe(
-    body(ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:hover {')),
-  );
-  expect(
-    body(ruleBlock(shell, '.shell-drawer-close[data-slot="button"]:active {')),
-    "the Close presses exactly like the family's circles",
-  ).toBe(
-    body(ruleBlock(shell, '.mobile-shell-circle[data-slot="button"]:active {')),
-  );
-  expect(
-    tight(shell),
-    "the Close turns the same glass on where backdrop blur works",
+    circleRule,
+    "the page toggle keeps the frosted family hairline",
   ).toContain(
-    '.shell-drawer-close[data-slot="button"]{-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);background:var(--navigation-control-surface);box-shadow:var(--shadow-glass);}',
+    "border: var(--border-w) solid var(--navigation-control-border);",
   );
   expect(
-    tight(shell),
-    "the Close hovers and presses on the family's neutral glass, never the drawer's rows",
-  ).toContain(
-    '.shell-drawer-close[data-slot="button"]:hover{background:var(--navigation-control-hover);}',
+    closeRule,
+    "the Close pairs with the company pill's hairline",
+  ).toContain("border: var(--border-w) solid var(--sidebar-border);");
+  expect(circleRule, "the circle family casts no drop shadow").not.toContain(
+    "box-shadow",
   );
+  expect(closeRule, "the drawer's Close casts no drop shadow").not.toContain(
+    "box-shadow",
+  );
+  expect(
+    ruleBlock(shell, '.shell-drawer-close[data-slot="button"]:hover {'),
+    "the Close hovers on the neutral surface step",
+  ).toContain("background: var(--surface-hover)");
+  expect(
+    ruleBlock(shell, '.shell-drawer-close[data-slot="button"]:active {'),
+    "the Close presses on the neutral active step",
+  ).toContain("background: var(--surface-active)");
+  // The Close is flat in every state: any backdrop filter it states is `none`,
+  // so no blur ever washes the corner out.
   for (const rule of cssRules(shell).filter((rule) =>
     rule.selector.includes(".shell-drawer-close"),
   )) {
+    for (const [, value] of rule.body.matchAll(
+      /(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/g,
+    )) {
+      expect(value.trim(), `\`${rule.selector}\` never blurs`).toBe("none");
+    }
     expect(
       rule.body,
-      `\`${rule.selector}\` never wears the drawer's own row tones`,
-    ).not.toMatch(/--sidebar-(?:border|hover|pressed)/);
+      `\`${rule.selector}\` never wears the drawer's row fills`,
+    ).not.toMatch(/--sidebar-(?:hover|pressed)/);
   }
   // The base rule, the hover and the press land in that order, so a press always
   // outranks the hover it started from.
@@ -1153,7 +1157,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     tightPhone,
     "Search fades the pinned circle out on the morph's own curve",
   ).toContain(
-    '.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"]{opacity:0;transform:scale(0.95);pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),box-shadowvar(--duration-fast)var(--ease-out),opacityvar(--duration-morph-exit)var(--ease-morph),transformvar(--duration-morph-exit)var(--ease-morph);}',
+    '.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"]{opacity:0;transform:scale(0.95);pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),opacityvar(--duration-morph-exit)var(--ease-morph),transformvar(--duration-morph-exit)var(--ease-morph);}',
   );
   const handoff = cssRules(shell).filter(
     (rule) =>
@@ -1173,7 +1177,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     handoff[0].body,
     "the handoff keeps the morph-open curve for the fade and the scale",
   ).toContain(
-    "transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-morph-open), var(--duration-morph-open);",
+    "transition-duration: var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-morph-open), var(--duration-morph-open);",
   );
   // The flag only ever styles controls: it carries no geometry of its own in
   // either spelling `app-shell.tsx` writes it in - the `[data-drawer-moving]`
@@ -1238,15 +1242,15 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     "--shell-header-padding-inline-start: max( var(--gutter), var(--safe-area-inset-left) )",
   );
 
-  // The one circle is the page toggle's own 44px circle, down to the hairline
-  // the page's frosted circles wear.
+  // The one circle is the page toggle's own 44px circle, on the company pill's
+  // flat hairline instead of the toggle's frosted one.
   const close = ruleBlock(shell, '.shell-drawer-close[data-slot="button"] {');
   expect(close).toContain("width: var(--control-h)");
   expect(close).toContain("height: var(--control-h)");
   expect(close).toContain("flex-shrink: 0");
   expect(close).toContain("border-radius: var(--radius-full)");
   expect(close).toContain(
-    "border: var(--border-w) solid var(--navigation-control-border)",
+    "border: var(--border-w) solid var(--sidebar-border)",
   );
 
   // The pill centres on the circle's axis without ever moving it: their shared
@@ -1400,7 +1404,7 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     ),
   );
   expect(open).toContain(
-    '.mobile-shell-circle[data-slot="button"][aria-expanded="true"]{border-color:var(--navigation-control-border);background:var(--card);color:var(--foreground);box-shadow:var(--shadow-control);}',
+    '.mobile-shell-circle[data-slot="button"][aria-expanded="true"]{border-color:var(--navigation-control-border);background:var(--card);color:var(--foreground);}',
   );
   expect(open, "an open circle never repaints in blue").not.toContain("--ring");
   expect(open, "an open circle keeps its own glyph colour").not.toContain(
@@ -1547,11 +1551,11 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   // exact translate distance the UI tests measure.
   const page = ruleBlock(phone, ".app-shell-col {");
   expect(page.length, "the phone page keeps its own rule").toBeGreaterThan(0);
-  expect(
-    tight(page),
-    "a closed page is square, unshadowed and untransformed",
-  ).toContain(
-    "border-radius:var(--radius-none);background:var(--background);box-shadow:none;transform:none;",
+  expect(tight(page), "a closed page is square and untransformed").toContain(
+    "border-radius:var(--radius-none);background:var(--background);transform:none;",
+  );
+  expect(tight(page), "the closed page casts no drop shadow").not.toContain(
+    "box-shadow",
   );
   expect(tight(page), "the page never re-aims its own origin").not.toContain(
     "transform-origin",
@@ -1589,53 +1593,17 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).toContain(
     ".app-shell-corner-bottom{inset-block-end:0;inset-inline-start:0;transform-origin:0100%;-webkit-mask-image:radial-gradient(circleat100%0%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));mask-image:radial-gradient(circleat100%0%,transparentcalc(var(--radius-navigation)-0.5px),blackcalc(var(--radius-navigation)+0.5px));}",
   );
-  // The sheet's opaque fill hides the part of the drawer shadow that falls
-  // inside its box at each corner, so each cap repeats that shading from one
-  // circle centred on its own quarter-disc: the circle's arc is the rounded
-  // page's corner, so the shadow lands where the sheet's would and the corner
-  // meets the drawer beside it without a lighter wedge.
-  const capShade = ruleBlock(phone, ".app-shell-corner::before {");
+  // The caps are pure geometry now: the sheet casts no drawer shadow, so no
+  // shade circle repeats one at each corner, and the page column has no
+  // `::before` layer of its own either.
   expect(
-    capShade.length,
-    "each corner cap carries its own shadow layer",
-  ).toBeGreaterThan(0);
+    ruleBlock(phone, ".app-shell-corner::before {"),
+    "a corner cap carries no shadow layer",
+  ).toBe("");
   expect(
-    tight(capShade),
-    "the cap's shade circle is the corner's own arc, twice the radius across",
-  ).toContain(
-    "inline-size:calc(2*var(--radius-navigation));block-size:calc(2*var(--radius-navigation));",
-  );
-  expect(tight(capShade), "the shade circle is one full circle").toContain(
-    "border-radius:var(--radius-full);",
-  );
-  expect(
-    tight(capShade),
-    "the shade repeats the page's own drawer shadow",
-  ).toContain("box-shadow:var(--shadow-drawer);");
-  expect(
-    tight(capShade),
-    "the shade circle paints no fill of its own",
-  ).not.toContain("background");
-  expect(
-    tight(capShade),
-    "the shade circle stays pointer-transparent",
-  ).toContain("pointer-events:none;");
-  expect(
-    tight(capShade),
-    "the shade rides the cap's own scale instead of transitioning alone",
-  ).not.toContain("transition");
-  expect(
-    tight(phone),
-    "the top cap centres its shade circle on its interior corner",
-  ).toContain(
-    ".app-shell-corner-top::before{inset-block-start:0;inset-inline-start:0;}",
-  );
-  expect(
-    tight(phone),
-    "the bottom cap centres its shade circle on its interior corner",
-  ).toContain(
-    ".app-shell-corner-bottom::before{inset-block-end:0;inset-inline-start:0;}",
-  );
+    ruleBlock(phone, ".app-shell-col::before {"),
+    "the page column carries no shadow layer",
+  ).toBe("");
   // Forced colors drops the caps' drawer-tone fill and its outline follows
   // the page radius, so the sheet rounds on its own radius there and the
   // caps hide.
@@ -1664,17 +1632,17 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   // swipe, so the sheet never lands closed with a corner notch still
   // painted. Base UI registers `--drawer-swipe-progress` without
   // inheritance, so the caps cannot read it: `app-shell.tsx` mirrors the
-  // swipe into `--drawer-corner-scale`, and the caps and the shadow
-  // pseudo-element read that instead.
+  // swipe into `--drawer-corner-scale`, and the caps read that instead.
   expect(
     tight(phone),
     "only the page's left corners round, on caps at the settled scale",
   ).toContain(
     '.app-shell-col[data-active].app-shell-corner,.app-shell-root[data-drawer-open="true"].app-shell-col.app-shell-corner{transform:translateZ(0)scale(var(--drawer-corner-scale,1));}',
   );
-  // The mirror lands on each cap, never on an ancestor: a custom property
-  // inherits, so a value written on the shell root or on the page column
-  // restyled everything below it and spent most of the frame.
+  // The mirror stays cap-local: a custom property inherits, so a value
+  // written on the shell root or on the page column would restyle everything
+  // below it, and the column keeps no shadow layer that would need its own
+  // copy.
   expect(
     tight(source),
     "the shell mirrors swipe progress into the corner scale",
@@ -1683,24 +1651,6 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     tight(source),
     "no swipe frame restyles the shell through an inherited value",
   ).not.toContain('root.style.setProperty("--drawer-corner-scale"');
-  // The shadow's rounded corners belong to the page column's own `::before`,
-  // which no non-inheriting property reaches, so that channel stays and the
-  // column's copy follows the finger in quarter steps.
-  expect(
-    tight(source),
-    "the sheet's shadow corners follow the finger on the column",
-  ).toContain("page.style.setProperty(CORNER_SCALE_VAR,value)");
-  expect(
-    tight(source),
-    "the shadow channel skips frames the finger barely moved",
-  ).toContain("<CORNER_SHADOW_STEP");
-  // The step is measured against the column's own last value, so a swipe that
-  // starts where the previous one ended never leaves the fallback round corner
-  // in place for its first quarter.
-  expect(
-    tight(source),
-    "the shadow step reads the column's current value, not a stale one",
-  ).toContain("page.style.getPropertyValue(CORNER_SCALE_VAR)");
   // Two squares, looked up once per swipe: the drag path writes and never
   // queries.
   expect(
@@ -1728,41 +1678,24 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "the open sheet stays square; the caps carry the rounding",
   ).not.toContain("border-radius:");
 
-  // The left-edge elevation shadow lives on `::before` and fades opacity on the
-  // compositor instead of rasterizing a full-viewport box-shadow animation.
-  const shadowLayer = ruleBlock(phone, ".app-shell-col::before {");
-  expect(
-    tight(shadowLayer),
-    "the shadow layer wears the drawer shadow",
-  ).toContain("box-shadow:var(--shadow-drawer);");
-  expect(tight(shadowLayer)).toContain("opacity:0;");
-  expect(tight(shadowLayer)).toContain(
-    "transition:opacityvar(--duration-navigation)var(--ease-drawer),border-radiusvar(--duration-navigation)var(--ease-drawer);",
-  );
-  // The shadow corner is held at the settled round radius whenever the
-  // swipe mirror is unset (closed rest hides it at opacity 0, and a tap
-  // slide never changes it); there is no active-state radius rule.
-  expect(
-    tight(shadowLayer),
-    "the shadow corner is held round whenever no finger owns it",
-  ).toContain(
-    "border-radius:calc(var(--radius-navigation)*var(--drawer-corner-scale,1))00calc(var(--radius-navigation)*var(--drawer-corner-scale,1));",
-  );
-  expect(
-    tight(phone),
-    "the shadow corner has no active-state radius of its own",
-  ).not.toContain(".app-shell-col[data-active]::before{border-radius:");
-
-  // The paused page rests under the shell scrim, dimmed on the page's own
-  // timing.
+  // The paused page rests under a flat shell dim, faded on the page's own
+  // timing: no blur ever turns the peeking page into fog.
   const scrim = ruleBlock(phone, ".app-shell-col::after {");
-  expect(tight(scrim), "the page carries the shell scrim").toContain(
-    "background:var(--scrim)",
+  expect(tight(scrim), "the page carries the flat shell dim").toContain(
+    "background:color-mix(insrgb,var(--foreground)14%,transparent)",
+  );
+  expect(tight(scrim), "the dim never blurs the peeking page").not.toContain(
+    "backdrop-filter",
   );
   expect(tight(scrim)).toContain("opacity:0");
   expect(tight(scrim)).toContain(
     "transition:opacityvar(--duration-navigation)var(--ease-drawer)",
   );
+  const darkScrim = ruleBlock(phone, ".dark .app-shell-col::after {");
+  expect(
+    tight(darkScrim),
+    "dark mode deepens the same flat dim instead of lighting it",
+  ).toContain("background:color-mix(insrgb,black44%,transparent)");
   // The dimming layer cannot read the swipe token: Base UI registers
   // `--drawer-swipe-progress` at runtime without inheritance
   // (`CSS.registerProperty`), so its pseudo-element always saw `0` and a
@@ -2025,11 +1958,9 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "flex:11auto;",
   );
   expect(body, "the drawer body is what scrolls").toContain("overflow-y:auto;");
-  // The body keeps no scroll padding of its own: `.scroll-edge-fade-y` owns the
-  // fade band and the matching inset, so the two can never disagree.
-  expect(body, "the body leaves the fade band its own inset").not.toContain(
-    "scroll-padding",
-  );
+  // The body keeps no scroll padding of its own: it clips cleanly, with no
+  // fade band and no inset that could disagree with one.
+  expect(body, "the body keeps no fade inset").not.toContain("scroll-padding");
   const header = ruleBlock(shell, ".shell-drawer-header {");
   expect(tight(header), "the drawer header stays on the popup").not.toContain(
     "position:sticky;",
@@ -2077,9 +2008,9 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   const reducedTight = tight(reduced);
   expect(
     reducedTight,
-    "reduced motion stops the drawer, the page, the shadow and the scrim",
+    "reduced motion stops the drawer, the page, the caps and the scrim",
   ).toContain(
-    '.shell-nav-drawer,.shell-drawer-scrim,.app-shell-col,.app-shell-col::before,.app-shell-col::after,.app-shell-corner,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
+    '.shell-nav-drawer,.shell-drawer-scrim,.app-shell-col,.app-shell-col::after,.app-shell-corner,.sidebar-icon-fill,.shell-drawer-close[data-slot="button"]{transition:none;',
   );
   expect(
     reducedTight,
@@ -2135,8 +2066,8 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   );
   expect(
     tightGlobals,
-    "glass controls carry a specular inset highlight token",
-  ).toContain("--shadow-glass:");
+    "glass controls state no shadow token, because the app is flat",
+  ).toContain("--shadow-glass:none;");
   expect(
     tightGlobals,
     "dialog and sheet overlay blur stays active while open and on every exit frame",
@@ -2165,7 +2096,6 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     "--popover-backdrop-filter: none",
     "--navigation-control-backdrop-filter: none",
     "--navigation-control-surface: var(--card)",
-    "--shadow-glass: var(--shadow-control)",
   ]) {
     const found = offsets(override);
     expect(
@@ -2212,40 +2142,33 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).not.toContain(
     ':is(.mobile-shell-circle[data-slot="button"],.shell-page-topic,.work-page-actions)',
   );
-  // The peeking page strip under the scrim carries the shared overlay blur from
-  // the first frame of an open, a swipe and a close, and fades it with the
-  // scrim's own opacity transition. It is never gated on the drawer having
-  // settled, and at rest the rule matches nothing, so a closed page keeps no
-  // backdrop filter alive.
+  // The peeking page under the drawer dims with a flat tint and never blurs:
+  // no state of the mobile drawer paints a backdrop filter on the page column's
+  // scrim, so the page behind stays crisp instead of turning into fog.
   const allPhoneShell = tight(
     mediaBlocks(shell, "@media (width < 768px)").join("\n"),
   );
+  const scrimRules = cssRules(shell).filter((rule) =>
+    rule.selector.includes(".app-shell-col::after"),
+  );
+  expect(scrimRules.length, "the page scrim keeps its rules").toBeGreaterThan(
+    0,
+  );
+  for (const rule of scrimRules) {
+    expect(
+      rule.body,
+      `\`${rule.selector}\` never blurs the peeking page`,
+    ).not.toMatch(/(?:-webkit-)?backdrop-filter\s*:/);
+  }
+  expect(allPhoneShell, "the open page paints its flat dim").toContain(
+    ".app-shell-col[data-active]::after{opacity:1;}",
+  );
   expect(
     allPhoneShell,
-    "the peeking page carries the overlay blur from the first moving frame",
-  ).toContain(
-    '.app-shell-col[data-active]::after,.app-shell-root:is([data-drawer-open="true"],[data-drawer-moving="true"],[data-drawer-swiping]).app-shell-col::after{-webkit-backdrop-filter:var(--overlay-backdrop-filter);backdrop-filter:var(--overlay-backdrop-filter);}',
+    "no settled-strip blur box is left behind the sheet",
+  ).not.toContain(
+    '.app-shell-root[data-drawer-settled="true"].app-shell-col::after',
   );
-  const scrimBlur = cssRules(shell).filter(
-    (rule) =>
-      rule.selector.includes(".app-shell-col::after") &&
-      /backdrop-filter\s*:/.test(rule.body),
-  );
-  expect(scrimBlur.length, "one rule paints the peeking page's blur").toBe(1);
-  for (const state of [
-    ".app-shell-col[data-active]",
-    '[data-drawer-open="true"]',
-    '[data-drawer-moving="true"]',
-    "[data-drawer-swiping]",
-  ]) {
-    expect(scrimBlur[0].selector, `the blur applies on ${state}`).toContain(
-      state,
-    );
-  }
-  expect(
-    scrimBlur[0].selector,
-    "the blur never waits for the drawer to settle",
-  ).not.toContain("data-drawer-settled");
   const calculatorCss = tight(
     readSource("..", "components", "calculator-panel.css"),
   );
@@ -2253,7 +2176,7 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     calculatorCss,
     "wide floating calculator panel wears the shared frosted popover surface",
   ).toContain(
-    ".calculator-panel:not([inert]){background:color-mix(insrgb,var(--popover)var(--overlay-popover-tint),transparent);-webkit-backdrop-filter:var(--popover-backdrop-filter);backdrop-filter:var(--popover-backdrop-filter);box-shadow:var(--shadow-glass-popover);}",
+    ".calculator-panel:not([inert]){background:color-mix(insrgb,var(--popover)var(--overlay-popover-tint),transparent);-webkit-backdrop-filter:var(--popover-backdrop-filter);backdrop-filter:var(--popover-backdrop-filter);}",
   );
   // The phone search pill and its Exit circle are frosted glass on every frame of
   // the open, the close and the morph back to Search: no phase gate, no
@@ -2357,21 +2280,15 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     "no moving flag transforms, rounds or shadows the page",
   ).toEqual([]);
 
-  // The chips row still clips its own overflow: the fade is a shared mask on
-  // the row, never a second scroller style or a script. One family in
-  // screens.css draws its masks itself, the two-line cut that feathers a cut
-  // facts line and a cut cell in a narrow table container.
-  const maskedSelectors = cssRules(screens)
-    .filter((rule) => rule.body.includes("mask-image"))
-    .map((rule) => rule.selector);
+  // The chips row still clips its own overflow, and no vignette mask is left
+  // anywhere in screens.css: the two-line cuts of a facts line and a table
+  // cell clip plainly now.
   expect(
-    maskedSelectors.every(
-      (selector) =>
-        selector.includes(".receipt-details") ||
-        selector.includes(".data-table"),
-    ),
-    "the chips row draws no mask of its own",
-  ).toBe(true);
+    cssRules(screens)
+      .filter((rule) => rule.body.includes("mask-image"))
+      .map((rule) => rule.selector),
+    "screens.css draws no vignette mask",
+  ).toEqual([]);
   expect(hook.includes("data-fade"), "the hook marks no edge fades").toBe(
     false,
   );
@@ -2388,118 +2305,91 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
   ).toContain("scroll-snap-type:xproximity;");
 });
 
-test("scroll edge fades ride one shared scroll-driven mask", () => {
+test("vignette fades and shade strips are gone from every surface", () => {
   const globals = readSource("..", "globals.css");
   const screens = readSource("..", "styles", "screens.css");
+  const shell = readSource("..", "components", "shell.css");
+  const boardCss = readSource("..", "components", "register-board.css");
+  const primitives = readSource("..", "components", "ui", "primitives.css");
   const hook = readSource("..", "hooks", "use-section-chips-scroll.ts");
   const board = readSource("..", "components", "register-board.tsx");
-  const main = readSource("..", "..", "main.tsx");
-  const watcher = readSource("..", "lib", "scroll-edge-fades.ts");
+  const card = readSource("..", "components", "register-card.tsx");
   const tight = (css: string) => css.replace(/\s+/g, "");
 
-  // One class pair owns the whole recipe: a registered custom property per
-  // edge, a mask that reads them, and a scroll timeline per axis. A container
-  // only adds the class, so no component repeats a gradient or a listener.
-  expect(tight(globals), "the shared fade declares both axes").toContain(
-    ".scroll-edge-fade-x,.scroll-edge-fade-y{",
+  // Every elevation token resolves to none in the light and the dark block:
+  // surfaces separate by tonal fill and hairline, never by a drop shadow.
+  const shadowTokens = cssRules(globals).flatMap((rule) =>
+    [
+      ...rule.body.matchAll(
+        /(--(?:elev-\d|shadow-[\w-]+|surface-edge)):\s*([^;]+);/g,
+      ),
+    ].map((match) => ({ token: match[1], value: match[2].trim() })),
   );
-  expect(
-    tight(globals),
-    "the fade only runs where scroll timelines do",
-  ).toContain("@supports(animation-timeline:scroll()){");
-  expect(tight(globals), "the sideways mask reads the start band").toContain(
-    "mask-image:linear-gradient(toright,transparent0,blackvar(--scroll-fade-start),blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
+  expect(shadowTokens.length, "both modes state every elevation token").toBe(
+    30,
   );
-  expect(tight(globals), "the upright mask reads the same bands").toContain(
-    "mask-image:linear-gradient(tobottom,transparent0,blackvar(--scroll-fade-start),blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
-  );
-  // The native scrollbar is part of what a mask paints, so a strip the shared
-  // pass measured stays opaque and the fade stops at the thumb.
+  for (const token of shadowTokens) {
+    expect(token.value, `${token.token} resolves to none`).toBe("none");
+  }
   expect(
-    tight(globals),
-    "the sideways mask keeps the scrollbar strip out of the fade",
-  ).toContain(
-    "mask-size:100%calc(100%-var(--scroll-fade-scrollbar-block,0px)),100%var(--scroll-fade-scrollbar-block,0px);",
-  );
-  expect(
-    tight(globals),
-    "the upright mask keeps its own scrollbar strip",
-  ).toContain(
-    "mask-size:calc(100%-var(--scroll-fade-scrollbar-inline,0px))100%,var(--scroll-fade-scrollbar-inline,0px)100%;",
-  );
-  // A leading edge that is already owned feathers the end alone, so the
-  // start band and its gradient stop drop out of the mask.
-  expect(
-    tight(globals),
-    "a trailing sideways fade leaves the start edge opaque",
-  ).toContain(
-    "mask-image:linear-gradient(toright,black0,blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
-  );
-  expect(
-    tight(globals),
-    "a trailing upright fade leaves the start edge opaque",
-  ).toContain(
-    "mask-image:linear-gradient(tobottom,black0,blackcalc(100%-var(--scroll-fade-end)),transparent100%),linear-gradient(black,black);",
-  );
-  expect(
-    tight(watcher),
-    "the shared pass measures the inline scrollbar",
-  ).toContain('constSTRIP_INLINE="--scroll-fade-scrollbar-inline";');
-  expect(
-    tight(watcher),
-    "the shared pass measures the block scrollbar",
-  ).toContain('constSTRIP_BLOCK="--scroll-fade-scrollbar-block";');
-  expect(
-    tight(watcher),
-    "the shared pass writes the strip it measured",
-  ).toContain("element.style.setProperty(STRIP_INLINE,`${next.inline}px`);");
-  expect(
-    tight(globals),
-    "the sideways timeline follows the inline axis",
-  ).toContain("animation-timeline:scroll(selfinline),scroll(selfinline);");
-  expect(
-    tight(globals),
-    "the upright timeline follows the block axis",
-  ).toContain("animation-timeline:scroll(selfblock),scroll(selfblock);");
-  expect(tight(globals), "a start band grows over the first travel").toContain(
-    "@keyframesscroll-fade-start{from{--scroll-fade-start:0px;}to{--scroll-fade-start:var(--scroll-fade-size,20px);}}",
-  );
-  expect(
-    tight(globals),
-    "a short list caps the travel at half its scroll range",
-  ).toContain(
-    "animation-range:0min(var(--scroll-fade-travel,32px),50%),calc(100%-min(var(--scroll-fade-travel,32px),50%))100%;",
-  );
-  expect(tight(globals), "an end band shrinks over the last travel").toContain(
-    "@keyframesscroll-fade-end{from{--scroll-fade-end:var(--scroll-fade-size,20px);}to{--scroll-fade-end:0px;}}",
-  );
-  // Reduced motion is position tracking, not a timed animation, so the fade
-  // answers the global reset instead of disappearing with it.
-  expect(
-    tight(globals),
-    "reduced motion keeps the scroll-driven fade",
-  ).toContain("animation-name:scroll-fade-start,scroll-fade-end!important;");
-  expect(
-    tight(globals),
-    "forced colors and stronger contrast drop the mask",
-  ).toContain("mask-image:none!important;");
-  expect(
-    tight(globals),
-    "the app's High and Maximum contrast keep the plain edge",
-  ).toContain(
-    ':root:is([data-contrast="high"],[data-contrast="max"]):is(.scroll-edge-fade-x,.scroll-edge-fade-y){mask-image:none!important;animation:none!important;}',
-  );
-  expect(
-    tight(globals),
-    "a fitted container drops the mask and its animations",
-  ).toContain(
-    '.scroll-edge-fade-x[data-scroll-fade="none"],.scroll-edge-fade-y[data-scroll-fade="none"]{mask-image:none!important;animation:none!important;}',
-  );
+    tight([globals, screens, shell, boardCss, primitives].join("\n")),
+    "no rule reads an elevation token any more",
+  ).not.toMatch(/var\(--(?:shadow-|elev-|surface-edge)/);
 
-  // The phone chips row opts in and sizes the band to the padding a snapped
-  // chip sits in, so the selected chip stays fully opaque.
-  expect(board, "the phone board tabs take the shared fade").toContain(
-    '"section-chips register-board-tabs scroll-edge-fade-x"',
+  // No stylesheet keeps a scroll edge fade, a register shade strip, the phone
+  // header veil or a fact feather: every one of them painted a vignette over
+  // content, and the app now clips cleanly at every edge.
+  for (const [name, css] of [
+    ["globals.css", globals],
+    ["screens.css", screens],
+    ["shell.css", shell],
+    ["register-board.css", boardCss],
+    ["primitives.css", primitives],
+  ] as const) {
+    for (const gone of [
+      ".scroll-edge-fade-x",
+      ".scroll-edge-fade-y",
+      ".register-table-shade",
+      ".mobile-shell-header::before",
+      "fact-fade",
+    ]) {
+      expect(css, `${name} keeps no ${gone}`).not.toContain(gone);
+    }
+  }
+  // The only masks left are the phone corner caps' geometric quarter-discs,
+  // which cut a square into a rounded corner instead of fading content.
+  expect(
+    cssRules(shell)
+      .filter((rule) => rule.body.includes("mask-image"))
+      .map((rule) => rule.selector)
+      .sort(),
+    "only the corner caps keep a geometric mask",
+  ).toEqual([".app-shell-corner-bottom", ".app-shell-corner-top"]);
+  expect(
+    cssRules(screens).filter((rule) => rule.body.includes("mask-image")),
+    "screens.css paints no mask",
+  ).toEqual([]);
+  expect(
+    cssRules(boardCss).filter((rule) => rule.body.includes("mask-image")),
+    "the board paints no mask",
+  ).toEqual([]);
+
+  // The wide board states its own fit marker, and a fitted board clips its
+  // sideways overflow so sticky column headings follow the page scroll.
+  expect(board, "the board states its own fit marker").toContain(
+    'board.setAttribute("data-board-fit", "true")',
+  );
+  expect(
+    tight(
+      ruleBlock(boardCss, '.register-board-scroll[data-board-fit="true"] {'),
+    ),
+    "a fitted board clips sideways overflow",
+  ).toContain("overflow-x:clip;");
+
+  // The chips row keeps its snapped horizontal scroll and its padding, and no
+  // band is sized on it any more. The fade was pure CSS, so no script marks it.
+  expect(hook.includes("data-fade"), "the hook marks no edge fades").toBe(
+    false,
   );
   const chipsRow =
     mediaBlocks(screens, "@media (width < 768px)").find((block) =>
@@ -2507,24 +2397,18 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
     ) ?? "";
   expect(
     tight(ruleBlock(chipsRow, ".section-chips {")),
-    "the chips row sizes the fade to its own inset",
-  ).toContain("--scroll-fade-size:var(--gutter);");
+    "the chips row keeps its snapped horizontal scroll",
+  ).toContain("scroll-snap-type:xproximity;");
   expect(
-    tight(ruleBlock(chipsRow, ".ui-register .section-chips {")),
-    "a register row keeps its band as wide as its scroll padding",
-  ).toContain(
-    "scroll-padding-inline:var(--gutter);--scroll-fade-size:var(--gutter);",
-  );
-  // The fade is pure CSS: no shared hook watches a scroll offset for it.
-  expect(hook.includes("data-fade"), "no script marks an edge fade").toBe(
-    false,
-  );
+    tight(ruleBlock(chipsRow, ".section-chips {")),
+    "the chips row sizes no fade band",
+  ).not.toContain("--scroll-fade-size");
+
   // A register table owns both cut edges with its pinned identity and action
-  // columns and the shade strip each one casts, so it paints no band of its
-  // own and keeps the plain clip.
-  const card = readSource("..", "components", "register-card.tsx");
+  // columns, now marked by a crisp hairline instead of a gradient strip. It
+  // takes no fade class and keeps the plain clip.
   expect(card, "the register table takes no fade class").not.toContain(
-    "scroll-edge-fade-x",
+    "scroll-edge-fade",
   );
   expect(card, "the register table is the plain scroller").toContain(
     'className="register-table-scroll"',
@@ -2535,59 +2419,35 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
   ).toContain(
     "scroll-padding-inline-start:calc(var(--register-identity-w,11rem)+var(--space-inline));scroll-padding-inline-end:calc(var(--register-actions-w,0px)+var(--space-3));",
   );
+  const table = tight(screens);
   expect(
-    tight(globals),
-    "a decorated container keeps its whole ring on focus and on a focused control",
+    table,
+    "the trailing edge starts with a transparent hairline",
   ).toContain(
-    ":is(.scroll-edge-fade-x,.scroll-edge-fade-y):focus-visible,:is(.scroll-edge-fade-x,.scroll-edge-fade-y):has(:focus-visible){mask-image:none;}",
-  );
-  // The one companion pass states fitted containers, because Chromium keeps
-  // the last frame of a scroll animation when the timeline goes inactive. The
-  // component that owns a scroller hands it over through its own ref, so boot
-  // starts no sweep and no observer walks the body subtree.
-  expect(main, "boot starts no page-wide fade sweep").not.toContain(
-    "initScrollEdgeFades",
+    ".register-table-scroll:is(td[data-actions],th.register-col-actions){border-inline-start:var(--border-w)solidtransparent;}",
   );
   expect(
-    watcher,
-    "the pass attaches through the ref its component owns",
-  ).toContain("export function useScrollEdgeFade");
-  expect(
-    watcher.includes("document.body") || watcher.includes("querySelector"),
-    "the pass never scans the page for containers",
-  ).toBe(false);
-  expect(
-    watcher.includes("subtree: true"),
-    "no observer watches a subtree",
-  ).toBe(false);
-  expect(
-    watcher,
-    "the fade geometry runs in one shared layout frame",
-  ).toContain("createLayoutFrame");
-  expect(
-    watcher,
-    "the fitted pass reads overflow, never scroll offsets",
-  ).toContain("scrollWidth - element.clientWidth");
-  expect(
-    watcher.includes('addEventListener("scroll"'),
-    "the fitted pass adds no scroll listener",
-  ).toBe(false);
-  // A register table paints no band, so it never hands its scroller to the
-  // fitted pass: its pinned columns answer for both cut edges.
-  expect(card, "the register table takes no fitted fade pass").not.toContain(
-    "useScrollEdgeFade(viewport);",
+    table,
+    "the trailing hairline paints only while columns travel under it",
+  ).toContain(
+    '.register-table-scroll[data-overflow="scroll"]:not([data-scroll-end]):is(td[data-actions],th.register-col-actions){border-inline-start-color:var(--border);}',
   );
 
-  // A popup that can cut its list off paints its own fill, glass, radius and
-  // shadow, so the mask never rides the popup: it would feather that surface
-  // and drop the blur of a glass child. One inner viewport scrolls instead.
-  const primitives = readSource("..", "components", "ui", "primitives.css");
+  // A popup that can cut its list off keeps its own fill and clips instead of
+  // scrolling itself; the inner viewport is the one scroller. Neither paints a
+  // mask or a drop shadow any more.
   const viewport = tight(ruleBlock(primitives, ".ui-popup-scroll {"));
   expect(viewport, "the popup viewport owns the scroll").toContain(
     "overflow-y:auto;",
   );
   expect(viewport, "the popup viewport gives way to the popup's cap").toContain(
     "min-height:0;",
+  );
+  expect(viewport, "the popup viewport paints no mask").not.toContain(
+    "mask-image",
+  );
+  expect(viewport, "the popup viewport casts no drop shadow").not.toContain(
+    "box-shadow",
   );
   expect(
     tight(ruleBlock(primitives, ".ui-menu > .ui-select-search {")),
@@ -2611,20 +2471,15 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
       "overflow-hidden",
     );
     expect(
-      /ui-menu[^"]*scroll-edge-fade/.test(source),
-      `${name} never carries the mask itself`,
+      source.includes("scroll-edge-fade") ||
+        source.includes("shadow-(--") ||
+        source.includes("mask-"),
+      `${name} never carries a mask or drop shadow itself`,
     ).toBe(false);
   }
   expect(select, "the option list is the popup viewport").toContain(
-    '"ui-popup-scroll scroll-edge-fade-y"',
+    '"ui-popup-scroll"',
   );
-  expect(combobox, "the combobox list is the popup viewport").toContain(
-    "scroll-edge-fade-y flex max-h-[min(20rem,calc(var(--available-height)-1rem))] flex-col gap-1 overflow-y-auto overscroll-contain scroll-py-1",
-  );
-  // Each viewport hands its own node to the shared fade pass, so the div
-  // carries the ref of the component that owns it beside the two classes.
-  const popupViewport =
-    /<div\s+(?:ref=\{\w+\}\s+)?className="ui-popup-scroll scroll-edge-fade-y"/;
   for (const [name, source] of [
     ["the More menu", moreMenu],
     ["the WhatsApp account menu", whatsapp],
@@ -2632,8 +2487,8 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
     ["the calendar", dateField],
     ["the month grid", monthField],
   ] as const) {
-    expect(source, `${name} scrolls its rows in the popup viewport`).toMatch(
-      popupViewport,
+    expect(source, `${name} scrolls its rows in the popup viewport`).toContain(
+      '<div className="ui-popup-scroll">',
     );
   }
   for (const [name, className] of [
@@ -2645,68 +2500,44 @@ test("scroll edge fades ride one shared scroll-driven mask", () => {
     );
   }
 });
-
-test("a sheet's keyboard scroll padding outranks the fade band", () => {
-  const globals = readSource("..", "globals.css");
+test("a sheet keeps the phone keyboard's scroll padding", () => {
   const primitives = readSource("..", "components", "ui", "primitives.css");
   const tight = (css: string) => css.replace(/\s+/g, "");
   /** The whitened body of the one live rule with this exact selector. */
   const bodyOf = (css: string, selector: string) =>
     tight(cssRules(css).find((rule) => rule.selector === selector)?.body ?? "");
 
-  // The fade's own rule is unlayered, so it outranks every component rule in
-  // the components layer. The block edges are therefore a floor: the band, or
-  // the room the container already keeps, whichever is larger. A plain
-  // `scroll-padding-block` shorthand would reset both edges to the band and
-  // take a sheet's keyboard padding with it.
-  const fade = bodyOf(globals, ".scroll-edge-fade-y");
-  expect(
-    fade,
-    "the upright fade never resets both block edges at once",
-  ).not.toContain("scroll-padding-block:");
-  expect(
-    fade,
-    "the start edge keeps the larger of the band and the container's inset",
-  ).toContain(
-    "scroll-padding-block-start:max(var(--scroll-fade-size,20px),var(--scroll-fade-inset-block-start,0px));",
-  );
-  expect(
-    fade,
-    "the end edge keeps the larger of the band and the container's inset",
-  ).toContain(
-    "scroll-padding-block-end:max(var(--scroll-fade-size,20px),var(--scroll-fade-inset-block-end,0px));",
-  );
-
-  // Each sheet scroller states the phone keyboard's room as the fade's floor,
-  // beside the scroll padding it already keeps, so a focused control clears
-  // the keys and the band whatever one stylesheet layer outranks the other.
-  const keyboardPad =
-    "--scroll-fade-inset-block-end:var(--sheet-keyboard-pad,0px);";
+  // The sheet scrollers keep the phone keyboard's room as both content
+  // padding and scroll padding, so a focused control scrolls clear of the keys
+  // with no fade band to outrank them.
   for (const [name, selector] of [
     ["the field sheet body", ".ui-field-sheet-scroll"],
     ["the form sheet choice list", ".ui-form-sheet-choice-scroll"],
   ] as const) {
     const rule = bodyOf(primitives, selector);
-    expect(rule, `${name} keeps the keyboard pad as its fade floor`).toContain(
-      keyboardPad,
+    expect(rule, `${name} keeps the keyboard's content pad`).toContain(
+      "padding-bottom:var(--sheet-keyboard-pad,0px);",
     );
-    expect(rule, `${name} still declares the pad it falls back to`).toContain(
+    expect(rule, `${name} keeps the keyboard's scroll padding`).toContain(
       "scroll-padding-bottom:var(--sheet-keyboard-pad,0px);",
     );
+    expect(rule, `${name} paints no fade band`).not.toContain("--scroll-fade");
   }
   const rowSheet = bodyOf(primitives, ".row-sheet-body");
   expect(
     rowSheet,
     "the row sheet keeps its grid inset at the start edge",
-  ).toContain("--scroll-fade-inset-block-start:var(--space-grid);");
+  ).toContain("scroll-padding-block:var(--space-grid);");
   expect(
     rowSheet,
     "the row sheet keeps the grid inset and the keyboard pad at the end edge",
   ).toContain(
-    "--scroll-fade-inset-block-end:calc(var(--space-grid)+var(--sheet-keyboard-pad,0px));",
+    "scroll-padding-bottom:calc(var(--space-grid)+var(--sheet-keyboard-pad,0px));",
+  );
+  expect(rowSheet, "the row sheet keeps the matching content pad").toContain(
+    "padding-bottom:calc(var(--space-grid)+var(--sheet-keyboard-pad,0px));",
   );
 });
-
 test("the phone drawer scrolls the whole sidebar with no scrollbar line", () => {
   const shell = readSource("..", "components", "shell.css");
   /** Whitespace away: the formatter wraps these rules at its own width. */
@@ -3194,8 +3025,9 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     tight(glyphReduced ?? ""),
     "reduced motion removes the glyph",
   ).toContain(".mobile-glyph-cross{display:none;}");
-  /* Wide desktop shell frame: an inset rounded work area panel above a
-     top-bar divider, and a sidebar track that collapses to an icon rail. */
+  /* Wide desktop shell frame: the work tabs sit on the sidebar frame above an
+     inset rounded work area panel, and a sidebar track collapses to an icon
+     rail. */
   expect(
     appShell,
     "the sidebar keeps one toggle control in its top row",
@@ -3219,14 +3051,14 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(
     wideCss,
-    "the rounded work area panel sits inside the sidebar frame",
+    "the rounded work area panel is the direct work area child",
   ).toMatch(
-    /\.app-shell-col\s*\{[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);/,
+    /\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);/,
   );
   expect(
     tight(ruleBlock(shell, ".shell-topbar {")),
-    "the top bar separates the work area with a bottom divider",
-  ).toContain("border-bottom:var(--border-w)solidvar(--border);");
+    "the top bar sits on the sidebar frame without a bottom divider",
+  ).toContain("border-bottom:0;");
   expect(
     wideCss,
     "the page column follows the track in layout, never as a translated copy",

@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { Skeleton } from "@/ui/components/motion";
 import type { RegisterKind } from "@/ui/components/register-loading";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
@@ -36,17 +35,10 @@ export function RegisterBoardSkeleton({
   // The register around a loading board drops its frame exactly as it does
   // around the loaded board, so the same attribute states it here.
   const rootRef = useRef<HTMLDivElement>(null);
-  // The loading tab row wears the same fade as the loaded one, so it states
-  // its own fitted state on the phone layout.
-  const tabsRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(tabsRef);
   useRegisterLayout(rootRef, "board");
   return phone ? (
     <div aria-hidden ref={rootRef}>
-      <div
-        ref={tabsRef}
-        className="section-chips register-board-tabs scroll-edge-fade-x"
-      >
+      <div className="section-chips register-board-tabs">
         {boardColumns.map((tab) => (
           <Skeleton
             key={tab}

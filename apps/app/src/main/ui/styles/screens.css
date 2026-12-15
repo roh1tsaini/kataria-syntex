@@ -7,10 +7,6 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
-  /* Carries the same surface edge as its register card. Dark skins reset the
-   * token to one faint top highlight, and the contrast, solid-surface and
-   * forced-colors settings set it to none. */
-  box-shadow: var(--surface-edge);
 }
 
 .register-summary .metric-strip-grid {
@@ -955,8 +951,8 @@
 }
 
 /* The popover keeps the surface and the padded frame; the panel's own scroll
-   rides the inner `.ui-popup-scroll` viewport so the shared edge fade touches
-   rows only, and the title never fades with them. */
+   rides the inner `.ui-popup-scroll` viewport, so the title stays fixed and
+   only the rows scroll. */
 .register-filter-popover.ui-popover {
   width: min(var(--register-filter-w, 22.5rem), calc(100vw - 1.5rem));
   max-height: min(var(--available-height, 100dvh), calc(100dvh - 1.5rem));
@@ -1133,13 +1129,6 @@
   --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
 }
 
-/* Every register frame that paints a card surface takes the shared surface
- * edge, which dark skins draw as a faint top highlight. Boards reset it and
- * sit on the page background instead. */
-.ui-register {
-  box-shadow: var(--surface-edge);
-}
-
 /* The pinned identity column's measured width, written by RegisterTable onto
  * the table scroller. It does not inherit, so a layout pass that refreshes it
  * never restyles the rows mounted beneath it. */
@@ -1161,8 +1150,8 @@
  * A table that fits is clipped rather than scrolled, so sticking works; a
  * wider one scrolls sideways and its header follows the page through a
  * scroll-linked timeline. RegisterTable sets data-overflow and the travel.
- * A register table feathers no edge of its own: its pinned identity and action
- * columns mark both cut edges with their own shade strips. */
+ * A register table paints no edge fade of its own: its pinned identity and
+ * action columns mark both cut edges with crisp hairlines. */
 .register-table-scroll {
   container: register-table / inline-size;
   contain: layout style;
@@ -1177,8 +1166,8 @@
   view-timeline: --register-table block;
   /* Keyboard focus scrolls clear of both pinned columns, whose widths
      RegisterTable measures onto this scroller. The trailing room is the action
-     column plus the shade strip it casts on its inner edge, so a cell in a
-     travelling column lands clear of the column and of its strip. */
+     column plus its hairline edge, so a cell in a travelling column lands
+     clear of the column and of its edge. */
   scroll-padding-inline-start: calc(
     var(--register-identity-w, 11rem) + var(--space-inline)
   );
@@ -1275,52 +1264,6 @@
   border-inline-end-color: var(--border);
 }
 
-/* One shade for the whole table instead of a blurred shadow on every sticky
- * cell: a single gradient strip pinned at the identity column's right edge,
- * faded in and out on the shared fast timing. RegisterTable measures the
- * column width and the table height onto the strip itself, so a scroll frame
- * restyles one box instead of every row through an inherited variable. */
-.register-table-shade {
-  position: sticky;
-  inset-block-start: 0;
-  inset-inline-start: var(--register-shade-start, 0px);
-  z-index: var(--z-base);
-  display: block;
-  inline-size: var(--space-3);
-  block-size: var(--register-shade-height, 0px);
-  margin-block-end: calc(-1 * var(--register-shade-height, 0px));
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--foreground) 8%, transparent),
-    transparent
-  );
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-
-.register-table-scroll[data-scrolled] .register-table-shade {
-  opacity: 1;
-}
-
-/* Readers who ask for more contrast keep the divider as the only edge cue,
- * and forced-colors and the app's High, Maximum and Solid surfaces settings
- * draw no shade. */
-@media (prefers-contrast: more), (forced-colors: active) {
-  .register-table-shade {
-    display: none;
-  }
-}
-
-:root:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  )
-  .register-table-shade {
-  display: none;
-}
-
 .register-table-scroll :is(th, td):first-child {
   position: sticky;
   z-index: calc(var(--z-base) + 1);
@@ -1342,8 +1285,8 @@
 /* A table container narrower than 40rem, such as a 768 to 1023 pixel window
  * with the sidebar open, cannot hold two pinned columns: the identity column
  * and the action column would leave every figure a sliver of the scroller. The
- * identity column stops pinning there, so its cells travel with the row and
- * the strip they cast clears; only the action column stays pinned. */
+ * identity column stops pinning there, so its cells travel with the row; only
+ * the action column stays pinned. */
 @container register-table (width < 40rem) {
   .register-table-scroll :is(th, td):first-child {
     position: static;
@@ -1351,10 +1294,6 @@
 
   .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
     border-inline-end-color: transparent;
-  }
-
-  .register-table-shade {
-    display: none;
   }
 }
 
@@ -1378,53 +1317,13 @@
   background: var(--table-head-surface);
 }
 
-/* A shade on the pinned action column's inner edge, cast leftward onto the
- * column sliding underneath it, mirrors the identity column's shade. It
- * shows only while the table is wider than its scroller, which is the only
- * time content travels under the pinned cell, and a table that fits draws
- * none. */
-.register-table-scroll[data-overflow="scroll"]
-  :is(td[data-actions], th.register-col-actions)::before {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(-1 * var(--space-3));
-  inline-size: var(--space-3);
-  background: linear-gradient(
-    to left,
-    color-mix(in srgb, var(--foreground) 8%, transparent),
-    transparent
-  );
-  content: "";
-  pointer-events: none;
+.register-table-scroll :is(td[data-actions], th.register-col-actions) {
+  border-inline-start: var(--border-w) solid transparent;
 }
 
-/* At the table's sideways end nothing is left to travel under the pinned
- * action column, so the strip clears instead of drawing an edge that no content
- * crosses. RegisterTable states that end on the scroller, because a scroller
- * has no CSS state of its own to key on. */
-.register-table-scroll[data-scroll-end]
-  :is(td[data-actions], th.register-col-actions)::before {
-  display: none;
-}
-
-/* Readers who ask for more contrast keep the hairline as the only edge cue,
- * and forced colors and the app's High, Maximum and Solid surfaces settings
- * draw no shade. */
-@media (prefers-contrast: more), (forced-colors: active) {
-  .register-table-scroll[data-overflow="scroll"]
-    :is(td[data-actions], th.register-col-actions)::before {
-    display: none;
-  }
-}
-
-:root:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  )
-  .register-table-scroll[data-overflow="scroll"]
-  :is(td[data-actions], th.register-col-actions)::before {
-  display: none;
+.register-table-scroll[data-overflow="scroll"]:not([data-scroll-end])
+  :is(td[data-actions], th.register-col-actions) {
+  border-inline-start-color: var(--border);
 }
 
 .raw-material-table {
@@ -1752,8 +1651,7 @@
  * The cells tighten and every second level stops at two lines, so a five-line
  * items summary never inflates a row to 145px and a long party name stays two
  * lines instead of four. The cut is the facts line's: the box hides its third
- * line instead of printing a clamp ellipsis, and the feather further down this
- * file paints the cut. The table scrolls sideways on the thin rail
+ * line instead of printing a clamp ellipsis. The table scrolls sideways on the thin rail
  * `.register-table-scroll` already draws, under the pinned action column, so
  * no live figure is ever covered by a column the table cannot fit. */
 @container register-table (width < 62rem) {
@@ -1772,8 +1670,8 @@
 
   /* A clipped link already hides the shared hit area's block overhang, because
      `overflow: hidden` clips it. Stating that overhang as zero keeps the
-     clipped 7px out of the box's scrollable overflow, where it would read as a
-     cut second line and paint the feather on a link that already fits. */
+     clipped 7px out of the box's scrollable overflow, so a link that already
+     fits never reads as a cut second line. */
   .data-table td .record-link::after {
     inset-block: 0;
   }
@@ -1843,7 +1741,7 @@
  * opens a line, and it stops at two lines instead of inflating the row. The
  * text keeps its own dot group whole; this cell only decides where a line may
  * end, and it cuts the third line away rather than printing a clamp ellipsis
- * after a dot. The feather further down this file paints that cut. */
+ * after a dot. */
 .data-table td.register-col-items > p {
   display: block;
   min-width: 0;
@@ -2128,8 +2026,8 @@ button.receipt-title {
 
 /* The facts line stops at two lines. A line clamp prints its own ellipsis,
  * which landed after the separator dot that belongs to the last whole fact and
- * read as "·…". The box cuts at the second line instead and feathers that cut,
- * so a cut line never claims a fact ended. */
+ * read as "·…". The box cuts cleanly at the second line instead, so a cut line
+ * never claims a fact ended. */
 .receipt-details {
   display: block;
   max-height: 2lh;
@@ -2142,92 +2040,6 @@ button.receipt-title {
      widths than in a tabular grid. */
   font-variant-numeric: normal;
   line-height: 1.35;
-}
-
-/* The feather reads its width from the box's own vertical overflow, so it only
- * paints while the line is actually cut: a box that already fits leaves the
- * scroll timeline inactive, the property at zero and the mask opaque. Its
- * first layer keeps the first line whole, so a cut never fades a word the
- * reader already read in full, and the second layer feathers the trailing edge
- * of the last line alone.
- *
- * One family owns every two-line cut in a register: the facts line, the orders
- * items cell and every second-level cell the container query above stops at
- * two lines. Only those rules state a height, so no other cell ever overflows,
- * and the mask on a cell that fits stays opaque. */
-@supports (animation-timeline: scroll()) {
-  .receipt-details,
-  .data-table
-    td
-    :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
-    --fact-fade: 0px;
-    mask-repeat: no-repeat;
-    mask-image:
-      linear-gradient(
-        to bottom,
-        black 0 calc(100% - 1lh),
-        transparent calc(100% - 1lh)
-      ),
-      linear-gradient(
-        to right,
-        black 0 calc(100% - var(--fact-fade)),
-        transparent 100%
-      );
-    mask-size:
-      100% 100%,
-      100% 1lh;
-    mask-position:
-      0 0,
-      0 100%;
-    animation-name: fact-fade;
-    animation-duration: auto;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(self block);
-  }
-}
-
-@keyframes fact-fade {
-  from,
-  to {
-    --fact-fade: 2.5em;
-  }
-}
-
-/* The feather reports a cut rather than animating one, so it stays under
- * reduced motion the way the scroll edge fades do. */
-@media (prefers-reduced-motion: reduce) {
-  @supports (animation-timeline: scroll()) {
-    .receipt-details,
-    .data-table
-      td
-      :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
-      animation-name: fact-fade !important;
-      animation-duration: auto !important;
-      animation-timing-function: linear !important;
-      animation-fill-mode: both !important;
-      animation-timeline: scroll(self block) !important;
-    }
-  }
-}
-
-/* A reader who asks for their own edges keeps the plain cut. */
-@media (forced-colors: active), (prefers-contrast: more) {
-  .receipt-details,
-  .data-table
-    td
-    :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
-    mask-image: none !important;
-  }
-}
-:root:is([data-contrast="high"], [data-contrast="max"])
-  :is(
-    .receipt-details,
-    .data-table
-      td
-      :is(.record-link, p, .table-secondary):not(.table-owner, .flex)
-  ) {
-  mask-image: none !important;
 }
 
 .receipt-fact-nowrap {
@@ -2691,7 +2503,6 @@ button.receipt-title {
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-surface);
     background: var(--card);
-    box-shadow: var(--surface-edge);
   }
   .register-summary .metric-strip-caption {
     padding: var(--space-1-5) var(--space-3);
@@ -2826,23 +2637,15 @@ button.receipt-title {
     padding-block: var(--focus-room);
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
-    /* The shared fade feathers the row at the same width as the padding the
-       snapped chip sits in, so a chip that lands at the start stays fully
-       opaque while a cut neighbour softens. */
-    --scroll-fade-size: var(--gutter);
   }
   /* Inside a register the first chip lines up with the search field and the
      cards under it: only the start edge is pulled out by the focus room, which
      the row's own padding gives back around that chip's ring. The end edge
-     stays put, so the register gains no sideways overflow. The fade and the
-     scroll padding that keeps a snapped or focused chip clear of it use the
-     phone gutter instead of that small resting inset, so the cut neighbour
-     softens over a readable width. */
+     stays put, so the register gains no sideways overflow. */
   .ui-register .section-chips {
     margin-inline: calc(-1 * var(--focus-room)) 0;
     padding-inline: var(--focus-room);
     scroll-padding-inline: var(--gutter);
-    --scroll-fade-size: var(--gutter);
   }
   .section-chips::-webkit-scrollbar {
     display: none;
@@ -3017,7 +2820,6 @@ button.receipt-title {
         background-color var(--duration-fast) var(--ease-out),
         border-color var(--duration-fast) var(--ease-out),
         color var(--duration-fast) var(--ease-out),
-        box-shadow var(--duration-fast) var(--ease-out),
         transform var(--duration-fast) var(--ease-out),
         opacity var(--duration-morph-open) var(--ease-morph),
         scale var(--duration-morph-open) var(--ease-morph),
@@ -3061,13 +2863,12 @@ button.receipt-title {
     opacity: 0;
     transform: translateX(6px);
   }
-  /* The primary button, lifted to float above the page. Pressing drops the
-     shadow, like Button variant="default", alongside the shared press scale. */
+  /* The primary button floats above the page on its fill and border alone.
+     Pressing only deepens its fill. */
   .page-primary-action[data-slot="button"] {
     border-color: transparent;
     background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow: var(--shadow-fab);
   }
   @media (hover: hover) {
     .page-primary-action[data-slot="button"]:hover {
@@ -3076,10 +2877,6 @@ button.receipt-title {
   }
   .page-primary-action[data-slot="button"]:active {
     background: var(--primary-active);
-    box-shadow: none;
-  }
-  .page-primary-action[data-slot="button"]:disabled {
-    box-shadow: none;
   }
   .page-primary-action[data-slot="button"]:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);

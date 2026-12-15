@@ -1169,22 +1169,17 @@ test("frosted glass keeps its radius and paints no pass it cannot show", () => {
       new RegExp(`${token}: blur\\(\\d+px\\) saturate\\(`),
     );
 
-  // The drawer's Close keeps the pinned toggle's spot. Once the drawer has
-  // settled, its own opaque sticky header is behind that circle, so a filter
-  // there can only sample a flat surface. The pinned toggle drops its filter on
-  // the same frame, so the hand-over stays exact.
-  const settledClose = rulesMatching(
-    shell,
-    '.shell-nav-drawer[data-settled="true"]:not([data-has-back="true"])',
-  ).filter((rule) => rule.selector.includes(".shell-drawer-close"));
+  // The drawer's Close sits on the drawer's own opaque header, so it paints an
+  // opaque card circle with no backdrop-filter blur pass in any state.
+  const closeBlurRules = rulesMatching(shell, ".shell-drawer-close").filter(
+    (rule) =>
+      /(?:^|[;\s])(?:-webkit-)?backdrop-filter\s*:/.test(rule.body) &&
+      !/backdrop-filter:\s*none\b/.test(rule.body),
+  );
   expect(
-    settledClose.some(
-      (rule) =>
-        rule.body.includes("backdrop-filter: none") &&
-        rule.body.includes("-webkit-backdrop-filter: none"),
-    ),
-    "a settled drawer leaves the Close circle no filter pass",
-  ).toBe(true);
+    closeBlurRules,
+    "the drawer Close circle never paints a backdrop-filter blur pass",
+  ).toEqual([]);
   // The Appearance sample bar floats on the preview's own flat gradient, so it
   // keeps the saturation stage that tints the sample and drops a blur that
   // would paint nothing over it. That stage is a shared token, so every solid

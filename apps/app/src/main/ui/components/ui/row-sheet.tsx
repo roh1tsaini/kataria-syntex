@@ -20,7 +20,6 @@ import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 
 /**
  * Controls that hold an error, in page order. A committed phone row marks its
@@ -105,9 +104,6 @@ export function RowSheetDialog({
 }) {
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  // The body form is the sheet's one scroller, so it states its own edge
-  // fade through the ref its focus handling already holds.
-  useScrollEdgeFade(formRef);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const phone = useFormFactor();
   const latest = useRef({ open, onOpenChange });
@@ -220,7 +216,7 @@ export function RowSheetDialog({
           ref={formRef}
           id={formId}
           noValidate
-          className="row-sheet-body scroll-edge-fade-y"
+          className="row-sheet-body"
           onSubmit={(event) => {
             event.preventDefault();
             // The island renders inside the page form in the React tree.

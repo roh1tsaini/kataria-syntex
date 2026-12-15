@@ -26,7 +26,6 @@
   border-radius: var(--radius-full);
   background: var(--card);
   background-clip: padding-box;
-  box-shadow: var(--shadow-float);
   color: var(--foreground);
   font-size: var(--text-body);
   font-weight: 500;
@@ -53,7 +52,6 @@
     background: var(--navigation-control-surface);
     -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
     backdrop-filter: var(--navigation-control-backdrop-filter);
-    box-shadow: var(--shadow-glass);
   }
 }
 
@@ -114,7 +112,7 @@
 
 /* Phone sheets: the one shared Scan weight capsule docked in the sheet card's
    bottom strip. It lives in the card's own flow, so it needs no fixed
-   positioning, float shadow or keyboard-gap machinery. */
+   positioning or keyboard-gap machinery. */
 .weight-scan-sheet-button {
   position: static;
   display: inline-flex;

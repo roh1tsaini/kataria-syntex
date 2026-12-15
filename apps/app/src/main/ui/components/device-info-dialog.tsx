@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, Info, ShieldCheck } from "lucide-react";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
@@ -53,10 +52,6 @@ export function DeviceInfoDialog({
   if (live && live !== shown) setShown(live);
   const device = live ?? shown;
   const titleRef = useRef<HTMLHeadingElement>(null);
-  // The facts scroll inside the popup on a short window, so that viewport
-  // states its own edge fade.
-  const factsRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(factsRef);
   const { revoke, revokingId, confirmingId, inFlight, dialog } = controller;
   const revoking = revokingId !== null;
 
@@ -129,10 +124,7 @@ export function DeviceInfoDialog({
                 disabled={revoking}
               />
             </DialogHeader>
-            <div
-              ref={factsRef}
-              className="device-popup-body scroll-edge-fade-y"
-            >
+            <div className="device-popup-body">
               <dl className="device-popup-facts">
                 <div className="device-popup-fact">
                   <Clock className="device-popup-fact-icon" aria-hidden />

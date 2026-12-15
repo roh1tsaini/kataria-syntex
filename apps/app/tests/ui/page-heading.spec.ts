@@ -153,7 +153,7 @@ for (const mode of ["light", "dark"] as const) {
       "blur(16px) saturate(1.5)",
     );
     await expect(topic).toHaveCSS("border-radius", "22px");
-    await expect(topic).not.toHaveCSS("box-shadow", "none");
+    await expect(topic).toHaveCSS("box-shadow", "none");
     for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", /^blur\(16px\)/);
       await expect(control).toHaveCSS("border-radius", "9999px");

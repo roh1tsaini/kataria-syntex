@@ -276,7 +276,6 @@ export function RegisterTable({
   footer?: ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const shade = useRef<HTMLDivElement>(null);
   // The page's own scroll offset, remembered from its scroll frames, so a
   // settled search never reads layout to learn where the table sits.
   const pageScroll = useRef(0);
@@ -318,8 +317,7 @@ export function RegisterTable({
       idle = window.setTimeout(end, SCROLL_IDLE_MS);
     };
     // Only the page scroller is watched. A sideways scroll moves no row under
-    // the pointer, and it must leave the identity divider on its own timing so
-    // the divider and the shade still fade in and out together.
+    // the pointer.
     page?.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.clearTimeout(idle);
@@ -360,8 +358,7 @@ export function RegisterTable({
     travel: string | null;
     identity: string | null;
     actions: string | null;
-    shadeStart: string | null;
-    shadeHeight: string | null;
+    maxScroll: number;
     scrolled: boolean | null;
     atEnd: boolean | null;
   }>({
@@ -369,14 +366,13 @@ export function RegisterTable({
     travel: null,
     identity: null,
     actions: null,
-    shadeStart: null,
-    shadeHeight: null,
+    maxScroll: 0,
     scrolled: null,
     atEnd: null,
   });
 
   // The sideways offset survives a hidden work pane in the shared hook; this
-  // table adds its own overflow mode, header timeline and shade on top.
+  // table adds its own overflow mode and header timeline on top.
   const scrollRestoreOptions = useMemo(
     () => ({
       observe: (element: HTMLElement) => {
@@ -391,6 +387,10 @@ export function RegisterTable({
         // CSS variables to avoid interleaved layout reads and writes.
         const tableWidth = table.getBoundingClientRect().width;
         const clientWidth = element.clientWidth;
+        const maxScroll = Math.max(
+          0,
+          element.scrollWidth - element.clientWidth,
+        );
         const tableHeight = table.offsetHeight;
         const headHeight = table.tHead?.offsetHeight ?? 0;
         const headRow = table.tHead?.rows[0] ?? null;
@@ -433,20 +433,14 @@ export function RegisterTable({
         const travel = overflow
           ? `${Math.max(0, tableHeight - headHeight)}px`
           : "";
-        // The scrolled shade is one strip at the sticky first column's edge, so
-        // it needs that column's width and the table's height. Both are
-        // written onto the strip, never onto the scroller: an inherited
-        // variable there would restyle every mounted row.
-        const shadeStart = `${identityCellWidth}px`;
-        const shadeHeight = `${tableHeight}px`;
         // The scroller's own keyboard focus clearance reads the pinned
         // column's measured width, so a focused control never scrolls under
         // the sticky identity cell.
         const identity = `${Math.round(identityCellWidth)}px`;
-        // The trailing clearance covers the pinned action column plus the
-        // shade strip it casts on its inner edge.
+        // The trailing clearance covers the pinned action column.
         const actions = `${Math.round(actionCellWidth)}px`;
 
+        cache.maxScroll = maxScroll;
         if (mode !== cache.mode) {
           cache.mode = mode;
           element.dataset.overflow = mode;
@@ -473,27 +467,16 @@ export function RegisterTable({
           cache.actions = actions;
           element.style.setProperty("--register-actions-w", actions);
         }
-        const marker = shade.current;
-        if (marker && shadeStart !== cache.shadeStart) {
-          cache.shadeStart = shadeStart;
-          marker.style.setProperty("--register-shade-start", shadeStart);
-        }
-        if (marker && shadeHeight !== cache.shadeHeight) {
-          cache.shadeHeight = shadeHeight;
-          marker.style.setProperty("--register-shade-height", shadeHeight);
-        }
       },
       onScroll: (element: HTMLElement) => {
         const cache = layoutCache.current;
         const nextScrolled =
           cache.mode === "scroll" && element.scrollLeft > 0.5;
-        // The pinned action column only casts its shade while data columns
-        // still travel beneath it. Once the table sits at its last column
-        // nothing slides under it, so the scroller states that end for the
-        // strip to clear.
+        // The pinned action column only answers travelling data columns
+        // while there are any left. Once the table sits at its last column
+        // nothing slides under it, so the scroller states that end too.
         const nextAtEnd =
-          cache.mode === "scroll" &&
-          element.scrollLeft + element.clientWidth >= element.scrollWidth - 1;
+          cache.mode === "scroll" && element.scrollLeft >= cache.maxScroll - 1;
         if (nextScrolled !== cache.scrolled) {
           cache.scrolled = nextScrolled;
           element.toggleAttribute("data-scrolled", nextScrolled);
@@ -515,8 +498,8 @@ export function RegisterTable({
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable record name button.
     <div
       ref={viewport}
-      // The two pinned columns and their shade strips own both cut edges, so
-      // the table paints no band of its own over either one.
+      // The two pinned columns own both cut edges, so the table paints no
+      // band of its own over either one.
       className="register-table-scroll"
       role="region"
       aria-label={label}
@@ -525,7 +508,6 @@ export function RegisterTable({
       onClick={openClickedRow}
       onFocus={clearPinnedActionColumn}
     >
-      <div ref={shade} className="register-table-shade" aria-hidden="true" />
       {children}
       {footer}
     </div>

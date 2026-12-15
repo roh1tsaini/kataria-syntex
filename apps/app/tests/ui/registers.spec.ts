@@ -1288,9 +1288,9 @@ test("new criteria bring a scrolled-past table back to its top", async ({
 });
 
 /**
- * The pinned action column, the group it shows and the shade at one route and
- * width. Each row carries both groups, so only the painted one is measured and
- * the hidden one is skipped.
+ * The pinned action column, the group it shows and its trailing hairline at one
+ * route and width. Each row carries both groups, so only the painted one is
+ * measured and the hidden one is skipped.
  */
 async function actionsAt(
   page: Page,
@@ -1312,7 +1312,18 @@ async function actionsAt(
     const rows = [...element.querySelectorAll("tbody tr[data-index]")];
     const cells = [...element.querySelectorAll("tbody td[data-actions]")];
     const first = cells[0];
-    const shade = first ? getComputedStyle(first, "::before") : null;
+    const edge = first ? getComputedStyle(first) : null;
+    const alpha = (color: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      if (!context) return 0;
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    };
     const painted = (cell: Element) => {
       const rect = cell.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
@@ -1339,8 +1350,12 @@ async function actionsAt(
       pageOverflow:
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
-      shade: shade
-        ? { content: shade.content, width: Number.parseFloat(shade.width) }
+      shades: element.querySelectorAll(".register-table-shade").length,
+      edge: edge
+        ? {
+            width: Number.parseFloat(edge.borderInlineStartWidth) || 0,
+            alpha: alpha(edge.borderInlineStartColor),
+          }
         : null,
       coveredFigures,
       cells: cells.map((cell) => {
@@ -1413,13 +1428,14 @@ test("a wide register keeps its row actions at the trailing edge on one line", a
       ).toBeLessThanOrEqual(2);
       expect(cell.lines, `${path}: the compact group keeps one line`).toBe(1);
     }
-    // A table wider than its scroller casts the strip on the pinned cell, so
-    // the column sliding beneath it reads as passing beneath an edge.
-    const shade =
-      at1024.shade?.content === '""' && (at1024.shade?.width ?? 0) > 0;
-    expect(shade, `${path}: the shade follows the table's own overflow`).toBe(
-      at1024.overflow === "scroll",
-    );
+    // A table wider than its scroller paints the crisp hairline on the pinned
+    // cell, so the column sliding beneath it reads as passing beneath an edge.
+    expect(at1024.shades, `${path}: no shade strip element exists`).toBe(0);
+    expect(at1024.edge?.width, `${path}: the hairline keeps its width`).toBe(1);
+    expect(
+      (at1024.edge?.alpha ?? 0) > 0,
+      `${path}: the hairline follows the table's own overflow`,
+    ).toBe(at1024.overflow === "scroll");
   }
 
   // At the content column's 70rem cap the row paints its full labelled group,
@@ -1428,9 +1444,10 @@ test("a wide register keeps its row actions at the trailing edge on one line", a
     const at1440 = await actionsAt(page, path, 1440, 900);
     expect(at1440.overflow, `${path}: the table fits at 1440`).toBe("fit");
     expect(
-      at1440.shade?.content,
-      `${path}: a fitting table draws no shade`,
-    ).toBe("none");
+      at1440.edge?.alpha,
+      `${path}: a fitting table draws no hairline`,
+    ).toBe(0);
+    expect(at1440.shades, `${path}: a fitting table draws no shade`).toBe(0);
     expect(
       at1440.coveredFigures,
       `${path}: every figure column is whole at rest`,
@@ -1619,8 +1636,8 @@ test("an orders row keeps its due date and its items line whole", async ({
               lineHeight: Number.parseFloat(style.lineHeight),
               lines: lines(node),
               height: node.clientHeight,
-              cut: node.scrollHeight > node.clientHeight + 1,
-              feather:
+              maskImage: style.maskImage,
+              factFade:
                 Number.parseFloat(style.getPropertyValue("--fact-fade")) || 0,
             };
           }),
@@ -1644,8 +1661,8 @@ test("an orders row keeps its due date and its items line whole", async ({
         `${width}: ${item.text} never opens a line with a separator dot`,
       ).toEqual([]);
       // The line stops at two lines without a clamp, so the browser never
-      // prints an ellipsis after the last whole fact, and the feather repaints
-      // that cut on the second line alone.
+      // prints an ellipsis after the last whole fact, and the cut is a clean
+      // clip with no feather mask.
       expect(
         item.clamp,
         `${width}: the items line prints no clamp ellipsis`,
@@ -1655,9 +1672,13 @@ test("an orders row keeps its due date and its items line whole", async ({
         `${width}: the items line keeps to two lines`,
       ).toBeLessThanOrEqual(2.05);
       expect(
-        item.feather > 0,
-        `${width}: the feather paints only where the items line is cut`,
-      ).toBe(item.cut);
+        item.maskImage,
+        `${width}: the items line paints no feather mask`,
+      ).toBe("none");
+      expect(
+        item.factFade,
+        `${width}: the items line carries no fact fade`,
+      ).toBe(0);
     }
   }
 });
@@ -1814,14 +1835,30 @@ test("a table container under 40rem unpins its identity column and keeps the act
           throw new Error(
             "The register needs a row, a first cell and actions.",
           );
-        const shade = element.querySelector(".register-table-shade");
         const box = element.getBoundingClientRect();
+        const identityBefore = getComputedStyle(first, "::before");
+        const actionStyle = getComputedStyle(actions);
+        const alpha = (color: string) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1;
+          canvas.height = 1;
+          const context = canvas.getContext("2d");
+          if (!context) return 0;
+          context.clearRect(0, 0, 1, 1);
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+          return context.getImageData(0, 0, 1, 1).data[3];
+        };
         return {
           scroll: Math.round(element.scrollLeft),
           client: element.clientWidth,
           identity: getComputedStyle(first).position,
-          actions: getComputedStyle(actions).position,
-          shade: shade ? getComputedStyle(shade).display : "none",
+          actions: actionStyle.position,
+          shades: element.querySelectorAll(".register-table-shade").length,
+          identityPseudo:
+            identityBefore.content !== "none" &&
+            identityBefore.display !== "none",
+          edgeAlpha: alpha(actionStyle.borderInlineStartColor),
           firstLeft: Math.round(first.getBoundingClientRect().left - box.left),
           firstRight: Math.round(
             first.getBoundingClientRect().right - box.left,
@@ -1852,9 +1889,17 @@ test("a table container under 40rem unpins its identity column and keeps the act
       `${width}: the action column stays pinned`,
     ).toBe("sticky");
     expect(
-      measured.start.shade,
+      measured.start.shades,
+      `${width}: no shade strip element exists`,
+    ).toBe(0);
+    expect(
+      measured.start.identityPseudo,
       `${width}: an unpinned identity column casts no strip`,
-    ).toBe("none");
+    ).toBe(false);
+    expect(
+      measured.start.edgeAlpha,
+      `${width}: the action column marks its cut edge`,
+    ).toBe(255);
     expect(
       measured.start.scroll,
       `${width}: the table starts at its start`,
@@ -1909,11 +1954,14 @@ test("a table container under 40rem unpins its identity column and keeps the act
   const pinned = await wide.evaluate((element) => {
     const row = element.querySelector("tbody tr");
     const first = row?.children[0];
-    const shade = element.querySelector(".register-table-shade");
+    const actions = row?.querySelector("td[data-actions]");
     return {
       client: element.clientWidth,
       identity: first ? getComputedStyle(first).position : "",
-      shade: shade ? getComputedStyle(shade).display : "none",
+      shades: element.querySelectorAll(".register-table-shade").length,
+      edge: actions
+        ? getComputedStyle(actions).borderInlineStartColor
+        : "transparent",
     };
   });
   expect(
@@ -1923,15 +1971,19 @@ test("a table container under 40rem unpins its identity column and keeps the act
   expect(pinned.identity, "from 40rem up the identity column pins").toBe(
     "sticky",
   );
-  expect(pinned.shade, "the pinned column keeps its strip").toBe("block");
+  expect(pinned.shades, "the pinned columns keep no shade strip").toBe(0);
+  expect(
+    pinned.edge,
+    "the pinned action column keeps its hairline edge",
+  ).not.toBe("rgba(0, 0, 0, 0)");
 });
 
-test("the pinned action column clears its shade at the table's sideways end", async ({
+test("the pinned action column clears its hairline at the table's sideways end", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Phone shows each record as a card");
   // At 1024 the send table is wider than its 708px scroller, so the pinned
-  // action column casts its shade over the columns travelling beneath it.
+  // action column marks the cut edge over the columns travelling beneath it.
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/job-work");
   const scroller = page
@@ -1943,12 +1995,26 @@ test("the pinned action column clears its shade at the table's sideways end", as
   const measured = await scroller.evaluate(async (element) => {
     const frame = () =>
       new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const alpha = (color: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      if (!context) return 0;
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    };
     const read = () => {
       const cell = element.querySelector("tbody td[data-actions]");
-      const strip = cell ? getComputedStyle(cell, "::before") : null;
+      const before = cell ? getComputedStyle(cell, "::before") : null;
       return {
-        strip: strip ? strip.content : "none",
-        painted: strip ? strip.display !== "none" : false,
+        shades: element.querySelectorAll(".register-table-shade").length,
+        beforePainted: before
+          ? before.content !== "none" && before.display !== "none"
+          : false,
+        edge: cell ? alpha(getComputedStyle(cell).borderInlineStartColor) : 0,
         atEnd: element.hasAttribute("data-scroll-end"),
       };
     };
@@ -1967,22 +2033,20 @@ test("the pinned action column clears its shade at the table's sideways end", as
     const back = read();
     return { rest, middle, end, back };
   });
-  // The strip follows the travel: it is there while columns pass beneath the
-  // pinned cell, and gone once the table sits on its last column.
-  expect(
-    measured.rest.strip,
-    "the strip is drawn over travelling columns",
-  ).toBe('""');
-  expect(measured.rest.painted, "the strip paints at rest").toBe(true);
-  expect(measured.middle.painted, "the strip stays painted mid-scroll").toBe(
-    true,
+  // The hairline follows the travel: it is there while columns pass beneath
+  // the pinned cell, and gone once the table sits on its last column.
+  expect(measured.rest.shades, "no shade strip element exists").toBe(0);
+  expect(measured.rest.beforePainted, "no ::before shade strip paints").toBe(
+    false,
+  );
+  expect(measured.rest.edge, "the hairline paints at rest").toBe(255);
+  expect(measured.middle.edge, "the hairline stays painted mid-scroll").toBe(
+    255,
   );
   expect(measured.middle.atEnd, "mid-scroll is not the end").toBe(false);
   expect(measured.end.atEnd, "the scroller states its sideways end").toBe(true);
-  expect(measured.end.painted, "the strip clears at the end").toBe(false);
-  expect(measured.back.painted, "the strip returns with the columns").toBe(
-    true,
-  );
+  expect(measured.end.edge, "the hairline clears at the end").toBe(0);
+  expect(measured.back.edge, "the hairline returns with the columns").toBe(255);
   expect(measured.back.atEnd).toBe(false);
 });
 
@@ -2000,6 +2064,11 @@ test("the list-or-board switch restates its choice under forced colors", async (
     await page.goto("/orders");
     const group = page.locator(".segmented-choice").first();
     await expect(group).toBeVisible();
+    // The loading frame draws the same switch with disabled segments, so the
+    // checks below wait for the loaded one to own the group.
+    await expect(
+      group.locator('[data-choice-item][aria-pressed="true"]'),
+    ).toBeEnabled();
     const measured = await group.evaluate((element) => {
       const pressed = element.querySelector(
         '[data-choice-item][aria-pressed="true"]',

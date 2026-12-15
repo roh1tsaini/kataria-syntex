@@ -15,7 +15,6 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import {
   ArrowRight,
   Search,
@@ -770,14 +769,6 @@ function RouteSearchList({
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const localInputRef = useRef<HTMLInputElement>(null);
-  // The wide results pane is the one scroller under the search field, so
-  // it states its own edge fade; the phone page scrolls with the shell.
-  const resultsRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(resultsRef);
-  // The wide palette keeps its categories on one line, so the strip is the box
-  // that overflows and the one that wears the horizontal edge fade.
-  const chipsRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(chipsRef);
   const inputRef = suppliedInputRef ?? localInputRef;
   const [phase, setPhase] = useState<"closed" | "open">(() =>
     !closing && (reducedMotionList()?.matches ?? false) ? "open" : "closed",
@@ -1171,12 +1162,7 @@ function RouteSearchList({
     />
   );
   const chips = (
-    <div
-      ref={chipsRef}
-      className={phone ? "search-chips" : "search-chips scroll-edge-fade-x"}
-      role="group"
-      aria-label="Search categories"
-    >
+    <div className="search-chips" role="group" aria-label="Search categories">
       {availableFilters.map((item) => (
         <button
           type="button"
@@ -1293,12 +1279,7 @@ function RouteSearchList({
     </>
   );
   const results = (
-    <div
-      ref={resultsRef}
-      className={
-        phone ? "search-results-pane" : "search-results-pane scroll-edge-fade-y"
-      }
-    >
+    <div className="search-results-pane">
       {listbox}
       {statuses}
     </div>

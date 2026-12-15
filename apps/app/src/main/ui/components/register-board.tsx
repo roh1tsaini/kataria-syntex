@@ -29,10 +29,6 @@ import {
 } from "@/ui/hooks/use-pointer-drag";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
-import {
-  useScrollEdgeFade,
-  useScrollEdgeFadeRef,
-} from "@/ui/lib/scroll-edge-fades";
 import { Skeleton } from "./motion";
 import { nearestScrollContainer } from "./work-page";
 import { RegisterActions, type RegisterAction } from "./register-card";
@@ -213,9 +209,6 @@ export function RegisterBoard<T extends { id: string }>({
   // A wide board scrolls sideways like a wide table, so it keeps its place
   // across work-tab switches through the same shared hook.
   useHorizontalScrollRestore(boardRef);
-  // A wide board states its own fitted and scrollbar state for the edge
-  // fade on the ref it already measures.
-  useScrollEdgeFade(boardRef);
   // One board owns one ResizeObserver and one MutationObserver for every
   // column: columns share the one scroller and the vertical siblings above
   // the board, so per-column observers only duplicated the same watch over
@@ -236,12 +229,35 @@ export function RegisterBoard<T extends { id: string }>({
     },
     [],
   );
+  const columnKey = columns
+    .map((column) => `${column.id}:${column.label}`)
+    .join("\n");
   useLayoutEffect(() => {
+    const board = boardRef.current;
+    let lastFit: boolean | null = null;
+    // A wide board that fits its columns clips sideways overflow, so its
+    // sticky column headings follow the page scroll instead of a board
+    // scroller. The flex row under the board reports its full content width
+    // even while the board clips, so measuring it still notices when a
+    // shrinking window makes the columns overflow again.
+    const measureFit = () => {
+      if (!board || phone) return;
+      const fit =
+        (board.firstElementChild?.scrollWidth ?? board.scrollWidth) <=
+        board.clientWidth + 1;
+      if (fit === lastFit) return;
+      lastFit = fit;
+      if (fit) board.setAttribute("data-board-fit", "true");
+      else board.removeAttribute("data-board-fit");
+    };
     let sync: () => void = () => undefined;
     const frame = createLayoutFrame(() => {
+      measureFit();
       for (const entry of columnMeasures.current.values()) entry.measure();
     });
     const resizeObserver = new ResizeObserver(frame.schedule);
+    if (board && phone) board.removeAttribute("data-board-fit");
+    measureFit();
     const mutationObserver = new MutationObserver(() => {
       sync();
       frame.schedule();
@@ -251,6 +267,10 @@ export function RegisterBoard<T extends { id: string }>({
     sync = () => {
       const targets = new Set<Element>();
       const ancestors = new Set<Element>();
+      if (board && !phone) {
+        targets.add(board);
+        if (board.firstElementChild) targets.add(board.firstElementChild);
+      }
       for (const entry of columnMeasures.current.values()) {
         const collected = entry.collect();
         if (!collected) continue;
@@ -296,8 +316,9 @@ export function RegisterBoard<T extends { id: string }>({
       frame.cancel();
       resizeObserver.disconnect();
       mutationObserver.disconnect();
+      board?.removeAttribute("data-board-fit");
     };
-  }, []);
+  }, [phone, columnKey]);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const recordsById = useMemo(
     () => new Map(records.map((record) => [record.id, record])),
@@ -322,9 +343,6 @@ export function RegisterBoard<T extends { id: string }>({
       ? pickedColumn
       : defaultColumnId;
   const tabsStripRef = useSectionChipsScroll(activeColumnId);
-  // The phone column tabs keep their selected chip in view through that
-  // hook, so the fade chains onto the same ref instead of a second one.
-  const tabsFadeRef = useScrollEdgeFadeRef(tabsStripRef);
   const visibleColumns = useMemo(() => {
     if (!phone) return columns;
     const match = columns.find((col) => col.id === activeColumnId);
@@ -575,8 +593,8 @@ export function RegisterBoard<T extends { id: string }>({
     <>
       {phone && columns.length > 0 && (
         <div
-          ref={tabsFadeRef}
-          className="section-chips register-board-tabs scroll-edge-fade-x"
+          ref={tabsStripRef}
+          className="section-chips register-board-tabs"
           role="tablist"
           aria-label={label}
         >
@@ -614,7 +632,7 @@ export function RegisterBoard<T extends { id: string }>({
       )}
       <div
         ref={boardRef}
-        className={cn("register-board-scroll", !phone && "scroll-edge-fade-x")}
+        className="register-board-scroll"
         data-phone={phone ? "" : undefined}
         role="region"
         aria-label={label}

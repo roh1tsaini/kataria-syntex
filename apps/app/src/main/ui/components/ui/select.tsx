@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "@/ui/lib/cn";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { ChevronDown, Check } from "lucide-react";
 import {
   FieldActionSheet,
@@ -287,9 +286,6 @@ function SelectContent({
 }: SelectContentProps) {
   const sheet = React.useContext(SelectSheetContext);
   const listRef = React.useRef<HTMLDivElement>(null);
-  // The option list is the popup's one scroller, so it states its own edge
-  // fade through the ref its keyboard search already holds.
-  useScrollEdgeFade(listRef);
   const searchRef = React.useRef<HTMLInputElement>(null);
   // The phone sheet scrolls its own body, so only the desktop popup gives the
   // option list a viewport of its own.
@@ -343,10 +339,7 @@ function SelectContent({
       )}
       <SelectPrimitive.List
         ref={listRef}
-        className={cn(
-          "flex flex-col gap-1",
-          !sheeted && "ui-popup-scroll scroll-edge-fade-y",
-        )}
+        className={cn("flex flex-col gap-1", !sheeted && "ui-popup-scroll")}
       >
         {options}
       </SelectPrimitive.List>
@@ -423,7 +416,7 @@ function SelectContent({
           data-align-trigger={alignItemWithTrigger}
           data-searchable={count > 8 ? "" : undefined}
           className={cn(
-            "ui-menu ui-select-menu isolate z-(--z-popover) flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none",
+            "ui-menu ui-select-menu isolate z-(--z-popover) flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none",
             className,
           )}
           {...props}

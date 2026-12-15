@@ -65,7 +65,6 @@ import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 
 const pages = SECTIONS.flatMap((section) => section.items).filter(
@@ -321,9 +320,6 @@ export function WorkTabBar({
   const user = useAuth((state) => state.user);
   const reducedMotion = useLiveReducedMotion();
   const stripRef = useRef<HTMLDivElement>(null);
-  // The strip is the only sideways scroller in the bar, so it states its
-  // own edge fade through the ref its drag logic already holds.
-  useScrollEdgeFade(stripRef);
   const dragLayout = useRef<TabDragLayout | null>(null);
   const tabDrop = useRef<TabDrop | null>(null);
   const dragRun = useRef(0);
@@ -363,30 +359,48 @@ export function WorkTabBar({
   const addRef = useRef<HTMLButtonElement>(null);
   const [maxTabs, setMaxTabs] = useState(Number.POSITIVE_INFINITY);
   // New tabs stop once every tab would shrink to its minimum width, so the
-  // strip never overflows past the window edge; the cap follows the window.
+  // strip never overflows past the window edge; the cap follows the window,
+  // pointer type and text scale. Style tokens are cached outside resize ticks
+  // so a side panel drag only reads the widths it compares.
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!bar) return;
-    const measure = () => {
+    let barGap = 0;
+    let tabGap = 0;
+    let minTab = 0;
+    const readStyles = () => {
       const style = getComputedStyle(bar);
-      const barGap = Number.parseFloat(style.columnGap) || 0;
+      barGap = Number.parseFloat(style.columnGap) || 0;
       const strip = stripRef.current;
-      const tabGap = strip
+      tabGap = strip
         ? Number.parseFloat(getComputedStyle(strip).columnGap) || 0
         : 0;
-      const minTab = Number.parseFloat(
-        style.getPropertyValue("--work-tab-min-w"),
-      );
+      minTab = Number.parseFloat(style.getPropertyValue("--work-tab-min-w"));
+    };
+    const measure = () => {
       if (!Number.isFinite(minTab) || minTab <= 0) return;
       const room =
         bar.clientWidth - (addRef.current?.offsetWidth ?? 0) - barGap;
       setMaxTabs(Math.max(1, Math.floor((room + tabGap) / (minTab + tabGap))));
     };
-    measure();
+    const refresh = () => {
+      readStyles();
+      measure();
+    };
+    refresh();
     const frame = createLayoutFrame(measure);
     const observer = new ResizeObserver(frame.schedule);
     observer.observe(bar);
+    const coarse = window.matchMedia("(pointer: coarse)");
+    coarse.addEventListener("change", refresh);
+    const textScale = new MutationObserver(refresh);
+    textScale.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-text-size", "data-text-large"],
+    });
     return () => {
+      coarse.removeEventListener("change", refresh);
+      textScale.disconnect();
       observer.disconnect();
       frame.cancel();
     };
@@ -817,7 +831,7 @@ export function WorkTabBar({
         style={noDragStyle}
         role="tablist"
         aria-label="Open work pages"
-        className="work-tab-list scroll-edge-fade-x"
+        className="work-tab-list"
         data-drop-committed={dropCommitted || undefined}
       >
         {tabs.flatMap((tab, index) => {
@@ -1017,7 +1031,7 @@ export function WorkTabBar({
             <Menu.Popup
               aria-label="New work tab pages"
               data-slot="menu-content"
-              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
+              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none"
             >
               {SECTIONS.map((section) => {
                 const items = section.items.filter(

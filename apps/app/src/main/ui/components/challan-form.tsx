@@ -1,6 +1,5 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
@@ -715,10 +714,6 @@ function PackedBoxPicker({
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<readonly string[]>([]);
-  // The pick list only fades on the wide layout, where the popover keeps it
-  // as its one scroller.
-  const pickRef = useRef<HTMLUListElement>(null);
-  useScrollEdgeFade(pickRef);
   const count = checked.length;
   const change = (next: boolean) => {
     if (!next) setChecked([]);
@@ -756,12 +751,7 @@ function PackedBoxPicker({
     </Button>
   );
   const list = (
-    <ul
-      ref={pickRef}
-      className={
-        phone ? "draft-pick-list" : "draft-pick-list scroll-edge-fade-y"
-      }
-    >
+    <ul className="draft-pick-list">
       {boxes.map((item) => {
         const box = item.box;
         if (!box) return null;

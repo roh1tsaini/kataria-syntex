@@ -33,7 +33,6 @@ import {
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 
 /**
  * Month entry in the app's own style and the shared month grid. Values stay
@@ -148,10 +147,6 @@ export function MonthField({
   );
   const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
-  // The month rows scroll inside the popover, so that viewport states its
-  // own edge fade.
-  const monthScrollRef = useRef<HTMLDivElement>(null);
-  useScrollEdgeFade(monthScrollRef);
   const inputRef = useRef<HTMLInputElement>(null);
   const focusPending = useRef(false);
   // Which way the grid travels on the next year change; 0 means stay still.
@@ -479,12 +474,7 @@ export function MonthField({
           <PopoverTitle className="sr-only">
             {`Choose ${label.toLowerCase()}`}
           </PopoverTitle>
-          <div
-            ref={monthScrollRef}
-            className="ui-popup-scroll scroll-edge-fade-y"
-          >
-            {pickerContent}
-          </div>
+          <div className="ui-popup-scroll">{pickerContent}</div>
         </PopoverContent>
       </Popover>
       {smallScreen && (

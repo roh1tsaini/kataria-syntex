@@ -24,12 +24,10 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
-/* Set while a drag runs and every tab fits, so the lifted tab and its shadow
-   are never cut off by the scroll box. The row's edge fade stands down too:
-   it would mask the lifted tab back down to the strip's own box. */
+/* Set while a drag runs and every tab fits, so the lifted tab is never cut
+   off by the scroll box. */
 .work-tab-list[data-drag-unclipped="true"] {
   overflow: visible;
-  mask-image: none;
 }
 .work-tab-list::-webkit-scrollbar {
   display: none;
@@ -49,7 +47,7 @@
   inset-block: 10px;
   inset-inline-start: calc(-1 * var(--work-tab-gap) / 2 - 0.5px);
   width: 1px;
-  background: var(--border);
+  background: var(--sidebar-border);
   content: "";
   pointer-events: none;
 }
@@ -159,8 +157,8 @@
   .work-tab-slot-closing[data-closing-edge="end"] {
     animation-name: work-tab-close-slot-end;
   }
-  /* The pill clips, not the slot: the slot stays open so the control shadow
-     never gets a square edge, while the pill's own capsule stays rounded. */
+  /* The pill clips, not the slot: the slot stays open so the pill's own
+     capsule stays rounded while it collapses. */
   .work-tab-slot-closing > .work-tab {
     overflow: hidden;
     transform-origin: center;
@@ -178,7 +176,7 @@
   position: absolute;
   inset: 0;
   border-radius: var(--radius-control);
-  background: var(--surface-hover);
+  background: var(--sidebar-hover);
   content: "";
   pointer-events: none;
 }
@@ -198,14 +196,13 @@
   color: var(--muted-foreground);
   /* One weight for every tab: a bolder active label re-measures wider than its
      own ellipsis allowed, so activating a tab would re-truncate its words and
-     shove its neighbours. The card fill, the control border, the shadow, the
-     ink and the accent icon carry the active state instead. */
+     shove its neighbours. The card fill, the control border, the ink and the
+     accent icon carry the active state instead. */
   font-weight: 500;
   transition:
     translate var(--tab-slide-duration, var(--duration-tab-reorder))
       var(--ease-out),
     scale var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out);
@@ -219,22 +216,19 @@
 .work-tab[data-shift="right"] {
   translate: var(--tab-drag-space) 0;
 }
-/* Inactive tabs are plain muted labels; hover adds only a quiet fill, and
-   only on pointers that can hover, so a tap never leaves a stuck fill. */
+/* Inactive tabs are plain muted labels; hover adds only a quiet fill on the
+   sidebar frame, and only on pointers that can hover, so a tap never leaves a
+   stuck fill. */
 @media (hover: hover) {
   .work-tab:hover {
-    background: var(--muted);
+    background: var(--sidebar-hover);
     color: var(--foreground);
-  }
-  .dark .work-tab:hover {
-    background: color-mix(in srgb, var(--card) 55%, var(--background));
   }
 }
 .work-tab[data-active="true"] {
   background: var(--card);
   border-color: var(--control-border);
   color: var(--foreground);
-  box-shadow: var(--shadow-control);
 }
 
 /* Position follows the pointer every frame; the lift itself eases in. */
@@ -244,7 +238,6 @@
   border-color: var(--input);
   background: var(--card);
   color: var(--foreground);
-  box-shadow: var(--shadow-drag);
   translate: var(--tab-drag-offset, 0px) 0;
   scale: var(--tab-drag-scale);
   cursor: grabbing;
@@ -333,11 +326,9 @@
   border-radius: var(--radius-control);
   border-color: var(--control-border);
   background: var(--card);
-  box-shadow: var(--shadow-control);
 }
 .work-tab-add:disabled,
 .work-tab-add[aria-disabled="true"] {
-  box-shadow: none;
   opacity: 0.45;
   cursor: default;
 }
@@ -514,7 +505,6 @@
   background: var(--card);
   background-clip: padding-box;
   color: var(--foreground);
-  box-shadow: var(--shadow-control);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
@@ -596,7 +586,6 @@
 /* Disabled controls sit flat: no resting lift. */
 .whatsapp-account-pill:disabled,
 .whatsapp-toolbar-icon:disabled {
-  box-shadow: none;
   opacity: 0.45;
   cursor: default;
 }
@@ -702,13 +691,11 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
-  box-shadow: var(--shadow-surface);
 }
 /* Behind a menu or dialog WhatsApp is hidden. The empty frame rests on a
    calm muted surface instead of a bright blank card. */
 .whatsapp-canvas-frame[data-covered="true"] {
   background: color-mix(in srgb, var(--muted) 70%, var(--background));
-  box-shadow: none;
 }
 .whatsapp-canvas {
   display: grid;

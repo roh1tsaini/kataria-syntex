@@ -158,12 +158,12 @@ test("a phone PVC card never splits the opening year across two lines", async ({
 });
 
 /**
- * The facts line stops at two lines with a feather at its trailing edge, never
- * a clamp ellipsis: a line clamp printed its own ellipsis right after the
- * separator dot that belongs to the last whole fact, so the line read "·…".
- * The feather is a readout of the cut, so a card whose facts fit paints none.
+ * The facts line stops at two lines with a clean clip, never a clamp ellipsis:
+ * a line clamp printed its own ellipsis right after the separator dot that
+ * belongs to the last whole fact, so the line read "·…". A card whose facts fit
+ * is not cut at all.
  */
-test("a phone PVC card's facts line feathers its cut instead of printing an ellipsis", async ({
+test("a phone PVC card's facts line clips its cut instead of printing an ellipsis", async ({
   page,
   isMobile,
 }) => {
@@ -183,7 +183,8 @@ test("a phone PVC card's facts line feathers its cut instead of printing an elli
         lines: node.clientHeight / lineHeight,
         clipped: node.scrollHeight > node.clientHeight + 1,
         clamp: style.webkitLineClamp,
-        feather: Number.parseFloat(style.getPropertyValue("--fact-fade")) || 0,
+        maskImage: style.maskImage,
+        factFade: Number.parseFloat(style.getPropertyValue("--fact-fade")) || 0,
       };
     }),
   );
@@ -199,8 +200,9 @@ test("a phone PVC card's facts line feathers its cut instead of printing an elli
       `${line.text}: no line clamp, so the browser prints no ellipsis`,
     ).toBe("none");
     expect(
-      line.feather > 0,
-      `${line.text}: the feather paints only where the line is cut`,
-    ).toBe(line.clipped);
+      line.maskImage,
+      `${line.text}: the cut is a clean clip, never a feather mask`,
+    ).toBe("none");
+    expect(line.factFade, `${line.text}: no fact fade is left`).toBe(0);
   }
 });

@@ -91,13 +91,12 @@
     transform var(--duration-navigation) var(--ease-surface),
     visibility 0s var(--duration-navigation);
 }
-/* Wide layouts open the sidebar as a real track: the panel's own inline size
-   travels on `--ease-surface` and the page column follows it in the same
-   layout, so the seam between the two is painted on one frame every frame. A
-   translated column over a jumped inset could not do that: it left an empty
-   252px band on the right while opening and a 252px clip on the page while
-   closing. The panel inside the track keeps its full width, so its rows never
-   squash, and the track clips it until the slide reveals it. */
+/* Wide layouts open the sidebar as a real track: the track's inline size
+   travels on `--ease-surface` between the full 252px sidebar and the compact
+   icon rail while the page column follows in the same layout, so the seam
+   between the two is painted on one frame every frame. Inside the track, nav
+   icons keep a fixed leading inset while labels fade out and rows narrow into
+   centered square-rounded rail buttons. */
 .shell-brand-row {
   display: flex;
   min-height: var(--app-bar-h);
@@ -185,21 +184,6 @@
   .mobile-glyph-cross {
     display: none;
   }
-}
-/* Wave 1's tactile press depth, adopted by the shell's own controls. `scale` is a
-   composited property, so a press never re-rasterises a frosted fill, and the
-   depth tokens already pin themselves to one under reduced motion. */
-:is(
-  .mobile-shell-circle[data-slot="button"],
-  .mobile-search-circle[data-slot="button"],
-  .shell-nav-link,
-  .shell-search-trigger,
-  .shell-sidebar-toggle[data-slot="button"],
-  .work-tab-close,
-  .work-tab-add,
-  .company-switcher[data-slot="button"]
-):active {
-  scale: var(--press-scale);
 }
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
@@ -406,9 +390,6 @@
   border-top: var(--border-w) solid var(--sidebar-border);
 }
 @media (width >= 768px) {
-  .app-shell-col {
-    padding-top: var(--safe-area-inset-top);
-  }
   :root[data-tabbed] {
     --wc-btn-h: var(--work-tab-bar-h);
   }
@@ -423,8 +404,9 @@
   flex-direction: column;
 }
 /* The content top bar holds work tabs and the native drag region. It sits
-   inside the rounded work area panel above its bottom divider and leaves room
-   for macOS traffic lights and Windows caption controls. */
+   outside the rounded work area panel, directly on the `--sidebar` outer shell
+   frame and directly above the rounded work area panel, and leaves room for
+   macOS traffic lights and Windows caption controls. */
 .shell-topbar {
   position: relative;
   z-index: var(--z-drawer);
@@ -435,19 +417,20 @@
   gap: var(--space-inline);
   padding: var(--tl-inset) calc(var(--gutter) + var(--wc-w)) 0
     var(--surface-padding);
-  border-bottom: var(--border-w) solid var(--border);
-  background: var(--background);
+  border-bottom: 0;
+  background: transparent;
 }
+/* 8px top + 36px tab + 8px bottom = 52px. The strip starts flush with the
+   rounded work area panel's left edge and ends 8px plus the window controls
+   from the right edge, matching the panel's right inset. */
 .shell-topbar-tabbed {
   padding: calc(var(--tl-inset) + var(--space-2))
-    calc(var(--gutter) + var(--wc-w)) calc(var(--space-2) - var(--border-w))
-    var(--space-3);
+    calc(var(--shell-frame-inset) + var(--wc-w)) var(--space-2) 0;
   gap: 0;
 }
 @media (pointer: coarse) {
   .shell-topbar-tabbed {
-    padding-block: calc(var(--tl-inset) + var(--space-1-5))
-      calc(var(--space-1-5) - var(--border-w));
+    padding-block: calc(var(--tl-inset) + var(--space-1-5)) var(--space-1-5);
   }
 }
 .shell-page-topic {
@@ -559,9 +542,6 @@
   background: var(--background);
   pointer-events: none;
 }
-.shell-transition-ghost-top {
-  box-shadow: var(--shadow-drawer);
-}
 .shell-transition-dim {
   position: absolute;
   inset: 0;
@@ -579,7 +559,6 @@
   inset: -100dvh calc(-1 * var(--gutter));
   z-index: -1;
   background: var(--background);
-  box-shadow: var(--shadow-drawer);
   content: "";
   pointer-events: none;
 }
@@ -602,7 +581,6 @@
 }
 .shell-skip-link:focus {
   transform: none;
-  box-shadow: var(--shadow-popover);
 }
 .mobile-shell-header {
   display: none;
@@ -713,12 +691,15 @@
 .shell-sidebar .company-switcher-rail[data-slot="button"]:active {
   background: var(--sidebar-pressed);
 }
-/* The phone drawer pill is an exact capsule: its height (`--company-pill-h`,
-   declared on `.shell-nav-drawer`) is one label line plus 2 x (inset + border),
-   so it grows with enlarged text instead of squeezing the name, and its radius
-   is half that height. The mark is a circle inset equally on top, bottom and
-   start, concentric with the pill's end. A long name ends in an ellipsis, and
-   the mark, label and chevron sit on one horizontal axis. */
+/* The phone drawer pill is a round capsule parallel to the Close circle beside
+   it: the same `--control-h` height, a full-round radius matching the circle's
+   curvature, an opaque `--card` fill over the drawer's `--sidebar-border`
+   hairline, and the same neutral hover and press steps. Its height
+   (`--company-pill-h`, declared on `.shell-nav-drawer`) is one label line plus
+   2 x inset, never below the touch size, so it grows with enlarged text instead
+   of squeezing the name. The circular brand mark sits concentric in the round
+   pill end, and a long name ends in an ellipsis on the mark, label and
+   chevron's one horizontal axis. */
 .company-switcher-drawer[data-slot="button"] {
   --company-pill-inset: calc(var(--space-inline) - var(--border-w));
   --company-mark-size: calc(var(--company-pill-h) - 2 * var(--space-inline));
@@ -731,17 +712,21 @@
   padding-inline: var(--company-pill-inset) var(--space-3);
   border-width: var(--border-w);
   border-color: var(--sidebar-border);
+  background: var(--card);
+  background-clip: padding-box;
+  color: var(--foreground);
   font-size: var(--text-body);
   line-height: var(--company-pill-line-h);
 }
-/* Raised above the shared capsule radius so import order never matters. */
+/* Raised above the shared capsule radius so import order never matters, and
+   full round so both ends match the Close circle beside it. */
 .ui-button.company-switcher-drawer[data-slot="button"][data-shape="capsule"] {
-  border-radius: calc(var(--company-pill-h) / 2);
+  border-radius: var(--radius-full);
 }
 @media (hover: hover) {
   .company-switcher-drawer[data-slot="button"]:hover {
-    border-color: var(--input-hover);
-    background-color: var(--surface-active);
+    border-color: var(--sidebar-border);
+    background-color: var(--surface-hover);
   }
 }
 .company-switcher-drawer[data-slot="button"]:is(
@@ -749,7 +734,7 @@
     [aria-expanded="true"]
   ) {
   border-color: var(--input-hover);
-  background-color: color-mix(in srgb, var(--card), var(--foreground) 14%);
+  background-color: var(--surface-active);
 }
 .company-switcher-drawer .company-switcher-text {
   min-height: var(--company-mark-size);
@@ -791,8 +776,8 @@
 /* The drawer is one column holding the header and the scroll body. The header
    stays put on the popup, so the body below it is the phone's single scroll
    container: Search, the navigation groups and the Settings footer scroll
-   together, and the edge fade that runs on the body can never reach the Close
-   circle or the company pill. */
+   together, and the header never scrolls away from the Close circle or the
+   company pill. */
 .shell-nav-drawer {
   /* The pill's one height, read here by the header that holds it: one label
      line plus 2 x (inset + border), never below the touch size. */
@@ -831,10 +816,8 @@
 }
 /* The body takes the drawer's remaining height under the header and scrolls
    it. Its scrollbar chrome is hidden so no line is drawn down the drawer's
-   edge; touch, wheel and keyboard scrolling keep working. The shared
-   `.scroll-edge-fade-y` class on this element owns the fade band and the
-   matching `scroll-padding-block`, so a focused row lands clear of the soft
-   edge without this rule restating either. */
+   edge; touch, wheel and keyboard scrolling keep working. The edge clips
+   cleanly with no gradient fade. */
 .shell-drawer-scroll {
   display: flex;
   flex: 1 1 auto;
@@ -880,7 +863,6 @@
 .shell-drawer-scrim[data-swiping],
 .shell-nav-drawer[data-swiping],
 .app-shell-root[data-drawer-swiping] .app-shell-col,
-.app-shell-root[data-drawer-swiping] .app-shell-col::before,
 .app-shell-root[data-drawer-swiping] .app-shell-corner {
   transition: none;
 }
@@ -901,7 +883,7 @@
      a taller pill centres on the circle's axis without moving the circle. */
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-inline);
+  gap: var(--space-2-5);
   padding: var(
       --shell-header-padding-top,
       calc(
@@ -909,11 +891,12 @@
           max(var(--safe-area-inset-top), var(--chrome-top-inset))
       )
     )
-    var(--space-grid) var(--space-unit)
+    var(--gutter) var(--space-3)
     var(
       --shell-header-padding-inline-start,
       max(var(--gutter), var(--safe-area-inset-left))
     );
+  border-bottom: var(--border-w) solid var(--sidebar-border);
 }
 .shell-drawer-header .shell-company-control {
   /* Exactly the pill's height, so enlarged text grows the row the sticky header
@@ -930,8 +913,8 @@
 /* The decorative mark gives its room to the company name once enlarged text
    needs the space. The em width follows the drawer's scaled text, so the mark
    shows at standard text on every phone and hides from about 115% on narrow
-   phones and 130% on standard ones. The start padding then matches the
-   chevron's optical end padding so the name clears the pill's curve. */
+   phones and 130% on standard ones. The start padding opens to the wider step
+   so the name clears the round pill's curve cleanly once the mark is gone. */
 @container phone-drawer (inline-size < 16em) {
   .company-switcher-drawer .company-switcher-mark {
     display: none;
@@ -940,69 +923,42 @@
     padding-inline-start: var(--space-4);
   }
 }
-/* The Close circle is the page toggle's twin at the page toggle's own
-   coordinates and wears `.mobile-shell-circle`'s frosted glass token for token:
-   the same `--control-h` circle, full radius, `--navigation-control-border`
-   hairline and `--card` fill that turns into `--navigation-control-surface` with
-   a live blur only where backdrop blur works, plus the family's neutral hover
-   and press. Nothing here follows the drawer's own tones, because the two
-   circles swap places on one frame and that frame must not change a pixel. It
-   leads the header, so exactly one circle is on screen whether the drawer is
-   closed or open. */
+/* The Close circle sits on the page toggle's own coordinates, one `--control-h`
+   circle at full radius, but it wears the flat control surface rather than the
+   toggle's frosted glass: an opaque `--card` fill over the drawer's own
+   `--sidebar-border` hairline, matching the company pill beside it, with the
+   neutral hover and press steps. It leads the header, so exactly one circle is
+   on screen whether the drawer is closed or open. */
 .shell-drawer-close[data-slot="button"] {
   width: var(--control-h);
   height: var(--control-h);
   flex-shrink: 0;
-  border: var(--border-w) solid var(--navigation-control-border);
+  border: var(--border-w) solid var(--sidebar-border);
   border-radius: var(--radius-full);
   background: var(--card);
   background-clip: padding-box;
   color: var(--foreground);
-  box-shadow: var(--shadow-control);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .shell-drawer-close[data-slot="button"]:hover {
-    border-color: var(--control-border-hover);
     background: var(--surface-hover);
   }
 }
 .shell-drawer-close[data-slot="button"]:active {
-  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .shell-drawer-close[data-slot="button"] {
-    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-    backdrop-filter: var(--navigation-control-backdrop-filter);
-    background: var(--navigation-control-surface);
-    box-shadow: var(--shadow-glass);
-  }
-  @media (hover: hover) {
-    .shell-drawer-close[data-slot="button"]:hover {
-      background: var(--navigation-control-hover);
-    }
-  }
-  .shell-drawer-close[data-slot="button"]:active {
-    background: var(--navigation-control-hover);
-  }
-}
 /* The drawer's circle is hidden until the drawer is settled open: the pinned page
-   trigger wears the same glass in the same spot, so the two never paint together
-   and the swap reads as one circle. It keeps hit-testing while hidden, so a tap
-   on that spot during the opening slide still closes the modal drawer. */
+   trigger owns the same spot, so the two never paint together and the swap reads
+   as one circle. It keeps hit-testing while hidden, so a tap on that spot during
+   the opening slide still closes the modal drawer. */
 .shell-drawer-close[data-slot="button"] {
   opacity: 0;
   pointer-events: auto;
-  /* Invisible until settled, so its glass costs no blur pass while hidden;
-     the settled rule below restores it on the same frame opacity returns. */
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 /* Settled open: the drawer is fully out, the page has landed on the drawer's
    own width and no finger owns the gesture. `app-shell.tsx` mirrors that one
@@ -1013,26 +969,13 @@
    The visibility gate is the settled flag alone, whether the page behind holds
    a Back circle or not. A work page's Back circle travels with the sliding
    page, so on the first frames of an open it sits exactly on the drawer's own
-   circle; painting both there would stack a second frosted circle on the same
-   pixels. The traveling circle owns the corner for the length of the slide and
-   the settled frame hands it to this one, so exactly one circle is ever
-   painted. */
+   circle; painting both there would stack a second circle on the same pixels.
+   The traveling circle owns the corner for the length of the slide and the
+   settled frame hands it to this one, so exactly one circle is ever painted. */
 @media (width < 768px) {
   .shell-nav-drawer[data-settled="true"]
     .shell-drawer-close[data-slot="button"] {
     opacity: 1;
-    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-    backdrop-filter: var(--navigation-control-backdrop-filter);
-  }
-  /* A settled drawer puts its own opaque sticky header behind that corner, so
-     the pass there can only sample a flat surface. The pinned toggle it swaps
-     with drops its filter on the same frame, so the hand-over stays exact. A
-     work page keeps the live glass, because its Back circle re-enters that
-     corner on the way out and the family never changes paint mid-handoff. */
-  .shell-nav-drawer[data-settled="true"]:not([data-has-back="true"])
-    .shell-drawer-close[data-slot="button"] {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 /* The drawer's own circle fills its left band as the drawer settles, so the one
@@ -1287,29 +1230,6 @@
   /* The pane's own end padding keeps the last row (the quick text-size buttons)
      clear of the dialog's edge at 768 by 1024, where the pane is shortest. */
   padding-bottom: calc(var(--overlay-padding) + var(--space-8));
-}
-/* The pane's section heading takes the dialog's opening focus, and a heading
-   focused with `tabindex="-1"` draws no ring of its own, so it is not one of
-   the controls the shared ring-safe stand-down was written for: `globals.css`
-   drops a fading scroller's mask while a `:focus-visible` control sits inside
-   it, which left the pane on the plain clip from the very first frame and cut
-   its last controls off at the dialog's edge. The pane keeps its two soft
-   bands while the heading alone holds focus; the shared rule takes over again
-   as soon as a control inside the pane holds keyboard focus. */
-@supports (animation-timeline: scroll()) {
-  .settings-dialog-pane.scroll-edge-fade-y:has(
-      > .settings-dialog-pane-heading > h1:focus-visible
-    ):not(:has(:is(a, button, input, select, textarea):focus-visible)) {
-    mask-image:
-      linear-gradient(
-        to bottom,
-        transparent 0,
-        black var(--scroll-fade-start),
-        black calc(100% - var(--scroll-fade-end)),
-        transparent 100%
-      ),
-      linear-gradient(black, black);
-  }
 }
 .settings-dialog-navigation {
   /* The rail spans the whole dialog, from the header's divider straight down
@@ -2091,28 +2011,35 @@
     min-width: 0;
     flex: 1 1 auto;
     border-right: 0;
-    padding-top: max(
-      calc(var(--tl-inset) + var(--shell-frame-inset)),
-      var(--safe-area-inset-top)
-    );
+    padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
     padding-bottom: calc(
       var(--shell-frame-inset) + var(--safe-area-inset-bottom)
     );
   }
+  /* The column stays transparent on the sidebar frame; the rounded work area
+     panel is the direct work area child below the tab strip. */
   .app-shell-col {
-    height: auto;
-    align-self: stretch;
-    margin: var(--shell-frame-inset) var(--shell-frame-inset)
-      var(--shell-frame-inset) 0;
+    height: 100%;
     padding-top: var(--safe-area-inset-top);
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
-    background: var(--background);
-    box-shadow: var(--shadow-surface);
-    overflow: clip;
   }
   .app-shell-root[data-sidebar="open"] .app-shell-col {
     margin-inline-start: 0;
+  }
+  /* Only the direct work area container: nested scrollers (the tab panes and
+     the Settings task workspace) keep their own edges. */
+  .app-shell-col > .shell-workspace,
+  .app-shell-col > .shell-scroll {
+    margin: 0 var(--shell-frame-inset) var(--shell-frame-inset) 0;
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--background);
+  }
+  .app-shell-col > .shell-workspace {
+    overflow: clip;
+  }
+  .app-shell-col:not(:has(> .shell-topbar)) > .shell-workspace,
+  .app-shell-col:not(:has(> .shell-topbar)) > .shell-scroll {
+    margin-top: var(--shell-frame-inset);
   }
   .shell-search-trigger {
     min-height: var(--sidebar-rail-btn);
@@ -2224,58 +2151,32 @@
      transitions here. The rounded left corners live on the two corner caps
      below, which scale in lockstep with the slide and are gone by the time
      the sheet reaches its edge, so no corner notch is left on the last
-     frames of a close. The left-edge shadow lives on `::before` and fades
-     opacity on the compositor. */
+     frames of a close. */
   .app-shell-col {
     position: relative;
     z-index: var(--z-page);
     border-radius: var(--radius-none);
     background: var(--background);
-    box-shadow: none;
     transform: none;
     transition: transform var(--duration-navigation) var(--ease-drawer);
   }
-  /* The sheet stays square, so the shadow rounds its own corners from the
-     same corner scale the caps use (see below). Only this column's own
-     `::before` reads that copy, and no non-inheriting property reaches a
-     pseudo-element, so `app-shell.tsx` writes it on the column itself and
-     only once the finger has crossed a quarter of the radius: each write
-     there restyles the page below the column and repaints this sheet-sized
-     shadow, so the corner follows the finger in quarter steps instead of
-     once a frame. The radius is held at the settled round value whenever
-     the mirror is unset (fallback 1): at closed rest the shadow's opacity
-     is 0, so the round radius there is invisible, and on a tap slide it
-     simply never changes, so nothing pops at a flip. The swipe rule above
-     sets `transition: none` here while a finger owns the slide, so the
-     steps land as they come, and on release the cleared mirror lets this
-     radius transition carry it back to settled, as the sheet's own radius
-     used to. */
-  .app-shell-col::before {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    border-radius: calc(
-        var(--radius-navigation) * var(--drawer-corner-scale, 1)
-      )
-      0 0 calc(var(--radius-navigation) * var(--drawer-corner-scale, 1));
-    box-shadow: var(--shadow-drawer);
-    content: "";
-    opacity: 0;
-    pointer-events: none;
-    transition:
-      opacity var(--duration-navigation) var(--ease-drawer),
-      border-radius var(--duration-navigation) var(--ease-drawer);
-  }
+  /* The sheet stays square, so the rounded corners are drawn by the two caps
+     below instead of the sheet's own radius. The dim is a flat, light tint
+     with no blur: the peeking page stays crisp and readable under it in every
+     skin, and dark mode deepens the same flat tint instead of lighting it. */
   .app-shell-col::after {
     position: absolute;
     z-index: var(--z-swipe);
     inset: 0;
     border-radius: inherit;
-    background: var(--scrim);
+    background: color-mix(in srgb, var(--foreground) 14%, transparent);
     content: "";
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--duration-navigation) var(--ease-drawer);
+  }
+  .dark .app-shell-col::after {
+    background: color-mix(in srgb, black 44%, transparent);
   }
   /* The rounded left corners ride the slide on two caps instead of the
      sheet's own radius, so the sheet's raster stays cached and only the
@@ -2305,35 +2206,6 @@
     pointer-events: none;
     transform: translateZ(0) scale(var(--drawer-corner-scale, 0));
     transition: transform var(--duration-navigation) var(--ease-drawer);
-  }
-  /* The sheet's opaque `--background` covers the left-edge shadow `::before`
-     throws inside its own box, so the drawer tone the caps paint is the only
-     fill a corner shows where the true rounded page would also carry that
-     shadow: without it the cap sits a shade lighter than the shadowed drawer
-     beside it, along both corners. Each cap therefore casts the same
-     `--shadow-drawer` from one `--radius-navigation` circle centred on its
-     quarter-disc, whose arc is the rounded page's own corner inside the cap's
-     square, so the shadow lands where the sheet's shadow would in every skin,
-     mode and under Solid surfaces, and the corner meets the drawer beside it
-     without a step. The circle paints no fill of its own, the cap's mask clips
-     it to the square, and it rides the cap's scale so a swipe shrinks it with
-     the arc. */
-  .app-shell-corner::before {
-    position: absolute;
-    inline-size: calc(2 * var(--radius-navigation));
-    block-size: calc(2 * var(--radius-navigation));
-    border-radius: var(--radius-full);
-    box-shadow: var(--shadow-drawer);
-    content: "";
-    pointer-events: none;
-  }
-  .app-shell-corner-top::before {
-    inset-block-start: 0;
-    inset-inline-start: 0;
-  }
-  .app-shell-corner-bottom::before {
-    inset-block-end: 0;
-    inset-inline-start: 0;
   }
   .app-shell-corner-top {
     inset-block-start: 0;
@@ -2369,56 +2241,19 @@
   .app-shell-root[data-drawer-open="true"] .app-shell-col .app-shell-corner {
     transform: translateZ(0) scale(var(--drawer-corner-scale, 1));
   }
-  /* Promote the sliding sheet and its shadow/scrim overlays only while moving
-     or swiping so idle pages keep zero extra compositor layers. */
+  /* Promote the sliding sheet and its scrim overlay only while moving or
+     swiping so idle pages keep zero extra compositor layers. */
   .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
     .app-shell-col {
     will-change: transform;
   }
   .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
-    .app-shell-col::before,
-  .app-shell-root:is([data-drawer-moving="true"], [data-drawer-swiping])
     .app-shell-col::after {
     will-change: opacity;
   }
-  /* The shadow and dimming layer fade on the compositor. Base UI registers
-     `--drawer-swipe-progress` without inheritance, so pseudo-elements never
-     read it directly; during an opening swipe the shadow is visible immediately
-     and clipped cleanly by `.app-shell-root` until the sheet pulls clear. */
-  .app-shell-col[data-active]::before,
-  .app-shell-root[data-drawer-swiping="opening"] .app-shell-col::before {
-    opacity: 1;
-  }
+  /* The dimming layer fades on the compositor. */
   .app-shell-col[data-active]::after {
     opacity: 1;
-  }
-  /* The peeking page strip under the scrim carries the shared overlay blur from
-     the first frame of an open, a swipe and a close, and fades it with the
-     scrim's own opacity transition, so content never snaps from sharp to blurred
-     once the slide settles or snaps back on the first frame of a close. At rest
-     this rule matches nothing, so a closed drawer keeps no backdrop filter
-     alive. */
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .app-shell-col[data-active]::after,
-    .app-shell-root:is(
-        [data-drawer-open="true"],
-        [data-drawer-moving="true"],
-        [data-drawer-swiping]
-      )
-      .app-shell-col::after {
-      -webkit-backdrop-filter: var(--overlay-backdrop-filter);
-      backdrop-filter: var(--overlay-backdrop-filter);
-    }
-    /* A settled drawer leaves only the page column's leading strip on screen,
-       because the sheet covers the rest of the column, so the scrim paints its
-       blur over that strip instead of the whole column. The extra width past
-       the strip stays behind the sheet or off screen, which keeps the filter's
-       edge out of the visible pixels. Every other drawer state, and the first
-       frame of a close, still paints the full scrim. */
-    .app-shell-root[data-drawer-settled="true"] .app-shell-col::after {
-      inset-inline-end: auto;
-      inline-size: calc(100% - var(--phone-nav-w) + 48px);
-    }
   }
   .app-shell-col[data-active] {
     transform: translate3d(
@@ -2427,10 +2262,10 @@
       0
     );
   }
-  /* Forced colors drops box-shadow, so the sliding page keeps an edge of its
-     own while it is open, swiping, or sliding shut on the `drawer-moving` flag;
-     the flag goes with the drawer's exit, so the landed page drops the outline
-     with its corners. */
+  /* In forced colors the sliding page keeps a system edge of its own while it
+     is open, swiping, or sliding shut on the `drawer-moving` flag; the flag
+     goes with the drawer's exit, so the landed page drops the outline with its
+     corners. */
   @media (forced-colors: active) {
     .app-shell-col[data-active],
     .app-shell-col.drawer-moving,
@@ -2458,9 +2293,6 @@
           var(--radius-navigation) * var(--drawer-swipe-progress, 0)
         )
         0 0 calc(var(--radius-navigation) * var(--drawer-swipe-progress, 0));
-    }
-    .app-shell-col::before {
-      border-radius: inherit;
     }
     .app-shell-corner {
       display: none;
@@ -2530,33 +2362,6 @@
       var(--shell-header-padding-inline-start);
     pointer-events: none;
   }
-  /* A scrolled row can reach the very top edge above this floating header, where
-     a badge would clash with the circles and the title pill. This generous
-     top veil washes that band back to the page canvas one step at a time, so a
-     heading or badge dissolves softly behind the floating circles instead of
-     crashing into the Menu button, and it takes no pointer. */
-  .mobile-shell-header::before {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: -1;
-    block-size: calc(
-      var(--shell-header-padding-top) + var(--control-h) + var(--space-6)
-    );
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--background) 96%, transparent) 0%,
-      color-mix(in srgb, var(--background) 82%, transparent) 58%,
-      color-mix(in srgb, var(--background) 38%, transparent) 82%,
-      transparent 100%
-    );
-    content: "";
-    pointer-events: none;
-  }
-  @media (forced-colors: active) {
-    .mobile-shell-header::before {
-      display: none;
-    }
-  }
   /* Header circles and the title pill share one surface order: opaque
      --card first, frosted glass only where backdrop blur works (below). */
   .mobile-shell-circle[data-slot="button"] {
@@ -2567,7 +2372,6 @@
     background: var(--card);
     background-clip: padding-box;
     color: var(--foreground);
-    box-shadow: var(--shadow-control);
   }
   /* `aria-expanded` restates the resting glass instead of restyling it: the
      button primitive paints an expanded fill of its own, and opening Calculator
@@ -2578,7 +2382,6 @@
     border-color: var(--navigation-control-border);
     background: var(--card);
     color: var(--foreground);
-    box-shadow: var(--shadow-control);
   }
   @media (hover: hover) {
     .mobile-shell-circle[data-slot="button"]:hover {
@@ -2597,11 +2400,9 @@
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .mobile-shell-circle[data-slot="button"] {
       background: var(--navigation-control-surface);
-      box-shadow: var(--shadow-glass);
     }
     .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
       background: var(--navigation-control-surface);
-      box-shadow: var(--shadow-glass);
     }
     @media (hover: hover) {
       .mobile-shell-circle[data-slot="button"]:hover {
@@ -2627,7 +2428,6 @@
     border-radius: calc(var(--control-h) / 2);
     background: var(--card);
     background-clip: padding-box;
-    box-shadow: var(--shadow-control);
     font-family: var(--font-heading);
     font-size: var(--text-body);
     font-weight: 600;
@@ -2653,7 +2453,6 @@
     }
     .mobile-shell-header .shell-page-topic {
       background: var(--navigation-control-surface);
-      box-shadow: var(--shadow-glass);
     }
   }
   .mobile-shell-header .shell-page-topic-label {
@@ -2787,27 +2586,29 @@
   .page-title {
     font-size: var(--text-page);
   }
-  /* The list starts one `--space-grid` step below the header, so its first
-     label never touches the Close circle, and it aligns with the footer rather
-     than the wide sidebar's tighter `--surface-padding`: every row shares one
-     start and end edge. */
+  /* The list starts one short step below the header divider, so its first
+     label never touches the Close circle, and it keeps the header's own
+     `--gutter` rails: the Close circle's start edge, every row's start edge
+     and the company pill's end edge share one column. */
   .shell-nav-drawer .shell-navigation {
-    gap: var(--space-unit);
-    padding: var(--space-unit) var(--space-grid) var(--space-unit)
-      max(var(--space-grid), var(--safe-area-inset-left));
+    gap: var(--space-5);
+    padding: calc(var(--space-3) + var(--space-0-5)) var(--gutter)
+      var(--space-4) max(var(--gutter), var(--safe-area-inset-left));
   }
   .shell-nav-drawer .shell-section-label {
-    margin: 0 var(--space-grid) var(--space-unit);
+    margin: 0 var(--space-3) var(--space-1-5);
     font-size: var(--text-meta);
-    letter-spacing: normal;
+    font-weight: 500;
+    letter-spacing: 0.01em;
   }
   .shell-nav-drawer .shell-nav-list {
-    gap: var(--space-unit);
+    gap: var(--space-1);
   }
   .shell-nav-drawer .shell-nav-link {
-    min-height: var(--row-h-menu);
-    padding: var(--space-inline) var(--space-grid);
-    border-radius: var(--radius-full);
+    min-height: var(--control-h);
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-3);
+    border-radius: var(--radius-control);
     font-size: var(--text-body);
     font-weight: 500;
   }
@@ -2826,10 +2627,10 @@
     font-weight: 600;
   }
   .shell-nav-drawer .shell-sidebar-footer {
-    gap: var(--space-unit);
-    padding: var(--space-unit) var(--space-grid)
-      calc(var(--space-inline) + var(--safe-area-inset-bottom))
-      max(var(--space-grid), var(--safe-area-inset-left));
+    gap: var(--space-1);
+    padding: var(--space-3) var(--gutter)
+      calc(var(--space-3) + var(--safe-area-inset-bottom))
+      max(var(--gutter), var(--safe-area-inset-left));
   }
   .mode-options {
     gap: var(--space-inline);
@@ -3055,7 +2856,6 @@
   .shell-nav-drawer,
   .shell-drawer-scrim,
   .app-shell-col,
-  .app-shell-col::before,
   .app-shell-col::after,
   .app-shell-corner,
   .sidebar-icon-fill,
@@ -3067,7 +2867,6 @@
     display: none;
   }
   .app-shell-col,
-  .app-shell-col::before,
   .app-shell-col::after,
   .shell-drawer-scrim {
     will-change: auto;
@@ -3097,7 +2896,14 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    box-shadow: none;
+    overflow: visible;
+  }
+  .app-shell-col > .shell-workspace,
+  .app-shell-col > .shell-scroll {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     overflow: visible;
   }
   .shell-scroll {
@@ -3168,7 +2974,6 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out),
       opacity var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out);
   }
@@ -3176,14 +2981,13 @@
     .mobile-header-controls
     > .mobile-shell-circle[data-slot="button"] {
     transition-property:
-      background-color, border-color, color, box-shadow, opacity, transform;
+      background-color, border-color, color, opacity, transform;
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-exit),
-      var(--duration-morph-exit);
+      var(--duration-morph-exit), var(--duration-morph-exit);
     transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-morph), var(--ease-morph);
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-morph),
+      var(--ease-morph);
   }
   .mobile-shell-header[data-search-handoff="true"]:not(
       [data-search-open="true"]
@@ -3191,14 +2995,13 @@
     .mobile-header-controls
     > .mobile-shell-circle[data-slot="button"] {
     transition-property:
-      background-color, border-color, color, box-shadow, opacity, transform;
+      background-color, border-color, color, opacity, transform;
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-open),
-      var(--duration-morph-open);
+      var(--duration-morph-open), var(--duration-morph-open);
     transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-morph), var(--ease-morph);
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-morph),
+      var(--ease-morph);
   }
   /* One navigation circle exists at a time, and it never moves: the pinned
      trigger lives in the shell layer above the sliding page, so the page travels
@@ -3216,8 +3019,7 @@
     transition:
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out);
+      color var(--duration-fast) var(--ease-out);
   }
   /* The drawer owns the spot while it is open, opening or swiping, so a tap on
      the circle's coordinates falls through to the modal drawer's Close instead of
@@ -3251,7 +3053,6 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out),
       opacity var(--duration-morph-exit) var(--ease-morph),
       transform var(--duration-morph-exit) var(--ease-morph);
   }
@@ -3260,14 +3061,13 @@
   .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
     .mobile-nav-trigger[data-slot="button"] {
     transition-property:
-      background-color, border-color, color, box-shadow, opacity, transform;
+      background-color, border-color, color, opacity, transform;
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-open),
-      var(--duration-morph-open);
+      var(--duration-morph-open), var(--duration-morph-open);
     transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-morph), var(--ease-morph);
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-morph),
+      var(--ease-morph);
   }
   /* Settled open hands the spot to the drawer's Close on one frame. Placing it
      after the Search handoff at (0,5,0) guarantees the atomic swap drops any
@@ -3346,7 +3146,6 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out),
       opacity var(--duration-morph-open) var(--ease-morph),
       transform var(--duration-morph-open) var(--ease-morph),
       scale var(--duration-morph-open) var(--ease-morph);
@@ -3370,7 +3169,7 @@
     pointer-events: none;
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-exit),
+      var(--duration-morph-exit), var(--duration-morph-exit),
       var(--duration-morph-exit);
   }
   /* The Search page's bar keeps `bottom: 0` fixed and lifts via `translate`
@@ -3415,12 +3214,10 @@
     border-radius: var(--radius-full);
     background: var(--card);
     background-clip: padding-box;
-    box-shadow: var(--shadow-control);
   }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .phone-search-pill {
       background: var(--navigation-control-surface);
-      box-shadow: var(--shadow-glass);
     }
     /* The pill and its Exit circle are frosted glass on every frame of the open,
        the close and the morph back to Search, so neither one starts sharp and
@@ -3559,7 +3356,6 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      box-shadow var(--duration-fast) var(--ease-out),
       opacity var(--duration-morph-open) var(--ease-morph),
       transform var(--duration-morph-open) var(--ease-morph);
   }

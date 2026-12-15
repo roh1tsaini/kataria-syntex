@@ -170,8 +170,8 @@
 }
 
 /* Recent tape: the finished lines, bottom anchored beside the display they
-   feed. It draws no card, no rule and no scrollbar; the edge fade says it
-   scrolls, and the band gives up height before any key ever does. */
+   feed. It draws no card, no rule and no scrollbar; the band gives up height
+   before any key ever does. */
 .calculator-tape-peek {
   display: flex;
   min-block-size: 0;
@@ -204,7 +204,7 @@
 
 /* The page's band gives up height before a key ever does, but never below one
    row: a band squeezed under its own line would clip that line, while one row
-   keeps the tape scrolling under its fade. */
+   keeps the tape scrolling inside its band. */
 .calculator-surface[data-variant="page"] .calculator-tape-peek {
   min-block-size: var(--calc-tape-row);
 }
@@ -219,8 +219,8 @@
   padding: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* The edge fade is the affordance: a scrollbar would pull the figures off
-     the right edge the display and the keys share. */
+  /* A hidden scrollbar keeps the figures on the right edge the display and
+     the keys share. */
   scrollbar-width: none;
   list-style: none;
 }
@@ -548,31 +548,18 @@
   /* Each tier names the fill a typed key flashes with, so the echo matches the
      press a finger or a mouse would show on the same key. */
   --calc-key-pressed: color-mix(in srgb, var(--foreground) 10%, var(--card));
-  /* One elevation value, never a list: a stronger contrast step sets
-     `--surface-edge` to `none`, and a list holding that word would be dropped
-     whole, taking every edge with it. The contrast outline is drawn on the
-     key's own border instead. */
-  box-shadow: var(--shadow-control);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-
-/* Dark skins separate a raised key with the faint top highlight instead of a
-   light-mode drop shadow, exactly like the app's other raised surfaces. */
-.dark .calculator-key {
-  box-shadow: var(--surface-edge);
+    color var(--duration-fast) var(--ease-out);
 }
 
 /* The contrast outline rides the key's own border, which every key already
    carries as `--border-w` of transparent: it draws nothing at the default look,
-   where the fill and its elevation carry the key, and turns into a crisp edge
-   the moment a contrast step raises the border mix. It is declared before the
-   waiting operator's edge below, so that armed key keeps the primary edge at
-   the same specificity. */
+   where the fill carries the key, and turns into a crisp edge the moment a
+   contrast step raises the border mix. It is declared before the waiting
+   operator's edge below, so that armed key keeps the primary edge at the same
+   specificity. */
 :root:is(
     [data-contrast="high"],
     [data-contrast="max"],
@@ -614,7 +601,6 @@
 
 .calculator-key[data-key-role="digit"]:active {
   background: color-mix(in srgb, var(--foreground) 10%, var(--card));
-  transform: scale(0.95);
 }
 
 /* Utility tier: a calm recessed neutral, clearly apart from the elevated digits
@@ -649,7 +635,6 @@
 
 .calculator-key[data-key-role="utility"]:active {
   background: color-mix(in srgb, var(--foreground) 14%, var(--muted));
-  transform: scale(0.95);
 }
 
 /* Operator tier: the skin's own primary hue, tinted into the key surface so it
@@ -694,7 +679,6 @@
     var(--primary) calc(var(--calc-operator-tint) + 8%),
     var(--card)
   );
-  transform: scale(0.95);
 }
 
 /* The waiting operator is unmistakable: the deeper armed tint, the app's own
@@ -732,7 +716,6 @@
 
 .calculator-key[data-key-role="equals"]:active {
   background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
-  transform: scale(0.95);
 }
 
 /* A typed key echoes its press on the button. Two names restart the animation
@@ -745,7 +728,6 @@
 @keyframes calculator-key-flash {
   from {
     background-color: var(--calc-key-pressed);
-    transform: scale(0.95);
   }
 }
 
@@ -758,7 +740,6 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4);
-  box-shadow: var(--shadow-surface);
 }
 
 /* Programmatic focus only, so no ring is ever drawn around the card. */

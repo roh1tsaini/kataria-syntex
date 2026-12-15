@@ -51,23 +51,6 @@
   outline: none;
 }
 
-/* The leading edge while the page travels: a soft shadow, never at rest, so a
-   settled page reads as the screen itself rather than a floating sheet. */
-.calculator-page::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  box-shadow: var(--shadow-drawer);
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-navigation) var(--ease-drawer);
-}
-
-.calculator-page:not([data-phase="open"])::before {
-  opacity: 1;
-}
-
 /* The dimmed workspace behind the travelling page, the same depth cue a pushed
    page layer carries. It is one box the size of the page column, never a shadow
    that reaches past it: a `100vmax` spread would paint the scrim over the phone
@@ -135,10 +118,15 @@
 
 @media (width >= 768px) {
   .calculator-page {
-    /* Below the content top bar, which is measured rather than guessed. */
-    inset-block-start: var(--calculator-page-top, 0px);
-    inset-block-end: 0;
-    inset-inline: 0;
+    /* Below the content top bar, which is measured rather than guessed, and
+       inset to match the rounded work area panel it covers. */
+    inset-block-start: var(--calculator-page-top, var(--shell-frame-inset));
+    inset-block-end: var(--shell-frame-inset);
+    inset-inline-start: 0;
+    inset-inline-end: var(--shell-frame-inset);
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    overflow: clip;
     padding-block-start: 0;
     opacity: 0;
     transform: translate3d(0, var(--space-3), 0) scale(0.992);
@@ -171,9 +159,8 @@
       visibility 0s var(--duration-morph-exit);
   }
 
-  /* A lift and a fade need no shadow or scrim: the workspace below is not
-     travelling anywhere. */
-  .calculator-page::before,
+  /* A lift and a fade need no scrim: the workspace below is not travelling
+     anywhere. */
   .calculator-page-scrim {
     display: none;
   }
@@ -253,7 +240,6 @@
   border-radius: var(--radius-full);
   background: var(--card);
   background-clip: padding-box;
-  box-shadow: var(--shadow-control);
   color: var(--foreground);
   font-family: var(--font-heading);
   font-size: var(--text-body);

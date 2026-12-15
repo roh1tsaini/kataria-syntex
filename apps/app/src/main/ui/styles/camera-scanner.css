@@ -344,7 +344,6 @@
   );
   background-clip: padding-box;
   color: var(--popover-foreground);
-  box-shadow: var(--shadow-popover);
   text-align: start;
   transform: translateX(-50%);
 }

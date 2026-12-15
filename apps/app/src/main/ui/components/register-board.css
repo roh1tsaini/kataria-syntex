@@ -22,7 +22,6 @@
   border: 0;
   border-radius: var(--radius-none);
   background: transparent;
-  box-shadow: none;
 }
 
 .ui-register[data-layout="board"] .register-reveal-end {
@@ -126,7 +125,7 @@
  * vertical scroll container so sticky column headers follow the page scroll.
  * Empty columns stay aligned to the top at the same equal track width. */
 @media (width >= 768px) {
-  .register-board-scroll[data-scroll-fade="none"] {
+  .register-board-scroll[data-board-fit="true"] {
     overflow-x: clip;
   }
 
@@ -293,9 +292,8 @@
   padding: 0 0 var(--space-2);
 }
 
-/* Board cards rest flat on the tray with the surface edge and lift one step on
-   a fine pointer. Dark skins draw the same faint top highlight the page's
-   other cards take. */
+/* Board cards rest flat on the tray with a crisp hairline and lift one step on
+   a fine pointer. */
 .register-board-card {
   position: relative;
   min-width: 0;
@@ -304,18 +302,16 @@
   border-radius: var(--board-card-radius);
   background: var(--card);
   background-clip: padding-box;
-  box-shadow: var(--surface-edge);
   overflow-wrap: anywhere;
   transition:
     transform var(--duration-fast) var(--ease-feedback),
-    box-shadow var(--duration-fast) var(--ease-feedback),
     border-color var(--duration-fast) var(--ease-feedback);
 }
 
 /* A fine pointer picks the card up with a hairline change alone; motion adds
-   the one-pixel rise and the next elevation step, so reduced motion keeps the
-   cue and only skips the travel. A card in flight keeps flat: the drag reads
-   its source box, so the source must not move under the pointer. */
+   the one-pixel rise, so reduced motion keeps the cue and only skips the
+   travel. A card in flight keeps flat: the drag reads its source box, so the
+   source must not move under the pointer. */
 @media (hover: hover) {
   .register-board-card:hover:not([data-drag-source]) {
     border-color: var(--control-border-hover);
@@ -325,7 +321,6 @@
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .register-board-card:hover:not([data-drag-source]) {
     transform: translateY(-1px);
-    box-shadow: var(--shadow-control);
   }
 }
 
@@ -340,7 +335,6 @@
 .register-board-card[data-drag-source] {
   border-color: var(--board-drop-line);
   border-style: dashed;
-  box-shadow: none;
   opacity: 0.5;
   cursor: grabbing;
 }
@@ -353,7 +347,6 @@
   top: 0;
   left: 0;
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
-  box-shadow: var(--shadow-drag);
   pointer-events: none;
   transition: none;
 }
@@ -417,7 +410,7 @@
 /* Card titles may wrap to two lines; the full text is in title. The party or
  * record name is the card's unmistakable primary title: body size, semibold,
  * foreground ink and the heading's line-height. The third line is cut away
- * rather than left to a clamp ellipsis, and the feather below paints the cut. */
+ * cleanly rather than left to a clamp ellipsis. */
 .register-board-name {
   min-width: 0;
   padding-inline-end: var(--space-5);
@@ -437,8 +430,8 @@
 
 /* A clipped link already hides the shared hit area's block overhang, because
  * `overflow: hidden` clips it. Stating that overhang as zero keeps the clipped
- * 7px out of the box's scrollable overflow, where it would read as a cut
- * second line and paint the feather on a name that already fits. */
+ * 7px out of the box's scrollable overflow, so a name that already fits never
+ * reads as a cut second line. */
 .register-board-name .record-link::after {
   inset-block: 0;
 }
@@ -502,86 +495,6 @@
 .register-board-quantity[data-text] {
   color: var(--muted-foreground);
   font-weight: 400;
-}
-
-/* Every card line that stops at two lines feathers its own cut, the way the
- * facts line in screens.css does: the same `--fact-fade` property, the same
- * two mask layers and the same `fact-fade` keyframes there, read through a
- * scroll timeline on the line itself. A cut line therefore never prints a
- * clamp ellipsis after a separator dot, and a line that already fits paints no
- * feather because its timeline never leaves the start. */
-@supports (animation-timeline: scroll()) {
-  .register-board-name .record-link,
-  .register-board-name-text,
-  .register-board-meta,
-  .register-board-detail,
-  .register-board-quantity {
-    --fact-fade: 0px;
-    mask-repeat: no-repeat;
-    mask-image:
-      linear-gradient(
-        to bottom,
-        black 0 calc(100% - 1lh),
-        transparent calc(100% - 1lh)
-      ),
-      linear-gradient(
-        to right,
-        black 0 calc(100% - var(--fact-fade)),
-        transparent 100%
-      );
-    mask-size:
-      100% 100%,
-      100% 1lh;
-    mask-position:
-      0 0,
-      0 100%;
-    animation-name: fact-fade;
-    animation-duration: auto;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(self block);
-  }
-}
-
-/* The feather reports a cut rather than animating one, so it stays under
- * reduced motion the way the facts line does. */
-@media (prefers-reduced-motion: reduce) {
-  @supports (animation-timeline: scroll()) {
-    .register-board-name .record-link,
-    .register-board-name-text,
-    .register-board-meta,
-    .register-board-detail,
-    .register-board-quantity {
-      animation-name: fact-fade !important;
-      animation-duration: auto !important;
-      animation-timing-function: linear !important;
-      animation-fill-mode: both !important;
-      animation-timeline: scroll(self block) !important;
-    }
-  }
-}
-
-/* A reader who asks for their own edges keeps the plain cut. */
-@media (forced-colors: active), (prefers-contrast: more) {
-  :is(
-    .register-board-name .record-link,
-    .register-board-name-text,
-    .register-board-meta,
-    .register-board-detail,
-    .register-board-quantity
-  ) {
-    mask-image: none !important;
-  }
-}
-:root:is([data-contrast="high"], [data-contrast="max"])
-  :is(
-    .register-board-name .record-link,
-    .register-board-name-text,
-    .register-board-meta,
-    .register-board-detail,
-    .register-board-quantity
-  ) {
-  mask-image: none !important;
 }
 
 /* The card's last row is its own band: a hairline in the register divider
@@ -653,7 +566,6 @@
   border-color: transparent;
   border-radius: var(--radius-full);
   background: transparent;
-  box-shadow: none;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
   font-weight: 500;

@@ -23,7 +23,6 @@ import {
   type CalculatorState,
 } from "@/lib/calculator";
 import { copyText } from "@/lib/platform";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { Button } from "./ui/button";
 import "./calculator-surface.css";
 
@@ -478,7 +477,6 @@ function CalculatorTape({
   stable: boolean;
 }): ReactNode {
   const tape = useRef<HTMLOListElement>(null);
-  useScrollEdgeFade(tape);
   const newest = history[0]?.id;
 
   // Keep the newest entry, at the bottom beside the display, in view.
@@ -500,7 +498,7 @@ function CalculatorTape({
       ) : (
         <ol
           ref={tape}
-          className="calculator-tape scroll-edge-fade-y"
+          className="calculator-tape"
           aria-label="Recent calculations"
         >
           {[...history].reverse().map(({ id, expression, result }) => {
@@ -548,8 +546,6 @@ export function CalculatorHistoryPanel({
 }): ReactNode {
   const state = useSyncExternalStore(subscribeCalculator, getCalculatorState);
   const panelRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLOListElement>(null);
-  useScrollEdgeFade(listRef);
   const history = state.history;
   const count = history.length;
   const overlay = variant === "overlay";
@@ -589,11 +585,7 @@ export function CalculatorHistoryPanel({
           <p>Past calculations appear here</p>
         </div>
       ) : (
-        <ol
-          ref={listRef}
-          className="calculator-history-list scroll-edge-fade-y"
-          aria-label="Past calculations"
-        >
+        <ol className="calculator-history-list" aria-label="Past calculations">
           {history.map(({ id, expression, result }) => {
             const value = formatCalculatorValue(result);
             return (

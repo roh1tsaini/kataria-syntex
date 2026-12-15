@@ -64,7 +64,6 @@
   background: var(--popover);
   background-clip: padding-box;
   color: var(--popover-foreground);
-  box-shadow: var(--shadow-float);
   outline: none;
   transition:
     opacity var(--duration-morph-open) var(--ease-morph),
@@ -83,7 +82,6 @@
     );
     -webkit-backdrop-filter: var(--popover-backdrop-filter);
     backdrop-filter: var(--popover-backdrop-filter);
-    box-shadow: var(--shadow-glass-popover);
   }
 }
 

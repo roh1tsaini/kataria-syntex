@@ -57,7 +57,6 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
 import { hasPendingSave } from "@/ui/lib/save-guard";
-import { useScrollEdgeFade } from "@/ui/lib/scroll-edge-fades";
 import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
 import {
   SKINS,
@@ -589,9 +588,6 @@ function SettingsWindow() {
   const [closing, setClosing] = useState(false);
   const [securityHost, setSecurityHost] = useState<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLElement>(null);
-  // The open section is the window's one scroller, so it states its own
-  // edge fade through the ref the scroll reset already holds.
-  useScrollEdgeFade(paneRef);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const openerRef = useRef(
     document.activeElement instanceof HTMLElement
@@ -678,7 +674,7 @@ function SettingsWindow() {
             </nav>
             <section
               ref={paneRef}
-              className="settings-dialog-pane scroll-edge-fade-y"
+              className="settings-dialog-pane"
               aria-labelledby="settings-section-title"
             >
               <div className="settings-dialog-pane-heading">
