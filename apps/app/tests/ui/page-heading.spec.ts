@@ -330,12 +330,23 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(launcher).toBeHidden();
   await expect(pagePicker).toBeVisible();
   await page.getByRole("button", { name: "Close sidebar" }).click();
-  await expect(company).toBeHidden();
-  const open = header.getByRole("button", { name: "Open sidebar" });
+  const sidebar = page.locator(".shell-sidebar");
+  const railCompany = sidebar.locator(".company-switcher-rail");
+  await expect(railCompany).toBeVisible();
+  await expect(railCompany.locator(".company-switcher-label")).toHaveCount(0);
+  const headerCompany = sidebar.locator(".shell-company-control");
+  await expect(headerCompany).toHaveAttribute("inert", "");
+  await expect(headerCompany).toHaveCSS("opacity", "0");
+  const open = sidebar.getByRole("button", { name: "Open sidebar" });
   await expect(open).toBeVisible();
+  await expect(
+    header.getByRole("button", { name: "Open sidebar" }),
+  ).toHaveCount(0);
   await expect(pagePicker).toBeVisible();
   await open.click();
   await expect(company).toBeVisible();
+  await expect(company).toHaveClass(/company-switcher-sidebar/);
+  await expect(company.locator(".company-switcher-label")).toBeVisible();
   // The pill names its company in the shell's one styled label and keeps no
   // native `title`, which used to draw a second bubble on the same hover.
   await expect(company).not.toHaveAttribute("title");

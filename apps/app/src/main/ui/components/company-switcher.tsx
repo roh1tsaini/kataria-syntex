@@ -29,7 +29,7 @@ const prefetchCompanySelect = () => {
 export const CompanySwitcher = memo(function CompanySwitcher({
   variant,
 }: {
-  variant: "sidebar" | "drawer";
+  variant: "sidebar" | "rail" | "drawer";
 }) {
   const loaded = useMasters((s) => s.companiesLoaded);
   const companies = useMasters((s) => s.companies);
@@ -52,9 +52,12 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const active = companies.find((c) => c.id === activeCompanyId) ?? null;
   const label = active?.name ?? (loaded ? "No company" : COMPANY_DETAILS.name);
   const drawer = variant === "drawer";
+  const rail = variant === "rail";
   // The pill truncates a long name, so the styled tooltip carries the full one
   // beside the accessible label, the way the wide sidebar toggles do.
-  const tooltip = useTooltip(`Company: ${label}`);
+  const tooltip = useTooltip(`Company: ${label}`, {
+    placement: rail ? "right" : "auto",
+  });
 
   const trigger = (
     <Button
@@ -73,7 +76,11 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       aria-expanded={wantMenu && open}
       className={cn(
         "company-switcher",
-        drawer ? "company-switcher-drawer" : "company-switcher-sidebar",
+        drawer
+          ? "company-switcher-drawer"
+          : rail
+            ? "company-switcher-rail"
+            : "company-switcher-sidebar",
       )}
       // The pill warms the menu chunk on the same hover and focus its label
       // waits on, so one handler runs both instead of a wrapper element.
@@ -99,10 +106,14 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       <span className="company-switcher-mark" aria-hidden>
         <Building2 />
       </span>
-      <span className="company-switcher-text">
-        <span className="company-switcher-label">{label}</span>
-      </span>
-      <ChevronDown className="company-switcher-chevron" aria-hidden />
+      {!rail && (
+        <>
+          <span className="company-switcher-text">
+            <span className="company-switcher-label">{label}</span>
+          </span>
+          <ChevronDown className="company-switcher-chevron" aria-hidden />
+        </>
+      )}
     </Button>
   );
 

@@ -1,9 +1,12 @@
 .work-tabs {
   /* Tabs shrink to this width before the + button stops adding more. */
-  --work-tab-min-w: 136px;
+  --work-tab-h: var(--control-h);
+  --work-tab-min-w: 128px;
+  --work-tab-max-w: 200px;
+  --work-tab-gap: var(--space-1-5);
   display: flex;
   min-width: 0;
-  min-height: var(--control-h);
+  min-height: var(--work-tab-h);
   height: auto;
   flex: 1 1 0;
   align-items: center;
@@ -14,7 +17,7 @@
   min-width: 0;
   flex: 0 1 auto;
   align-items: center;
-  gap: var(--space-inline);
+  gap: var(--work-tab-gap);
   padding: var(--space-1-5) var(--space-1);
   margin: calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1));
   overflow-x: auto;
@@ -33,11 +36,38 @@
 }
 .work-tab-slot {
   position: relative;
-  width: 220px;
+  width: var(--work-tab-max-w);
   min-width: var(--work-tab-min-w);
-  max-width: 220px;
-  height: var(--control-h);
-  flex: 0 1 220px;
+  max-width: var(--work-tab-max-w);
+  height: var(--work-tab-h);
+  flex: 0 1 var(--work-tab-max-w);
+}
+/* A faint hairline divides adjacent tabs. It stands down beside the active
+   tab, a lifted tab, a hovered slot and a slot entering or leaving. */
+.work-tab-slot:not(:first-child)::after {
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: calc(-1 * var(--work-tab-gap) / 2 - 0.5px);
+  width: 1px;
+  background: var(--border);
+  content: "";
+  pointer-events: none;
+}
+.work-tab-slot[data-active-slot="true"]::after,
+.work-tab-slot[data-active-slot="true"] + .work-tab-slot::after,
+.work-tab-slot[data-drag-origin="true"]::after,
+.work-tab-slot[data-drag-origin="true"] + .work-tab-slot::after,
+.work-tab-slot[data-entering="true"]::after,
+.work-tab-slot[data-entering="true"] + .work-tab-slot::after,
+.work-tab-slot-closing::after,
+.work-tab-slot-closing + .work-tab-slot::after {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .work-tab-slot:hover::after,
+  .work-tab-slot:hover + .work-tab-slot::after {
+    opacity: 0;
+  }
 }
 /* Opening grows the slot out of nothing: max-width climbs from zero while
    flex lays out the true target width, so the motion lands exactly on the
@@ -49,7 +79,7 @@
   from {
     min-width: 0;
     max-width: 0;
-    margin-inline-start: calc(-1 * var(--space-inline));
+    margin-inline-start: calc(-1 * var(--work-tab-gap));
   }
 }
 /* The strip's first slot has no gap before it to fold away. */
@@ -66,7 +96,7 @@
   }
 }
 /* The closing ghost holds the tab's exact measured width, then folds to
-   zero. Only `max-width` folds: the slot's own 220px width already sits
+   zero. Only `max-width` folds: the slot's own 200px width already sits
    above every measured closing width (a resting slot never exceeds it), so
    the clamp is the used width at every frame, and `.work-tab-slot-closing`
    already carries `min-width: 0`. Animating `width` and `flex-basis` to the
@@ -75,24 +105,24 @@
    ghost unmounts. */
 @keyframes work-tab-close-slot {
   from {
-    max-width: var(--tab-closing-width, 220px);
+    max-width: var(--tab-closing-width, var(--work-tab-max-w, 200px));
     margin-inline: 0;
   }
   to {
     max-width: 0;
-    margin-inline-end: calc(-1 * var(--space-inline));
+    margin-inline-end: calc(-1 * var(--work-tab-gap));
   }
 }
 /* The last slot has no tab to its right, so the gap that folds is the one
    before it: the + button glides onto the previous tab's resting edge. */
 @keyframes work-tab-close-slot-end {
   from {
-    max-width: var(--tab-closing-width, 220px);
+    max-width: var(--tab-closing-width, var(--work-tab-max-w, 200px));
     margin-inline: 0;
   }
   to {
     max-width: 0;
-    margin-inline-start: calc(-1 * var(--space-inline));
+    margin-inline-start: calc(-1 * var(--work-tab-gap));
   }
 }
 /* The pill fades out well before its slot finishes collapsing, so no stage
@@ -147,7 +177,7 @@
 .work-tab-slot[data-drag-origin="true"]::before {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-control);
   background: var(--surface-hover);
   content: "";
   pointer-events: none;
@@ -162,7 +192,7 @@
   /* Touch pans an overflowing strip until a long press lifts the tab; the
      drag then cancels further touch moves itself. */
   touch-action: pan-x pan-y;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-control);
   background: transparent;
   background-clip: padding-box;
   color: var(--muted-foreground);
@@ -194,6 +224,7 @@
 @media (hover: hover) {
   .work-tab:hover {
     background: var(--muted);
+    color: var(--foreground);
   }
   .dark .work-tab:hover {
     background: color-mix(in srgb, var(--card) 55%, var(--background));
@@ -230,10 +261,10 @@
   height: 100%;
   flex: 1;
   align-items: center;
-  gap: var(--space-inline);
-  padding: 0 var(--space-inline) 0 var(--space-3);
-  border-radius: var(--radius-full);
-  font-size: var(--text-body);
+  gap: var(--space-2);
+  padding: 0 var(--space-1-5) 0 var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
   text-align: left;
 }
 .work-tab-select span {
@@ -251,14 +282,11 @@
 .work-tab-close,
 .work-tab-add {
   display: grid;
-  width: var(--control-h);
-  height: var(--control-h);
   flex-shrink: 0;
   align-self: center;
   place-items: center;
   /* A transparent edge that forced colors still draws. */
   border: var(--border-w) solid transparent;
-  border-radius: var(--radius-full);
   background-clip: padding-box;
   color: var(--muted-foreground);
   transition:
@@ -285,20 +313,24 @@
     opacity: 1;
   }
 }
-/* The close control is one optical circle inside the tab, not a second pill: a
-   26px disc with its own 12px glyph, set a hair in from the tab's end so its
-   spacing matches the + button's own inline edge. A coarse pointer grows the
-   button box to the documented touch minimum while the disc keeps its size. */
+/* The close control is one small square inside the tab, a 24px box with
+   its own 14px glyph, set 5px in from the tab's end so its 7px corner sits
+   concentrically inside the 12px tab corner. A coarse pointer grows the
+   button box to the documented touch minimum while the glyph keeps its size. */
 .work-tab-close {
-  width: 26px;
-  height: 26px;
-  margin-inline-end: var(--space-1);
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 5px;
+  border-radius: max(0px, calc(var(--radius-control) - 5px));
 }
 .work-tab-close svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 .work-tab-add {
+  width: var(--work-tab-h);
+  height: var(--work-tab-h);
+  border-radius: var(--radius-control);
   border-color: var(--control-border);
   background: var(--card);
   box-shadow: var(--shadow-control);
@@ -380,10 +412,9 @@
     max(var(--space-8), var(--safe-area-inset-bottom));
   container-type: inline-size;
 }
-/* A hybrid laptop reports a fine pointer while its screen is touched, so every
-   touch size answers both queries. */
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   .work-tabs {
+    --work-tab-h: 44px;
     --work-tab-min-w: 160px;
   }
   .work-tab-slot {
@@ -398,9 +429,15 @@
   .work-tab-add {
     width: 44px;
     height: 44px;
+    min-height: 44px;
+    border-radius: var(--radius-control);
   }
   .work-tab-close {
     margin-inline-end: 0;
+  }
+  .work-tab-close svg {
+    width: 16px;
+    height: 16px;
   }
 }
 @media (forced-colors: active) {

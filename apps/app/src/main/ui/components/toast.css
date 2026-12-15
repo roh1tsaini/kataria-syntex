@@ -41,7 +41,8 @@
        its Close circle and its footer action: a notice centered here covers
        neither, only the transient text at the top of the page. */
     --toast-top: calc(
-      max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
+      max(var(--safe-area-inset-top), var(--tl-inset)) +
+        var(--shell-frame-inset) + var(--border-w) + var(--app-bar-h) +
         var(--space-inline)
     );
     right: auto;

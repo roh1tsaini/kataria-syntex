@@ -3194,36 +3194,16 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     tight(glyphReduced ?? ""),
     "reduced motion removes the glyph",
   ).toContain(".mobile-glyph-cross{display:none;}");
-  /* Wide sidebar: one glyph gliding, one column sliding on the GPU. */
+  /* Wide desktop shell frame: an inset rounded work area panel above a
+     top-bar divider, and a sidebar track that collapses to an icon rail. */
   expect(
     appShell,
-    "toggle ghost parks on its landing transform so it never flashes at (0, 0)",
-  ).toContain("ghost.style.transform = toTransform");
-  const toggleGhost = tight(ruleBlock(shell, ".shell-sidebar-toggle-ghost"));
-  expect(toggleGhost, "the toggle copy rides a fixed layer").toContain(
-    "position:fixed;",
-  );
-  expect(toggleGhost, "the toggle copy never catches a pointer").toContain(
-    "pointer-events:none;",
-  );
+    "the sidebar keeps one toggle control in its top row",
+  ).not.toContain("shell-topbar-toggle-slot");
   expect(
-    print,
-    "a printed sheet never carries a glyph that is in the air",
-  ).toMatch(/\.shell-sidebar-toggle-ghost\s*\{\s*display:\s*none;/);
-  expect(
-    tight(
-      ruleBlock(
-        shell,
-        '.shell-sidebar-toggle[data-icon-morphing="true"] > svg',
-      ),
-    ),
-    "the incoming glyph waits behind the flying copy",
-  ).toContain("opacity:0;");
-  // Wide layouts open the sidebar as a real track: the panel's own inline size
-  // travels on `--ease-surface` and the page column follows it in the same
-  // layout, so the seam between the two paints on one frame every frame. A
-  // translated column over a jumped inset is what this replaced, so no column
-  // flight may come back.
+    appShell,
+    "no toggle glyph copy is flown between controls",
+  ).not.toContain("shell-sidebar-toggle-ghost");
   const wideCss = mediaBlocks(shell, "@media (width >= 768px)").join("\n");
   expect(
     wideCss,
@@ -3233,10 +3213,20 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(
     wideCss,
-    "a closed track takes no width and no transform of its own",
+    "a closed track collapses to the icon rail without hiding or transforming",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*inline-size:\s*0;[^}]*transform:\s*none;/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*inline-size:\s*var\(--sidebar-collapsed-w\);[^}]*transform:\s*none;[^}]*visibility:\s*visible;/,
   );
+  expect(
+    wideCss,
+    "the rounded work area panel sits inside the sidebar frame",
+  ).toMatch(
+    /\.app-shell-col\s*\{[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);/,
+  );
+  expect(
+    tight(ruleBlock(shell, ".shell-topbar {")),
+    "the top bar separates the work area with a bottom divider",
+  ).toContain("border-bottom:var(--border-w)solidvar(--border);");
   expect(
     wideCss,
     "the page column follows the track in layout, never as a translated copy",
@@ -3249,17 +3239,10 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   ).not.toContain("translate3d(${dx}px, 0, 0)");
   expect(
     appShell,
-    "the glyph flight lands and is removed, so no resting transform is left behind",
-  ).toContain("flight.ghost.remove()");
-  expect(
-    appShell,
     "no `fill: forwards` keeps a containing block off the column",
   ).not.toMatch(/fill:\s*["']forwards["']/);
   expect(appShell, "the column's inset is never transitioned").not.toMatch(
     /margin(?:InlineStart|-inline-start)/,
-  );
-  expect(appShell, "the glide reads the navigation timing").toContain(
-    'getMotionTiming("navigation")',
   );
   // The floating Scan weight pill is genuinely `position: fixed; bottom: 0`, so
   // it lifts on the compositor and follows a stepped keyboard on `translate`.
@@ -3388,7 +3371,7 @@ test("a register loading frame holds its real row actions, disabled", () => {
     tight(ruleBlock(screens, ".data-table .register-row-action-full {")),
     "the full group is the exception that a cap rule switches on",
   ).toContain("display:none;");
-  const capQuery = "@container register-table (width >= calc(70rem - 2px))";
+  const capQuery = "@container register-table (width >= 68rem)";
   const capStart = screens.indexOf(capQuery);
   expect(
     capStart,

@@ -207,7 +207,7 @@
   --shape-2xl: 20px;
   --shape-3xl: 28px;
   --radius-none: 0px;
-  --radius-control: var(--shape-xl);
+  --radius-control: var(--space-3);
   --radius-surface: var(--shape-2xl);
   --radius-overlay: var(--shape-3xl);
   --radius-navigation: 40px;
@@ -235,10 +235,11 @@
      the full step at 16px because every touch target there is already large. */
   --icon-size-sm: calc(14px * var(--text-scale));
   --icon-stroke: 1.75px;
-  --app-bar-h: 60px;
+  --app-bar-h: 56px;
   --work-tab-bar-h: 52px;
-  --sidebar-w: 248px;
+  --sidebar-w: 252px;
   --sidebar-icon-size: var(--icon-size);
+  --shell-frame-inset: var(--space-2);
   --phone-nav-max-w: 320px;
   --phone-nav-peek: 56px;
   --phone-nav-swipe-w: 20px;
@@ -950,6 +951,10 @@
        touch box, so a floating circle keeps its glyph at the same share of
        the box at 130 and 150 percent as it does at 100. */
     --touch-min: max(44px, calc(44px * var(--text-scale)));
+    --radius-control: var(--shape-xl);
+    --radius-surface: var(--shape-2xl);
+    --radius-overlay: var(--shape-3xl);
+    --overlay-padding: var(--space-5);
     --row-h-data: 52px;
     --row-h-menu: 48px;
     --icon-size: calc(20px * var(--text-scale));
@@ -1026,23 +1031,6 @@
 @media (pointer: coarse) and (width < 768px) {
   :root {
     --touch-min: max(44px, calc(44px * var(--text-scale)));
-  }
-}
-
-/* A hybrid machine (a touch laptop, a tablet with a trackpad) reports a fine
-   primary pointer plus a coarse one, so `pointer: coarse` above never matches
-   it. The touch minimum still rises to the touch size, while a control keeps a
-   dense height a wide layout can hold; the calendar day and the window buttons
-   follow the touch size. The `pointer: fine` half keeps a touch-only tablet on
-   the coarse block's own answer instead of overriding it here. */
-@media (any-pointer: coarse) and (pointer: fine) {
-  :root {
-    --touch-min: 44px;
-    --control-h: 40px;
-    --control-h-sm: var(--touch-min);
-    --calendar-day-size: max(40px, var(--touch-min));
-    --work-tab-min-w: 148px;
-    --wc-btn-w: 48px;
   }
 }
 

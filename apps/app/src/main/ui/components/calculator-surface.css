@@ -143,7 +143,7 @@
 
 /* A touch screen never gives up its target, so the panel's floor rises to the
    touch minimum while the roomy cap stays. */
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   .calculator-surface[data-variant="panel"] {
     --calc-key-h: clamp(var(--touch-min), 8.4cqb, 50px);
   }
@@ -152,7 +152,7 @@
 /* A touch screen gives every button the touch minimum, the tape's own lines
    included, so the band is measured from that same floor and never clips the
    row it holds. */
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   .calculator-surface {
     --calc-tape-row: max(
       calc(var(--text-dense) * 1.45 + var(--space-1) * 2 + var(--border-w) * 2),

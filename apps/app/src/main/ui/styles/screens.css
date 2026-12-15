@@ -476,9 +476,7 @@
       scale var(--duration-fast) var(--ease-out);
   }
 
-  /* A hybrid laptop reports a fine pointer while its own screen is touched, so
-     a coarse pointer anywhere keeps the full touch minimum. */
-  @media (pointer: coarse), (any-pointer: coarse) {
+  @media (pointer: coarse) {
     .register-row-actions > .ui-button {
       min-height: var(--touch-min);
     }
@@ -867,15 +865,15 @@
 
 .register-search {
   width: auto;
-  min-width: min(calc(9rem * var(--text-scale)), 100%);
-  flex: 1 1 calc(9rem * var(--text-scale));
+  min-width: min(calc(5.5rem * var(--text-scale)), 100%);
+  flex: 1 1 calc(5.5rem * var(--text-scale));
 }
 
 /* Wide toolbars cap search width so adjacent controls stay beside it rather
  * than drifting to the far edge on registers with few toolbar controls. */
 @media (width >= 768px) {
   .register-toolbar > .register-search {
-    flex: 1 1 calc(9rem * var(--text-scale));
+    flex: 1 1 calc(5.5rem * var(--text-scale));
     max-inline-size: min(var(--search-max-w), 100%);
   }
 }
@@ -1490,21 +1488,20 @@
   white-space: nowrap;
 }
 
-/* A row carries both action groups: the full labelled one for the widest
- * tables and the compact first-action plus More pair everywhere else, the
- * same pair a phone card shows. The full group needs the whole content column,
- * whose cap is 70rem, and normal text: the register card's own 1px border
- * leaves 2px less inside that cap, and text above 110 percent widens every
- * label enough that the last figure column loses its rest, so the eight
- * larger sizes compact as well. The sizes are the TEXT_SIZE_STEP steps above
- * 110 up to MAX_TEXT_SIZE in lib/appearance.ts. These rules pick the group, so
- * the choice costs no layout read, and the hidden group is `display: none`,
- * which takes it out of the tab order too. */
+/* A row carries both action groups: the full labelled one for wide desktop
+ * tables (68rem fits 1440px with the open 252px sidebar, 8px inset frame and
+ * scrollbar) and the compact first-action plus More pair everywhere else, the
+ * same pair a phone card shows. Text above 110 percent widens every label
+ * enough that the last figure column loses its rest, so the eight larger sizes
+ * compact as well. The sizes are the TEXT_SIZE_STEP steps above 110 up to
+ * MAX_TEXT_SIZE in lib/appearance.ts. These rules pick the group, so the choice
+ * costs no layout read, and the hidden group is `display: none`, which takes it
+ * out of the tab order too. */
 .data-table .register-row-action-full {
   display: none;
 }
 
-@container register-table (width >= calc(70rem - 2px)) {
+@container register-table (width >= 68rem) {
   :root:not(
       [data-text-size="115"],
       [data-text-size="120"],

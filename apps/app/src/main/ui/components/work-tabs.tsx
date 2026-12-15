@@ -369,13 +369,18 @@ export function WorkTabBar({
     if (!bar) return;
     const measure = () => {
       const style = getComputedStyle(bar);
-      const gap = Number.parseFloat(style.columnGap) || 0;
+      const barGap = Number.parseFloat(style.columnGap) || 0;
+      const strip = stripRef.current;
+      const tabGap = strip
+        ? Number.parseFloat(getComputedStyle(strip).columnGap) || 0
+        : 0;
       const minTab = Number.parseFloat(
         style.getPropertyValue("--work-tab-min-w"),
       );
       if (!Number.isFinite(minTab) || minTab <= 0) return;
-      const room = bar.clientWidth - (addRef.current?.offsetWidth ?? 0);
-      setMaxTabs(Math.max(1, Math.floor(room / (minTab + gap))));
+      const room =
+        bar.clientWidth - (addRef.current?.offsetWidth ?? 0) - barGap;
+      setMaxTabs(Math.max(1, Math.floor((room + tabGap) / (minTab + tabGap))));
     };
     measure();
     const frame = createLayoutFrame(measure);
@@ -842,6 +847,7 @@ export function WorkTabBar({
               role="presentation"
               className="work-tab-slot"
               data-work-tab-slot={tab.id}
+              data-active-slot={active || undefined}
               data-entering={entering || undefined}
               data-fresh={tab.id === freshId || undefined}
               data-drag-origin={lifted || undefined}
@@ -1027,7 +1033,7 @@ export function WorkTabBar({
                     {items.map((item) => (
                       <Menu.Item
                         key={item.to}
-                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
                         onMouseEnter={() => {
                           prefetchRoute(item.to);
                           prefetchRouteDataSoon(item.to);
@@ -1385,7 +1391,8 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     };
     const onTransitionEnd = (event: TransitionEvent) => {
       if (
-        event.propertyName !== "transform" ||
+        (event.propertyName !== "inline-size" &&
+          event.propertyName !== "transform") ||
         !(event.target instanceof Element) ||
         !event.target.matches(".shell-sidebar")
       ) {

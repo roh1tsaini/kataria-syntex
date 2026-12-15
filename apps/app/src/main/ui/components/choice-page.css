@@ -90,7 +90,7 @@
   color: var(--accent-foreground);
 }
 
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   .choice-option {
     min-height: var(--touch-min);
   }
@@ -628,7 +628,7 @@
 }
 
 /* Touch screens have no arrow keys or Enter to hint at; keep only Close. */
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   .command-palette-key:not(.command-palette-close) {
     display: none;
   }

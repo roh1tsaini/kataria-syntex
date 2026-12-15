@@ -84,10 +84,10 @@ export function ShellBootSkeleton() {
     (pathname === "/settings" ||
       Boolean(tabRoute && (user ? canOpenNavItem(user, tabRoute) : true)));
   // The wide top bar appears exactly when the shell renders one: work-tab
-  // layouts, the desktop window's drag strip, or a closed sidebar needing
-  // its open control. Wide Android keeps its sidebar and has no work tabs,
-  // so its column starts at the page surface like the shell's does.
-  const topbar = tabbed || desktopWindow() !== null || !sidebarOpen;
+  // layouts or the desktop window's drag strip. Wide Android keeps its sidebar
+  // and has no work tabs, so its column starts at the page surface like the
+  // shell's does.
+  const topbar = tabbed || desktopWindow() !== null;
   // The tabbed bar raises the document's bar tokens; the boot frame claims
   // them exactly where the loaded shell will, so the handoff keeps one height.
   useDocumentTabbed(tabbed);
@@ -145,13 +145,17 @@ export function ShellBootSkeleton() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  shape="circle"
+                  shape="control"
                   className="shell-sidebar-toggle"
-                  aria-label="Close sidebar"
-                  title="Close sidebar (Ctrl or Cmd + B)"
+                  aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+                  title={
+                    sidebarOpen
+                      ? "Close sidebar (Ctrl or Cmd + B)"
+                      : "Open sidebar (Ctrl or Cmd + B)"
+                  }
                   disabled
                 >
-                  <SidebarIcon open />
+                  <SidebarIcon open={sidebarOpen} />
                 </Button>
               </div>
               <div className="shell-search-trigger-wrap">
@@ -204,6 +208,21 @@ export function ShellBootSkeleton() {
                   <SettingsIcon aria-hidden />
                   <span>Settings</span>
                 </span>
+                {!sidebarOpen && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    shape="control"
+                    title={`Company: ${COMPANY_DETAILS.name}`}
+                    aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                    className="company-switcher company-switcher-rail"
+                    disabled
+                  >
+                    <span className="company-switcher-mark" aria-hidden>
+                      <Building2 />
+                    </span>
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -265,23 +284,10 @@ export function ShellBootSkeleton() {
               // The shell hides the global drag strip; its bars stay draggable.
               style={dragStyle}
             >
-              {!sidebarOpen && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  shape="circle"
-                  className="shell-sidebar-toggle"
-                  aria-label="Open sidebar"
-                  title="Open sidebar (Ctrl or Cmd + B)"
-                  disabled
-                >
-                  <SidebarIcon />
-                </Button>
-              )}
               {tabbed && bootTab && (
                 <div className="work-tabs">
                   <div className="work-tab-list">
-                    <div className="work-tab-slot">
+                    <div className="work-tab-slot" data-active-slot="true">
                       <div className="work-tab" data-active="true">
                         <div className="work-tab-select">
                           <bootTab.icon aria-hidden="true" />

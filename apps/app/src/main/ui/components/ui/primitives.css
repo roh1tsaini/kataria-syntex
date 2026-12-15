@@ -330,10 +330,8 @@
 }
 
 /* Coarse pointers raise every control to the touch minimum height
-   (globals.css). Raise the width with it so circles never become ovals. A
-   laptop with a touch screen reports a fine primary pointer and a coarse
-   secondary one, so both queries are read here. */
-@media (pointer: coarse), (any-pointer: coarse) {
+   (globals.css). Raise the width with it so circles never become ovals. */
+@media (pointer: coarse) {
   .ui-button:is([data-shape="circle"], [data-size^="icon"]):where(
       :not(.ui-input-group-button)
     ),
@@ -947,6 +945,12 @@
 .ui-tooltip[data-placement="bottom"] {
   translate: -50% 0;
   margin-block-start: var(--space-1-5);
+}
+
+.ui-tooltip[data-placement="right"] {
+  translate: 0 -50%;
+  margin-block-start: 0;
+  margin-inline-start: var(--space-2);
 }
 
 /* The system pair replaces the inversion: one canvas filled label with its

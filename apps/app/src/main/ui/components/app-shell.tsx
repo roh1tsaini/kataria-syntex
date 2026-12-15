@@ -161,50 +161,85 @@ const PRIMARY_ACTION_TOP = 24;
 /** Content overflow, in pixels, a page needs before the action may fold. */
 const PRIMARY_ACTION_MIN_OVERFLOW = 72;
 
+const NavItemLink = memo(function NavItemLink({
+  item,
+  phone,
+  collapsed,
+  onNavigate,
+}: {
+  item: NavItem;
+  phone: boolean;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const tooltip = useTooltip(collapsed ? item.label : undefined, {
+    placement: "right",
+  });
+  return (
+    <NavLink
+      {...tooltip}
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) =>
+        cn("shell-nav-link", isActive && "shell-nav-link-active")
+      }
+      onPointerEnter={(event) => {
+        prefetchRoute(item.to);
+        prefetchRouteDataSoon(item.to);
+        tooltip.onPointerEnter(event);
+      }}
+      onPointerLeave={() => {
+        cancelRouteDataPrefetch(item.to);
+        tooltip.onPointerLeave();
+      }}
+      onFocus={(event) => {
+        prefetchRoute(item.to);
+        prefetchRouteDataSoon(item.to);
+        tooltip.onFocus(event);
+      }}
+      onBlur={() => {
+        cancelRouteDataPrefetch(item.to);
+        tooltip.onBlur();
+      }}
+      onClick={(event) => {
+        if (blockWorkNavigation()) {
+          event.preventDefault();
+          return;
+        }
+        if (!phone && hasOpenWorkDialog()) {
+          event.preventDefault();
+          return;
+        }
+        onNavigate?.();
+      }}
+    >
+      <item.icon aria-hidden />
+      <span>{item.label}</span>
+    </NavLink>
+  );
+});
+
 const RouteLinks = memo(function RouteLinks({
   routes,
   onNavigate,
+  collapsed = false,
 }: {
   routes: NavItem[];
   onNavigate?: () => void;
+  collapsed?: boolean;
 }) {
   const phone = useFormFactor();
   const user = useAuth((state) => state.user);
   return routes
     .filter((item) => canOpenNavItem(user, item))
     .map((item) => (
-      <NavLink
+      <NavItemLink
         key={item.to}
-        to={item.to}
-        end={item.end}
-        onPointerEnter={() => {
-          prefetchRoute(item.to);
-          prefetchRouteDataSoon(item.to);
-        }}
-        onPointerLeave={() => cancelRouteDataPrefetch(item.to)}
-        onFocus={() => {
-          prefetchRoute(item.to);
-          prefetchRouteDataSoon(item.to);
-        }}
-        onBlur={() => cancelRouteDataPrefetch(item.to)}
-        onClick={(event) => {
-          if (blockWorkNavigation()) {
-            event.preventDefault();
-            return;
-          }
-          if (!phone && hasOpenWorkDialog()) {
-            event.preventDefault();
-            return;
-          }
-          onNavigate?.();
-        }}
-        className={({ isActive }) =>
-          cn("shell-nav-link", isActive && "shell-nav-link-active")
-        }
-      >
-        <item.icon aria-hidden />
-        <span>{item.label}</span>
-      </NavLink>
+        item={item}
+        phone={phone}
+        collapsed={collapsed}
+        onNavigate={onNavigate}
+      />
     ));
 });
 
@@ -217,16 +252,23 @@ function CalculatorSidebarButton({
   open,
   floating,
   onOpen,
+  collapsed = false,
 }: {
   open: boolean;
   /** True where the calculator is the movable panel rather than a page. */
   floating: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
+  /** True in the collapsed icon rail, where the row shows a tooltip. */
+  collapsed?: boolean;
 }) {
   const prefetch = floating ? prefetchCalculatorPanel : prefetchCalculatorPage;
+  const tooltip = useTooltip(collapsed ? "Calculator" : undefined, {
+    placement: "right",
+  });
   return (
     <button
       type="button"
+      {...tooltip}
       className={cn(
         "shell-nav-link",
         open && !floating && "shell-nav-link-active",
@@ -234,8 +276,14 @@ function CalculatorSidebarButton({
       aria-current={open && !floating ? "page" : undefined}
       aria-haspopup={floating ? "dialog" : undefined}
       aria-expanded={floating ? open : undefined}
-      onPointerEnter={prefetch}
-      onFocus={prefetch}
+      onPointerEnter={(event) => {
+        prefetch();
+        tooltip.onPointerEnter(event);
+      }}
+      onFocus={(event) => {
+        prefetch();
+        tooltip.onFocus(event);
+      }}
       onClick={(event) => onOpen(event.currentTarget)}
     >
       <Calculator aria-hidden />
@@ -248,12 +296,15 @@ const Navigation = memo(function Navigation({
   onNavigate,
   id,
   scrollFade = false,
+  collapsed = false,
 }: {
   onNavigate?: () => void;
   id: string;
   /** True on the wide sidebar, which scrolls on this element. The phone list
    *  scrolls with the drawer body instead, and that scroller owns the fade. */
   scrollFade?: boolean;
+  /** True on the collapsed wide icon rail, where rows show tooltips. */
+  collapsed?: boolean;
 }) {
   // The column hands its own box to the shared fade pass, so a list that fits
   // never keeps a band and the fade returns the moment it outgrows the panel.
@@ -270,7 +321,11 @@ const Navigation = memo(function Navigation({
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
-            <RouteLinks routes={section.items} onNavigate={onNavigate} />
+            <RouteLinks
+              routes={section.items}
+              onNavigate={onNavigate}
+              collapsed={collapsed}
+            />
           </div>
         </div>
       ))}
@@ -1132,149 +1187,6 @@ function NavigationSwipeArea({
   );
 }
 
-/** One wide sidebar toggle's before-paint state: the outgoing toggle glyph's
- *  own box, measured on the frame before the state flips. */
-type WideToggleSnapshot = { icon: DOMRect | null };
-
-/** The decorative glyph one wide toggle flies between the two real buttons. */
-type ToggleGlyphFlight = {
-  ghost: HTMLDivElement;
-  button: HTMLButtonElement;
-  motion: Animation;
-  band: Animation | null;
-};
-
-/**
- * Where an incoming toggle glyph comes to rest, in viewport pixels. The
- * sidebar's own inline size travels on the shell's track, while the panel
- * inside it keeps its full width, so the Close glyph's own box is already the
- * settled spot: the offset inside the panel, added to the edge the panel rests
- * on - the shell body's own start edge, which keeps RTL and a non-zero body
- * inset exact - holds if a future layout ever translates it again.
- */
-function settledToggleGlyph(glyph: SVGSVGElement, opening: boolean): DOMRect {
-  const rect = glyph.getBoundingClientRect();
-  if (!opening) return rect;
-  const panel = glyph.closest(".shell-sidebar-panel");
-  const body = glyph.closest(".shell-body");
-  if (!panel || !body) return rect;
-  const panelRect = panel.getBoundingClientRect();
-  const bodyRect = body.getBoundingClientRect();
-  return new DOMRect(
-    bodyRect.left + (rect.left - panelRect.left),
-    rect.top,
-    rect.width,
-    rect.height,
-  );
-}
-
-/** The wide sidebar's two real toggle buttons: the top bar's Open control and
- *  the panel's own Close control, the only pair a glyph flight reads. */
-type ToggleButtonRefs = {
-  open: RefObject<HTMLButtonElement | null>;
-  close: RefObject<HTMLButtonElement | null>;
-};
-
-/**
- * Tears a toggle ghost down at once, removing it from the document and
- * handing the real glyph back. Every exit - the flight's own finish, a
- * reversal, an unmount, a breakpoint switch, reduced motion turning on -
- * runs through here, so no copy ever outlives its toggle.
- */
-function endToggleGlyph(toggleGlyphRef: RefObject<ToggleGlyphFlight | null>) {
-  const flight = toggleGlyphRef.current;
-  if (!flight) return;
-  toggleGlyphRef.current = null;
-  flight.motion.cancel();
-  flight.band?.cancel();
-  flight.ghost.remove();
-  delete flight.button.dataset.iconMorphing;
-}
-
-/**
- * Flies a decorative copy of the sidebar glyph from the outgoing toggle
- * button to the incoming one, so the one control reads as a single glyph
- * gliding across the header instead of a teleport. Both real buttons keep
- * their own name, state and focus ring; only the incoming glyph steps behind
- * the copy, and it keeps the button's pointer target and focus treatment
- * untouched for the length of the flight.
- */
-function flyToggleGlyph(
-  toggleGlyphRef: RefObject<ToggleGlyphFlight | null>,
-  buttons: ToggleButtonRefs,
-  from: DOMRect | null,
-  opening: boolean,
-  timing: { duration: number; easing: string },
-) {
-  const incoming = opening ? buttons.close.current : buttons.open.current;
-  const glyph = incoming?.querySelector("svg");
-  if (!from || !incoming || !glyph) return;
-  // Measured before the column's own FLIP can transform the button, so an
-  // opening Close glyph still reports the panel's resting edge.
-  const to = settledToggleGlyph(glyph, opening);
-  const clone = glyph.cloneNode(true) as SVGSVGElement;
-  const ghost = document.createElement("div");
-  ghost.className = "shell-sidebar-toggle-ghost";
-  ghost.setAttribute("aria-hidden", "true");
-  const toTransform = `translate3d(${to.left}px, ${to.top}px, 0)`;
-  ghost.style.inlineSize = `${from.width}px`;
-  ghost.style.blockSize = `${from.height}px`;
-  // Park the ghost on its landing spot so finishing the animation before its
-  // cleanup microtask runs never flashes the glyph at (0, 0).
-  ghost.style.transform = toTransform;
-  ghost.append(clone);
-  document.body.append(ghost);
-  const run = (frames: Keyframe[], target: Element | null) =>
-    target && typeof target.animate === "function"
-      ? target.animate(frames, timing)
-      : null;
-  const motion = run(
-    [
-      { transform: `translate3d(${from.left}px, ${from.top}px, 0)` },
-      { transform: toTransform },
-    ],
-    ghost,
-  );
-  if (!motion) {
-    ghost.remove();
-    return;
-  }
-  // The band fills or empties in lockstep with the travel, so the copied
-  // glyph morphs exactly like the two real ones it stands between. Disable
-  // the cloned band's CSS transition and park its resting style on the end
-  // frame so it never fights the WAAPI flight or flashes on landing.
-  const bandEl = clone.querySelector<SVGElement>(".sidebar-icon-fill");
-  if (bandEl) {
-    bandEl.style.transition = "none";
-    bandEl.style.opacity = opening ? "1" : "0";
-    bandEl.style.transform = opening ? "scaleX(1)" : "scaleX(0)";
-  }
-  const band = run(
-    opening
-      ? [
-          { opacity: 0, transform: "scaleX(0)" },
-          { opacity: 1, transform: "scaleX(1)" },
-        ]
-      : [
-          { opacity: 1, transform: "scaleX(1)" },
-          { opacity: 0, transform: "scaleX(0)" },
-        ],
-    bandEl,
-  );
-  incoming.dataset.iconMorphing = "true";
-  const flight: ToggleGlyphFlight = {
-    ghost,
-    button: incoming,
-    motion,
-    band,
-  };
-  toggleGlyphRef.current = flight;
-  const land = () => {
-    if (toggleGlyphRef.current === flight) endToggleGlyph(toggleGlyphRef);
-  };
-  void motion.finished.then(land, land);
-}
-
 function Shell({
   children,
   renderPage,
@@ -1397,9 +1309,6 @@ function Shell({
   // The shell owns one tooltip system: every control below takes its label from
   // `useTooltip` and drops the native `title`, so a hover never draws the
   // browser's bubble beside the styled one.
-  const closeSidebarTooltip = useTooltip("Close sidebar (Ctrl or Cmd + B)");
-  const openSidebarTooltip = useTooltip("Open sidebar (Ctrl or Cmd + B)");
-  const searchTooltip = useTooltip("Search (Ctrl or Cmd + K)");
   // The same circle opens and closes the Calculator page, so its label follows
   // the one aria-label the glyph swap already states.
   const calculatorTooltip = useTooltip(
@@ -1517,6 +1426,15 @@ function Shell({
   }, [fallbackPath, settingsWide, workTabsAvailable]);
   const toggleSidebar = useShell((state) => state.toggleSidebar);
   const sidebarOpen = useSidebarOpen();
+  const searchTooltip = useTooltip("Search (Ctrl or Cmd + K)", {
+    placement: sidebarOpen ? "auto" : "right",
+  });
+  const sidebarToggleTooltip = useTooltip(
+    sidebarOpen
+      ? "Close sidebar (Ctrl or Cmd + B)"
+      : "Open sidebar (Ctrl or Cmd + B)",
+    { placement: sidebarOpen ? "auto" : "right" },
+  );
   const openSettings = useOpenSettings();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1548,9 +1466,7 @@ function Shell({
   useScrollEdgeFade(drawerScrollRef);
   const swipeAreaRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const sidebarRef = useRef<HTMLElement>(null);
-  const sidebarCloseRef = useRef<HTMLButtonElement>(null);
-  const sidebarOpenRef = useRef<HTMLButtonElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   /** Cached drawer width maintained by ResizeObserver so open/close paths skip offsetWidth reads. */
   const drawerWidthRef = useRef(0);
   /** True while `.app-shell-col`'s GPU transform transition is actively running. */
@@ -1691,10 +1607,6 @@ function Shell({
   );
   /** The phone Back circle that takes the pinned corner inside a work page. */
   const backCircleRef = useRef<HTMLButtonElement>(null);
-  /** The wide toggle a click or shortcut has decided, read on the next commit. */
-  const wideToggleRef = useRef<WideToggleSnapshot | null>(null);
-  /** The toggle glyph in flight, with the real button it stands in for. */
-  const toggleGlyphRef = useRef<ToggleGlyphFlight | null>(null);
   /**
    * Closes the calculator, whichever presentation is up. Escape, the X and Back
    * all land here; a route change closes it without pulling focus back to a
@@ -1707,7 +1619,7 @@ function Shell({
       const opener = calculatorOpenerRef.current;
       const target = opener?.isConnected
         ? opener
-        : (sidebarOpenRef.current ?? menuRef.current);
+        : (sidebarToggleRef.current ?? menuRef.current);
       target?.focus({ preventScroll: true });
     },
     [onCalculatorOpenChange],
@@ -1865,86 +1777,23 @@ function Shell({
     closeCalculatorForNavigation();
   }, [calculatorRoute, closeCalculatorForNavigation]);
 
-  /**
-   * Reads the state a wide toggle is about to destroy, on the frame before it
-   * destroys it: the outgoing toggle glyph's box, which a second toggle takes
-   * from the copy still in the air. Only a real toggle calls this, so the first
-   * mount, a breakpoint crossing and the phone drawer's own open and close never
-   * animate the glyph.
-   *
-   * The sidebar's own width and the page column's inset are one CSS transition
-   * now, so nothing here measures the column: a FLIP that translated a column
-   * whose inset had already jumped painted the page short of the viewport for
-   * the length of the flight, which read as an empty band on open and a clipped
-   * page on close.
-   */
-  function snapshotWideToggle() {
-    const flight = toggleGlyphRef.current;
-    const icon = flight
-      ? flight.ghost.getBoundingClientRect()
-      : ((sidebarOpen ? sidebarCloseRef : sidebarOpenRef).current
-          ?.querySelector("svg")
-          ?.getBoundingClientRect() ?? null);
-    if (flight) endToggleGlyph(toggleGlyphRef);
-    wideToggleRef.current = { icon };
-  }
-
   function toggleWideSidebar(moveFocus: boolean) {
-    // A closing sidebar becomes inert and an opening one removes the Open
-    // sidebar button; never leave focus stranded in either.
+    // The collapsed rail keeps its links interactive, but the faded header
+    // company control becomes inert when closing and the rail footer company
+    // control unmounts when opening, so focus on either returns to the toggle.
     const active = document.activeElement;
     sidebarFocusRef.current =
       moveFocus ||
-      (sidebarOpen
-        ? Boolean(sidebarRef.current?.contains(active))
-        : active === sidebarOpenRef.current);
-    // The snapshot has to be taken before the state flips: after it the column
-    // has already jumped to its other inset and both buttons have moved.
-    if (!phone) snapshotWideToggle();
+      (active instanceof Element &&
+        (sidebarOpen
+          ? active.closest(".shell-company-control") !== null
+          : active.closest(".company-switcher-rail") !== null));
     toggleSidebar(sidebarOpen);
   }
-  /**
-   * The wide sidebar's relocating motion, run once on the commit that flips the
-   * sidebar: the toggle glyph's flight between the two real buttons. It reads
-   * the snapshot `toggleWideSidebar` took, so a mount, a breakpoint crossing and
-   * the phone drawer never start it. The sidebar panel's own width now travels
-   * on `--ease-surface` inside `shell.css`, and the page column's inset follows
-   * it in the same layout, so the two ends of the seam are painted on the same
-   * frame instead of a translated column over a jumped inset.
-   */
-  useLayoutEffect(() => {
-    const snapshot = wideToggleRef.current;
-    wideToggleRef.current = null;
-    const reducedQuery = reducedMotionList();
-    // Phone has no wide column inset and hands its own corner over instead;
-    // reduced motion reports a zero duration, which means a straight cut.
-    const timing = !phone && snapshot ? getMotionTiming("navigation") : null;
-    if (!snapshot || !timing || timing.duration === 0) {
-      endToggleGlyph(toggleGlyphRef);
-      return;
-    }
-    // The glyph first: the incoming button has to be measured at its settled
-    // spot, before the sidebar's own transition can skew the box it reports.
-    flyToggleGlyph(
-      toggleGlyphRef,
-      { open: sidebarOpenRef, close: sidebarCloseRef },
-      snapshot.icon,
-      sidebarOpen,
-      timing,
-    );
-    // A live change of mind ends the motion mid-air rather than leaving a
-    // travelling copy over a still page.
-    const stop = () => endToggleGlyph(toggleGlyphRef);
-    reducedQuery?.addEventListener("change", stop);
-    return () => reducedQuery?.removeEventListener("change", stop);
-  }, [sidebarOpen, phone]);
   useLayoutEffect(() => {
     if (!sidebarFocusRef.current) return;
     sidebarFocusRef.current = false;
-    const target = sidebarOpen
-      ? sidebarCloseRef.current
-      : sidebarOpenRef.current;
-    target?.focus({ preventScroll: true });
+    sidebarToggleRef.current?.focus({ preventScroll: true });
   }, [sidebarOpen]);
 
   useEffect(() => {
@@ -2166,11 +2015,9 @@ function Shell({
             </a>
             <div className="shell-body">
               <aside
-                ref={sidebarRef}
                 id="desktop-sidebar"
                 className="shell-sidebar"
                 aria-label="Sidebar"
-                inert={!sidebarOpen}
               >
                 {/* Phone never shows the wide sidebar, so its links and
                     company picker are not mounted there: the drawer has its
@@ -2182,23 +2029,26 @@ function Shell({
                       <div
                         className="shell-company-control"
                         style={noDragStyle}
+                        inert={!sidebarOpen}
                       >
                         <CompanySwitcher variant="sidebar" />
                       </div>
                       <Button
-                        ref={sidebarCloseRef}
+                        ref={sidebarToggleRef}
                         variant="ghost"
                         size="icon"
-                        shape="circle"
+                        shape="control"
                         className="shell-sidebar-toggle"
                         style={noDragStyle}
-                        aria-label="Close sidebar"
-                        {...closeSidebarTooltip}
-                        aria-expanded={true}
+                        aria-label={
+                          sidebarOpen ? "Close sidebar" : "Open sidebar"
+                        }
+                        {...sidebarToggleTooltip}
+                        aria-expanded={sidebarOpen}
                         aria-controls="desktop-sidebar"
-                        onClick={() => toggleWideSidebar(true)}
+                        onClick={() => toggleWideSidebar(false)}
                       >
-                        <SidebarIcon open />
+                        <SidebarIcon open={sidebarOpen} />
                       </Button>
                     </div>
                     <div className="shell-search-trigger-wrap">
@@ -2228,18 +2078,22 @@ function Shell({
                     <Navigation
                       id="desktop-navigation"
                       scrollFade
+                      collapsed={!sidebarOpen}
                       onNavigate={closeCalculatorForNavigation}
                     />
                     <div className="shell-sidebar-footer">
                       <CalculatorSidebarButton
                         open={calculatorOpen}
                         floating={floatingCalculator}
+                        collapsed={!sidebarOpen}
                         onOpen={openCalculator}
                       />
                       <RouteLinks
                         routes={settingsLinks}
+                        collapsed={!sidebarOpen}
                         onNavigate={closeCalculatorForNavigation}
                       />
+                      {!sidebarOpen && <CompanySwitcher variant="rail" />}
                     </div>
                   </div>
                 )}
@@ -2367,40 +2221,22 @@ function Shell({
                 <WorkspaceRegion key={workspaceKey} enabled={tabbed}>
                   {(workTabs) => (
                     <>
-                      {!phone &&
-                        (tabbed || desktopWindow() || !sidebarOpen) && (
-                          <header
-                            className={cn(
-                              "shell-topbar",
-                              tabbedBar && "shell-topbar-tabbed",
-                            )}
-                            style={dragStyle}
-                          >
-                            {!sidebarOpen && (
-                              <Button
-                                ref={sidebarOpenRef}
-                                variant="ghost"
-                                size="icon"
-                                shape="circle"
-                                className="shell-sidebar-toggle"
-                                style={noDragStyle}
-                                aria-label="Open sidebar"
-                                {...openSidebarTooltip}
-                                aria-expanded={false}
-                                aria-controls="desktop-sidebar"
-                                onClick={() => toggleWideSidebar(true)}
-                              >
-                                <SidebarIcon />
-                              </Button>
-                            )}
-                            {tabbed && (
-                              <WorkTabBar
-                                tabs={workTabs.tabs}
-                                activeId={workTabs.activeId}
-                              />
-                            )}
-                          </header>
-                        )}
+                      {!phone && (tabbed || desktopWindow()) && (
+                        <header
+                          className={cn(
+                            "shell-topbar",
+                            tabbedBar && "shell-topbar-tabbed",
+                          )}
+                          style={dragStyle}
+                        >
+                          {tabbed && (
+                            <WorkTabBar
+                              tabs={workTabs.tabs}
+                              activeId={workTabs.activeId}
+                            />
+                          )}
+                        </header>
+                      )}
                       <OfflineBanner />
                       <header
                         className="mobile-shell-header"

@@ -95,60 +95,33 @@
    travels on `--ease-surface` and the page column follows it in the same
    layout, so the seam between the two is painted on one frame every frame. A
    translated column over a jumped inset could not do that: it left an empty
-   248px band on the right while opening and a 248px clip on the page while
+   252px band on the right while opening and a 252px clip on the page while
    closing. The panel inside the track keeps its full width, so its rows never
    squash, and the track clips it until the slide reveals it. */
-@media (width >= 768px) {
-  .shell-sidebar {
-    position: relative;
-    inset-block: auto;
-    left: auto;
-    flex: 0 0 auto;
-    width: var(--sidebar-w);
-    inline-size: var(--sidebar-w);
-    overflow: clip;
-    transition:
-      inline-size var(--duration-navigation) var(--ease-surface),
-      visibility 0s;
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-sidebar {
-    width: 0;
-    inline-size: 0;
-    transform: none;
-    visibility: hidden;
-    transition:
-      inline-size var(--duration-navigation) var(--ease-surface),
-      visibility 0s var(--duration-navigation);
-  }
-  .app-shell-root[data-sidebar="open"] .app-shell-col {
-    margin-inline-start: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .shell-sidebar,
-  .app-shell-root[data-sidebar="closed"] .shell-sidebar {
-    transition:
-      visibility 0s,
-      inline-size 0s;
-  }
-}
 .shell-brand-row {
   display: flex;
   min-height: var(--app-bar-h);
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--space-unit);
-  padding-inline: var(--surface-padding) var(--space-inline);
+  gap: var(--space-1-5);
+  padding-inline: var(--space-3);
 }
 .shell-company-control {
   display: flex;
   min-width: 0;
   flex: 1;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 /* Open/close is a disclosure, but its expanded state is shown by the sidebar
    itself, not by a filled button. */
 .shell-sidebar-toggle[data-slot="button"] {
+  width: var(--sidebar-toggle-size);
+  height: var(--sidebar-toggle-size);
+  min-width: var(--sidebar-toggle-size);
+  min-height: var(--sidebar-toggle-size);
   flex-shrink: 0;
+  padding: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted-foreground);
 }
@@ -173,31 +146,6 @@
 [aria-expanded="true"] > svg > .sidebar-icon-fill {
   opacity: 1;
   transform: scaleX(1);
-}
-/* A decorative copy of the toggle glyph, flown by `app-shell.tsx` between the
-   sidebar's Close control and the top bar's Open control so the one glyph
-   glides across the header instead of teleporting. Both real buttons stay
-   mounted, named and focusable; only this copy travels, and its size comes
-   from the box the flight measured so it lands exactly on the real glyph. */
-.shell-sidebar-toggle-ghost {
-  position: fixed;
-  z-index: var(--z-fab);
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  color: var(--muted-foreground);
-  pointer-events: none;
-  user-select: none;
-  will-change: transform;
-}
-.shell-sidebar-toggle-ghost > svg {
-  width: 100%;
-  height: 100%;
-}
-/* The incoming glyph waits behind the flying copy for the length of the
-   flight: the button itself keeps its fill, its focus ring and its full
-   pointer target, so a second click still lands on a real control. */
-.shell-sidebar-toggle[data-icon-morphing="true"] > svg {
-  opacity: 0;
 }
 /* The glyph that just left a phone corner circle, painted over the circle that
    arrived there so the two cross-fade instead of the corner standing empty for
@@ -253,20 +201,6 @@
 ):active {
   scale: var(--press-scale);
 }
-/* A touch screen at wide width needs the shell rows at the touch minimum: a
-   hybrid laptop reports a fine pointer while its own screen is touched, so this
-   answers `any-pointer` as well as `pointer`. */
-@media (width >= 768px) and (any-pointer: coarse) {
-  .shell-nav-link,
-  .shell-search-trigger,
-  .settings-nav-item {
-    min-height: var(--control-h-lg);
-  }
-
-  .shell-brand-row {
-    min-height: max(var(--app-bar-h), var(--control-h-lg));
-  }
-}
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
 @media (hover: hover) {
@@ -286,21 +220,21 @@
   background: var(--sidebar-pressed);
 }
 .shell-search-trigger-wrap {
-  padding: var(--space-unit) var(--surface-padding) var(--space-grid);
+  padding: var(--space-1-5) var(--space-3) var(--space-4);
 }
 .shell-search-trigger {
   display: flex;
   width: 100%;
-  min-height: max(var(--control-h), var(--touch-min));
+  min-height: var(--control-h);
   align-items: center;
-  gap: var(--surface-padding);
-  padding: 0 var(--space-inline) 0 var(--surface-padding);
+  gap: var(--space-2-5);
+  padding: 0 var(--space-2) 0 var(--space-3);
   border: var(--border-w) solid var(--sidebar-border);
   border-radius: var(--radius-control);
   background: var(--card);
   background-clip: padding-box;
   color: var(--muted-foreground);
-  font-size: var(--text-dense);
+  font-size: var(--text-sm);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
@@ -326,18 +260,20 @@
 .shell-search-trigger span {
   flex: 1;
   text-align: left;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .shell-search-trigger kbd {
-  padding: 0 var(--space-1-5);
+  padding: 1px var(--space-1-5);
   border: var(--border-w) solid var(--border);
   border-radius: var(--shape-sm);
   background: var(--background);
   color: var(--muted-foreground);
   font-family: inherit;
-  font-size: var(--text-meta);
+  font-size: var(--text-xs);
   font-weight: 500;
-  line-height: 1.5;
+  line-height: 1.4;
   white-space: nowrap;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .shell-navigation {
   display: flex;
@@ -347,17 +283,16 @@
   gap: var(--space-5);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 var(--surface-padding) var(--space-grid);
+  padding: 0 var(--space-3) var(--space-4);
   scrollbar-width: thin;
 }
-/* Section labels sit a step behind the links under them. The sidebar tone is
- * the most they can take while every skin keeps 4.5:1 against --sidebar in
- * light and dark, so the label stays quieter without going faint. */
+/* Section labels sit a step behind the links under them. */
 .shell-section-label {
-  margin: 0 var(--surface-padding) var(--space-stack);
-  color: color-mix(in srgb, var(--muted-foreground) 94%, var(--sidebar));
-  font-size: var(--text-meta);
+  margin: 0 var(--space-2-5) var(--space-1-5);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
   font-weight: 500;
+  letter-spacing: 0.02em;
   line-height: 1.4;
 }
 .shell-nav-list {
@@ -367,18 +302,18 @@
 }
 .shell-nav-link {
   display: flex;
-  min-height: max(var(--row-h-menu), var(--touch-min));
+  min-height: var(--row-h-menu);
   width: 100%;
   align-items: center;
-  gap: var(--surface-padding);
-  padding: var(--space-stack) var(--surface-padding);
+  gap: var(--space-2-5);
+  padding: var(--space-1-5) var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--secondary-foreground);
   cursor: pointer;
-  font-size: var(--text-dense);
-  font-weight: 400;
+  font-size: var(--text-sm);
+  font-weight: 500;
   line-height: 1.35;
   text-align: left;
   transition:
@@ -398,6 +333,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 :root[data-text-large] .shell-nav-link span {
   overflow: visible;
@@ -432,7 +368,7 @@
 .shell-nav-link-active:active {
   background: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
-  font-weight: 500;
+  font-weight: 600;
 }
 .shell-nav-link-active svg {
   color: var(--primary);
@@ -466,8 +402,7 @@
   flex-shrink: 0;
   flex-direction: column;
   gap: var(--space-0-5);
-  padding: var(--space-inline) var(--surface-padding)
-    calc(var(--space-inline) + var(--safe-area-inset-bottom));
+  padding: var(--space-2-5) var(--space-3) 0;
   border-top: var(--border-w) solid var(--sidebar-border);
 }
 @media (width >= 768px) {
@@ -487,9 +422,9 @@
   flex: 1;
   flex-direction: column;
 }
-/* The content top bar holds work tabs, the Open sidebar control while the
-   sidebar is closed and the native drag region. It sits on the page canvas
-   and leaves room for macOS traffic lights and Windows caption controls. */
+/* The content top bar holds work tabs and the native drag region. It sits
+   inside the rounded work area panel above its bottom divider and leaves room
+   for macOS traffic lights and Windows caption controls. */
 .shell-topbar {
   position: relative;
   z-index: var(--z-drawer);
@@ -500,19 +435,19 @@
   gap: var(--space-inline);
   padding: var(--tl-inset) calc(var(--gutter) + var(--wc-w)) 0
     var(--surface-padding);
+  border-bottom: var(--border-w) solid var(--border);
   background: var(--background);
 }
 .shell-topbar-tabbed {
-  padding: calc(var(--tl-inset) + var(--space-inline))
-    calc(var(--gutter) + var(--wc-w)) var(--space-inline) var(--surface-padding);
-  /* The tabs strip bleeds one step into the row on both sides, so the open
-     toggle and the first tab need three steps of gap between them to leave the
-     documented eight pixels of air instead of touching. */
-  gap: var(--space-3);
+  padding: calc(var(--tl-inset) + var(--space-2))
+    calc(var(--gutter) + var(--wc-w)) calc(var(--space-2) - var(--border-w))
+    var(--space-3);
+  gap: 0;
 }
-@media (pointer: coarse), (any-pointer: coarse) {
+@media (pointer: coarse) {
   .shell-topbar-tabbed {
-    padding-block: calc(var(--tl-inset) + var(--space-1-5)) var(--space-1-5);
+    padding-block: calc(var(--tl-inset) + var(--space-1-5))
+      calc(var(--space-1-5) - var(--border-w));
   }
 }
 .shell-page-topic {
@@ -734,20 +669,48 @@
 }
 .company-switcher-sidebar[data-slot="button"] {
   width: 100%;
-  min-height: max(var(--control-h), var(--touch-min));
+  min-height: var(--sidebar-rail-btn);
   justify-content: flex-start;
+  padding: var(--space-1) var(--space-1-5);
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.company-switcher-sidebar .company-switcher-mark,
+.company-switcher-rail .company-switcher-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--shape-md);
+}
+.company-switcher-sidebar .company-switcher-mark svg,
+.company-switcher-rail .company-switcher-mark svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.company-switcher-rail[data-slot="button"] {
+  width: var(--sidebar-rail-btn);
+  height: var(--sidebar-rail-btn);
+  min-width: var(--sidebar-rail-btn);
+  min-height: var(--sidebar-rail-btn);
+  padding: 0;
+  justify-content: center;
   border-radius: var(--radius-control);
 }
 .shell-sidebar
-  .company-switcher-sidebar[data-slot="button"][aria-expanded="true"] {
+  .company-switcher-sidebar[data-slot="button"][aria-expanded="true"],
+.shell-sidebar
+  .company-switcher-rail[data-slot="button"][aria-expanded="true"] {
   background: var(--sidebar-hover);
 }
 @media (hover: hover) {
-  .shell-sidebar .company-switcher-sidebar[data-slot="button"]:hover {
+  .shell-sidebar .company-switcher-sidebar[data-slot="button"]:hover,
+  .shell-sidebar .company-switcher-rail[data-slot="button"]:hover {
     background: var(--sidebar-hover);
   }
 }
-.shell-sidebar .company-switcher-sidebar[data-slot="button"]:active {
+.shell-sidebar .company-switcher-sidebar[data-slot="button"]:active,
+.shell-sidebar .company-switcher-rail[data-slot="button"]:active {
   background: var(--sidebar-pressed);
 }
 /* The phone drawer pill is an exact capsule: its height (`--company-pill-h`,
@@ -1355,6 +1318,7 @@
   align-self: stretch;
   block-size: auto;
   min-block-size: 100%;
+  padding: var(--space-4);
   border-right: var(--border-w) solid var(--border);
   background: var(--sidebar);
 }
@@ -1362,12 +1326,15 @@
    sidebar row's own fills: the generic muted tone is too close to the sidebar
    color to show hover or selection. */
 .settings-dialog-navigation .settings-nav-item {
-  min-height: var(--control-h-lg);
-  padding: var(--space-inline) var(--surface-padding);
+  min-height: 38px;
+  gap: var(--space-2-5);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--secondary-foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 @media (hover: hover) {
   .settings-dialog-navigation .settings-nav-item:hover {
@@ -1384,7 +1351,7 @@
 .settings-dialog-navigation .settings-nav-item[aria-current="page"] {
   background: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
-  font-weight: 500;
+  font-weight: 600;
 }
 @media (hover: hover) {
   .settings-dialog-navigation
@@ -2084,6 +2051,159 @@
 .work-role-group-title + * {
   clear: both;
 }
+/* Wide desktop shell frame and collapsible icon rail. The sidebar tone fills
+   the outer shell frame, the work area column sits inside it as a rounded
+   inset panel, and the sidebar track transitions its own inline size between
+   the full panel and the compact rail. */
+@media (width >= 768px) {
+  :root {
+    --sidebar-rail-btn: max(
+      var(--control-h),
+      calc(var(--icon-size) + var(--space-5))
+    );
+    --sidebar-toggle-size: var(--sidebar-rail-btn);
+    --sidebar-collapsed-w: calc(var(--sidebar-rail-btn) + 2 * var(--space-3));
+  }
+  .app-shell-root {
+    background: var(--sidebar);
+  }
+  .shell-sidebar {
+    position: relative;
+    inset-block: auto;
+    left: auto;
+    flex: 0 0 auto;
+    width: var(--sidebar-w);
+    inline-size: var(--sidebar-w);
+    overflow: clip;
+    visibility: visible;
+    transform: none;
+    transition: inline-size var(--duration-navigation) var(--ease-surface);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar {
+    width: var(--sidebar-collapsed-w);
+    inline-size: var(--sidebar-collapsed-w);
+    transform: none;
+    visibility: visible;
+    transition: inline-size var(--duration-navigation) var(--ease-surface);
+  }
+  .shell-sidebar-panel {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+    border-right: 0;
+    padding-top: max(
+      calc(var(--tl-inset) + var(--shell-frame-inset)),
+      var(--safe-area-inset-top)
+    );
+    padding-bottom: calc(
+      var(--shell-frame-inset) + var(--safe-area-inset-bottom)
+    );
+  }
+  .app-shell-col {
+    height: auto;
+    align-self: stretch;
+    margin: var(--shell-frame-inset) var(--shell-frame-inset)
+      var(--shell-frame-inset) 0;
+    padding-top: var(--safe-area-inset-top);
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--background);
+    box-shadow: var(--shadow-surface);
+    overflow: clip;
+  }
+  .app-shell-root[data-sidebar="open"] .app-shell-col {
+    margin-inline-start: 0;
+  }
+  .shell-search-trigger {
+    min-height: var(--sidebar-rail-btn);
+    padding-inline: calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2)
+      var(--space-2);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .shell-nav-link {
+    min-height: var(--sidebar-rail-btn);
+    padding: var(--space-1-5)
+      calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-brand-row {
+    gap: 0;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-company-control {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-search-trigger-wrap {
+    padding-bottom: var(--space-2);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-search-trigger {
+    padding-inline: calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2);
+    border-color: transparent;
+    background: transparent;
+    gap: 0;
+  }
+  @media (hover: hover) {
+    .app-shell-root[data-sidebar="closed"] .shell-search-trigger:hover {
+      border-color: transparent;
+      background: var(--sidebar-hover);
+    }
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-search-trigger:active {
+    border-color: transparent;
+    background: var(--sidebar-pressed);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-search-trigger > span,
+  .app-shell-root[data-sidebar="closed"] .shell-search-trigger > kbd,
+  .app-shell-root[data-sidebar="closed"] .shell-nav-link > span {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-navigation {
+    gap: var(--space-2);
+    padding: 0 var(--space-3) var(--space-3);
+  }
+  .app-shell-root[data-sidebar="closed"]
+    .shell-nav-section:first-child
+    .shell-section-label {
+    height: 0;
+    margin: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  .app-shell-root[data-sidebar="closed"]
+    .shell-nav-section:not(:first-child)
+    .shell-section-label {
+    width: 20px;
+    height: var(--border-w);
+    margin: var(--space-1) auto var(--space-2);
+    background: var(--sidebar-border);
+    color: transparent;
+    font-size: 0;
+    line-height: 0;
+    overflow: hidden;
+  }
+}
+/* A touch-primary screen at wide width needs the shell rows at the touch
+   minimum. The block sits after the base sidebar and settings rows so its
+   height wins over their fine-pointer sizes in source order. */
+@media (width >= 768px) and (pointer: coarse) {
+  :root {
+    --sidebar-rail-btn: var(--touch-min);
+  }
+  .shell-nav-link,
+  .shell-search-trigger,
+  .company-switcher-sidebar[data-slot="button"],
+  .settings-dialog-navigation .settings-nav-item {
+    min-height: var(--control-h-lg);
+  }
+
+  .shell-brand-row {
+    min-height: max(var(--app-bar-h), var(--control-h-lg));
+  }
+}
 /* The phone drawer's rounded page corners are two scaling caps inside the
    page column (see the phone block below); wide layouts never show them. */
 .app-shell-corner {
@@ -2678,6 +2798,8 @@
   }
   .shell-nav-drawer .shell-section-label {
     margin: 0 var(--space-grid) var(--space-unit);
+    font-size: var(--text-meta);
+    letter-spacing: normal;
   }
   .shell-nav-drawer .shell-nav-list {
     gap: var(--space-unit);
@@ -2923,6 +3045,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .shell-sidebar,
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar,
+  .shell-company-control,
+  .shell-nav-link > span,
+  .shell-search-trigger > span,
+  .shell-search-trigger > kbd,
   .shell-sidebar-panel,
   .shell-page-topic,
   .shell-nav-drawer,
@@ -2958,14 +3085,19 @@
   .shell-page-topic-morph-ghost {
     display: none;
   }
-  /* Neither does it carry a glyph that happens to be in the air. */
-  .shell-sidebar-toggle-ghost {
-    display: none;
+  .app-shell-root {
+    display: block;
+    height: auto;
+    overflow: visible;
   }
-  .app-shell-root,
   .app-shell-col {
     display: block;
     height: auto;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     overflow: visible;
   }
   .shell-scroll {

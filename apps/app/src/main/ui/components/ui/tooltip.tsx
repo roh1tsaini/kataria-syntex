@@ -42,7 +42,8 @@ const TOOLTIP_TRAVEL = 4;
 /** A label centered on a control at the viewport edge keeps this gutter. */
 const TOOLTIP_EDGE_GUTTER = 8;
 
-type Placement = "top" | "bottom";
+type Placement = "top" | "bottom" | "right";
+type PreferredPlacement = "auto" | "right";
 
 /** One visible label at a time: a second hover replaces the first. */
 let activeNode: HTMLDivElement | null = null;
@@ -154,8 +155,24 @@ function lacksRoomAbove(anchor: HTMLElement, rect: DOMRect): boolean {
  * its center inside the viewport: a circle at the left or right edge keeps its
  * label on screen.
  */
-function placeNode(node: HTMLDivElement, anchor: HTMLElement): Placement {
+function placeNode(
+  node: HTMLDivElement,
+  anchor: HTMLElement,
+  preferred: PreferredPlacement,
+): Placement {
   const rect = anchor.getBoundingClientRect();
+  if (preferred === "right") {
+    const halfH = node.offsetHeight / 2;
+    const anchorCenterY = rect.top + rect.height / 2;
+    const clampedY = Math.max(
+      TOOLTIP_EDGE_GUTTER + halfH,
+      Math.min(window.innerHeight - TOOLTIP_EDGE_GUTTER - halfH, anchorCenterY),
+    );
+    node.style.left = `${Math.round(rect.right)}px`;
+    node.style.top = `${Math.round(clampedY)}px`;
+    node.dataset.placement = "right";
+    return "right";
+  }
   const placement: Placement = lacksRoomAbove(anchor, rect) ? "bottom" : "top";
   const halfW = node.offsetWidth / 2;
   const anchorCenterX = rect.left + rect.width / 2;
@@ -171,7 +188,11 @@ function placeNode(node: HTMLDivElement, anchor: HTMLElement): Placement {
   return placement;
 }
 
-function showTooltip(anchor: HTMLElement, label: string) {
+function showTooltip(
+  anchor: HTMLElement,
+  label: string,
+  preferred: PreferredPlacement,
+) {
   hideTooltip(true);
   clearExiting();
   const node = document.createElement("div");
@@ -185,7 +206,7 @@ function showTooltip(anchor: HTMLElement, label: string) {
   // Measured in the document: `placeNode` reads `offsetWidth` to keep the
   // label inside the viewport, which a detached node cannot report.
   document.body.appendChild(node);
-  const placement = placeNode(node, anchor);
+  const placement = placeNode(node, anchor, preferred);
   activeNode = node;
   window.addEventListener("scroll", dismissTooltip, true);
   window.addEventListener("resize", dismissTooltip);
@@ -197,11 +218,15 @@ function showTooltip(anchor: HTMLElement, label: string) {
   // The slide rides `transform`, not `translate`: `translate` holds the
   // centering offset the stylesheet set, and an animated `translate` would
   // replace it and park the label off its control.
-  const from = placement === "top" ? TOOLTIP_TRAVEL : -TOOLTIP_TRAVEL;
+  const fromTransform =
+    placement === "right"
+      ? `translateX(${-TOOLTIP_TRAVEL}px)`
+      : `translateY(${placement === "top" ? TOOLTIP_TRAVEL : -TOOLTIP_TRAVEL}px)`;
+  const toTransform = placement === "right" ? "translateX(0)" : "translateY(0)";
   node.animate(
     [
-      { opacity: 0, transform: `translateY(${from}px)` },
-      { opacity: 1, transform: "translateY(0)" },
+      { opacity: 0, transform: fromTransform },
+      { opacity: 1, transform: toTransform },
     ],
     { duration, easing, fill: "backwards" },
   );
@@ -213,7 +238,10 @@ function showTooltip(anchor: HTMLElement, label: string) {
  * itself: several circular buttons are render targets for a Base UI part, so
  * they must stay a single element and cannot be wrapped.
  */
-export function useTooltip(label: string | null | undefined): {
+export function useTooltip(
+  label: string | null | undefined,
+  options?: { placement?: PreferredPlacement },
+): {
   onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerLeave: () => void;
   onPointerDown: () => void;
@@ -226,10 +254,12 @@ export function useTooltip(label: string | null | undefined): {
   const anchorRef = useRef<HTMLElement | null>(null);
   const pointerFocus = useRef(false);
   const labelRef = useRef(label);
+  const placementRef = useRef<PreferredPlacement>(options?.placement ?? "auto");
   // The timer and the focus handlers read this ref, so it follows the prop on
   // the commit that changed it, never during render.
   useLayoutEffect(() => {
     labelRef.current = label;
+    placementRef.current = options?.placement ?? "auto";
   });
 
   // A control that unmounts while its label is up takes the label with it.
@@ -250,7 +280,7 @@ export function useTooltip(label: string | null | undefined): {
       clearShowTimer();
       showTimer = window.setTimeout(() => {
         showTimer = 0;
-        if (anchor.isConnected) showTooltip(anchor, text);
+        if (anchor.isConnected) showTooltip(anchor, text, placementRef.current);
       }, TOOLTIP_DELAY);
     },
     [],
@@ -285,7 +315,7 @@ export function useTooltip(label: string | null | undefined): {
     const text = labelRef.current;
     if (!text || !event.currentTarget.matches(":focus-visible")) return;
     anchorRef.current = event.currentTarget;
-    showTooltip(event.currentTarget, text);
+    showTooltip(event.currentTarget, text, placementRef.current);
   }, []);
 
   const onBlur = useCallback(() => {

@@ -863,7 +863,9 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
   await page.setViewportSize({ width: 1440, height: 700 });
   await page.goto("/raw-material");
   const strip = page.getByRole("tablist", { name: "Open work pages" });
-  const company = page.getByRole("combobox", { name: /^Company:/ });
+  const company = page.locator(
+    ".shell-sidebar .shell-company-control:not([inert]) .company-switcher, .shell-sidebar .company-switcher-rail",
+  );
   await expect(company).toBeVisible();
   await company.click();
   await expect(page.getByRole("listbox")).toBeVisible();
@@ -877,26 +879,38 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
   ).toBeVisible();
   for (const width of [1440, 1024, 768]) {
     await page.setViewportSize({ width, height: 700 });
-    // Without a saved choice the sidebar is open from 1024px and closed
-    // below it, where the top bar's Open sidebar control leads the tabs.
+    // Without a saved choice the sidebar is open from 1024px and collapsed to
+    // the 60px icon rail below it.
     const sidebarOpen = width >= 1024;
     await expect(page.locator(".app-shell-root")).toHaveAttribute(
       "data-sidebar",
       sidebarOpen ? "open" : "closed",
     );
-    const leading = sidebarOpen
-      ? page.locator(".shell-sidebar")
-      : page.getByRole("button", { name: "Open sidebar", exact: true });
-    await expect(leading).toBeVisible();
-    const tabBox = await strip.boundingBox();
-    const brandBox = await page
-      .locator(
-        sidebarOpen
-          ? ".shell-brand-row"
-          : ".shell-topbar .shell-sidebar-toggle",
+    const sidebar = page.locator(".shell-sidebar");
+    await expect(sidebar).toBeVisible();
+    await expect
+      .poll(() =>
+        sidebar.evaluate((element) => element.getBoundingClientRect().width),
       )
-      .boundingBox();
-    const sidebarBox = await leading.boundingBox();
+      .toBe(sidebarOpen ? 252 : 60);
+    if (!sidebarOpen) {
+      const open = sidebar.getByRole("button", {
+        name: "Open sidebar",
+        exact: true,
+      });
+      await expect(open).toBeVisible();
+      const brandBox = await page.locator(".shell-brand-row").boundingBox();
+      const openBox = await open.boundingBox();
+      if (!brandBox || !openBox) throw new Error("Missing rail geometry");
+      expect(openBox.x).toBeLessThan(40);
+      expect(openBox.y).toBeGreaterThanOrEqual(brandBox.y);
+      expect(openBox.y + openBox.height).toBeLessThanOrEqual(
+        brandBox.y + brandBox.height,
+      );
+    }
+    const tabBox = await strip.boundingBox();
+    const brandBox = await page.locator(".shell-brand-row").boundingBox();
+    const sidebarBox = await sidebar.boundingBox();
     const topbarBox = await page.locator(".shell-topbar").boundingBox();
     const firstTabBox = await strip.locator(".work-tab").first().boundingBox();
     const activeTabBox = await page
@@ -929,8 +943,15 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
     )
       throw new Error("Missing shell geometry");
     expect(firstTabBox.x).toBeGreaterThan(sidebarBox.x + sidebarBox.width);
-    // A closed sidebar is inert, so its company control leaves the
-    // accessibility tree until the sidebar opens again.
+    // The active company control follows the sidebar state: the full switcher
+    // in the open panel and the compact mark in the closed rail footer.
+    await expect(company).toBeVisible();
+    await expect(company).toHaveClass(
+      sidebarOpen ? /company-switcher-sidebar/ : /company-switcher-rail/,
+    );
+    await expect(company.locator(".company-switcher-label")).toHaveCount(
+      sidebarOpen ? 1 : 0,
+    );
     if (sidebarOpen) {
       expect(tabBox.y).toBeGreaterThanOrEqual(sidebarBox.y);
       expect(
@@ -938,7 +959,7 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
           Boolean(element.closest(".shell-sidebar")),
         ),
       ).toBe(true);
-    } else await expect(company).toHaveCount(0);
+    }
     expect(
       Math.abs(
         tabBox.y + tabBox.height / 2 - (brandBox.y + brandBox.height / 2),
@@ -952,10 +973,7 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
     expect(firstTabBox.y).toBeGreaterThan(topbarBox.y);
     expect(firstTabBox.height).toBe(36);
     expect(addBox.height).toBe(36);
-    if (sidebarOpen)
-      expect(Math.abs(brandBox.height - topbarBox.height)).toBeLessThanOrEqual(
-        1,
-      );
+    expect(Math.abs(brandBox.height - topbarBox.height)).toBeLessThanOrEqual(1);
     expect(panes).toBe(1);
     const active = await page
       .locator('.work-tab[data-active="true"]')
@@ -995,11 +1013,19 @@ test("wide shell insets tabs and keeps one page within the viewport", async ({
   }
   await page.setViewportSize({ width: 1440, height: 700 });
   await expect(company).toHaveAccessibleName(/^Company: /);
+  await expect(company).toHaveClass(/company-switcher-sidebar/);
   await expect(company.locator(".company-switcher-label")).toBeVisible();
   await page.getByRole("button", { name: "Close sidebar" }).click();
-  await expect(company).toBeHidden();
+  await expect(company).toBeVisible();
+  await expect(company).toHaveClass(/company-switcher-rail/);
+  await expect(company.locator(".company-switcher-label")).toHaveCount(0);
+  await expect(page.locator(".shell-company-control").first()).toHaveAttribute(
+    "inert",
+    "",
+  );
   await page.getByRole("button", { name: "Open sidebar" }).click();
   await expect(company).toHaveAccessibleName(/^Company: /);
+  await expect(company).toHaveClass(/company-switcher-sidebar/);
   await expect(company.locator(".company-switcher-label")).toBeVisible();
   await company.click();
   await expect(page.getByRole("listbox")).toBeVisible();
