@@ -771,13 +771,12 @@ function CalculatorTriggerGlyphMorph({
     if (typeof incoming.animate !== "function") return;
     glyphRef.current?.cancel();
     show(previous ? "close" : "calculator", "end");
-    // The cross arrives from the end of the row and hands the spot back from
-    // the start of it, so the pair reads as one control changing purpose.
-    const travel = open ? 4 : -4;
+    // Both glyphs cross-fade in place, so the pair reads as one control
+    // changing purpose without a sideways slide.
     const motion = incoming.animate(
       [
-        { opacity: 0, transform: `translate3d(${travel}px, 0, 0) scale(0.76)` },
-        { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+        { opacity: 0, transform: "scale(0.76)" },
+        { opacity: 1, transform: "scale(1)" },
       ],
       timing,
     );
@@ -2380,7 +2379,9 @@ function Shell({
                   visual top-to-bottom layout: header circles -> page -> bottom Search. */}
               <PhoneBottomSearch
                 openSearch={openSearch}
-                occluded={phone && Boolean(choice.current)}
+                occluded={
+                  phone && (Boolean(choice.current) || calculatorPageOpen)
+                }
               />
               {/* The floating action is the last stop of that walk: it sits at the
                   bottom-right corner, so it comes after the page column and after the
@@ -2393,9 +2394,11 @@ function Shell({
                 data-search-open={
                   phone && Boolean(choice.current) ? "true" : undefined
                 }
-                inert={phone && Boolean(choice.current)}
+                inert={phone && (Boolean(choice.current) || calculatorPageOpen)}
                 aria-hidden={
-                  phone && Boolean(choice.current) ? "true" : undefined
+                  phone && (Boolean(choice.current) || calculatorPageOpen)
+                    ? "true"
+                    : undefined
                 }
               />
               {/* Outside the page column, whose `z-index: 31` would trap the

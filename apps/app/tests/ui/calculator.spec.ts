@@ -85,6 +85,40 @@ async function drawerColors(page: Page) {
   });
 }
 
+/** Splits a comma-separated CSS list without breaking inside parentheses. */
+function splitCssList(value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    else if (ch === "," && depth === 0) {
+      parts.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start).trim());
+  return parts;
+}
+
+/** One entry of a computed transition list, by the property it animates. */
+function transitionEntry(
+  style: { properties: string; durations: string; easings: string },
+  property: string,
+) {
+  const properties = splitCssList(style.properties);
+  const index = properties.indexOf(property);
+  if (index < 0) return null;
+  const durations = splitCssList(style.durations);
+  const easings = splitCssList(style.easings);
+  return {
+    duration: durations[index % durations.length],
+    easing: easings[index % easings.length],
+  };
+}
+
 /** The wide sidebar's Calculator row, which opens the panel. */
 async function sidebarCalculatorRow(page: Page) {
   const sidebar = page.getByRole("complementary", {
@@ -671,11 +705,18 @@ test("phone: the header keeps the Menu circle, the Calculator pill and the X", a
   expect(pillGlass.background).toBe(closedGlass.background);
   expect(pillGlass.border).toBe(closedGlass.border);
 
-  // A pinned title names the page instead of tracking a heading, so the pill
-  // hugs its own words: one capsule centred on the circles' line rather than
-  // the full row a scrolled page title fills.
+  // A pinned title names the page instead of tracking a heading: the pill takes
+  // the same full middle column as every other phone title pill, 10px from each
+  // circle rather than hugging its own words.
   await expect(pill).toHaveAttribute("data-pinned", "true");
-  expect(pillBox.width, "the pinned pill hugs its label").toBeLessThan(200);
+  expect(
+    Math.abs(pillBox.left - (menuBox.right + 10)),
+    "the pill starts 10px after the Menu circle",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(closeBox.left - (pillBox.right + 10)),
+    "the pill ends 10px before the Close circle",
+  ).toBeLessThanOrEqual(1);
   expect(pillBox.height, "the pinned pill is one circle tall").toBeCloseTo(
     44,
     0,
@@ -949,8 +990,8 @@ test("phone: the drawer keeps its own colors over the Calculator page", async ({
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 
-  // The page dims the strip it has not covered yet and nothing else, so the
-  // drawer it slides away from is the same drawer it is over any page.
+  // The page paints no scrim at all, so the drawer it slides away from is the
+  // same drawer it is over any page.
   await openCalculator(page, true);
   await menuCircle(page).click();
   await expect(drawer).toBeVisible();
@@ -959,27 +1000,11 @@ test("phone: the drawer keeps its own colors over the Calculator page", async ({
     "the Calculator page throws no scrim over the drawer",
   ).toEqual(plain);
 
-  // The scrim it does paint stays inside the page column, under the page.
-  const scrim = await page.evaluate(() => {
-    const element = document.querySelector(".calculator-page-scrim");
-    const column = document.querySelector(".app-shell-col");
-    if (!element || !column) return null;
-    const box = element.getBoundingClientRect();
-    const frame = column.getBoundingClientRect();
-    return {
-      insideColumn:
-        box.left >= frame.left - 0.5 &&
-        box.right <= frame.right + 0.5 &&
-        box.top >= frame.top - 0.5 &&
-        box.bottom <= frame.bottom + 0.5,
-      shadow: getComputedStyle(element).boxShadow,
-    };
-  });
-  expect(scrim).not.toBeNull();
-  expect(scrim?.insideColumn, "the scrim stops at the page column").toBe(true);
-  expect(scrim?.shadow, "the scrim draws no shadow past its own box").toBe(
-    "none",
-  );
+  // The page is a page, not a popup: nothing dims the workspace it covers.
+  await expect(
+    page.locator(".calculator-page-scrim"),
+    "an emerging Calculator page paints no scrim",
+  ).toHaveCount(0);
 });
 
 test("phone: the floating action and the Search circle step out while the page is up", async ({
@@ -988,32 +1013,182 @@ test("phone: the floating action and the Search circle step out while the page i
 }) => {
   test.skip(!isMobile, "The phone corner controls");
   await page.goto("/raw-material");
-  const action = page.locator(".mobile-primary-action-host");
-  const search = page.locator(".mobile-search-host");
-  await expect(action).toContainText("New receipt");
-  await expect(action).not.toHaveCSS("display", "none");
-  await expect(search).not.toHaveCSS("display", "none");
+  const actionHost = page.locator(".mobile-primary-action-host");
+  const searchHost = page.locator(".mobile-search-host");
+  const action = page.locator(".page-primary-action");
+  const search = page.locator(".mobile-search-circle");
+  await expect(actionHost).toContainText("New receipt");
+  for (const control of [action, search]) {
+    await expect(control).toHaveCSS("opacity", "1");
+    await expect(control).toHaveCSS("pointer-events", "auto");
+  }
+  await expect(
+    actionHost,
+    "the resting action host is reachable",
+  ).not.toHaveAttribute("inert");
+  await expect(
+    searchHost,
+    "the resting Search host is reachable",
+  ).not.toHaveAttribute("inert");
 
   await openCalculator(page, true);
-  await expect(
-    action,
-    "the floating action steps out of the page's way",
-  ).toHaveCSS("display", "none");
-  await expect(search, "the bottom-left Search circle steps out too").toHaveCSS(
-    "display",
-    "none",
-  );
+  for (const host of [actionHost, searchHost]) {
+    await expect(
+      host,
+      "the page takes the corner controls out of reach",
+    ).toHaveAttribute("inert", "");
+    await expect(host).toHaveAttribute("aria-hidden", "true");
+  }
+  for (const [control, name] of [
+    [action, "the floating action"],
+    [search, "the Search circle"],
+  ] as const) {
+    await expect(control, `${name} fades out in place`).toHaveCSS(
+      "opacity",
+      "0",
+    );
+    await expect(control, `${name} stops taking taps`).toHaveCSS(
+      "pointer-events",
+      "none",
+    );
+  }
 
   await phoneCircle(page).click();
   await expect(calculatorPage(page)).toHaveCount(0);
-  await expect(action, "the floating action comes back").not.toHaveCSS(
-    "display",
-    "none",
-  );
-  await expect(search, "the Search circle comes back").not.toHaveCSS(
-    "display",
-    "none",
-  );
+  for (const host of [actionHost, searchHost]) {
+    await expect(host, "the hosts hand the corner back").not.toHaveAttribute(
+      "inert",
+    );
+    await expect(host).not.toHaveAttribute("aria-hidden", "true");
+  }
+  for (const control of [action, search]) {
+    await expect(control).toHaveCSS("opacity", "1");
+    await expect(control).toHaveCSS("pointer-events", "auto");
+  }
+});
+
+test("phone: the Calculator page emerges and recedes from its own centre", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone Calculator page");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/raw-material");
+  await openCalculator(page, true);
+  const pageElement = calculatorPage(page);
+  await expect(pageElement).toHaveAttribute("data-phase", "open");
+
+  // The motion tokens as the app's own stylesheet resolves them.
+  const tokens = await pageElement.evaluate((element) => {
+    const read = (property: string, value: string) => {
+      const probe = document.createElement("div");
+      probe.style.setProperty(property, value);
+      element.append(probe);
+      const resolved = getComputedStyle(probe).getPropertyValue(property);
+      probe.remove();
+      return resolved;
+    };
+    return {
+      open: read("transition-duration", "var(--duration-morph-open)"),
+      exit: read("transition-duration", "var(--duration-morph-exit)"),
+      surface: read("transition-timing-function", "var(--ease-surface)"),
+      exitEase: read("transition-timing-function", "var(--ease-exit)"),
+    };
+  });
+
+  // Arriving: fade and draw up over the roomier open step on the surface curve.
+  const opening = await pageElement.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      properties: style.transitionProperty,
+      durations: style.transitionDuration,
+      easings: style.transitionTimingFunction,
+    };
+  });
+  expect(transitionEntry(opening, "opacity")).toEqual({
+    duration: tokens.open,
+    easing: tokens.surface,
+  });
+  expect(transitionEntry(opening, "transform")).toEqual({
+    duration: tokens.open,
+    easing: tokens.surface,
+  });
+
+  // Leaving: the exit is taken on the frame it starts, before any frame can
+  // finish it, by pausing its transitions in the mutation that starts them.
+  const leaving = await page.evaluate(async () => {
+    const element = document.querySelector<HTMLElement>(".calculator-page");
+    const close = document.querySelector<HTMLButtonElement>(
+      '.mobile-shell-header .mobile-calculator-trigger[aria-label="Close calculator"]',
+    );
+    if (!element || !close) throw new Error("The Calculator page is not open.");
+    return new Promise<{
+      properties: string;
+      durations: string;
+      easings: string;
+      translateX: number;
+      translateY: number;
+      scale: number;
+    } | null>((resolve) => {
+      let deadline = 0;
+      const observer = new MutationObserver(() => {
+        if (element.getAttribute("data-state") !== "closing") return;
+        observer.disconnect();
+        window.clearTimeout(deadline);
+        // The style read settles the change, so its transitions are already
+        // on the element when they are paused.
+        const style = getComputedStyle(element);
+        const animations = element.getAnimations();
+        for (const animation of animations) animation.pause();
+        for (const animation of animations) {
+          const end = animation.effect?.getComputedTiming().endTime;
+          if (typeof end === "number") animation.currentTime = end;
+        }
+        const transform = getComputedStyle(element).transform;
+        const matrix = new DOMMatrixReadOnly(
+          transform === "none" ? "" : transform,
+        );
+        const reading = {
+          properties: style.transitionProperty,
+          durations: style.transitionDuration,
+          easings: style.transitionTimingFunction,
+          translateX: matrix.e,
+          translateY: matrix.f,
+          scale: matrix.a,
+        };
+        // Let the exit run to its end, so the page leaves the screen.
+        for (const animation of animations) animation.play();
+        resolve(reading);
+      });
+      observer.observe(element, {
+        attributes: true,
+        attributeFilter: ["data-state"],
+      });
+      deadline = window.setTimeout(() => {
+        observer.disconnect();
+        resolve(null);
+      }, 5_000);
+      close.click();
+    });
+  });
+  expect(leaving, "the exit is taken before it can finish").not.toBeNull();
+  if (!leaving) return;
+  expect(transitionEntry(leaving, "opacity")).toEqual({
+    duration: tokens.exit,
+    easing: tokens.exitEase,
+  });
+  expect(transitionEntry(leaving, "transform")).toEqual({
+    duration: tokens.exit,
+    easing: tokens.exitEase,
+  });
+  expect(leaving.translateX, "the page never slides sideways").toBe(0);
+  expect(
+    leaving.translateY,
+    "the page settles below its own centre",
+  ).toBeGreaterThan(0);
+  expect(leaving.scale, "the page recedes to 96 percent").toBeCloseTo(0.96, 2);
+  await expect(pageElement).toHaveCount(0);
 });
 
 test("phone: Escape closes the History view first and Back closes the page", async ({
@@ -1081,6 +1256,60 @@ test("phone: the keypad is a 4 by 5 grid of pill keys above one display", async 
     "the keys reach the page's own bottom edge",
   ).toBeLessThanOrEqual(metrics.frame.bottom);
   await expect(result(calculatorPage(page))).toHaveText("0");
+});
+
+test("phone: the Calculator keys grow with the phone and stay dial-pad pills", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone keypad");
+  const cases = [
+    { width: 390, height: 844, minimum: 74 },
+    { width: 360, height: 740, minimum: 66 },
+  ];
+  for (const item of cases) {
+    await page.setViewportSize({ width: item.width, height: item.height });
+    await page.goto("/raw-material");
+    await openCalculator(page, true);
+    const metrics = await keyMetrics(calculatorPage(page));
+    expect(
+      metrics.keys,
+      "the keypad holds four columns by five rows",
+    ).toHaveLength(20);
+    for (const box of metrics.keys) {
+      expect(
+        box.height,
+        `${box.role} key is at least ${item.minimum}px tall at ${item.width}px`,
+      ).toBeGreaterThanOrEqual(item.minimum);
+      expect(
+        box.height,
+        `${box.role} key never grows taller than it is wide`,
+      ).toBeLessThanOrEqual(box.width + 1);
+    }
+    const font = await page
+      .locator(".calculator-key")
+      .first()
+      .evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).fontSize),
+      );
+    expect(font, "the key glyphs stay readable").toBeGreaterThanOrEqual(26);
+    // The taller keys never push the instrument into a scroll: the display
+    // gives up room first, and the keypad keeps its own rows.
+    const scrolling = await page.evaluate(() => {
+      const stage = document.querySelector(".calculator-page-stage");
+      const element = document.querySelector(".calculator-page");
+      return {
+        stage: stage
+          ? stage.scrollHeight - stage.clientHeight
+          : Number.POSITIVE_INFINITY,
+        page: element
+          ? element.scrollHeight - element.clientHeight
+          : Number.POSITIVE_INFINITY,
+      };
+    });
+    expect(scrolling.stage, "the stage never scrolls").toBeLessThanOrEqual(0);
+    expect(scrolling.page, "the page never scrolls").toBeLessThanOrEqual(0);
+  }
 });
 
 test("phone: a short screen keeps the display and every key without scrolling", async ({
@@ -1302,26 +1531,42 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   await expect(dialog).toBeVisible();
   await expect(result(dialog)).toHaveText("0");
 
-  // The ring says whether typing reaches the calculator: it paints while the
-  // panel or anything inside it holds focus, and leaves with that focus.
-  const tokens = await tierColors(dialog);
-  const focusedRing = await panelFit(dialog);
-  expect(focusedRing.ringStyle, "the panel never draws a box of its own").toBe(
-    "none",
-  );
+  // The panel never draws an outer ring of its own, whichever part of it holds
+  // focus: opened, clicked directly, or with a control inside it focused.
+  // Typing follows the focus, so a ring would be the only thing to lie.
+  const ringStyle = async () => (await panelFit(dialog)).ringStyle;
+  expect(await ringStyle(), "the open panel draws no outer ring").toBe("none");
   await dialog.click();
-  const heldRing = await panelFit(dialog);
-  expect(heldRing.ringStyle, "the panel wears the app's own ring").toBe(
-    "solid",
-  );
-  expect(heldRing.ringColor, "the ring is the shared focus token").toBe(
-    tokens.tokens.ring,
-  );
+  expect(await ringStyle(), "a clicked panel draws no outer ring").toBe("none");
+  await focusReading(dialog);
+  // Clear whatever the click above may have typed, so the sum is exact.
+  await page.keyboard.press("Delete");
+  await page.keyboard.type("7+2=");
+  await expect(
+    result(dialog),
+    "typing reaches the focused calculator",
+  ).toHaveText("9");
+  await key(dialog, "4").focus();
+  expect(await ringStyle(), "a focused key never rings the panel").toBe("none");
+  await page.keyboard.type("1");
+  await expect(
+    result(dialog),
+    "typing reaches the panel while a key holds focus",
+  ).toHaveText("1");
   await search.click();
-  expect(
-    (await panelFit(dialog)).ringStyle,
-    "the ring leaves with the focus",
-  ).toBe("none");
+  await expect(search).toBeFocused();
+  expect(await ringStyle(), "page focus never rings the panel").toBe("none");
+  // Escape above may have emptied the field, so type over whatever is there.
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("45");
+  await expect(
+    search,
+    "typing in the page never reaches the keypad",
+  ).toHaveValue("45");
+  await expect(
+    result(dialog),
+    "the page's typing leaves the calculator alone",
+  ).toHaveText("1");
 
   // The panel floats without a trap: Tab walks out to the page while the panel
   // stays open where it was.
@@ -1347,15 +1592,25 @@ test("wide: the panel moves by drag and by arrow keys inside the window", async 
   await openCalculator(page, false);
   const dialog = calculatorPanel(page);
   const handle = dialog.locator(".calculator-panel-move");
+  const header = dialog.locator(".calculator-panel-header");
 
-  const dragTo = async (x: number, y: number) => {
-    const box = await handle.boundingBox();
-    if (!box) throw new Error("The panel needs a drag handle.");
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const dragFrom = async (
+    from: { x: number; y: number },
+    x: number,
+    y: number,
+  ) => {
+    await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(x, y, { steps: 8 });
     await page.mouse.up();
   };
+  const titleCenter = async () => {
+    const box = await handle.boundingBox();
+    if (!box) throw new Error("The panel needs a drag handle.");
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const dragTo = async (x: number, y: number) =>
+    dragFrom(await titleCenter(), x, y);
   const gaps = async () => {
     const box = await dialog.boundingBox();
     const viewport = page.viewportSize();
@@ -1367,6 +1622,71 @@ test("wide: the panel moves by drag and by arrow keys inside the window", async 
       bottom: Math.round(viewport.height - (box.y + box.height)),
     };
   };
+
+  // The title sits on the panel's center line, carries no grip icon, and the
+  // header reads the same tone as the instrument under it.
+  const panelBox = await dialog.boundingBox();
+  const headerBox = await header.boundingBox();
+  const titleBox = await handle.boundingBox();
+  if (!panelBox || !headerBox || !titleBox)
+    throw new Error("The panel needs a header, a title and a box.");
+  expect(
+    Math.abs(
+      titleBox.x + titleBox.width / 2 - (panelBox.x + panelBox.width / 2),
+    ),
+    "the title sits on the panel's center line",
+  ).toBeLessThanOrEqual(2);
+  expect(
+    await handle.locator("svg").count(),
+    "the title carries no grip icon",
+  ).toBe(0);
+  const tones = await dialog.evaluate((element) => {
+    const read = (selector: string) => {
+      const node = element.querySelector(selector);
+      return node ? getComputedStyle(node).backgroundColor : null;
+    };
+    return {
+      header: read(".calculator-panel-header"),
+      surface: read(".calculator-surface"),
+    };
+  });
+  expect(tones.header, "the header is painted").not.toBeNull();
+  expect(tones.header, "header and surface read one tone").toBe(tones.surface);
+
+  // The whole header drags: a press on the empty band left of the title moves
+  // the panel exactly as a press on the title does.
+  const emptyHeader = {
+    x: headerBox.x + 24,
+    y: headerBox.y + headerBox.height / 2,
+  };
+  expect(emptyHeader.x, "the press lands left of the title").toBeLessThan(
+    titleBox.x,
+  );
+  const beforeEmpty = await dialog.boundingBox();
+  await dragFrom(emptyHeader, 100, 300);
+  const afterEmpty = await dialog.boundingBox();
+  if (!beforeEmpty || !afterEmpty) throw new Error("The panel needs a box.");
+  expect(
+    Math.abs(afterEmpty.x - (beforeEmpty.x + 100 - emptyHeader.x)),
+    "the empty header moves the panel with the pointer",
+  ).toBeLessThanOrEqual(2);
+  const emptyGaps = await gaps();
+  expect(
+    emptyGaps.left,
+    "the side gap survives the drag",
+  ).toBeGreaterThanOrEqual(15);
+  expect(
+    emptyGaps.top,
+    "the app bar still owns the top edge",
+  ).toBeGreaterThanOrEqual(44);
+  expect(
+    emptyGaps.right,
+    "the side gap survives the drag",
+  ).toBeGreaterThanOrEqual(15);
+  expect(
+    emptyGaps.bottom,
+    "the gap below the card survives the drag",
+  ).toBeGreaterThanOrEqual(7);
 
   // A short window keeps `--space-4` at the side and `--space-2` below the
   // card, so a parked panel never sits on the window edge.
@@ -1399,6 +1719,190 @@ test("wide: the panel moves by drag and by arrow keys inside the window", async 
   expect(await gaps(), "arrow keys stop at the same edges").toEqual(
     bottomRight,
   );
+});
+
+test("wide: the panel resizes from corners and edges, clamps to bounds, and remembers size", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide layouts open the movable panel");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  await openCalculator(page, false);
+  const dialog = calculatorPanel(page);
+
+  // Every corner and edge is a grab zone with the cursor its direction names,
+  // and none of them is announced as content.
+  const edges = {
+    n: "ns-resize",
+    s: "ns-resize",
+    e: "ew-resize",
+    w: "ew-resize",
+    nw: "nwse-resize",
+    ne: "nesw-resize",
+    sw: "nesw-resize",
+    se: "nwse-resize",
+  } as const;
+  for (const [edge, cursor] of Object.entries(edges)) {
+    const grab = dialog.locator(`[data-calculator-resize="${edge}"]`);
+    await expect(grab, `the ${edge} grab zone is drawn`).toHaveCount(1);
+    await expect(grab).toHaveAttribute("aria-hidden", "true");
+    await expect(grab, `the ${edge} grab zone points ${cursor}`).toHaveCSS(
+      "cursor",
+      cursor,
+    );
+  }
+
+  const box = async () => {
+    const value = await dialog.boundingBox();
+    if (!value) throw new Error("The panel needs a box.");
+    return value;
+  };
+  const drag = async (
+    from: { x: number; y: number },
+    dx: number,
+    dy: number,
+  ) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 10 });
+    await page.mouse.up();
+  };
+  const dragHandle = async (
+    edge: keyof typeof edges,
+    dx: number,
+    dy: number,
+  ) => {
+    const grab = await dialog
+      .locator(`[data-calculator-resize="${edge}"]`)
+      .boundingBox();
+    if (!grab) throw new Error(`The ${edge} grab zone needs a box.`);
+    await drag(
+      { x: grab.x + grab.width / 2, y: grab.y + grab.height / 2 },
+      dx,
+      dy,
+    );
+  };
+  const dragTitleTo = async (x: number, y: number) => {
+    const title = await dialog.locator(".calculator-panel-move").boundingBox();
+    if (!title) throw new Error("The panel needs a drag handle.");
+    const from = {
+      x: title.x + title.width / 2,
+      y: title.y + title.height / 2,
+    };
+    await drag(from, x - from.x, y - from.y);
+  };
+
+  const before = await box();
+  const shortestBefore = Math.min(
+    ...(await keyMetrics(dialog)).keys.map((entry) => entry.height),
+  );
+
+  // Top-left corner pulled up and left: both sides grow, the far corner stays
+  // pinned, and the keypad scales with the taller panel instead of leaving
+  // dead air.
+  await dragHandle("nw", -120, -100);
+  const grown = await box();
+  expect(grown.width, "the west edge adds width").toBeGreaterThan(
+    before.width + 60,
+  );
+  expect(grown.height, "the north edge adds height").toBeGreaterThan(
+    before.height + 60,
+  );
+  expect(
+    Math.abs(grown.x + grown.width - (before.x + before.width)),
+    "the bottom-right corner stays pinned",
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(grown.y + grown.height - (before.y + before.height)),
+    "the bottom-right corner stays pinned",
+  ).toBeLessThanOrEqual(2);
+  let fit = await panelFit(dialog);
+  expect(fit.verticalOverflow, "a bigger panel still never scrolls").toBe(0);
+  expect(fit.horizontalOverflow).toBe(0);
+  const grownKeys = (await keyMetrics(dialog)).keys;
+  for (const entry of grownKeys)
+    expect(
+      entry.height,
+      `${entry.role} key stays a capsule, never a strip`,
+    ).toBeLessThanOrEqual(entry.width);
+  expect(
+    Math.min(...grownKeys.map((entry) => entry.height)),
+    "the keys scale taller with the panel",
+  ).toBeGreaterThan(shortestBefore);
+
+  // Park it at the top-left so the next drags can reach the far limits instead
+  // of growing into an edge they already touch.
+  await dragTitleTo(2, 2);
+
+  // Bottom-right corner past the window edge: the frame stops at the safe area
+  // and at its own caps instead of leaving the window.
+  await dragHandle("se", 800, 800);
+  const clamped = await box();
+  expect(
+    clamped.x + clamped.width,
+    "the east edge stops inside the window",
+  ).toBeLessThanOrEqual(1440 - 15);
+  expect(
+    clamped.y + clamped.height,
+    "the south edge stops inside the window",
+  ).toBeLessThanOrEqual(900 - 15);
+  expect(clamped.width, "the panel keeps its width cap").toBeLessThanOrEqual(
+    642,
+  );
+  expect(clamped.height, "the panel keeps its height cap").toBeLessThanOrEqual(
+    762,
+  );
+
+  // Bottom-left corner pulled inward past the floor: both sides stop near the
+  // minimum that still holds the whole instrument.
+  await dragHandle("sw", 500, -500);
+  const smallest = await box();
+  expect(
+    smallest.width,
+    "the panel keeps a usable width",
+  ).toBeGreaterThanOrEqual(298);
+  expect(
+    smallest.height,
+    "the panel keeps a usable height",
+  ).toBeGreaterThanOrEqual(418);
+  fit = await panelFit(dialog);
+  expect(fit.verticalOverflow, "the smallest panel still fits").toBe(0);
+  expect(fit.horizontalOverflow).toBe(0);
+
+  // Shift with an arrow key resizes from the top-left, two steps per pair.
+  const handle = dialog.locator(".calculator-panel-move");
+  await handle.focus();
+  const beforeKeys = await box();
+  for (const press of [
+    "Shift+ArrowRight",
+    "Shift+ArrowRight",
+    "Shift+ArrowDown",
+    "Shift+ArrowDown",
+  ])
+    await page.keyboard.press(press);
+  const afterKeys = await box();
+  expect(
+    Math.abs(afterKeys.width - beforeKeys.width - 32),
+    "two Shift+Right add two steps of width",
+  ).toBeLessThanOrEqual(4);
+  expect(
+    Math.abs(afterKeys.height - beforeKeys.height - 32),
+    "two Shift+Down add two steps of height",
+  ).toBeLessThanOrEqual(4);
+
+  // The close circle still wins the top-right corner over the grab zone, and
+  // the panel reopens at the size and place it settled at.
+  await dialog
+    .getByRole("button", { name: "Close Calculator", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  await openCalculator(page, false);
+  const reopened = await box();
+  expect(Math.abs(reopened.width - afterKeys.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(reopened.height - afterKeys.height)).toBeLessThanOrEqual(2);
+  expect(Math.abs(reopened.x - afterKeys.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(reopened.y - afterKeys.y)).toBeLessThanOrEqual(2);
 });
 
 test("wide: re-clicking the sidebar row focuses the open panel and closing hands focus back", async ({

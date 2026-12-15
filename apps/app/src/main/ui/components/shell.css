@@ -2437,14 +2437,6 @@
     text-align: center;
     transform-origin: center;
   }
-  /* A pinned title names the page that holds the screen, so the pill hugs its
-     own words and stays centred between the two circles instead of stretching
-     across the row a scrolled page title needs. */
-  .mobile-shell-header .shell-page-topic[data-pinned="true"] {
-    width: fit-content;
-    max-width: 100%;
-    padding-inline: var(--space-5);
-  }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .mobile-shell-circle[data-slot="button"],
     .mobile-shell-header .shell-page-topic[data-visible="true"] {
@@ -2930,7 +2922,7 @@
      controls instead of hovering over the results. */
   .mobile-primary-action-host[data-search-open="true"] .page-primary-action {
     opacity: 0;
-    transform: scale(0.95);
+    scale: 0.96;
     pointer-events: none;
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
@@ -2939,8 +2931,8 @@
       var(--duration-morph-open), var(--duration-morph-open);
     transition-timing-function:
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-morph), var(--ease-morph), var(--ease-morph),
-      var(--ease-morph), var(--ease-morph);
+      var(--ease-exit), var(--ease-exit), var(--ease-exit), var(--ease-exit),
+      var(--ease-exit);
   }
   .mobile-primary-action-host[data-search-handoff="true"]:not(
       [data-search-open="true"]
@@ -2953,15 +2945,15 @@
       var(--duration-morph-open), var(--duration-morph-open);
     transition-timing-function:
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
-      var(--ease-morph), var(--ease-morph), var(--ease-morph),
-      var(--ease-morph), var(--ease-morph);
+      var(--ease-surface), var(--ease-surface), var(--ease-surface),
+      var(--ease-surface), var(--ease-surface);
   }
   .mobile-shell-header[data-search-open="true"] .mobile-header-controls {
     pointer-events: none;
   }
   .mobile-shell-header[data-search-open="true"] .mobile-header-controls > * {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.96);
     pointer-events: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -2986,8 +2978,8 @@
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
       var(--duration-morph-exit), var(--duration-morph-exit);
     transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-morph),
-      var(--ease-morph);
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
+      var(--ease-exit);
   }
   .mobile-shell-header[data-search-handoff="true"]:not(
       [data-search-open="true"]
@@ -3000,8 +2992,8 @@
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
       var(--duration-morph-open), var(--duration-morph-open);
     transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-morph),
-      var(--ease-morph);
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-surface),
+      var(--ease-surface);
   }
   /* One navigation circle exists at a time, and it never moves: the pinned
      trigger lives in the shell layer above the sliding page, so the page travels
@@ -3045,7 +3037,7 @@
   .mobile-nav-host[data-search-open="true"]
     .mobile-nav-trigger[data-slot="button"] {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.96);
     pointer-events: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -3053,8 +3045,8 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-exit) var(--ease-morph),
-      transform var(--duration-morph-exit) var(--ease-morph);
+      opacity var(--duration-morph-exit) var(--ease-exit),
+      transform var(--duration-morph-exit) var(--ease-exit);
   }
   /* The handoff back from Search only times the return: the circle comes back as
      the frosted glass it left as, so no opaque fill snaps to glass on the way. */
@@ -3066,8 +3058,8 @@
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
       var(--duration-morph-open), var(--duration-morph-open);
     transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-morph),
-      var(--ease-morph);
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-surface),
+      var(--ease-surface);
   }
   /* Settled open hands the spot to the drawer's Close on one frame. Placing it
      after the Search handoff at (0,5,0) guarantees the atomic swap drops any
@@ -3106,7 +3098,7 @@
     > :is(.page-primary-action, .mobile-search-circle) {
     animation: none;
     opacity: 0;
-    scale: 0.94;
+    scale: 0.96;
     pointer-events: none;
     transition:
       opacity var(--duration-morph-exit) var(--ease-exit),
@@ -3119,15 +3111,23 @@
   .app-shell-root[data-work-actions="true"] .mobile-search-host {
     display: none;
   }
-  /* The Calculator page owns the whole screen, so the floating action and the
-     bottom-left search circle step out while it is up and come back with the
-     page they belong to. The shell writes that one attribute on the root it
-     already owns, so no selector above it has to answer for a page below it,
-     and the floating panel never writes it: there the workspace, its form and
-     its own corner controls stay exactly as they were. */
-  .app-shell-root[data-calculator-page-open="true"] .mobile-primary-action-host,
-  .app-shell-root[data-calculator-page-open="true"] .mobile-search-host {
-    display: none;
+  /* The Calculator page owns the whole screen, so the floating action steps out
+     while it is up and comes back with the page it belongs to (the bottom-left
+     search circle already fades through `.mobile-search-host[data-occluded]` so
+     the two never stack a second scale or overwrite its transition list). The
+     shell writes this one attribute on the root it already owns, and the
+     floating panel never writes it: there the workspace, its form and its own
+     corner controls stay exactly as they were. */
+  .app-shell-root[data-calculator-page-open="true"]
+    .mobile-primary-action-host
+    > .page-primary-action {
+    animation: none;
+    opacity: 0;
+    scale: 0.96;
+    pointer-events: none;
+    transition:
+      opacity var(--duration-morph-exit) var(--ease-exit),
+      scale var(--duration-morph-exit) var(--ease-exit);
   }
   /* One baseline for every bottom floating control: the same 44px box, the same
      gutter inset and the same `--space-group` lift off the safe area. Nothing
@@ -3146,9 +3146,9 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph),
-      scale var(--duration-morph-open) var(--ease-morph);
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface),
+      scale var(--duration-morph-open) var(--ease-surface);
   }
   /* A work page's sticky action bar docks on the bottom edge, exactly where this
      circle sits, so the circle steps back while that bar is really pinned there.
@@ -3157,7 +3157,7 @@
   .app-shell-root[data-work-actions-pinned="true"]
     .mobile-search-circle[data-slot="button"] {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.96);
     pointer-events: none;
   }
   /* The circle hands its slot to the Search page's own pill and fades back
@@ -3165,12 +3165,15 @@
   .mobile-search-host[data-occluded="true"]
     .mobile-search-circle[data-slot="button"] {
     opacity: 0;
-    transform: scale(0.95);
+    transform: scale(0.96);
     pointer-events: none;
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
       var(--duration-morph-exit), var(--duration-morph-exit),
       var(--duration-morph-exit);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
+      var(--ease-exit), var(--ease-exit);
   }
   /* The Search page's bar keeps `bottom: 0` fixed and lifts via `translate`
      for both the resting safe-area slot and `--keyboard-inset`, so opening
@@ -3356,8 +3359,8 @@
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph);
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface);
   }
   /* Opening and closing ride `transform` and `opacity` only. An animated
      `clip-path` over a backdrop-filtered pill re-rasterises the blur on every
@@ -3373,9 +3376,20 @@
   .phone-search-surface,
   .phone-search-results {
     transition:
-      opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph);
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface);
   }
+  /* Every part of the Search page emerges from and recedes to its own centre,
+     the same motion the Calculator page runs. */
+  .phone-search-surface,
+  .phone-search-results,
+  .phone-search-pill,
+  .phone-search-exit {
+    transform-origin: center center;
+  }
+  /* Open and closed share one motion contract with the Calculator page: fade
+     and a small drop from the centre, never a sideways slide out of the
+     circle's slot. */
   [data-phase="open"]
     > :is(
       .phone-search-pill,
@@ -3384,38 +3398,22 @@
       .phone-search-results
     ) {
     opacity: 1;
+    transform: none;
   }
   [data-phase="closed"]
-    > :is(.phone-search-exit, .phone-search-surface, .phone-search-results) {
+    > :is(
+      .phone-search-pill,
+      .phone-search-exit,
+      .phone-search-surface,
+      .phone-search-results
+    ) {
     opacity: 0;
+    transform: translate3d(0, var(--space-3), 0) scale(0.96);
   }
   /* The first frame is the closed circle: the page underneath keeps its taps
      until the surface has faded in. */
   [data-phase="closed"] > :is(.phone-search-surface, .phone-search-results) {
     pointer-events: none;
-  }
-  /* The pill fades and slides out of the circle's own slot as that circle hands
-     the corner over: a compositor-only cross-fade between the two, with no clip
-     pass and no squashed glyphs. */
-  [data-phase="open"] > .phone-search-pill {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  [data-phase="closed"] > .phone-search-pill {
-    opacity: 0;
-    transform: translate3d(calc(-1 * var(--space-2)), 0, 0);
-  }
-  [data-phase="open"] > .phone-search-results {
-    transform: translate3d(0, 0, 0);
-  }
-  [data-phase="closed"] > .phone-search-results {
-    transform: translate3d(0, var(--space-2), 0);
-  }
-  [data-phase="open"] > .phone-search-exit {
-    transform: scale(1);
-  }
-  [data-phase="closed"] > .phone-search-exit {
-    transform: scale(0.88);
   }
   :is(.phone-search-bar, .phone-search-overlay)[data-state="closing"] {
     pointer-events: none;
@@ -3435,7 +3433,7 @@
      the length of the exit would paint both at once. */
   [data-state="closing"] > .phone-search-pill {
     opacity: 0;
-    transform: translate3d(calc(-1 * var(--space-2)), 0, 0);
+    transform: translate3d(0, var(--space-3), 0) scale(0.96);
   }
   /* The closing bar hands the exit its own exit curve while the circle's colour
      feedback stays in the fast category, so a hover or press released mid-close
@@ -3443,8 +3441,10 @@
   [data-state="closing"] > .phone-search-exit[data-slot="button"] {
     transition-duration:
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-fast), var(--duration-morph-exit),
-      var(--duration-morph-exit);
+      var(--duration-morph-exit), var(--duration-morph-exit);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
+      var(--ease-exit);
   }
   /* Reduced motion stops every phone morph and Search fade. Its rules sit earlier
      in this block, so each state it can wear is named here to outweigh them by

@@ -35,8 +35,10 @@
   flex: 1;
   flex-direction: column;
   /* The instrument rests at the bottom of its host, so the keys stay under the
-     thumb and a growing tape reaches upward instead of moving them. */
-  justify-content: flex-end;
+     thumb and a growing tape reaches upward instead of moving them. `safe`
+     clamps to the start edge when tall enlarged text exceeds the stage so the
+     tape never slides upward under the floating header. */
+  justify-content: safe flex-end;
   font-variant-numeric: tabular-nums lining-nums;
 }
 
@@ -84,26 +86,42 @@
 }
 
 /* Page: roomy phone first, and the media rules below trade height on short
-   screens, never a target. */
+   screens, never a target. The key height also caps against the keypad's own
+   width (`100cqi`, from the inline-size container on `.calculator-keypad-area`),
+   so four keys and their gaps always fit one row and a key never grows taller
+   than it is wide. */
 .calculator-surface[data-variant="page"] {
-  --calc-key-h: clamp(52px, 8dvh, 72px);
+  --calc-key-h: min(
+    clamp(58px, 9.2dvh, 80px),
+    calc((100cqi - var(--calc-key-gap) * 3) / 4)
+  );
   --calc-key-gap: clamp(var(--space-2), 1.4dvh, var(--space-3));
-  --calc-key-font: calc(var(--text-title) * 1.15);
-  --calc-key-operator-font: calc(var(--text-title) * 1.28);
+  --calc-key-font: clamp(26px, calc(var(--text-title) * 1.35), 34px);
+  --calc-key-operator-font: clamp(29px, calc(var(--text-title) * 1.5), 38px);
   --calc-readout-max: min(4rem, calc(var(--text-page) * 2.2));
 }
 
 @media (width <= 340px) {
   .calculator-surface[data-variant="page"] {
-    --calc-key-h: clamp(48px, 7.6dvh, 64px);
+    --calc-key-h: min(
+      clamp(48px, 6.5dvh, 58px),
+      calc((100cqi - var(--calc-key-gap) * 3) / 4)
+    );
     --calc-key-gap: var(--space-2);
+    --calc-key-font: clamp(22px, calc(var(--text-title) * 1.2), 28px);
+    --calc-key-operator-font: clamp(24px, calc(var(--text-title) * 1.35), 32px);
   }
 }
 
 @media (height < 700px) {
   .calculator-surface[data-variant="page"] {
-    --calc-key-h: clamp(46px, 7.2dvh, 56px);
+    --calc-key-h: min(
+      clamp(48px, 8dvh, 60px),
+      calc((100cqi - var(--calc-key-gap) * 3) / 4)
+    );
     --calc-key-gap: var(--space-2);
+    --calc-key-font: clamp(22px, calc(var(--text-title) * 1.2), 28px);
+    --calc-key-operator-font: clamp(24px, calc(var(--text-title) * 1.35), 32px);
   }
 }
 
@@ -120,14 +138,24 @@
 }
 
 /* Panel: the keys size from the panel's own box, not from the window, so a
-   360 by 600 panel keeps roomy pills and a short PC window keeps the same
-   shape at 42 or 44 pixels instead of turning them into flat strips. */
+   resized panel scales its whole keypad instead of leaving dead air: the key
+   height grows with block size while it caps against the keypad's own width
+   (`100cqi` from `.calculator-keypad-area`), so four keys and their gaps always
+   fit one row and a key stays a capsule, never a strip, in short, narrow or
+   touch windows. */
 .calculator-surface[data-variant="panel"] {
-  --calc-key-h: clamp(38px, 8.4cqb, 50px);
-  --calc-key-gap: var(--space-2);
-  --calc-key-font: calc(var(--text-title) * 1);
-  --calc-key-operator-font: calc(var(--text-title) * 1.14);
-  --calc-readout-max: clamp(1.875rem, 9cqb, 2.75rem);
+  --calc-key-h: min(
+    clamp(38px, 8.8cqb, 72px),
+    calc((100cqi - var(--calc-key-gap) * 3) / 4)
+  );
+  --calc-key-gap: clamp(var(--space-2), 1.5cqb, var(--space-3));
+  --calc-key-font: clamp(var(--text-title), min(4.2cqb, 6.5cqi), 30px);
+  --calc-key-operator-font: clamp(
+    calc(var(--text-title) * 1.14),
+    min(4.8cqb, 7.5cqi),
+    34px
+  );
+  --calc-readout-max: clamp(1.875rem, 9.2cqb, 3.75rem);
 }
 
 /* A short panel keeps its keys as dial-pad pills instead of 2:1 strips, so the
@@ -136,7 +164,10 @@
 @media (pointer: fine) {
   @container calculator-panel (block-size < 560px) {
     .calculator-surface[data-variant="panel"] {
-      --calc-key-h: clamp(42px, 8.4cqb, 50px);
+      --calc-key-h: min(
+        clamp(42px, 8.4cqb, 50px),
+        calc((100cqi - var(--calc-key-gap) * 3) / 4)
+      );
     }
   }
 }
@@ -145,7 +176,10 @@
    touch minimum while the roomy cap stays. */
 @media (pointer: coarse) {
   .calculator-surface[data-variant="panel"] {
-    --calc-key-h: clamp(var(--touch-min), 8.4cqb, 50px);
+    --calc-key-h: min(
+      clamp(var(--touch-min), 8.8cqb, 72px),
+      calc((100cqi - var(--calc-key-gap) * 3) / 4)
+    );
   }
 }
 
@@ -348,7 +382,8 @@
 @media (width < 768px) {
   .calculator-surface[data-variant="page"] .calculator-display {
     justify-content: flex-end;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    padding-block: var(--space-3);
   }
 
   .calculator-surface[data-variant="page"] .calculator-utility {
@@ -357,6 +392,29 @@
 
   .calculator-surface[data-variant="page"] {
     padding-block-end: calc(var(--safe-area-inset-bottom) + var(--space-2));
+  }
+}
+
+/* On the narrowest phones (320px, including 150% text), keep the tape to one
+   scrollable row and trim display padding so Copy, History, preview and all
+   five key rows fit with zero header overlap and zero stage scrolling. */
+@media (width <= 340px) {
+  .calculator-surface[data-variant="page"] .calculator-tape {
+    max-block-size: var(--calc-tape-row);
+  }
+
+  .calculator-surface[data-variant="page"] .calculator-display {
+    gap: var(--space-0-5);
+    padding-block: 0 var(--space-1);
+  }
+
+  .calculator-surface[data-variant="page"] .calculator-utility-actions {
+    gap: var(--space-0-5);
+  }
+
+  .calculator-surface[data-variant="page"]
+    :is(.calculator-copy, .calculator-history-toggle) {
+    padding-inline: var(--space-2);
   }
 }
 
@@ -508,10 +566,13 @@
   position: absolute;
 }
 
-/* Keypad zone: the keys, and the History view that takes their place. */
+/* Keypad zone: the keys, and the History view that takes their place. It is
+   an inline-size container so the page's key height can cap against the width
+   the keys really have (`100cqi`), not the window's. */
 .calculator-keypad-area {
   position: relative;
   min-inline-size: 0;
+  container-type: inline-size;
   /* Never a scrollbar and never a squeeze: the keys keep their own rows. */
   flex: none;
 }
@@ -581,6 +642,20 @@
 .calculator-key > svg {
   width: calc(var(--text-title) * 1.1);
   height: calc(var(--text-title) * 1.1);
+}
+
+/* The page's larger numerals carry the Backspace icon with them, so the glyph
+   never looks undersized beside a digit. */
+.calculator-surface[data-variant="page"] .calculator-key > svg {
+  width: clamp(24px, calc(var(--text-title) * 1.3), 30px);
+  height: clamp(24px, calc(var(--text-title) * 1.3), 30px);
+}
+
+/* The panel scales with its own box, so its Backspace glyph follows the
+   keypad instead of staying at one fixed size. */
+.calculator-surface[data-variant="panel"] .calculator-key > svg {
+  width: clamp(calc(var(--text-title) * 1.1), min(4.2cqb, 6.5cqi), 28px);
+  height: clamp(calc(var(--text-title) * 1.1), min(4.2cqb, 6.5cqi), 28px);
 }
 
 .calculator-key:focus-visible {

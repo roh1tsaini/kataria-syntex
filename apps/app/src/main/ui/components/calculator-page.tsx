@@ -80,12 +80,12 @@ function clearMark() {
  *
  * It mounts inside `.app-shell-col` instead of a portal, so the workspace below
  * it keeps its mount, its drafts and its scroll position while this one owns
- * the screen, exactly like the phone Search page. Phone slides it in from the
- * end over `--duration-navigation` with `--ease-drawer`, the same push and pop
- * the app's own page layers use; wide lifts and fades it over the morph
- * timings. Both directions are attributes here and motion in CSS, so an
- * interrupted open or close reverses from where it really is instead of
- * restarting.
+ * the screen, exactly like the phone Search page. Both form factors share one
+ * motion contract: the page emerges from slightly below its own centre at
+ * ninety-six percent scale over `--duration-morph-open` with `--ease-surface`,
+ * and recedes faster over `--duration-morph-exit` with `--ease-exit`. Both
+ * directions are attributes here and motion in CSS, so an interrupted open or
+ * close reverses from where it really is instead of restarting.
  */
 export function CalculatorPage({
   open,
@@ -98,7 +98,10 @@ export function CalculatorPage({
 }: {
   /** The shell's intent: true while the page is opening or at rest open. */
   open: boolean;
-  /** The form factor the shell is painting, which picks the page's motion. */
+  /**
+   * The form factor the shell is painting: a phone floats its header and
+   * measures no top bar.
+   */
   phone: boolean;
   onClose: (options?: { restoreFocus?: boolean }) => void;
   /** The exit is over: the shell can let go of this page. */
@@ -159,7 +162,7 @@ export function CalculatorPage({
   useEffect(() => {
     if (open) return;
     const element = rootRef.current;
-    const timing = getMotionTiming(phone ? "navigation" : "exit");
+    const timing = getMotionTiming("exit");
     let finished = false;
     const finish = () => {
       if (finished) return;
@@ -172,7 +175,7 @@ export function CalculatorPage({
     }
     const onTransitionEnd = (event: TransitionEvent) => {
       if (!element || event.target !== element) return;
-      if (event.propertyName !== (phone ? "transform" : "opacity")) return;
+      if (event.propertyName !== "opacity") return;
       finish();
     };
     element?.addEventListener("transitionend", onTransitionEnd);
@@ -184,7 +187,7 @@ export function CalculatorPage({
       element?.removeEventListener("transitionend", onTransitionEnd);
       window.clearTimeout(timer);
     };
-  }, [open, phone, onExited]);
+  }, [open, onExited]);
 
   // One history entry carries the open page, so browser and Android Back close
   // it exactly like Escape or the X. The entry repeats the current href, so the
@@ -364,65 +367,52 @@ export function CalculatorPage({
   }
 
   return (
-    <>
-      {/* The dimmed workspace behind the travelling page, the same depth cue a
-          pushed page layer carries. It is one box the size of `.app-shell-col`,
-          so it can only ever dim the strip the page has not covered: the phone
-          drawer beside the column keeps its own fill untouched. It follows the
-          page's own state, fading in with the open and out with the close, and
-          the opaque page covers it completely at rest. */}
-      <div
-        aria-hidden="true"
-        className="calculator-page-scrim"
-        data-state={open ? "open" : "closing"}
-      />
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The handler only moves focus to this page; every action inside keeps its own keyboard support. */}
-      <div
-        ref={rootRef}
-        className="calculator-page"
-        data-calculator-scope
-        data-state={open ? "open" : "closing"}
-        data-phase={phase}
-        // A page on its way out takes no focus and no taps, so the pointer and
-        // the keyboard belong to the surface it is uncovering.
-        inert={!open || undefined}
-        tabIndex={-1}
-        onClick={keepFocus}
-      >
-        <h1 ref={headingRef} className="sr-only" tabIndex={-1}>
-          Calculator
-        </h1>
-        {!phone && (
-          <header className="calculator-page-header">
-            {/* The sidebar toggle already owns the page's start, so the title
-              stays on the page's own centre line against one blank cell. */}
-            <span aria-hidden="true" />
-            <p className="calculator-page-title-pill" aria-hidden="true">
-              <span className="calculator-page-title-label">Calculator</span>
-            </p>
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="calculator-page-close"
-              aria-label="Close calculator"
-              title="Close calculator"
-              onClick={() => close()}
-            >
-              <X aria-hidden />
-            </Button>
-          </header>
-        )}
-        <div className="calculator-page-stage">
-          <CalculatorSurface
-            variant="page"
-            historyOpen={historyOpen}
-            historyToggleRef={historyToggleRef}
-            onToggleHistory={() => setHistoryOpen((previous) => !previous)}
-          />
-          {!phone && <CalculatorHistoryPanel variant="column" />}
-        </div>
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The handler only moves focus to this page; every action inside keeps its own keyboard support.
+    <div
+      ref={rootRef}
+      className="calculator-page"
+      data-calculator-scope
+      data-state={open ? "open" : "closing"}
+      data-phase={phase}
+      // A page on its way out takes no focus and no taps, so the pointer and
+      // the keyboard belong to the surface it is uncovering.
+      inert={!open || undefined}
+      tabIndex={-1}
+      onClick={keepFocus}
+    >
+      <h1 ref={headingRef} className="sr-only" tabIndex={-1}>
+        Calculator
+      </h1>
+      {!phone && (
+        <header className="calculator-page-header">
+          {/* The sidebar toggle already owns the page's start, so the title
+            stays on the page's own centre line against one blank cell. */}
+          <span aria-hidden="true" />
+          <p className="calculator-page-title-pill" aria-hidden="true">
+            <span className="calculator-page-title-label">Calculator</span>
+          </p>
+          <Button
+            variant="outline"
+            size="icon"
+            shape="circle"
+            className="calculator-page-close"
+            aria-label="Close calculator"
+            title="Close calculator"
+            onClick={() => close()}
+          >
+            <X aria-hidden />
+          </Button>
+        </header>
+      )}
+      <div className="calculator-page-stage">
+        <CalculatorSurface
+          variant="page"
+          historyOpen={historyOpen}
+          historyToggleRef={historyToggleRef}
+          onToggleHistory={() => setHistoryOpen((previous) => !previous)}
+        />
+        {!phone && <CalculatorHistoryPanel variant="column" />}
       </div>
-    </>
+    </div>
   );
 }

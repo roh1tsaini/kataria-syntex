@@ -90,3 +90,19 @@
     transition: none;
   }
 }
+
+/* A height morph re-lays out the island every frame, so a scroller can flash
+   a transient scrollbar. Hide it for the glide only; scroll positions stay. */
+[data-sheet-surface][data-sheet-morphing="true"]
+  :is(.ui-field-sheet-scroll, .row-sheet-body, .ui-form-sheet-choice-scroll) {
+  scrollbar-width: none;
+}
+
+[data-sheet-surface][data-sheet-morphing="true"]
+  :is(
+    .ui-field-sheet-scroll,
+    .row-sheet-body,
+    .ui-form-sheet-choice-scroll
+  )::-webkit-scrollbar {
+  display: none;
+}

@@ -628,17 +628,20 @@ test("the phone bottom search sits level with the primary action and rides the k
 
   // The closed pill hands the corner to the circle with a compositor-only
   // cross-fade: a clip mask over a backdrop-filtered pill re-rasterised the
-  // blur on every frame, so the pill fades and slides out of that slot instead
-  // and the circle blooms in behind it.
-  const closedPill = ruleBlock(
-    shell,
-    '[data-phase="closed"] > .phone-search-pill {',
+  // blur on every frame, so the pill fades and drops from its own centre
+  // instead, and the circle blooms in behind it.
+  const closedPill = cssRules(shell).find(
+    (rule) =>
+      rule.selector.includes('[data-phase="closed"]') &&
+      rule.selector.includes(".phone-search-pill"),
   );
-  expect(closedPill, "the closed pill fades instead of clipping").toContain(
-    "opacity: 0",
-  );
-  expect(closedPill, "the closed pill never shifts sideways").toContain(
-    "transform: translate3d(calc(-1 * var(--space-2)), 0, 0)",
+  expect(closedPill, "the closed pill's rule is there to read").toBeDefined();
+  expect(
+    closedPill?.body,
+    "the closed pill fades instead of clipping",
+  ).toContain("opacity: 0");
+  expect(closedPill?.body, "the closed pill never shifts sideways").toContain(
+    "transform: translate3d(0, var(--space-3), 0) scale(0.96)",
   );
 
   // The dead page-filter bar and its marked circle leave nothing behind.
@@ -1157,7 +1160,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     tightPhone,
     "Search fades the pinned circle out on the morph's own curve",
   ).toContain(
-    '.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"]{opacity:0;transform:scale(0.95);pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),opacityvar(--duration-morph-exit)var(--ease-morph),transformvar(--duration-morph-exit)var(--ease-morph);}',
+    '.mobile-nav-host[data-search-open="true"].mobile-nav-trigger[data-slot="button"]{opacity:0;transform:scale(0.96);pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:background-colorvar(--duration-fast)var(--ease-out),border-colorvar(--duration-fast)var(--ease-out),colorvar(--duration-fast)var(--ease-out),opacityvar(--duration-morph-exit)var(--ease-exit),transformvar(--duration-morph-exit)var(--ease-exit);}',
   );
   const handoff = cssRules(shell).filter(
     (rule) =>

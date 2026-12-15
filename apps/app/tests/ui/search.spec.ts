@@ -57,6 +57,59 @@ function lengthPx(page: Page, length: string) {
   }, length);
 }
 
+/** Splits a comma-separated CSS list without breaking inside parentheses. */
+function splitCssList(value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    else if (ch === "," && depth === 0) {
+      parts.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(value.slice(start).trim());
+  return parts;
+}
+
+/** One entry of a computed transition list, by the property it animates. */
+function transitionEntry(
+  style: { properties: string; durations: string; easings: string },
+  property: string,
+) {
+  const properties = splitCssList(style.properties);
+  const index = properties.indexOf(property);
+  if (index < 0) return null;
+  const durations = splitCssList(style.durations);
+  const easings = splitCssList(style.easings);
+  return {
+    duration: durations[index % durations.length],
+    easing: easings[index % easings.length],
+  };
+}
+
+/** The four layers that emerge and recede as one Search page on the phone. */
+const PHONE_SEARCH_LAYERS: string[] = [
+  ".phone-search-surface",
+  ".phone-search-results",
+  ".phone-search-pill",
+  ".phone-search-exit",
+];
+
+/** One layer's exit sample: its transition lists and the frame it lands on. */
+type SearchLayerExit = {
+  selector: string;
+  properties: string;
+  durations: string;
+  easings: string;
+  translateX: number;
+  translateY: number;
+  scale: number;
+};
+
 test("search shows categories and quick actions", async ({
   page,
   isMobile,
@@ -661,6 +714,148 @@ test("phone search takes the screen, traps Tab and hands focus back", async ({
   await searchPage.getByRole("option", { name: /Text size/ }).click();
   await expect(page).toHaveURL(/\/settings\?section=appearance/);
   await expect(searchPage).toBeHidden();
+});
+
+test("phone: the Search layers emerge and recede like the Calculator page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone controls only");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/raw-material");
+  await page.locator(".mobile-search-circle").click();
+  await expect(
+    page.locator('.phone-search-overlay[data-phase="open"]'),
+  ).toBeVisible();
+
+  // The motion tokens as the app's own stylesheet resolves them.
+  const tokens = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    document.body.append(probe);
+    const read = (property: string, value: string) => {
+      probe.style.setProperty(property, value);
+      const resolved = getComputedStyle(probe).getPropertyValue(property);
+      probe.style.removeProperty(property);
+      return resolved;
+    };
+    const tokens = {
+      open: read("transition-duration", "var(--duration-morph-open)"),
+      exit: read("transition-duration", "var(--duration-morph-exit)"),
+      surface: read("transition-timing-function", "var(--ease-surface)"),
+      exitEase: read("transition-timing-function", "var(--ease-exit)"),
+    };
+    probe.remove();
+    return tokens;
+  });
+
+  // Arriving: every layer fades and grows from its own centre on the open step.
+  const opening = await page.evaluate((selectors: string[]) => {
+    return selectors.map((selector) => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) throw new Error(`Missing ${selector}`);
+      const style = getComputedStyle(element);
+      return {
+        selector,
+        properties: style.transitionProperty,
+        durations: style.transitionDuration,
+        easings: style.transitionTimingFunction,
+      };
+    });
+  }, PHONE_SEARCH_LAYERS);
+  for (const layer of opening) {
+    expect(
+      transitionEntry(layer, "opacity"),
+      `${layer.selector} fades in on the open curve`,
+    ).toEqual({ duration: tokens.open, easing: tokens.surface });
+    expect(
+      transitionEntry(layer, "transform"),
+      `${layer.selector} grows in on the open curve`,
+    ).toEqual({ duration: tokens.open, easing: tokens.surface });
+  }
+
+  // Leaving: the exit is taken on the frame it starts, before any frame can
+  // finish it, by pausing every layer's transitions in that mutation.
+  const closing = await page.evaluate<SearchLayerExit[] | null, string[]>(
+    (selectors) => {
+      const overlay = document.querySelector<HTMLElement>(
+        ".phone-search-overlay",
+      );
+      const exit =
+        document.querySelector<HTMLButtonElement>(".phone-search-exit");
+      if (!overlay || !exit) throw new Error("The Search page is not open.");
+      return new Promise<SearchLayerExit[] | null>((resolve) => {
+        let deadline = 0;
+        const observer = new MutationObserver(() => {
+          if (overlay.getAttribute("data-state") !== "closing") return;
+          observer.disconnect();
+          window.clearTimeout(deadline);
+          const readings = selectors.map((selector): SearchLayerExit => {
+            const element = document.querySelector<HTMLElement>(selector);
+            if (!element) throw new Error(`Missing ${selector}`);
+            // The style read settles the change, so its transitions are
+            // already on the element when they are paused.
+            const style = getComputedStyle(element);
+            const animations = element.getAnimations();
+            for (const animation of animations) animation.pause();
+            for (const animation of animations) {
+              const end = animation.effect?.getComputedTiming().endTime;
+              if (typeof end === "number") animation.currentTime = end;
+            }
+            const transform = getComputedStyle(element).transform;
+            const matrix = new DOMMatrixReadOnly(
+              transform === "none" ? "" : transform,
+            );
+            const reading = {
+              selector,
+              properties: style.transitionProperty,
+              durations: style.transitionDuration,
+              easings: style.transitionTimingFunction,
+              translateX: matrix.e,
+              translateY: matrix.f,
+              scale: matrix.a,
+            };
+            // Let the exit run to its end, so the page leaves the screen.
+            for (const animation of animations) animation.play();
+            return reading;
+          });
+          resolve(readings);
+        });
+        observer.observe(overlay, {
+          attributes: true,
+          attributeFilter: ["data-state"],
+        });
+        deadline = window.setTimeout(() => {
+          observer.disconnect();
+          resolve(null);
+        }, 5_000);
+        exit.click();
+      });
+    },
+    PHONE_SEARCH_LAYERS,
+  );
+  expect(closing, "the exit is taken before it can finish").not.toBeNull();
+  if (!closing) return;
+  for (const layer of closing) {
+    expect(
+      transitionEntry(layer, "opacity"),
+      `${layer.selector} fades out on the exit curve`,
+    ).toEqual({ duration: tokens.exit, easing: tokens.exitEase });
+    expect(
+      transitionEntry(layer, "transform"),
+      `${layer.selector} recedes on the exit curve`,
+    ).toEqual({ duration: tokens.exit, easing: tokens.exitEase });
+    expect(layer.translateX, `${layer.selector} never slides sideways`).toBe(0);
+    expect(
+      layer.translateY,
+      `${layer.selector} settles below its own centre`,
+    ).toBeGreaterThan(0);
+    expect(layer.scale, `${layer.selector} recedes to 96 percent`).toBeCloseTo(
+      0.96,
+      2,
+    );
+  }
+  await expect(page.locator(".phone-search-overlay")).toHaveCount(0);
 });
 
 const SEARCH_CHIPS = [

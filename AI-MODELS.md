@@ -69,14 +69,16 @@ The coordinator may inspect screenshots, mockups and rendered UI directly to und
 
 ## Concurrency and machine load
 
-- Proactively split independent pieces across up to 12 parallel sub-agents whenever it speeds up the work, without waiting to be asked and without sacrificing quality.
-- Never bundle a large Playwright or test suite into one sub-agent: split test runs across parallel sub-agents by file group so one long queue never blocks progress.
+- Run at most **2** DeepSeek sub-agents at one time.
+- Because DeepSeek has a 200k context window, divide broad work into many small, tightly scoped independent sub-agent tasks (each owning only a few files and reading targeted line ranges instead of huge repo-wide diffs) so quality never drops from context overflow or compaction; execute them in waves of at most 2 at a time.
+- Never bundle a large Playwright or test suite into one sub-agent: split large suites across small independent sub-agent runs by file group, within the 2-agent concurrency cap, so one long queue never blocks progress.
 - When Rohit sends a new request while an older test or audit run is still running, cancel the stale verification run immediately (after confirming its file edits are saved) and start the new independent tasks in parallel instead of waiting.
 - Builds, Playwright suites, repo-wide typecheck, lint, tests and installs run locally whenever the work needs them, alongside sub-agents. Never defer them to CI, and never wait for other sub-agents to finish first.
 
 ## Sub-agent briefs
 
 - Each brief carries the coordinator's diagnosis, decisions and acceptance criteria, so the sub-agent executes with full agency in its scope ([AGENTS.md](AGENTS.md) Section 1.3) and does not re-derive product intent or ask the coordinator at every step.
+- Keep file lists and read ranges tight in every brief, so a 200k-context model never hits context compaction.
 - Documentation briefs point the writer to [AGENTS.md](AGENTS.md) Section 1.1 and Section 2.4 docs-only checks.
 - UI and design changes follow [apps/app/design.md](apps/app/design.md) Section 1 Design quality bar.
 

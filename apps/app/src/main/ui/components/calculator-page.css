@@ -1,13 +1,16 @@
 /* Calculator as a page of the shell. It mounts inside `.app-shell-col`, never in
    a portal, so the workspace below keeps its mount, its drafts and its scroll
    position while this page owns the screen: a half typed receipt is still there,
-   at the same scroll position, the moment the page slides away.
+   at the same scroll position, the moment the page recedes.
 
-   Motion is attributes here and timings in CSS: the phone slides the page in
-   from the end over `--duration-navigation` with `--ease-drawer`, the same push
-   and pop that every page layer in the app uses, and a wide layout lifts and
-   fades over the morph timings. `calculator-page.tsx` owns the phase machine, so
-   an interrupted open or close reverses from where the page really is. */
+   Motion is attributes here and timings in CSS. Both form factors share one
+   contract: the page emerges from slightly below its own centre at ninety-six
+   percent scale, fading and drawing up over `--duration-morph-open` with
+   `--ease-surface`, then recedes faster over `--duration-morph-exit` with
+   `--ease-exit`. Nothing slides in from an edge and no scrim dims the workspace,
+   which matches the phone Search page.
+   `calculator-page.tsx` owns the phase machine, so an interrupted open or close
+   reverses from where the page really is. */
 
 .calculator-page {
   container: calculator-page / inline-size;
@@ -26,59 +29,50 @@
      page edge follows the tabs, the window chrome and the pointer instead of a
      copied value. Phone never reads it. */
   --calculator-page-top: 0px;
-  transform: translate3d(100%, 0, 0);
+  /* One motion contract for both form factors: the page starts slightly below
+     its own centre at ninety-six percent scale, then fades and draws up into
+     place. The exit reverses it on the faster exit curve, and visibility waits
+     for that exit to end so the page paints every frame of it. */
+  opacity: 0;
+  transform: translate3d(0, var(--space-3), 0) scale(0.96);
+  transform-origin: center center;
   visibility: hidden;
   transition:
-    transform var(--duration-navigation) var(--ease-drawer),
-    visibility 0s var(--duration-navigation);
+    opacity var(--duration-morph-exit) var(--ease-exit),
+    transform var(--duration-morph-exit) var(--ease-exit),
+    visibility 0s var(--duration-morph-exit);
 }
 
-/* Open, or on its way in: painted from the first frame, so the slide is what the
-   eye follows instead of a fade into place. */
+/* Open, or on its way in: painted from the first frame and travelling on the
+   roomier open curve. Visibility turns on at once, so the fade is what the eye
+   follows instead of a delayed paint. */
 .calculator-page[data-state="open"] {
   visibility: visible;
   transition:
-    transform var(--duration-navigation) var(--ease-drawer),
+    opacity var(--duration-morph-open) var(--ease-surface),
+    transform var(--duration-morph-open) var(--ease-surface),
     visibility 0s;
 }
 
+/* The settled open state. Leaving it is what starts the exit, so an interrupted
+   open reverses from wherever the page really is. */
 .calculator-page[data-phase="open"] {
-  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transform: none;
+}
+
+/* Leaving is quicker than arriving: the same properties on the exit curve, with
+   visibility held until the last frame. */
+.calculator-page[data-state="closing"] {
+  transition:
+    opacity var(--duration-morph-exit) var(--ease-exit),
+    transform var(--duration-morph-exit) var(--ease-exit),
+    visibility 0s var(--duration-morph-exit);
 }
 
 /* The page takes programmatic focus on open, so it draws no box of its own. */
 .calculator-page:focus {
   outline: none;
-}
-
-/* The dimmed workspace behind the travelling page, the same depth cue a pushed
-   page layer carries. It is one box the size of the page column, never a shadow
-   that reaches past it: a `100vmax` spread would paint the scrim over the phone
-   drawer the column slides away from, dimming a drawer that has nothing to do
-   with this page. It paints below the page's own opaque canvas, so only the
-   strip the page has not covered is dimmed, and the opaque page hides it
-   completely once the page settles over the whole column. It fades in with the
-   open and out with the close. */
-.calculator-page-scrim {
-  position: absolute;
-  z-index: 24;
-  inset: 0;
-  background: var(--scrim);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-navigation) var(--ease-drawer);
-}
-
-.calculator-page-scrim[data-state="open"] {
-  opacity: 1;
-}
-
-/* The first frame is the undimmed one, so the scrim fades up as the page
-   travels in instead of landing at full depth on the frame it mounts. */
-@starting-style {
-  .calculator-page-scrim {
-    opacity: 0;
-  }
 }
 
 .calculator-page-stage {
@@ -105,12 +99,12 @@
 }
 
 /* The phone header floats over the page, so the stage starts below it. Its
-   height is the app bar plus the safe area, exactly what `shell.css` gives the
-   header itself, so the pinned title pill never overlaps the display. */
+   height tracks both the app bar and a text-scaled header circle/pill so an
+   enlarged 150% title pill never overlaps the tape line below it. */
 @media (width < 768px) {
   .calculator-page-stage {
     padding-block-start: calc(
-      var(--app-bar-h) +
+      max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) +
         max(var(--safe-area-inset-top), var(--chrome-top-inset))
     );
   }
@@ -128,41 +122,6 @@
     border-radius: var(--radius-surface);
     overflow: clip;
     padding-block-start: 0;
-    opacity: 0;
-    transform: translate3d(0, var(--space-3), 0) scale(0.992);
-    transform-origin: center top;
-    transition:
-      opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph),
-      visibility 0s var(--duration-morph-open);
-  }
-
-  .calculator-page[data-state="open"] {
-    visibility: visible;
-    transition:
-      opacity var(--duration-morph-open) var(--ease-morph),
-      transform var(--duration-morph-open) var(--ease-morph),
-      visibility 0s;
-  }
-
-  .calculator-page[data-phase="open"] {
-    opacity: 1;
-    transform: none;
-  }
-
-  /* Leaving is quicker than arriving, and the page stops painting on the frame
-     the exit ends. */
-  .calculator-page[data-state="closing"] {
-    transition:
-      opacity var(--duration-morph-exit) var(--ease-morph),
-      transform var(--duration-morph-exit) var(--ease-morph),
-      visibility 0s var(--duration-morph-exit);
-  }
-
-  /* A lift and a fade need no scrim: the workspace below is not travelling
-     anywhere. */
-  .calculator-page-scrim {
-    display: none;
   }
 
   .calculator-page-stage {
@@ -263,8 +222,7 @@
 @media (prefers-reduced-motion: reduce) {
   .calculator-page,
   .calculator-page[data-state="open"],
-  .calculator-page[data-state="closing"],
-  .calculator-page-scrim {
+  .calculator-page[data-state="closing"] {
     transition: none;
   }
 }

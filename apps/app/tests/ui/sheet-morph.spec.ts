@@ -82,7 +82,7 @@ for (const theme of ["light", "dark"] as const) {
 
     const growing = await sheet.evaluate(async (element) => {
       const durationRaw = getComputedStyle(document.documentElement)
-        .getPropertyValue("--duration-morph-open")
+        .getPropertyValue("--duration-navigation")
         .trim();
       const durationMs = durationRaw.endsWith("ms")
         ? parseFloat(durationRaw)
@@ -101,7 +101,8 @@ for (const theme of ["light", "dark"] as const) {
           .some((animation) => animation.playState === "running");
       await Promise.resolve();
       let animated = running();
-      // Sample for the shared enter timing plus two frame-times of headroom.
+      // Sample for the shared navigation timing plus two frame-times of
+      // headroom.
       const end = performance.now() + durationMs + 100;
       while (performance.now() < end) {
         await new Promise(requestAnimationFrame);
@@ -198,6 +199,7 @@ test("nested filter options resize the same island in both directions", async ({
     .poll(() => sheet.evaluate((element) => element.getAnimations().length))
     .toBe(0);
 
+  const grew: boolean[] = [];
   for (const open of [true, false]) {
     const trigger = open
       ? sheet.getByRole("combobox", { name: "Sender", exact: true })
@@ -206,11 +208,17 @@ test("nested filter options resize the same island in both directions", async ({
       const island = button.closest(selector);
       if (!island || !(button instanceof HTMLElement))
         throw new Error("Missing island or option control");
-      const style = getComputedStyle(document.documentElement);
-      const token = style.getPropertyValue("--duration-morph-open").trim();
+      const rootStyle = getComputedStyle(document.documentElement);
+      const token = rootStyle.getPropertyValue("--duration-navigation").trim();
       const duration = parseFloat(token) * (token.endsWith("ms") ? 1 : 1000);
+      const probe = document.createElement("div");
+      probe.style.transitionTimingFunction = "var(--ease-surface)";
+      document.body.append(probe);
+      const easing = getComputedStyle(probe).transitionTimingFunction;
+      probe.remove();
       const boxes = [island.getBoundingClientRect()];
       const durations = new Set<number>();
+      const easings = new Set<string>();
       const masks = new Set<string>();
       const heightFrames = new Set<string>();
       button.click();
@@ -226,20 +234,23 @@ test("nested filter options resize the same island in both directions", async ({
             .map((frame) => String(frame.clipPath ?? ""))
             .filter(Boolean);
           if (clipped.length > 0) masks.add(clipped.join(" | "));
-          if (keyframes.some((frame) => frame.height !== undefined))
-            heightFrames.add(keyframes.length.toString());
-          if (
-            clipped.length === 0 &&
-            !keyframes.some((f) => f.height !== undefined)
-          )
-            continue;
-          const timing = effect.getTiming().duration;
-          if (typeof timing === "number") durations.add(timing);
+          const heights = keyframes
+            .map((frame) => frame.height)
+            .filter((height) => height != null)
+            .map((height) => parseFloat(String(height)));
+          if (heights.length === 0) continue;
+          heightFrames.add(`${heights[0]} -> ${heights[heights.length - 1]}`);
+          const timing = effect.getTiming();
+          if (typeof timing.duration === "number")
+            durations.add(timing.duration);
+          if (timing.easing) easings.add(timing.easing);
         }
       }
       return {
         duration,
+        easing,
         durations: [...durations],
+        easings: [...easings],
         masks: [...masks],
         heightFrames: [...heightFrames],
         heights: boxes.map((box) => box.height),
@@ -252,38 +263,43 @@ test("nested filter options resize the same island in both directions", async ({
       Math.abs(end - start),
       "the nested view really changes the island's size",
     ).toBeGreaterThan(20);
-    // A structural change this large lands its box at once and reveals only
-    // the top edge from a mask: `height` never animates, so no field under the
-    // island re-lays out for the length of the run.
+    grew.push(end > start);
+    // The real box glides: the top bar stays painted, so no clip mask ever
+    // slices it off, and one height animation runs from the live box to the
+    // live box in the direction the view actually changes.
+    expect(change.masks, "no clip mask slices the top bar").toEqual([]);
     expect(
-      change.heights.filter((height) => Math.abs(height - end) > 1).length,
-      "the island takes its new height at once",
-    ).toBeLessThanOrEqual(1);
-    expect(change.heightFrames, "nothing animates the island's height").toEqual(
-      [],
-    );
-    expect(change.durations, "one compositor run on the enter timing").toEqual([
-      change.duration,
-    ]);
-    expect(change.masks.length, "the morph animates one clip mask").toBe(1);
-    const masked = (change.masks[0] ?? "").split(" | ");
-    expect(masked.length, "the mask states a start and an end").toBe(2);
-    for (const frame of masked) {
-      // The other three edges stay on the island's own box, and the mask keeps
-      // its rounded corners.
-      // A computed inset drops whichever zero sides it can, so the shorthand
-      // arrives as `inset(266px 0px 0px round 28px)` or, once every side is
-      // zero, as `inset(0px round 28px)`.
-      expect(frame, "the mask only moves the top edge").toMatch(
-        /^inset\(\d+px(?: 0px){0,2} round .+\)$/,
+      change.heightFrames,
+      "one height animation carries the resize",
+    ).toHaveLength(1);
+    const [frameFrom, frameTo] = (change.heightFrames[0] ?? "")
+      .split(" -> ")
+      .map(Number);
+    if (end > start) {
+      expect(frameFrom, "expanding runs from short to tall").toBeLessThan(
+        frameTo,
+      );
+    } else {
+      expect(frameFrom, "contracting runs from tall to short").toBeGreaterThan(
+        frameTo,
       );
     }
-    expect(masked[0], "the mask starts fully hidden").not.toMatch(
-      /^inset\(0px /,
-    );
-    expect(masked[1], "the mask ends fully open").toMatch(/^inset\(0px /);
-    // Bottom-anchored: the mask hides the top edge, so the island's bottom
-    // never moves.
+    expect(
+      Math.abs(frameFrom - start),
+      "the run starts at the live box",
+    ).toBeLessThan(2);
+    expect(
+      Math.abs(frameTo - end),
+      "the run ends at the live box",
+    ).toBeLessThan(2);
+    expect(change.durations, "one run on the navigation timing").toEqual([
+      change.duration,
+    ]);
+    expect(change.easings, "the navigation surface curve").toEqual([
+      change.easing,
+    ]);
+    // Bottom-anchored: the height animates under a fixed bottom edge, so the
+    // island's bottom never moves.
     expect(
       Math.max(...change.bottoms) - Math.min(...change.bottoms),
     ).toBeLessThan(2);
@@ -294,6 +310,8 @@ test("nested filter options resize the same island in both directions", async ({
       }),
     ).toBeVisible();
   }
+  expect(grew, "one view grows and the other shrinks").toContain(true);
+  expect(grew, "one view grows and the other shrinks").toContain(false);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await sheet.getByRole("combobox", { name: "Sender", exact: true }).click();

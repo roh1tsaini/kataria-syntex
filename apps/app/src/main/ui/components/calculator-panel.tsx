@@ -10,13 +10,16 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { Grip } from "lucide-react";
 import { CalculatorSurface } from "./calculator-surface";
 import { CloseButton } from "./icon-button";
 import { noDragStyle } from "./title-bar";
 import "./calculator-panel.css";
 
 type Position = { x: number; y: number };
+type Size = { width: number; height: number };
+type ResizeEdge = "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
+
+const resizeEdges: ResizeEdge[] = ["n", "s", "e", "w", "nw", "ne", "sw", "se"];
 const moveStep = 16;
 const movement: Record<string, Position> = {
   ArrowLeft: { x: -moveStep, y: 0 },
@@ -34,8 +37,49 @@ type PanelBounds = {
   topMax: number;
 };
 
+/** The size range one window allows a resized panel. */
+type SizeLimits = {
+  minW: number;
+  minH: number;
+  maxW: number;
+  maxH: number;
+  side: number;
+  bottom: number;
+  appBar: number;
+};
+
+/** A resize gesture: the edge it holds and the box it started from. */
+type ResizeStart = {
+  edge: ResizeEdge;
+  pointerX: number;
+  pointerY: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+/** One coalesced resize frame. */
+type ResizeBox = { left: number; top: number; width: number; height: number };
+
 /** Where the panel last settled, kept across a close and a reopen. */
 let savedPosition: Position | null = null;
+
+/** The size the panel last settled at, kept across a close and a reopen. */
+let savedSize: Size | null = null;
+
+/** One pointer query for the session: a resize frame must not build a new list
+ *  on every pointer move. */
+let coarsePointer: MediaQueryList | null = null;
+
+function isCoarsePointer() {
+  coarsePointer ??= window.matchMedia("(pointer: coarse)");
+  return coarsePointer.matches;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
 
 /** A CSS length on the panel, in pixels, without letting a percentage through. */
 function panelLength(
@@ -65,6 +109,29 @@ function measureBounds(panel: HTMLElement): PanelBounds {
   return { leftMin: side, leftMax, topMin: appBar, topMax };
 }
 
+/**
+ * Reads the size range a resize may reach. The panel keeps its side gap and
+ * clears the app bar and the bottom safe area, a touch screen keeps a taller
+ * floor, and the caps stop it from swallowing the whole workspace.
+ */
+function measureSizeLimits(panel: HTMLElement): SizeLimits {
+  const style = getComputedStyle(panel);
+  const side = panelLength(style, "--calculator-panel-side", 16);
+  const bottom = panelLength(style, "--calculator-panel-bottom", 16);
+  const appBar = panelLength(style, "--app-bar-h", 60);
+  const maxAvailW = Math.max(240, window.innerWidth - side * 2);
+  const maxAvailH = Math.max(320, window.innerHeight - appBar - bottom);
+  return {
+    minW: Math.min(300, maxAvailW),
+    minH: Math.min(isCoarsePointer() ? 452 : 440, maxAvailH),
+    maxW: Math.min(640, maxAvailW),
+    maxH: Math.min(760, maxAvailH),
+    side,
+    bottom,
+    appBar,
+  };
+}
+
 /** Moves the panel and reports where it landed, clamped against the last
  *  measured box so the panel can never park against the window edge or under
  *  the header. */
@@ -86,7 +153,8 @@ function place(
  * It floats over the workspace with no scrim, so the form beside it stays
  * readable and clickable while a figure is worked out, and it carries the same
  * instrument the full-screen page paints. Only the frame differs: this one is
- * dragged by its header and nudged with the arrow keys inside the safe area.
+ * dragged by its whole header, nudged with the arrow keys, and resized from any
+ * corner or edge, inside the safe area.
  */
 export function CalculatorPanel({
   ref,
@@ -110,6 +178,11 @@ export function CalculatorPanel({
   });
   const dragFrame = useRef(0);
   const pendingPosition = useRef<Position>(null);
+  const resizeStart = useRef<ResizeStart | null>(null);
+  const resizeFrame = useRef(0);
+  const pendingResize = useRef<ResizeBox | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [resizing, setResizing] = useState(false);
   const historyToggleRef = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   // Read inside the Escape listener without re-attaching it on every toggle.
@@ -120,13 +193,25 @@ export function CalculatorPanel({
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!open || !panel) return;
-    boundsRef.current = measureBounds(panel);
     if (!position.current && savedPosition) {
       // A dragged panel comes back where it was left, clamped into the window
       // it is reopening in.
-      position.current = place(panel, boundsRef.current, savedPosition);
+      position.current = savedPosition;
     }
     const fit = () => {
+      const limits = measureSizeLimits(panel);
+      if (savedSize) {
+        // A resized panel reopens at its remembered size, clamped into the
+        // window it is reopening in, before the box is measured for the drag.
+        panel.style.setProperty(
+          "--calculator-panel-width",
+          `${clamp(savedSize.width, limits.minW, limits.maxW)}px`,
+        );
+        panel.style.setProperty(
+          "--calculator-panel-height",
+          `${clamp(savedSize.height, limits.minH, limits.maxH)}px`,
+        );
+      }
       boundsRef.current = measureBounds(panel);
       if (position.current) place(panel, boundsRef.current, position.current);
     };
@@ -151,6 +236,12 @@ export function CalculatorPanel({
       cancelAnimationFrame(dragFrame.current);
       dragFrame.current = 0;
       pendingPosition.current = null;
+      resizeStart.current = null;
+      cancelAnimationFrame(resizeFrame.current);
+      resizeFrame.current = 0;
+      pendingResize.current = null;
+      setDragging(false);
+      setResizing(false);
       panel.removeEventListener("keydown", closeOnEscape);
       window.removeEventListener("resize", fit);
     };
@@ -169,9 +260,21 @@ export function CalculatorPanel({
     savedPosition = position.current;
   }
 
-  function startDrag(event: PointerEvent<HTMLButtonElement>) {
+  function startDrag(event: PointerEvent<HTMLElement>) {
     const panel = ref.current;
     if (!panel || event.button !== 0 || !event.isPrimary) return;
+    // A press on the close circle or on any other control keeps its own job.
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        "button:not(.calculator-panel-move), a, input, select, textarea",
+      )
+    )
+      return;
+    // Also keeps a mouse press from selecting the title or leaving a ring on it.
+    event.preventDefault();
+    panel.focus({ preventScroll: true });
     const box = panel.getBoundingClientRect();
     // The window may have resized since the panel opened, and this is a press
     // rather than a frame of the drag, so the box is re-read once here.
@@ -181,6 +284,7 @@ export function CalculatorPanel({
       y: event.clientY - box.top,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
   }
 
   function applyDrag() {
@@ -190,7 +294,7 @@ export function CalculatorPanel({
     if (next) move(next);
   }
 
-  function drag(event: PointerEvent<HTMLButtonElement>) {
+  function drag(event: PointerEvent<HTMLElement>) {
     const offset = dragOffset.current;
     if (!offset || !event.currentTarget.hasPointerCapture(event.pointerId))
       return;
@@ -202,7 +306,133 @@ export function CalculatorPanel({
     dragFrame.current = requestAnimationFrame(applyDrag);
   }
 
-  function moveByKey(event: KeyboardEvent<HTMLButtonElement>) {
+  /** A released or lost pointer lands the panel on its last painted frame. */
+  function dragPhaseEnd() {
+    dragOffset.current = null;
+    cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = 0;
+    applyDrag();
+    setDragging(false);
+  }
+
+  function startResize(edge: ResizeEdge, event: PointerEvent<HTMLDivElement>) {
+    const panel = ref.current;
+    if (!panel || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    event.stopPropagation();
+    panel.focus({ preventScroll: true });
+    // The live box, so a resize starts from where the panel really is even
+    // before it was ever dragged.
+    const box = panel.getBoundingClientRect();
+    resizeStart.current = {
+      edge,
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+      left: box.left,
+      top: box.top,
+      width: box.width,
+      height: box.height,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setResizing(true);
+  }
+
+  function applyResize() {
+    resizeFrame.current = 0;
+    const next = pendingResize.current;
+    pendingResize.current = null;
+    const panel = ref.current;
+    if (!next || !panel) return;
+    panel.style.setProperty("--calculator-panel-width", `${next.width}px`);
+    panel.style.setProperty("--calculator-panel-height", `${next.height}px`);
+    panel.style.setProperty("--calculator-panel-left", `${next.left}px`);
+    panel.style.setProperty("--calculator-panel-top", `${next.top}px`);
+    position.current = { x: next.left, y: next.top };
+    savedPosition = position.current;
+    savedSize = { width: next.width, height: next.height };
+  }
+
+  function resize(event: PointerEvent<HTMLDivElement>) {
+    const start = resizeStart.current;
+    const panel = ref.current;
+    if (
+      !start ||
+      !panel ||
+      !event.currentTarget.hasPointerCapture(event.pointerId)
+    )
+      return;
+    const limits = measureSizeLimits(panel);
+    const dx = event.clientX - start.pointerX;
+    const dy = event.clientY - start.pointerY;
+    let { left, top, width, height } = start;
+    if (start.edge.includes("e")) {
+      const maxEdgeW = Math.min(
+        limits.maxW,
+        window.innerWidth - limits.side - start.left,
+      );
+      width = clamp(start.width + dx, limits.minW, maxEdgeW);
+      left = start.left;
+    }
+    if (start.edge.includes("w")) {
+      const anchorRight = start.left + start.width;
+      const maxEdgeW = Math.min(limits.maxW, anchorRight - limits.side);
+      width = clamp(start.width - dx, limits.minW, maxEdgeW);
+      left = anchorRight - width;
+    }
+    if (start.edge.includes("s")) {
+      const maxEdgeH = Math.min(
+        limits.maxH,
+        window.innerHeight - limits.bottom - start.top,
+      );
+      height = clamp(start.height + dy, limits.minH, maxEdgeH);
+      top = start.top;
+    }
+    if (start.edge.includes("n")) {
+      const anchorBottom = start.top + start.height;
+      const maxEdgeH = Math.min(limits.maxH, anchorBottom - limits.appBar);
+      height = clamp(start.height - dy, limits.minH, maxEdgeH);
+      top = anchorBottom - height;
+    }
+    pendingResize.current = { left, top, width, height };
+    if (resizeFrame.current) return;
+    resizeFrame.current = requestAnimationFrame(applyResize);
+  }
+
+  /** A released or lost pointer lands the resize on its last painted frame. */
+  function resizePhaseEnd() {
+    resizeStart.current = null;
+    cancelAnimationFrame(resizeFrame.current);
+    resizeFrame.current = 0;
+    applyResize();
+    setResizing(false);
+    const panel = ref.current;
+    if (panel) boundsRef.current = measureBounds(panel);
+  }
+
+  /** Resizes from the top-left corner by keyboard, clamped like a drag. */
+  function resizeByKey(panel: HTMLElement, box: DOMRect, delta: Position) {
+    const limits = measureSizeLimits(panel);
+    const maxEdgeW = Math.min(
+      limits.maxW,
+      window.innerWidth - limits.side - box.left,
+    );
+    const maxEdgeH = Math.min(
+      limits.maxH,
+      window.innerHeight - limits.bottom - box.top,
+    );
+    const width = clamp(box.width + delta.x, limits.minW, maxEdgeW);
+    const height = clamp(box.height + delta.y, limits.minH, maxEdgeH);
+    panel.style.setProperty("--calculator-panel-width", `${width}px`);
+    panel.style.setProperty("--calculator-panel-height", `${height}px`);
+    panel.style.setProperty("--calculator-panel-left", `${box.left}px`);
+    panel.style.setProperty("--calculator-panel-top", `${box.top}px`);
+    position.current = { x: box.left, y: box.top };
+    savedPosition = position.current;
+    savedSize = { width, height };
+    boundsRef.current = measureBounds(panel);
+  }
+
+  function moveOrResizeByKey(event: KeyboardEvent<HTMLButtonElement>) {
     const panel = ref.current;
     if (!panel || event.altKey || event.ctrlKey || event.metaKey) return;
     const delta = movement[event.key];
@@ -210,15 +440,11 @@ export function CalculatorPanel({
     event.preventDefault();
     event.stopPropagation();
     const box = panel.getBoundingClientRect();
+    if (event.shiftKey) {
+      resizeByKey(panel, box, delta);
+      return;
+    }
     move({ x: box.left + delta.x, y: box.top + delta.y });
-  }
-
-  /** A released or lost pointer lands the panel on its last painted frame. */
-  function dragPhaseEnd() {
-    dragOffset.current = null;
-    cancelAnimationFrame(dragFrame.current);
-    dragFrame.current = 0;
-    applyDrag();
   }
 
   // The panel answers keys wherever it is tapped, so a click on a figure or on
@@ -242,28 +468,34 @@ export function CalculatorPanel({
       tabIndex={-1}
       inert={!open}
       data-calculator-scope="floating"
+      data-dragging={dragging || undefined}
+      data-resizing={resizing || undefined}
       onClick={keepFocus}
     >
-      <header className="calculator-panel-header">
+      <header
+        className="calculator-panel-header"
+        data-dragging={dragging || undefined}
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onPointerUp={dragPhaseEnd}
+        onPointerCancel={dragPhaseEnd}
+        onLostPointerCapture={dragPhaseEnd}
+      >
+        <span className="calculator-panel-header-spacer" aria-hidden="true" />
         <h2 className="calculator-panel-heading">
           <button
             type="button"
             className="calculator-panel-move"
             aria-describedby={moveHint}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-            onPointerDown={startDrag}
-            onPointerMove={drag}
-            onPointerUp={dragPhaseEnd}
-            onPointerCancel={dragPhaseEnd}
-            onLostPointerCapture={dragPhaseEnd}
-            onKeyDown={moveByKey}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+            onKeyDown={moveOrResizeByKey}
           >
-            <Grip aria-hidden />
             <span id={title}>Calculator</span>
           </button>
         </h2>
         <span id={moveHint} className="sr-only">
-          Use arrow keys to move Calculator.
+          Use arrow keys to move Calculator, and Shift with an arrow key to
+          resize it.
         </span>
         <CloseButton label="Close Calculator" onClick={onClose} />
       </header>
@@ -273,6 +505,19 @@ export function CalculatorPanel({
         historyToggleRef={historyToggleRef}
         onToggleHistory={() => setHistoryOpen((previous) => !previous)}
       />
+      {resizeEdges.map((edge) => (
+        <div
+          key={edge}
+          className="calculator-panel-resize"
+          data-calculator-resize={edge}
+          aria-hidden="true"
+          onPointerDown={(event) => startResize(edge, event)}
+          onPointerMove={resize}
+          onPointerUp={resizePhaseEnd}
+          onPointerCancel={resizePhaseEnd}
+          onLostPointerCapture={resizePhaseEnd}
+        />
+      ))}
     </section>,
     document.body,
   );

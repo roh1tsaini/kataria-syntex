@@ -413,7 +413,7 @@ test("shared overlays enter with the morph-open timing and leave with the exit t
     expect(duration).toBeCloseTo(step.exit, 1);
 });
 
-test("sheet height refits animate with the shared enter timing", async ({
+test("sheet height refits animate with the shared navigation timing", async ({
   page,
   isMobile,
 }) => {
@@ -423,9 +423,9 @@ test("sheet height refits animate with the shared enter timing", async ({
   await page.getByTestId("toggle").click();
   const sheet = page.locator('[data-slot="dialog-content"]');
   await expect(sheet).toBeVisible();
-  const enterMs = await page.evaluate(() => {
+  const navigationMs = await page.evaluate(() => {
     const raw = getComputedStyle(document.documentElement)
-      .getPropertyValue("--duration-morph-open")
+      .getPropertyValue("--duration-navigation")
       .trim();
     return raw.endsWith("ms") ? parseFloat(raw) : parseFloat(raw) * 1000;
   });
@@ -435,7 +435,7 @@ test("sheet height refits animate with the shared enter timing", async ({
     .toBe(0);
   // Observe in the page on every frame so RPC scheduling cannot miss a brief
   // refit or mistake the opening transition for the height animation.
-  const refitDuration = await sheet.evaluate(async (element, timeoutMs) => {
+  const refit = await sheet.evaluate(async (element, timeoutMs) => {
     await new Promise(requestAnimationFrame);
     const resize = element.querySelector<HTMLButtonElement>(
       '[data-testid="resize"]',
@@ -445,27 +445,32 @@ test("sheet height refits animate with the shared enter timing", async ({
     const deadline = performance.now() + timeoutMs;
     while (performance.now() < deadline) {
       await new Promise(requestAnimationFrame);
-      // A small step animates the box's height; a large one lands the box at
-      // its new size and reveals only the top edge from a clip mask. Both are
-      // the same refit and ride the same enter timing.
-      const refit = element.getAnimations().find((animation) => {
-        const effect = animation.effect;
+      // The refit glides the box's real height; the top bar is never sliced
+      // away by a clip mask.
+      const animation = element.getAnimations().find((candidate) => {
+        const effect = candidate.effect;
         return (
           effect instanceof KeyframeEffect &&
-          effect
-            .getKeyframes()
-            .some(
-              (frame) =>
-                frame.height !== undefined || frame.clipPath !== undefined,
-            )
+          effect.getKeyframes().some((frame) => frame.height !== undefined)
         );
       });
-      const timing = refit?.effect?.getTiming();
-      if (typeof timing?.duration === "number") return timing.duration;
+      const effect = animation?.effect;
+      const timing = effect?.getTiming();
+      if (
+        effect instanceof KeyframeEffect &&
+        typeof timing?.duration === "number"
+      )
+        return {
+          duration: timing.duration,
+          clips: effect
+            .getKeyframes()
+            .some((frame) => frame.clipPath !== undefined),
+        };
     }
     return null;
-  }, enterMs * 4);
-  expect(refitDuration).toBe(enterMs);
+  }, navigationMs * 4);
+  expect(refit?.duration).toBe(navigationMs);
+  expect(refit?.clips, "the refit never slices the top bar").toBe(false);
 });
 
 test("reduced motion removes representative control transitions and overlay animation", async ({

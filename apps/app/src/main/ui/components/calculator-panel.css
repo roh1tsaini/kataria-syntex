@@ -70,6 +70,17 @@
     transform var(--duration-morph-open) var(--ease-morph);
 }
 
+/* A drag or a resize owns the pointer: nothing under it selects text, and the
+   panel drops its transitions so the frame follows the pointer exactly. */
+.calculator-panel[data-dragging="true"],
+.calculator-panel[data-resizing="true"] {
+  user-select: none;
+}
+
+.calculator-panel[data-resizing="true"] {
+  transition: none;
+}
+
 /* The floating calculator shares the frosted popover glass surface over the
    page behind it; Solid surfaces, higher contrast, reduced transparency and
    forced colors collapse these tokens back to opaque `--popover`. */
@@ -121,49 +132,62 @@
   }
 }
 
-/* The header band carries the drag handle and the close circle. It paints the
-   opaque popover tone so no page text or primary button behind the glass can
-   bleed or smear through it; it draws no hairline under itself, because the
-   instrument below is a different tone and that step is the whole separation.
-   It is also the top layer of the panel: the instrument scrolls its own content
+/* The header band and the canvas read one tone, so no contrasting slab cuts
+   across the panel in either mode. It is also the top layer of the panel and
+   the whole band drags: the title sits in the middle of a symmetric three
+   column grid, with a spacer matching the close circle on the left. It draws no
+   hairline under itself, because the instrument below is a different shape and
+   that step is the whole separation. The instrument scrolls its own content
    inside its box, so a tape line or a key can never paint over this band or the
    close circle at any window height or text size. */
 .calculator-panel-header {
   position: relative;
   z-index: var(--z-base);
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--control-h-sm) minmax(0, 1fr) var(--control-h-sm);
   min-block-size: var(--control-h);
   flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  justify-items: center;
   padding: var(--space-1) var(--calculator-gutter);
-  background: var(--popover);
+  background: var(--background);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.calculator-panel-header[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.calculator-panel-header > .ui-button {
+  justify-self: end;
 }
 
 .calculator-panel-heading {
   min-inline-size: 0;
+  max-inline-size: 100%;
   margin: 0;
-  flex: 1;
   font: inherit;
 }
 
 .calculator-panel-move {
-  display: flex;
+  display: inline-flex;
   min-inline-size: 0;
+  max-inline-size: 100%;
   align-items: center;
-  gap: var(--space-2);
-  inline-size: 100%;
+  justify-content: center;
   padding: var(--space-1) var(--space-2);
   border: none;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--foreground);
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: var(--tracking-heading);
-  text-align: start;
+  text-align: center;
+  cursor: inherit;
   touch-action: none;
 }
 
@@ -174,31 +198,93 @@
   white-space: nowrap;
 }
 
-.calculator-panel-move:not(:disabled) {
-  cursor: grab;
-}
-
-.calculator-panel-move:not(:disabled):active {
-  cursor: grabbing;
-  background: var(--secondary-active);
-}
-
-@media (hover: hover) {
-  .calculator-panel-move:hover:not(:active) {
-    background: var(--surface-hover);
-  }
-}
-
 .calculator-panel-move:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
 }
 
-.calculator-panel-move > svg {
-  flex: none;
-  inline-size: var(--icon-size);
-  block-size: var(--icon-size);
-  color: var(--muted-foreground);
+/* Eight invisible grab zones on the frame: four thin edge strips and four
+   corner squares. They sit above the header and the instrument so a press on
+   an edge always resizes, and the top-right corner stays clear of the close
+   circle's hit area. */
+.calculator-panel-resize {
+  position: absolute;
+  touch-action: none;
+  background: transparent;
+}
+
+.calculator-panel-resize[data-calculator-resize="n"],
+.calculator-panel-resize[data-calculator-resize="s"],
+.calculator-panel-resize[data-calculator-resize="e"],
+.calculator-panel-resize[data-calculator-resize="w"] {
+  z-index: calc(var(--z-base) + 1);
+}
+
+.calculator-panel-resize[data-calculator-resize="nw"],
+.calculator-panel-resize[data-calculator-resize="ne"],
+.calculator-panel-resize[data-calculator-resize="sw"],
+.calculator-panel-resize[data-calculator-resize="se"] {
+  z-index: calc(var(--z-base) + 2);
+}
+
+.calculator-panel-resize[data-calculator-resize="n"] {
+  inset-block-start: 0;
+  inset-inline: 16px;
+  block-size: 5px;
+  cursor: ns-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="s"] {
+  inset-block-end: 0;
+  inset-inline: 18px;
+  block-size: 6px;
+  cursor: ns-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="e"] {
+  inset-block: 16px 18px;
+  inset-inline-end: 0;
+  inline-size: 6px;
+  cursor: ew-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="w"] {
+  inset-block: 16px 18px;
+  inset-inline-start: 0;
+  inline-size: 6px;
+  cursor: ew-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="nw"] {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 16px;
+  block-size: 16px;
+  cursor: nwse-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="ne"] {
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: 12px;
+  block-size: 12px;
+  cursor: nesw-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="sw"] {
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inline-size: 18px;
+  block-size: 18px;
+  cursor: nesw-resize;
+}
+
+.calculator-panel-resize[data-calculator-resize="se"] {
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  inline-size: 18px;
+  block-size: 18px;
+  cursor: nwse-resize;
 }
 
 /* The instrument's own surface: the page canvas, opaque, over the frosted frame,
@@ -216,23 +302,12 @@
   background: var(--background);
 }
 
-/* Focus ownership: the panel floats without a scrim, so the shared focus ring
-   is what says whether typing reaches the calculator or the page behind it.
-   It shows while the panel or anything inside it holds focus, and leaves with
-   focus. */
-.calculator-panel:focus-within {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
 /* Windows High Contrast drops the glass and paints the frames on the system
    palette, so the frame keeps a system edge and the pills keep system
-   contrast. */
+   contrast. The panel never draws an outline of its own, here or anywhere. */
 @media (forced-colors: active) {
-  .calculator-panel,
-  .calculator-panel:focus-within {
+  .calculator-panel {
     border-color: CanvasText;
-    outline-color: CanvasText;
   }
 
   .calculator-panel > .calculator-surface {
