@@ -70,7 +70,7 @@ Sub-agents inspect screenshots, mockups and rendered UI states and report concre
 
 ## Concurrency and machine load
 
-- Divide work into small, tightly scoped, independent tasks (each owning a small set of non-overlapping files and targeted line ranges) and summon multiple sub-agents in parallel (typically **3 to 5** at a time for independent lookups, edits, docs, tests and audits) to work fast without hurting quality, causing edit collisions, or hitting context compaction.
+- Run up to **30** sub-agents at one time. Divide work into small, tightly scoped, independent tasks (each owning a small set of non-overlapping files and targeted line ranges) and fan out across as many parallel sub-agents as the work cleanly supports (up to **30** at once) to find, solve, edit, test and audit fast without hurting quality, causing edit collisions, or hitting context compaction.
 - Protect quality under parallelism: give each sub-agent a clear, self-contained brief with explicit file ownership and acceptance criteria, never assign two sub-agents to edit the same file at the same time, and always run independent audit passes.
 - Split large Playwright or test suites by file group across small independent sub-agent runs, while bounding heavy local CPU or disk commands (builds, installs, Playwright browsers) so the small agent VM does not thrash.
 - When Rohit sends a new request while an older test or audit run is still running, cancel the stale verification run immediately (after confirming its file edits are saved) and start the new independent tasks in parallel instead of waiting.
