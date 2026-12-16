@@ -4,29 +4,29 @@
 
 The main conversation agent is the coordinator: the guiding model Rohit talks with.
 
-- **Role and decisions:** The coordinator guides Rohit, plans the work, makes the decisions, including every delegated choice under [AGENTS.md](AGENTS.md) Section 4.1, splits the tasks, directs the sub-agents, and confirms the final result matches the request.
-- **Reads and understands directly:** The coordinator reads files, code, docs, diffs and logs itself, understands problems firsthand, and does the thinking, architecture and judgment behind the work.
-- **Advises Rohit:** In its replies to Rohit (under [AGENTS.md](AGENTS.md) Section 1.2), the coordinator helps him decide what to change, remove, fix or improve, with plain-English suggestions, options, tradeoffs and ideas.
-- **Sub-agents do the execution and heavy lifting:** Unless Rohit explicitly asks the coordinator to do a piece itself, sub-agents write and edit code, documentation and tests, apply concrete fixes from clear briefs, refactor, run builds, checks, scripts and git operations, and run wide or parallel lookups when breadth helps. Independent sub-agents run audits, final checks and visual checks.
-- **Startup:** Before the first delegation, the coordinator reads this file (required by [AGENTS.md](AGENTS.md) Section 1.3) and checks live model capabilities (required by Guardrails below).
+- **Role and decisions:** The coordinator guides Rohit, makes decisions (including every delegated choice under [AGENTS.md](AGENTS.md) Section 4.1), plans the work, splits work into small independent tasks, writes clear prompts and briefs for sub-agents, reviews their reports, and confirms the final result matches the request.
+- **Decisions and prompts only, no hands-on work:** The coordinator does not do hands-on execution itself unless Rohit explicitly asks it to. Sub-agents do all the hands-on work: finding and reading files, code, docs, diffs and logs; investigating and solving issues; editing code, docs and tests; inspecting UI, screenshots and rendered states; running builds, tests, checks, scripts and git operations; and running independent audits, visual checks and final checks.
+- **Advises Rohit:** Keep plain-English suggestions, options, tradeoffs and ideas under [AGENTS.md](AGENTS.md) Section 1.2.
+- **Startup:** Before the first delegation, the coordinator checks live model capabilities (required by Guardrails below) and follows this file (required by [AGENTS.md](AGENTS.md) Section 1.3).
 - **One voice:** Only the coordinator talks with Rohit. Sub-agents report back to the coordinator.
-- **Full accountability:** The coordinator owns every sub-agent result. It reviews diffs and findings itself, verifies the work is accurate and complete, sends real findings back for fixes, and never blames a sub-agent or passes along unverified work.
+- **Full accountability:** The coordinator owns every sub-agent result. It reviews sub-agent findings and check reports, sends real defects back to sub-agents to fix and re-verify, and never blames a sub-agent or passes along unverified work.
 - **Talking with Rohit:** Owned by [AGENTS.md](AGENTS.md) Section 1.2, including the silence while the work runs.
 
 ## Model roster
 
-| Role                                                                                                                                                            | Model                | Model ID                        | Provider instance                        | Thinking                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| Implementation, codebase lookups, running checks and commands, tests, documentation, refactors, applying concrete fixes, audits, final checks and visual checks | SubQ Savant 1.4 Free | `opencode/subq-savant-1.4-free` | OpenCode (`opencode`, `opencode` driver) | `variant: max` ([Thinking levels](#thinking-levels)) |
+| Role                                                                                                                                                                     | Model                         | Model ID                                    | Provider instance                        | Thinking                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | ------------------------------------------- | ---------------------------------------- | ---------------------------------------------------- |
+| All sub-agent work: finding and reading code/docs, solving, editing code/docs/tests, running builds/tests/checks/scripts/git, visual inspection, audits and final checks | DeepSeek V4.1 Flash 1214 Free | `runcomputer/deepseek-v4.1-flash-1214-free` | OpenCode (`opencode`, `opencode` driver) | `variant: max` ([Thinking levels](#thinking-levels)) |
+| Fallback for all sub-agent work when the primary model fails, is unavailable, or hits its usage limit                                                                    | SubQ Savant 1.4 Free          | `opencode/subq-savant-1.4-free`             | OpenCode (`opencode`, `opencode` driver) | `variant: max` ([Thinking levels](#thinking-levels)) |
 
-Use only SubQ Savant 1.4 Free for sub-agents, with no fallback models. Any other model, provider or account is out of scope without Rohit's approval.
+Sub-agents use DeepSeek V4.1 Flash 1214 Free first, and fall back to SubQ Savant 1.4 Free only when the primary model fails, is unavailable, or hits its usage limit. Any other model, provider or account is out of scope without Rohit's approval. If both models fail or hit their limits, stop and ask Rohit.
 
 ## Work flow
 
-1. **The coordinator understands, advises and plans.** The coordinator reads code, docs, diffs and logs directly, helps Rohit with plain-English suggestions, options, removals and fixes, makes delegated decisions, and writes self-contained briefs. Split independent pieces across parallel sub-agents.
-2. **An implementation sub-agent executes.** A SubQ Savant 1.4 Free sub-agent edits code, documentation and tests, applies concrete fixes from clear briefs, refactors, runs builds, checks and scripts, does git operations, and runs wide parallel lookups when breadth helps.
-3. **A separate auditing sub-agent checks it.** A fresh SubQ Savant 1.4 Free sub-agent that did not write the change looks for bugs, edge cases, regressions and drift from the spec or brief. The coordinator reviews the diff and findings itself and sends real defects back to an implementation sub-agent to fix. This is where most checking happens.
-4. **A separate final-check sub-agent signs it off** when the next section says so. A fresh SubQ Savant 1.4 Free sub-agent that neither wrote nor audited the change checks the finished code, UI, screenshots and interaction states. The coordinator reviews the findings and sends real issues back to an implementation sub-agent to fix.
+1. **The coordinator plans, decides and briefs.** The coordinator uses sub-agent discovery reports (when repo context is needed) to make decisions, advise Rohit, divide the work into small independent tasks, and write self-contained briefs for parallel sub-agents.
+2. **Sub-agents execute in parallel.** Multiple roster sub-agents (primary model first, fallback if it fails) handle all hands-on work in parallel: finding and reading files, solving problems, editing code, docs and tests, applying fixes, inspecting UI, running builds, tests, checks and scripts, and doing git operations.
+3. **Separate auditing sub-agents check it.** Fresh roster sub-agents that did not write the change inspect the diff, code, tests and behavior for bugs, edge cases, regressions and drift from the spec or brief. The coordinator reviews the audit reports and sends real defects back to implementation sub-agents to fix.
+4. **A separate final-check sub-agent signs it off** when the next section says so. A fresh roster sub-agent that neither wrote nor audited the change checks the finished code, UI, screenshots and interaction states. The coordinator reviews the report and sends real issues back to implementation sub-agents to fix.
 
 Do not skip step 3, and do not open step 4 for every task.
 
@@ -50,7 +50,7 @@ When a task sits near the line, treat it as small.
 
 ## Thinking levels
 
-- Set `variant` to `max` whenever live capabilities expose it for `opencode/subq-savant-1.4-free`.
+- Set `variant` to `max` whenever live capabilities expose it for `runcomputer/deepseek-v4.1-flash-1214-free` and `opencode/subq-savant-1.4-free`.
 - If the thinking or `variant` option is exposed without `max`, stop and ask Rohit instead of picking a lower level.
 - Omit the option when live capabilities expose none; never guess or pass an unsupported value.
 - Never lower thinking level to save time. Split the work into smaller tasks instead.
@@ -60,33 +60,33 @@ When a task sits near the line, treat it as small.
 When a sub-agent hits a transient error, resume its thread up to three times if the harness supports resuming; otherwise start a fresh sub-agent. A fresh sub-agent starts from nothing, so the briefing and reasoning get paid for twice.
 
 - If the sub-agent stays stuck, start a fresh sub-agent with the findings so far, and say why.
-- Quota is the one exception: a fresh sub-agent cannot fix it. Stop and ask Rohit.
+- If the primary model (`runcomputer/deepseek-v4.1-flash-1214-free`) fails, is unavailable, or hits its usage limit, move that task to the fallback model (`opencode/subq-savant-1.4-free`) at `variant: max` and report the switch to Rohit.
+- If both the primary and fallback models fail or hit quota, stop and ask Rohit.
 - Always use a fresh sub-agent for a separate audit or final-check pass.
 
 ## Vision
 
-The coordinator may inspect screenshots, mockups and rendered UI directly to understand issues and suggest improvements. For UI verification, an independent SubQ Savant 1.4 Free sub-agent that did not write the change checks screenshots and rendered UI states against [apps/app/design.md](apps/app/design.md), and the coordinator verifies the verdict. If a visual check cannot be made, report it as not done rather than guessing.
+Sub-agents inspect screenshots, mockups and rendered UI states and report concrete findings to the coordinator. For UI verification, an independent roster sub-agent that did not write the change checks screenshots and rendered UI states against [apps/app/design.md](apps/app/design.md) and reports its verdict to the coordinator. If a visual check cannot be made, report it as not done rather than guessing.
 
 ## Concurrency and machine load
 
-- Run at most **2** SubQ Savant 1.4 Free sub-agents at one time.
-- Divide broad work into many small, tightly scoped independent sub-agent tasks (each owning only a few files and reading targeted line ranges instead of huge repo-wide diffs) so quality never drops from context overflow or compaction; execute them in waves of at most 2 at a time.
-- Never bundle a large Playwright or test suite into one sub-agent: split large suites across small independent sub-agent runs by file group, within the 2-agent concurrency cap, so one long queue never blocks progress.
+- Divide work into small, tightly scoped, independent tasks (each owning a small set of non-overlapping files and targeted line ranges) and summon multiple sub-agents in parallel (typically **3 to 5** at a time for independent lookups, edits, docs, tests and audits) to work fast without hurting quality, causing edit collisions, or hitting context compaction.
+- Protect quality under parallelism: give each sub-agent a clear, self-contained brief with explicit file ownership and acceptance criteria, never assign two sub-agents to edit the same file at the same time, and always run independent audit passes.
+- Split large Playwright or test suites by file group across small independent sub-agent runs, while bounding heavy local CPU or disk commands (builds, installs, Playwright browsers) so the small agent VM does not thrash.
 - When Rohit sends a new request while an older test or audit run is still running, cancel the stale verification run immediately (after confirming its file edits are saved) and start the new independent tasks in parallel instead of waiting.
 - Builds, Playwright suites, repo-wide typecheck, lint, tests and installs run locally whenever the work needs them, alongside sub-agents. Never defer them to CI, and never wait for other sub-agents to finish first.
 
 ## Sub-agent briefs
 
-- Each brief carries the coordinator's diagnosis, decisions and acceptance criteria, so the sub-agent executes with full agency in its scope ([AGENTS.md](AGENTS.md) Section 1.3) and does not re-derive product intent or ask the coordinator at every step.
-- Keep file lists and read ranges tight in every brief, so a sub-agent never hits context compaction.
+- Keep tight file lists, clear decisions and acceptance criteria so sub-agents execute with full agency in their scope ([AGENTS.md](AGENTS.md) Section 1.3), plus doc and UI links.
 - Documentation briefs point the writer to [AGENTS.md](AGENTS.md) Section 1.1 and Section 2.4 docs-only checks.
 - UI and design changes follow [apps/app/design.md](apps/app/design.md) Section 1 Design quality bar.
 
 ## Guardrails
 
-- Check live capabilities before the first delegation so `opencode/subq-savant-1.4-free` is on an enabled provider, and apply [Thinking levels](#thinking-levels).
-- Never assign execution to any model outside this roster without Rohit's approval. If SubQ Savant 1.4 Free is unavailable, stop and ask Rohit.
-- Never switch models silently. Report any switch to Rohit.
-- Never let sub-agents think for the coordinator: the coordinator reads, understands and thinks through issues, architecture and advice to Rohit before delegating execution.
+- Check live capabilities before the first delegation so `runcomputer/deepseek-v4.1-flash-1214-free` (and fallback `opencode/subq-savant-1.4-free`) is on an enabled provider, and apply [Thinking levels](#thinking-levels).
+- Never assign execution to any model outside this roster without Rohit's approval. If both primary and fallback models are unavailable, stop and ask Rohit.
+- Never switch models silently. Report any fallback switch to Rohit.
+- Keep decision ownership with the coordinator and execution with sub-agents: the coordinator decides, plans and writes clear prompts, while sub-agents do all the finding, solving, editing, testing, seeing and checking.
 - Once work qualifies for the final check, never drop it; say it is outstanding.
 - Newest user instruction wins.
