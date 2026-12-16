@@ -359,9 +359,14 @@ export function prefetchRoute(pathname: string): void {
   const { status } = useAuth.getState();
   const guestRoute =
     key === "/auth" || key === "/downloads" || key === "/login/scan/";
-  // A known guest never mounts a shell route, so its chunk is not worth
-  // downloading either; a boot still resolving auth keeps the preload below.
-  if (status === "guest" && !guestRoute) return;
+  // A known guest, or a boot still resolving auth with no cached session,
+  // never mounts a shell route, so its chunk is not worth downloading either.
+  // Only a cached session promises the workspace after a cold boot.
+  if (
+    !guestRoute &&
+    (status === "guest" || (status === "loading" && !hasCachedSession()))
+  )
+    return;
   // Only a signed-in route mounts the workspace shell. A guest landing on
   // /downloads or /auth would otherwise download the whole shell chunk for a
   // screen it can never render, and a boot still resolving auth earns the

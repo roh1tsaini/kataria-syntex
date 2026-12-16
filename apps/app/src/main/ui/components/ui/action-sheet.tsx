@@ -32,7 +32,6 @@ export function FieldActionSheet({
   onOpenChange,
   onOpenChangeComplete,
   title,
-  selectedLabel,
   children,
   initialFocus,
   returnFocusRef,
@@ -43,7 +42,6 @@ export function FieldActionSheet({
   onOpenChange: (open: boolean) => void;
   onOpenChangeComplete?: (open: boolean) => void;
   title: string;
-  selectedLabel?: string;
   children: ReactNode;
   initialFocus?: DialogPrimitive.Popup.Props["initialFocus"];
   /** The field that opened the choice. Taps do not always focus a button,
@@ -97,13 +95,12 @@ export function FieldActionSheet({
       parent.show({
         id,
         title,
-        selectedLabel,
         close: () => onOpenChange(false),
       });
     } else {
       parent.hide(id);
     }
-  }, [parent, open, id, title, selectedLabel, onOpenChange, returnFocusRef]);
+  }, [parent, open, id, title, onOpenChange, returnFocusRef]);
 
   useLayoutEffect(() => {
     if (!parent) return;
@@ -242,11 +239,6 @@ export function FieldActionSheet({
           <SheetTopBar
             className="field-sheet-top-bar"
             title={choice?.title ?? title}
-            hint={
-              (choice?.selectedLabel ?? selectedLabel) !== undefined
-                ? `Current: ${choice?.selectedLabel ?? selectedLabel}`
-                : undefined
-            }
             back={
               choice
                 ? {

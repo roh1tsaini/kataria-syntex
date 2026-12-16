@@ -12,7 +12,7 @@ import type {
   RawStockCheckSnapshot,
   RawStockEvidenceRecord,
 } from "@kataria-syntex/shared/raw-stock";
-import type { Db, Transaction } from "../lib/db";
+import type { Database, Db, Transaction } from "../lib/db";
 
 /** Evidence revisions are unique per source and never enter history cleanup. */
 export const rawStockEvidence = mysqlTable(
@@ -66,6 +66,73 @@ export function parseRawStockEvidenceRow(
 }
 
 /**
+ * One capped chunk of the latest-check read: a grouped max + join, not one
+ * history scan per batch.
+ */
+async function loadLatestRawStockCheckChunk(
+  db: Db,
+  ids: readonly string[],
+): Promise<Map<string, RawStockCheckSnapshot>> {
+  const latestChecks = new Map<string, RawStockCheckSnapshot>();
+  const latestByBatch = db
+    .select({
+      batchId: rawStockEvidence.batchId,
+      stockRevision: max(rawStockEvidence.stockRevision).as("stockRevision"),
+    })
+    .from(rawStockEvidence)
+    .where(
+      and(
+        inArray(rawStockEvidence.batchId, ids),
+        eq(rawStockEvidence.kind, "physical_check"),
+      ),
+    )
+    .groupBy(rawStockEvidence.batchId)
+    .as("latest_raw_stock_check");
+
+  const rows = await db
+    .select({
+      id: rawStockEvidence.id,
+      batchId: rawStockEvidence.batchId,
+      kind: rawStockEvidence.kind,
+      stockRevision: rawStockEvidence.stockRevision,
+      userId: rawStockEvidence.userId,
+      at: rawStockEvidence.at,
+      evidence: rawStockEvidence.evidence,
+    })
+    .from(rawStockEvidence)
+    .innerJoin(
+      latestByBatch,
+      and(
+        eq(rawStockEvidence.batchId, latestByBatch.batchId),
+        eq(rawStockEvidence.stockRevision, latestByBatch.stockRevision),
+      ),
+    )
+    .where(eq(rawStockEvidence.kind, "physical_check"))
+    .orderBy(desc(rawStockEvidence.stockRevision));
+
+  for (const row of rows) {
+    const record = parseRawStockEvidenceRow(row);
+    if (record.kind !== "physical_check" || !ids.includes(record.batchId))
+      throw new Error("invalid_raw_stock_evidence");
+    const snapshot = rawStockCheckSnapshot(record);
+    latestChecks.set(record.batchId, snapshot);
+  }
+  return latestChecks;
+}
+
+function chunkBatchIds(batchIds: readonly string[]): string[][] {
+  const uniqueIds = [...new Set(batchIds)];
+  const chunks: string[][] = [];
+  for (
+    let start = 0;
+    start < uniqueIds.length;
+    start += MAX_BATCH_IDS_PER_QUERY
+  )
+    chunks.push(uniqueIds.slice(start, start + MAX_BATCH_IDS_PER_QUERY));
+  return chunks;
+}
+
+/**
  * Read one latest-check row per source using a grouped max + join, not one
  * history scan per batch. Chunks cap each generated IN list and execute
  * sequentially so the same helper is safe to use with a TiDB transaction.
@@ -74,60 +141,31 @@ export async function loadLatestRawStockChecks(
   db: Db,
   batchIds: readonly string[],
 ): Promise<Map<string, RawStockCheckSnapshot>> {
-  const uniqueIds = [...new Set(batchIds)];
   const latestChecks = new Map<string, RawStockCheckSnapshot>();
-
-  for (
-    let start = 0;
-    start < uniqueIds.length;
-    start += MAX_BATCH_IDS_PER_QUERY
-  ) {
-    const ids = uniqueIds.slice(start, start + MAX_BATCH_IDS_PER_QUERY);
-    const latestByBatch = db
-      .select({
-        batchId: rawStockEvidence.batchId,
-        stockRevision: max(rawStockEvidence.stockRevision).as("stockRevision"),
-      })
-      .from(rawStockEvidence)
-      .where(
-        and(
-          inArray(rawStockEvidence.batchId, ids),
-          eq(rawStockEvidence.kind, "physical_check"),
-        ),
-      )
-      .groupBy(rawStockEvidence.batchId)
-      .as("latest_raw_stock_check");
-
-    const rows = await db
-      .select({
-        id: rawStockEvidence.id,
-        batchId: rawStockEvidence.batchId,
-        kind: rawStockEvidence.kind,
-        stockRevision: rawStockEvidence.stockRevision,
-        userId: rawStockEvidence.userId,
-        at: rawStockEvidence.at,
-        evidence: rawStockEvidence.evidence,
-      })
-      .from(rawStockEvidence)
-      .innerJoin(
-        latestByBatch,
-        and(
-          eq(rawStockEvidence.batchId, latestByBatch.batchId),
-          eq(rawStockEvidence.stockRevision, latestByBatch.stockRevision),
-        ),
-      )
-      .where(eq(rawStockEvidence.kind, "physical_check"))
-      .orderBy(desc(rawStockEvidence.stockRevision));
-
-    for (const row of rows) {
-      const record = parseRawStockEvidenceRow(row);
-      if (record.kind !== "physical_check" || !ids.includes(record.batchId))
-        throw new Error("invalid_raw_stock_evidence");
-      const snapshot = rawStockCheckSnapshot(record);
-      latestChecks.set(record.batchId, snapshot);
-    }
+  for (const ids of chunkBatchIds(batchIds)) {
+    const chunk = await loadLatestRawStockCheckChunk(db, ids);
+    for (const [batchId, snapshot] of chunk)
+      latestChecks.set(batchId, snapshot);
   }
+  return latestChecks;
+}
 
+/**
+ * Top-level variant: the capped chunks are independent reads on the same
+ * snapshot, so they run together. Never call this with a transaction handle,
+ * where TiDB rejects overlapping statements.
+ */
+export async function loadLatestRawStockChecksConcurrent(
+  db: Database,
+  batchIds: readonly string[],
+): Promise<Map<string, RawStockCheckSnapshot>> {
+  const latestChecks = new Map<string, RawStockCheckSnapshot>();
+  const chunks = await Promise.all(
+    chunkBatchIds(batchIds).map((ids) => loadLatestRawStockCheckChunk(db, ids)),
+  );
+  for (const chunk of chunks)
+    for (const [batchId, snapshot] of chunk)
+      latestChecks.set(batchId, snapshot);
   return latestChecks;
 }
 

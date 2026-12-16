@@ -51,6 +51,7 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
+import { APP_OVERLAY_SELECTOR, appOverlayOpen } from "@/ui/lib/app-overlays";
 const WhatsAppToolbar = lazy(() =>
   import("./whatsapp-toolbar").then((module) => ({
     default: module.WhatsAppToolbar,
@@ -154,65 +155,11 @@ function cssTimeMs(value: string) {
   return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
 }
 
-/* The floating calculator is a panel beside the workspace, not a dialog: a wide
-   layout keeps its tabs clickable while it is open, so it is the one dialog
-   shape the work-tab guard steps around. The full-screen Calculator page is a
-   page, so it answers every guard like the page it replaces. */
-const CALCULATOR_FLOATING_SELECTOR = '[data-calculator-scope="floating"]';
-const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_FLOATING_SELECTOR}), [role="alertdialog"]`;
-
-// Native WhatsApp views draw above every app layer, so any visible menu,
-// popup or dialog must hide them instead of being covered. Both calculator
-// presentations count here: a native canvas must never paint over either.
-const APP_OVERLAY_SELECTOR = [
-  WORK_DIALOG_SELECTOR,
-  "[data-calculator-scope]:not([inert])",
-  '[role="menu"]',
-  '[role="listbox"]',
-  '[data-slot="menu-content"]',
-  '[data-slot="popover-content"]',
-  '[data-slot="select-content"]',
-  '[data-slot="combobox-content"]',
-  // An opened docked notification stack reaches below the toolbar row.
-  '.toast-region[data-docked] .toast-stack[data-expanded="true"]',
-].join(", ");
-
-function anyVisible(selector: string) {
-  const first = document.querySelector<HTMLElement>(selector);
-  if (!first) return false;
-  if (
-    !first.hidden &&
-    !first.hasAttribute("inert") &&
-    first.getClientRects().length > 0
-  ) {
-    const style = getComputedStyle(first);
-    if (style.display !== "none" && style.visibility !== "hidden") return true;
-  }
-  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-    if (element === first || element.hidden || element.hasAttribute("inert"))
-      continue;
-    if (element.getClientRects().length === 0) continue;
-    const style = getComputedStyle(element);
-    if (style.display !== "none" && style.visibility !== "hidden") return true;
-  }
-  return false;
-}
-
 export function hasOpenWorkDialog() {
   // Forms, sheets, confirmations and the search surfaces register themselves,
   // so the tabs read the registry instead of sweeping the document for a
   // dialog and measuring it on every tab change and shortcut.
   return hasRegisteredWorkDialog();
-}
-
-/** True while any app overlay is open, including the Calculator page, menus,
- * listboxes and popovers. */
-export function hasOpenOverlay() {
-  return appOverlayOpen();
-}
-
-function appOverlayOpen() {
-  return anyVisible(APP_OVERLAY_SELECTOR);
 }
 
 /** A visible confirmation, a pending or uncertain save, or an open entry
@@ -351,6 +298,17 @@ export function WorkTabBar({
       if (second) cancelAnimationFrame(second);
     };
   }, [freshId]);
+  // A long session opens and closes many tabs, and every closed id would stay
+  // in `knownIds` forever. Once the set outgrows the live tabs, keep only ids
+  // that are still live (or a ghost still on screen), so no live tab ever
+  // replays its opening motion.
+  useEffect(() => {
+    const known = knownIds.current;
+    if (!known || known.size <= tabs.length * 2 + 16) return;
+    const live = new Set(tabs.map((tab) => tab.id));
+    for (const ghost of closingGhosts) live.add(ghost.id);
+    for (const id of known) if (!live.has(id)) known.delete(id);
+  }, [tabs, closingGhosts]);
   const [dropCommitted, setDropCommitted] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1161,6 +1119,50 @@ const WATCHED_ATTRIBUTES = [
   "data-expanded",
 ];
 
+/**
+ * The overlay surfaces without the open-state parts of APP_OVERLAY_SELECTOR.
+ * A mutation record is read after it lands, so an overlay that just closed no
+ * longer matches its open-state selector; its role, slot, calculator scope or
+ * toast region is still matchable. A toast stack is matched on its own so an
+ * expansion toggle is caught in both directions.
+ */
+const OVERLAY_OWNER_SELECTOR = `${APP_OVERLAY_SELECTOR}, [data-calculator-scope], .toast-region, .toast-stack`;
+
+/** An element that is an overlay, sits inside one or holds one. */
+function overlayRelated(element: Element) {
+  return (
+    element.closest(OVERLAY_OWNER_SELECTOR) !== null ||
+    element.querySelector(OVERLAY_OWNER_SELECTOR) !== null
+  );
+}
+
+/**
+ * Whether a mutation batch can change what `appOverlayOpen()` sees. A text
+ * swap cannot, and neither can an attribute edit on an element with no
+ * overlay above it or below it; both still count when they touch one. An
+ * Element added or removed always counts: it can be an overlay itself, or
+ * carry one.
+ */
+function overlayMutations(records: MutationRecord[]) {
+  for (const record of records) {
+    if (record.type === "childList") {
+      for (const node of record.addedNodes)
+        if (node instanceof Element) return true;
+      for (const node of record.removedNodes)
+        if (node instanceof Element) return true;
+      // A text-only change still resizes an overlay with no element child.
+      if (record.target instanceof Element && overlayRelated(record.target))
+        return true;
+      continue;
+    }
+    // The sidebar flag is watched here only as the no-shell-root fallback.
+    if (record.attributeName === "data-sidebar") return true;
+    if (record.target instanceof Element && overlayRelated(record.target))
+      return true;
+  }
+  return false;
+}
+
 /** Every presentation sent to the host carries a larger number than the
  *  last, so a late message never reshows WhatsApp that a newer one hid. */
 let presentationRevision = 0;
@@ -1523,7 +1525,12 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         attributeFilter: ["data-sidebar"],
       });
     }
-    const mutations = new MutationObserver(mutationFrame.schedule);
+    const mutations = new MutationObserver((records) => {
+      // Text swaps and attribute edits on elements with no overlay above or
+      // below them cannot change what appOverlayOpen() sees, so they never
+      // wake the measuring frame.
+      if (overlayMutations(records)) mutationFrame.schedule();
+    });
     mutations.observe(document.body, {
       subtree: true,
       childList: true,

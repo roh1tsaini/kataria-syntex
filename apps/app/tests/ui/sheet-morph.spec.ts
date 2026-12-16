@@ -124,7 +124,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByRole("dialog", { name: "Weight unit" }),
     ).toBeVisible();
-    await expect(sheet.getByText("Current: Kilograms")).toBeVisible();
+    await expect(sheet.getByText(/^Current:/)).toHaveCount(0);
+    await expect(
+      sheet.getByRole("option", { name: "Kilograms", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
     await expect(
       page.locator('[data-slot="field-action-sheet-content"]:visible'),
     ).toHaveCount(0);

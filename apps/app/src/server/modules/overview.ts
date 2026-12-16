@@ -11,9 +11,7 @@ import {
   isNotNull,
   isNull,
   lt,
-  lte,
   ne,
-  notExists,
   or,
   sql,
   type SQL,
@@ -54,6 +52,7 @@ import {
   rawStockCheckSnapshot,
   rawStockEvidence,
 } from "../db/raw-stock-evidence";
+import { rawStockCheck } from "../db/raw-stock-sql";
 import {
   workerArrivals,
   workerReturnOutputs,
@@ -261,36 +260,11 @@ type RawLaneRow = JoinedRawEntry & {
  * The retained physical check for a receipt. The anti-join keeps the newest
  * revision, and the unique revision index makes that at most one row, so the
  * lane reads the same latest observation as the register without a second
- * query per scan batch.
+ * query per scan batch. The join and its predicates are shared with the job
+ * stock probe in `db/raw-stock-sql.ts`.
  */
-const laneCheck = alias(rawStockEvidence, "lane_check");
-const olderLaneCheck = alias(rawStockEvidence, "older_lane_check");
-
-function latestLaneCheck(db: Database) {
-  return and(
-    eq(laneCheck.batchId, batches.id),
-    eq(laneCheck.kind, "physical_check"),
-    notExists(
-      db
-        .select({ id: olderLaneCheck.id })
-        .from(olderLaneCheck)
-        .where(
-          and(
-            eq(olderLaneCheck.batchId, laneCheck.batchId),
-            eq(olderLaneCheck.kind, "physical_check"),
-            gt(olderLaneCheck.stockRevision, laneCheck.stockRevision),
-          ),
-        ),
-    ),
-  );
-}
-
-/** Whole grams, because the shared resolver compares stock in integer grams. */
-const receiptGrams = sql`round(${batches.kg} * 1000)`;
-const allocatedGrams = sql`round(${batches.allocatedKg} * 1000)`;
-/** Check weights live in the evidence document and round to grams the same way. */
-const checkRemainingGrams = sql`round(cast(json_unquote(json_extract(${laneCheck.evidence}, '$.remainingKg')) as decimal(20, 3)) * 1000)`;
-const checkAllocatedGrams = sql`round(cast(json_unquote(json_extract(${laneCheck.evidence}, '$.allocatedKgAtCheck')) as decimal(20, 3)) * 1000)`;
+const laneStock = rawStockCheck("lane_check");
+const laneCheck = laneStock.check;
 
 /**
  * Register order is date, then createdAt, with the id ordering oldest first, so
@@ -364,56 +338,18 @@ function rawLaneRows(db: Database) {
     .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
     .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
     .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
-    .leftJoin(laneCheck, latestLaneCheck(db));
+    .leftJoin(laneCheck, laneStock.latest(db));
 }
 
 /**
  * SQL twin of `resolveBatchRawStockSummary` plus `isRawLaneActionable`, so the
  * count and the page keep exactly the receipts the shared resolver keeps:
- * a check newer than the receipt revision is supplied but invalid; a negative
- * allocation always needs a check; a current check drops the receipt once its
- * remainder is used up and needs a check once the allocation moved past it or a
- * review flag outran the check revision; without a check, a review flag needs a
- * check, an unknown weight stays until someone weighs it, and a negative paper
- * balance needs a check.
+ * anything that needs a check stays, and so does a batch nothing moved out of
+ * whose resolved weight is unknown or positive. Both predicates live in
+ * `db/raw-stock-sql.ts`, shared with the job stock probe.
  */
 function rawLaneActionable() {
-  const allocationDelta = sql`(${allocatedGrams} - ${checkAllocatedGrams})`;
-  const paperBalance = sql`(${receiptGrams} - ${allocatedGrams})`;
-  return or(
-    gt(laneCheck.stockRevision, batches.stockRevision),
-    // Compared in whole grams, exactly as the shared resolver compares it, so a
-    // paper allocation below zero cannot round its way out of needing a check.
-    sql`${allocatedGrams} < 0`,
-    and(
-      lte(laneCheck.stockRevision, batches.stockRevision),
-      or(
-        sql`${allocationDelta} < 0`,
-        sql`${allocationDelta} > ${checkRemainingGrams}`,
-        and(
-          ne(batches.quantityReviewRequired, 0),
-          ne(laneCheck.stockRevision, batches.stockRevision),
-        ),
-        and(
-          eq(batches.allMaterialMoved, 0),
-          sql`${allocationDelta} < ${checkRemainingGrams}`,
-        ),
-      ),
-    ),
-    and(
-      isNull(laneCheck.id),
-      or(
-        ne(batches.quantityReviewRequired, 0),
-        and(isNull(batches.kg), eq(batches.allMaterialMoved, 0)),
-        and(isNotNull(batches.kg), sql`${paperBalance} < 0`),
-        and(
-          isNotNull(batches.kg),
-          eq(batches.allMaterialMoved, 0),
-          sql`${paperBalance} > 0`,
-        ),
-      ),
-    ),
-  );
+  return or(laneStock.requiresCheck, laneStock.available);
 }
 
 /** The latest check the lane joined, parsed the way the register reads it. */
@@ -514,10 +450,10 @@ async function queryRawLane(
     rawStockCheckExists(db),
     and(
       isNotNull(batches.kg),
-      sql`round(${batches.kg} * 1000) < round(${batches.allocatedKg} * 1000)`,
+      sql`${laneStock.figures.receiptGrams} < ${laneStock.figures.allocatedGrams}`,
     ),
     // Whole grams again, so the candidate set matches the resolver's answer.
-    sql`${allocatedGrams} < 0`,
+    sql`${laneStock.figures.allocatedGrams} < 0`,
   );
   const ownerName = sql<string>`coalesce(${ownerCompany.name}, ${ownerParty.name})`;
   const stageText = sql<string>`concat(case when ${batches.quantityReviewRequired} = 1 then 'factory stock check stock before moving held' else 'factory stock available' end, case when ${rawEntries.entryKind} = 'opening_stock' then ' opening stock' else '' end, case when ${rawEntries.creditNoteWithStock} = 1 then ' credit note' else '' end)`;
@@ -587,7 +523,7 @@ async function queryRawLane(
       .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
       .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
       .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
-      .leftJoin(laneCheck, latestLaneCheck(db))
+      .leftJoin(laneCheck, laneStock.latest(db))
       .where(and(matchingCond, actionable)),
     rawLaneRows(db)
       .where(and(matchingCond, actionable, cursorCond))

@@ -144,8 +144,11 @@ mastersRoute.get(
     const params = paramsSchema.safeParse(c.req.param());
     if (!params.success) return apiError(c, "invalid_request");
     const db = getDb(c.env);
-    if (!(await listMasters(db, params.data.kind, params.data.id))[0])
-      return apiError(c, "not_found", 404);
+    const exists =
+      params.data.kind === "party"
+        ? (await listPartyMasters(db, params.data.id))[0]
+        : (await listMasters(db, params.data.kind, params.data.id))[0];
+    if (!exists) return apiError(c, "not_found", 404);
     return c.json({
       versions: await masterHistory(db, params.data.kind, params.data.id),
     });

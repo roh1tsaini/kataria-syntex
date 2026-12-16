@@ -814,8 +814,8 @@ describe("TiDB operation register transactions", () => {
         row: { id: "loc-1", name: "Surat Unit 2" },
       },
       {
-        query: /^select `tags` from `parties`.*for update$/,
-        row: { tags: '["customer"]' },
+        query: /^select .* from `parties`.*for update$/,
+        row: { id: "party-1", tags: '["customer"]' },
       },
       { query: /^select .* from `operation_series_settings`.*for update$/ },
       {

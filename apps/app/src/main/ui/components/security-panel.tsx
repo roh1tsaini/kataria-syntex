@@ -53,7 +53,7 @@ import {
 } from "@/ui/lib/task-stack";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import { useLayerScrollMemory } from "@/ui/lib/work-layers";
-import { hasOpenWorkDialog } from "./work-tabs";
+import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
 import { StaffLoginCodes } from "./staff-login-codes";
 import { ManagementEventsPanel } from "./management-events-panel";
 import { TelegramAdminsPanel } from "./telegram-admins-panel";

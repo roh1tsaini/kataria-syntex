@@ -1609,6 +1609,165 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
+test("a drawer opening under a still pointer never pops a tooltip", async ({
+  page,
+  isMobile,
+}) => {
+  // A hovering window at phone width: a touch phone has no hover label at all,
+  // so only this context can catch the layout-induced one.
+  test.skip(isMobile, "A hovering pointer at phone width");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const menu = page.locator(".mobile-nav-host .mobile-nav-trigger");
+  await expect(menu).toBeVisible();
+  await menu.click();
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+  // The Close circle lands on the Menu circle's exact pixels under a pointer
+  // that never moved: that layout-induced enter may not arm a hover label.
+  await page.waitForTimeout(700);
+  await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+  // A real pointer move over the same circle still opens its label.
+  await page.mouse.move(10, 300);
+  await drawer.locator(".shell-drawer-close").hover();
+  await expect(page.locator(".ui-tooltip")).toHaveText("Close navigation");
+});
+
+test("a drawer opened by a key under a still pointer never pops a tooltip", async ({
+  page,
+  isMobile,
+}) => {
+  // A hovering window at phone width: a touch phone has no hover label at all,
+  // so only this context can catch the layout-induced one.
+  test.skip(isMobile, "A hovering pointer at phone width");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const menu = page.locator(".mobile-nav-host .mobile-nav-trigger");
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  if (!box) throw new Error("Missing menu circle");
+  // Park the pointer on the circle, then open the drawer with the keyboard:
+  // the Close circle lands on the same pixels without the pointer moving.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+  // A real pointer move over the same circle still opens its label.
+  await page.mouse.move(10, 300);
+  await drawer.locator(".shell-drawer-close").hover();
+  await expect(page.locator(".ui-tooltip")).toHaveText("Close navigation");
+});
+
+test("leaving a hovered control keeps another control's visible tooltip", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide sidebar");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  const toggle = page.locator(".shell-sidebar-toggle");
+  const company = page
+    .locator(".shell-sidebar")
+    .getByRole("combobox", { name: /^Company:/ });
+  const tooltip = page.locator(".ui-tooltip");
+  await toggle.hover();
+  await expect(tooltip).toHaveText(/^Close sidebar/);
+  // Keyboard focus moves to the company pill without touching the pointer, so
+  // the toggle's label is replaced while the toggle is still hovered.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(company).toBeFocused();
+  await expect(tooltip).toHaveText(/^Company: .+$/);
+  // Moving off the toggle now must not dismiss the pill's label.
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toHaveText(/^Company: .+$/);
+});
+
+test("a control losing focus keeps another control's pending tooltip", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide sidebar");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  const toggle = page.locator(".shell-sidebar-toggle");
+  const company = page
+    .locator(".shell-sidebar")
+    .getByRole("combobox", { name: /^Company:/ });
+  const tooltip = page.locator(".ui-tooltip");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.focus();
+  await expect(tooltip).toHaveText(/^Close sidebar/);
+  // The hover's delay is still running when the toggle loses focus: that must
+  // not cancel a timer the toggle does not own.
+  await company.hover();
+  await toggle.evaluate((element) => (element as HTMLElement).blur());
+  await expect(tooltip).toHaveText(/^Company: .+$/);
+});
+
+test("a real pointer move still opens a hover tooltip", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A hovering pointer");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  const company = page
+    .locator(".shell-sidebar")
+    .getByRole("combobox", { name: /^Company:/ });
+  await company.hover();
+  await expect(page.locator(".ui-tooltip")).toHaveText(/^Company: .+$/);
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".ui-tooltip")).toHaveCount(0);
+});
+
+test("a focused control's visible tooltip follows its renamed label", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide sidebar");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/raw-material");
+  const toggle = page.locator(".shell-sidebar-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.focus();
+  const tooltip = page.locator(".ui-tooltip");
+  await expect(tooltip).toHaveText(/Close sidebar/);
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // The control is renamed on the same commit, so the visible label may not
+  // keep the old words for even one frame.
+  const text = await tooltip.textContent();
+  expect(text).toContain("Open sidebar");
+  expect(text).not.toContain("Close sidebar");
+});
+
+test("Escape closing Calculator leaves no stale tooltip", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone Calculator");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const trigger = page.locator(".mobile-calculator-trigger");
+  await trigger.focus();
+  const tooltip = page.locator(".ui-tooltip");
+  await expect(tooltip).toHaveText("Calculator");
+  await page.keyboard.press("Enter");
+  const calculator = page.locator(".calculator-page");
+  await expect(calculator).toHaveAttribute("data-state", "open");
+  // The circle is now a way out, and the label already on screen follows it.
+  await expect(tooltip).toHaveText("Close calculator");
+  await page.keyboard.press("Escape");
+  await expect(calculator).toHaveCount(0);
+  // Restoring focus to the circle may name it again, but the way out's own
+  // words may never outlive the page they belonged to.
+  await expect(tooltip).not.toHaveText("Close calculator");
+});
+
 test("wide shell keeps balanced proportions and moves the sidebar without a jump", async ({
   page,
   isMobile,

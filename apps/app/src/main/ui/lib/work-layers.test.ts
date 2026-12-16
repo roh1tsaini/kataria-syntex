@@ -89,6 +89,33 @@ describe("work layer scroll offsets", () => {
     expect(workLayerScrollOffset("/raw-material")).toBeNull();
     expect(workLayerScrollOffset("/challans?task=check:raw-1")).toBeNull();
   });
+
+  test("the store keeps at most 64 layers and evicts the oldest", () => {
+    clearWorkLayerScrollOffsets();
+    for (let index = 0; index < 64; index += 1)
+      rememberWorkLayerScroll(`/layer-${index}`, index);
+    expect(workLayerScrollOffset("/layer-0")).toBe(0);
+
+    // One more layer drops the oldest offset, never the newest.
+    rememberWorkLayerScroll("/layer-64", 64);
+
+    expect(workLayerScrollOffset("/layer-0")).toBeNull();
+    expect(workLayerScrollOffset("/layer-1")).toBe(1);
+    expect(workLayerScrollOffset("/layer-64")).toBe(64);
+  });
+
+  test("remembering an existing layer refreshes its place", () => {
+    clearWorkLayerScrollOffsets();
+    for (let index = 0; index < 64; index += 1)
+      rememberWorkLayerScroll(`/layer-${index}`, index);
+    // The oldest layer is scrolled again: it becomes the newest entry.
+    rememberWorkLayerScroll("/layer-0", 500);
+    rememberWorkLayerScroll("/layer-64", 64);
+
+    expect(workLayerScrollOffset("/layer-0")).toBe(500);
+    expect(workLayerScrollOffset("/layer-1")).toBeNull();
+    expect(workLayerScrollOffset("/layer-64")).toBe(64);
+  });
 });
 
 /**

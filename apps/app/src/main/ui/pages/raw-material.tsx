@@ -112,7 +112,7 @@ import {
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import { useLayerScrollMemory } from "@/ui/lib/work-layers";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
+import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
 import {
   RegisterActions,

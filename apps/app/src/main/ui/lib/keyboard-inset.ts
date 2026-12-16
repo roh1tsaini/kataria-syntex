@@ -19,6 +19,11 @@ export type KeyboardInsetState = {
   animated: boolean;
   /** Bottom of the visible viewport in layout-viewport CSS px (accounts for visualViewport.offsetTop on web and native IME on Android). */
   visibleBottom: number;
+  /** Bottom of the fixed containing block in layout CSS px. */
+  fixedBottom: number;
+  /** True while the soft keyboard is open, even when the layout already
+   *  shrank for it and `inset` reads 0. */
+  keyboardOpen: boolean;
 };
 
 // ── shared store ─────────────────────────────────────────────────────────────
@@ -29,6 +34,8 @@ let state: KeyboardInsetState = {
   inset: 0,
   animated: false,
   visibleBottom: typeof window !== "undefined" ? window.innerHeight : 0,
+  fixedBottom: typeof window !== "undefined" ? window.innerHeight : 0,
+  keyboardOpen: false,
 };
 
 /** Last applied host sample: identical samples never re-run the DOM work. */
@@ -197,8 +204,10 @@ function topClearance(scroller: HTMLElement): number {
 /** Nudges the field's scroller the minimum distance that brings the focused
  *  field clear of the keyboard and the pinned save bar. */
 function revealFocusedField(field: Element | null): void {
-  // No occlusion means nothing to reveal; desktop never scrolls for focus.
-  if (state.inset <= 0 || !field || !isEditableField(field)) return;
+  // A closed keyboard means nothing to reveal; desktop never scrolls for
+  // focus. An open keyboard whose layout already shrank still counts: the
+  // field has to clear the pinned save bar inside the shorter viewport.
+  if (!state.keyboardOpen || !field || !isEditableField(field)) return;
   if (field.closest(FLOATING_ISLAND_SELECTOR)) return;
   if (isFloatingSearchField(field)) return;
   const scroller = findScrollableAncestor(field);
@@ -243,6 +252,8 @@ type RootState = {
   left: number | null;
   /** True for the `data-keyboard-animated` flag, false for its absence. */
   animated: boolean | null;
+  /** True for the `data-keyboard-open` flag, false for its absence. */
+  keyboardOpen: boolean | null;
 };
 
 const NOT_WRITTEN: RootState = {
@@ -252,6 +263,7 @@ const NOT_WRITTEN: RootState = {
   bottom: null,
   left: null,
   animated: null,
+  keyboardOpen: null,
 };
 
 let rootState: RootState = { ...NOT_WRITTEN };
@@ -274,22 +286,55 @@ function scheduleReveal(): void {
   });
 }
 
+export type KeyboardRootEffect = {
+  keyboardOpen: boolean;
+  /** `data-keyboard-open` value: "true" while open, null to remove it. */
+  keyboardAttribute: "true" | null;
+  /** Bottom safe-area override: a number, null to drop it, undefined when
+   *  the host reports native safe areas that stay untouched. */
+  bottomSafeArea: number | null | undefined;
+};
+
+/**
+ * One sample's root effect, kept pure so the open flag and the bottom
+ * safe-area handover are testable without a DOM. The keyboard replaces the
+ * home-indicator strip while it shows, even when the layout already shrank
+ * for it and the inset reads 0.
+ */
+export function keyboardRootEffect(
+  sample: KeyboardInsetSample,
+): KeyboardRootEffect {
+  const keyboardOpen = sample.keyboardOpen ?? sample.inset > 0;
+  return {
+    keyboardOpen,
+    keyboardAttribute: keyboardOpen ? "true" : null,
+    bottomSafeArea: sample.safeInsets ? undefined : keyboardOpen ? 0 : null,
+  };
+}
+
 function applySample(sample: KeyboardInsetSample): void {
+  const effect = keyboardRootEffect(sample);
   if (
     lastSample &&
     lastSample.inset === sample.inset &&
     lastSample.animated === sample.animated &&
     lastSample.visibleBottom === sample.visibleBottom &&
+    lastSample.fixedBottom === sample.fixedBottom &&
+    (lastSample.keyboardOpen ?? lastSample.inset > 0) === effect.keyboardOpen &&
     sameSafeInsets(lastSample.safeInsets, sample.safeInsets)
   ) {
     return;
   }
   lastSample = sample;
   const previousInset = state.inset;
+  const previousVisibleBottom = state.visibleBottom;
+  const previousKeyboardOpen = state.keyboardOpen;
   state = {
     inset: sample.inset,
     animated: sample.animated,
     visibleBottom: sample.visibleBottom,
+    fixedBottom: sample.fixedBottom,
+    keyboardOpen: effect.keyboardOpen,
   };
   const root = document.documentElement;
   const next: RootState = { ...rootState };
@@ -304,6 +349,14 @@ function applySample(sample: KeyboardInsetSample): void {
     if (sample.animated) root.removeAttribute("data-keyboard-animated");
     else root.setAttribute("data-keyboard-animated", "false");
   }
+  if (next.keyboardOpen !== effect.keyboardOpen) {
+    next.keyboardOpen = effect.keyboardOpen;
+    if (effect.keyboardAttribute) {
+      root.setAttribute("data-keyboard-open", effect.keyboardAttribute);
+    } else {
+      root.removeAttribute("data-keyboard-open");
+    }
+  }
   if (sample.safeInsets) {
     for (const [name, value] of [
       ["top", sample.safeInsets.top],
@@ -315,9 +368,7 @@ function applySample(sample: KeyboardInsetSample): void {
       next[name] = value;
       root.style.setProperty(`--safe-area-inset-${name}`, `${value}px`);
     }
-  } else if (sample.inset > 0) {
-    // Web: the keyboard replaces the home-indicator strip as the bottom
-    // edge while it shows.
+  } else if (effect.bottomSafeArea === 0) {
     if (next.bottom !== 0) {
       next.bottom = 0;
       root.style.setProperty("--safe-area-inset-bottom", "0px");
@@ -329,9 +380,17 @@ function applySample(sample: KeyboardInsetSample): void {
   }
   rootState = next;
   emit();
-  // A growing keyboard progressively covers the field focus just moved to.
-  if (sample.inset > previousInset) scheduleReveal();
-  else if (sample.inset <= 0) cancelReveal();
+  // A growing keyboard, a newly opened one, or a keyboard moving further up
+  // all progressively cover the field focus just moved to.
+  if (
+    sample.inset > previousInset ||
+    (effect.keyboardOpen && !previousKeyboardOpen) ||
+    (effect.keyboardOpen && sample.visibleBottom < previousVisibleBottom)
+  ) {
+    scheduleReveal();
+  } else if (!effect.keyboardOpen) {
+    cancelReveal();
+  }
 }
 
 /** Subscribes once and wires the shared keyboard state into the document: the
@@ -352,6 +411,7 @@ export function initKeyboardInset(): () => void {
     const style = document.documentElement.style;
     style.removeProperty("--keyboard-inset");
     document.documentElement.removeAttribute("data-keyboard-animated");
+    document.documentElement.removeAttribute("data-keyboard-open");
     style.removeProperty("--safe-area-inset-top");
     style.removeProperty("--safe-area-inset-right");
     style.removeProperty("--safe-area-inset-bottom");

@@ -9,6 +9,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
+import { usePageHeading } from "@/ui/components/page-heading";
 import { PageLayout } from "@/ui/components/page-layout";
 // Shares the crash fallback's centred stage and entrance.
 import "@/ui/components/error-boundary.css";
@@ -19,6 +20,9 @@ import "@/ui/components/error-boundary.css";
  * state rather than a second signed-out page.
  */
 export function NotFoundPage() {
+  // The 404 is a page like any other, so its title joins the phone's scrolled
+  // title pill instead of leaving the header naming the page before it.
+  const headingRef = usePageHeading("Page not found");
   return (
     <PageLayout width="compact" className="page-empty-stage">
       <Empty>
@@ -26,7 +30,11 @@ export function NotFoundPage() {
           <FileQuestionMark aria-hidden />
         </EmptyMedia>
         <EmptyHeader>
-          <EmptyTitle level={1} className="text-(length:--text-page)">
+          <EmptyTitle
+            ref={headingRef}
+            level={1}
+            className="text-(length:--text-page)"
+          >
             Page not found
           </EmptyTitle>
           <EmptyDescription>

@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import {
   type LocalRect,
   relativeLocalRect,
+  releaseSlide,
   retainLocalRect,
   SLIDING_CHOICE_REST_TRANSFORM,
   slidingTransform,
@@ -191,7 +192,11 @@ test("the slide is held at its first frame and started one frame later", () => {
     /animation\.pause\(\);\s*\n\s*animation\.currentTime = 0;/,
   );
   expect(source).toMatch(
-    /group\.playFrame = requestAnimationFrame\(\(\) => \{\s*\n\s*group\.playFrame = 0;\s*\n\s*if \(group\.animation === animation\) animation\.play\(\);/,
+    /const frame = requestAnimationFrame\(\(\) => \{\s*\n\s*group\.playFrame = 0;\s*\n\s*if \(group\.animation === animation\) animation\.play\(\);/,
+  );
+  expect(source).toContain("group.playFrame = frame;");
+  expect(source).toContain(
+    "return () => releaseSlide(group, frame, animation);",
   );
 });
 
@@ -206,6 +211,91 @@ test("pending play frames are cancelled with the slide they belong to", () => {
   expect(source).toContain(
     "if (group.animation === animation) group.animation = null;",
   );
+});
+
+/** Runs `check` with a recording `cancelAnimationFrame`, then restores it. */
+function withCancelledFrames(check: (cancelled: number[]) => void) {
+  const cancelled: number[] = [];
+  const original = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "cancelAnimationFrame",
+  );
+  Object.defineProperty(globalThis, "cancelAnimationFrame", {
+    value: (id: number) => cancelled.push(id),
+    configurable: true,
+  });
+  try {
+    check(cancelled);
+  } finally {
+    if (original)
+      Object.defineProperty(globalThis, "cancelAnimationFrame", original);
+    else Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
+  }
+}
+
+function fakeAnimation(name: string, cancelled: string[]) {
+  return { cancel: () => cancelled.push(name) } as unknown as Animation;
+}
+
+type SlideHandle = { playFrame: number; animation: Animation | null };
+
+test("an unmount releases its own pending frame and animation", () => {
+  withCancelledFrames((cancelledFrames) => {
+    const cancelledAnimations: string[] = [];
+    const slide = fakeAnimation("slide", cancelledAnimations);
+    const group: SlideHandle = { playFrame: 11, animation: slide };
+
+    releaseSlide(group, 11, slide);
+
+    expect(cancelledFrames).toEqual([11]);
+    expect(cancelledAnimations).toEqual(["slide"]);
+    expect(group.playFrame).toBe(0);
+    expect(group.animation).toBeNull();
+  });
+});
+
+test("a stale cleanup never kills the next choice's slide", () => {
+  withCancelledFrames((cancelledFrames) => {
+    const cancelledAnimations: string[] = [];
+    const first = fakeAnimation("first", cancelledAnimations);
+    const second = fakeAnimation("second", cancelledAnimations);
+    const group: SlideHandle = { playFrame: 0, animation: null };
+    // Choice A starts its slide.
+    group.playFrame = 11;
+    group.animation = first;
+    // Choice B takes over before A's cleanup runs.
+    group.playFrame = 22;
+    group.animation = second;
+
+    // A unmounts: its cleanup must leave B's frame and animation alone.
+    releaseSlide(group, 11, first);
+    expect(cancelledFrames).toEqual([]);
+    expect(cancelledAnimations).toEqual([]);
+    expect(group.playFrame).toBe(22);
+    expect(group.animation).toBe(second);
+
+    // B unmounts: now both are released.
+    releaseSlide(group, 22, second);
+    expect(cancelledFrames).toEqual([22]);
+    expect(cancelledAnimations).toEqual(["second"]);
+    expect(group.playFrame).toBe(0);
+    expect(group.animation).toBeNull();
+  });
+});
+
+test("a frame that already played is not cancelled again, but its slide is", () => {
+  withCancelledFrames((cancelledFrames) => {
+    const cancelledAnimations: string[] = [];
+    const slide = fakeAnimation("slide", cancelledAnimations);
+    // The play callback ran, so the group no longer holds this frame id.
+    const group: SlideHandle = { playFrame: 0, animation: slide };
+
+    releaseSlide(group, 11, slide);
+
+    expect(cancelledFrames).toEqual([]);
+    expect(cancelledAnimations).toEqual(["slide"]);
+    expect(group.animation).toBeNull();
+  });
 });
 
 test("measurement, not the viewport delta, feeds the transform", () => {

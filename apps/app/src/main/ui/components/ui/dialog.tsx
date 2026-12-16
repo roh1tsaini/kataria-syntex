@@ -12,10 +12,7 @@ import {
 import { sheetScrim, sheetSurface } from "./sheet-motion";
 
 import { CloseButton } from "@/ui/components/icon-button";
-import {
-  SheetDismissContext,
-  SheetTopBar,
-} from "@/ui/components/ui/sheet-top-bar";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 
 /** Closes the choice shown inside an open phone form island, if any. */
@@ -110,12 +107,6 @@ function DialogContent({
   // document for `role="dialog"` on every key press.
   const registerDialog = useDialogRef();
   const popupNode = React.useRef<HTMLDivElement | null>(null);
-  // The top bar's downward drag closes the island through this part, so the
-  // gesture leaves by exactly the path its own X and Escape take.
-  const dismissNode = React.useRef<HTMLButtonElement | null>(null);
-  const dismiss = React.useCallback(() => {
-    dismissNode.current?.click();
-  }, []);
   const popupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       popupNode.current = node;
@@ -181,79 +172,61 @@ function DialogContent({
         )}
         {...props}
       >
-        <SheetDismissContext.Provider value={sheet ? dismiss : null}>
-          <SheetHostContext.Provider value={sheet ? context : null}>
-            {presentation === "dialog" ? (
-              // A plain dialog pins its Close circle: the popup itself never
-              // scrolls, only this body does, so the circle cannot ride out of
-              // sight on a long dialog.
-              <div data-slot="dialog-body" className="ui-dialog-body">
-                {children}
-              </div>
-            ) : (
-              children
-            )}
-            {/* The in-card Scan weight bar: empty (and so invisible) until the
-                weight input portals its pill in, and hidden while a nested
-                choice fills the island. */}
-            {presentation === "form" && (
-              <div className="sheet-scan-slot" data-slot="sheet-scan-slot" />
-            )}
-            {showCloseButton && (
-              <DialogPrimitive.Close
-                data-slot="dialog-close"
-                render={
-                  <CloseButton
-                    className={cn(
-                      "absolute top-(--overlay-padding)",
-                      // A phone island dismisses from its top left, where the
-                      // X, title and action bar reads from.
-                      sheet
-                        ? "left-(--overlay-padding)"
-                        : "right-(--overlay-padding)",
-                    )}
-                  />
-                }
-              />
-            )}
-            {sheet && (
-              <div
-                className="ui-form-sheet-choice"
-                data-slot="form-sheet-choice"
-                hidden={!choice}
-              >
-                <SheetTopBar
-                  titleId={choiceTitleId}
-                  title={choice?.title ?? ""}
-                  hint={
-                    choice?.selectedLabel !== undefined
-                      ? `Current: ${choice.selectedLabel}`
-                      : undefined
-                  }
-                  back={{
-                    label: "Back to form",
-                    onClick: () => choice?.close(),
-                    chevron: true,
-                  }}
+        <SheetHostContext.Provider value={sheet ? context : null}>
+          {presentation === "dialog" ? (
+            // A plain dialog pins its Close circle: the popup itself never
+            // scrolls, only this body does, so the circle cannot ride out of
+            // sight on a long dialog.
+            <div data-slot="dialog-body" className="ui-dialog-body">
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+          {/* The in-card Scan weight bar: empty (and so invisible) until the
+              weight input portals its pill in, and hidden while a nested
+              choice fills the island. */}
+          {presentation === "form" && (
+            <div className="sheet-scan-slot" data-slot="sheet-scan-slot" />
+          )}
+          {showCloseButton && (
+            <DialogPrimitive.Close
+              data-slot="dialog-close"
+              render={
+                <CloseButton
+                  className={cn(
+                    "absolute top-(--overlay-padding)",
+                    // A phone island dismisses from its top left, where the
+                    // X, title and action bar reads from.
+                    sheet
+                      ? "left-(--overlay-padding)"
+                      : "right-(--overlay-padding)",
+                  )}
                 />
-                <div className="ui-form-sheet-choice-scroll">
-                  <div ref={slot} />
-                </div>
-              </div>
-            )}
-            {sheet && (
-              // The drag band's dismissal leaves through the island's own
-              // close part, so focus return and the exit path stay Base UI's.
-              <DialogPrimitive.Close
-                ref={dismissNode}
-                data-slot="dialog-dismiss"
-                hidden
-                tabIndex={-1}
-                aria-hidden="true"
+              }
+            />
+          )}
+          {sheet && (
+            <div
+              className="ui-form-sheet-choice"
+              data-slot="form-sheet-choice"
+              hidden={!choice}
+            >
+              <SheetTopBar
+                titleId={choiceTitleId}
+                title={choice?.title ?? ""}
+                back={{
+                  label: "Back to form",
+                  onClick: () => choice?.close(),
+                  chevron: true,
+                }}
               />
-            )}
-          </SheetHostContext.Provider>
-        </SheetDismissContext.Provider>
+              <div className="ui-form-sheet-choice-scroll">
+                <div ref={slot} />
+              </div>
+            </div>
+          )}
+        </SheetHostContext.Provider>
       </DialogPrimitive.Popup>
     </DialogPortal>
   );

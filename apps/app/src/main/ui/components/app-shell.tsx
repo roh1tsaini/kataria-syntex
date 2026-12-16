@@ -12,6 +12,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -64,6 +65,10 @@ import { Button } from "@/ui/components/ui/button";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
+import {
+  getKeyboardInsetState,
+  subscribeKeyboardInsetState,
+} from "@/ui/lib/keyboard-inset";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
@@ -336,7 +341,12 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     subscribePendingSave,
     hasPendingSave,
   );
-  const hasTask = new URLSearchParams(location.search).has(TASK_PARAM);
+  // Shared by every render of this shell: a drawer or calculator repaint must
+  // not allocate a fresh URLSearchParams for the same address.
+  const hasTask = useMemo(
+    () => new URLSearchParams(location.search).has(TASK_PARAM),
+    [location.search],
+  );
   // Keep the route mounted while its fields and controls reflow at the
   // breakpoint: the hold freezes the last settled form factor instead of
   // writing state during render, which re-rendered the whole shell twice for
@@ -936,16 +946,29 @@ function visibleWorkPageActions(
 /** How close to the bottom edge a docked action bar has to sit. */
 const WORK_ACTIONS_PINNED_SLACK = 8;
 
+/** True when the page column holds a register, receipt cards or their loading
+ *  frame: the three shapes that need the floating action's clearance. */
+function hasRegisterContent(container: HTMLElement | null): boolean {
+  return (
+    container?.querySelector(
+      ".register-board, .receipt-cards, .register-loading",
+    ) !== null
+  );
+}
+
 /**
- * Mirrors the visible phone page's sticky action bar onto `.app-shell-col` and
- * the shell root: one attribute says a bar is on screen, and one says whether it
- * is really docked at the bottom edge, which is what makes it collide with the
- * floating Search circle. It lives in its own component, so a work page's
- * navigation never re-renders `Shell`, and it replaces the ancestor
- * `:has(.work-page-actions)` selectors that `shell.css` used to answer with.
+ * Mirrors the visible page's sticky action bar onto the shell: on phone, one
+ * attribute on `.app-shell-col` and the shell root says a bar is on screen, and
+ * one says whether it is really docked at the bottom edge, which is what makes
+ * it collide with the floating Search circle; on wide without tabs, the page
+ * scroller itself carries the attribute its scroll padding reads. It lives in
+ * its own component, so a work page's navigation never re-renders `Shell`, and
+ * it replaces the ancestor `:has(.work-page-actions)` selectors that `shell.css`
+ * used to answer with.
  */
 function PhoneWorkActionsSync({
   phone,
+  tabbed,
   rootRef,
   pageRef,
   scrollRef,
@@ -953,6 +976,7 @@ function PhoneWorkActionsSync({
   companySwitches,
 }: {
   phone: boolean;
+  tabbed: boolean;
   rootRef: RefObject<HTMLDivElement | null>;
   pageRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -965,11 +989,25 @@ function PhoneWorkActionsSync({
     const root = rootRef.current;
     const column = pageRef.current;
     const container = scrollRef.current;
-    if (!phone || !root || !column || !container) return;
+    if (!root || !column || !container) return;
     const bar = visibleWorkPageActions(container);
-    setBoolAttr(column, "data-work-actions", bar !== null);
-    setBoolAttr(root, "data-work-actions", bar !== null);
-  }, [phone, rootRef, deferredHref, companySwitches, pageRef, scrollRef]);
+    if (phone) {
+      setBoolAttr(column, "data-work-actions", bar !== null);
+      setBoolAttr(root, "data-work-actions", bar !== null);
+      setBoolAttr(column, "data-register", hasRegisterContent(container));
+    } else if (!tabbed) {
+      // Wide without tabs: `.shell-scroll` itself reserves the bar's room.
+      setBoolAttr(container, "data-work-actions", bar !== null);
+    }
+  }, [
+    phone,
+    tabbed,
+    rootRef,
+    deferredHref,
+    companySwitches,
+    pageRef,
+    scrollRef,
+  ]);
 
   // Attach observers in an effect after mount commit: when AppShell boots
   // behind an outer Suspense boundary, DOM refs may still be unset during the
@@ -978,41 +1016,37 @@ function PhoneWorkActionsSync({
     const root = rootRef.current;
     const column = pageRef.current;
     const container = scrollRef.current;
-    if (!phone || !root || !column || !container) {
-      if (column) {
-        delete column.dataset.workActions;
-        delete column.dataset.workActionsPinned;
-      }
-      if (root) {
-        delete root.dataset.workActions;
-        delete root.dataset.workActionsPinned;
-      }
-      return;
-    }
+    if (!root || !column || !container) return;
     let bar: HTMLElement | null = null;
     // One rect read per coalesced frame, and only while a bar exists: the bar
     // is sticky, so its own edge is the answer for both the docked state and
-    // the bottom padding the page reserves for it.
-    const syncPinned = () => {
+    // the bottom padding the page reserves for it. The keyboard's visible edge
+    // comes from the shared store, because a keyboard that resized the layout
+    // keeps `--keyboard-inset` at 0 while moving the visible bottom up.
+    const pinnedFrame = createLayoutFrame(() => {
       const pinned =
         bar !== null &&
         bar.getBoundingClientRect().bottom >=
-          window.innerHeight - WORK_ACTIONS_PINNED_SLACK;
+          getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK;
       setBoolAttr(column, "data-work-actions-pinned", pinned);
       // The floating Search circle is a sibling of the page column, so the one
       // attribute it answers to is written on the shell root instead of an
       // ancestor `:has()` scan.
       setBoolAttr(root, "data-work-actions-pinned", pinned);
-    };
-    const pinnedFrame = createLayoutFrame(syncPinned);
+    });
     const sync = () => {
       bar = visibleWorkPageActions(container);
-      setBoolAttr(column, "data-work-actions", bar !== null);
-      // The Search circle and the floating action are siblings of the page
-      // column, so the one attribute they answer to is written on the shell
-      // root as well, and no ancestor `:has()` scan is needed.
-      setBoolAttr(root, "data-work-actions", bar !== null);
-      pinnedFrame.schedule();
+      if (phone) {
+        setBoolAttr(column, "data-work-actions", bar !== null);
+        // The Search circle and the floating action are siblings of the page
+        // column, so the one attribute they answer to is written on the shell
+        // root as well, and no ancestor `:has()` scan is needed.
+        setBoolAttr(root, "data-work-actions", bar !== null);
+        setBoolAttr(column, "data-register", hasRegisterContent(container));
+        pinnedFrame.schedule();
+      } else if (!tabbed) {
+        setBoolAttr(container, "data-work-actions", bar !== null);
+      }
     };
     sync();
     // A work page can reveal its action bar once async record data loads,
@@ -1025,19 +1059,39 @@ function PhoneWorkActionsSync({
     if (stage && stage !== main) resize.observe(stage);
     // The docked state moves with the scroll, so it is sampled through the
     // shared layout frame instead of inside the scroll event.
-    container.addEventListener("scroll", pinnedFrame.schedule, {
-      passive: true,
-    });
+    if (phone) {
+      container.addEventListener("scroll", pinnedFrame.schedule, {
+        passive: true,
+      });
+    }
+    // The keyboard moves the visible bottom without a scroll or a resize of
+    // the page column, so the pinned check follows the shared store too.
+    const unsubscribeKeyboard = phone
+      ? subscribeKeyboardInsetState(pinnedFrame.schedule)
+      : null;
     return () => {
       resize.disconnect();
       container.removeEventListener("scroll", pinnedFrame.schedule);
       pinnedFrame.cancel();
-      delete column.dataset.workActions;
-      delete column.dataset.workActionsPinned;
-      delete root.dataset.workActions;
-      delete root.dataset.workActionsPinned;
+      unsubscribeKeyboard?.();
+      if (phone) {
+        delete column.dataset.workActions;
+        delete column.dataset.workActionsPinned;
+        delete column.dataset.register;
+        delete root.dataset.workActions;
+        delete root.dataset.workActionsPinned;
+      }
+      delete container.dataset.workActions;
     };
-  }, [phone, rootRef, deferredHref, companySwitches, pageRef, scrollRef]);
+  }, [
+    phone,
+    tabbed,
+    rootRef,
+    deferredHref,
+    companySwitches,
+    pageRef,
+    scrollRef,
+  ]);
   return null;
 }
 
@@ -1308,7 +1362,12 @@ function Shell({
     }
   });
   const settingsWide = !phone && location.pathname === "/settings";
-  const params = new URLSearchParams(location.search);
+  // One parse per address: the shell re-renders for the drawer, the calculator
+  // and the sidebar, and none of those may allocate it again.
+  const params = useMemo(
+    () => new URLSearchParams(location.search),
+    [location.search],
+  );
   const settingsTask =
     settingsWide &&
     user?.role === "super_admin" &&
@@ -1349,6 +1408,10 @@ function Shell({
     (settingsWide ||
       whatsAppRoute ||
       Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
+  // The top bar is the only direct-child header of the page column, so the
+  // column states its presence and `shell.css` reads that instead of a
+  // `:has(> .shell-topbar)` on every frame child change.
+  const hasTopbar = !phone && (tabbed || desktopWindow() !== null);
   // One flag answers both halves of the wide bar: the document attribute its
   // tokens key off, and the bar's own tabbed modifier. Phone layouts have no
   // work tabs, so this reads exactly the condition the `.shell-topbar-tabbed`
@@ -2067,6 +2130,7 @@ function Shell({
               <Drawer.Indent
                 ref={pageRef}
                 className="app-shell-col"
+                data-topbar={hasTopbar ? "true" : undefined}
                 render={renderIndent}
                 onClickCapture={(event) => {
                   if (!event.currentTarget.hasAttribute("data-active")) return;
@@ -2148,6 +2212,7 @@ function Shell({
                 />
                 <PhoneWorkActionsSync
                   phone={phone}
+                  tabbed={tabbed}
                   rootRef={rootRef}
                   pageRef={pageRef}
                   scrollRef={scrollRef}
@@ -2162,7 +2227,7 @@ function Shell({
                 <WorkspaceRegion key={workspaceKey} enabled={tabbed}>
                   {(workTabs) => (
                     <>
-                      {!phone && (tabbed || desktopWindow()) && (
+                      {hasTopbar && (
                         <header
                           className={cn(
                             "shell-topbar",

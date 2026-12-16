@@ -1651,15 +1651,8 @@
   background: var(--popover);
   box-shadow: inset 0 calc(-1 * var(--border-w)) 0 0 var(--border);
   /* A morph moves the island, not the bar's own row, so its layout is
-     contained. The drag band's `touch-action` is phone-only, and lives with
-     the rest of the sheet motion in sheet-motion.css. */
+     contained. */
   contain: layout style;
-}
-
-/* The grabber is phone-only: it says the bar can be pulled down. Wide popups
-   are centered dialogs with no such gesture. */
-.sheet-top-bar-grabber {
-  display: none;
 }
 
 .sheet-top-bar-title {

@@ -875,9 +875,16 @@ function createWindow(): void {
   mainWindow = win;
   win.on("maximize", () => win.webContents.send("kc:win:maximized", true));
   win.on("unmaximize", () => win.webContents.send("kc:win:maximized", false));
+  // The warm guest starts one second after the first frame; a window closed
+  // inside that second must not leave the timer (and its later load) behind.
+  let warmGuestTimer: ReturnType<typeof setTimeout> | null = null;
   // A destroyed window must not linger as `mainWindow`: every window-control
   // IPC and second-instance focus would then throw "Object has been destroyed".
   win.on("closed", () => {
+    if (warmGuestTimer !== null) {
+      clearTimeout(warmGuestTimer);
+      warmGuestTimer = null;
+    }
     if (mainWindow === win) mainWindow = null;
     wa?.closeWhatsApp();
   });
@@ -933,7 +940,8 @@ function createWindow(): void {
 
   win.once("ready-to-show", () => {
     win.show();
-    setTimeout(() => {
+    warmGuestTimer = setTimeout(() => {
+      warmGuestTimer = null;
       void loadWhatsApp().then(
         (mod) => mod.preloadWhatsApp(),
         (error: unknown) => console.error("whatsapp_load_failed", error),

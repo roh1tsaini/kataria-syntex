@@ -750,6 +750,125 @@ test("phone heading morph tracks slow scrolling without lagging or snapping", as
   expect(metrics.stillDocked).toBe(false);
 });
 
+test("phone heading copy starts at the heading's exact width, never truncated", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone scrolling title");
+  for (const item of [
+    { width: 390, scale: "1", nowrap: false, tracking: null },
+    // A single-line heading wider than the pill: wide tracking stands in for a
+    // long unbreakable title, the case the copy used to clip.
+    { width: 320, scale: "1.5", nowrap: true, tracking: "0.4em" },
+  ]) {
+    await page.setViewportSize({ width: item.width, height: 700 });
+    await page.goto("/raw-material");
+    await expect(pageSearchCircle(page)).toBeVisible();
+    await page.evaluate(({ scale, nowrap, tracking }) => {
+      document.documentElement.style.setProperty("--text-scale", scale);
+      const heading = document.querySelector<HTMLElement>(
+        ".shell-scroll .page-title",
+      );
+      if (heading && nowrap) heading.style.whiteSpace = "nowrap";
+      if (heading && tracking) heading.style.letterSpacing = tracking;
+      // Guarantee scroll room regardless of sample-data length.
+      const spacer = document.createElement("div");
+      spacer.style.height = "1600px";
+      document.querySelector(".shell-main")?.append(spacer);
+    }, item);
+    const reading = await page.evaluate(async () => {
+      const scroll = document.querySelector<HTMLElement>(".shell-scroll");
+      const heading = document.querySelector<HTMLElement>(
+        ".shell-scroll .page-title",
+      );
+      if (!scroll || !heading)
+        throw new Error("Missing phone heading geometry");
+      scroll.scrollTop = 0;
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      const line = Array.from(range.getClientRects()).find(
+        (rect) => rect.width > 0 && rect.height > 0,
+      );
+      let sample: {
+        ghostFont: number;
+        headingFont: number;
+        headingWidth: number;
+        clientWidth: number;
+        scrollWidth: number;
+      } | null = null;
+      for (let y = 0; y <= 220 && !sample; y += 2) {
+        scroll.scrollTop = y;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        const ghost = document.querySelector<HTMLElement>(
+          ".shell-page-topic-morph-ghost",
+        );
+        if (!ghost) continue;
+        // Freeze the flight on its very first frame, so this reads the launch
+        // width instead of wherever a slow frame happened to catch it.
+        const animations = ghost.getAnimations();
+        for (const animation of animations) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        sample = {
+          ghostFont: Number.parseFloat(getComputedStyle(ghost).fontSize),
+          headingFont: Number.parseFloat(getComputedStyle(heading).fontSize),
+          headingWidth: line?.width ?? 0,
+          clientWidth: ghost.clientWidth,
+          scrollWidth: ghost.scrollWidth,
+        };
+        for (const animation of animations) animation.play();
+      }
+      return sample;
+    });
+    expect(reading, `a flight launched at ${item.width}px`).not.toBeNull();
+    if (!reading) continue;
+    expect(
+      reading.scrollWidth,
+      `the copy is never clipped at ${item.width}px`,
+    ).toBeLessThanOrEqual(reading.clientWidth + 1);
+    // The ghost's own layout at its scaled font is the heading's own width at
+    // that font, so the launch has no width pop in either direction.
+    const expected =
+      reading.headingWidth * (reading.ghostFont / reading.headingFont);
+    expect(
+      Math.abs(reading.clientWidth - expected),
+      `the copy matches the heading at ${item.width}px`,
+    ).toBeLessThanOrEqual(2);
+  }
+});
+
+test("phone: the 404 title joins the scrolled title pill", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone scrolling title");
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto("/whatsapp-tab");
+  await expect(
+    page.getByRole("heading", { name: "Page not found", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--text-scale", "1.5");
+    const spacer = document.createElement("div");
+    spacer.style.height = "1400px";
+    document.querySelector(".shell-main")?.append(spacer);
+  });
+  const topic = page.locator(".mobile-shell-header .shell-page-topic");
+  await expect
+    .poll(async () => {
+      await page.locator(".shell-scroll").evaluate((element) => {
+        element.scrollTop = 400;
+      });
+      return topic.getAttribute("data-visible");
+    })
+    .toBe("true");
+  await expect(topic).toHaveText("Page not found");
+});
+
 /**
  * A phone page action belongs to the page header: its box sits inside the
  * header's own height, on the content's trailing edge, and the region under

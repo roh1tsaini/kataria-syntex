@@ -123,6 +123,29 @@ function stopSlide(group: IndicatorState) {
   group.animation = null;
 }
 
+/**
+ * Undoes one effect run's own scheduling, and only that run's: the group may
+ * already be playing another choice's slide, whose frame and animation must
+ * keep running. Scoping by identity makes a cleanup safe whatever order React
+ * runs it in.
+ *
+ * Exported for its unit test, which drives it with fake frames.
+ */
+export function releaseSlide(
+  group: { playFrame: number; animation: Animation | null },
+  frame: number,
+  animation: Animation,
+) {
+  if (group.playFrame === frame) {
+    cancelAnimationFrame(frame);
+    group.playFrame = 0;
+  }
+  if (group.animation === animation) {
+    group.animation = null;
+    animation.cancel();
+  }
+}
+
 /** Re-reads the pill's local box while it is attached and laid out. */
 function refreshRect(group: IndicatorState) {
   const { container, element } = group;
@@ -256,10 +279,14 @@ export function SlidingChoiceIndicator({
     animation.oncancel = () => {
       if (group.animation === animation) group.animation = null;
     };
-    group.playFrame = requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       group.playFrame = 0;
       if (group.animation === animation) animation.play();
     });
+    group.playFrame = frame;
+    // Unmounting (or leaving this choice) drops this run's pending play frame
+    // and animation instead of leaving them to fire on a detached pill.
+    return () => releaseSlide(group, frame, animation);
   }, [active, reduced, state]);
   if (!active) return null;
   return (

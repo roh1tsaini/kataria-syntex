@@ -1,6 +1,7 @@
 import { BackButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton } from "@/ui/components/motion";
+import { usePageHeading } from "@/ui/components/page-heading";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
@@ -57,6 +58,9 @@ export function WorkLayerSkeleton({
   /** Real static Back button label when known (defaults to "Back"). */
   backLabel?: string;
 }) {
+  // The placeholder heading is the loaded page's heading, so the phone title
+  // pill names this layer exactly as it will once the record arrives.
+  const headingRef = usePageHeading(title ?? "");
   return (
     <PageLayout width={width} className="work-page" role="status">
       <span className="sr-only">Loading page…</span>
@@ -67,7 +71,9 @@ export function WorkLayerSkeleton({
         <div className="page-header" aria-hidden>
           <div className="page-header-main">
             {title ? (
-              <h1 className="page-title">{title}</h1>
+              <h1 ref={headingRef} className="page-title">
+                {title}
+              </h1>
             ) : (
               <Skeleton className="h-9 w-56 max-w-full" />
             )}

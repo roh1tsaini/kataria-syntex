@@ -507,12 +507,14 @@ describe("Color program write locks", () => {
     });
 
     expect(response.status).toBe(200);
-    const lockedParties = queries
-      .filter((query) =>
-        /^select `tags` from `parties`.*for update$/i.test(query),
-      )
-      .map((query) => /'([^']+)'/.exec(query)?.[1] ?? "");
-    expect(lockedParties).toEqual(["party-2", "party-3", "worker-2"]);
+    // One locking read in ascending id order, whatever each party's role.
+    const locks = queries.filter((query) =>
+      /^select .* from `parties`.*for update$/i.test(query),
+    );
+    expect(locks).toHaveLength(1);
+    expect(
+      [...(locks[0]?.matchAll(/'([^']+)'/g) ?? [])].map((m) => m[1]),
+    ).toEqual(["party-2", "party-3", "worker-2"]);
   });
 });
 

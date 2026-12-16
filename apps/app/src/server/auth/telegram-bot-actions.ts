@@ -130,8 +130,11 @@ export async function botAssignRole(
   staffReference: string,
   roleReference: string,
 ): Promise<void> {
-  const person = await botStaff(context, staffReference);
-  const role = await roleByReference(context, roleReference);
+  // The staff lookup and the role list are independent reads.
+  const [person, role] = await Promise.all([
+    botStaff(context, staffReference),
+    roleByReference(context, roleReference),
+  ]);
   await botPropose(
     context,
     staffUpdateAction(person.id, { workRoleId: role.id }),

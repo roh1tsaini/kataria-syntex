@@ -1105,7 +1105,9 @@
       backdrop-filter: var(--navigation-control-backdrop-filter);
     }
   }
-  .shell-scroll:has(.work-page-actions) {
+  .shell-scroll[data-work-actions="true"],
+  .shell-tab-pane.shell-scroll,
+  .settings-task-workspace.shell-scroll {
     scroll-padding-bottom: calc(
       var(--control-h) * 2 + var(--space-grid) * 3 + var(--border-w)
     );
@@ -2037,8 +2039,8 @@
   .app-shell-col > .shell-workspace {
     overflow: clip;
   }
-  .app-shell-col:not(:has(> .shell-topbar)) > .shell-workspace,
-  .app-shell-col:not(:has(> .shell-topbar)) > .shell-scroll {
+  .app-shell-col:not([data-topbar="true"]) > .shell-workspace,
+  .app-shell-col:not([data-topbar="true"]) > .shell-scroll {
     margin-top: var(--shell-frame-inset);
   }
   .shell-search-trigger {
@@ -2449,10 +2451,17 @@
   }
   .mobile-shell-header .shell-page-topic-label {
     display: block;
+    grid-area: 1 / 1;
+    min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* The leaving copy of a crossfade shares the one grid cell with the incoming
+     label, so the pill keeps its steady shell while only the words change. */
+  .mobile-shell-header .shell-page-topic-label-leaving {
+    pointer-events: none;
   }
   /* While the copy is in the air the pill's own label waits for it, so the
      title never paints twice; the pill keeps its frosted fill throughout. */
@@ -2461,14 +2470,19 @@
   }
   /* The real heading hides while the pill stands in for it, so the title never
      appears twice behind the frosted Menu circle. `page-heading.tsx` states the
-     same dock on the header it belongs to, which takes the description with it:
-     a stray line of muted copy would otherwise hang under the frosted pill. */
+     same dock on the header it belongs to, which fades the secondary content
+     with it. The heading itself stays instant in both directions: on a
+     single-line undock the copy lands on `<h1>` and disappears on the same
+     frame, so a fading `<h1>` would blink invisible after it. */
   .page-title[data-heading-docked="true"] {
     opacity: 0;
   }
-  .page-header[data-heading-docked="true"] {
-    opacity: 0;
+  .page-header :is(.page-description, .page-header-action) {
     transition: opacity var(--duration-morph-open) var(--ease-surface);
+  }
+  .page-header[data-heading-docked="true"]
+    :is(.page-description, .page-header-action) {
+    opacity: 0;
   }
   .shell-scroll {
     border-radius: inherit;
@@ -2500,13 +2514,12 @@
   /* Keep the last row clear of the floating action. The action portals into a
      slot that follows the page column, so no sibling selector can reach the
      page from it: the shell states the action's presence on the column as
-     `data-page-action`, beside the `data-work-` attributes it already writes,
-     and this rule reads that. The loading placeholder holds the same clearance,
-     so the scroll extent never jumps when data arrives. */
+     `data-page-action`, and a register's own presence as `data-register`,
+     beside the `data-work-` attributes it already writes, and this rule reads
+     those. The loading placeholder holds the same clearance, so the scroll
+     extent never jumps when data arrives. */
   .app-shell-col[data-page-action="true"] > .shell-scroll > .shell-main,
-  .shell-main:has(.register-board),
-  .shell-main:has(.receipt-cards),
-  .shell-main:has(.register-loading) {
+  .app-shell-col[data-register="true"] > .shell-scroll > .shell-main {
     padding-bottom: var(--shell-fab-clearance);
   }
   /* A dedicated work page hides the background register's FAB, so cancel the
@@ -2845,6 +2858,8 @@
   .shell-search-trigger > kbd,
   .shell-sidebar-panel,
   .shell-page-topic,
+  .shell-page-topic-label-leaving,
+  .page-header :is(.page-description, .page-header-action),
   .shell-nav-drawer,
   .shell-drawer-scrim,
   .app-shell-col,
@@ -3176,23 +3191,21 @@
       var(--ease-exit), var(--ease-exit);
   }
   /* The Search page's bar keeps `bottom: 0` fixed and lifts via `translate`
-     for both the resting safe-area slot and `--keyboard-inset`, so opening
-     search stays aligned with the circle and `--safe-area-inset-bottom`
-     collapsing to 0px never snaps `bottom` by a frame. */
+     through `--phone-keyboard-lift` for both the resting safe-area slot and
+     `--keyboard-inset`, so opening search stays aligned with the circle and
+     `--safe-area-inset-bottom` collapsing to 0px never snaps `bottom` by a
+     frame. */
   .phone-search-bar {
     position: fixed;
     z-index: calc(var(--z-base) + 1);
     left: max(var(--gutter), var(--safe-area-inset-left));
     right: max(var(--gutter), var(--safe-area-inset-right));
     bottom: 0;
-    translate: 0
-      calc(
-        -1 *
-          max(
-            var(--space-group) + var(--safe-area-inset-bottom),
-            var(--keyboard-inset, 0px) + var(--space-3)
-          )
-      );
+    --phone-keyboard-lift: max(
+      var(--space-group) + var(--safe-area-inset-bottom),
+      var(--keyboard-inset, 0px) + var(--space-3)
+    );
+    translate: 0 calc(-1 * var(--phone-keyboard-lift));
     height: var(--control-h);
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--control-h);
@@ -3266,12 +3279,12 @@
     position: absolute;
     inset-inline: 0;
     top: 0;
+    --phone-keyboard-lift: max(
+      var(--space-group) + var(--safe-area-inset-bottom),
+      var(--keyboard-inset, 0px) + var(--space-3)
+    );
     bottom: calc(
-      max(
-          calc(var(--space-group) + var(--safe-area-inset-bottom)),
-          calc(var(--keyboard-inset, 0px) + var(--space-3))
-        ) +
-        var(--control-h) + var(--space-3)
+      var(--phone-keyboard-lift) + var(--control-h) + var(--space-3)
     );
     display: flex;
     min-width: 0;
@@ -3285,6 +3298,15 @@
     overscroll-behavior: contain;
     scrollbar-width: none;
     pointer-events: auto;
+  }
+  /* An open keyboard owns the edge: the bar and the page keep one `--space-3`
+     gap above it even when the layout already shrank for it and
+     `--keyboard-inset` reads 0. The bottom safe area is 0 while it shows, so
+     the resting `max()` above would otherwise still add the home-indicator
+     strip. */
+  :root[data-keyboard-open="true"] .phone-search-bar,
+  :root[data-keyboard-open="true"] .phone-search-results {
+    --phone-keyboard-lift: calc(var(--keyboard-inset, 0px) + var(--space-3));
   }
   .phone-search-results::-webkit-scrollbar {
     display: none;

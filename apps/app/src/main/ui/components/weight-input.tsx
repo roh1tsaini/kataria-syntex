@@ -658,7 +658,7 @@ function ScanPill({
     const place = () => {
       // One shared keyboard store keeps the pill on the real keyboard edge in
       // every shell, including the edge-to-edge Android APK.
-      const { inset, visibleBottom } = getKeyboardInsetState();
+      const { inset, visibleBottom, fixedBottom } = getKeyboardInsetState();
       let anchor = visibleBottom;
       // A bottom bar still on screen stays clear; with the keyboard up it
       // may sit on the keyboard (a resized visual viewport) or behind it
@@ -667,7 +667,7 @@ function ScanPill({
       if (bar && bar.height > 0 && bar.top < visibleBottom) {
         anchor = inset > 0 ? Math.min(visibleBottom, bar.top) : bar.top;
       }
-      const nextOffset = Math.max(0, Math.round(window.innerHeight - anchor));
+      const nextOffset = Math.max(0, Math.round(fixedBottom - anchor));
       if (nextOffset === lastOffset) return;
       lastOffset = nextOffset;
       pill.style.setProperty("--weight-scan-pill-offset", `${nextOffset}px`);

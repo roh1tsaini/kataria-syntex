@@ -54,6 +54,73 @@ function topicPill(page: Page) {
   return page.locator(".mobile-shell-header .shell-page-topic");
 }
 
+/**
+ * Clicks one header trigger and samples the title pill every frame until it
+ * settles: its own opacity, visibility flag, every label's words and whether
+ * a leaving label is mounted. One probe covers the exit hold and the in-place
+ * crossfade without racing the transition.
+ */
+async function samplePillToggle(page: Page, triggerSelector: string) {
+  return page.evaluate(async (selector) => {
+    const pill = document.querySelector<HTMLElement>(
+      ".mobile-shell-header .shell-page-topic",
+    );
+    const trigger = document.querySelector<HTMLButtonElement>(selector);
+    if (!pill || !trigger)
+      throw new Error("Missing the Calculator pill chrome");
+    const frames: Array<{
+      opacity: number;
+      visible: string | null;
+      labels: string[];
+      leaving: string | null;
+    }> = [];
+    const done = new Promise<void>((resolve) => {
+      let painted = 0;
+      const tick = () => {
+        frames.push({
+          opacity: Number(getComputedStyle(pill).opacity),
+          visible: pill.getAttribute("data-visible"),
+          labels: Array.from(
+            pill.querySelectorAll(".shell-page-topic-label"),
+            (node) => node.textContent ?? "",
+          ),
+          leaving:
+            pill.querySelector(".shell-page-topic-label-leaving")
+              ?.textContent ?? null,
+        });
+        painted += 1;
+        if (painted > 70) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    trigger.click();
+    await Promise.race([
+      done,
+      new Promise((resolve) => setTimeout(resolve, 1_600)),
+    ]);
+    return frames;
+  }, triggerSelector);
+}
+
+const calculatorOpenTrigger =
+  '.mobile-shell-header .mobile-calculator-trigger[aria-label="Calculator"]';
+const calculatorCloseTrigger =
+  '.mobile-shell-header .mobile-calculator-trigger[aria-label="Close calculator"]';
+
+/** Scrolls the covered page until its heading is gone, retrying while the
+ *  register grows through its first read. */
+async function scrollBackPageAway(page: Page, topic: Locator) {
+  await expect
+    .poll(async () => {
+      await page.locator(".shell-scroll").evaluate((element) => {
+        element.scrollTop = 450;
+      });
+      return topic.getAttribute("data-visible");
+    })
+    .toBe("true");
+}
+
 function backCircle(page: Page) {
   return page.locator('.mobile-shell-circle[aria-label="Back"]');
 }
@@ -733,6 +800,192 @@ test("phone: the header keeps the Menu circle, the Calculator pill and the X", a
     Math.abs(pillBox.left + pillBox.width / 2 - geometry.viewport.width / 2),
     "the pinned pill keeps the header's centre line",
   ).toBeLessThanOrEqual(1);
+});
+
+test("phone: leaving an unscrolled page holds the Calculator pill through its exit", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone title pill");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  // The accessibility tree hides the covered workspace, so the background
+  // heading is read by its own box.
+  const title = page.locator(".shell-scroll h1.page-title");
+  await expect(title).toHaveText("Raw material");
+  const topic = topicPill(page);
+  await expect(title).toBeInViewport();
+  await expect(title).not.toHaveAttribute("data-heading-docked");
+  await expect(topic).toBeHidden();
+
+  await openCalculator(page, true);
+  await expect(topic).toHaveAttribute("data-visible", "true");
+  await expect(topic).toHaveText("Calculator");
+  await expect(topic).toHaveAttribute("data-pinned", "true");
+  // A pinned page names the pill; it never docks the heading it covers.
+  await expect(title).not.toHaveAttribute("data-heading-docked");
+
+  // From the close click through the exit fade, the pill's only words stay
+  // "Calculator": the page title must never flash inside a still-visible pill.
+  const samples = await page.evaluate(async () => {
+    const pill = document.querySelector<HTMLElement>(
+      ".mobile-shell-header .shell-page-topic",
+    );
+    const close = document.querySelector<HTMLButtonElement>(
+      '.mobile-shell-header .mobile-calculator-trigger[aria-label="Close calculator"]',
+    );
+    if (!pill || !close) throw new Error("Missing the Calculator pill");
+    const frames: Array<{
+      opacity: number;
+      text: string;
+      visible: boolean;
+    }> = [];
+    const done = new Promise<void>((resolve) => {
+      let painted = 0;
+      const tick = () => {
+        const style = getComputedStyle(pill);
+        frames.push({
+          opacity: Number(style.opacity),
+          text: pill.textContent ?? "",
+          visible: style.visibility === "visible",
+        });
+        painted += 1;
+        if (style.visibility === "hidden" || painted > 240) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    close.click();
+    await Promise.race([
+      done,
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]);
+    return frames;
+  });
+  expect(
+    samples.filter(
+      (frame) =>
+        frame.visible &&
+        frame.opacity > 0.05 &&
+        frame.text.trim() !== "Calculator",
+    ),
+    "the page title never flashes inside the fading pill",
+  ).toEqual([]);
+  expect(
+    samples.some(
+      (frame) => frame.visible && frame.opacity > 0.05 && frame.opacity < 0.99,
+    ),
+    "the exit fade was sampled while it painted",
+  ).toBe(true);
+  await expect(topic).toBeHidden();
+  // Once hidden, the pill carries the page's own words again.
+  await expect(topic).toHaveText("Raw material");
+  await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
+
+  // The page still docks its title pill normally when it is really scrolled.
+  await scrollBackPageAway(page, topic);
+  await expect(title).toHaveAttribute("data-heading-docked", "true");
+});
+
+test("phone: Calculator over a scrolled page crossfades inside a steady pill", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone title pill");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const topic = topicPill(page);
+  await scrollBackPageAway(page, topic);
+  await expect(topic).toHaveCSS("opacity", "1");
+  await expect(topic).toHaveText("Raw material");
+
+  const opening = await samplePillToggle(page, calculatorOpenTrigger);
+  expect(
+    opening.every((frame) => frame.visible === "true"),
+    "opening keeps the pill up over a scrolled page",
+  ).toBe(true);
+  expect(
+    opening.every((frame) => frame.opacity === 1),
+    "the pill shell never bounces while its words crossfade",
+  ).toBe(true);
+  expect(
+    opening.some((frame) => frame.leaving === "Raw material"),
+    "the page title fades out as a leaving label",
+  ).toBe(true);
+  expect(opening.at(-1)?.labels).toEqual(["Calculator"]);
+  await expect(topic).toHaveText("Calculator");
+  await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
+
+  const closing = await samplePillToggle(page, calculatorCloseTrigger);
+  expect(
+    closing.every((frame) => frame.visible === "true"),
+    "closing keeps the pill up over a scrolled page",
+  ).toBe(true);
+  expect(
+    closing.every((frame) => frame.opacity === 1),
+    "the pill shell stays steady on the way back",
+  ).toBe(true);
+  expect(
+    closing.some((frame) => frame.leaving === "Calculator"),
+    "the pinned title fades out as a leaving label",
+  ).toBe(true);
+  expect(closing.at(-1)?.labels).toEqual(["Raw material"]);
+  await expect(topic).toHaveText("Raw material");
+  await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
+});
+
+test("phone: rapid Calculator toggles settle the pill on one label", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone title pill");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const topic = topicPill(page);
+  await scrollBackPageAway(page, topic);
+
+  // Open, close, open and close again while the fade and crossfade are still
+  // running: each leg cancels the previous one instead of stacking.
+  await page.evaluate(async () => {
+    for (const wait of [0, 30, 30, 30]) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      document
+        .querySelector<HTMLButtonElement>(".mobile-calculator-trigger")
+        ?.click();
+    }
+  });
+  await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
+  await expect(topic).toHaveText("Raw material");
+  await expect(page.locator(".calculator-page")).toHaveCount(0);
+});
+
+test("phone: reduced motion swaps the Calculator pill with no hold or crossfade", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone title pill");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const topic = topicPill(page);
+  await scrollBackPageAway(page, topic);
+
+  const opening = await samplePillToggle(page, calculatorOpenTrigger);
+  expect(
+    opening.every((frame) => frame.leaving === null),
+    "reduced motion never mounts a leaving label",
+  ).toBe(true);
+  expect(opening.at(-1)?.labels).toEqual(["Calculator"]);
+
+  const closing = await samplePillToggle(page, calculatorCloseTrigger);
+  expect(
+    closing.every((frame) => frame.leaving === null),
+    "reduced motion never holds the old words",
+  ).toBe(true);
+  expect(closing.at(-1)?.labels).toEqual(["Raw material"]);
 });
 
 test("phone: opening over a work page keeps the Menu circle and closing restores the draft", async ({

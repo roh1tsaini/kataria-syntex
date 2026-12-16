@@ -894,9 +894,11 @@ test("public pages and the Android permission list keep their chrome real", () =
 
 test("the work layer placeholder paints the page's real heading and action", () => {
   const layer = readSource("work-layer-skeleton.tsx");
-  // A known title is the real heading, so the placeholder never shows a bar
-  // where the loaded page shows words.
-  expect(layer).toContain('<h1 className="page-title">{title}</h1>');
+  // A known title is the real heading, registered with the shell so the phone
+  // title pill names the layer, so the placeholder never shows a bar where the
+  // loaded page shows words.
+  expect(layer).toContain('const headingRef = usePageHeading(title ?? "");');
+  expect(layer).toMatch(/<h1 ref=\{headingRef\} className="page-title">/);
   // A known action label is the real, disabled button.
   expect(layer).toContain("<Button disabled>{actionLabel}</Button>");
 

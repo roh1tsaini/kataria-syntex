@@ -56,6 +56,13 @@ const NAV_SECTIONS = SECTIONS.map((section) => ({
  *  route check reads: the sections' items, with Settings itself excluded. */
 const TAB_ROUTE_ITEMS = SECTIONS.flatMap((section) => section.items);
 
+/** Settings is the one boot skeleton without register content (it renders
+ *  list rows); every other route, including the home fallback, holds a
+ *  register, receipt cards or their loading frame. */
+function bootRouteHasRegister(pathname: string): boolean {
+  return (pathname.replace(/\/+$/, "") || "/") !== "/settings";
+}
+
 export function ShellBootSkeleton() {
   const phone = useFormFactor();
   const sidebarOpen = useSidebarOpen();
@@ -227,7 +234,13 @@ export function ShellBootSkeleton() {
             </div>
           )}
         </aside>
-        <div className="app-shell-col">
+        <div
+          className="app-shell-col"
+          data-topbar={!phone && topbar ? "true" : undefined}
+          data-register={
+            phone && bootRouteHasRegister(pathname) ? "true" : undefined
+          }
+        >
           {phone ? (
             <>
               <header className="mobile-shell-header" aria-hidden>

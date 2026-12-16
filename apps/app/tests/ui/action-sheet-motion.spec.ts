@@ -553,6 +553,80 @@ test.describe("phone action sheets", () => {
     expect(state.animations).toBe(0);
   });
 
+  test("the top bar no longer drags the island and keeps its normal dismissals", async ({
+    page,
+  }) => {
+    await openSheet(page, "sheet", "sheet");
+    const island = page.locator(SURFACE.sheet);
+    const bar = island.locator('[data-slot="sheet-top-bar"]');
+    // The grabber and its drag band are gone: the bar is a plain header.
+    await expect(bar.locator(".sheet-top-bar-grabber")).toHaveCount(0);
+    expect(
+      await bar.evaluate((element) => getComputedStyle(element).touchAction),
+    ).not.toBe("none");
+
+    const restingTransform = await island.evaluate(
+      (element) => getComputedStyle(element).transform,
+    );
+    const box = await bar.boundingBox();
+    if (!box) throw new Error("The top bar has no box.");
+    // A real downward touch drag on the bar's middle: pointer events with a
+    // touch pointer, 140px down, the travel that used to dismiss the island.
+    await page.evaluate(
+      ({ x, y }) => {
+        const target = document.querySelector<HTMLElement>(
+          '[data-slot="field-action-sheet-content"] [data-slot="sheet-top-bar"]',
+        );
+        if (!target) throw new Error("Missing the top bar.");
+        const fire = (type: string, clientY: number) => {
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              pointerId: 1,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: x,
+              clientY,
+            }),
+          );
+        };
+        fire("pointerdown", y);
+        fire("pointermove", y + 140);
+        fire("pointerup", y + 140);
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    await page.waitForTimeout(400);
+    // Neither follows the finger nor dismisses.
+    await expect(island).toBeVisible();
+    expect(
+      await island.evaluate((element) => getComputedStyle(element).transform),
+    ).toBe(restingTransform);
+    expect(await island.evaluate((element) => element.style.transform)).toBe(
+      "",
+    );
+
+    // The X still closes it.
+    await bar.getByRole("button", { name: "Close" }).click();
+    await expect.poll(() => page.locator(SURFACE.sheet).count()).toBe(0);
+
+    // Escape still closes it.
+    await page.getByTestId("toggle").click();
+    await expect(island).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.locator(SURFACE.sheet).count()).toBe(0);
+
+    // The backdrop tap still closes it.
+    await page.getByTestId("toggle").click();
+    await expect(island).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.mouse.click(10, 100);
+    await expect.poll(() => page.locator(SURFACE.sheet).count()).toBe(0);
+  });
+
   test("a scrim tap closes the field sheet", async ({ page }) => {
     await openSheet(page, "sheet", "sheet");
     await page.mouse.click(10, 100);

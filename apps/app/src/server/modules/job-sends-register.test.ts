@@ -312,34 +312,23 @@ describe("listJobSendsRegister", () => {
     expect(reverse.prevCursor?.edge).toBe("prev");
   });
 
-  test("hasAvailableJobStock stops loading checks at the first available batch", async () => {
-    const batchRow = (index: number, moved: boolean) => ({
-      id: `batch-${index}`,
-      kg: 400,
-      allocatedKg: 100,
-      stockRevision: 1,
-      quantityReviewRequired: 0,
-      allMaterialMoved: moved ? 1 : 0,
-    });
+  test("hasAvailableJobStock answers with one bounded probe query", async () => {
     const { db, queries } = makeMockDb((query) => {
-      if (query.includes("from `batches`")) {
-        return [
-          ...Array.from({ length: 200 }, (_, index) => batchRow(index, true)),
-          batchRow(200, false),
-          ...Array.from({ length: 50 }, (_, index) =>
-            batchRow(201 + index, true),
-          ),
-        ];
-      }
-      if (query.includes("from `raw_stock_evidence`")) return [];
+      if (query.includes("from `batches`")) return [{ id: "batch-1" }];
       throw new Error(`Unexpected query: ${query}`);
     });
 
     await expect(hasAvailableJobStock(db, "c1")).resolves.toBe(true);
-    // Two 200-id check loads: the first chunk is fully moved, the second
-    // chunk's first batch is available, so the third chunk is never read.
-    expect(
-      queries.filter(({ query }) => query.includes("raw_stock_evidence")),
-    ).toHaveLength(2);
+    // One indexed EXISTS-style probe: the latest check joins in the same
+    // statement, so no evidence scan follows the batch read.
+    expect(queries).toHaveLength(1);
+    const probe = queries[0]?.query ?? "";
+    expect(probe.startsWith("select 1 from `batches`")).toBe(true);
+    expect(probe).toContain("`raw_stock_evidence`");
+    expect(probe).toContain("not exists");
+    expect(probe).toMatch(/limit 1$/);
+    expect(queries.some(({ query }) => query.startsWith("select `id`, "))).toBe(
+      false,
+    );
   });
 });

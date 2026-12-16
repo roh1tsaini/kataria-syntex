@@ -47,10 +47,11 @@ export async function startStaffLogin(
   const identifier = detectIdentifier(input.identifier);
   if (!identifier || !meta.installationId)
     throw new AuthFlowError("invalid_identifier");
-  const identifierHash = await sha256Hex(
-    `${identifier.type}:${identifier.value}`,
-  );
-  const claimSecretHash = await sha256Hex(input.claimSecret);
+  // Two independent hashes, so they run together on this top-level request.
+  const [identifierHash, claimSecretHash] = await Promise.all([
+    sha256Hex(`${identifier.type}:${identifier.value}`),
+    sha256Hex(input.claimSecret),
+  ]);
   const column =
     identifier.type === "email"
       ? users.email
@@ -192,8 +193,11 @@ export async function claimStaffLogin(
       .limit(1)
   )[0];
   if (!initial) return null;
-  const claimSecretHash = await sha256Hex(input.claimSecret);
-  const otpHash = await codeHash(input, input.otp);
+  // Both hashes are independent, so they run together before the transaction.
+  const [claimSecretHash, otpHash] = await Promise.all([
+    sha256Hex(input.claimSecret),
+    codeHash(input, input.otp),
+  ]);
   return db.transaction(async (tx) => {
     const target = initial.userId
       ? (await lockUsers(tx, [initial.userId])).get(initial.userId)

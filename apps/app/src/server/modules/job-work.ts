@@ -43,6 +43,8 @@ import {
   users,
 } from "../db/schema";
 import { workerSendBalances } from "../db/worker-returns";
+import { rawStockCheck } from "../db/raw-stock-sql";
+import { loadLatestRawStockChecksConcurrent } from "../db/raw-stock-evidence";
 import {
   containsWord,
   oppositeDirection,
@@ -58,7 +60,6 @@ import { generateId } from "../lib/token";
 import { tagPartyByUse } from "./masters";
 import { RawStockError } from "./raw-stock-error";
 import {
-  loadLatestRawStockChecks,
   loadLockedRawStockCheck,
   resolveBatchRawStockSummary,
 } from "./raw-stock";
@@ -90,7 +91,7 @@ async function findAvailableJobBatches(db: Database, companyId: string) {
     )
     .orderBy(desc(rawEntries.date));
   if (!rows.length) return [];
-  const latestChecks = await loadLatestRawStockChecks(
+  const latestChecks = await loadLatestRawStockChecksConcurrent(
     db,
     rows.map(({ batch }) => batch.id),
   );
@@ -111,25 +112,21 @@ async function findAvailableJobBatches(db: Database, companyId: string) {
 
 /**
  * Boolean twin of findAvailableJobBatches: the Sent register only needs to
- * know whether any factory batch is available, so it reads just the columns
- * the stock resolver needs and stops at the first available batch instead
- * of resolving checks for the company's whole history.
+ * know whether any factory batch is available. The latest check joins once and
+ * the shared SQL twin of the stock resolver decides in the same statement, so
+ * the answer is one indexed `SELECT 1 ... LIMIT 1`, never a scan of the
+ * company's whole batch history.
  */
 export async function hasAvailableJobStock(
   db: Database,
   companyId: string,
 ): Promise<boolean> {
-  const rows = await db
-    .select({
-      id: batches.id,
-      kg: batches.kg,
-      allocatedKg: batches.allocatedKg,
-      stockRevision: batches.stockRevision,
-      quantityReviewRequired: batches.quantityReviewRequired,
-      allMaterialMoved: batches.allMaterialMoved,
-    })
+  const stockCheck = rawStockCheck("job_stock_check");
+  const [row] = await db
+    .select({ one: sql<number>`1` })
     .from(batches)
     .innerJoin(rawEntries, eq(rawEntries.batchId, batches.id))
+    .leftJoin(stockCheck.check, stockCheck.latest(db))
     .where(
       and(
         eq(batches.companyId, companyId),
@@ -138,29 +135,11 @@ export async function hasAvailableJobStock(
         eq(batches.stage, "raw"),
         isNull(batches.deletedAt),
         isNull(rawEntries.deletedAt),
+        stockCheck.available,
       ),
     )
-    .orderBy(desc(rawEntries.date));
-  for (let start = 0; start < rows.length; start += 200) {
-    const chunk = rows.slice(start, start + 200);
-    const checks = await loadLatestRawStockChecks(
-      db,
-      chunk.map((row) => row.id),
-    );
-    for (const row of chunk) {
-      const summary = resolveBatchRawStockSummary(
-        row,
-        checks.get(row.id) ?? null,
-      );
-      if (
-        !summary.allMaterialMoved &&
-        !summary.requiresCheck &&
-        summary.availableKg !== 0
-      )
-        return true;
-    }
-  }
-  return false;
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Top-level register read: the two owner-name lookups run together. */

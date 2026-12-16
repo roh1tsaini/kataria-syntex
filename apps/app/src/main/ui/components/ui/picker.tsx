@@ -732,7 +732,6 @@ export function PickerField({
           open={open}
           onOpenChange={handleOpenChange}
           title={label}
-          selectedLabel={selected?.name ?? (optional ? clearLabel : undefined)}
           returnFocusRef={triggerRef}
           initialFocus={
             longList

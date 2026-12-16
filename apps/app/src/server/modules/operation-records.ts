@@ -72,7 +72,7 @@ import {
   registerWords,
 } from "../lib/register-read";
 import { executeStockOperation } from "../lib/stock-operation";
-import { tagPartyByUse } from "./masters";
+import { tagPartiesByUse, tagPartyByUse } from "./masters";
 import { applyOperationStock, lockedPackingBoxes } from "./operation-stock";
 import {
   buildChallanRecord,
@@ -739,8 +739,8 @@ async function validatePackingReferences(
 /**
  * Reference locks follow one order on every save and restore path, matching
  * packing validation: colors first (sorted by id inside the helper), then
- * every party sorted by id, then locations. Tagging runs only after all rows
- * are locked, in the order the tags were applied before.
+ * every party sorted by id, then locations. Every gained tag is collected and
+ * applied in one batched pass after all rows are locked.
  */
 async function validateChallanReferences(
   tx: Transaction,
@@ -797,6 +797,7 @@ async function validateChallanReferences(
     deliveryLocationLabel = location.name;
   }
 
+  const partyUses: Array<readonly [string, string]> = [];
   let consigneeName = fields.consigneeName;
   let consigneeAddress = fields.consigneeAddress;
   if (fields.consigneePartyId) {
@@ -813,9 +814,8 @@ async function validateChallanReferences(
         .for("update");
       consigneeAddress = defaultLocation?.address || consignee.address || "";
     }
-    if (tagUse && fields.challanType === "delivery") {
-      await tagPartyByUse(tx, fields.consigneePartyId, "customer", userId);
-    }
+    if (tagUse && fields.challanType === "delivery")
+      partyUses.push([fields.consigneePartyId, "customer"]);
   }
 
   let through = fields.through;
@@ -823,9 +823,7 @@ async function validateChallanReferences(
     const transporter = partyById.get(fields.throughPartyId);
     if (!transporter) throw new RegisterError("invalid_request", 400);
     through = transporter.name;
-    if (tagUse) {
-      await tagPartyByUse(tx, fields.throughPartyId, "transporter", userId);
-    }
+    if (tagUse) partyUses.push([fields.throughPartyId, "transporter"]);
   }
 
   let broker = fields.broker;
@@ -833,14 +831,12 @@ async function validateChallanReferences(
     const brokerRow = partyById.get(fields.brokerId);
     if (!brokerRow) throw new RegisterError("invalid_request", 400);
     broker = brokerRow.name;
-    if (tagUse) {
-      await tagPartyByUse(tx, fields.brokerId, "broker", userId);
-    }
+    if (tagUse) partyUses.push([fields.brokerId, "broker"]);
   }
 
-  if (tagUse && fields.challanType === "delivery") {
-    await tagPartyByUse(tx, fields.partyId, "customer", userId);
-  }
+  if (tagUse && fields.challanType === "delivery")
+    partyUses.push([fields.partyId, "customer"]);
+  if (partyUses.length) await tagPartiesByUse(tx, partyUses, userId);
   return {
     partyName: party.name,
     deliveryLocationLabel,

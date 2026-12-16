@@ -294,33 +294,102 @@ export async function masterHistory(
   }));
 }
 
+type PartyUse =
+  | ReadonlyMap<string, readonly string[]>
+  | ReadonlyArray<readonly [string, string]>;
+
+function isPartyTagMap(
+  uses: PartyUse,
+): uses is ReadonlyMap<string, readonly string[]> {
+  return uses instanceof Map;
+}
+
+/**
+ * Tags several parties in one locked pass. Ids are deduplicated and locked in
+ * ascending order, so concurrent saves that touch overlapping parties queue in
+ * the same order instead of deadlocking. A party that already carries every
+ * requested tag causes no write and no history version, and one that gains a
+ * tag gets one batched read of its locations and job-worker settings for the
+ * before/after snapshots. Runs inside the caller's transaction: every query is
+ * awaited before the next one starts.
+ */
+export async function tagPartiesByUse(
+  tx: Transaction,
+  uses: PartyUse,
+  userId: string,
+): Promise<void> {
+  const wanted = new Map<string, string[]>();
+  const add = (id: string, tag: string) => {
+    const tags = wanted.get(id) ?? [];
+    if (!tags.includes(tag)) tags.push(tag);
+    wanted.set(id, tags);
+  };
+  if (isPartyTagMap(uses)) {
+    for (const [id, tags] of uses) for (const tag of tags) add(id, tag);
+  } else {
+    for (const [id, tag] of uses) add(id, tag);
+  }
+  const ids = [...wanted.keys()].sort();
+  if (!ids.length) return;
+
+  const locked = await tx
+    .select()
+    .from(parties)
+    .where(and(inArray(parties.id, ids), isNull(parties.deletedAt)))
+    .orderBy(asc(parties.id))
+    .for("update");
+  const changed = locked.flatMap((row) => {
+    const current = parseTags(row.tags);
+    const added = (wanted.get(row.id) ?? []).filter(
+      (tag) => !current.includes(tag),
+    );
+    return added.length ? [{ row, tags: [...current, ...added] }] : [];
+  });
+  if (!changed.length) return;
+
+  const changedIds = changed.map(({ row }) => row.id);
+  const delivery = await tx
+    .select()
+    .from(locations)
+    .where(inArray(locations.partyId, changedIds));
+  const workers = await tx
+    .select()
+    .from(jobWorkers)
+    .where(inArray(jobWorkers.partyId, changedIds));
+  const before = new Map(
+    partyRecords(
+      changed.map(({ row }) => row),
+      delivery,
+      workers,
+    ).map((record) => [record.id, record]),
+  );
+  for (const { row, tags } of changed) {
+    const record = before.get(row.id);
+    if (record?.kind !== "party") continue;
+    const data = { ...record, tags };
+    await tx
+      .update(parties)
+      .set({ tags: JSON.stringify(tags), updatedAt: toIso(new Date()) })
+      .where(eq(parties.id, row.id));
+    await appendVersion(tx, {
+      entity: "party",
+      recordId: row.id,
+      kind: "edit",
+      data: masterInputSchema.parse(data),
+      before: masterInputSchema.parse(record),
+      userId,
+    });
+  }
+}
+
+/** One party, one tag: the single-use shape of the batched tagger. */
 export async function tagPartyByUse(
   tx: Transaction,
   id: string,
   tag: string,
   userId: string,
 ): Promise<void> {
-  const locked = await tx
-    .select({ tags: parties.tags })
-    .from(parties)
-    .where(eq(parties.id, id))
-    .for("update");
-  if (!locked[0] || parseTags(locked[0].tags).includes(tag)) return;
-  const record = (await listMasters(tx, "party", id))[0];
-  if (record?.kind !== "party") return;
-  const data = { ...record, tags: [...record.tags, tag] };
-  await tx
-    .update(parties)
-    .set({ tags: JSON.stringify(data.tags), updatedAt: toIso(new Date()) })
-    .where(eq(parties.id, id));
-  await appendVersion(tx, {
-    entity: "party",
-    recordId: id,
-    kind: "edit",
-    data: masterInputSchema.parse(data),
-    before: masterInputSchema.parse(record),
-    userId,
-  });
+  await tagPartiesByUse(tx, [[id, tag]], userId);
 }
 
 /** One settings row serializes every quality write; nothing else locks it. */

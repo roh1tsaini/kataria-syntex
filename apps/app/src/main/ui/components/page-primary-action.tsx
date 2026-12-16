@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/ui/components/ui/button";
-import { hasOpenOverlay } from "@/ui/components/work-tabs";
+import { hasOpenOverlay } from "@/ui/lib/app-overlays";
 import {
   hasOpenWorkDialog,
   hasVisibleWorkPage,

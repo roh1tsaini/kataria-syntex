@@ -66,7 +66,6 @@ type SelectSheetContextValue = {
   title?: string;
   keepMounted?: boolean;
   forceOverlay?: boolean;
-  selectedLabel?: string;
   query: string;
   setQuery: (query: string) => void;
   triggerRef: React.RefObject<HTMLElement | null>;
@@ -75,28 +74,6 @@ type SelectSheetContextValue = {
 const SelectSheetContext = React.createContext<SelectSheetContextValue | null>(
   null,
 );
-
-function selectedOptionLabel(
-  items: unknown,
-  value: unknown,
-): string | undefined {
-  if (!Array.isArray(items)) return undefined;
-  const selected: unknown = items.find(
-    (item: unknown) =>
-      typeof item === "object" &&
-      item !== null &&
-      "value" in item &&
-      item.value === value,
-  );
-  if (
-    typeof selected === "object" &&
-    selected !== null &&
-    "label" in selected &&
-    typeof selected.label === "string"
-  )
-    return selected.label;
-  return undefined;
-}
 
 function Select<Value, Multiple extends boolean | undefined = false>({
   sheetTitle,
@@ -115,10 +92,6 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   const internalTriggerRef = React.useRef<HTMLElement | null>(null);
   const triggerRef = externalTriggerRef ?? internalTriggerRef;
   const open = openProp ?? internalOpen;
-  const selectedLabel = selectedOptionLabel(
-    props.items,
-    props.value ?? props.defaultValue,
-  );
 
   const handleOpenChange = React.useCallback(
     (
@@ -151,7 +124,6 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       title: sheetTitle,
       keepMounted: sheetKeepMounted,
       forceOverlay: sheetForceOverlay,
-      selectedLabel,
       query,
       setQuery,
       triggerRef,
@@ -163,7 +135,6 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       sheetTitle,
       sheetKeepMounted,
       sheetForceOverlay,
-      selectedLabel,
       query,
       triggerRef,
     ],
@@ -359,7 +330,6 @@ function SelectContent({
         title={sheet.title}
         keepMounted={sheet.keepMounted}
         forceOverlay={sheet.forceOverlay}
-        selectedLabel={sheet.selectedLabel}
         returnFocusRef={sheet.triggerRef}
         initialFocus={() => {
           // A long list opens on its search field, ready to type on; a short

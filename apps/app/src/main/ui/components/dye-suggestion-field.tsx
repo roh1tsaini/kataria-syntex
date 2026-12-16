@@ -160,7 +160,6 @@ export function DyeSuggestionField({
           open={open}
           onOpenChange={setOpen}
           title={label}
-          selectedLabel={current || undefined}
           initialFocus={searchRef}
           returnFocusRef={triggerRef}
         >

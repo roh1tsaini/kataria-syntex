@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,24 +14,43 @@ import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
 
 type PageHeading = { element: HTMLHeadingElement; title: string };
 type ScrolledTitle = { heading: PageHeading; collapsed: boolean };
+/** Element registration and title updates stay separate: a title change must
+ *  never unregister and re-push an already-mounted heading to the top. */
+type HeadingRegistry = {
+  register: (element: HTMLHeadingElement) => () => void;
+  update: (element: HTMLHeadingElement, title: string) => void;
+};
 const HeadingContext = createContext<PageHeading | null>(null);
-const RegisterHeadingContext = createContext<
-  ((heading: PageHeading) => () => void) | null
->(null);
+const RegisterHeadingContext = createContext<HeadingRegistry | null>(null);
 
 export function PageHeadingProvider({ children }: { children: ReactNode }) {
   // Work pages nest inside one shell page; the top of the stack owns the
   // floating phone title. Closing a nested page restores its parent's.
   const [stack, setStack] = useState<PageHeading[]>([]);
-  const register = useCallback((next: PageHeading) => {
-    setStack((current) => [...current.filter((h) => h !== next), next]);
+  const register = useCallback((element: HTMLHeadingElement) => {
+    setStack((current) => [
+      ...current.filter((heading) => heading.element !== element),
+      { element, title: "" },
+    ]);
     return () =>
-      setStack((current) => current.filter((heading) => heading !== next));
+      setStack((current) =>
+        current.filter((heading) => heading.element !== element),
+      );
   }, []);
+  const update = useCallback((element: HTMLHeadingElement, title: string) => {
+    setStack((current) => {
+      const index = current.findIndex((heading) => heading.element === element);
+      if (index < 0 || current[index].title === title) return current;
+      const next = current.slice();
+      next[index] = { element, title };
+      return next;
+    });
+  }, []);
+  const registry = useMemo(() => ({ register, update }), [register, update]);
   const heading = stack.at(-1) ?? null;
 
   return (
-    <RegisterHeadingContext.Provider value={register}>
+    <RegisterHeadingContext.Provider value={registry}>
       <HeadingContext.Provider value={heading}>
         {children}
       </HeadingContext.Provider>
@@ -42,8 +62,9 @@ export function usePageHeading(
   title: string,
   forwardedRef?: Ref<HTMLHeadingElement>,
 ) {
-  const register = useContext(RegisterHeadingContext);
+  const registry = useContext(RegisterHeadingContext);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const titleRef = useRef(title);
   // The header answers its own layout from attributes, never from a `:has()`
   // on the frame, which would re-check the header on every DOM change.
   // `PageHeader` renders the action cell and the description beside this
@@ -63,6 +84,14 @@ export function usePageHeading(
       header.querySelector(".page-description") !== null,
     );
   });
+  // The ref callback answers mounting only: `title` is read through a ref and
+  // pushed into the existing stack entry by the layout effect below, so a
+  // background header renaming itself never steals the pill from an open child.
+  useLayoutEffect(() => {
+    titleRef.current = title;
+    const element = headingRef.current;
+    if (element) registry?.update(element, title);
+  }, [title, registry]);
   return useCallback(
     (element: HTMLHeadingElement | null) => {
       if (!element) return;
@@ -72,7 +101,8 @@ export function usePageHeading(
       if (forwardedRef && typeof forwardedRef !== "function") {
         forwardedRef.current = element;
       }
-      const unregister = register?.({ element, title });
+      const unregister = registry?.register(element);
+      registry?.update(element, titleRef.current);
       return () => {
         headingRef.current = null;
         unregister?.();
@@ -81,7 +111,7 @@ export function usePageHeading(
         else if (forwardedRef) forwardedRef.current = null;
       };
     },
-    [forwardedRef, register, title],
+    [forwardedRef, registry],
   );
 }
 
@@ -95,8 +125,17 @@ function setHeaderFlag(header: HTMLElement, name: string, on: boolean) {
   if (header.hasAttribute(name)) header.removeAttribute(name);
 }
 
-/** A point the decorative heading copy flies between, in viewport pixels. */
-type MorphSpot = { x: number; y: number; scaleX: number; scaleY: number };
+/** A point the decorative heading copy flies between, in viewport pixels.
+ *  A reversal also carries the live text metrics it was caught at, so the
+ *  reverse leg continues from them instead of snapping to a keyframe. */
+type MorphSpot = {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  letterSpacing?: string;
+  maxWidth?: string;
+};
 
 /** One flight of the copy, kept so it can be reversed mid-air or torn down. */
 type MorphFlight = {
@@ -189,6 +228,8 @@ type MorphMeasurement = {
   letterSpacing: string;
   lineHeight: string;
   maxWidth: number;
+  /** The ghost's width at the heading end: the heading's own box, never cut. */
+  headingMaxWidth: number;
   scaleX: number;
   scaleY: number;
   /** Tracking, in pixels, that lands the copy on the pill label's width. */
@@ -303,13 +344,20 @@ function measureMorph(
     maxWidth,
   );
 
+  // The ghost matches <h1> pixel-for-pixel at the heading end: a single-line
+  // heading keeps its whole scaled width instead of the pill's narrower inner
+  // width, which clipped its last glyphs. A wrapped heading keeps the pill
+  // width, so the copy fading in over its first line never leaves the screen.
+  const headingMaxWidth = wrapped
+    ? maxWidth
+    : Math.max(Math.ceil(box.width * (fontSize / headingFont)) + 1, maxWidth);
+
   // A heading that wraps at 320px/150% starts at the gutter, and its own first
   // line is narrower than the copy: centring the copy on that line would push
   // its leading edge past the screen. Held behind the gutter, a wrapped heading
-  // launches flush with it; a single-line one is already centred further in, so
-  // `Math.max` leaves it untouched.
+  // launches flush with it; a single-line heading is centred on its exact box.
   const lineSpot: MorphSpot = {
-    x: Math.max(line.x, line.left + estimatedWidth / 2),
+    x: wrapped ? Math.max(line.x, line.left + estimatedWidth / 2) : line.x,
     y: line.y,
     scaleX: 1,
     scaleY: 1,
@@ -343,6 +391,7 @@ function measureMorph(
     letterSpacing: text.letterSpacing,
     lineHeight: text.lineHeight,
     maxWidth,
+    headingMaxWidth,
     scaleX,
     scaleY,
     trackingAdjust,
@@ -364,11 +413,16 @@ function liveSpot(flight: MorphFlight): MorphSpot | null {
   const height = flight.ghost.offsetHeight;
   const rect = flight.ghost.getBoundingClientRect();
   if (!width || !height || !rect.width || !rect.height) return null;
+  // The live text metrics join the live position: a reversal keeps the ghost's
+  // tracking and clip width where they were, instead of snapping to a keyframe.
+  const style = getComputedStyle(flight.ghost);
   return {
     x: rect.left + rect.width / 2,
     y: rect.top + rect.height / 2,
     scaleX: rect.width / width,
     scaleY: rect.height / height,
+    letterSpacing: style.letterSpacing,
+    maxWidth: style.maxWidth,
   };
 }
 
@@ -448,13 +502,26 @@ function launchMorph({
   // `scaleX` would reshape every glyph on its way into the pill.
   const trackingBase = Number.parseFloat(measurement.letterSpacing);
   const baseIsPx = /^-?[\d.]+px$/.test(measurement.letterSpacing.trim());
-  ghost.style.letterSpacing = measurement.trackingAdjust
-    ? baseIsPx && Number.isFinite(trackingBase)
-      ? `${trackingBase + measurement.trackingAdjust}px`
-      : `${measurement.trackingAdjust}px`
-    : measurement.letterSpacing;
+  const baseTracking =
+    baseIsPx && Number.isFinite(trackingBase) ? trackingBase : 0;
+  const baseLetterSpacing = `${baseTracking}px`;
+  const pillLetterSpacing = `${baseTracking + measurement.trackingAdjust}px`;
+  // Only a real difference is interpolated: a heading whose tracking and width
+  // already match the pill stays one 100% compositor-only transform flight.
+  const animateTracking = Math.abs(measurement.trackingAdjust) >= 0.05;
+  const animateWidth = measurement.headingMaxWidth > measurement.maxWidth + 0.5;
+  const startLetterSpacing =
+    from?.letterSpacing ?? (undock ? pillLetterSpacing : baseLetterSpacing);
+  const endLetterSpacing = undock ? baseLetterSpacing : pillLetterSpacing;
+  const startMaxWidth =
+    from?.maxWidth ??
+    (undock ? `${measurement.maxWidth}px` : `${measurement.headingMaxWidth}px`);
+  const endMaxWidth = undock
+    ? `${measurement.headingMaxWidth}px`
+    : `${measurement.maxWidth}px`;
+  if (!animateTracking) ghost.style.letterSpacing = endLetterSpacing;
   ghost.style.lineHeight = measurement.lineHeight;
-  ghost.style.maxWidth = `${measurement.maxWidth}px`;
+  if (!animateWidth) ghost.style.maxWidth = endMaxWidth;
 
   const timeline =
     undock &&
@@ -521,15 +588,23 @@ function launchMorph({
   }
 
   const startOpacity = !undock && !from && measurement.wrapped ? 0 : 1;
+  const first: Keyframe = { transform: frame(start), opacity: startOpacity };
+  const last: Keyframe = { transform: frame(end), opacity: 1 };
+  if (animateTracking) {
+    first.letterSpacing = startLetterSpacing;
+    last.letterSpacing = endLetterSpacing;
+  }
+  if (animateWidth) {
+    first.maxWidth = startMaxWidth;
+    last.maxWidth = endMaxWidth;
+  }
   let motion: Animation;
   try {
-    motion = ghost.animate(
-      [
-        { transform: frame(start), opacity: startOpacity },
-        { transform: frame(end), opacity: 1 },
-      ],
-      { duration, easing: timing.easing, fill: "both" },
-    );
+    motion = ghost.animate([first, last], {
+      duration,
+      easing: timing.easing,
+      fill: "both",
+    });
   } catch {
     // The caller falls back to the settled state when no flight can run.
     track?.cancel();
@@ -619,9 +694,59 @@ export function ScrolledPageTitle({
   }, [active, heading]);
 
   const pinned = pinnedTitle !== null;
-  const visible =
-    pinned ||
-    Boolean(active && heading && state?.heading === heading && state.collapsed);
+  const collapsed = Boolean(
+    active && heading && state?.heading === heading && state.collapsed,
+  );
+  const visible = pinned || collapsed;
+  const title = pinned ? (pinnedTitle ?? "") : (heading?.title ?? "");
+
+  // The pill's own words. They are held across the exit that follows a pinned
+  // page, and crossfaded in place when the pill stays up over a scrolled page.
+  const [displayText, setDisplayText] = useState(title);
+  const [crossfade, setCrossfade] = useState<{
+    leaving: string;
+    gen: number;
+  } | null>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const leavingRef = useRef<HTMLSpanElement>(null);
+  const titleRef = useRef(title);
+  const previousLabelRef = useRef({ pinned, collapsed, text: title });
+  const crossfadeGenRef = useRef(0);
+  const holdRef = useRef<{
+    timer: number;
+    topic: HTMLElement;
+    handler: (event: TransitionEvent) => void;
+  } | null>(null);
+  const clearHold = useCallback(() => {
+    const hold = holdRef.current;
+    if (!hold) return;
+    holdRef.current = null;
+    window.clearTimeout(hold.timer);
+    hold.topic.removeEventListener("transitionend", hold.handler);
+  }, []);
+  /** Keeps the pill's last words up while its opacity fades to zero. */
+  const beginExitHold = useCallback(
+    (text: string, topic: HTMLElement) => {
+      clearHold();
+      setDisplayText(text);
+      const finish = () => {
+        if (!holdRef.current) return;
+        clearHold();
+        setDisplayText(titleRef.current);
+      };
+      const handler = (event: TransitionEvent) => {
+        if (event.target !== topic || event.propertyName !== "opacity") return;
+        finish();
+      };
+      topic.addEventListener("transitionend", handler);
+      const timer = window.setTimeout(
+        finish,
+        getMotionTiming("exit").duration + 50,
+      );
+      holdRef.current = { timer, topic, handler };
+    },
+    [clearHold],
+  );
 
   // The pill takes the title over where the heading left it and gives it back
   // where it returns: all geometry and style reads happen first, followed by
@@ -676,9 +801,11 @@ export function ScrolledPageTitle({
 
     // Without a flight the heading simply follows the pill: tucked away while
     // the pill stands in for it, and back the moment it scrolls in again.
+    // A pinned page never docks the heading below it: the pill names the
+    // pinned page, not the one it covers.
     const rest = () => {
       topic?.removeAttribute("data-morphing");
-      if (heading) setDocked(heading.element, visible);
+      if (heading) setDocked(heading.element, collapsed);
     };
 
     if (
@@ -707,10 +834,102 @@ export function ScrolledPageTitle({
     });
     if (flight) flightRef.current = flight;
     else rest();
-  }, [active, heading, visible, reduced, pinned]);
+  }, [active, heading, visible, reduced, pinned, collapsed]);
+
+  // The pill's label follows the pinned title, but its two transitions are
+  // asymmetric. Leaving a pinned page over an unscrolled one fades the pill
+  // out: its words are held until the fade ends, so the page title never
+  // flashes inside a still-visible pill. Over a scrolled page the pill stays,
+  // so the old and new words crossfade inside it instead.
+  useLayoutEffect(() => {
+    const previous = previousLabelRef.current;
+    previousLabelRef.current = { pinned, collapsed, text: title };
+    titleRef.current = title;
+    if (reduced) {
+      clearHold();
+      setCrossfade(null);
+      setDisplayText(title);
+      return;
+    }
+    if (previous.pinned === pinned) {
+      // No pinned change: a held exit label keeps its words until its fade
+      // ends, and every other state simply follows the heading.
+      if (collapsed && holdRef.current) {
+        clearHold();
+        setDisplayText(title);
+      } else if (!pinned && !holdRef.current) {
+        setDisplayText(title);
+      }
+      return;
+    }
+    if (collapsed) {
+      clearHold();
+      if (previous.text !== title) {
+        crossfadeGenRef.current += 1;
+        setDisplayText(title);
+        setCrossfade({ leaving: previous.text, gen: crossfadeGenRef.current });
+      } else {
+        setCrossfade(null);
+        setDisplayText(title);
+      }
+      return;
+    }
+    if (previous.pinned && !pinned) {
+      const topic = topicRef.current;
+      if (topic) {
+        setCrossfade(null);
+        beginExitHold(previous.text, topic);
+        return;
+      }
+    }
+    clearHold();
+    setCrossfade(null);
+    setDisplayText(title);
+  }, [pinned, collapsed, title, reduced, clearHold, beginExitHold]);
+
+  // One crossfade at a time: a new pinned toggle cancels the previous pair and
+  // its timer, so the pill never sticks on a half-faded label.
+  useLayoutEffect(() => {
+    if (!crossfade) return;
+    const incoming = labelRef.current;
+    const leaving = leavingRef.current;
+    const open = getMotionTiming("enter");
+    const exit = getMotionTiming("exit");
+    const animations: Animation[] = [];
+    if (leaving && exit.duration > 0) {
+      animations.push(
+        leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: exit.duration,
+          easing: exit.easing,
+          fill: "forwards",
+        }),
+      );
+    }
+    if (incoming && open.duration > 0) {
+      animations.push(
+        incoming.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: open.duration,
+          easing: open.easing,
+          fill: "backwards",
+        }),
+      );
+    }
+    const timer = window.setTimeout(
+      () =>
+        setCrossfade((current) =>
+          current?.gen === crossfade.gen ? null : current,
+        ),
+      Math.max(open.duration, exit.duration) + 16,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      for (const animation of animations) animation.cancel();
+    };
+  }, [crossfade]);
 
   useEffect(
     () => () => {
+      clearHold();
       const live = flightRef.current;
       flightRef.current = null;
       if (live) stopMorph(live, true);
@@ -721,7 +940,7 @@ export function ScrolledPageTitle({
       if (owned) setDocked(owned.element, false);
       topicRef.current?.removeAttribute("data-morphing");
     },
-    [],
+    [clearHold],
   );
 
   // The shell's drawer opens over the ghost's layer, so it cancels a live
@@ -748,14 +967,22 @@ export function ScrolledPageTitle({
       ref={topicRef}
       className="shell-page-topic"
       data-visible={visible ? "true" : "false"}
-      // A pinned title is the page's own name rather than a heading that
-      // scrolled away, so the pill hugs its words instead of the row.
       data-pinned={pinned ? "true" : undefined}
       aria-hidden="true"
-      title={pinned ? pinnedTitle : heading?.title}
+      title={displayText || undefined}
     >
-      <span className="shell-page-topic-label">
-        {pinned ? pinnedTitle : heading?.title}
+      {crossfade && (
+        <span
+          key={crossfade.gen}
+          ref={leavingRef}
+          className="shell-page-topic-label shell-page-topic-label-leaving"
+          aria-hidden="true"
+        >
+          {crossfade.leaving}
+        </span>
+      )}
+      <span ref={labelRef} className="shell-page-topic-label">
+        {displayText}
       </span>
     </p>
   );

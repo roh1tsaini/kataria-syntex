@@ -670,11 +670,7 @@ test("create allocates a number and replays or conflicts on the operation", asyn
       rows: [{ id: "party", tags: '["supplier"]' }],
     },
     {
-      query: /^select `tags` from `parties`.*for update$/,
-      rows: [{ tags: '["supplier"]' }],
-    },
-    {
-      query: /^select .* from `parties`/,
+      query: /^select .* from `parties`.*for update$/,
       rows: [
         {
           id: "party",

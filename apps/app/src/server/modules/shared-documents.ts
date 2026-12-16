@@ -14,11 +14,11 @@ import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { jobSends, operationRecords, sharedDocumentLinks } from "../db/schema";
 import { toIso } from "../lib/datetime";
-import type { Database, Db, Transaction } from "../lib/db";
+import type { Database, Transaction } from "../lib/db";
 import { generateId, generateToken } from "../lib/token";
 import { JobWorkError } from "./job-work-calculations";
 import { readJobSend } from "./job-work";
-import { listMasters } from "./masters";
+import { listMasters, listPartyMasters } from "./masters";
 import { RegisterError } from "./operation-register-rules";
 
 /** The printed challan fields, copied one by one so nothing else can leave. */
@@ -197,7 +197,7 @@ export async function revokeOperationChallanLink(
 }
 
 async function readSharedOperationChallan(
-  db: Db,
+  db: Database,
   companyId: string,
   challanId: string,
 ): Promise<SharedDeliveryChallan | null> {
@@ -215,7 +215,6 @@ async function readSharedOperationChallan(
     .limit(1);
   if (!row) return null;
   const record = challanRecordSchema.parse(JSON.parse(row.data));
-  const [company] = await listMasters(db, "company", companyId);
   const partyIds = [
     ...new Set(
       [
@@ -226,10 +225,6 @@ async function readSharedOperationChallan(
       ].filter((value): value is string => Boolean(value)),
     ),
   ];
-  const partyList = partyIds.length
-    ? await listMasters(db, "party", partyIds)
-    : [];
-  const partyById = new Map(partyList.map((item) => [item.id, item]));
   const colorIds = [
     ...new Set(
       record.rows
@@ -237,9 +232,19 @@ async function readSharedOperationChallan(
         .filter((value): value is string => Boolean(value)),
     ),
   ];
-  const colorList = colorIds.length
-    ? await listMasters(db, "color", colorIds)
-    : [];
+  // The company, the parties and the colors are independent reads on one
+  // top-level request. Party masters read their locations and worker settings
+  // together, and the printed view only reads a color's name, code and shade
+  // system, so the large recipe JSON never leaves the database.
+  const [companyRows, partyList, colorList] = await Promise.all([
+    listMasters(db, "company", companyId),
+    partyIds.length ? listPartyMasters(db, partyIds) : [],
+    colorIds.length
+      ? listMasters(db, "color", colorIds, { includeRecipes: false })
+      : [],
+  ]);
+  const [company] = companyRows;
+  const partyById = new Map(partyList.map((item) => [item.id, item]));
   const view = deliveryChallanView(record, {
     company: company ?? null,
     companyName: company?.name ?? "",
@@ -298,7 +303,7 @@ export class SharedDocumentReadError extends Error {
  * The record is re-read every time, so an amended challan shows as it is now.
  */
 export async function readSharedChallan(
-  db: Db,
+  db: Database,
   code: string,
 ): Promise<SharedChallan | null> {
   if (!SHARED_LINK_CODE_PATTERN.test(code)) return null;

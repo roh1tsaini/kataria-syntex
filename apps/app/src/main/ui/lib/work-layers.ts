@@ -13,7 +13,7 @@
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
-import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
+import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 
@@ -110,9 +110,20 @@ const layerScrollOffsets = new Map<string, number>();
 /** Frames the handoff keeps reapplying an offset while the new box grows. */
 const SCROLL_HANDOFF_FRAMES = 40;
 
+/** Offsets kept at most: a layer visited long ago is evicted first. */
+const MAX_LAYER_SCROLL_OFFSETS = 64;
+
 /** Records where a layer was last scrolled to, for the handoff below. */
 export function rememberWorkLayerScroll(key: string, top: number) {
+  // Delete first so a re-remembered layer becomes the newest entry: a Map
+  // keeps insertion order, and the eviction below drops the oldest key.
+  layerScrollOffsets.delete(key);
   layerScrollOffsets.set(key, top);
+  while (layerScrollOffsets.size > MAX_LAYER_SCROLL_OFFSETS) {
+    const oldest = layerScrollOffsets.keys().next().value;
+    if (oldest === undefined) break;
+    layerScrollOffsets.delete(oldest);
+  }
 }
 
 /** The offset kept for a layer, or null when that layer has none. */

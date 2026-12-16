@@ -48,7 +48,7 @@ import { appendVersion, listVersions } from "../lib/history";
 import { containsWord, registerWords } from "../lib/register-read";
 import { generateId } from "../lib/token";
 import { JobWorkError } from "./job-work-calculations";
-import { tagPartyByUse } from "./masters";
+import { tagPartiesByUse } from "./masters";
 
 /** The editable facts of one entry, after trimming and empty-to-null. */
 type EntryFields = {
@@ -134,9 +134,9 @@ async function validateEntryReferences(
 
 /**
  * Picked parties learn how they are used, so later pickers list them first.
- * Two concurrent writes that each pick a different pair of the same parties
- * would otherwise lock them in opposite orders and deadlock, so the ids are
- * deduplicated and taken in ascending order.
+ * The batched tagger deduplicates the ids, locks them in ascending order and
+ * writes every gained tag in one pass, so two concurrent saves that each pick a
+ * different pair of the same parties cannot deadlock.
  */
 async function tagEntryParties(
   tx: Transaction,
@@ -153,16 +153,7 @@ async function tagEntryParties(
   use(entry.workerId, "job worker");
   use(entry.deliveryPartyId, "customer");
   use(entry.brokerId, "broker");
-  const ids = [...tagsByPartyId.keys()].sort();
-  if (ids.length)
-    await tx
-      .select({ id: parties.id })
-      .from(parties)
-      .where(inArray(parties.id, ids))
-      .for("update");
-  for (const id of ids)
-    for (const tag of tagsByPartyId.get(id) ?? [])
-      await tagPartyByUse(tx, id, tag, userId);
+  await tagPartiesByUse(tx, tagsByPartyId, userId);
 }
 
 function entrySnapshot(entry: NormalizedEntry): ColourProgramSnapshot {

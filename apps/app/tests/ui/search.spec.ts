@@ -366,6 +366,68 @@ test("the phone Search page bar rides above the keyboard", async ({
   await expect(bar).toBeHidden();
 });
 
+test("the phone Search page keeps one 12px gap above a keyboard that resized the layout", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone controls only");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/raw-material");
+  const gap = await lengthPx(page, "var(--space-3)");
+  const resting = await lengthPx(
+    page,
+    "calc(var(--space-group) + var(--safe-area-inset-bottom))",
+  );
+  expect(gap).toBeGreaterThan(0);
+  // The resting slot is a different, larger line: the check below would pass
+  // for the wrong reason if the two were equal.
+  expect(resting).toBeGreaterThan(gap);
+
+  await page.locator(".mobile-search-circle").click();
+  const bar = page.locator(".phone-search-bar");
+  const results = page.locator(".phone-search-results");
+  await expect(bar).toBeVisible();
+  // Let the app's own focus sample land before the attribute is staged, so
+  // no later sample clears it under the test.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
+  const stage = (open: boolean) =>
+    page.evaluate((keyboard) => {
+      const root = document.documentElement;
+      if (keyboard) {
+        // `resizes-content`: the layout already sits on the keyboard, so the
+        // inset is 0 while the keyboard is open.
+        root.style.setProperty("--keyboard-inset", "0px");
+        root.setAttribute("data-keyboard-open", "true");
+        return;
+      }
+      root.style.removeProperty("--keyboard-inset");
+      root.removeAttribute("data-keyboard-open");
+    }, open);
+
+  await stage(true);
+  // Exactly one `--space-3` above the keyboard, not the resting safe-area
+  // slot stacked on top of it.
+  await expect.poll(async () => Math.round(await bottomInset(bar))).toBe(gap);
+  const barBox = await bar.boundingBox();
+  const resultsBox = await results.boundingBox();
+  if (!barBox || !resultsBox) throw new Error("Missing search geometry");
+  expect(
+    Math.abs(barBox.y - (resultsBox.y + resultsBox.height) - gap),
+  ).toBeLessThanOrEqual(1);
+
+  await stage(false);
+  await expect
+    .poll(async () => Math.round(await bottomInset(bar)))
+    .toBe(Math.round(resting));
+  await page.getByRole("button", { name: "Exit search" }).click();
+  await expect(bar).toBeHidden();
+});
+
 test("phone search is a dedicated full-screen page, not a dimmed popup", async ({
   page,
   isMobile,

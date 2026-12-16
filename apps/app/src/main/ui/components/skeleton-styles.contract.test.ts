@@ -625,6 +625,23 @@ test("the phone bottom search sits level with the primary action and rides the k
     bar,
     "the pill and its Exit search stay inside the page surface",
   ).toContain("z-index: calc(var(--z-base) + 1)");
+  // One local length owns the lift, so an open keyboard can replace the
+  // resting safe-area slot without rewriting `bottom`.
+  expect(bar, "the bar lifts through one local length").toContain(
+    "--phone-keyboard-lift: max(",
+  );
+  expect(bar).toContain("translate: 0 calc(-1 * var(--phone-keyboard-lift))");
+
+  // An open keyboard owns the edge: one `--space-3` gap, never the resting
+  // safe-area slot on top of it, even when the layout already shrank for the
+  // keyboard and `--keyboard-inset` reads 0.
+  const keyboardOpen = ruleBlock(
+    shell,
+    ':root[data-keyboard-open="true"] .phone-search-bar',
+  );
+  expect(keyboardOpen, "the open keyboard overrides the lift").toContain(
+    "--phone-keyboard-lift: calc(var(--keyboard-inset, 0px) + var(--space-3))",
+  );
 
   // The closed pill hands the corner to the circle with a compositor-only
   // cross-fade: a clip mask over a backdrop-filtered pill re-rasterised the
@@ -714,6 +731,9 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
   );
   expect(results, "the page content clears the keyboard").toContain(
     "var(--keyboard-inset, 0px) + var(--space-3)",
+  );
+  expect(results, "the page shares the bar's lift").toContain(
+    "var(--phone-keyboard-lift)",
   );
   expect(results).toContain("var(--gutter) + max(var(--safe-area-inset-top)");
   // The page scrolls as one surface, so its heading, chips and results travel

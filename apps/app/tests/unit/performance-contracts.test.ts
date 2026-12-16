@@ -444,6 +444,21 @@ test("CSS keyboard lift uses GPU translate and never transitions bottom", () => 
   }
 });
 
+test("wide tabbed panes and the Settings task workspace keep the save bar's scroll padding", () => {
+  const shellCss = readApp("src/main/ui/components/shell.css");
+  // The sticky save bar's clearance must hold in every wide scroll box, not
+  // only the non-tabbed one: a tabbed form and a Settings task each scroll in
+  // their own pane.
+  const rule = cssRules(shellCss).find(
+    (entry) =>
+      entry.selector.includes('.shell-scroll[data-work-actions="true"]') &&
+      entry.body.includes("scroll-padding-bottom"),
+  );
+  expect(rule).toBeDefined();
+  expect(rule?.selector).toContain(".shell-tab-pane.shell-scroll");
+  expect(rule?.selector).toContain(".settings-task-workspace.shell-scroll");
+});
+
 test("hidden tabs, inert layers and collapsed sections pause descendant animations", () => {
   const shellCss = readApp("src/main/ui/components/shell.css");
   const workTabsCss = readApp("src/main/ui/components/work-tabs.css");
@@ -998,6 +1013,41 @@ test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and
     "shell.css never scans document.body with :has()",
   ).toEqual([]);
 
+  // The three shell frames a page lives in answer their content with
+  // attributes the shell writes, never with an ancestor `:has()` that
+  // re-checks every mounted row on each DOM change.
+  for (const frame of [".shell-main", ".shell-scroll", ".app-shell-col"]) {
+    expect(
+      cssRules(shellCss)
+        .filter(
+          (rule) =>
+            rule.selector.includes(frame) && rule.selector.includes(":has("),
+        )
+        .map((rule) => rule.selector),
+      `${frame} answers its content with attributes, never an ancestor :has()`,
+    ).toEqual([]);
+  }
+  for (const attribute of [
+    '.app-shell-col[data-register="true"]',
+    '.shell-scroll[data-work-actions="true"]',
+    '.app-shell-col:not([data-topbar="true"])',
+  ]) {
+    expect(
+      rulesMatching(shellCss, attribute).length,
+      `${attribute} drives its own rule`,
+    ).toBeGreaterThan(0);
+  }
+  const shellSource = stripJsComments(
+    readApp("src/main/ui/components/app-shell.tsx"),
+  );
+  for (const writer of [
+    'setBoolAttr(column, "data-register"',
+    'setBoolAttr(container, "data-work-actions"',
+    "data-topbar=",
+  ]) {
+    expect(shellSource, `app-shell.tsx writes ${writer}`).toContain(writer);
+  }
+
   // The floating action portals into a slot that follows the page column, so
   // no sibling selector can reach the page from it. The column states the
   // action's presence itself, and only that attribute sizes the clearance.
@@ -1046,6 +1096,17 @@ test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and
     globalsCss,
     "html drops optimizeLegibility so Latin text shaping stays on Blink's fast path",
   ).not.toContain("text-rendering: optimizeLegibility");
+});
+
+test("the boot shell states the wide top bar its frame reads", () => {
+  const boot = stripJsComments(
+    readApp("src/main/ui/components/shell-boot-skeleton.tsx"),
+  );
+  // The boot frame writes the same attribute as the loaded shell, so the work
+  // area's top margin never jumps at handoff.
+  expect(boot).toContain('data-topbar={!phone && topbar ? "true" : undefined}');
+  // The register clearance holds through the boot too.
+  expect(boot).toContain("data-register=");
 });
 
 test("the page header states its own action and description", () => {
@@ -1219,4 +1280,86 @@ test("frosted glass keeps its radius and paints no pass it cannot show", () => {
     ),
     "a work page no longer paints a second Close circle through the slide",
   ).toEqual([]);
+});
+
+test("the sign-in boot asks about overlays without importing the work-tab strip", () => {
+  const action = stripJsComments(
+    readApp("src/main/ui/components/page-primary-action.tsx"),
+  );
+  expect(action).toContain('from "@/ui/lib/app-overlays"');
+  expect(action).not.toContain("@/ui/components/work-tabs");
+
+  // The overlay module must stay dependency-free: one UI import would pull the
+  // strip back into the preloaded sign-in chunk through the boot graph.
+  const overlays = stripJsComments(readApp("src/main/ui/lib/app-overlays.ts"));
+  expect(overlays).not.toMatch(/^import /m);
+  expect(overlays).toContain("export const APP_OVERLAY_SELECTOR");
+  expect(overlays).toContain("export function appOverlayOpen()");
+  expect(overlays).toContain("export function hasOpenOverlay()");
+
+  // A page that only needs the dialog registry reads it directly, so opening
+  // it never downloads the tab strip and its Base UI menu.
+  for (const file of [
+    "src/main/ui/lib/work-layers.ts",
+    "src/main/ui/pages/raw-material.tsx",
+    "src/main/ui/components/security-panel.tsx",
+  ]) {
+    const source = stripJsComments(readApp(file));
+    expect(source).toContain('from "@/ui/lib/overlay-registry"');
+    expect(source, `${file} imports the work-tab strip`).not.toContain(
+      "@/ui/components/work-tabs",
+    );
+    expect(source).not.toContain('from "./work-tabs"');
+  }
+});
+
+test("a cold guest boot preloads no shell route", () => {
+  const app = stripJsComments(readApp("src/main/ui/App.tsx"));
+  const prefetch = blockAfter(app, "export function prefetchRoute(");
+  expect(prefetch).toContain("const guestRoute =");
+  // A guest, or a boot still resolving auth with no cached session, never
+  // mounts a shell route; only a cached session keeps the landing preload.
+  expect(prefetch).toMatch(
+    /!guestRoute &&\s*\(status === "guest" \|\| \(status === "loading" && !hasCachedSession\(\)\)\)/,
+  );
+  // Sign-in still starts the shell and the landing route.
+  expect(app).toContain("prefetchRoute(window.location.pathname);");
+});
+
+test("the WhatsApp overlay observer ignores mutations no overlay can answer", () => {
+  const workTabs = stripJsComments(
+    readApp("src/main/ui/components/work-tabs.tsx"),
+  );
+  // A bare schedule reference woke the measuring frame for every text swap
+  // and every unrelated attribute edit in the document.
+  expect(workTabs).not.toContain(
+    "new MutationObserver(mutationFrame.schedule)",
+  );
+  const observer = blockAfter(
+    workTabs,
+    "const mutations = new MutationObserver(",
+  );
+  expect(observer).toContain("overlayMutations(records)");
+  expect(observer).toContain("mutationFrame.schedule()");
+
+  const filter = blockAfter(workTabs, "function overlayMutations(");
+  expect(filter).toContain('record.type === "childList"');
+  expect(filter).toContain("node instanceof Element");
+  expect(filter).toContain("overlayRelated(record.target)");
+  expect(filter).toContain("return false;");
+  const related = blockAfter(workTabs, "function overlayRelated(");
+  expect(related).toContain("element.closest(OVERLAY_OWNER_SELECTOR)");
+  expect(related).toContain("element.querySelector(OVERLAY_OWNER_SELECTOR)");
+});
+
+test("session containers stay bounded", () => {
+  const workTabs = stripJsComments(
+    readApp("src/main/ui/components/work-tabs.tsx"),
+  );
+  expect(workTabs).toContain("known.size <= tabs.length * 2 + 16");
+
+  const workLayers = stripJsComments(readApp("src/main/ui/lib/work-layers.ts"));
+  expect(workLayers).toContain("const MAX_LAYER_SCROLL_OFFSETS = 64");
+  expect(workLayers).toContain("layerScrollOffsets.delete(key)");
+  expect(workLayers).toContain("layerScrollOffsets.keys().next().value");
 });

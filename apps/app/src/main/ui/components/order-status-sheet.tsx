@@ -352,8 +352,18 @@ export function OrderStatusSheet({
           )
         ) : (
           !error && (
-            <div role="status" className="flex flex-col gap-3">
-              <span className="sr-only">Loading the current order…</span>
+            // On phone the top bar already announces the loading state in its
+            // own live status line, so the skeleton is hidden from readers
+            // there and stays a plain status on wide, where the description
+            // is not a live region.
+            <div
+              role={phone ? undefined : "status"}
+              aria-hidden={phone ? "true" : undefined}
+              className="flex flex-col gap-3"
+            >
+              {!phone && (
+                <span className="sr-only">Loading the current order…</span>
+              )}
               {[0, 1].map((row) => (
                 <Skeleton
                   key={row}

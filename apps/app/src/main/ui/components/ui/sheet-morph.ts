@@ -19,7 +19,6 @@ import {
 type SheetChoice = {
   id: string;
   title: string;
-  selectedLabel?: string;
   close: () => void;
 };
 
@@ -37,11 +36,7 @@ export function useSheetChoiceHost(open: boolean) {
   const slot = useRef<HTMLDivElement>(null);
   const show = useCallback((next: SheetChoice) => {
     setChoice((current) =>
-      current?.id === next.id &&
-      current.title === next.title &&
-      current.selectedLabel === next.selectedLabel
-        ? current
-        : next,
+      current?.id === next.id && current.title === next.title ? current : next,
     );
   }, []);
   const hide = useCallback((id: string) => {
@@ -447,7 +442,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         clearKeyboardAdjustment();
         return;
       }
-      const { inset, visibleBottom } = getKeyboardInsetState();
+      const { inset, visibleBottom, fixedBottom } = getKeyboardInsetState();
       if (inset <= 0) {
         clearKeyboardAdjustment();
         return;
@@ -475,7 +470,7 @@ export function useSheetResizeMotion(enabled: boolean) {
       if (
         !liftGeometry ||
         liftGeometry.field !== field ||
-        liftGeometry.viewportHeight !== window.innerHeight
+        liftGeometry.viewportHeight !== fixedBottom
       ) {
         const styles = getComputedStyle(element);
         const topGap = sheetToken(
@@ -495,7 +490,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         );
         liftGeometry = {
           field,
-          viewportHeight: window.innerHeight,
+          viewportHeight: fixedBottom,
           minSheetTop: topGap + safeTop,
           baseBottom: Math.max(islandGap, safeBottom),
           scroller: field
@@ -512,11 +507,8 @@ export function useSheetResizeMotion(enabled: boolean) {
       }
       const { minSheetTop, baseBottom, scroller, scanBarHeight, topBarHeight } =
         liftGeometry;
-      const maxAtRest = Math.max(
-        0,
-        window.innerHeight - minSheetTop - baseBottom,
-      );
-      const restingPopupBottom = window.innerHeight - baseBottom;
+      const maxAtRest = Math.max(0, fixedBottom - minSheetTop - baseBottom);
+      const restingPopupBottom = fixedBottom - baseBottom;
 
       const popupRect = element.getBoundingClientRect();
       const fieldRect = field ? field.getBoundingClientRect() : null;
