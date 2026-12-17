@@ -49,8 +49,8 @@ When a task sits near the line, treat it as small.
 
 ## Thinking levels
 
-- Set thinking to `max` whenever live capabilities expose it for `mistral-5-0-flash`. The option name depends on the driver: `variant` on OpenCode, `thinking` in the harness config.
-- If the thinking or `variant` option is exposed without `max`, stop and ask Rohit instead of picking a lower level.
+- Set thinking to `max` whenever live capabilities expose it for `mistral-5-0-flash` (`thinking` in the harness config).
+- If the thinking option is exposed without `max`, stop and ask Rohit instead of picking a lower level.
 - Omit the option when live capabilities expose none; never guess or pass an unsupported value.
 - Never lower thinking level to save time. Split the work into smaller tasks instead.
 
