@@ -15,13 +15,10 @@ import { companiesRoute } from "./routes/companies";
 import { partiesRoute } from "./routes/parties";
 import { qualitiesRoute } from "./routes/qualities";
 import { mastersRoute } from "./routes/masters";
-import { rawMaterialRoute } from "./routes/raw-material";
-import { jobWorkRoute } from "./routes/job-work";
 import {
   colorRecipesRoute,
   operationRegisterRoute,
 } from "./routes/operation-registers";
-import { pvcTubesRoute } from "./routes/pvc-tubes";
 import { ordersRoute } from "./routes/orders";
 import { overviewRoute } from "./routes/overview";
 import { searchRoute } from "./routes/search";
@@ -135,14 +132,11 @@ app.route("/api/companies", companiesRoute);
 app.route("/api/parties", partiesRoute);
 app.route("/api/qualities", qualitiesRoute);
 app.route("/api/masters", mastersRoute);
-app.route("/api/raw-material", rawMaterialRoute);
-app.route("/api/job-work", jobWorkRoute);
 app.route("/api/orders", ordersRoute);
 app.route("/api/overview", overviewRoute);
 app.route("/api/packing", operationRegisterRoute("packing"));
 app.route("/api/challans", operationRegisterRoute("challan"));
 app.route("/api/color-recipes", colorRecipesRoute);
-app.route("/api/pvc-tubes", pvcTubesRoute);
 app.route("/api/search", searchRoute);
 app.route("/api/recycle-bin", recycleBinRoute);
 app.route("/api/diagnostics", diagnosticsRoute);

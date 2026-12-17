@@ -50,7 +50,6 @@ import {
   stockNeeds,
 } from "../../src/server/modules/operation-register-rules.ts";
 import type { createDemoRecords } from "./content/records.ts";
-import type { demoJobWorkApi } from "./job-work.ts";
 
 const historyCutoff = () =>
   new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -96,7 +95,6 @@ function compareField(
 
 export function demoOperationRegisters(
   data: ReturnType<typeof createDemoRecords>,
-  jobWork: ReturnType<typeof demoJobWorkApi>,
   saveMaster: (input: MasterInput, id?: string) => MasterRecord,
 ) {
   const app = new Hono();
@@ -182,10 +180,6 @@ export function demoOperationRegisters(
       [
         CHALLAN_SERIES.delivery,
         { challanType: "delivery", label: CHALLAN_SERIES_LABELS.delivery },
-      ],
-      [
-        CHALLAN_SERIES.job_send,
-        { challanType: "job_send", label: CHALLAN_SERIES_LABELS.job_send },
       ],
       [
         CHALLAN_SERIES.return,
@@ -380,43 +374,13 @@ export function demoOperationRegisters(
   }
 
   function stock(company: string): DemoStock[] {
-    return [
-      ...data.entries
-        .filter((row) => row.companyId === company && !row.deletedAt)
-        .map((row) => {
-          const current = jobWork.stockSummary(row.id);
-          const effectiveKg =
-            current.requiresCheck || current.availableKg === null
-              ? null
-              : roundKg3(current.allocatedKg + current.availableKg);
-          return {
-            id: row.id,
-            lotNo: row.lotNo,
-            denier: row.denier,
-            colorId: null,
-            box: null,
-            company,
-            owner: row.ownerId,
-            ownerType: row.ownerType,
-            kg: effectiveKg,
-            allocatedKg: current.allocatedKg,
-            availableKg: current.availableKg ?? 0,
-            quantityReviewRequired: Number(current.requiresCheck),
-            allMaterialMoved: Number(current.allMaterialMoved),
-            isReject: false,
-          };
-        }),
-      ...[...packed.values()].filter((row) => row.company === company),
-    ];
+    return [...packed.values()].filter((row) => row.company === company);
   }
 
   function lockedBoxesFor(record: PackingRecord): Set<string> {
     const locked = new Set<string>();
     for (const box of record.boxes) {
-      if (
-        (packed.get(box.batchId)?.allocatedKg ?? 0) !== 0 ||
-        jobWork.hasIssuedSend(box.batchId)
-      ) {
+      if ((packed.get(box.batchId)?.allocatedKg ?? 0) !== 0) {
         locked.add(box.batchId);
       }
     }
@@ -449,7 +413,6 @@ export function demoOperationRegisters(
         throw new RegisterError("operation_stock_in_use");
       }
       if (
-        nextPacking.sourceBatchId !== before.sourceBatchId ||
         nextPacking.lotNo !== before.lotNo ||
         nextPacking.colorId !== before.colorId ||
         nextPacking.denier !== before.denier
@@ -511,23 +474,23 @@ export function demoOperationRegisters(
     if (after && "rows" in after && after.challanType === "delivery") {
       const seenPacked = new Set<string>();
       for (const item of after.rows) {
-        const row = rows.get(item.sourceBatchId ?? "");
+        if (!item.sourceBatchId) continue;
+        const row = rows.get(item.sourceBatchId);
         if (
           !row ||
           item.lotNo !== (row.lotNo ?? "") ||
           item.denier !== (row.denier ?? "") ||
           item.colorId !== row.colorId ||
-          (!row.box && item.boxNo !== "") ||
-          (row.box &&
-            (seenPacked.has(row.id) ||
-              item.boxNo !== row.box.boxNo ||
-              Number(item.grossKg) !== row.box.grossKg ||
-              Number(item.lessKg) !== row.box.lessKg ||
-              Number(item.cones) !== row.box.cones))
+          !row.box ||
+          seenPacked.has(row.id) ||
+          item.boxNo !== row.box.boxNo ||
+          Number(item.grossKg) !== row.box.grossKg ||
+          Number(item.lessKg) !== row.box.lessKg ||
+          Number(item.cones) !== row.box.cones
         ) {
           throw new RegisterError("operation_stock_changed");
         }
-        if (row.box) seenPacked.add(row.id);
+        seenPacked.add(row.id);
       }
     }
 
@@ -539,8 +502,6 @@ export function demoOperationRegisters(
           allocatedKg: next,
           availableKg: roundKg3((row.kg ?? 0) - next),
         });
-      } else {
-        jobWork.setOperationAllocation(row.id, next);
       }
     }
 
@@ -552,8 +513,6 @@ export function demoOperationRegisters(
     }
 
     if (nextPacking) {
-      const source = rows.get(nextPacking.sourceBatchId);
-      if (!source) throw new RegisterError("operation_stock_unavailable");
       for (const box of nextPacking.boxes) {
         if (lockedIds.has(box.batchId)) continue;
         const weights = packingBoxWeights(
@@ -564,8 +523,8 @@ export function demoOperationRegisters(
         packed.set(box.batchId, {
           id: box.batchId,
           company,
-          owner: source.owner,
-          ownerType: source.ownerType,
+          owner: company,
+          ownerType: "company",
           kg: weights.netKg,
           availableKg: weights.netKg,
           allocatedKg: 0,
@@ -802,6 +761,7 @@ export function demoOperationRegisters(
 
     app.get(`${path}/stock`, (c) => {
       const company = c.req.query("company") ?? "";
+      if (kind === "packing") return c.json({ stock: [] });
       return c.json({
         stock: stock(company)
           .filter(
@@ -810,9 +770,8 @@ export function demoOperationRegisters(
               !row.isReject &&
               row.kg !== null &&
               !row.quantityReviewRequired &&
-              (kind === "packing"
-                ? !row.box
-                : row.owner === company && row.ownerType === "company"),
+              row.owner === company &&
+              row.ownerType === "company",
           )
           .map(({ id, lotNo, denier, colorId, availableKg, box }) => ({
             id,
@@ -1268,23 +1227,6 @@ export function demoOperationRegisters(
     return items;
   }
 
-  function hasRawBatchAllocation(batchId: string): boolean {
-    for (const row of records.values()) {
-      if (row.deletedAt) continue;
-      if ("boxes" in row.record && row.record.sourceBatchId === batchId) {
-        return true;
-      }
-      if (
-        "rows" in row.record &&
-        row.record.challanType === "delivery" &&
-        row.record.rows.some((item) => item.sourceBatchId === batchId)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   function listActiveRecords<K extends OperationKind>(
     kind: K,
     companyId: string,
@@ -1302,5 +1244,5 @@ export function demoOperationRegisters(
     return out;
   }
 
-  return { app, recycleItems, hasRawBatchAllocation, listActiveRecords };
+  return { app, recycleItems, listActiveRecords };
 }

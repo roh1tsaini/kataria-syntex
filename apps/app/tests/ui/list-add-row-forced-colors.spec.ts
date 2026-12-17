@@ -89,7 +89,7 @@ test.describe("forced colors", () => {
     page,
     isMobile,
   }) => {
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     const menu = await openCompanyMenu(page);
     const add = menu.getByRole("button", { name: "Add company", exact: true });
     await expect(add).toBeVisible();
@@ -153,9 +153,9 @@ test.describe("forced colors", () => {
     const system = await systemPair(page);
 
     // A real dropdown menu: the register toolbar's more menu.
-    await page.goto("/raw-material");
+    await page.goto("/challans");
     await page
-      .getByRole("button", { name: "More raw material actions", exact: true })
+      .getByRole("button", { name: "More challan actions", exact: true })
       .click();
     const menu = page.locator('[data-slot="menu-content"]');
     await expect(menu).toBeVisible();

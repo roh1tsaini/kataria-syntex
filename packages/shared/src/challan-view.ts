@@ -23,7 +23,9 @@ export function firmFromMaster(
   return {
     name: record?.name || fallbackName,
     address: record?.address ?? "",
-    mobile: record?.mobile ?? "",
+    mobile: record?.phones?.length
+      ? record.phones.join(", ")
+      : (record?.mobile ?? ""),
     gstin: record?.gstin ?? "",
     pan: record?.pan ?? "",
     terms: record?.terms ?? "",
@@ -82,8 +84,6 @@ export function challanTitle(record: ChallanRecord): string {
   switch (record.challanType) {
     case "delivery":
       return "Delivery Challan";
-    case "job_send":
-      return "Jobwork Delivery Challan";
     case "return":
       return "Return Challan";
     case "custom":

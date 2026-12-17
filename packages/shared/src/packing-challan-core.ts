@@ -3,7 +3,6 @@ import type { ChallanFields, PackingFields } from "./packing-challan";
 
 export const CHALLAN_SERIES = {
   delivery: "DC1",
-  job_send: "JWS1",
   return: "RT1",
   custom: "CH1",
 } as const;
@@ -11,7 +10,6 @@ export type ChallanType = keyof typeof CHALLAN_SERIES;
 
 export const CHALLAN_SERIES_LABELS: Record<ChallanType, string> = {
   delivery: "Delivery challan",
-  job_send: "Job-work send challan",
   return: "Return challan",
   custom: "Custom challan",
 };

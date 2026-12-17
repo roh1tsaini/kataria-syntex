@@ -438,33 +438,17 @@
   min-width: 0;
   max-width: 100%;
   align-items: center;
-  gap: var(--space-grid);
-  justify-self: start;
+  justify-self: center;
   color: var(--foreground);
-  font-size: var(--text-body);
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
   font-weight: 600;
-  line-height: var(--leading-body);
+  line-height: var(--leading-heading);
   visibility: hidden;
   opacity: 0;
-  /* A six pixel rise and a hair of scale: enough to read as a lift, small
-     enough that the label never looks like it jumps. */
-  transform: translateY(var(--space-1-5)) scale(0.98);
-  transform-origin: left center;
-  /* The pill's glass leaves with its paint. `page-heading.tsx` clears
-     `data-visible` on the first frame of the exit fade, so a filter that
-     changed with that attribute would be gone while the fading pill is still
-     on screen, and the page below would show through it unblurred for the
-     length of the fade. Both filter entries take the same exit delay as
-     `visibility`, so the pass runs to the last painted frame and stops on the
-     frame the pill hides. */
-  /* The pill leaves on the exit curve: it accelerates away instead of lingering
-     over the page it is uncovering. */
   transition:
-    opacity var(--duration-morph-exit) var(--ease-morph-exit),
-    transform var(--duration-morph-exit) var(--ease-morph-exit),
-    visibility 0s var(--duration-morph-exit),
-    backdrop-filter 0s var(--duration-morph-exit),
-    -webkit-backdrop-filter 0s var(--duration-morph-exit);
+    opacity var(--duration-fast) var(--ease-out),
+    visibility 0s var(--duration-fast);
 }
 .shell-page-topic-label {
   min-width: 0;
@@ -475,36 +459,9 @@
 .shell-page-topic[data-visible="true"] {
   visibility: visible;
   opacity: 1;
-  transform: none;
-  /* The pill arrives already blurred, so only its opacity and transform take
-     the open duration; both filter entries change on the first frame. */
-  transition-duration:
-    var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s;
-  transition-timing-function:
-    var(--ease-surface), var(--ease-surface), linear, linear, linear;
+  transition-duration: var(--duration-fast), 0s;
+  transition-timing-function: var(--ease-out), linear;
   transition-delay: 0s;
-}
-/* The decorative copy of the page heading that carries the phone's title
-   between its own line and the floating pill. `page-heading.tsx` measures it
-   and flies it with the Web Animations API; this rule only fixes it above the
-   page, out of the way of every pointer and of text selection. */
-.shell-page-topic-morph-ghost {
-  position: fixed;
-  z-index: calc(var(--z-nav) + 1);
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  color: var(--foreground);
-  pointer-events: none;
-  user-select: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transform-origin: center center;
-}
-/* Non-ScrollTimeline engines mount an undocking copy inside `.shell-page-transition`
-   so it still travels 1:1 with the scrolling heading on the compositor. */
-.shell-page-topic-morph-ghost[data-space="scroll"] {
-  position: absolute;
 }
 .shell-scroll {
   min-height: 0;
@@ -1192,6 +1149,7 @@
 .settings-dialog > .ui-dialog-body {
   min-height: 0;
   flex: 1 1 auto;
+  gap: 0;
   /* The same clip the frame uses: the pane and the rail scroll, never this
      wrapper, so a focused control can never scroll the header away. */
   overflow: clip;
@@ -2419,35 +2377,37 @@
     outline: var(--focus-outline-w) solid var(--ring);
     outline-offset: var(--focus-outline-offset);
   }
-  .mobile-shell-header .shell-page-topic {
-    display: grid;
-    width: 100%;
-    min-height: var(--control-h);
-    justify-self: center;
-    place-items: center;
-    padding: var(--space-1-5) var(--space-grid);
-    border: var(--border-w) solid var(--navigation-control-border);
-    border-radius: calc(var(--control-h) / 2);
-    background: var(--card);
-    background-clip: padding-box;
-    font-family: var(--font-heading);
-    font-size: var(--text-body);
-    font-weight: 600;
-    /* The pill carries the page title, so it takes the page rung. */
-    letter-spacing: var(--tracking-page);
-    line-height: var(--leading-heading);
-    text-align: center;
-    transform-origin: center;
-  }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .mobile-shell-circle[data-slot="button"],
-    .mobile-shell-header .shell-page-topic[data-visible="true"] {
+    .mobile-shell-circle[data-slot="button"] {
       -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
       backdrop-filter: var(--navigation-control-backdrop-filter);
     }
-    .mobile-shell-header .shell-page-topic {
-      background: var(--navigation-control-surface);
-    }
+  }
+  .mobile-shell-header .shell-page-topic {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    align-self: center;
+    justify-self: center;
+    place-items: center;
+    color: var(--foreground);
+    font-family: var(--font-heading);
+    font-size: var(--text-section);
+    font-weight: 600;
+    /* The centered header title names the page, so it takes the page rung. */
+    letter-spacing: var(--tracking-page);
+    line-height: var(--leading-heading);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .mobile-shell-header .shell-page-topic-label {
     display: block;
@@ -2459,30 +2419,91 @@
     white-space: nowrap;
   }
   /* The leaving copy of a crossfade shares the one grid cell with the incoming
-     label, so the pill keeps its steady shell while only the words change. */
+     label, so the header stays steady while only the words change. */
   .mobile-shell-header .shell-page-topic-label-leaving {
     pointer-events: none;
   }
-  /* While the copy is in the air the pill's own label waits for it, so the
-     title never paints twice; the pill keeps its frosted fill throughout. */
-  .shell-page-topic[data-morphing="true"] .shell-page-topic-label {
+  /* Behind-header scroll veil: transparent at rest at the top of the page,
+     fading in a soft blur and canvas vignette once content scrolls under it. */
+  .mobile-shell-header-backdrop {
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    height: calc(100% + 20px);
+    z-index: -1;
+    pointer-events: none;
     opacity: 0;
-  }
-  /* The real heading hides while the pill stands in for it, so the title never
-     appears twice behind the frosted Menu circle. `page-heading.tsx` states the
-     same dock on the header it belongs to, which fades the secondary content
-     with it. The heading itself stays instant in both directions: on a
-     single-line undock the copy lands on `<h1>` and disappears on the same
-     frame, so a fading `<h1>` would blink invisible after it. */
-  .page-title[data-heading-docked="true"] {
-    opacity: 0;
-  }
-  .page-header :is(.page-description, .page-header-action) {
+    background: linear-gradient(
+      to bottom,
+      var(--background) 0%,
+      var(--background) 62%,
+      transparent 100%
+    );
     transition: opacity var(--duration-morph-open) var(--ease-surface);
   }
-  .page-header[data-heading-docked="true"]
-    :is(.page-description, .page-header-action) {
-    opacity: 0;
+  .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
+    opacity: 1;
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
+      background: linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--background) 88%, transparent) 0%,
+        color-mix(in srgb, var(--background) 68%, transparent) 62%,
+        transparent 100%
+      );
+      -webkit-backdrop-filter: var(--phone-header-scroll-backdrop-filter);
+      backdrop-filter: var(--phone-header-scroll-backdrop-filter);
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        black 0%,
+        black 62%,
+        transparent 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        black 0%,
+        black 62%,
+        transparent 100%
+      );
+    }
+  }
+  :root:is(
+      [data-solid-surfaces="true"],
+      [data-contrast="high"],
+      [data-contrast="max"]
+    )
+    .mobile-shell-header[data-scrolled="true"]
+    .mobile-shell-header-backdrop {
+    height: 100%;
+    background: var(--background);
+    border-bottom: var(--border-w) solid var(--border);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
+      height: 100%;
+      background: var(--background);
+      border-bottom: var(--border-w) solid var(--border);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
+      height: 100%;
+      background: Canvas;
+      border-bottom: var(--border-w) solid var(--border);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
   }
   .shell-scroll {
     border-radius: inherit;
@@ -2859,7 +2880,7 @@
   .shell-sidebar-panel,
   .shell-page-topic,
   .shell-page-topic-label-leaving,
-  .page-header :is(.page-description, .page-header-action),
+  .mobile-shell-header-backdrop,
   .shell-nav-drawer,
   .shell-drawer-scrim,
   .app-shell-col,
@@ -2868,10 +2889,6 @@
   .sidebar-icon-fill,
   .shell-drawer-close[data-slot="button"] {
     transition: none;
-  }
-  /* The pill takes the title over in place, so the copy never appears at all. */
-  .shell-page-topic-morph-ghost {
-    display: none;
   }
   .app-shell-col,
   .app-shell-col::after,
@@ -2883,12 +2900,9 @@
   .shell-sidebar,
   .shell-topbar,
   .mobile-shell-header,
+  .mobile-shell-header-backdrop,
   .mobile-nav-host,
   .app-shell-corner {
-    display: none;
-  }
-  /* A printed sheet carries the page's own heading, never a live copy of it. */
-  .shell-page-topic-morph-ghost {
     display: none;
   }
   .app-shell-root {
@@ -2962,6 +2976,22 @@
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
       var(--ease-surface), var(--ease-surface), var(--ease-surface),
       var(--ease-surface), var(--ease-surface);
+  }
+  .mobile-shell-header:is(
+      [data-search-open="true"],
+      [data-search-closing="true"]
+    )
+    .mobile-shell-header-backdrop,
+  .mobile-shell-header[data-scrolled="true"]:is(
+      [data-search-open="true"],
+      [data-search-closing="true"]
+    )
+    .mobile-shell-header-backdrop {
+    opacity: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition-duration: var(--duration-morph-exit);
+    transition-timing-function: var(--ease-exit);
   }
   .mobile-shell-header[data-search-open="true"] .mobile-header-controls {
     pointer-events: none;
@@ -3484,6 +3514,17 @@
       .mobile-nav-trigger[data-slot="button"],
     .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
       .mobile-nav-trigger[data-slot="button"],
+    .mobile-shell-header-backdrop,
+    .mobile-shell-header:is(
+        [data-search-open="true"],
+        [data-search-closing="true"]
+      )
+      .mobile-shell-header-backdrop,
+    .mobile-shell-header[data-scrolled="true"]:is(
+        [data-search-open="true"],
+        [data-search-closing="true"]
+      )
+      .mobile-shell-header-backdrop,
     :root[data-keyboard-animated="false"] .phone-search-bar {
       transition: none;
     }

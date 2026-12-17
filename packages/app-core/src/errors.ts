@@ -20,36 +20,12 @@ const CLIENT_MESSAGES = {
 const SERVER_MESSAGES = {
   stock_unavailable:
     "That quantity is no longer available. Refresh the stock and try again.",
-  job_work_conflict:
-    "This send-out changed. Reload it before receiving more yarn.",
-  invalid_job_work:
-    "Check the quantities, dates and selections on this form, then save again.",
-  return_correction_required:
-    "Give a reason to change return weights, recovery status or an existing match.",
-  worker_send_closed:
-    "This send is closed. Mark the returned portion as recovered missing yarn if that is what arrived.",
-  missing_quantity_required:
-    "Enter a known missing quantity, or choose the whole remaining case.",
-  missing_quantity_exceeds_balance:
-    "That quantity is more than the missing yarn you selected. Check the amount and try again.",
-  missing_case_conflict:
-    "This missing-yarn case changed or is already resolved. Reload it before continuing.",
-  missing_responsibility_open:
-    "Missing yarn is still open. Choose Nothing remains there, or settle the missing cases before closing.",
-  stock_already_moved:
-    "This stock has been used or checked. Keep its recorded owner and denier.",
   order_revision_conflict:
     "This order changed. Reload it before saving your changes.",
-  colour_program_revision_conflict:
-    "This color program entry changed. Reload it before saving your changes.",
   invalid_order_transition:
     "This order cannot move to that status. Reload it and check each line's status.",
   stock_revision_conflict:
     "This stock changed. Reload it and check the remaining quantity again.",
-  stock_check_required:
-    "Check how much stock is left at this source before moving more.",
-  weight_correction_required:
-    "Use Fix receipt weight and give a reason to change weights already in use.",
   history_preparing:
     "Change history is being prepared. Your form is kept; try again shortly.",
   history_version_exhausted:

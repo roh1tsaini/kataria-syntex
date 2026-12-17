@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, receiptPage } from "./fixtures/app";
+import { test, expect } from "./fixtures/app";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
 
@@ -20,12 +20,27 @@ async function scanGrossWeight(page: Page, gross: Locator) {
     await pill.click();
     return;
   }
-  await receiptPage(page)
+  await page
     .getByRole("button", {
       name: "Scan from scale",
       description: "For Gross weight",
     })
     .click();
+}
+
+/** Opens a packing draft and returns the gross weight field it can scan. */
+async function openPackingGross(page: Page) {
+  await page.goto("/packing?androidPermissions=1");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  if (isPhone(page)) {
+    await page.getByRole("button", { name: "Edit box 1", exact: true }).click();
+    return page
+      .getByRole("dialog", { name: "Edit box 1", exact: true })
+      .getByLabel("Gross weight", { exact: true });
+  }
+  return page
+    .locator('[data-work-page="packing-form"]')
+    .getByLabel("Gross weight", { exact: true });
 }
 
 /**
@@ -102,10 +117,10 @@ test("setup never opens when every permission is already allowed", async ({
   page,
 }) => {
   await page.goto(
-    "/raw-material?androidPermissions=1&permCamera=granted&permInstallPackages=granted",
+    "/packing?androidPermissions=1&permCamera=granted&permInstallPackages=granted",
   );
   await expect(
-    page.getByRole("button", { name: "New receipt", exact: true }),
+    page.getByRole("button", { name: "New packing", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".perm-setup")).toHaveCount(0);
 });
@@ -172,10 +187,7 @@ test("the in-app prompt explains the camera before scanning a weight", async ({
       } as MediaDeviceInfo,
     ];
   });
-  await page.goto("/raw-material?androidPermissions=1");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = receiptPage(page);
-  const gross = form.getByRole("textbox", { name: /^Gross weight/ });
+  const gross = await openPackingGross(page);
   await scanGrossWeight(page, gross);
 
   const sheet = page.getByRole("dialog", { name: "Allow camera access" });
@@ -269,12 +281,7 @@ test("the weight scanner offers Try again when the camera check fails", async ({
       } as MediaDeviceInfo,
     ];
   });
-  await page.goto("/raw-material?androidPermissions=1");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  await scanGrossWeight(
-    page,
-    receiptPage(page).getByRole("textbox", { name: /^Gross weight/ }),
-  );
+  await scanGrossWeight(page, await openPackingGross(page));
   const scanner = page.getByRole("dialog", { name: "Scan weight" });
   await expect(
     scanner.getByRole("heading", { name: "Couldn’t check camera access" }),
@@ -350,12 +357,7 @@ test("the in-app prompt keeps its primary action on top when stacked", async ({
       } as MediaDeviceInfo,
     ];
   });
-  await page.goto("/raw-material?androidPermissions=1");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  await scanGrossWeight(
-    page,
-    receiptPage(page).getByRole("textbox", { name: /^Gross weight/ }),
-  );
+  await scanGrossWeight(page, await openPackingGross(page));
   const sheet = page.getByRole("dialog", { name: "Allow camera access" });
   const primary = await sheet
     .getByRole("button", { name: "Allow camera" })

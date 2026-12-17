@@ -354,7 +354,7 @@ describe("operation register domain helpers", () => {
         },
       ],
     };
-    expect(stockNeeds(packing).get("batch-raw-1")).toBe(15.05);
+    expect(stockNeeds(packing).size).toBe(0);
 
     const delivery: ChallanRecord = {
       ...baseChallanSave().fields,
@@ -372,10 +372,6 @@ describe("operation register domain helpers", () => {
       totalNetKg: 10,
     };
     expect(stockNeeds(delivery).get("packed-batch-1")).toBe(10);
-    expect(
-      stockNeeds({ ...delivery, challanType: "job_send", seriesCode: "JWS1" })
-        .size,
-    ).toBe(0);
 
     expect(
       stockAllocation(

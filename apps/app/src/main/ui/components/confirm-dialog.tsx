@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 
+import { hapticWarning } from "@/lib/platform";
 import { LoadingButton } from "@/ui/components/loading-button";
 import {
   AlertDialog,
@@ -75,6 +76,14 @@ function ConfirmDialog({
   // One settle per dialog: Cancel fires both its click and the close event,
   // and the queue must advance by exactly one entry.
   const settledRef = useRef(false);
+  const destructiveHapticFiredRef = useRef(false);
+
+  useEffect(() => {
+    if (options.destructive && !destructiveHapticFiredRef.current) {
+      destructiveHapticFiredRef.current = true;
+      hapticWarning();
+    }
+  }, [options.destructive]);
 
   const settle = (value: boolean) => {
     if (settledRef.current) return;

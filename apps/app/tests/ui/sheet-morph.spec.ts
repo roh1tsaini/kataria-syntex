@@ -188,7 +188,7 @@ test("nested filter options resize the same island in both directions", async ({
 }) => {
   test.skip(!isMobile, "Phone filter sheet");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page
     .getByRole("button", { name: "Filter and sort", exact: true })
     .click();
@@ -205,7 +205,7 @@ test("nested filter options resize the same island in both directions", async ({
   const grew: boolean[] = [];
   for (const open of [true, false]) {
     const trigger = open
-      ? sheet.getByRole("combobox", { name: "Sender", exact: true })
+      ? sheet.getByRole("combobox", { name: "Party", exact: true })
       : sheet.getByRole("button", { name: "Back to Filter and sort" });
     const change = await trigger.evaluate(async (button, selector) => {
       const island = button.closest(selector);
@@ -308,7 +308,7 @@ test("nested filter options resize the same island in both directions", async ({
     ).toBeLessThan(2);
     await expect(
       sheet.getByRole("heading", {
-        name: open ? "Sender" : "Filter and sort",
+        name: open ? "Party" : "Filter and sort",
         exact: true,
       }),
     ).toBeVisible();
@@ -317,8 +317,8 @@ test("nested filter options resize the same island in both directions", async ({
   expect(grew, "one view grows and the other shrinks").toContain(false);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await sheet.getByRole("combobox", { name: "Sender", exact: true }).click();
-  await expect(sheet.getByRole("heading", { name: "Sender" })).toBeVisible();
+  await sheet.getByRole("combobox", { name: "Party", exact: true }).click();
+  await expect(sheet.getByRole("heading", { name: "Party" })).toBeVisible();
   expect(
     await sheet.evaluate((element) => element.getAnimations().length),
   ).toBe(0);

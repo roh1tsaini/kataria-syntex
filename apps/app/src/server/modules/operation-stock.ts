@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import {
   challanRowWeights,
   packingBoxWeights,
@@ -11,18 +11,11 @@ import type {
 import type { StockChoice } from "@kataria-syntex/shared/packing-challan-core";
 import {
   batches,
-  jobSends,
   operationBatchAllocations,
   packingBoxLinks,
-  workerReturnOutputs,
 } from "../db/schema";
-import { loadLockedRawStockChecks } from "../db/raw-stock-evidence";
 import { caseRowValues } from "../lib/case-row-values";
 import type { Database, Db, Transaction } from "../lib/db";
-import {
-  loadLatestRawStockChecks,
-  resolveBatchRawStockSummary,
-} from "./raw-stock";
 import {
   RegisterError,
   stockAllocation,
@@ -32,14 +25,12 @@ import {
 type OperationRecord = PackingRecord | ChallanRecord;
 type Batch = typeof batches.$inferSelect;
 
-const stages = (packing: boolean) =>
-  packing ? ["raw", "returned"] : ["raw", "returned", "packed"];
-
 export async function operationStock(
   db: Db,
   company: string,
   packing: boolean,
 ): Promise<StockChoice[]> {
+  if (packing) return [];
   const rows = await db
     .select({
       id: batches.id,
@@ -48,10 +39,6 @@ export async function operationStock(
       colorId: batches.colorId,
       kg: batches.kg,
       allocatedKg: batches.allocatedKg,
-      stage: batches.stage,
-      stockRevision: batches.stockRevision,
-      quantityReviewRequired: batches.quantityReviewRequired,
-      allMaterialMoved: batches.allMaterialMoved,
       box: {
         boxNo: packingBoxLinks.boxNo,
         grossKg: packingBoxLinks.grossKg,
@@ -60,43 +47,26 @@ export async function operationStock(
       },
     })
     .from(batches)
-    .leftJoin(packingBoxLinks, eq(packingBoxLinks.batchId, batches.id))
-    .leftJoin(workerReturnOutputs, eq(workerReturnOutputs.batchId, batches.id))
+    .innerJoin(packingBoxLinks, eq(packingBoxLinks.batchId, batches.id))
     .where(
       and(
         eq(batches.companyId, company),
         eq(batches.holderId, company),
         eq(batches.holderType, "factory"),
+        eq(batches.ownerId, company),
+        eq(batches.ownerType, "company"),
+        eq(batches.stage, "packed"),
         isNull(batches.deletedAt),
         eq(batches.quantityReviewRequired, 0),
         eq(batches.allMaterialMoved, 0),
-        inArray(batches.stage, stages(packing)),
-        or(eq(batches.stage, "raw"), gt(batches.kg, 0)),
-        or(
-          ne(batches.stage, "returned"),
-          and(
-            eq(workerReturnOutputs.matchingStatus, "matched"),
-            inArray(workerReturnOutputs.qcStatus, ["good", "unchecked"]),
-          ),
-        ),
-        or(ne(batches.stage, "packed"), isNotNull(packingBoxLinks.batchId)),
-        packing
-          ? undefined
-          : and(eq(batches.ownerId, company), eq(batches.ownerType, "company")),
+        gt(batches.kg, 0),
       ),
     )
     .orderBy(batches.lotNo, batches.id);
-  const checks = await loadLatestRawStockChecks(
-    db,
-    rows.filter((row) => row.stage === "raw").map((row) => row.id),
-  );
   return rows.flatMap((row) => {
     const { id, lotNo, denier, colorId, box } = row;
-    const availableKg =
-      row.stage === "raw"
-        ? resolveBatchRawStockSummary(row, checks.get(id) ?? null).availableKg
-        : roundKg3((row.kg ?? 0) - row.allocatedKg);
-    return availableKg && availableKg > 0
+    const availableKg = roundKg3((row.kg ?? 0) - row.allocatedKg);
+    return availableKg > 0
       ? [{ id, lotNo, denier, colorId, box, availableKg }]
       : [];
   });
@@ -108,15 +78,11 @@ export async function lockedPackingBoxes(
 ): Promise<string[]> {
   const boxIds = record.boxes.map((box) => box.batchId);
   if (!boxIds.length) return [];
-  const [allocatedRows, sendRows, allocRows] = await Promise.all([
+  const [allocatedRows, allocRows] = await Promise.all([
     db
       .select({ id: batches.id })
       .from(batches)
       .where(and(inArray(batches.id, boxIds), ne(batches.allocatedKg, 0))),
-    db
-      .select({ id: jobSends.sourceBatchId })
-      .from(jobSends)
-      .where(inArray(jobSends.sourceBatchId, boxIds)),
     db
       .select({ id: operationBatchAllocations.batchId })
       .from(operationBatchAllocations)
@@ -125,7 +91,6 @@ export async function lockedPackingBoxes(
   return [
     ...new Set([
       ...allocatedRows.map((row) => row.id),
-      ...sendRows.map((row) => row.id),
       ...allocRows.map((row) => row.id),
     ]),
   ];
@@ -134,19 +99,17 @@ export async function lockedPackingBoxes(
 function sourceBatch(
   row: Batch | undefined,
   company: string,
-  packing: boolean,
   consuming: boolean,
 ): Batch {
   if (
     !row ||
-    // Releasing a portion never needs a live batch: a returned batch retired
-    // after the portion was zeroed must still free its allocation on edit or bin.
     (consuming && row.deletedAt) ||
     row.companyId !== company ||
     row.holderType !== "factory" ||
     row.holderId !== company ||
-    (consuming && !stages(packing).includes(row.stage)) ||
-    (!packing && (row.ownerId !== company || row.ownerType !== "company"))
+    (consuming && row.stage !== "packed") ||
+    row.ownerId !== company ||
+    row.ownerType !== "company"
   ) {
     throw new RegisterError("operation_stock_unavailable");
   }
@@ -199,7 +162,7 @@ export async function applyOperationStock(
     .orderBy(batches.id)
     .for("update");
   const byId = new Map(rows.map((row) => [row.id, row]));
-  const packing = Boolean(oldBoxes.length || nextPacking);
+
   if (after && "rows" in after && after.challanType === "delivery") {
     const packedIds = sourceIds.filter(
       (id) => byId.get(id)?.stage === "packed",
@@ -213,22 +176,14 @@ export async function applyOperationStock(
       : [];
     const packed = new Map(links.map((row) => [row.batchId, row]));
     for (const item of after.rows) {
-      const batch = sourceBatch(
-        byId.get(item.sourceBatchId ?? ""),
-        company,
-        false,
-        true,
-      );
+      if (!item.sourceBatchId) continue;
+      const batch = sourceBatch(byId.get(item.sourceBatchId), company, true);
       if (
         item.lotNo !== (batch.lotNo ?? "") ||
         item.denier !== (batch.denier ?? "") ||
         item.colorId !== batch.colorId
       ) {
         throw new RegisterError("operation_stock_changed");
-      }
-      if (batch.stage !== "packed") {
-        if (item.boxNo) throw new RegisterError("operation_stock_changed");
-        continue;
       }
       const box = packed.get(batch.id);
       const weight = challanRowWeights(item);
@@ -245,67 +200,12 @@ export async function applyOperationStock(
       packed.delete(batch.id);
     }
   }
-  const increasing = sourceIds.filter(
-    (id) => (nextNeeds.get(id) ?? 0) > (oldNeeds.get(id) ?? 0),
-  );
-  // A saved record holds its quantity on every save, so every returned batch it
-  // keeps must still be matched and pass QC, not only the ones that grow.
-  const returned = sourceIds.filter(
-    (id) => (nextNeeds.get(id) ?? 0) > 0 && byId.get(id)?.stage === "returned",
-  );
-  if (returned.length) {
-    const outputs = await tx
-      .select({
-        batchId: workerReturnOutputs.batchId,
-        qc: workerReturnOutputs.qcStatus,
-      })
-      .from(workerReturnOutputs)
-      .where(
-        and(
-          inArray(workerReturnOutputs.batchId, returned),
-          eq(workerReturnOutputs.matchingStatus, "matched"),
-        ),
-      )
-      .for("update");
-    const allowed = new Set(
-      outputs
-        .filter((row) => row.qc === "good" || row.qc === "unchecked")
-        .map((row) => row.batchId),
-    );
-    if (returned.some((id) => !allowed.has(id))) {
-      throw new RegisterError("operation_stock_unavailable");
-    }
-  }
-  const raw = increasing.filter((id) => byId.get(id)?.stage === "raw");
-  const checks = await loadLockedRawStockChecks(tx, raw);
+
   const updates = sourceIds.flatMap((id) => {
-    const source = sourceBatch(
-      byId.get(id),
-      company,
-      packing,
-      nextNeeds.has(id),
-    );
+    const source = sourceBatch(byId.get(id), company, nextNeeds.has(id));
     const previous = oldNeeds.get(id) ?? 0;
     const next = nextNeeds.get(id) ?? 0;
-    const summary =
-      source.stage === "raw" && next > previous
-        ? resolveBatchRawStockSummary(source, checks.get(id) ?? null)
-        : null;
-    if (
-      summary &&
-      (summary.requiresCheck ||
-        summary.availableKg === null ||
-        roundKg3(next - previous) > summary.availableKg)
-    ) {
-      throw new RegisterError("operation_stock_unavailable");
-    }
-    const basis = summary
-      ? {
-          ...source,
-          kg: roundKg3(source.allocatedKg + (summary.availableKg ?? 0)),
-        }
-      : source;
-    const allocated = stockAllocation(basis, previous, next);
+    const allocated = stockAllocation(source, previous, next);
     return allocated === source.allocatedKg
       ? []
       : [{ id, allocated, revision: source.stockRevision + 1 }];
@@ -314,24 +214,14 @@ export async function applyOperationStock(
   const lockedIds = new Set<string>();
   if (oldBoxes.length) {
     const previousIds = oldBoxes.map((box) => box.batchId);
-    const sendRows = await tx
-      .select({ sourceBatchId: jobSends.sourceBatchId })
-      .from(jobSends)
-      .where(inArray(jobSends.sourceBatchId, previousIds))
-      .for("update");
     const allocRows = await tx
       .select({ batchId: operationBatchAllocations.batchId })
       .from(operationBatchAllocations)
       .where(inArray(operationBatchAllocations.batchId, previousIds))
       .for("update");
-    const sendUsed = new Set(sendRows.map((row) => row.sourceBatchId));
     const allocUsed = new Set(allocRows.map((row) => row.batchId));
     for (const id of previousIds) {
-      if (
-        byId.get(id)?.allocatedKg !== 0 ||
-        sendUsed.has(id) ||
-        allocUsed.has(id)
-      ) {
+      if (byId.get(id)?.allocatedKg !== 0 || allocUsed.has(id)) {
         lockedIds.add(id);
       }
     }
@@ -340,7 +230,6 @@ export async function applyOperationStock(
         throw new RegisterError("operation_stock_in_use");
       }
       if (
-        nextPacking.sourceBatchId !== before.sourceBatchId ||
         nextPacking.lotNo !== before.lotNo ||
         nextPacking.colorId !== before.colorId ||
         nextPacking.denier !== before.denier
@@ -441,12 +330,6 @@ export async function applyOperationStock(
   }
 
   if (!nextPacking) return;
-  const source = sourceBatch(
-    byId.get(nextPacking.sourceBatchId),
-    company,
-    true,
-    true,
-  );
   const editableBoxes = nextBoxes.filter((box) => !lockedIds.has(box.batchId));
   if (!editableBoxes.length) return;
   const outputs = editableBoxes.map((box) => {
@@ -459,8 +342,8 @@ export async function applyOperationStock(
       id: box.batchId,
       stage: box.isReject ? "reject" : "packed",
       companyId: company,
-      ownerId: source.ownerId,
-      ownerType: source.ownerType,
+      ownerId: company,
+      ownerType: "company",
       holderId: company,
       holderType: "factory",
       kg: weight.netKg,
@@ -488,8 +371,8 @@ export async function applyOperationStock(
           batches.id,
           batches.stockRevision,
         ),
-        ownerId: source.ownerId,
-        ownerType: source.ownerType,
+        ownerId: company,
+        ownerType: "company",
         lotNo: nextPacking.lotNo || null,
         colorId: nextPacking.colorId,
         denier: nextPacking.denier || null,

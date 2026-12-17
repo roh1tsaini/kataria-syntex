@@ -1,4 +1,4 @@
-import type { RawEntry, RecycleItem } from "@kataria-syntex/shared/business";
+import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { foldSearch } from "@kataria-syntex/shared/format";
 
 export type RegisterSort<Key extends string> = {
@@ -7,19 +7,10 @@ export type RegisterSort<Key extends string> = {
 };
 
 type RegisterPeriod = "all" | "today" | "week" | "month" | "this-month";
-export type RawEntrySortKey = keyof Pick<
-  RawEntry,
-  "supplierName" | "lotNo" | "ownerName" | "date" | "netKg"
->;
 export type RecycleSortKey = keyof Pick<
   RecycleItem,
   "title" | "deletedAt" | "purgeAt"
 >;
-export type RawEntryFilters = Pick<RawEntry, "ownerId"> & {
-  supplierId: string;
-  denier: NonNullable<RawEntry["denier"]>;
-  period: RegisterPeriod;
-};
 export type RecycleFilters = {
   period: RegisterPeriod;
   deadline: "all" | "week";
@@ -115,22 +106,6 @@ function matchesSearch(
   return true;
 }
 
-/** Keeps a raw row's search fields in one shape for `matchesSearch`. */
-function matchesRawEntry(words: readonly string[], entry: RawEntry): boolean {
-  rowFields[0] = entry.entryKind === "opening_stock" ? "opening stock" : null;
-  rowFields[1] = entry.creditNoteWithStock ? "credit note" : null;
-  rowFields[2] = entry.supplierName;
-  rowFields[3] = entry.ownerName;
-  rowFields[4] = entry.lotNo;
-  rowFields[5] = entry.denier;
-  rowFields[6] = entry.doNo;
-  rowFields[7] = entry.challanNo;
-  rowFields[8] = entry.invoiceNo;
-  rowFields[9] = entry.notes;
-  rowFields.length = 10;
-  return matchesSearch(words, rowFields);
-}
-
 /** Keeps a recycle-bin row's search fields in one shape for `matchesSearch`. */
 function matchesRecycleItem(
   words: readonly string[],
@@ -155,37 +130,6 @@ function compare(
       ? a - b
       : collator.compare(String(a), String(b));
   return direction === "asc" ? result : -result;
-}
-
-export function selectRawEntries(
-  entries: readonly RawEntry[],
-  search: string,
-  filters: RawEntryFilters,
-  sort: RegisterSort<RawEntrySortKey>,
-  now = new Date(),
-): RawEntry[] {
-  const words = searchWords(search);
-  const period = registerPeriodBounds(filters.period, now);
-  const matching: RawEntry[] = [];
-  for (const entry of entries) {
-    if (
-      (filters.supplierId && entry.supplierId !== filters.supplierId) ||
-      (filters.ownerId && entry.ownerId !== filters.ownerId) ||
-      (filters.denier && entry.denier !== filters.denier) ||
-      (period && (entry.date < period.first || entry.date > period.last)) ||
-      (words.length > 0 && !matchesRawEntry(words, entry))
-    ) {
-      continue;
-    }
-    matching.push(entry);
-  }
-  return matching.sort(
-    (a, b) =>
-      compare(a[sort.key], b[sort.key], sort.direction) ||
-      b.date.localeCompare(a.date) ||
-      parsedTime(b.createdAt) - parsedTime(a.createdAt) ||
-      collator.compare(a.id, b.id),
-  );
 }
 
 export function selectRecycleItems(

@@ -214,9 +214,6 @@ describe("workspace search", () => {
     );
     expect(await response.json()).toEqual({
       orders: [],
-      receipts: [],
-      sends: [],
-      arrivals: [],
       packing: [],
       challans: [],
       color_recipes: [],

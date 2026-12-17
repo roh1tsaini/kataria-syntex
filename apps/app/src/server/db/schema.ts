@@ -25,27 +25,6 @@ export { staffLogins } from "./staff-logins";
 export { workRoles } from "./work-roles";
 export { telegramAdmins, telegramPendingActions } from "./telegram-admin";
 export { managementEvents } from "./management-events";
-export { rawStockEvidence } from "./raw-stock-evidence";
-export { pvcTubeItems, pvcTubeLedger } from "./pvc-tubes";
-export {
-  workerMissingCases,
-  workerMonthlyStatement,
-  workerMonthlySettlementEvents,
-  workerMonthlySettlements,
-  workerResponsibilityEvents,
-} from "./worker-missing";
-export {
-  workerArrivals,
-  workerReturnOutputs,
-  workerReturnSources,
-  workerSendBalances,
-  workerReturnEvidence,
-} from "./worker-returns";
-export {
-  colourProgramEntries,
-  colourProgramDeliveries,
-  workerQualityOpenings,
-} from "./job-work-ledgers";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -210,6 +189,10 @@ export const companies = mysqlTable(
     gstin: varchar("gstin", { length: 15 }),
     pan: varchar("pan", { length: 10 }),
     mobile: varchar("mobile", { length: 24 }),
+    // JSON array of company phone numbers; legacy rows fall back to mobile.
+    phones: text("phones"),
+    email: varchar("email", { length: 254 }),
+    website: varchar("website", { length: 254 }),
     terms: text("terms"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
@@ -249,7 +232,7 @@ export const parties = mysqlTable(
   (t) => [index("idx_parties_active_name").on(t.deletedAt, t.name)],
 );
 
-/** The denier/quality list raw material picks from. */
+/** The denier/quality list stock picks from. */
 export const qualities = mysqlTable(
   "qualities",
   {
@@ -352,10 +335,10 @@ export const batches = mysqlTable(
     companyId: varchar("company_id", { length: 36 })
       .notNull()
       .references(() => companies.id),
-    // Who owns the yarn: a company or a party (job work).
+    // Who owns the yarn: a company or a party.
     ownerId: varchar("owner_id", { length: 36 }).notNull(),
     ownerType: varchar("owner_type", { length: 10 }).notNull(),
-    // Where the stock sits: the factory for raw material.
+    // Where the stock sits, such as our factory or a party's premises.
     holderId: varchar("holder_id", { length: 36 }).notNull(),
     holderType: varchar("holder_type", { length: 10 }).notNull(),
     stage: varchar("stage", { length: 12 }).notNull(),
@@ -384,41 +367,10 @@ export const batches = mysqlTable(
   ],
 );
 
-// ── Business: raw material register ────────────────────────────────────────
-
-export const jobSends = mysqlTable(
-  "job_sends",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    companyId: varchar("company_id", { length: 36 })
-      .notNull()
-      .references(() => companies.id),
-    workerId: varchar("worker_id", { length: 36 })
-      .notNull()
-      .references(() => parties.id),
-    sourceBatchId: varchar("source_batch_id", { length: 36 })
-      .notNull()
-      .references(() => batches.id),
-    number: varchar("number", { length: 16 }).notNull(),
-    requestHash: varchar("request_hash", { length: 64 }).notNull(),
-    date: varchar("date", { length: 10 }).notNull(),
-    allowanceKg: double("allowance_kg"),
-    data: longtext("data").notNull(),
-    userId: varchar("user_id", { length: 36 }).notNull(),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-  },
-  (t) => [
-    uniqueIndex("idx_job_number").on(t.companyId, t.number),
-    index("idx_job_company_date").on(t.companyId, t.date),
-    index("idx_job_source").on(t.sourceBatchId),
-    index("idx_job_worker").on(t.workerId),
-  ],
-);
-
 // ── Business: shared document links ────────────────────────────────────────
 
 /**
- * One row per link ever made for a job send or challan. The link code travels in the
+ * One row per link ever made for a challan. The link code travels in the
  * document URL fragment, so it stays out of server logs; a row is dead once revoked.
  * At most one active (not revoked) link per document is enforced by the module.
  */
@@ -429,9 +381,6 @@ export const sharedDocumentLinks = mysqlTable(
     companyId: varchar("company_id", { length: 36 })
       .notNull()
       .references(() => companies.id),
-    jobSendId: varchar("job_send_id", { length: 36 }).references(
-      () => jobSends.id,
-    ),
     challanId: varchar("challan_id", { length: 36 }).references(
       () => operationRecords.id,
     ),
@@ -444,62 +393,7 @@ export const sharedDocumentLinks = mysqlTable(
   },
   (t) => [
     uniqueIndex("uq_shared_document_links_code").on(t.code),
-    index("idx_shared_document_links_send").on(t.jobSendId),
     index("idx_shared_document_links_challan").on(t.challanId),
-  ],
-);
-
-export const jobSequences = mysqlTable("job_sequences", {
-  companyId: varchar("company_id", { length: 36 })
-    .primaryKey()
-    .references(() => companies.id),
-  nextNumber: int("next_number").notNull(),
-});
-
-export const rawEntries = mysqlTable(
-  "raw_entries",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    batchId: varchar("batch_id", { length: 36 })
-      .notNull()
-      .references(() => batches.id),
-    entryKind: varchar("entry_kind", { length: 20 })
-      .notNull()
-      .default("receipt"),
-    // YYYY-MM-DD, as entered; never a timestamp.
-    date: varchar("date", { length: 10 }).notNull(),
-    supplierId: varchar("supplier_id", { length: 36 }).references(
-      () => parties.id,
-    ),
-    grossKg: double("gross_kg"),
-    tareKg: double("tare_kg"),
-    bags: bigint("bags", { mode: "number" }),
-    eachBagKg: double("each_bag_kg"),
-    cones: bigint("cones", { mode: "number" }),
-    boxes: bigint("boxes", { mode: "number" }),
-    notes: varchar("notes", { length: 1000 }),
-    doNo: varchar("do_no", { length: 60 }),
-    supplierChallanNo: varchar("supplier_challan_no", { length: 60 }),
-    invoiceNo: varchar("invoice_no", { length: 60 }),
-    creditNoteWithStock: int("credit_note_with_stock").notNull().default(0),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-    deletedAt: varchar("deleted_at", { length: 24 }),
-  },
-  (t) => [
-    index("idx_raw_entries_batch").on(t.batchId),
-    index("idx_raw_entries_supplier").on(t.supplierId),
-    index("idx_raw_entries_date").on(t.date),
-    // Accelerates the live-row filter (`deleted_at is null`) and covers the
-    // date/created_at/id ordering the register pages by. The ordering direction
-    // is mixed (descending date and created_at, ascending id) and TiDB still
-    // sorts that from the index, so the column order stays as it is.
-    index("idx_raw_entries_active_order").on(
-      t.deletedAt,
-      t.date,
-      t.createdAt,
-      t.id,
-    ),
   ],
 );
 

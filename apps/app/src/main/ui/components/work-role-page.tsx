@@ -24,9 +24,9 @@ const permissionGroupOrder: readonly PermissionGroup[] = [
 ];
 
 const permissionGroupTitles: Record<PermissionGroup, string> = {
-  stock: "Stock and job work",
+  stock: "Stock",
   orders: "Orders",
-  packing: "Packing, challans and PVC tubes",
+  packing: "Packing and challans",
   masters: "Masters and recovery",
 };
 
@@ -40,15 +40,6 @@ const permissionDetails: Record<
   { group: PermissionGroup; label: string }
 > = {
   "stock.view": { group: "stock", label: "View stock and registers" },
-  "receipts.manage": {
-    group: "stock",
-    label: "Add and edit raw material receipts",
-  },
-  "job_work.manage": { group: "stock", label: "Send and receive job work" },
-  "job_work.settle": {
-    group: "stock",
-    label: "Settle job-work shortages and extra yarn",
-  },
   "orders.view": { group: "orders", label: "View orders" },
   "orders.manage": { group: "orders", label: "Add and edit orders" },
   "packing.manage": {
@@ -56,7 +47,6 @@ const permissionDetails: Record<
     label: "Add and edit packing entries",
   },
   "challans.manage": { group: "packing", label: "Add and edit challans" },
-  "pvc.manage": { group: "packing", label: "Add and edit PVC tube items" },
   "masters.manage": {
     group: "masters",
     label: "Manage masters and color recipes",

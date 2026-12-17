@@ -9,6 +9,7 @@ import {
   ScanLine,
   TriangleAlert,
 } from "lucide-react";
+import { hapticSuccess, hapticWarning } from "@/lib/platform";
 import { loadScaleReader, type ScaleReader } from "@/lib/scale-reading";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
 import {
@@ -100,6 +101,8 @@ export function WeightScanDialog({
   const { engine, retry: retryEngine } = useScaleReader(open);
   const engineRef = useRef(engine);
   engineRef.current = engine;
+  const unitRef = useRef(unit);
+  unitRef.current = unit;
   const [readingLock] = useState(createReadingLock);
   const lockedRef = useRef(false);
   const lastReadAt = useRef(0);
@@ -170,6 +173,11 @@ export function WeightScanDialog({
         lockedRef.current = true;
         video.pause();
         setLocked(state.locked);
+        if (fitScannedWeight(state.locked, unitRef.current).problem) {
+          hapticWarning();
+        } else {
+          hapticSuccess();
+        }
       }
     },
   });

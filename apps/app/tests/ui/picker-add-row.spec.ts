@@ -16,11 +16,11 @@ import {
  * the same colours, when it is the only row.
  */
 
-/** The receipt form and the sender field that can add a new name. */
-async function openReceiptForm(page: Page) {
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator('[data-work-page="receipt"]');
+/** The packing form and the customer field that can add a new name. */
+async function openPackingForm(page: Page) {
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const form = page.locator('[data-work-page="packing-form"]');
   await expect(form).toBeVisible();
   return form;
 }
@@ -32,15 +32,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     test(`the picker's add row matches a highlighted option row in ${colorScheme} mode`, async ({
       page,
     }) => {
-      const form = await openReceiptForm(page);
-      const sender = form.getByRole("combobox", {
-        name: "Sender",
+      const form = await openPackingForm(page);
+      const customer = form.getByRole("combobox", {
+        name: "Customer",
         exact: true,
       });
-      await sender.fill("Shree");
+      await customer.fill("Shah");
 
-      const add = page.getByRole("option", { name: /^Add “Shree”/ });
-      const option = page.getByRole("option").filter({ hasText: "Shreeji" });
+      const add = page.getByRole("option", { name: /^Add “Shah”/ });
+      const option = page
+        .getByRole("option")
+        .filter({ hasText: "Shah Textiles" });
       await expect(add).toBeVisible();
       await expect(option).toBeVisible();
 
@@ -85,8 +87,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       // highlighted, on the same colours, with no divider above it.
       await page.keyboard.press("Escape");
       await expect(add).toBeHidden();
-      await sender.fill("A supplier nobody carries");
-      const only = page.getByRole("option", { name: /^Add “A supplier/ });
+      await customer.fill("A customer nobody carries");
+      const only = page.getByRole("option", { name: /^Add “A customer/ });
       await expect(only).toHaveCount(1);
       await expect(only).toHaveAttribute("data-only-option", "true");
       await expect(only).toHaveAttribute("data-highlighted", "");

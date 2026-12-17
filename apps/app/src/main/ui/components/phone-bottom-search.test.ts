@@ -86,14 +86,6 @@ test("a hidden, inert or exiting ancestor takes the anchor away", () => {
 test("a workspace route opens the Search page on its own category", () => {
   expect(routeSearchFilter("/orders")).toBe("orders");
   expect(routeSearchFilter("/orders/KS-1")).toBe("orders");
-  expect(routeSearchFilter("/raw-material")).toBe("receipts");
-  expect(routeSearchFilter("/raw-material/history")).toBe("receipts");
-  expect(routeSearchFilter("/job-work")).toBe("job-work");
-  expect(routeSearchFilter("/job-work/sends")).toBe("job-work");
-  // The colour program is part of the same job-work area: its old top-level
-  // path redirects there, so only the current path needs a row.
-  expect(routeSearchFilter("/job-work/color-program")).toBe("job-work");
-  expect(routeSearchFilter("/job-work/color-program/12")).toBe("job-work");
   expect(routeSearchFilter("/packing")).toBe("packing");
   expect(routeSearchFilter("/packing/KS-2")).toBe("packing");
   expect(routeSearchFilter("/challans")).toBe("challans");
@@ -107,16 +99,9 @@ test("a workspace route opens the Search page on its own category", () => {
 });
 
 test("every other route starts on All", () => {
-  // Home, the tube and device panels and the bin hold no records of one
+  // Home, the device panel and the bin hold no records of one
   // category, so narrowing the page there would only hide matches.
-  for (const pathname of [
-    "/",
-    "/pvc-tubes",
-    "/devices",
-    "/recycle-bin",
-    "/whatsapp",
-    "",
-  ])
+  for (const pathname of ["/", "/devices", "/recycle-bin", "/whatsapp", ""])
     expect(routeSearchFilter(pathname)).toBe("all");
   // A trailing slash still names the same page.
   expect(routeSearchFilter("/orders/")).toBe("orders");
@@ -134,10 +119,10 @@ test("every other route starts on All", () => {
 const NO_SESSION = { id: "", ...startingSearch(false) };
 
 test("a fresh route-seeded session keeps its category as the person types", () => {
-  // Opening Search from Raw material seeds Receipts. The first keystroke must
-  // not fall back to All, or the page would silently widen under the words.
-  const seed = startingSearch(true, "receipts");
-  expect(seed.filter).toBe("receipts");
+  // Opening Search from Orders seeds Orders. The first keystroke must not
+  // fall back to All, or the page would silently widen under the words.
+  const seed = startingSearch(true, "orders");
+  expect(seed.filter).toBe("orders");
   expect(seed.highlighted).toBe(-1);
   const typed = patchSearchState(
     NO_SESSION,
@@ -148,12 +133,12 @@ test("a fresh route-seeded session keeps its category as the person types", () =
   expect(typed).toEqual({
     id: "choice-1",
     query: "KS-1048",
-    filter: "receipts",
+    filter: "orders",
     highlighted: -1,
   });
   // The next keystroke of the same session starts from what is stored.
   const more = patchSearchState(typed, "choice-1", { query: "KS-1048A" });
-  expect(more.filter).toBe("receipts");
+  expect(more.filter).toBe("orders");
   expect(more.query).toBe("KS-1048A");
 });
 
@@ -222,7 +207,6 @@ test("no page keeps an inline register field on phone any more", () => {
     "register-controls.tsx",
     "register-chrome.tsx",
     "process-overview.tsx",
-    "raw-quality-stock-page.tsx",
     "page-skeletons.tsx",
   ]) {
     expect(readSource(file)).not.toContain("PhonePageSearchAnchor");

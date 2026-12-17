@@ -61,8 +61,7 @@ function drift(
 /**
  * Cold boot holds its geometry. While the lazy app-shell chunk is in flight
  * the `ShellBootSkeleton` paints, styled only by the eager stylesheets; the
- * shell and register that replace it must land on the same boxes. The
- * 47px PVC tubes phone jump lived exactly in that handoff, so the metric
+ * shell and register that replace it must land on the same boxes. The metric
  * strip's height is measured straight across the swap: the boot skeleton's
  * reserved strip (placeholder bars and its reserved notes line) against the
  * loaded strip holding real figures and notes.
@@ -76,8 +75,8 @@ function drift(
  * it really paints.
  */
 for (const { path, viewSwitch } of [
-  { path: "/pvc-tubes", viewSwitch: false },
-  { path: "/raw-material", viewSwitch: true },
+  { path: "/packing", viewSwitch: false },
+  { path: "/orders", viewSwitch: false },
 ]) {
   test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({
     page,

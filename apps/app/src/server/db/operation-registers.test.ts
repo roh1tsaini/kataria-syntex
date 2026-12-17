@@ -364,7 +364,7 @@ describe("TiDB operation register transactions", () => {
     fixture.done();
   });
 
-  test("packing create atomically allocates sequence, reserves raw stock, creates packed boxes, and writes history", async () => {
+  test("packing create atomically allocates sequence, creates packed boxes, and writes history", async () => {
     const { db, done } = database([
       begin,
       ...writeAuthority(auth.userId),
@@ -383,19 +383,6 @@ describe("TiDB operation register transactions", () => {
         query: /^select .* from `batches`.*for update$/,
         row: rawBatchRow,
       },
-      {
-        query: /^select .* from `raw_stock_evidence`.*group by/,
-        row: { batch_id: "raw-batch-1", stockRevision: 1 },
-      },
-      { query: /^select .* from `raw_stock_evidence`.*for update$/ },
-      {
-        query: /^update `batches`.*`allocated_kg`/,
-        inspect: (q) => {
-          expect(q).toContain("`allocated_kg`");
-          expect(q).toContain("`stock_revision`");
-        },
-      },
-      { query: /^insert into `operation_batch_allocations`/ },
       { query: /^insert into `batches`/ },
       { query: /^delete from `packing_box_links`/ },
       { query: /^insert into `packing_box_links`/ },
@@ -433,13 +420,6 @@ describe("TiDB operation register transactions", () => {
       },
       { query: /^update `operation_sequences`/ },
       { query: /^select .* from `batches`.*for update$/, row: rawBatchRow },
-      {
-        query: /^select .* from `raw_stock_evidence`.*group by/,
-        row: { batch_id: "raw-batch-1", stockRevision: 1 },
-      },
-      { query: /^select .* from `raw_stock_evidence`.*for update$/ },
-      { query: /^update `batches`.*`allocated_kg`/ },
-      { query: /^insert into `operation_batch_allocations`/ },
       { query: /^insert into `batches`/ },
       { query: /^delete from `packing_box_links`/ },
       { query: /^insert into `packing_box_links`/ },
@@ -497,7 +477,6 @@ describe("TiDB operation register transactions", () => {
         },
       },
       { query: /^select `id` from `batches`/ },
-      { query: /^select `source_batch_id` from `job_sends`/ },
       {
         query: /^select `batch_id` from `operation_batch_allocations`/,
         row: { batch_id: "pbox-1" },
@@ -515,7 +494,6 @@ describe("TiDB operation register transactions", () => {
       await lockedPackingBoxes(
         database([
           { query: /^select `id` from `batches`/ },
-          { query: /^select `source_batch_id` from `job_sends`/ },
           { query: /^select `batch_id` from `operation_batch_allocations`/ },
         ]).db,
         packedRecord,
@@ -583,7 +561,6 @@ describe("TiDB operation register transactions", () => {
         query: /^select .* from `batches`.*for update$/,
         rows: [pbox1, pbox2, { ...rawBatchRow, allocated_kg: 20 }],
       },
-      { query: /^select `source_batch_id` from `job_sends`/ },
       {
         query: /^select `batch_id` from `operation_batch_allocations`/,
         row: { batch_id: "pbox-1" },
@@ -634,18 +611,9 @@ describe("TiDB operation register transactions", () => {
         rows: [pbox1, pbox2, { ...rawBatchRow, allocated_kg: 20 }],
       },
       {
-        query: /^select .* from `raw_stock_evidence`.*group by/,
-        row: { batch_id: "pbox-1", stockRevision: 1 },
-      },
-      { query: /^select .* from `raw_stock_evidence`.*for update$/ },
-      { query: /^select `source_batch_id` from `job_sends`/ },
-      {
         query: /^select `batch_id` from `operation_batch_allocations`/,
         row: { batch_id: "pbox-1" },
       },
-      { query: /^update `batches`.*`allocated_kg`/ },
-      { query: /^delete from `operation_batch_allocations`/ },
-      { query: /^insert into `operation_batch_allocations`/ },
       {
         query: /^update `batches`.*`kg`/,
         inspect: (q) => {
@@ -1144,97 +1112,5 @@ describe("TiDB operation register transactions", () => {
     ]);
     await restoreColorRecipe(restoreDb.db, auth, "bin-rec-1");
     restoreDb.done();
-  });
-
-  test("packing allows unchecked returned yarn with optional blank lotNo and blocks failed QC", async () => {
-    const returnedBatch: Row = {
-      ...rawBatchRow,
-      id: "ret-1",
-      stage: "returned",
-      lot_no: null,
-      allocated_kg: 0,
-    };
-    const blankLotInput = {
-      ...packingInput,
-      fields: {
-        ...packingInput.fields,
-        sourceBatchId: "ret-1",
-        lotNo: "",
-      },
-    };
-    const okDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      { query: /^insert into `operation_sequences`/ },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 5 },
-      },
-      { query: /^update `operation_sequences`/ },
-      { query: /^select .* from `batches`.*for update$/, row: returnedBatch },
-      {
-        query: /^select .* from `worker_return_outputs`/,
-        row: { batch_id: "ret-1", qc_status: "unchecked" },
-      },
-      { query: /^update `batches`.*`allocated_kg`/ },
-      { query: /^insert into `operation_batch_allocations`/ },
-      { query: /^insert into `batches`/ },
-      { query: /^delete from `packing_box_links`/ },
-      { query: /^insert into `packing_box_links`/ },
-      { query: /^insert into `operation_records`/ },
-      ...historySteps(0),
-      { query: /^update `stock_operations`/ },
-      commit,
-    ]);
-    await expect(
-      saveOperationRecord(
-        okDb.db,
-        auth,
-        { kind: "packing", input: blankLotInput },
-        null,
-        opRef,
-      ),
-    ).resolves.toMatchObject({ id: expect.any(String) });
-    okDb.done();
-
-    const failedDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      { query: /^insert into `operation_sequences`/ },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 6 },
-      },
-      { query: /^update `operation_sequences`/ },
-      { query: /^select .* from `batches`.*for update$/, row: returnedBatch },
-      {
-        query: /^select .* from `worker_return_outputs`/,
-        row: { batch_id: "ret-1", qc_status: "failed" },
-      },
-      rollback,
-    ]);
-    await expect(
-      saveOperationRecord(
-        failedDb.db,
-        auth,
-        { kind: "packing", input: blankLotInput },
-        null,
-        opRef,
-      ),
-    ).rejects.toMatchObject({
-      code: "operation_stock_unavailable",
-      status: 409,
-    });
-    failedDb.done();
   });
 });

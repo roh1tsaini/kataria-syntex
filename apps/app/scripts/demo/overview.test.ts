@@ -6,7 +6,7 @@ import {
 import { createDemoApi } from "./api.ts";
 
 describe("demo overview endpoint", () => {
-  test("returns full-dataset aggregates, actionable counts, bounded initial batches, and bidirectional lane pagination with server search", async () => {
+  test("returns full-dataset aggregates, bounded initial batches, and bidirectional lane pagination with server search", async () => {
     const api = createDemoApi();
     const baseDate = new Date().toISOString().slice(0, 10);
     for (let index = 0; index < 30; index += 1) {
@@ -40,14 +40,63 @@ describe("demo overview endpoint", () => {
       expect(res.status).toBe(201);
     }
 
+    const packingRes = await api.request("/api/packing", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: "demo-company",
+          date: baseDate,
+          lotNo: "OV-PACK-LOT",
+          colorId: null,
+          colorLabel: "Sky",
+          denier: "150D/48",
+          tubeTareId: null,
+          tubeTareLabel: "",
+          tubeGrams: 0,
+          boxTareId: null,
+          boxTareLabel: "",
+          boxGrams: 0,
+          remarks: "",
+          boxes: [
+            {
+              key: crypto.randomUUID(),
+              boxNo: "B1",
+              unit: "kg",
+              gross: "10",
+              cones: "10",
+              manualLess: false,
+              less: "",
+              isReject: false,
+              rejectNote: "",
+            },
+          ],
+        },
+      }),
+    });
+    expect(packingRes.status).toBe(201);
+
     const overview = overviewResponseSchema.parse(
       await (await api.request("/api/overview?company=demo-company")).json(),
     );
-    expect(overview.allowed).toEqual({ orders: true, raw: true, job: true });
+    expect(overview.allowed).toEqual({
+      orders: true,
+      packing: true,
+      challans: true,
+    });
     expect(overview.summary.ordersCount).toBe(32);
+    expect(overview.summary.packingCount).toBe(1);
+    expect(overview.summary.packingBoxesCount).toBe(1);
+    expect(overview.summary.packingNetKg).toBe(10);
+    expect(overview.summary.challansCount).toBe(0);
     expect(overview.orders?.items).toHaveLength(20);
     expect(overview.orders?.nextCursor).not.toBeNull();
-    expect(overview.summary.raw?.total).toBe(8);
 
     const nextOrders = overviewLanePageSchema.parse(
       await (
@@ -67,8 +116,6 @@ describe("demo overview endpoint", () => {
       ).json(),
     );
     expect(searched.summary.ordersCount).toBe(1);
-    expect(searched.summary.raw?.actionable).toBe(0);
-    // Raw KPI summary stays company-wide regardless of search filter
-    expect(searched.summary.raw?.total).toBe(8);
+    expect(searched.summary.packingCount).toBe(0);
   });
 });

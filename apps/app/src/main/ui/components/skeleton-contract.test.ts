@@ -277,18 +277,16 @@ test("the register loading skeleton knows the board statically and every column 
   const columnsEnd = source.indexOf("\n};", columnsStart);
   expect(columnsStart).toBeGreaterThanOrEqual(0);
   const columns = source.slice(columnsStart, columnsEnd);
-  expect(columns).toContain("colorProgram:");
+  expect(columns).toContain("packing:");
   expect(columns).toContain("devices:");
 });
 
 test("mounted register pages never swap in a toolbar skeleton", () => {
   for (const page of [
-    "raw-material.tsx",
-    "job-work.tsx",
-    "worker-arrivals.tsx",
-    "colour-program.tsx",
+    "orders.tsx",
+    "packing.tsx",
+    "challans.tsx",
     "color-recipes.tsx",
-    "pvc-tubes.tsx",
     "masters.tsx",
     "recycle-bin.tsx",
   ]) {
@@ -463,7 +461,7 @@ test("phone registers carry no field of their own and keep the wide inline searc
     toolbar,
     "the compact Filter or Sort button rides the heading row on phone only when the register has no view switch",
   ).toMatch(
-    /trailing=\{\s*phone && !viewControl \? filterButton : undefined\s*\}/,
+    /trailing=\{\s*phone && !phoneViewControl \? filterButton : undefined\s*\}/,
   );
   // The inline field survives for wide only: the phone branch opens the filter
   // sheet and leaves search to the shell's own Search page.
@@ -492,23 +490,19 @@ test("phone registers carry no field of their own and keep the wide inline searc
   expect(
     overview,
     "the overview board keeps its inline field on wide only",
-  ).toContain(
-    '{!phone && (\n              <InputGroup className="register-search"',
+  ).toMatch(
+    /\{![^}]*!phone && \([\s\S]{0,160}<InputGroup className="register-search"/,
   );
 
   const home = componentSource(
     readSource("page-skeletons.tsx"),
     "function HomeSkeleton",
   );
-  expect(home).toContain("{!phone && (");
+  expect(home).toMatch(/\{[^}]*!phone && \(/);
   expect(
     home,
     "the view choice stays in place while the field is gone",
   ).toContain("register-view-choices");
-
-  const quality = readSource("raw-quality-stock-page.tsx");
-  expect(quality).toContain("Search quality, owner or reference");
-  expect(quality).toContain('placeholder="Denier, owner, lot, DO or challan"');
 
   // No page hands a register's search to the shell any more: the circle always
   // opens the whole-app Search page.
@@ -517,7 +511,6 @@ test("phone registers carry no field of their own and keep the wide inline searc
     chrome,
     overview,
     readSource("page-skeletons.tsx"),
-    quality,
   ])
     expect(source).not.toContain("PhonePageSearchAnchor");
 });
@@ -581,13 +574,10 @@ test("phone registers hold the List/Board switch on the page, never in the filte
   ).toContain("const viewControl = showViewControl ?");
   expect(
     pending,
-    "the heading keeps its button only without a view switch",
-  ).toContain("{!showViewControl && phoneFilter}");
-  expect(
-    pending,
-    "the pending frame mirrors the loaded phone row exactly",
-  ).toMatch(
-    /\{phone && showViewControl && \([\s\S]*className="register-toolbar"[\s\S]*\{viewControl\}[\s\S]*\{phoneFilter\}/,
+    "phone keeps the compact button on the heading row",
+  ).toContain("{phoneFilter}");
+  expect(pending, "the wide toolbar keeps the switch at its end").toMatch(
+    /\{!phone && \([\s\S]*className="register-toolbar"[\s\S]*\{viewControl\}/,
   );
 });
 
@@ -631,12 +621,22 @@ test("a wide work tab names the page, so the tabbed heading only stays for scree
     "display: none",
   );
 
-  // Those two rules are the only hiding in the file: phone pages, untabbed
-  // wide pages, Settings and a work page's own heading paint theirs in full.
+  // Only the phone `.app-shell-col` block and the wide tabbed block hide headings:
+  // untabbed wide pages, signed-out/AccountAccess pages, wide Settings and a
+  // wide work page's own heading paint theirs in full.
+  const phone = lastMediaBlock(css, "@media (width < 768px)").replace(
+    /\s+/g,
+    " ",
+  );
+  expect(phone, "shell-frame.css holds its phone header block").not.toBe("");
+  expect(
+    countOf(phone, "clip-path: inset(50%)"),
+    "the phone shell block clips both the page title and empty headers",
+  ).toBe(2);
   expect(
     countOf(css, "clip-path: inset(50%)"),
-    "no heading is hidden outside the wide tabbed block",
-  ).toBe(2);
+    "only the phone shell block and the wide tabbed block clip headings",
+  ).toBe(4);
 
   // An empty top-level header (no action and no description, where an empty
   // action cell counts as nothing) leaves the page column, so a read-only view
@@ -917,27 +917,22 @@ test("the work layer placeholder paints the page's real heading and action", () 
     "nothing closes the footer guard before the block",
   ).not.toContain(")}");
 
-  // The reconciliation layers know their copy before the month loads, so each
-  // one passes the real title and footer action instead of leaving bars.
-  const page = readSource("..", "pages", "job-reconciliation.tsx");
+  // The challan history layer knows its copy before the record loads, so it
+  // passes the real title instead of leaving a bar.
+  const page = readSource("..", "pages", "challans.tsx");
   const callAt = page.indexOf("<WorkLayerSkeleton");
   expect(
     callAt,
-    "the reconciliation layers still use the placeholder",
+    "the challan layers still use the placeholder",
   ).toBeGreaterThan(0);
   const call = page.slice(callAt, page.indexOf("/>", callAt));
-  for (const copy of [
-    '"Worker figures"',
-    '"Reverse monthly settlement"',
-    '"Save worker figures"',
-    '"Confirm reversal"',
-    '"Save settlement"',
-  ]) {
-    expect(
-      call,
-      `the layer placeholder passes the loaded page's real ${copy}`,
-    ).toContain(copy);
-  }
+  expect(
+    call,
+    "the layer placeholder passes the loaded page's real title",
+  ).toContain('title="Change history"');
+  expect(call, "a read-only layer passes no footer action").not.toContain(
+    "actionLabel",
+  );
 });
 
 test("a lone tab's replacement never fades in from nothing", () => {
@@ -1031,45 +1026,6 @@ function constList(source: string, name: string): string[] {
   return [...region.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
 }
 
-test("the balance card placeholder holds the real fact labels, not bars", () => {
-  const skeletons = readSource("page-skeletons.tsx");
-  const card = componentSource(
-    skeletons,
-    "function ReconciliationCardsSkeleton",
-  );
-  expect(
-    card.length,
-    "the phone balance card frame is still there",
-  ).toBeGreaterThan(0);
-
-  // The six facts are static copy, so the card paints them for real and only
-  // the fetched figures wait: a placeholder bar under a known label renames
-  // itself when the statement lands.
-  expect(card, "the fact label is the loaded card's own text").toContain(
-    "<dt>{label}</dt>",
-  );
-  expect(card, "no fact label may wait as a grey bar").not.toMatch(
-    /<dt>\s*<Skeleton/,
-  );
-  expect(
-    card,
-    "the card renders one fact per real label, never six anonymous slots",
-  ).not.toContain("Array.from({ length: 6 }");
-
-  // The labels are the loaded page's own list, in its own order. The boot
-  // chunk duplicates it rather than importing the page's chunk, so this is
-  // the check that keeps the two copies from drifting.
-  const loaded = constList(
-    readSource("..", "pages", "job-reconciliation.tsx"),
-    "QUALITY_FACT_LABELS",
-  );
-  expect(loaded.length, "job-reconciliation states its fact labels").toBe(6);
-  expect(
-    constList(skeletons, "RECONCILIATION_FACT_LABELS"),
-    "the balance card placeholder reads the loaded card's fact labels",
-  ).toEqual(loaded);
-});
-
 test("the pending toolbar's phone control follows the register's filters", () => {
   const chrome = readSource("register-chrome.tsx");
   const toolbar = componentSource(
@@ -1112,14 +1068,10 @@ test("the static page header keeps its wide actions apart", () => {
     "the static page header frame is still there",
   ).toBeGreaterThan(0);
 
-  // The loaded header holds the More circle and the primary capsule in one
+  // The loaded header holds a More circle and the primary capsule in one
   // wrapper whose own 8px gap separates them. Without it the two touch on
   // wide and jump apart when the page lands.
   const wrapper = 'className="flex flex-wrap items-center justify-end gap-2"';
-  expect(
-    readSource("..", "pages", "raw-material.tsx"),
-    "raw-material states the wrapper the skeleton mirrors",
-  ).toContain("flex flex-wrap items-center justify-end gap-2");
   expect(header, "the multi-action wrapper carries the loaded gap").toContain(
     wrapper,
   );

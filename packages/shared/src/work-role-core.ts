@@ -2,14 +2,10 @@ export const WORK_ROLE_PERMISSION_CATALOG = [
   "stock.view",
   "orders.view",
   "orders.manage",
-  "receipts.manage",
-  "job_work.manage",
-  "job_work.settle",
   "masters.manage",
   "packing.manage",
   "challans.manage",
   "history.restore",
-  "pvc.manage",
 ] as const;
 
 export type WorkPermission = (typeof WORK_ROLE_PERMISSION_CATALOG)[number];

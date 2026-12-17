@@ -22,7 +22,13 @@ import {
   type CalculatorKey,
   type CalculatorState,
 } from "@/lib/calculator";
-import { copyText } from "@/lib/platform";
+import {
+  copyText,
+  hapticError,
+  hapticImpact,
+  hapticSuccess,
+  hapticTap,
+} from "@/lib/platform";
 import { Button } from "./ui/button";
 import "./calculator-surface.css";
 
@@ -170,7 +176,9 @@ export function CalculatorSurface({
     try {
       await copyText(calculatorCopyValue(source.value));
       copied = true;
+      hapticSuccess();
     } catch {
+      hapticError();
       // Failure feedback stays inside the calculator.
     }
     if (getCalculatorState() === source) setCopyFeedback({ source, copied });
@@ -418,6 +426,8 @@ export function CalculatorSurface({
                     : undefined
                 }
                 onClick={() => {
+                  if (key === "=" || key === "clear") hapticImpact();
+                  else hapticTap();
                   dispatchCalculator({ type: "key", key });
                   // A tap is over in a moment, so the key echoes its press the
                   // same way a typed key does instead of relying on `:active`.

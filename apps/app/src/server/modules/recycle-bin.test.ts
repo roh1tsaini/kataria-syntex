@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
+import { packingRecordSchema } from "@kataria-syntex/shared/packing-challan";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -65,13 +66,6 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
                     (fields.length === 1 ? Object.values(row)[0] : undefined);
                   if (
                     value === undefined &&
-                    queryText.includes("from `raw_entries`")
-                  ) {
-                    if (colIdx === 6) value = row.retained;
-                    if (colIdx === 7) value = row.referenced;
-                  }
-                  if (
-                    value === undefined &&
                     queryText.includes("from `orders`") &&
                     colIdx === 5
                   ) {
@@ -89,13 +83,9 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
             const sample =
               rows[0]?.[name] ??
               rows[0]?.[camel] ??
-              (colIdx === 6
-                ? rows[0]?.retained
-                : colIdx === 7
-                  ? rows[0]?.referenced
-                  : queryText.includes("from `orders`") && colIdx === 5
-                    ? rows[0]?.lineCount
-                    : undefined);
+              (queryText.includes("from `orders`") && colIdx === 5
+                ? rows[0]?.lineCount
+                : undefined);
             return {
               name,
               type: typeof sample === "number" ? "DOUBLE" : "VARCHAR",
@@ -111,47 +101,84 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
 }
 
 describe("listRecycleBinPage", () => {
-  test("merges cross-table top batches, preserves protected expiry-free receipts, and emits bidirectional cursors", async () => {
+  test("merges cross-table top batches for orders and operation records and emits bidirectional cursors", async () => {
     const scope = "s".repeat(43);
     const now = new Date("2026-11-26T12:00:00.000Z");
-    const rawRows: SqlRecord[] = Array.from({ length: 30 }, (_, index) => ({
-      id: `raw-${String(index + 1).padStart(3, "0")}`,
-      supplierName: "Shreeji Yarns",
-      lotNo: `LOT-${index + 1}`,
-      netKg: 100 + index,
-      date: "2026-11-20",
-      deletedAt: `2026-11-25T10:${String(59 - index).padStart(2, "0")}:00.000Z`,
-      retained: index === 0 ? 1 : 0,
-      referenced: index === 1 ? 1 : 0,
-    }));
-    const orderRows: SqlRecord[] = Array.from({ length: 25 }, (_, index) => ({
+    const orderRows: SqlRecord[] = Array.from({ length: 30 }, (_, index) => ({
       id: `ord-${String(index + 1).padStart(3, "0")}`,
       number: 100 + index,
       partyName: "Kataria Client",
+      companyName: "Kataria Syntex",
       date: "2026-11-21",
-      deletedAt: `2026-11-25T09:${String(59 - index).padStart(2, "0")}:00.000Z`,
+      deletedAt: `2026-11-25T10:${String(59 - index).padStart(2, "0")}:00.000Z`,
       lineCount: 2,
     }));
+    const operationRows: SqlRecord[] = Array.from(
+      { length: 25 },
+      (_, index) => ({
+        id: `pack-${String(index + 1).padStart(3, "0")}`,
+        kind: "packing",
+        companyName: "Kataria Syntex",
+        date: "2026-11-20",
+        data: JSON.stringify(
+          packingRecordSchema.parse({
+            companyId: "company-1",
+            date: "2026-11-20",
+            lotNo: `LOT-${index + 1}`,
+            colorId: null,
+            colorLabel: "",
+            denier: "150D/48",
+            tubeTareId: null,
+            tubeTareLabel: "None (0 g)",
+            tubeGrams: 0,
+            boxTareId: null,
+            boxTareLabel: "None (0 g)",
+            boxGrams: 0,
+            remarks: "",
+            boxes: [
+              {
+                key: "box-1",
+                boxNo: `BOX-${index + 1}`,
+                unit: "kg",
+                gross: "10",
+                cones: "10",
+                manualLess: false,
+                less: "",
+                isReject: false,
+                rejectNote: "",
+                batchId: `batch-${index + 1}`,
+              },
+            ],
+            id: `pack-${String(index + 1).padStart(3, "0")}`,
+            revision: 1,
+            updatedAt: "2026-11-20T10:00:00.000Z",
+            totalBoxes: 1,
+            rejectBoxes: 0,
+            totalCones: 10,
+            totalGrossKg: 10,
+            totalLessKg: 0,
+            totalNetKg: 100 + index,
+          }),
+        ),
+        deletedAt: `2026-11-25T09:${String(59 - index).padStart(2, "0")}:00.000Z`,
+      }),
+    );
 
     const { db, queries } = makeMockDb((query) => {
-      if (query.includes("limit 51") && query.includes("from `raw_entries`"))
-        return rawRows;
-      if (query.includes("count(*)") && query.includes("from `raw_entries`"))
-        return [{ total: 40, count: 35 }];
       if (query.includes("limit 51") && query.includes("from `orders`"))
         return orderRows;
       if (query.includes("count(*)") && query.includes("from `orders`"))
-        return [{ total: 30, count: 25 }];
+        return [{ total: 40, count: 35 }];
       if (
         query.includes("limit 51") &&
         query.includes("from `operation_records`")
       )
-        return [];
+        return operationRows;
       if (
         query.includes("count(*)") &&
         query.includes("from `operation_records`")
       )
-        return [{ total: 0, count: 0 }];
+        return [{ total: 30, count: 25 }];
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -167,17 +194,8 @@ describe("listRecycleBinPage", () => {
     expect(page1.summary).toEqual({ count: 60, total: 70 });
     expect(page1.prevCursor).toBeNull();
     expect(page1.nextCursor).not.toBeNull();
-    // Unprotected rows come before protected rows (purgeAt === null at tail on page 2)
     expect(page1.items[0]?.purgeAt).not.toBeNull();
-
-    const purgeQuery = queries.find(
-      (q) => q.includes("from `raw_entries`") && q.includes("limit 51"),
-    );
-    expect(purgeQuery).toContain("limit 51");
-    expect(purgeQuery).toContain("exists");
-    // The bin is cross-company, so each batch carries its company name along.
-    expect(purgeQuery).toContain("left join `companies`");
-    expect(purgeQuery).toContain("`companies`.`name`");
+    expect(queries.some((q) => q.includes("raw_entries"))).toBe(false);
 
     const orderBatch = queries.find(
       (q) => q.includes("from `orders`") && q.includes("limit 51"),

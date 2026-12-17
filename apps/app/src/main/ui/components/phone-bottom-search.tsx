@@ -82,8 +82,6 @@ export function useAnchorVisible<T extends HTMLElement>(
  * Receipts starts on Receipts instead of making the person narrow it by hand.
  */
 const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
-  ["/raw-material", "receipts"],
-  ["/job-work", "job-work"],
   ["/orders", "orders"],
   ["/packing", "packing"],
   ["/challans", "challans"],

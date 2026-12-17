@@ -86,7 +86,7 @@ export function useOperationStock(
 
 export async function invalidateOperations(company?: string) {
   const account = registerAccountKey(useAuth.getState().user);
-  const stockDatasets = ["operations", "raw-material", "overview", "job-sends"];
+  const stockDatasets = ["operations", "overview"];
   await Promise.all([
     appQueryClient.invalidateQueries({
       predicate: ({ queryKey: [dataset, owner, firm] }) =>

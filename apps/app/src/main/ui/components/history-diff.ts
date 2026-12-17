@@ -16,16 +16,9 @@ import type {
   ChallanRecord,
   PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
-import type { ColourProgramHistorySnapshot } from "@kataria-syntex/shared/colour-program";
-import type {
-  HistoryPayload,
-  RawSnapshot,
-} from "@kataria-syntex/shared/business";
-import type { JobSend } from "@kataria-syntex/shared/job-work";
 import type { MasterInput } from "@kataria-syntex/shared/masters";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
-import { formatReceiptWeight } from "@kataria-syntex/app-core/receipt-weights";
 
 export const BLANK_FIELD_VALUE = "Not recorded";
 
@@ -106,91 +99,6 @@ export function compareFields(
   });
 }
 
-export function rawFields(
-  data: RawSnapshot,
-  payload: HistoryPayload,
-): DiffField[] {
-  return [
-    {
-      key: "entryKind",
-      label: "Entry type",
-      value: data.entryKind === "opening_stock" ? "Opening stock" : "Receipt",
-    },
-    {
-      key: "date",
-      label: "Date",
-      value: fmtDay(data.date),
-      identity: data.date,
-    },
-    {
-      key: "sender",
-      label: "Sender",
-      value: data.supplierId
-        ? (payload.partyNames[data.supplierId] ?? "Name unavailable")
-        : BLANK_FIELD_VALUE,
-      blank: !data.supplierId,
-      identity: data.supplierId ?? "",
-    },
-    {
-      key: "owner",
-      label: "Owner",
-      value:
-        payload.companyNames[data.ownerId] ??
-        payload.partyNames[data.ownerId] ??
-        "Name unavailable",
-      identity: data.ownerId,
-    },
-    diffField("lot", "Lot", data.lotNo),
-    {
-      key: "net",
-      label: "Net",
-      value: formatReceiptWeight(data.netKg),
-      blank: false,
-      identity: String(data.netKg),
-    },
-    {
-      key: "gross",
-      label: "Gross",
-      value:
-        data.grossKg === null ? BLANK_FIELD_VALUE : `${fmtKg(data.grossKg)} kg`,
-      blank: data.grossKg === null,
-      identity: String(data.grossKg),
-    },
-    {
-      key: "tare",
-      label: "Tare",
-      value:
-        data.tareKg === null ? BLANK_FIELD_VALUE : `${fmtKg(data.tareKg)} kg`,
-      blank: data.tareKg === null,
-      identity: String(data.tareKg),
-    },
-    diffField("denier", "Denier", data.denier),
-    diffField("bags", "Bags", data.bags),
-    {
-      key: "eachBagKg",
-      label: "Each bag weight",
-      value:
-        data.eachBagKg === null
-          ? BLANK_FIELD_VALUE
-          : `${fmtKg(data.eachBagKg)} kg`,
-      blank: data.eachBagKg === null,
-      identity: String(data.eachBagKg),
-    },
-    diffField("cones", "Cones", data.cones),
-    diffField("boxes", "Boxes", data.boxes),
-    diffField("doNo", "DO no", data.doNo),
-    diffField("challan", "Godown challan no", data.challanNo),
-    diffField("invoiceNo", "Supplier invoice no", data.invoiceNo),
-    diffField(
-      "creditNoteWithStock",
-      "Credit note with stock",
-      data.creditNoteWithStock,
-      String(data.creditNoteWithStock),
-    ),
-    diffField("notes", "Notes", data.notes),
-  ];
-}
-
 export function packingFields(data: PackingRecord): DiffField[] {
   return [
     {
@@ -200,12 +108,6 @@ export function packingFields(data: PackingRecord): DiffField[] {
       identity: data.date,
     },
     diffField("financialYear", "Financial year", data.financialYear),
-    {
-      key: "source",
-      label: "Source stock",
-      value: data.lotNo ? `Lot ${data.lotNo}` : "Measured factory stock",
-      identity: data.sourceBatchId,
-    },
     diffField("customer", "Customer", data.customerName, data.customerId ?? ""),
     diffField("lot", "Lot number", data.lotNo),
     {
@@ -258,7 +160,6 @@ export function packingFields(data: PackingRecord): DiffField[] {
 
 const CHALLAN_LABELS: Record<keyof typeof CHALLAN_SERIES, string> = {
   delivery: "Delivery challan",
-  job_send: "Job-worker document",
   return: "Return challan",
   custom: "Custom challan",
 };
@@ -369,16 +270,19 @@ export function masterFields(
     identity?: string,
   ) => fields.push(diffField(key, label, value, identity));
   add("name", "Name", data.name);
-  if (data.kind === "company" || data.kind === "party") {
-    add("address", "Address", data.address);
-    add("gstin", "GSTIN", data.gstin);
-    add("mobile", "Mobile", data.mobile);
-  }
   if (data.kind === "company") {
-    add("pan", "PAN", data.pan);
+    add("address", "Address", data.address);
+    add("phones", "Phone numbers", data.phones.join(", "));
+    add("email", "Email", data.email);
+    add("website", "Website", data.website);
+    add("gstin", "GST number", data.gstin);
+    add("pan", "PAN number", data.pan);
     add("terms", "Challan terms", data.terms);
   }
   if (data.kind === "party") {
+    add("address", "Address", data.address);
+    add("gstin", "GSTIN", data.gstin);
+    add("mobile", "Mobile", data.mobile);
     add("shortCode", "Short code", data.shortCode);
     add("city", "City", data.city);
     add("state", "State", data.state);
@@ -620,105 +524,5 @@ export function orderFields(order: OrderRecord): DiffField[] {
  * One send's saved facts. Planned color groups keep one row each so a plan
  * change reads beside the weight and packaging changes.
  */
-export function jobSendFields(data: JobSend): DiffField[] {
-  return [
-    diffField("number", "Send number", data.number),
-    {
-      key: "date",
-      label: "Date",
-      value: fmtDay(data.date),
-      blank: false,
-      identity: data.date,
-    },
-    diffField("worker", "Worker", data.workerName, data.workerId),
-    {
-      key: "source",
-      label: "Yarn source / lot",
-      value: [data.ownerName, data.lotNo ? `Lot ${data.lotNo}` : null]
-        .filter(Boolean)
-        .join(" · "),
-      identity: data.sourceBatchId,
-    },
-    diffField("denier", "Denier / quality", data.denier),
-    {
-      key: "gross",
-      label: "Gross",
-      value: `${fmtKg(data.grossKg)} kg`,
-      blank: false,
-      identity: String(data.grossKg),
-    },
-    {
-      key: "tare",
-      label: "Tare",
-      value: `${fmtKg(data.lessKg)} kg`,
-      blank: false,
-      identity: String(data.lessKg),
-    },
-    {
-      key: "net",
-      label: "Net",
-      value: `${fmtKg(data.netKg)} kg`,
-      blank: false,
-      identity: String(data.netKg),
-    },
-    diffField("bags", "Bags", data.bags),
-    diffField("cones", "Cones", data.cones),
-    {
-      key: "allowance",
-      label: "Send allowance",
-      value:
-        data.allowanceKg == null
-          ? BLANK_FIELD_VALUE
-          : `${fmtKg(data.allowanceKg)} kg`,
-      blank: data.allowanceKg == null,
-      identity: String(data.allowanceKg),
-    },
-    ...data.rows.map((row, index) => ({
-      key: `group:${row.id}`,
-      label: `Color group ${index + 1}`,
-      value: [
-        row.colorName ?? "Color not planned",
-        row.cones === null ? "Unknown cones" : `${row.cones} cones`,
-        row.plannedKg == null ? null : `${fmtKg(row.plannedKg)} kg plan`,
-        row.deliveryPartyName ?? null,
-        row.brokerName ? `Broker: ${row.brokerName}` : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    })),
-    diffField("remarks", "Remarks", data.remarks),
-  ];
-}
 
 /** One color program entry's saved planned facts, in plan-form order. */
-export function colourProgramFields(
-  entry: ColourProgramHistorySnapshot,
-): DiffField[] {
-  return [
-    {
-      key: "date",
-      label: "Program date",
-      value: fmtDay(entry.date),
-      blank: false,
-      identity: entry.date,
-    },
-    {
-      key: "plannedKg",
-      label: "Planned weight",
-      value: `${fmtKg(entry.plannedKg)} kg`,
-      blank: false,
-      identity: String(entry.plannedKg),
-    },
-    diffField("denier", "Denier / quality", entry.denier),
-    diffField("shade", "Shade", entry.colorName, entry.colorId ?? ""),
-    diffField(
-      "deliveryParty",
-      "Delivery party",
-      entry.deliveryPartyName,
-      entry.deliveryPartyId ?? "",
-    ),
-    diffField("broker", "Broker", entry.brokerName, entry.brokerId ?? ""),
-    diffField("worker", "Worker", entry.workerName, entry.workerId ?? ""),
-    diffField("notes", "Notes", entry.notes),
-  ];
-}

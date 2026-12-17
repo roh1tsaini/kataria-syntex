@@ -1,4 +1,34 @@
-import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import { test, expect, registerRows } from "./fixtures/app";
+import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+
+/** Opens a new packing draft and fills a lot plus one valid box. */
+async function newPacking(page: import("@playwright/test").Page) {
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const form = page.locator('[data-work-page="packing-form"]');
+  const details = form.getByRole("button", {
+    name: "Lot, shade and denier",
+    exact: true,
+  });
+  if ((await details.getAttribute("aria-expanded")) !== "true")
+    await details.click();
+  await form.getByLabel("Lot number", { exact: true }).fill("E2E-LOT");
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    const box = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box.getByLabel("Gross weight", { exact: true }).fill("12.345");
+    await box.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(box, "Save changes");
+  } else {
+    const card = form.locator("section.job-batch").first();
+    await card.getByLabel("Gross weight", { exact: true }).fill("12.345");
+    await card.getByLabel("Cones", { exact: true }).fill("10");
+  }
+  return form;
+}
 
 async function guest(page: import("@playwright/test").Page) {
   await page.route("**/api/auth/me", (route) =>
@@ -85,13 +115,10 @@ test("staff sign-in offers owner access without a public signup flow", async ({
 test("connection loss blocks work, retains the draft and recovery requires an explicit retry", async ({
   page,
 }) => {
-  const form = await newReceipt(page);
+  const form = await newPacking(page);
   let writes = 0;
   page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      request.url().endsWith("/api/raw-material")
-    )
+    if (request.method() === "POST" && request.url().endsWith("/api/packing"))
       writes++;
   });
   await page.route("**/api/health", (route) => route.abort("connectionfailed"));
@@ -111,14 +138,11 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
   await page.unroute("**/api/health");
   await blocker.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(blocker).toBeHidden();
-  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
-    "12.345",
-  );
-  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: true })).toHaveValue(
     "E2E-LOT",
   );
   expect(writes).toBe(0);
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await form.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(form).toBeHidden();
   expect(writes).toBe(1);
 });
@@ -126,22 +150,22 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
 test("a register load failure offers recovery without inventing successful stock", async ({
   page,
 }) => {
-  await page.route("**/api/raw-material/register?**", (route) =>
+  await page.route("**/api/orders?**", (route) =>
     route.fulfill({ status: 500, json: { error: "internal_server_error" } }),
   );
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.getByRole("alert")).toContainText("Something went wrong");
-  await expect(receiptRows(page)).toHaveCount(0);
-  await page.unroute("**/api/raw-material/register?**");
+  await expect(registerRows(page)).toHaveCount(0);
+  await page.unroute("**/api/orders?**");
   await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(receiptRows(page)).toHaveCount(8);
+  await expect(registerRows(page)).toHaveCount(4);
 });
 
 test("a throttled stock save preserves the form and does not replay the write", async ({
   page,
 }) => {
   let writes = 0;
-  await page.route("**/api/raw-material", async (route) => {
+  await page.route("**/api/packing", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     writes++;
     return route.fulfill({
@@ -150,18 +174,16 @@ test("a throttled stock save preserves the form and does not replay the write", 
       json: { error: "rate_limited" },
     });
   });
-  const form = await newReceipt(page, "THROTTLED-LOT");
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  const form = await newPacking(page);
+  await form.getByLabel("Lot number", { exact: true }).fill("THROTTLED-LOT");
+  await form.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(
     page.getByText("Too many attempts. Wait a moment and try again.", {
       exact: true,
     }),
   ).toBeVisible();
   await expect(form).toBeVisible();
-  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
-    "12.345",
-  );
-  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: true })).toHaveValue(
     "THROTTLED-LOT",
   );
   expect(writes).toBe(1);

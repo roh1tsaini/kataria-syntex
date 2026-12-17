@@ -4,7 +4,6 @@ import {
   count,
   desc,
   eq,
-  exists,
   gt,
   gte,
   inArray,
@@ -16,7 +15,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type {
   RecycleBinCriteria,
@@ -24,15 +23,11 @@ import type {
   RecycleBinPage,
 } from "@kataria-syntex/shared/recycle-bin";
 import {
-  batches,
   companies,
-  jobSends,
   operationRecords,
   orderLines,
   orders,
   parties,
-  rawEntries,
-  rawStockEvidence,
 } from "../db/schema";
 import type { Database } from "../lib/db";
 import { toIso } from "../lib/datetime";
@@ -54,7 +49,7 @@ const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * Code-unit comparison, mirroring the SQL side: titles order by
  * `lower(title)` and cursors compare that same lowered value, so the JS merge
- * of the three table batches must not use locale-aware ordering, which would
+ * of the table batches must not use locale-aware ordering, which would
  * disagree with SQL at page boundaries.
  */
 function compareText(a: string, b: string): number {
@@ -91,21 +86,9 @@ function tableOrder(
   direction: RecycleBinCriteria["direction"],
   reverse: boolean,
   titleField: SQL<string>,
-  deletedAtCol:
-    | typeof rawEntries.deletedAt
-    | typeof orders.deletedAt
-    | typeof operationRecords.deletedAt,
-  idCol: typeof rawEntries.id | typeof orders.id | typeof operationRecords.id,
-  protectedExpr?: SQL,
+  deletedAtCol: typeof orders.deletedAt | typeof operationRecords.deletedAt,
+  idCol: typeof orders.id | typeof operationRecords.id,
 ) {
-  if (sort === "deletedAt") {
-    return reverse
-      ? [
-          ...registerOrder(deletedAtCol, oppositeDirection(direction)),
-          desc(idCol),
-        ]
-      : [...registerOrder(deletedAtCol, direction), asc(idCol)];
-  }
   if (sort === "title") {
     return reverse
       ? [
@@ -115,24 +98,6 @@ function tableOrder(
         ]
       : [
           ...registerOrder(titleField, direction),
-          desc(deletedAtCol),
-          asc(idCol),
-        ];
-  }
-  if (protectedExpr) {
-    const unprotectedDate = sql<
-      string | null
-    >`case when ${protectedExpr} then null else ${deletedAtCol} end`;
-    return reverse
-      ? [
-          desc(protectedExpr),
-          ...registerOrder(unprotectedDate, oppositeDirection(direction)),
-          asc(deletedAtCol),
-          desc(idCol),
-        ]
-      : [
-          asc(protectedExpr),
-          ...registerOrder(unprotectedDate, direction),
           desc(deletedAtCol),
           asc(idCol),
         ];
@@ -150,12 +115,8 @@ function tableCursorCondition(
   direction: RecycleBinCriteria["direction"],
   cursor: RecycleBinCursor | undefined,
   titleField: SQL<string>,
-  deletedAtCol:
-    | typeof rawEntries.deletedAt
-    | typeof orders.deletedAt
-    | typeof operationRecords.deletedAt,
-  idCol: typeof rawEntries.id | typeof orders.id | typeof operationRecords.id,
-  protectedExpr?: SQL,
+  deletedAtCol: typeof orders.deletedAt | typeof operationRecords.deletedAt,
+  idCol: typeof orders.id | typeof operationRecords.id,
 ): SQL | undefined {
   if (!cursor) return undefined;
   const reverse = cursor.edge === "prev";
@@ -181,42 +142,12 @@ function tableCursorCondition(
       ? registerBefore(titleField, direction, value, titleTie)
       : registerAfter(titleField, direction, value, titleTie);
   }
-  // sort === "purgeAt": purgeAt IS NULL iff protectedExpr (raw entries with evidence/sends).
-  if (!protectedExpr) {
-    if (cursor.value === null) {
-      return reverse ? undefined : sql`false`;
-    }
-    return reverse
-      ? registerBefore(deletedAtCol, direction, cursor.deletedAt, sameDeletedAt)
-      : registerAfter(deletedAtCol, direction, cursor.deletedAt, sameDeletedAt);
-  }
   if (cursor.value === null) {
-    return reverse
-      ? or(sql`not (${protectedExpr})`, and(protectedExpr, titleTie))
-      : and(protectedExpr, titleTie);
+    return reverse ? undefined : sql`false`;
   }
   return reverse
-    ? and(
-        sql`not (${protectedExpr})`,
-        registerBefore(
-          deletedAtCol,
-          direction,
-          cursor.deletedAt,
-          sameDeletedAt,
-        ),
-      )
-    : or(
-        and(
-          sql`not (${protectedExpr})`,
-          registerAfter(
-            deletedAtCol,
-            direction,
-            cursor.deletedAt,
-            sameDeletedAt,
-          ),
-        ),
-        protectedExpr,
-      );
+    ? registerBefore(deletedAtCol, direction, cursor.deletedAt, sameDeletedAt)
+    : registerAfter(deletedAtCol, direction, cursor.deletedAt, sameDeletedAt);
 }
 
 export async function listRecycleBinPage(
@@ -233,56 +164,6 @@ export async function listRecycleBinPage(
   );
   const reverse = Boolean(cursor && cursor.edge === "prev");
   const words = registerWords(criteria.q);
-
-  const retained = exists(
-    db
-      .select({ id: rawStockEvidence.id })
-      .from(rawStockEvidence)
-      .where(eq(rawStockEvidence.batchId, rawEntries.batchId)),
-  );
-  const referenced = exists(
-    db
-      .select({ id: jobSends.id })
-      .from(jobSends)
-      .where(eq(jobSends.sourceBatchId, rawEntries.batchId)),
-  );
-  const rawProtected = or(retained, referenced);
-  const rawTitleExpr = sql<string>`case
-    when ${rawEntries.entryKind} = 'opening_stock' then
-      case when nullif(${batches.lotNo}, '') is not null then concat('Opening stock · Lot ', ${batches.lotNo}) else 'Opening stock' end
-    when ${parties.name} is not null then
-      case when nullif(${batches.lotNo}, '') is not null then concat(${parties.name}, ' · Lot ', ${batches.lotNo}) else ${parties.name} end
-    when nullif(${batches.lotNo}, '') is not null then concat('No sender recorded · Lot ', ${batches.lotNo})
-    else 'Raw material receipt'
-  end`;
-  const rawTitleLower = sql<string>`lower(${rawTitleExpr})`;
-  const rawDescExpr = sql<string>`concat(
-    case when ${batches.kg} is null then 'kg unknown' else concat(cast(${batches.kg} as char), ' ', trim(trailing '.' from trim(trailing '0' from format(${batches.kg}, 3))), ' kg') end,
-    ' · entered ',
-    ${rawEntries.date},
-    ' ',
-    date_format(${rawEntries.date}, '%e %b %Y')
-  )`;
-  const rawBase = and(
-    isNotNull(rawEntries.deletedAt),
-    or(gt(rawEntries.deletedAt, cutoffIso), rawProtected),
-  );
-  const rawCriteria = and(
-    criteria.deletedAfter
-      ? gte(rawEntries.deletedAt, criteria.deletedAfter)
-      : undefined,
-    criteria.deletedBefore
-      ? lte(rawEntries.deletedAt, criteria.deletedBefore)
-      : undefined,
-    criteria.deadline === "week"
-      ? and(
-          sql`not (${rawProtected})`,
-          gt(rawEntries.deletedAt, cutoffIso),
-          lte(rawEntries.deletedAt, weekUpperIso),
-        )
-      : undefined,
-    ...words.map((word) => containsWord(word, rawTitleExpr, rawDescExpr)),
-  );
 
   const orderLineCountExpr = sql<number>`(select count(*) from ${orderLines} where ${orderLines.orderId} = ${orders.id})`;
   const orderTitleExpr = sql<string>`concat('ORD-', ${orders.number}, ' · ', coalesce(${parties.name}, ''))`;
@@ -341,15 +222,6 @@ export async function listRecycleBinPage(
     ...words.map((word) => containsWord(word, opTitleExpr, opDescExpr)),
   );
 
-  const rawCursor = tableCursorCondition(
-    criteria.sort,
-    criteria.direction,
-    cursor,
-    rawTitleLower,
-    rawEntries.deletedAt,
-    rawEntries.id,
-    rawProtected,
-  );
   const ordersCursor = tableCursorCondition(
     criteria.sort,
     criteria.direction,
@@ -367,153 +239,82 @@ export async function listRecycleBinPage(
     operationRecords.id,
   );
 
-  const [rawRows, rawCounts, orderRows, orderCounts, opRows, opCounts] =
-    await Promise.all([
-      db
-        .select({
-          id: rawEntries.id,
-          entryKind: rawEntries.entryKind,
-          supplierName: parties.name,
-          lotNo: batches.lotNo,
-          netKg: batches.kg,
-          date: rawEntries.date,
-          deletedAt: rawEntries.deletedAt,
-          retained: retained.mapWith(Number),
-          referenced: referenced.mapWith(Number),
-          // The firm whose register holds the batch; the bin spans companies.
-          companyName: companies.name,
-        })
-        .from(rawEntries)
-        .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-        .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-        .leftJoin(companies, eq(companies.id, batches.companyId))
-        .where(and(rawBase, rawCriteria, rawCursor))
-        .orderBy(
-          ...tableOrder(
-            criteria.sort,
-            criteria.direction,
-            reverse,
-            rawTitleLower,
-            rawEntries.deletedAt,
-            rawEntries.id,
-            rawProtected,
-          ),
-        )
-        .limit(REGISTER_BATCH + 1),
-      db
-        .select({
-          total: count(),
-          count: rawCriteria
-            ? sql<number>`count(case when ${rawCriteria} then 1 end)`.mapWith(
-                Number,
-              )
-            : count(),
-        })
-        .from(rawEntries)
-        .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-        .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-        .where(rawBase),
-      db
-        .select({
-          id: orders.id,
-          number: orders.number,
-          partyName: parties.name,
-          date: orders.date,
-          deletedAt: orders.deletedAt,
-          lineCount: orderLineCountExpr.mapWith(Number),
-          companyName: companies.name,
-        })
-        .from(orders)
-        .innerJoin(parties, eq(parties.id, orders.partyId))
-        .leftJoin(companies, eq(companies.id, orders.companyId))
-        .where(and(ordersBase, ordersCriteria, ordersCursor))
-        .orderBy(
-          ...tableOrder(
-            criteria.sort,
-            criteria.direction,
-            reverse,
-            orderTitleLower,
-            orders.deletedAt,
-            orders.id,
-          ),
-        )
-        .limit(REGISTER_BATCH + 1),
-      db
-        .select({
-          total: count(),
-          count: ordersCriteria
-            ? sql<number>`count(case when ${ordersCriteria} then 1 end)`.mapWith(
-                Number,
-              )
-            : count(),
-        })
-        .from(orders)
-        .innerJoin(parties, eq(parties.id, orders.partyId))
-        .where(ordersBase),
-      // The bin only renders a title and a removal date, so the register
-      // payload and the timestamps it does not read stay in the table.
-      db
-        .select({
-          id: operationRecords.id,
-          kind: operationRecords.kind,
-          data: operationRecords.data,
-          deletedAt: operationRecords.deletedAt,
-          companyName: companies.name,
-        })
-        .from(operationRecords)
-        .leftJoin(companies, eq(companies.id, operationRecords.companyId))
-        .where(and(opsBase, opsCriteria, opsCursor))
-        .orderBy(
-          ...tableOrder(
-            criteria.sort,
-            criteria.direction,
-            reverse,
-            opTitleLower,
-            operationRecords.deletedAt,
-            operationRecords.id,
-          ),
-        )
-        .limit(REGISTER_BATCH + 1),
-      db
-        .select({
-          total: count(),
-          count: opsCriteria
-            ? sql<number>`count(case when ${opsCriteria} then 1 end)`.mapWith(
-                Number,
-              )
-            : count(),
-        })
-        .from(operationRecords)
-        .where(opsBase),
-    ]);
+  const [orderRows, orderCounts, opRows, opCounts] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        number: orders.number,
+        partyName: parties.name,
+        date: orders.date,
+        deletedAt: orders.deletedAt,
+        lineCount: orderLineCountExpr.mapWith(Number),
+        companyName: companies.name,
+      })
+      .from(orders)
+      .innerJoin(parties, eq(parties.id, orders.partyId))
+      .leftJoin(companies, eq(companies.id, orders.companyId))
+      .where(and(ordersBase, ordersCriteria, ordersCursor))
+      .orderBy(
+        ...tableOrder(
+          criteria.sort,
+          criteria.direction,
+          reverse,
+          orderTitleLower,
+          orders.deletedAt,
+          orders.id,
+        ),
+      )
+      .limit(REGISTER_BATCH + 1),
+    db
+      .select({
+        total: count(),
+        count: ordersCriteria
+          ? sql<number>`count(case when ${ordersCriteria} then 1 end)`.mapWith(
+              Number,
+            )
+          : count(),
+      })
+      .from(orders)
+      .innerJoin(parties, eq(parties.id, orders.partyId))
+      .where(ordersBase),
+    // The bin only renders a title and a removal date, so the register
+    // payload and the timestamps it does not read stay in the table.
+    db
+      .select({
+        id: operationRecords.id,
+        kind: operationRecords.kind,
+        data: operationRecords.data,
+        deletedAt: operationRecords.deletedAt,
+        companyName: companies.name,
+      })
+      .from(operationRecords)
+      .leftJoin(companies, eq(companies.id, operationRecords.companyId))
+      .where(and(opsBase, opsCriteria, opsCursor))
+      .orderBy(
+        ...tableOrder(
+          criteria.sort,
+          criteria.direction,
+          reverse,
+          opTitleLower,
+          operationRecords.deletedAt,
+          operationRecords.id,
+        ),
+      )
+      .limit(REGISTER_BATCH + 1),
+    db
+      .select({
+        total: count(),
+        count: opsCriteria
+          ? sql<number>`count(case when ${opsCriteria} then 1 end)`.mapWith(
+              Number,
+            )
+          : count(),
+      })
+      .from(operationRecords)
+      .where(opsBase),
+  ]);
 
   const candidates: RecycleItem[] = [];
-  for (const row of rawRows) {
-    const deletedAt = row.deletedAt ?? toIso(now);
-    candidates.push({
-      entity: "raw_entry",
-      id: row.id,
-      title:
-        row.entryKind === "opening_stock"
-          ? row.lotNo
-            ? `Opening stock · Lot ${row.lotNo}`
-            : "Opening stock"
-          : row.supplierName
-            ? row.lotNo
-              ? `${row.supplierName} · Lot ${row.lotNo}`
-              : row.supplierName
-            : row.lotNo
-              ? `No sender recorded · Lot ${row.lotNo}`
-              : "Raw material receipt",
-      description: `${row.netKg === null ? "kg unknown" : `${fmtKg(row.netKg)} kg`} · entered ${fmtDay(row.date)}`,
-      companyName: row.companyName,
-      deletedAt,
-      purgeAt:
-        row.retained > 0 || row.referenced > 0
-          ? null
-          : toIso(new Date(Date.parse(deletedAt) + RECYCLE_RETENTION_MS)),
-    });
-  }
   for (const row of orderRows) {
     if (!row.deletedAt) continue;
     candidates.push({
@@ -557,9 +358,7 @@ export async function listRecycleBinPage(
     ...(edge ? { edge } : {}),
   });
   const sum = (key: "count" | "total") =>
-    (rawCounts[0]?.[key] ?? 0) +
-    (orderCounts[0]?.[key] ?? 0) +
-    (opCounts[0]?.[key] ?? 0);
+    (orderCounts[0]?.[key] ?? 0) + (opCounts[0]?.[key] ?? 0);
 
   return {
     items,

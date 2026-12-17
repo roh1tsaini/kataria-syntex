@@ -229,9 +229,9 @@ test("eager boot modules import @kataria-syntex/shared subpaths only and keep he
 
   const appSource = stripJsComments(readApp("src/main/ui/App.tsx"));
   expect(appSource).not.toMatch(
-    /^\s*import\s+[^;]*["']@\/lib\/(?:raw-register-queries|master-register-queries)["']/m,
+    /^\s*import\s+[^;]*["']@\/lib\/(?:master-register-queries)["']/m,
   );
-  expect(appSource).toContain('import("@/lib/raw-register-queries")');
+  expect(appSource).toContain('import("@/lib/orders-queries")');
   expect(appSource).toContain('import("@/lib/master-register-queries")');
 });
 
@@ -265,20 +265,6 @@ test("formatters and calendar day labels hoist Intl instances to module scope", 
     expect(body.length).toBeGreaterThan(0);
     expect(body).not.toContain("new Intl.");
   }
-
-  const receiptWeights = stripJsComments(
-    readRepo("packages/app-core/src/receipt-weights.ts"),
-  );
-  expect(receiptWeights).toContain("new Intl.NumberFormat(");
-  expect(receiptWeights).not.toMatch(
-    /\.toLocale(?:DateString|TimeString|String)\(/,
-  );
-  const countsBody = blockAfter(
-    receiptWeights,
-    "export function formatReceiptCounts",
-  );
-  expect(countsBody.length).toBeGreaterThan(0);
-  expect(countsBody).not.toContain("new Intl.");
 
   const calendar = stripJsComments(
     readApp("src/main/ui/components/ui/calendar.tsx"),
@@ -339,7 +325,19 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
     'observer.observe(page, { attributes: true, attributeFilter: ["style"] })',
   );
   expect(appShell).toContain("observer.disconnect()");
-  expect(appShell).not.toContain("subtree");
+  expect(
+    enclosingBlock(appShell, "const observer = new MutationObserver(mirror)"),
+  ).not.toContain("subtree");
+  // The other subtree observer is the Calculator's one-shot mount discovery:
+  // it runs only while the Calculator page is open and disconnects on the
+  // first match, so it never sits on a scroll path.
+  expect(
+    appShell.match(/subtree/g) ?? [],
+    "only the Calculator mount discovery may observe a subtree",
+  ).toHaveLength(1);
+  expect(appShell).toContain(
+    "observer.observe(page, { childList: true, subtree: true });",
+  );
   // The fold's own slot is a sibling of the page column now, so the effect
   // reads it from the shell root. The guard line is unique to that effect: the
   // work-bar mirror reads the same root but keeps the column as well.
@@ -722,7 +720,7 @@ test("vite splits boot from overlays and hashes the theme script", () => {
   expect(registerQueries).toContain("minSize: 0");
   for (const module of [
     "register-queries",
-    "raw-register-queries",
+    "overview-queries",
     "orders-queries",
   ])
     expect(registerQueries).toContain(module);
@@ -850,9 +848,6 @@ test("UI state, root selectors and picker options stay allocation-free", () => {
       /options=\{\s*\[/,
     );
   }
-  expect(
-    stripJsComments(readApp("src/main/ui/components/job-send-form.tsx")),
-  ).not.toMatch(/options=\{\s*\[/);
 
   expect(
     stripJsComments(readApp("src/main/ui/components/choice-page.tsx")),
@@ -1301,7 +1296,6 @@ test("the sign-in boot asks about overlays without importing the work-tab strip"
   // it never downloads the tab strip and its Base UI menu.
   for (const file of [
     "src/main/ui/lib/work-layers.ts",
-    "src/main/ui/pages/raw-material.tsx",
     "src/main/ui/components/security-panel.tsx",
   ]) {
     const source = stripJsComments(readApp(file));

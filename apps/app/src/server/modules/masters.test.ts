@@ -4,7 +4,12 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { type Database } from "../lib/db";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
-import { masterInputsEqual, saveMaster } from "./masters";
+import {
+  listMasters,
+  masterHistory,
+  masterInputsEqual,
+  saveMaster,
+} from "./masters";
 import { masterRegister } from "./master-register";
 
 type Step = {
@@ -237,6 +242,9 @@ describe("saveMaster no-change guard", () => {
       gstin: "24ABCDE1234F1Z5",
       pan: "ABCDE1234F",
       mobile: "+919876543210",
+      phones: null,
+      email: null,
+      website: null,
       terms: "Check yarn",
       deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
@@ -267,6 +275,9 @@ describe("saveMaster no-change guard", () => {
       gstin: "24ABCDE1234F1Z5",
       pan: "ABCDE1234F",
       mobile: "+919876543210",
+      phones: ["+919876543210"],
+      email: "",
+      website: "",
       terms: "Check yarn",
     });
     done();
@@ -344,6 +355,9 @@ describe("saveMaster no-change guard", () => {
       gstin: "",
       pan: "",
       mobile: "",
+      phones: null,
+      email: null,
+      website: null,
       terms: "",
       deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
@@ -806,6 +820,233 @@ describe("WP-2 structured master equality, normalization and search", () => {
     const tareSql = seen.join("\n");
     expect(tareSql).toContain("'pvc'");
     expect(tareSql).toContain("`tare_items`.`material`");
+
+    seen.length = 0;
+    await masterRegister(
+      db,
+      "company",
+      { direction: "asc", q: "9000000000" },
+      scope,
+    );
+    const companySql = seen.join("\n");
+    expect(companySql).toContain("`companies`.`phones`");
+    expect(companySql).toContain("`companies`.`email`");
+    expect(companySql).toContain("`companies`.`website`");
+    expect(companySql).toContain("'9000000000'");
+  });
+});
+
+describe("company master details persistence and history", () => {
+  const storedCompanyRow = (overrides: Record<string, string | null>) => ({
+    id: "comp-1",
+    name: "Kataria Syntex",
+    address: "Surat",
+    gstin: "",
+    pan: "",
+    mobile: "+91 90000 00000",
+    phones: JSON.stringify(["+91 98765 43210", "+91 90000 00000"]),
+    email: "office@kataria.example",
+    website: "https://kataria.example",
+    terms: "Check yarn",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    deleted_at: null,
+    ...overrides,
+  });
+
+  test("reads company phones, email and website with legacy mobile fallback", async () => {
+    const rows = [
+      storedCompanyRow({}),
+      storedCompanyRow({
+        id: "comp-2",
+        name: "Legacy firm",
+        mobile: "9876543210",
+        phones: null,
+        email: null,
+        website: null,
+      }),
+    ];
+    const { db, done } = scriptedDatabase([
+      {
+        query: /^select .*`companies`/s,
+        rows: rows.map((row) =>
+          Object.values(row).map((value) =>
+            value === null ? null : String(value),
+          ),
+        ),
+        types: Object.keys(rows[0] ?? {}).map((name) => ({
+          name,
+          type: "VARCHAR",
+        })),
+      },
+    ]);
+    const records = await listMasters(db, "company");
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      id: "comp-1",
+      kind: "company",
+      phones: ["+91 98765 43210", "+91 90000 00000"],
+      mobile: "+91 98765 43210",
+      email: "office@kataria.example",
+      website: "https://kataria.example",
+    });
+    expect(records[1]).toMatchObject({
+      id: "comp-2",
+      kind: "company",
+      phones: ["9876543210"],
+      mobile: "9876543210",
+      email: "",
+      website: "",
+    });
+    done();
+  });
+
+  test("saves company phones, email, website and keeps mobile synced", async () => {
+    const { db, queries } = recordingDatabase((query) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (/^select .*history_version_counters.*for update$/.test(query))
+        return rowStep(/./, { last_version: 0, legacy_max: 0 });
+      return undefined;
+    });
+    const saved = await saveMaster(
+      db,
+      masterInputSchema.parse({
+        kind: "company",
+        name: "Kataria Syntex",
+        address: "Surat",
+        phones: [" +91 98765 43210 ", "", "+91 98765 43210", "+91 90000 00000"],
+        mobile: "+91 11111 11111",
+        email: " office@kataria.example ",
+        website: " https://kataria.example ",
+        terms: "Check yarn",
+      }),
+      businessAuth,
+    );
+    expect(saved).toMatchObject({
+      kind: "company",
+      phones: ["+91 98765 43210", "+91 90000 00000"],
+      mobile: "+91 98765 43210",
+      email: "office@kataria.example",
+      website: "https://kataria.example",
+    });
+    const insert = queries.find((query) =>
+      query.startsWith("insert into `companies`"),
+    );
+    expect(insert).toContain("`phones`");
+    const storedPhones = JSON.stringify([
+      "+91 98765 43210",
+      "+91 90000 00000",
+    ]).replaceAll('"', '\\"');
+    expect(insert).toContain(storedPhones);
+    expect(insert).toContain("office@kataria.example");
+    expect(insert).toContain("https://kataria.example");
+    expect(
+      queries.find((query) => query.startsWith("insert into `history`")),
+    ).toContain("office@kataria.example");
+  });
+
+  test("history reads legacy company snapshots with mobile as phones", async () => {
+    const legacyData = JSON.stringify({
+      kind: "company",
+      name: "Kataria Syntex",
+      address: "Surat",
+      gstin: "",
+      pan: "",
+      mobile: "9876543210",
+      terms: "",
+    });
+    const { db, done } = scriptedDatabase([
+      {
+        query: /^select .*from `history`.*left join `users`/s,
+        rows: [
+          ["2", "edit", "Owner", "2026-01-02T00:00:00.000Z", legacyData, null],
+        ],
+        types: [
+          { name: "version", type: "INT" },
+          { name: "kind", type: "VARCHAR" },
+          { name: "by_name", type: "VARCHAR" },
+          { name: "at", type: "VARCHAR" },
+          { name: "data", type: "VARCHAR" },
+          { name: "before_data", type: "VARCHAR" },
+        ],
+      },
+    ]);
+    const versions = await masterHistory(db, "company", "comp-1");
+    expect(versions).toHaveLength(1);
+    expect(versions[0]?.data).toMatchObject({
+      kind: "company",
+      phones: ["9876543210"],
+      mobile: "9876543210",
+      email: "",
+      website: "",
+    });
+    done();
+  });
+
+  test("restore writes legacy company history back with phones, email and website", async () => {
+    const legacyData = JSON.stringify({
+      kind: "company",
+      name: "Kataria Syntex",
+      address: "Old address",
+      gstin: "",
+      pan: "",
+      mobile: "9876543210",
+      terms: "",
+    });
+    const { db, queries } = recordingDatabase((query) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (/^select .*`companies`.*for update$/.test(query))
+        return rowStep(/./, { id: "comp-1" });
+      if (/^select .*`companies`/s.test(query))
+        return rowStep(
+          /./,
+          storedCompanyRow({
+            phones: null,
+            mobile: "9876543210",
+            email: null,
+            website: null,
+          }),
+        );
+      if (/^select .*history_version_counters.*for update$/.test(query))
+        return rowStep(/./, { last_version: 3, legacy_max: 0 });
+      if (/^select .*from `history`.*for update$/s.test(query))
+        return rowStep(/./, {
+          data: legacyData,
+          before_data: null,
+          at: "2026-01-02T00:00:00.000Z",
+        });
+      return undefined;
+    });
+    const restored = await saveMaster(
+      db,
+      masterInputSchema.parse({
+        kind: "company",
+        name: "Kataria Syntex",
+      }),
+      businessAuth,
+      "comp-1",
+      2,
+    );
+    expect(restored).toMatchObject({
+      id: "comp-1",
+      kind: "company",
+      address: "Old address",
+      phones: ["9876543210"],
+      mobile: "9876543210",
+      email: "",
+      website: "",
+    });
+    const update = queries.find((query) =>
+      query.startsWith("update `companies`"),
+    );
+    expect(update).toContain("`phones`");
+    expect(update).toContain(
+      JSON.stringify(["9876543210"]).replaceAll('"', '\\"'),
+    );
+    expect(update).toContain("`email`");
+    expect(update).toContain("`website`");
   });
 });
 

@@ -845,7 +845,7 @@ test("a work page's save bar moves the phone search circle out of its corner", (
   );
 });
 
-test("the phone register row holds the List/Board switch beside the Filter or Sort button", () => {
+test("the phone register toolbar keeps its controls in one row", () => {
   const screens = readSource("..", "styles", "screens.css");
 
   // One row, one centre line: both controls share the toolbar's baseline and
@@ -862,20 +862,17 @@ test("the phone register row holds the List/Board switch beside the Filter or So
   expect(phoneRules.length, "the phone block is still there").toBeGreaterThan(
     0,
   );
-  expect(
-    phoneRules,
-    "the switch starts the page row and the button ends it",
-  ).toContain(
-    ".register-toolbar:has(> .register-view-control) {\n    justify-content: space-between;",
-  );
-  expect(phoneRules, "the switch never outgrows the row").toContain(
-    ".register-toolbar > .register-view-control {\n    max-width: 100%;",
+  expect(phoneRules, "the toolbar takes the row's free width").toContain(
+    ".register-toolbar {\n    flex: 1 1 auto;",
   );
   expect(
     phoneRules,
     "a register without a switch keeps the button on the heading row",
   ).toContain(
     ".register-heading > .register-filter-button {\n    margin-inline-start: auto;",
+  );
+  expect(phoneRules, "the button never outgrows the row").toContain(
+    ".register-toolbar > .register-filter-button {\n    flex: 0 0 auto;",
   );
 
   // The View row the phone sheet used to hold left with its classes.
@@ -2227,49 +2224,43 @@ test("phone glass stays vibrant and blurs every motion frame instead of pausing"
     tight(ruleBlock(allPhoneShell, ".phone-search-surface {")),
     "the Search page stays one opaque surface",
   ).not.toContain("backdrop-filter");
-  // The floating title pill blurs the moment it is visible, morph frames
-  // included: the pill keeps its frosted fill throughout the flight.
+  // The centered phone header title has no pill container or blur; instead,
+  // the behind-controls scroll backdrop fades in its blur once scrolled.
+  const phoneTopic = tight(
+    ruleBlock(allPhoneShell, ".mobile-shell-header.shell-page-topic{"),
+  );
+  expect(
+    phoneTopic,
+    "the phone title has no pill background, border, radius, shadow or blur",
+  ).toContain("background:none;");
+  expect(phoneTopic).toContain("border:0;");
+  expect(phoneTopic).toContain("border-radius:0;");
+  expect(phoneTopic).toContain("box-shadow:none;");
+  expect(phoneTopic).toContain("backdrop-filter:none;");
   expect(
     allPhoneShell,
-    "the title pill blurs as soon as it is visible, morph included",
+    "the phone header scroll backdrop applies the tokenized scroll blur",
   ).toContain(
-    '.mobile-shell-header.shell-page-topic[data-visible="true"]{-webkit-backdrop-filter:var(--navigation-control-backdrop-filter);backdrop-filter:var(--navigation-control-backdrop-filter);}',
+    '.mobile-shell-header[data-scrolled="true"].mobile-shell-header-backdrop{',
+  );
+  expect(allPhoneShell).toContain(
+    "-webkit-backdrop-filter:var(--phone-header-scroll-backdrop-filter);backdrop-filter:var(--phone-header-scroll-backdrop-filter);",
+  );
+  const backdropRule = cssRules(shell).find(
+    (rule) => rule.selector === ".mobile-shell-header-backdrop",
   );
   expect(
-    tight(shell),
-    "the pill's blur is never gated on the morph flag",
-  ).not.toContain('[data-visible="true"]:not([data-morphing');
-  // The pill's glass leaves with its paint. `data-visible` clears on the first
-  // frame of the exit fade, so both filter entries take that fade's delay and
-  // change only with `visibility`, which is the frame the pill stops painting.
-  // A pill that hides holds `none`, so it never keeps an unseen pass alive.
-  const pillFade = cssRules(shell).find(
-    (rule) => rule.selector === ".shell-page-topic",
-  );
-  for (const filter of ["backdrop-filter", "-webkit-backdrop-filter"]) {
-    expect(
-      pillFade?.body,
-      `${filter} rides the exit fade instead of the attribute`,
-    ).toContain(`${filter} 0s var(--duration-morph-exit)`);
-  }
-  const pillArrival = cssRules(shell).find(
-    (rule) => rule.selector === '.shell-page-topic[data-visible="true"]',
+    backdropRule?.body,
+    "the scroll backdrop fades on the surface curve",
+  ).toContain(
+    "transition: opacity var(--duration-morph-open) var(--ease-surface)",
   );
   expect(
-    pillArrival?.body,
-    "the pill arrives already blurred, so no filter ramps in over the open",
-  ).toContain(
-    "transition-duration: var(--duration-morph-open), var(--duration-morph-open), 0s, 0s, 0s",
-  );
-  // Enter rides the surface curve, the same fluid deceleration every sheet,
-  // drawer and page push travels on. The mode-switch curve belongs to theme
-  // changes alone.
-  expect(
-    pillArrival?.body,
-    "the pill's fade and travel enter on the surface curve",
-  ).toContain(
-    "transition-timing-function: var(--ease-surface), var(--ease-surface), linear, linear, linear",
-  );
+    offsets("--phone-header-scroll-backdrop-filter: none").filter(
+      (at) => at >= phoneEnd,
+    ).length,
+    "--phone-header-scroll-backdrop-filter clears in later fallback blocks",
+  ).toBeGreaterThan(0);
   // The pinned navigation circle sits outside the page column and keeps its
   // frosted glass through a slide and a page transition too: only the Search
   // hide zeroes it, and only on the `opacity: 0` state.
@@ -2379,15 +2370,23 @@ test("vignette fades and shade strips are gone from every surface", () => {
       expect(css, `${name} keeps no ${gone}`).not.toContain(gone);
     }
   }
-  // The only masks left are the phone corner caps' geometric quarter-discs,
-  // which cut a square into a rounded corner instead of fading content.
+  // Only the phone corner caps' geometric quarter-discs and the scrolled phone
+  // header backdrop veil keep a mask-image; list/table/popup fades stay gone.
   expect(
     cssRules(shell)
-      .filter((rule) => rule.body.includes("mask-image"))
+      .filter(
+        (rule) =>
+          rule.body.includes("mask-image") &&
+          !/mask-image:\s*none\b/.test(rule.body),
+      )
       .map((rule) => rule.selector)
       .sort(),
-    "only the corner caps keep a geometric mask",
-  ).toEqual([".app-shell-corner-bottom", ".app-shell-corner-top"]);
+    "only the corner caps and the scrolled phone header backdrop keep a mask",
+  ).toEqual([
+    ".app-shell-corner-bottom",
+    ".app-shell-corner-top",
+    '.mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop',
+  ]);
   expect(
     cssRules(screens).filter((rule) => rule.body.includes("mask-image")),
     "screens.css paints no mask",
@@ -2921,79 +2920,28 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   const phoneBlocks = mediaBlocks(shell, "@media (width < 768px)");
   const print = mediaBlocks(shell, "@media print").join("\n");
 
-  /* Phone heading hands the title to the pill and takes it back. */
-  const headingGhost = tight(ruleBlock(shell, ".shell-page-topic-morph-ghost"));
-  expect(headingGhost, "the heading copy rides a fixed layer").toContain(
-    "position:fixed;",
+  /* Phone header title stays centered and crossfades in place without morph flights. */
+  expect(shell, "no heading morph ghost remains").not.toContain(
+    ".shell-page-topic-morph-ghost",
   );
-  expect(headingGhost, "the heading copy never catches a pointer").toContain(
-    "pointer-events:none;",
+  expect(shell, "no docked heading attribute remains").not.toContain(
+    "data-heading-docked",
   );
-  expect(
-    print,
-    "a printed sheet carries the page's own heading, never a live copy",
-  ).toMatch(/\.shell-page-topic-morph-ghost\s*\{\s*display:\s*none;/);
-  // The pill's own label waits for the copy, so the title never paints twice.
-  expect(
-    tight(
-      ruleBlock(
-        shell,
-        '.shell-page-topic[data-morphing="true"] .shell-page-topic-label',
-      ),
-    ),
-    "the pill's label steps aside mid-flight",
-  ).toContain("opacity:0;");
-  // The docked heading hides on phone only: a wide heading owns its page.
-  const docked = '.page-title[data-heading-docked="true"]';
-  const dockedTotal = shell.split(docked).length - 1;
-  const dockedOnPhone = phoneBlocks.reduce(
-    (sum, block) => sum + (block.split(docked).length - 1),
-    0,
+  expect(heading, "no morph flight remains in page-heading.tsx").not.toContain(
+    "shell-page-topic-morph-ghost",
   );
-  expect(dockedTotal, "the docked heading rule exists").toBeGreaterThan(0);
-  expect(
-    dockedOnPhone,
-    "the docked heading is scoped to layouts below 768px",
-  ).toBe(dockedTotal);
-  expect(
-    tight(ruleBlock(shell, docked)),
-    "the docked heading hides behind the pill",
-  ).toContain("opacity:0;");
-  // Both guards the flight must read: the shared timing and reduced motion.
   expect(
     heading,
-    "the heading copy flies on the shared enter and exit timing",
-  ).toContain('getMotionTiming(visible ? "enter" : "exit")');
-  expect(heading, "the flight follows live reduced motion").toContain(
+    "the header label crossfade uses the shared enter and exit timing",
+  ).toContain('getMotionTiming("enter")');
+  expect(
+    heading,
+    "the header label crossfade uses the shared exit timing",
+  ).toContain('getMotionTiming("exit")');
+  expect(heading, "the header crossfade follows live reduced motion").toContain(
     "useLiveReducedMotion()",
   );
-  expect(heading, "reduced motion skips the flight").toContain("reduced ||");
-  expect(heading, "an open Search owns the header morph").toContain(
-    'bar.dataset.searchOpen === "true"',
-  );
-  expect(heading, "a heading or route change places the pill").toContain(
-    "previous.heading !== heading",
-  );
-  expect(
-    mediaBlocks(shell, "@media (prefers-reduced-motion: reduce)")
-      .filter((block) => block.includes(".shell-page-topic-morph-ghost"))
-      .join("\n"),
-    "reduced motion never flies the heading copy",
-  ).toMatch(/\.shell-page-topic-morph-ghost\s*\{\s*display:\s*none;/);
-  expect(
-    heading,
-    "undocking composes a ScrollTimeline tracker so slow scrolls never lag behind the heading",
-  ).toContain("createScrollTimeline(");
-  expect(
-    heading,
-    "single-line morphs match the laid-out pill label width to avoid an optical-sizing pop",
-  ).toContain("scaleX");
-  expect(
-    tight(
-      ruleBlock(shell, '.shell-page-topic-morph-ghost[data-space="scroll"]'),
-    ),
-    "non-ScrollTimeline engines position the undocking copy inside the scroll stage",
-  ).toContain("position:absolute;");
+  expect(heading, "reduced motion skips the crossfade").toContain("reduced ||");
 
   /* Calendar and month picker step animations attach before first paint. */
   const calendar = readSource("ui", "calendar.tsx");
@@ -3149,8 +3097,6 @@ test("a register loading frame holds its real row actions, disabled", () => {
   for (const label of [
     'label: "Complete"',
     'label: "Change status"',
-    'label: "Stock"',
-    'label: "Record delivery"',
     'label: "Print 3 copies"',
     'label: "Turn off link"',
   ])

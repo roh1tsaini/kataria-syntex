@@ -11,6 +11,7 @@ import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   masterInputSchema,
   newMaster,
+  type MasterInput,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import { saveMasterRecord } from "@/lib/business-api";
@@ -26,6 +27,24 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/masters.css";
+
+/** Company snapshot for dirty checks: blank rows, spacing and duplicates do not count. */
+function comparableMaster(value: MasterInput): MasterInput {
+  if (value.kind !== "company") return value;
+  const phones: string[] = [];
+  const seen = new Set<string>();
+  for (const phone of value.phones) {
+    const trimmed = phone.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    phones.push(trimmed);
+  }
+  const legacyMobile = value.mobile.trim();
+  if (phones.length === 0 && legacyMobile) phones.push(legacyMobile);
+  return { ...value, phones, mobile: phones[0] ?? "" };
+}
 
 export function MasterFormPage({
   kind,
@@ -51,7 +70,8 @@ export function MasterFormPage({
   usePendingSaveGuard(saving);
   const [baseline] = useState(draft);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
-    canManage && isSnapshotDirty(baseline, draft),
+    canManage &&
+      isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
     onBack,
   );
   // The Back action leaves only when no save is in flight.

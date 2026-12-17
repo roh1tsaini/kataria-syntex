@@ -2,10 +2,7 @@
  * The QR code printed on a challan. It carries the document's one active
  * share link, so the paper copy and the copied link open the same live page.
  */
-import {
-  createJobChallanLink,
-  createOperationChallanLink,
-} from "@/lib/business-api";
+import { createOperationChallanLink } from "@/lib/business-api";
 
 /** Drawing resolution. Large, so the renderer's whole-pixel module grid stays
  *  even inside the printed code; the challan layout owns the paper size. */
@@ -65,14 +62,6 @@ async function qrSvgForLink(
   } catch {
     return null;
   }
-}
-
-/**
- * The QR for a job-work send challan, or null when the link or drawing fails:
- * the challan still prints, and the screen says the code is missing.
- */
-export function jobChallanQrSvg(sendId: string): Promise<string | null> {
-  return qrSvgForLink(() => createJobChallanLink(sendId));
 }
 
 /**

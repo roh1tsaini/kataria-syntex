@@ -4,32 +4,27 @@ import {
   useId,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowDownToLine,
   ArrowRightLeft,
-  ArrowUpFromLine,
   CircleCheck,
-  ClipboardCheck,
   Info,
-  Link2,
   LockKeyhole,
-  Scale,
   Search,
   X,
 } from "lucide-react";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import type { JobSend } from "@kataria-syntex/shared/job-work";
-import type { MasterRecord } from "@kataria-syntex/shared/masters";
-import type { RawEntry } from "@kataria-syntex/shared/business";
-import type { RawStockRegister } from "@kataria-syntex/shared/raw-stock-operation";
-import type { WorkerArrivalPage } from "@kataria-syntex/shared/worker-arrival";
-import type { WorkerSendBalanceRecord } from "@kataria-syntex/shared/worker-send-balance";
+import type {
+  ChallanRecord,
+  PackingRecord,
+} from "@kataria-syntex/shared/packing-challan";
+import { CHALLAN_SERIES_LABELS } from "@kataria-syntex/shared/packing-challan-core";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   orderLineSummary,
@@ -43,6 +38,10 @@ import {
   type BoardColumnDef,
   type RegisterMove,
 } from "./register-board";
+import {
+  RegisterSectionChips,
+  REGISTER_ALL_SECTION,
+} from "./register-sections";
 import { Badge } from "./ui/badge";
 import { todayIso } from "./ui/date-field";
 import {
@@ -62,8 +61,6 @@ import {
   RegisterWindowRows,
   useRegisterWindow,
 } from "./register-controls";
-import { arrivalMatchingLabel } from "./worker-arrival-details";
-import type { OverviewTask } from "./process-overview-task";
 import {
   InputGroup,
   InputGroupAddon,
@@ -86,22 +83,10 @@ import {
 import "./process-overview.css";
 import { foldSearch } from "@kataria-syntex/shared/format";
 
-type Arrival = WorkerArrivalPage["arrivals"][number];
 type RecordRow =
   | { id: string; kind: "order"; order: OrderRecord }
-  | {
-      id: string;
-      kind: "raw";
-      entry: RawEntry;
-      stock: RawStockRegister["stock"][string] | undefined;
-    }
-  | {
-      id: string;
-      kind: "send";
-      send: JobSend;
-      balance: WorkerSendBalanceRecord | undefined;
-    }
-  | { id: string; kind: "arrival"; arrival: Arrival; worker: string };
+  | { id: string; kind: "packing"; record: PackingRecord }
+  | { id: string; kind: "challan"; record: ChallanRecord };
 
 const COLUMNS = [
   {
@@ -111,22 +96,16 @@ const COLUMNS = [
     seeAllLabel: "See all orders",
   },
   {
-    id: "stock",
-    label: "Factory stock",
-    seeAllTo: "/raw-material",
-    seeAllLabel: "See all factory stock",
+    id: "packing",
+    label: "Packing",
+    seeAllTo: "/packing",
+    seeAllLabel: "See all packing",
   },
   {
-    id: "job",
-    label: "Job work",
-    seeAllTo: "/job-work",
-    seeAllLabel: "See all job work",
-  },
-  {
-    id: "returns",
-    label: "Returns",
-    seeAllTo: "/job-work/received",
-    seeAllLabel: "See all returns",
+    id: "challans",
+    label: "Challans",
+    seeAllTo: "/challans",
+    seeAllLabel: "See all challans",
   },
 ] as const;
 
@@ -135,11 +114,9 @@ const COLUMN_LABELS = new Map(COLUMNS.map(({ id, label }) => [id, label]));
 function column(row: RecordRow) {
   return row.kind === "order"
     ? "orders"
-    : row.kind === "raw"
-      ? "stock"
-      : row.kind === "send"
-        ? "job"
-        : "returns";
+    : row.kind === "packing"
+      ? "packing"
+      : "challans";
 }
 
 type BadgeTone =
@@ -228,131 +205,72 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       ],
     };
   }
-  if (row.kind === "raw") {
-    const { entry, stock } = row;
-    const hasKg =
-      stock !== undefined && !stock.requiresCheck && stock.availableKg !== null;
-    const titleFallback =
-      entry.entryKind === "opening_stock"
-        ? "Opening stock"
-        : (entry.supplierName ?? "Receipt");
-    const sourceLabel =
-      entry.entryKind === "opening_stock"
-        ? `Opening stock · ${fmtDay(entry.date)}`
-        : `Receipt · ${entry.supplierName ?? "No sender recorded"} · ${fmtDay(entry.date)}`;
+  if (row.kind === "packing") {
+    const record = row.record;
     return {
-      name: entry.lotNo ? `Lot ${entry.lotNo}` : titleFallback,
-      source: sourceLabel,
-      quantity: !stock
-        ? "Stock unavailable"
-        : stock.requiresCheck
-          ? "Check stock before moving"
-          : stock.availableKg === null
-            ? "Available: Unknown"
-            : `Available: ${fmtKg(stock.availableKg)} kg`,
-      quantityKg: hasKg ? `${fmtKg(stock.availableKg ?? 0)} kg` : undefined,
-      quantitySub: hasKg ? "Available" : undefined,
+      name: record.lotNo
+        ? `Lot ${record.lotNo}`
+        : record.colorLabel || "Packing entry",
+      sourceId: record.financialYear,
+      source: `Packing · ${fmtDay(record.date)}${record.financialYear ? ` · ${record.financialYear}` : ""}`,
+      quantity: `${fmtKg(record.totalNetKg)} kg`,
+      quantityKg: `${fmtKg(record.totalNetKg)} kg`,
+      quantitySub: "Net",
       detail: [
-        entry.ownerName,
-        entry.denier,
-        stock?.requiresCheck
-          ? "Physical check"
-          : stock && stock.differenceKg !== null && stock.differenceKg !== 0
-            ? `${stock.differenceKg > 0 ? "+" : ""}${fmtKg(stock.differenceKg)} kg difference`
-            : null,
+        `${record.totalBoxes} ${record.totalBoxes === 1 ? "box" : "boxes"}`,
+        record.denier,
+        record.colorLabel,
       ]
         .filter(Boolean)
         .join(" · "),
       chips: [
-        ...(entry.entryKind === "opening_stock"
-          ? [{ label: "Opening stock", tone: "secondary" as const }]
+        { label: "Packed", tone: "default" as const },
+        ...(record.rejectBoxes > 0
+          ? [
+              {
+                label: `${record.rejectBoxes} reject`,
+                tone: "warning" as const,
+              },
+            ]
           : []),
-        ...(entry.creditNoteWithStock
-          ? [{ label: "Credit note", tone: "secondary" as const }]
-          : []),
-        !stock
-          ? { label: "Stock unknown", tone: "secondary" }
-          : stock.requiresCheck
-            ? {
-                label: "Check needed",
-                tone: "destructive",
-              }
-            : stock.differenceKg !== null && stock.differenceKg !== 0
-              ? {
-                  label: "Stock difference",
-                  tone: "warning",
-                }
-              : { label: "At factory", tone: "default" },
       ],
-      link: `/raw-material?entry=${encodeURIComponent(entry.id)}`,
-      extra: [entry.doNo, entry.challanNo, entry.invoiceNo, entry.notes],
+      link: `/packing?task=detail:${encodeURIComponent(record.id)}`,
+      extra: [
+        record.remarks,
+        record.customerName,
+        ...record.boxes.map((box) => box.boxNo),
+      ],
     };
   }
-  if (row.kind === "send") {
-    const { send, balance } = row;
-    const hasKg =
-      balance !== undefined && balance.quantities.pendingKg !== null;
-    return {
-      name: send.workerName,
-      sourceId: send.number,
-      source: `Send ${send.number} · ${fmtDay(send.date)}`,
-      quantity: !balance
-        ? "Pending weight unavailable"
-        : balance.quantities.pendingKg === null
-          ? "Pending weight: Unknown"
-          : `Pending: ${fmtKg(balance.quantities.pendingKg)} kg`,
-      quantityKg: hasKg
-        ? `${fmtKg(balance.quantities.pendingKg ?? 0)} kg`
-        : undefined,
-      quantitySub: hasKg ? "Pending" : undefined,
-      detail: `${fmtKg(send.netKg)} kg sent · ${send.lotNo ? `Lot ${send.lotNo}` : "No lot"} · ${send.ownerName}`,
-      chips: [
-        {
-          label: !balance ? "Balance unknown" : "With worker",
-          tone: !balance ? "secondary" : "default",
-        },
-      ],
-      link: `/job-work?task=detail:${encodeURIComponent(send.id)}`,
-      extra: [send.denier, send.remarks],
-    };
-  }
-  const { arrival, worker } = row;
-  const chips: Chip[] = [
-    {
-      label: arrivalMatchingLabel(arrival.matchingStatus),
-      tone: arrival.matchingStatus === "needs_matching" ? "warning" : "default",
-    },
-    ...(arrival.uncheckedPortionCount > 0
-      ? [
-          {
-            label: `${arrival.uncheckedPortionCount} awaiting QC`,
-            tone: "warning" as const,
-          },
-        ]
-      : []),
-    ...(arrival.failedPortionCount
-      ? [
-          {
-            label: `${arrival.failedPortionCount} failed`,
-            tone: "destructive" as const,
-          },
-        ]
-      : []),
-  ];
+  const record = row.record;
+  const typeLabel = CHALLAN_SERIES_LABELS[record.challanType];
   return {
-    name: worker,
-    source: `Arrival · ${arrival.challanNo ?? "No challan"} · ${fmtDay(arrival.date)}`,
-    quantity:
-      arrival.netKg === null
-        ? "Arrived weight: Unknown"
-        : `Arrived: ${fmtKg(arrival.netKg)} kg`,
-    quantityKg:
-      arrival.netKg !== null ? `${fmtKg(arrival.netKg)} kg` : undefined,
-    quantitySub: arrival.netKg !== null ? "Arrived" : undefined,
-    detail: `${arrival.portionCount} ${arrival.portionCount === 1 ? "portion" : "portions"} recorded`,
-    chips,
-    link: `/job-work/received?task=detail:${encodeURIComponent(arrival.id)}`,
-    extra: [arrival.notes],
+    name: record.partyName,
+    sourceId: record.challanNo,
+    source: `${record.challanNo} · ${fmtDay(record.date)}`,
+    quantity: `${fmtKg(record.totalNetKg)} kg`,
+    quantityKg: `${fmtKg(record.totalNetKg)} kg`,
+    quantitySub: "Net",
+    detail: [
+      `${record.totalRows} ${record.totalRows === 1 ? "row" : "rows"}`,
+      record.challanType === "custom" && record.customHeading
+        ? record.customHeading
+        : typeLabel,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    chips: [{ label: typeLabel, tone: "secondary" as const }],
+    link: `/challans?task=detail:${encodeURIComponent(record.id)}`,
+    extra: [
+      record.vehicleNo,
+      record.remarks,
+      ...record.rows.flatMap((item) => [
+        item.lotNo,
+        item.boxNo,
+        item.denier,
+        item.colorLabel,
+      ]),
+    ],
   };
 }
 
@@ -633,34 +551,25 @@ const ProcessOverviewTableList = memo(function ProcessOverviewTableList({
 
 export function ProcessOverview({
   orders,
+  packing,
+  challans,
   ordersAllowed,
+  packingAllowed,
+  challansAllowed,
   ordersReady,
+  packingReady,
+  challansReady,
   ordersLoading = false,
+  packingLoading = false,
+  challansLoading = false,
   canManageOrders,
-  raw,
-  sends,
-  balances,
-  arrivals,
-  masters,
-  workerNames: providedWorkerNames,
-  rawAllowed,
-  jobAllowed,
-  rawReady,
-  rawHasReceipts,
   counts,
   totalCount,
-  rawLoading = false,
-  jobLoading = false,
-  arrivalLoading = false,
-  canCheck,
-  canSend,
-  canReceive,
   search,
   criteriaKey = search,
   onSearch,
   view,
   onView,
-  onTask,
   onOrderStatus,
   moreActive,
   sentinelRef,
@@ -669,34 +578,25 @@ export function ProcessOverview({
   loading = false,
 }: {
   orders: OrderRecord[];
+  packing: PackingRecord[];
+  challans: ChallanRecord[];
   ordersAllowed: boolean;
+  packingAllowed: boolean;
+  challansAllowed: boolean;
   ordersReady: boolean;
+  packingReady: boolean;
+  challansReady: boolean;
   ordersLoading?: boolean;
+  packingLoading?: boolean;
+  challansLoading?: boolean;
   canManageOrders: boolean;
-  raw: RawStockRegister | null;
-  sends: JobSend[];
-  balances: Record<string, WorkerSendBalanceRecord>;
-  arrivals: Arrival[];
-  masters: MasterRecord[];
-  workerNames?: Record<string, string>;
-  rawAllowed: boolean;
-  jobAllowed: boolean;
-  rawReady: boolean;
-  rawHasReceipts?: boolean;
-  counts?: Partial<Record<"orders" | "stock" | "job" | "returns", number>>;
+  counts?: Partial<Record<"orders" | "packing" | "challans", number>>;
   totalCount?: number;
-  rawLoading?: boolean;
-  jobLoading?: boolean;
-  arrivalLoading?: boolean;
-  canCheck: boolean;
-  canSend: boolean;
-  canReceive: boolean;
   search: string;
   criteriaKey?: string;
   onSearch: (value: string) => void;
   view: "list" | "board";
   onView: (value: "list" | "board") => void;
-  onTask: (task: OverviewTask) => void;
   /** Order status changes stay in a floating sheet over the board or list. */
   onOrderStatus: (order: OrderRecord) => void;
   moreActive: boolean;
@@ -707,18 +607,9 @@ export function ProcessOverview({
 }) {
   const phone = useFormFactor();
   const headingId = useId();
-  const workerNames = useMemo(() => {
-    const names = new Map<string, string>(
-      Object.entries(providedWorkerNames ?? {}),
-    );
-    for (const master of masters) {
-      if (!names.has(master.id)) names.set(master.id, master.name);
-    }
-    for (const send of sends) {
-      if (!names.has(send.workerId)) names.set(send.workerId, send.workerName);
-    }
-    return names;
-  }, [providedWorkerNames, masters, sends]);
+  // Phone's one view control replaces the List/Board switch: All first, then
+  // each source with the overview's own count.
+  const [section, setSection] = useState<string>(REGISTER_ALL_SECTION);
 
   // Decision 9 (spec.md Kanban, lists and orders): include only items needing
   // action; exclude finished records in both Board and List views.
@@ -733,46 +624,18 @@ export function ProcessOverview({
           kind: "order" as const,
           order,
         })),
-      ...(raw?.entries ?? [])
-        .filter((entry) => {
-          const stock = raw?.stock[entry.id];
-          if (!stock) return true;
-          if (stock.requiresCheck) return true;
-          return (
-            !stock.allMaterialMoved &&
-            (stock.availableKg === null || stock.availableKg > 0)
-          );
-        })
-        .map((entry) => ({
-          id: `raw:${entry.id}`,
-          kind: "raw" as const,
-          entry,
-          stock: raw?.stock[entry.id],
-        })),
-      ...sends
-        .filter((send) => {
-          const balance = balances[send.id];
-          return !balance || balance.quantities.closed === false;
-        })
-        .map((send) => ({
-          id: `send:${send.id}`,
-          kind: "send" as const,
-          send,
-          balance: balances[send.id],
-        })),
-      ...arrivals
-        .filter((arrival) => arrival.matchingStatus !== "matched")
-        .map((arrival) => ({
-          id: `arrival:${arrival.id}`,
-          kind: "arrival" as const,
-          arrival,
-          worker:
-            arrival.workerName ??
-            workerNames.get(arrival.workerId) ??
-            "Worker unavailable",
-        })),
+      ...packing.map((record) => ({
+        id: `packing:${record.id}`,
+        kind: "packing" as const,
+        record,
+      })),
+      ...challans.map((record) => ({
+        id: `challan:${record.id}`,
+        kind: "challan" as const,
+        record,
+      })),
     ],
-    [orders, raw, sends, balances, arrivals, workerNames],
+    [orders, packing, challans],
   );
 
   const today = todayIso();
@@ -790,6 +653,13 @@ export function ProcessOverview({
   const term = foldSearch(search.trim());
   const searching = term.length > 0;
   const filtered = rows;
+  const sectionRows = useMemo(
+    () =>
+      section === REGISTER_ALL_SECTION
+        ? filtered
+        : filtered.filter((row) => column(row) === section),
+    [section, filtered],
+  );
 
   // Draw every permitted column from the first frame while loading or ready,
   // hiding a source whose load errored so it never displays a false zero.
@@ -798,30 +668,28 @@ export function ProcessOverview({
       COLUMNS.filter((item) =>
         item.id === "orders"
           ? ordersAllowed && (ordersReady || ordersLoading)
-          : item.id === "stock"
-            ? rawAllowed && (rawReady || rawLoading)
-            : jobAllowed,
+          : item.id === "packing"
+            ? packingAllowed && (packingReady || packingLoading)
+            : challansAllowed && (challansReady || challansLoading),
       ).map((item) => ({
         ...item,
         loading:
           item.id === "orders"
             ? ordersLoading
-            : item.id === "stock"
-              ? rawLoading
-              : item.id === "job"
-                ? jobLoading
-                : arrivalLoading,
+            : item.id === "packing"
+              ? packingLoading
+              : challansLoading,
       })),
     [
       ordersAllowed,
       ordersReady,
       ordersLoading,
-      rawAllowed,
-      rawReady,
-      rawLoading,
-      jobAllowed,
-      jobLoading,
-      arrivalLoading,
+      packingAllowed,
+      packingReady,
+      packingLoading,
+      challansAllowed,
+      challansReady,
+      challansLoading,
     ],
   );
 
@@ -832,6 +700,16 @@ export function ProcessOverview({
     },
     [factsFor],
   );
+  // The chip row offers exactly the sources this work role may read, with the
+  // same counts the board columns show.
+  const sections = useMemo(() => {
+    const visible = new Set(columns.map((item) => item.id));
+    return COLUMNS.filter((item) => visible.has(item.id)).map((item) => ({
+      id: item.id,
+      label: item.label,
+      count: counts?.[item.id],
+    }));
+  }, [columns, counts]);
 
   const actionsFor = useCallback(
     (row: RecordRow): RegisterAction[] => {
@@ -845,112 +723,12 @@ export function ProcessOverview({
             onSelect: () => onOrderStatus(row.order),
           },
         ];
-      if (row.kind === "raw" && row.stock?.requiresCheck && canCheck)
-        return [
-          {
-            label: "Check stock",
-            name: `Check stock for ${name}`,
-            icon: Scale,
-            onSelect: () => onTask({ kind: "check", id: row.entry.id }),
-          },
-        ];
-      if (
-        row.kind === "raw" &&
-        row.stock &&
-        !row.stock.requiresCheck &&
-        !row.stock.allMaterialMoved &&
-        row.stock.availableKg !== 0 &&
-        canSend
-      )
-        return [
-          {
-            label: "Send",
-            name: `Send ${name}`,
-            icon: ArrowUpFromLine,
-            onSelect: () => onTask({ kind: "send", id: row.entry.id }),
-          },
-        ];
-      if (
-        row.kind === "send" &&
-        row.balance?.quantities.closed === false &&
-        canReceive
-      ) {
-        const actions: RegisterAction[] = [
-          {
-            label: "Receive",
-            name: `Receive yarn for ${name}`,
-            icon: ArrowDownToLine,
-            onSelect: () => onTask({ kind: "receive", id: row.send.id }),
-          },
-        ];
-        if (row.balance.revision > 0)
-          actions.push({
-            label: "Review",
-            name: `Review completion for ${name}`,
-            icon: ClipboardCheck,
-            onSelect: () => onTask({ kind: "review", id: row.send.id }),
-          });
-        return actions;
-      }
-      if (
-        row.kind === "arrival" &&
-        row.arrival.matchingStatus !== "matched" &&
-        canReceive
-      )
-        return [
-          {
-            label: "Match",
-            name: `Match arrival ${name}`,
-            icon: Link2,
-            onSelect: () => onTask({ kind: "match", id: row.arrival.id }),
-          },
-        ];
       return [];
     },
-    [
-      recordName,
-      canManageOrders,
-      canCheck,
-      canSend,
-      canReceive,
-      onTask,
-      onOrderStatus,
-    ],
+    [recordName, canManageOrders, onOrderStatus],
   );
 
-  const dragMoves = useCallback(
-    (row: RecordRow): RegisterMove[] => {
-      if (
-        row.kind === "raw" &&
-        row.stock &&
-        !row.stock.requiresCheck &&
-        !row.stock.allMaterialMoved &&
-        row.stock.availableKg !== 0 &&
-        canSend
-      )
-        return [
-          {
-            targetId: "job",
-            label: "Send to job worker",
-            onMove: () => onTask({ kind: "send", id: row.entry.id }),
-          },
-        ];
-      if (
-        row.kind === "send" &&
-        row.balance?.quantities.closed === false &&
-        canReceive
-      )
-        return [
-          {
-            targetId: "returns",
-            label: "Receive yarn",
-            onMove: () => onTask({ kind: "receive", id: row.send.id }),
-          },
-        ];
-      return [];
-    },
-    [canSend, canReceive, onTask],
-  );
+  const dragMoves = useCallback((_row: RecordRow): RegisterMove[] => [], []);
 
   const boardCard = useCallback(
     (row: RecordRow): BoardCardContent => {
@@ -975,12 +753,12 @@ export function ProcessOverview({
   const scrollFooter = revealEnd ?? <div ref={sentinelRef} aria-hidden />;
 
   const listLoading = loading && rows.length === 0;
-  const anyReady = ordersReady || rawReady || !loading;
+  const anyReady = ordersReady || packingReady || challansReady || !loading;
   const emptyTotal =
     totalCount === undefined ? rows.length === 0 : totalCount === 0;
-  // A work role can cover none of the four sources, so Home says so once
+  // A work role can cover none of the three sources, so Home says so once
   // instead of showing an empty border with nothing to search or read.
-  const noneAllowed = !ordersAllowed && !rawAllowed && !jobAllowed;
+  const noneAllowed = !ordersAllowed && !packingAllowed && !challansAllowed;
   // A search that matches nothing replaces the board or list, so the person
   // never reads an empty column grid beside a second message saying so.
   const noMatches = searching && filtered.length === 0;
@@ -1002,37 +780,35 @@ export function ProcessOverview({
           // the overview loads, so the heading never jumps when it resolves.
           loading={loading}
         />
-        {/* A role that reads none of the four sources gets no search box and no
-         * scope note, so Home never offers a control that cannot find anything. */}
-        {!noneAllowed && (
+        {/* A role that reads none of the three sources gets no search box and
+         * no scope note, so Home never offers a control that cannot find anything. */}
+        {!noneAllowed && !phone && (
           <div className="register-toolbar process-toolbar">
-            {!phone && (
-              <InputGroup className="register-search" role="search">
-                <InputGroupAddon align="inline-start">
-                  <Search aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label="Search process overview"
-                  placeholder="Search overview"
-                  value={search}
-                  onChange={(event) => onSearch(event.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                {search.length > 0 && (
-                  <InputGroupButton
-                    size="icon-sm"
-                    shape="circle"
-                    className="ui-search-clear"
-                    aria-label="Clear search"
-                    onClick={() => onSearch("")}
-                  >
-                    <X aria-hidden />
-                  </InputGroupButton>
-                )}
-              </InputGroup>
-            )}
+            <InputGroup className="register-search" role="search">
+              <InputGroupAddon align="inline-start">
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="Search process overview"
+                placeholder="Search overview"
+                value={search}
+                onChange={(event) => onSearch(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {search.length > 0 && (
+                <InputGroupButton
+                  size="icon-sm"
+                  shape="circle"
+                  className="ui-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => onSearch("")}
+                >
+                  <X aria-hidden />
+                </InputGroupButton>
+              )}
+            </InputGroup>
             <RegisterViewControl value={view} onChange={onView} />
           </div>
         )}
@@ -1041,13 +817,7 @@ export function ProcessOverview({
         <div className="register-note" role="note">
           <Info aria-hidden />
           <div className="process-note-line">
-            <span>
-              Only records that still need action appear here
-              {rawReady && !(rawHasReceipts ?? (raw?.entries.length ?? 0) > 0)
-                ? " · No receipts yet"
-                : ""}
-              .
-            </span>
+            <span>Only records that still need action appear here.</span>
             <Popover>
               <PopoverTrigger
                 render={
@@ -1069,9 +839,9 @@ export function ProcessOverview({
               >
                 <PopoverTitle>What appears here</PopoverTitle>
                 <p>
-                  Finished records stay in their registers under See all. Sales
-                  and dispatch are not recorded yet, and orders do not reserve
-                  or deduct stock yet.
+                  Open and in-progress orders, and every saved packing entry and
+                  challan. Finished records stay in their registers under See
+                  all.
                 </p>
                 <p className="mt-2" role="status">
                   Counts include all matching active records
@@ -1093,8 +863,8 @@ export function ProcessOverview({
                 </EmptyMedia>
                 <EmptyTitle>Nothing to show with your access</EmptyTitle>
                 <EmptyDescription>
-                  Orders, receipts, job work and returns are not part of your
-                  work role. Ask the owner for access.
+                  Orders, packing and challans are not part of your work role.
+                  Ask the owner for access.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -1104,61 +874,82 @@ export function ProcessOverview({
               onClear={() => onSearch("")}
             />
           ) : (
-            <RegisterViewPanel view={view}>
-              {view === "board" ? (
-                <RegisterBoard
-                  label="Company process board"
-                  columns={columns}
-                  records={filtered}
-                  counts={counts}
-                  columnFor={column}
-                  recordName={recordName}
-                  actionsFor={actionsFor}
-                  dragMovesFor={dragMoves}
-                  renderCard={boardCard}
-                />
-              ) : listLoading ? (
-                <DelayedSkeleton>
-                  <RegisterRowsSkeleton
-                    kind="overview"
-                    view="list"
-                    label="Loading process records…"
-                  />
-                </DelayedSkeleton>
-              ) : emptyTotal && !searching && anyReady ? (
-                <Empty className="register-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <CircleCheck aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>All caught up</EmptyTitle>
-                    <EmptyDescription>
-                      No open orders, factory stock, open job work or unmatched
-                      returns right now.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : phone ? (
-                <ProcessOverviewCardList
-                  rows={filtered}
-                  windowKey={criteriaKey}
-                  revealStart={revealStart}
-                  factsFor={factsFor}
-                  actionsFor={actionsFor}
-                  recordName={recordName}
-                />
-              ) : (
-                <ProcessOverviewTableList
-                  rows={filtered}
-                  windowKey={criteriaKey}
-                  revealStart={revealStart}
-                  scrollFooter={scrollFooter}
-                  factsFor={factsFor}
-                  actionsFor={actionsFor}
-                  recordName={recordName}
+            <>
+              {phone && !(emptyTotal && !searching && anyReady) && (
+                <RegisterSectionChips
+                  label="Overview sections"
+                  sections={sections}
+                  value={section}
+                  onChange={setSection}
+                  allCount={totalCount}
                 />
               )}
-            </RegisterViewPanel>
+              <RegisterViewPanel view={phone ? "list" : view}>
+                {!phone && view === "board" ? (
+                  <RegisterBoard
+                    label="Company process board"
+                    columns={columns}
+                    records={filtered}
+                    counts={counts}
+                    columnFor={column}
+                    recordName={recordName}
+                    actionsFor={actionsFor}
+                    dragMovesFor={dragMoves}
+                    renderCard={boardCard}
+                  />
+                ) : listLoading ? (
+                  <DelayedSkeleton>
+                    <RegisterRowsSkeleton
+                      kind="overview"
+                      view="list"
+                      label="Loading process records…"
+                    />
+                  </DelayedSkeleton>
+                ) : emptyTotal && !searching && anyReady ? (
+                  <Empty className="register-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <CircleCheck aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>All caught up</EmptyTitle>
+                      <EmptyDescription>
+                        No open orders, packing entries or challans right now.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : phone ? (
+                  sectionRows.length === 0 ? (
+                    <Empty className="register-empty">
+                      <EmptyHeader>
+                        <EmptyTitle>Nothing in this section</EmptyTitle>
+                        <EmptyDescription>
+                          Pick All or another section to see more records.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : (
+                    <ProcessOverviewCardList
+                      rows={sectionRows}
+                      windowKey={`${criteriaKey}:${section}`}
+                      revealStart={revealStart}
+                      factsFor={factsFor}
+                      actionsFor={actionsFor}
+                      recordName={recordName}
+                    />
+                  )
+                ) : (
+                  <ProcessOverviewTableList
+                    rows={filtered}
+                    windowKey={criteriaKey}
+                    revealStart={revealStart}
+                    scrollFooter={scrollFooter}
+                    factsFor={factsFor}
+                    actionsFor={actionsFor}
+                    recordName={recordName}
+                  />
+                )}
+              </RegisterViewPanel>
+            </>
           )}
           {columns.length > 0 &&
             !noMatches &&

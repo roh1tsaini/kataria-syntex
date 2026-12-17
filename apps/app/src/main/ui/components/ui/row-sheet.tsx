@@ -9,6 +9,7 @@ import {
 } from "react";
 import { CircleAlert, PencilLine, Trash } from "lucide-react";
 
+import { hapticError } from "@/lib/platform";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -40,6 +41,7 @@ export function focusFirstInvalid(root: HTMLElement | null) {
   );
   invalid?.focus({ preventScroll: true });
   invalid?.scrollIntoView({ block: "center", behavior: "instant" });
+  if (invalid) hapticError();
   return Boolean(invalid);
 }
 

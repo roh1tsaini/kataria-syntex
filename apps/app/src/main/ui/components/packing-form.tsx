@@ -16,10 +16,7 @@ import { packingFieldsSchema } from "@kataria-syntex/shared/packing-challan";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { saveOperationEntry } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import {
-  invalidateOperations,
-  useOperationStock,
-} from "@/lib/operation-queries";
+import { invalidateOperations } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { partyOptionsForRole } from "@/lib/party-options";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -582,35 +579,6 @@ export function PackingForm({
   const canSave = canWork(user, "packing.manage");
   const operationSave = useOperationSave("packing");
   const { save, locked, recovery } = operationSave;
-  const stockQuery = useOperationStock("packing", companyId, canSave);
-  const [sourceBatchId, setSourceBatchId] = useState<string | null>(
-    initialDraft?.sourceBatchId ?? null,
-  );
-  const savedSourceBatchId = initialDraft?.sourceBatchId;
-  const savedSourceName = initialDraft?.lotNo || "Saved stock source";
-  // A saved draft may point at a batch that has since left the available
-  // stock, so its own source is offered beside the current ones.
-  const stockOptions = useMemo<PickerOption[]>(() => {
-    const options: PickerOption[] = (stockQuery.data?.stock ?? []).map(
-      (row) => ({
-        id: row.id,
-        name: [
-          row.lotNo || "No lot",
-          row.denier,
-          fmtKg(row.availableKg) + " kg",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      }),
-    );
-    if (
-      savedSourceBatchId &&
-      !options.some((item) => item.id === savedSourceBatchId)
-    ) {
-      options.push({ id: savedSourceBatchId, name: savedSourceName });
-    }
-    return options;
-  }, [stockQuery.data, savedSourceBatchId, savedSourceName]);
   const qualities = useMasters((state) => state.qualities);
   const lastBoxTareId = useDraftWorkspaces((state) => state.lastBoxTareId);
   const lastTubeTareId = useDraftWorkspaces((state) => state.lastTubeTareId);
@@ -713,7 +681,6 @@ export function PackingForm({
       : [createBox(unit)],
   );
   const [headerErrors, setHeaderErrors] = useState<{
-    sourceBatchId?: string;
     date?: string;
     lotNo?: string;
     remarks?: string;
@@ -743,38 +710,6 @@ export function PackingForm({
     () => boxes.some((box) => isBoxLocked(box) && !box.manualLess),
     [boxes, isBoxLocked],
   );
-  const selectedStock = useMemo(
-    () => stockQuery.data?.stock.find((item) => item.id === sourceBatchId),
-    [stockQuery.data, sourceBatchId],
-  );
-  const [sourceSeed, setSourceSeed] = useState<{
-    lotNo: string;
-    colorId: string | null;
-    denier: string | null;
-  } | null>(null);
-  const [detailsEditedByHand, setDetailsEditedByHand] = useState(false);
-  const sourceDefaults =
-    sourceSeed ??
-    (selectedStock
-      ? {
-          lotNo: selectedStock.lotNo ?? "",
-          colorId: selectedStock.colorId ?? null,
-          denier: selectedStock.denier || null,
-        }
-      : null);
-  const detailsChanged =
-    detailsEditedByHand ||
-    (sourceDefaults !== null &&
-      (lotNo !== sourceDefaults.lotNo ||
-        colorId !== sourceDefaults.colorId ||
-        (denier || null) !== sourceDefaults.denier));
-  const anyDetailEmpty = !lotNo.trim() || !colorId || !denier;
-  // The lot, shade and denier sit in one disclosure from the start, so they
-  // never jump into it after a pick. They open by themselves when a picked
-  // source leaves one empty or changed, or when an error points inside.
-  const autoOpenDetails =
-    (Boolean(sourceBatchId) && (anyDetailEmpty || detailsChanged)) ||
-    Boolean(headerErrors.lotNo);
   const [detailsOpen, setDetailsOpen] = useState(() =>
     Boolean(
       initialDraft &&
@@ -783,18 +718,9 @@ export function PackingForm({
         !initialDraft.denier),
     ),
   );
-  // `autoOpenDetails` arriving is a one-shot: the value it last took is state,
-  // so a repeated render (Concurrent mode, StrictMode, or a hidden Activity)
-  // reaches the same answer without writing a ref during render.
-  const [wasAutoOpen, setWasAutoOpen] = useState(autoOpenDetails);
-  if (wasAutoOpen !== autoOpenDetails) {
-    setWasAutoOpen(autoOpenDetails);
-    if (autoOpenDetails) setDetailsOpen(true);
-  }
 
   const snapshot = useMemo(
     () => [
-      sourceBatchId,
       date,
       lotNo,
       customerId,
@@ -806,7 +732,6 @@ export function PackingForm({
       boxes,
     ],
     [
-      sourceBatchId,
       date,
       lotNo,
       customerId,
@@ -825,7 +750,6 @@ export function PackingForm({
   );
 
   const phone = useFormFactor();
-  const sourceDisplayId = useId();
   const lotId = useId();
   const colorDisplayId = useId();
   const denierDisplayId = useId();
@@ -1012,14 +936,10 @@ export function PackingForm({
     printStickersAfterSave.current = false;
     if (!canSave || locked) return;
     const nextHeader: {
-      sourceBatchId?: string;
       date?: string;
       lotNo?: string;
       remarks?: string;
     } = {};
-    if (!sourceBatchId) {
-      nextHeader.sourceBatchId = "Choose measured factory stock to pack.";
-    }
     if (invalidDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       nextHeader.date = "Choose a valid packing date.";
     }
@@ -1029,26 +949,6 @@ export function PackingForm({
       if (Object.values(issues).some(Boolean)) nextBoxes[box.key] = issues;
     }
     const nextBoxesError = boxes.length === 0 ? "Add at least one box." : null;
-    if (
-      sourceBatchId &&
-      stockQuery.isSuccess &&
-      !Object.keys(nextBoxes).length &&
-      !nextBoxesError
-    ) {
-      const previousKg =
-        initialDraft?.sourceBatchId === sourceBatchId
-          ? initialDraft.totalNetKg
-          : 0;
-      const additionalKg = roundKg3(totals.totalNetKg - previousKg);
-      if (additionalKg > 0) {
-        if (!selectedStock) {
-          nextHeader.sourceBatchId = "This stock source no longer has free kg.";
-        } else if (additionalKg > selectedStock.availableKg) {
-          const allowed = roundKg3(selectedStock.availableKg + previousKg);
-          nextHeader.sourceBatchId = `Total packed net (${fmtKg(totals.totalNetKg)} kg) exceeds available stock (${fmtKg(allowed)} kg).`;
-        }
-      }
-    }
     const focusInvalidAfterDisclosure = (needsOpen: boolean) => {
       if (needsOpen) {
         requestAnimationFrame(() => {
@@ -1070,7 +970,6 @@ export function PackingForm({
       focusInvalidAfterDisclosure(Boolean(nextHeader.lotNo && !detailsOpen));
       return;
     }
-    if (!sourceBatchId) return;
 
     const chosenBoxId = boxTare.id === NONE_TARE ? null : boxTare.id;
     if (!initialDraft) rememberBoxTare(chosenBoxId);
@@ -1088,7 +987,6 @@ export function PackingForm({
         "")
       : "";
     const parsed = packingFieldsSchema.safeParse({
-      sourceBatchId,
       companyId,
       date,
       lotNo: lotNo.trim(),
@@ -1114,10 +1012,7 @@ export function PackingForm({
 
       for (const issue of parsed.error.issues) {
         const [root, index, field] = issue.path;
-        if (root === "sourceBatchId") {
-          schemaHeader.sourceBatchId ??=
-            "Choose measured factory stock to pack.";
-        } else if (root === "date") {
+        if (root === "date") {
           schemaHeader.date ??= "Choose a valid packing date.";
         } else if (root === "lotNo") {
           schemaHeader.lotNo ??= "Lot number must be 40 characters or fewer.";
@@ -1207,9 +1102,6 @@ export function PackingForm({
       : boxes.findIndex((row) => row.key === boxSheet.key)
     : -1;
   const boxSheetLocked = Boolean(boxSheet && isBoxLocked(boxSheet.draft));
-  const selectedSourceName =
-    stockOptions.find((item) => item.id === sourceBatchId)?.name ??
-    (lotNo.trim() || "Saved stock source");
   const selectedColorName = colorId
     ? (colorOptions.find((option) => option.id === colorId)?.name ??
       (initialDraft?.colorLabel || "Selected shade"))
@@ -1247,7 +1139,6 @@ export function PackingForm({
           aria-describedby={headerErrors.lotNo ? `${lotId}-error` : undefined}
           onChange={(event) => {
             setLotNo(event.target.value);
-            setDetailsEditedByHand(true);
             setHeaderErrors((current) => ({
               ...current,
               lotNo: undefined,
@@ -1277,10 +1168,7 @@ export function PackingForm({
           placeholder="Undyed / Raw"
           optional
           clearLabel="Undyed / Raw"
-          onChange={(value) => {
-            setColorId(value);
-            setDetailsEditedByHand(true);
-          }}
+          onChange={setColorId}
         />
       )}
       {hasLockedBoxes ? (
@@ -1302,10 +1190,7 @@ export function PackingForm({
           placeholder="Choose denier"
           optional
           clearLabel="Not specified"
-          onChange={(value) => {
-            setDenier(value);
-            setDetailsEditedByHand(true);
-          }}
+          onChange={setDenier}
         />
       )}
     </>
@@ -1358,64 +1243,6 @@ export function PackingForm({
               setHeaderErrors((current) => ({ ...current, date: undefined }));
             }}
           />
-          {hasLockedBoxes ? (
-            <Field>
-              <FieldLabel htmlFor={sourceDisplayId}>Stock source</FieldLabel>
-              <output id={sourceDisplayId} className="draft-derived-value">
-                <span>{selectedSourceName}</span>
-              </output>
-            </Field>
-          ) : (
-            <PickerField
-              label="Stock source"
-              options={stockOptions}
-              value={sourceBatchId}
-              placeholder="Choose measured factory stock"
-              required
-              description={
-                selectedStock
-                  ? `${fmtKg(selectedStock.availableKg)} kg available`
-                  : undefined
-              }
-              error={headerErrors.sourceBatchId}
-              onChange={(id) => {
-                const row = stockQuery.data?.stock.find(
-                  (item) => item.id === id,
-                );
-                setSourceBatchId(id);
-                // A batch picked without a tube tare by hand takes this
-                // device's remembered one, so the batch default is never
-                // silently the no-tare choice.
-                if (!initialDraft && !tube.handPicked)
-                  tube.apply(lastTubeTareId ?? NONE_TARE);
-                setHeaderErrors((current) => ({
-                  ...current,
-                  sourceBatchId: undefined,
-                  ...(row?.lotNo ? { lotNo: undefined } : {}),
-                }));
-                if (!row) {
-                  setSourceSeed(null);
-                  setDetailsEditedByHand(false);
-                  return;
-                }
-                const nextLot = row.lotNo ?? "";
-                const nextColor = row.colorId;
-                const nextDenier = row.denier || null;
-                setLotNo(nextLot);
-                setDenier(nextDenier);
-                setColorId(nextColor);
-                setDetailsEditedByHand(false);
-                setSourceSeed({
-                  lotNo: nextLot,
-                  colorId: nextColor,
-                  denier: nextDenier,
-                });
-                const nextEmpty = !nextLot.trim() || !nextColor || !nextDenier;
-                setDetailsOpen(nextEmpty);
-                setWasAutoOpen(nextEmpty);
-              }}
-            />
-          )}
           <PickerField
             label="Customer"
             value={customerId}
@@ -1434,10 +1261,7 @@ export function PackingForm({
           />
           <DisclosureGroup className="md:col-span-2">
             <DisclosureRow
-              summary={
-                // Before a pick these fields only wait for the stock source.
-                sourceBatchId ? stockDetailsSummary : "Fills from stock source"
-              }
+              summary="Lot, shade and denier"
               open={detailsOpen}
               onOpenChange={setDetailsOpen}
             >

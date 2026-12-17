@@ -219,11 +219,9 @@ export function RegisterHeading({
   loading?: boolean;
   /**
    * A control that belongs on the heading's own line, at its end. Phone puts
-   * the compact Filter or Sort button here when the register has no view
-   * switch: phone now searches the whole app from the shell's Search page, so a
-   * lone button under the heading would sit in a half-empty row above the list. A
-   * register with a view switch keeps the heading clean and shares one toolbar
-   * row with it instead.
+   * the compact Filter or Sort button here: phone has no view switch, so a
+   * lone button under the heading would sit in a half-empty row above the
+   * list. Wide keeps the heading clean and shares one toolbar row instead.
    */
   trailing?: ReactNode;
 }) {
@@ -370,14 +368,17 @@ export function RegisterToolbar<Key extends string>({
   onClearFilters: () => void;
   onClearAll: () => void;
   /**
-   * The List/Board switch. Wide puts it beside sort; phone puts it on the
-   * page's own toolbar row beside the compact Filter or Sort button, so the
-   * Filter and sort sheet holds only sort and the filter fields.
+   * The List/Board switch, shown on wide only. Phone has no board: the
+   * register's section chips above the list are its one view control, so the
+   * compact Filter or Sort button takes the heading's own line instead.
    */
   viewControl?: ReactNode;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
+  // Phone never draws the switch, even when a page hands one over: a switch
+  // whose two choices render the same card list is a control that lies.
+  const phoneViewControl = phone ? undefined : viewControl;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
   const pendingFiltersOpen = useRef(false);
@@ -611,7 +612,7 @@ export function RegisterToolbar<Key extends string>({
         /* Phone pairs the compact Filter or Sort button with the heading when
            the register has no view switch, so no half-empty toolbar row sits
            above the list. A register with one shares the row below instead. */
-        trailing={phone && !viewControl ? filterButton : undefined}
+        trailing={phone && !phoneViewControl ? filterButton : undefined}
       />
       <>
         {phone ? (
@@ -619,7 +620,7 @@ export function RegisterToolbar<Key extends string>({
             {/* A register with a view switch gives its first phone control a
                 row of its own under the heading: the switch at the start
                 edge and the Filter or Sort button at the end. */}
-            {viewControl && (
+            {phoneViewControl && (
               <div
                 className="register-toolbar"
                 data-loading={pending || undefined}

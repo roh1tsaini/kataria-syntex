@@ -12,7 +12,7 @@ type Win = {
 
 /** The store is a Vite module, so the page imports it from the dev server. */
 async function openApp(page: Page) {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   // The boot skeleton's disabled copy of the circle is visible before the
   // shell mounts, so wait for the real, enabled circle: focusing the
   // skeleton copy would be lost when it unmounts.
@@ -21,7 +21,7 @@ async function openApp(page: Page) {
       ? page.locator(
           '.mobile-search-circle[aria-label="Search"]:not(:disabled)',
         )
-      : page.getByRole("searchbox", { name: "Search raw material entries" }),
+      : page.getByRole("searchbox", { name: "Search orders" }),
   ).toBeVisible();
   await page.evaluate(async () => {
     const url = "/src/main/ui/components/toast-store.ts";
@@ -364,7 +364,7 @@ test.describe("notification stack", () => {
     const search = phoneLayout(page)
       ? page.locator(".mobile-search-circle")
       : page.getByRole("searchbox", {
-          name: "Search raw material entries",
+          name: "Search orders",
         });
     await search.focus();
     await page.evaluate(() => {
@@ -549,7 +549,7 @@ test.describe("notification stack", () => {
           return { top: box.top, bottom: box.bottom };
         };
         return {
-          menu: rect(".mobile-nav-host .mobile-shell-circle"),
+          menu: rect(".mobile-nav-host .mobile-nav-trigger"),
           calculator: rect(".mobile-calculator-trigger"),
           search: rect(".mobile-search-circle"),
           action: rect(".mobile-primary-action-host .page-primary-action"),
@@ -728,11 +728,9 @@ test.describe("notification stack", () => {
   }) => {
     test.skip(!isMobile, "Phone save bars");
     await openApp(page);
-    await page
-      .getByRole("button", { name: "New receipt", exact: true })
-      .click();
+    await page.getByRole("button", { name: "New order", exact: true }).click();
     const save = page.getByRole("button", {
-      name: "Save receipt",
+      name: "Save order",
       exact: true,
     });
     await expect(save).toBeVisible();

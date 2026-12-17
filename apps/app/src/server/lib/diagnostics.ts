@@ -19,12 +19,16 @@ const diagnosticInputSchema = strictObject({
   platform: zEnum(["web", "desktop", "android", "server"]),
   route: zEnum([
     "unknown",
-    "/raw-material",
-    "/job-work",
+    "/orders",
+    "/packing",
+    "/challans",
+    "/color-recipes",
     "/masters",
     "/auth",
-    "/api/raw-material",
-    "/api/job-work",
+    "/api/orders",
+    "/api/packing",
+    "/api/challans",
+    "/api/color-recipes",
     "/api/masters",
   ]),
 });
@@ -71,7 +75,7 @@ const LIST_AFTER_CURSOR_SQL = `select ${LIST_COLUMNS} from diagnostics where fir
 const DELETE_EXPIRED_SQL = `delete from diagnostics where id in (select id from diagnostics where first_seen <= ? order by first_seen, id limit ${DIAGNOSTIC_CLEANUP_BATCH})`;
 
 const framePattern =
-  /^(?:auth|authority|owner-login|owner-totp|staff|staff-login|qr-login|session|auth-session|auth-qr|auth-owner|auth-staff-login|masters|raw-material|job-work|history|history-counters|history-maintenance|db|index|worker)\.(?:ts|tsx|js|mjs):[0-9]{1,7}:[0-9]{1,7}$/;
+  /^(?:auth|authority|owner-login|owner-totp|staff|staff-login|qr-login|session|auth-session|auth-qr|auth-owner|auth-staff-login|masters|orders|orders-actions|operation-records|operation-stock|color-recipes|history|history-counters|history-maintenance|db|index|worker)\.(?:ts|tsx|js|mjs):[0-9]{1,7}:[0-9]{1,7}$/;
 const framesSchema = array(string().regex(framePattern)).max(5);
 
 /** Only known module names and line/column numbers survive; exception text and paths never do. */

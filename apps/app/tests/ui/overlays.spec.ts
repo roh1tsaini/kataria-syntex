@@ -290,7 +290,7 @@ test("wide search launcher paints the shared field edge and its inset ring", asy
   isMobile,
 }) => {
   test.skip(isMobile, "The wide command palette only.");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
@@ -362,7 +362,7 @@ test("the wide search launcher settles in on the dialog step, and lands at once 
   isMobile,
 }) => {
   test.skip(isMobile, "The wide command palette only.");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await recordLauncherFrames(page);
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });

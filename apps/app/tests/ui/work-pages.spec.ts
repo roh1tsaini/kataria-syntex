@@ -1,130 +1,81 @@
 import {
   test,
   expect,
-  newReceipt,
-  openReceiptEdit,
-  openReceiptHistory,
-  receiptDetailPage,
-  receiptRows,
-  searchAndSettle,
+  registerRows,
+  newOrder,
+  orderFormPage,
 } from "./fixtures/app";
-import { openTab } from "./fixtures/work-tab";
 
 const SCROLL_CONTAINER =
   ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
 
-test("empty registers keep one create action", async ({ page }) => {
-  await page.route("**/api/overview?*", async (route) => {
-    const res = await route.fetch();
-    const body = (await res.json()) as {
-      summary: { raw: Record<string, unknown> | null; [k: string]: unknown };
-      raw: {
-        entries: unknown[];
-        stock: Record<string, unknown>;
-        [k: string]: unknown;
-      } | null;
-      [k: string]: unknown;
-    };
-    await route.fulfill({
-      json: {
-        ...body,
-        summary: {
-          ...body.summary,
-          raw: body.summary.raw
-            ? {
-                total: 0,
-                actionable: 0,
-                knownKg: 0,
-                unweighedCount: 0,
-                supplierCount: 0,
-              }
-            : null,
-        },
-        raw: body.raw
-          ? {
-              ...body.raw,
-              entries: [],
-              stock: {},
-              nextCursor: null,
-              prevCursor: null,
-            }
-          : null,
-      },
-    });
-  });
-  await page.route("**/api/raw-material/register?**", (route) =>
-    route.fulfill({
-      json: {
-        entries: [],
-        stock: {},
-        summary: {
-          count: 0,
-          total: 0,
-          knownKg: 0,
-          unweighedCount: 0,
-          supplierCount: 0,
-        },
-        facets: { suppliers: [], owners: [], deniers: [] },
-        nextCursor: null,
-        prevCursor: null,
-      },
-    }),
-  );
-  for (const path of ["/", "/raw-material"]) {
-    await page.goto(path);
-    await expect(
-      page.getByText(
-        path === "/" ? /No receipts yet/ : "No yarn received yet",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    const create = page.getByRole("button", {
-      name: "New receipt",
-      exact: true,
-    });
-    await expect(create).toHaveCount(1);
-    await expect(create).toBeEnabled();
-    await expect(
-      page.getByRole("button", { name: "Add first entry", exact: true }),
-    ).toHaveCount(0);
-    if (path === "/raw-material") {
-      // The header owns the only create action, so the empty state adds none.
-      const empty = page
-        .locator('[data-slot="empty"]')
-        .filter({ visible: true });
-      await expect(empty).toHaveCount(1);
-      await expect(empty.getByRole("button")).toHaveCount(0);
-    }
-    await create.click();
-    await expect(page.locator('[data-work-page="receipt"]')).toBeVisible();
+/** The read-first order page a register row opens. */
+function orderDetail(page: import("@playwright/test").Page) {
+  return page.locator('[data-work-page="order-details"]');
+}
+
+/** Opens one register row's change history from its actions. */
+async function openOrderHistory(
+  page: import("@playwright/test").Page,
+  row: ReturnType<typeof registerRows>,
+) {
+  const history = { name: /^Change history for / };
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await row.getByRole("button", { name: /^More actions for / }).click();
+    await page.getByRole("button", history).click();
+  } else {
+    await row.getByRole("button", history).click();
   }
+}
+
+test("empty orders register keeps one create action", async ({ page }) => {
+  await page.route(
+    (url) => url.pathname === "/api/orders",
+    (route) =>
+      route.fulfill({
+        json: {
+          orders: [],
+          nextCursor: null,
+          summary: {
+            totalMatching: 0,
+            openCount: 0,
+            inProgressCount: 0,
+            completedCount: 0,
+            cancelledCount: 0,
+          },
+        },
+      }),
+  );
+  await page.goto("/orders");
+  const empty = page.locator('[data-slot="empty"]').filter({ visible: true });
+  await expect(empty).toHaveCount(1);
+  await expect(empty.getByText("No orders yet", { exact: true })).toBeVisible();
+  const create = page.getByRole("button", { name: "New order", exact: true });
+  await expect(create).toHaveCount(1);
+  await expect(create).toBeEnabled();
+  // The header owns the only create action, so the empty state adds none.
+  await expect(empty.getByRole("button")).toHaveCount(0);
+  await create.click();
+  await expect(orderFormPage(page)).toBeVisible();
 });
 
 test("work pages are normal pages: heading, Back, no dialog and no scrim", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
   await expect(
-    receiptRows(page)
+    registerRows(page)
       .first()
       .getByRole("button", { name: /^Details for / }),
   ).toHaveCount(1);
-  await expect(
-    receiptRows(page)
-      .first()
-      .locator(".receipt-footer, td:last-child")
-      .getByRole("button", { name: /^Details for / }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  await page.getByRole("button", { name: "New order", exact: true }).click();
 
-  const form = page.locator('[data-work-page="receipt"]');
+  const form = orderFormPage(page);
   await expect(form).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "New receipt" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New order" })).toBeVisible();
   // Exactly one heading, and it owns focus.
   await expect(form.locator("h1")).toHaveCount(1);
   await expect
@@ -136,7 +87,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     .toBe(true);
   // The register is replaced visibly, not overlapped.
   await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    page.getByRole("searchbox", { name: "Search orders" }),
   ).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),
@@ -171,7 +122,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
     ).toBeVisible();
-  await expect(page).toHaveURL(/\/raw-material$/);
+  await expect(page).toHaveURL(/\/orders$/);
   if (isMobile) {
     // Search comes back as the shell's bottom-left circle; the register's own
     // inline field only exists on wide layouts. It returns as soon as the
@@ -183,65 +134,19 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     );
   } else {
     await expect(
-      page.getByRole("searchbox", { name: "Search raw material entries" }),
+      page.getByRole("searchbox", { name: "Search orders" }),
     ).toBeVisible();
   }
-});
-
-test("nested stock page returns to the receipt draft", async ({ page }) => {
-  const form = await newReceipt(page, "NESTED-DRAFT-1");
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
-  await expect(form).toBeHidden();
-
-  const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
-  });
-  const rows = await searchAndSettle(
-    page,
-    search,
-    receiptRows(page),
-    "NESTED-DRAFT-1",
-  );
-  await openReceiptEdit(page, rows);
-  const edit = page.locator('[data-work-page="receipt"]');
-  await expect(edit).toBeVisible();
-  await edit.getByLabel("Lot number", { exact: false }).fill("NESTED-DRAFT-99");
-
-  await edit
-    .getByRole("button", {
-      name: "Stock",
-      exact: true,
-    })
-    .click();
-  const stock = page.locator('[data-work-page="receipt-stock"]');
-  await expect(stock).toBeVisible();
-  await expect(edit).toBeHidden();
-  await expect(
-    stock.getByRole("heading", { name: "Receipt stock" }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-
-  // Back returns to the receipt draft with the typed value intact.
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(stock).toBeHidden();
-  await expect(edit).toBeVisible();
-  await expect(edit.getByLabel("Lot number", { exact: false })).toHaveValue(
-    "NESTED-DRAFT-99",
-  );
 });
 
 test("browser Back returns through the task and Forward reopens it", async ({
   page,
 }) => {
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
-  // A shorter window lets the eight compact demo rows scroll the page.
-  if (wide) await page.setViewportSize({ width: 1440, height: 720 });
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
+  // A shorter window lets the compact demo rows scroll the page.
+  if (wide) await page.setViewportSize({ width: 1440, height: 480 });
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
   // The page scrolls the register on every layout.
   const scroll = page.locator(SCROLL_CONTAINER).first();
   await scroll.evaluate((element) => {
@@ -252,18 +157,18 @@ test("browser Back returns through the task and Forward reopens it", async ({
 
   // A visible row action keeps the scrolled context. Clicking the offscreen
   // header action would first scroll it into view, legitimately saving zero.
-  await receiptRows(page)
+  await registerRows(page)
     .nth(wide ? 3 : 0)
     .getByRole("button", { name: /^Details for / })
     .click();
-  const detail = receiptDetailPage(page);
+  const detail = orderDetail(page);
   await expect(detail).toBeVisible();
   const taskHref = page.url();
   await expect(scroll).toHaveJSProperty("scrollTop", 0);
 
   await page.goBack();
   await expect(detail).toBeHidden();
-  await expect(receiptRows(page).first()).toBeVisible();
+  await expect(registerRows(page).first()).toBeVisible();
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollTop))
     .toBeGreaterThanOrEqual(100);
@@ -280,35 +185,19 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
-  if (!isMobile) {
-    await openTab(page, "Masters");
-    await page.getByRole("tab", { name: "Raw material", exact: true }).click();
-  }
-  await expect(receiptRows(page)).toHaveCount(8);
-
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator('[data-work-page="receipt"]');
-  const net = form.getByLabel("Net weight", { exact: false });
-  await net.fill("10");
-  await net.blur();
-  await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot number", { exact: false }).fill("UNSAFE-BACK-1");
-
+  const form = await newOrder(page);
   let posts = 0;
-  await page.route("**/api/raw-material", async (route) => {
+  await page.route("**/api/orders", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     posts += 1;
     if (posts === 1) return route.abort("failed");
     return route.fallback();
   });
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await form.getByRole("button", { name: "Save order", exact: true }).click();
   await expect(
     form.getByText(
-      "Save not confirmed. Check its status before trying again.",
-      {
-        exact: true,
-      },
+      "The save could not be confirmed yet. Check again before retrying.",
+      { exact: true },
     ),
   ).toBeVisible();
 
@@ -320,11 +209,8 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await page.goBack();
     await expect(form).toBeVisible();
-    await expect(page).toHaveURL(/task=receipt.new/);
+    await expect(page).toHaveURL(/task=new/);
     await expect(form).toHaveAttribute("data-save-identity", "original");
-    await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
-      "UNSAFE-BACK-1",
-    );
   }
 
   // Navigation cannot discard the unresolved save either.
@@ -336,9 +222,6 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   });
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-save-identity", "original");
-  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
-    "UNSAFE-BACK-1",
-  );
   await page.setViewportSize(originalViewport);
   expect(posts).toBe(1);
   if (isMobile) {
@@ -355,7 +238,7 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
       .first()
       .click();
   }
-  await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+  await expect(page).toHaveURL(/\/orders\?task=new/);
   if (!isMobile)
     await expect(
       page
@@ -364,22 +247,6 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
     ).toBeVisible();
 
   if (!isMobile) {
-    await page
-      .getByRole("button", { name: "New work tab" })
-      .evaluate((element) => (element as HTMLButtonElement).click());
-    await expect(
-      page.getByRole("menu", { name: "New work tab pages" }),
-    ).toHaveCount(0);
-    // Work-tab selection cannot either.
-    const strip = page.getByRole("tablist", {
-      name: "Open work pages",
-      includeHidden: true,
-    });
-    await strip
-      .getByRole("tab", { name: "Masters", exact: true, includeHidden: true })
-      .evaluate((element) => (element as HTMLButtonElement).click());
-    await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
-
     // Company switching cannot either.
     const company = page.getByRole("combobox", { name: /^Company:/ }).first();
     await company.click();
@@ -387,93 +254,18 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
       .getByRole("option", { name: "Second demo company", exact: true })
       .click();
     await expect(company).toContainText("Kataria Syntex");
-    await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+    await expect(page).toHaveURL(/\/orders\?task=new/);
   }
 
   // Settings navigation cannot either.
   await page.keyboard.press("Control+,");
-  await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+  await expect(page).toHaveURL(/\/orders\?task=new/);
 
   // The original save can be retried after reconciliation.
   await form
     .getByRole("button", { name: "Retry original save", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Raw material", exact: true }),
-  ).toBeVisible();
-  const rows = await searchAndSettle(
-    page,
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
-    receiptRows(page),
-    "UNSAFE-BACK-1",
-  );
-  await expect(rows).toHaveCount(1);
-});
-
-test("a long company picker cannot cover or discard an unresolved save", async ({
-  page,
-  demoApi,
-  isMobile,
-}) => {
-  for (let index = 0; index < 4; index += 1) {
-    const response = await demoApi.request("http://demo.test/api/companies", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: `ZZ Extra company ${index + 1}` }),
-    });
-    expect(response.status).toBe(201);
-  }
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator('[data-work-page="receipt"]');
-  const net = form.getByLabel("Net weight", { exact: false });
-  await net.fill("10");
-  await net.blur();
-  await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form
-    .getByLabel("Lot number", { exact: false })
-    .fill("PROTECTED-COMPANY-PICK");
-  await page.route("**/api/raw-material", async (route) => {
-    if (route.request().method() === "POST") return route.abort("failed");
-    return route.fallback();
-  });
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
-  await expect(
-    form.getByRole("button", { name: "Retry original save", exact: true }),
-  ).toBeVisible();
-  await form.evaluate((element) =>
-    element.setAttribute("data-save-identity", "original"),
-  );
-  if (isMobile) {
-    await expect(
-      page.getByRole("button", { name: "Back", exact: true }),
-    ).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "Open navigation", exact: true }),
-    ).toHaveCount(0);
-  } else {
-    const companyTrigger = page.locator(
-      ".shell-sidebar .company-switcher:visible",
-    );
-    await companyTrigger.click();
-    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-    await page
-      .getByRole("option", { name: "Second demo company", exact: true })
-      .click();
-    await expect(companyTrigger).toContainText("Kataria Syntex");
-    await expect(
-      page
-        .getByText("Finish or check the pending save before leaving.")
-        .first(),
-    ).toBeVisible();
-  }
-  await page.goBack();
-  await expect(form).toBeVisible();
-  await expect(form).toHaveAttribute("data-save-identity", "original");
-  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
-    "PROTECTED-COMPANY-PICK",
-  );
+  await expect(form).toBeHidden();
 });
 
 test("Settings follows section history and keyboard access at each width", async ({
@@ -481,10 +273,8 @@ test("Settings follows section history and keyboard access at each width", async
   isMobile,
 }) => {
   if (!isMobile) {
-    await page.goto("/raw-material");
-    const search = page.getByRole("searchbox", {
-      name: "Search raw material entries",
-    });
+    await page.goto("/orders");
+    const search = page.getByRole("searchbox", { name: "Search orders" });
     await search.fill("SETTINGS-WORKSPACE");
     const opener = page
       .locator(".shell-sidebar-footer")
@@ -533,7 +323,7 @@ test("Settings follows section history and keyboard access at each width", async
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/\/raw-material$/);
+    await expect(page).toHaveURL(/\/orders$/);
     await expect(search).toHaveValue("SETTINGS-WORKSPACE");
     await expect(opener).toBeFocused();
     return;
@@ -645,68 +435,41 @@ test("Settings management opens a work page and returns to Security", async ({
 test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   page,
 }) => {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
   await page.keyboard.press("Control+,");
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
 
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator('[data-work-page="receipt"]');
-  const net = form.getByLabel("Net weight", { exact: false });
-  await net.fill("10");
-  await net.blur();
-  await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot number", { exact: false }).fill("UNSAFE-COMMA-1");
+  const form = await newOrder(page);
   let posts = 0;
-  await page.route("**/api/raw-material", async (route) => {
+  await page.route("**/api/orders", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     posts += 1;
     return route.abort("failed");
   });
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await form.getByRole("button", { name: "Save order", exact: true }).click();
   await expect(
     form.getByText(
-      "Save not confirmed. Check its status before trying again.",
+      "The save could not be confirmed yet. Check again before retrying.",
       {
         exact: true,
       },
     ),
   ).toBeVisible();
   await page.keyboard.press("Control+,");
-  await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+  await expect(page).toHaveURL(/\/orders\?task=new/);
   expect(posts).toBe(1);
 });
 
-test("deep-link ?entry=<id> opens the receipt page and consumes the parameter", async ({
-  page,
-  demoApi,
-}) => {
-  const response = await demoApi.request(
-    "/api/raw-material?company=demo-company",
-  );
-  expect(response.status).toBe(200);
-  const body = (await response.json()) as {
-    entries: Array<{ id: string; lotNo: string | null }>;
-  };
-  const entry = body.entries.find((item) => item.lotNo);
-  expect(entry).toBeTruthy();
-
-  await page.goto(`/raw-material?entry=${entry?.id}`);
-  await expect(page.locator('[data-work-page="receipt-detail"]')).toBeVisible();
-  await expect(page).not.toHaveURL(/entry=/);
-  await expect(page).toHaveURL(/task=receipt-detail\./);
-});
-
-test("history opens as a normal page with restore behind a confirmation", async ({
+test("history opens as a normal page and Back returns to the register", async ({
   page,
 }) => {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  await openReceiptHistory(page, receiptRows(page).first());
-  const history = page.locator('[data-work-page="receipt-history"]');
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
+  await openOrderHistory(page, registerRows(page).first());
+  const history = page.locator('[data-work-page="order-history"]');
   await expect(history).toBeVisible();
   await expect(
     history.getByRole("heading", { name: "Change history" }),
@@ -715,33 +478,18 @@ test("history opens as a normal page with restore behind a confirmation", async 
     page.getByRole("dialog", { name: "Change history", exact: true }),
   ).toHaveCount(0);
 
-  const previous = history.getByRole("listitem").filter({
-    has: page.getByText("Version 1", { exact: true }),
-  });
-  await previous.getByRole("button", { name: "Show details" }).click();
-  await previous
-    .getByRole("button", { name: "Restore version 1" })
-    .first()
-    .click();
-  const confirm = page.getByRole("alertdialog", { name: "Restore version 1?" });
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(history).toBeVisible();
-
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(history).toBeHidden();
-  await expect(receiptRows(page).first()).toBeVisible();
+  await expect(registerRows(page).first()).toBeVisible();
 });
 
-test("a stale receipt link explains the missing receipt and returns to the register", async ({
+test("a stale order link explains the missing order and returns to the register", async ({
   page,
 }) => {
-  await page.goto(
-    "/raw-material?task=stock.00000000-0000-4000-8000-000000000000",
-  );
-  const missing = page.locator('[data-work-page="missing-receipt"]');
+  await page.goto("/orders?task=detail:00000000-0000-4000-8000-000000000000");
+  const missing = page.locator('[data-work-page="order-not-available"]');
   await expect(
-    missing.getByRole("heading", { name: "Receipt not found" }),
+    missing.getByRole("heading", { name: "Order not found" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).not.toHaveURL(/task=/);
@@ -752,8 +500,8 @@ test("phone bottom controls follow the page in keyboard order", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone keyboard order");
-  await page.goto("/raw-material");
-  await expect(receiptRows(page).first()).toBeVisible();
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
 
   // The page column's own last stop, wherever the register scrolls to: the
   // walk starts there so the two floating controls that follow are read as the
@@ -820,24 +568,21 @@ test("a phone work page keeps its save bar on the bottom edge", async ({
   test.skip(!isMobile, "The pinned bottom bar is the phone presentation");
   // A short detail page and a short form leave the page shorter than the
   // window; the bar still owns the bottom edge instead of floating above it.
-  await page.goto("/raw-material");
-  await expect(receiptRows(page).first()).toBeVisible();
-  await receiptRows(page)
-    .first()
-    .locator(".record-link, .receipt-title")
-    .click();
-  await expect(receiptDetailPage(page)).toBeVisible();
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
+  await registerRows(page).first().locator(".record-link").click();
+  await expect(orderDetail(page)).toBeVisible();
   await expect(page.locator(".work-page-actions")).toBeVisible();
   const detailGap = await saveBarGap(page);
-  expect(detailGap, "a short receipt page docks its bar").not.toBeNull();
+  expect(detailGap, "a short order page docks its bar").not.toBeNull();
   expect(
     Math.abs(detailGap ?? 99),
     "the bar sits on the bottom edge",
   ).toBeLessThanOrEqual(1);
 
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator('[data-work-page="receipt"]');
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = orderFormPage(page);
   await expect(form).toBeVisible();
   await expect(form.locator(".work-page-actions")).toBeVisible();
   const formGap = await saveBarGap(page);

@@ -859,7 +859,6 @@ export function ChallansPage() {
                     ...current,
                     challanType:
                       value === "delivery" ||
-                      value === "job_send" ||
                       value === "return" ||
                       value === "custom"
                         ? value

@@ -10,7 +10,6 @@ import type {
   ChallanRecord,
   PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
-import { RegisterError } from "./operation-register-rules";
 import { applyOperationStock, operationStock } from "./operation-stock";
 
 type Row = Record<string, string | number | null>;
@@ -18,11 +17,6 @@ type Row = Record<string, string | number | null>;
 const company = "company";
 const at = "2026-11-26T09:00:00.000Z";
 
-/**
- * Names the selected columns the way the driver reports them. A subquery in the
- * select list carries its own `from` and commas, so the list ends at the first
- * `from` outside any parentheses.
- */
 function selectedFields(query: string): string[] {
   const start = /^select /i.exec(query)?.[0].length ?? 0;
   const fields: string[] = [];
@@ -50,11 +44,6 @@ function selectedFields(query: string): string[] {
   );
 }
 
-/**
- * One joined table cannot be reproduced by a fixture, so the reflected tables
- * alone answer their own predicates: the driver inlines every bound value, and
- * a row that fails a stated equality or `in` list never reaches the module.
- */
 function reflected(row: Row, query: string): boolean {
   for (const [, column, values] of query.matchAll(
     /`([^`]+)` in \(([^)]*)\)/g,
@@ -83,7 +72,7 @@ function database(
     password: "test",
     database: "test",
     fetch: async (_url, init) => {
-      const body: unknown = JSON.parse(init?.body ?? "{}");
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
       if (
         !body ||
         typeof body !== "object" ||
@@ -119,37 +108,27 @@ function database(
   return { db: drizzle({ client }), queries };
 }
 
-const stock = (overrides: Row = {}): Row => ({
-  id: "ret-1",
+const box = (overrides: Row = {}): Row => ({
+  id: "box-1",
   company_id: company,
   owner_id: company,
   owner_type: "company",
   holder_id: company,
   holder_type: "factory",
-  stage: "returned",
+  stage: "packed",
   lot_no: "LOT-1",
   color_id: null,
   denier: "150D/48",
-  kg: 100,
-  allocated_kg: 10,
+  kg: 10,
+  allocated_kg: 0,
   cones: 10,
   weight_supplied: 1,
   quantity_review_required: 0,
   all_material_moved: 0,
-  stock_revision: 2,
+  stock_revision: 1,
   created_at: at,
   updated_at: at,
   deleted_at: null,
-  ...overrides,
-});
-
-const box = (): Row =>
-  stock({ id: "box-1", stage: "packed", kg: 10, allocated_kg: 0 });
-
-const output = (overrides: Row = {}): Row => ({
-  batch_id: "ret-1",
-  qc_status: "good",
-  matching_status: "matched",
   ...overrides,
 });
 
@@ -159,7 +138,6 @@ function packing(totalNetKg: number): PackingRecord {
     reason: "",
     fields: {
       companyId: company,
-      sourceBatchId: "ret-1",
       date: "2026-11-26",
       lotNo: "LOT-1",
       colorId: null,
@@ -202,17 +180,6 @@ function packing(totalNetKg: number): PackingRecord {
   });
 }
 
-/** A saved record always reaches this module inside its own transaction. */
-const guard = (data: { db: ReturnType<typeof drizzle> }) =>
-  data.db.transaction((tx) =>
-    applyOperationStock(tx, packing(10), packing(10), at),
-  );
-
-/**
- * A saved delivery challan whose only portion of `ret-1` weighs nothing. That
- * is what leaves a record holding a zero-kilogram allocation on a batch that
- * can later be retired and soft-deleted underneath it.
- */
 function zeroKgDelivery(): ChallanRecord {
   return challanRecordSchema.parse({
     id: "challan-1",
@@ -244,8 +211,8 @@ function zeroKgDelivery(): ChallanRecord {
     rows: [
       {
         key: "row-1",
-        sourceBatchId: "ret-1",
-        boxNo: "",
+        sourceBatchId: "box-1",
+        boxNo: "BOX-1",
         lotNo: "LOT-1",
         denier: "150D/48",
         colorId: null,
@@ -271,71 +238,25 @@ function zeroKgDelivery(): ChallanRecord {
 }
 
 describe("operation stock", () => {
-  test("the chooser offers returned yarn only when its portion is matched and passes QC", async () => {
-    const data = database({ batches: [stock(), box()] });
+  test("packing stock returns empty without querying raw or worker tables", async () => {
+    const data = database({ batches: [box()] });
+    expect(await operationStock(data.db, company, true)).toEqual([]);
+    expect(data.queries).toEqual([]);
+  });
+
+  test("challan stock chooser offers only available active packed boxes owned by the company", async () => {
+    const data = database({ batches: [box()] });
     await operationStock(data.db, company, false);
     const [query = ""] = data.queries;
-    expect(query).toMatch(
-      /`worker_return_outputs`.`matching_status` = 'matched'/,
-    );
-    expect(query).toMatch(
-      /`worker_return_outputs`.`qc_status` in \('good', 'unchecked'\)/,
-    );
+    expect(query).toMatch(/`batches`.`stage` = 'packed'/);
+    expect(query).toMatch(/`batches`.`owner_type` = 'company'/);
     expect(query).toMatch(/`batches`.`deleted_at` is null/);
   });
-  test("a saved record keeps no returned batch whose quality check failed, even without a change in quantity", async () => {
+
+  test("saving packing writes packed box links directly without querying source batches", async () => {
     const data = database(
       {
-        batches: [stock(), box()],
-        worker_return_outputs: [output({ qc_status: "failed" })],
-      },
-      ["worker_return_outputs"],
-    );
-    const attempt = guard(data);
-    await expect(attempt).rejects.toBeInstanceOf(RegisterError);
-    await expect(attempt).rejects.toMatchObject({
-      code: "operation_stock_unavailable",
-      status: 409,
-    });
-    expect(
-      data.queries.some((query) => query.startsWith("update `batches`")),
-    ).toBe(false);
-  });
-  test("a saved record keeps no returned batch whose portion is not matched yet, even without a change in quantity", async () => {
-    const data = database(
-      {
-        batches: [stock(), box()],
-        worker_return_outputs: [output({ matching_status: "needs_matching" })],
-      },
-      ["worker_return_outputs"],
-    );
-    await expect(guard(data)).rejects.toMatchObject({
-      code: "operation_stock_unavailable",
-    });
-    const read = data.queries.find((query) =>
-      query.includes("from `worker_return_outputs`"),
-    );
-    expect(read).toMatch(/`matching_status` = 'matched'/);
-  });
-  test("a smaller quantity on the same packing still checks the returned batch", async () => {
-    const data = database(
-      {
-        batches: [stock(), box()],
-        worker_return_outputs: [output({ qc_status: "failed" })],
-      },
-      ["worker_return_outputs"],
-    );
-    await expect(
-      data.db.transaction((tx) =>
-        applyOperationStock(tx, packing(10), packing(5), at),
-      ),
-    ).rejects.toMatchObject({ code: "operation_stock_unavailable" });
-  });
-  test("a matched returned batch that passed QC still packs when the quantity stays the same", async () => {
-    const data = database(
-      {
-        batches: [stock(), box()],
-        worker_return_outputs: [output()],
+        batches: [box()],
         packing_box_links: [
           {
             batch_id: "box-1",
@@ -347,20 +268,25 @@ describe("operation stock", () => {
           },
         ],
       },
-      ["worker_return_outputs"],
+      ["batches"],
     );
-    await expect(guard(data)).resolves.toBeUndefined();
+    await expect(
+      data.db.transaction((tx) =>
+        applyOperationStock(tx, packing(10), packing(10), at),
+      ),
+    ).resolves.toBeUndefined();
     expect(
       data.queries.filter((query) =>
         query.startsWith("insert into `packing_box_links`"),
       ),
     ).toHaveLength(1);
   });
+
   test("binning a zero-kilogram portion frees it on a batch retired after the save", async () => {
     const data = database({
-      batches: [stock({ allocated_kg: 0, deleted_at: at })],
+      batches: [box({ allocated_kg: 0, deleted_at: at })],
       operation_batch_allocations: [
-        { record_id: "challan-1", batch_id: "ret-1" },
+        { record_id: "challan-1", batch_id: "box-1" },
       ],
     });
     await expect(
@@ -368,7 +294,6 @@ describe("operation stock", () => {
         applyOperationStock(tx, zeroKgDelivery(), null, at),
       ),
     ).resolves.toBeUndefined();
-    // The portion held nothing, so the retired batch keeps its zero allocation.
     expect(
       data.queries.some((query) => query.startsWith("update `batches`")),
     ).toBe(false);

@@ -312,16 +312,6 @@ function mockSql(
           { headers: { "TiDB-Session": "api-test-session" } },
         );
       }
-      if (fromTable === "job_sends") {
-        return Response.json(
-          {
-            rows: [],
-            types: fields.map((f) => ({ name: f.name, type: "VARCHAR" })),
-            rowsAffected: 0,
-          },
-          { headers: { "TiDB-Session": "api-test-session" } },
-        );
-      }
       if (fromTable === "operation_batch_allocations" && !options.lockedAlloc) {
         return Response.json(
           {

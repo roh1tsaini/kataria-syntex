@@ -812,6 +812,24 @@ test("contrast clicks keep the wide Settings dialog anchored", async ({
   await openAppearance(page, "dark");
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
+  // Header bottom must sit flush against the body wrapper (no 20px dialog-body flex gap).
+  const flushCheck = await page.evaluate(() => {
+    const header = document.querySelector(".settings-dialog-header");
+    const body = document.querySelector(".settings-dialog-body");
+    const nav = document.querySelector(".settings-dialog-navigation");
+    const pane = document.querySelector(".settings-dialog-pane");
+    if (!header || !body || !nav || !pane)
+      throw new Error("Settings dialog layout missing");
+    const hBottom = header.getBoundingClientRect().bottom;
+    return {
+      bodyGap: Math.abs(body.getBoundingClientRect().top - hBottom),
+      navGap: Math.abs(nav.getBoundingClientRect().top - hBottom),
+      paneGap: Math.abs(pane.getBoundingClientRect().top - hBottom),
+    };
+  });
+  expect(flushCheck.bodyGap).toBeLessThanOrEqual(1);
+  expect(flushCheck.navGap).toBeLessThanOrEqual(1);
+  expect(flushCheck.paneGap).toBeLessThanOrEqual(1);
   // Scroll the pane down to the Contrast section, like a user reaching it.
   await page.locator(".contrast-panel").scrollIntoViewIfNeeded();
 
@@ -1108,7 +1126,9 @@ const SKINS = ["tokyo", "solar-blue", "matcha", "nord", "graphite"] as const;
 
 test("a board column link clears its floor on every skin at High and Maximum contrast", async ({
   page,
+  isMobile,
 }) => {
+  test.skip(isMobile, "Phone overview keeps one list with section chips");
   // The column tray is a muted fill, so both contrast steps deepen the surface
   // a link sits on. Link ink follows the ring's stepped shade there, which
   // keeps every skin at 4.5:1 on its own tray instead of 4.34:1 on the

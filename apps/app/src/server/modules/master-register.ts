@@ -65,6 +65,9 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
         companies.gstin,
         companies.pan,
         companies.mobile,
+        companies.phones,
+        companies.email,
+        companies.website,
       );
     case "quality":
       // "2-40", "40s" and "300D" find "2/40", "40/1" and "300 LICHI".

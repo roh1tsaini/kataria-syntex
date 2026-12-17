@@ -31,7 +31,7 @@ describe("stock operation reference schema", () => {
       "a timestamp past the safe date range",
       { ...reference, createdAt: "+275760-09-13T00:00:00.001Z" },
     ],
-    ["an extra property", { ...reference, scope: "raw-material.create" }],
+    ["an extra property", { ...reference, scope: "packing.create" }],
   ])("rejects %s", (_name, value) => {
     expect(stockOperationReferenceSchema.safeParse(value).success).toBe(false);
   });

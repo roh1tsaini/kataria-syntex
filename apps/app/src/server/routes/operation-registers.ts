@@ -37,7 +37,7 @@ import {
   getStockOperation,
   isExpiredIntentResolutionWindow,
   OperationError,
-  resolveRawStockOperationLookup,
+  resolveStockOperationLookup,
 } from "../lib/stock-operation";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
@@ -113,7 +113,7 @@ function registerSaveLookup(
       const auth = c.get("auth");
       const found = isExpiredIntentResolutionWindow(createdAt)
         ? await businessTransaction(db, auth, permission, (tx) =>
-            resolveRawStockOperationLookup(tx, auth.userId, id, createdAt),
+            resolveStockOperationLookup(tx, auth.userId, id, createdAt),
           )
         : await getStockOperation(db, auth.userId, id);
       if (found.status === "not_saved") return c.json({ status: "not_saved" });

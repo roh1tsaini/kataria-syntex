@@ -135,10 +135,10 @@ describe("session authorization", () => {
   });
   test("write authorization rechecks authoritative state", async () => {
     await expect(
-      assertBusinessWriteAccess(tx(), auth, "receipts.manage"),
+      assertBusinessWriteAccess(tx(), auth, "orders.manage"),
     ).resolves.toBeUndefined();
     await expect(
-      assertBusinessWriteAccess(tx({ expires: null }), auth, "receipts.manage"),
+      assertBusinessWriteAccess(tx({ expires: null }), auth, "orders.manage"),
     ).resolves.toBeUndefined();
     for (const patch of [
       { emptyRole: true },
@@ -154,7 +154,7 @@ describe("session authorization", () => {
       { sessionRevoked: now.toISOString(), expires: null },
     ])
       await expect(
-        assertBusinessWriteAccess(tx(patch), auth, "receipts.manage"),
+        assertBusinessWriteAccess(tx(patch), auth, "orders.manage"),
       ).rejects.toBeInstanceOf(AuthorizationError);
     await expect(
       assertBusinessWriteAccess(
@@ -163,14 +163,14 @@ describe("session authorization", () => {
           ...auth,
           role: "super_admin",
         },
-        "receipts.manage",
+        "orders.manage",
       ),
     ).rejects.toBeInstanceOf(AuthorizationError);
     await expect(
       assertBusinessWriteAccess(
         tx(),
         { ...auth, workRoleVersion: 2 },
-        "receipts.manage",
+        "orders.manage",
       ),
     ).rejects.toBeInstanceOf(AuthorizationError);
   });

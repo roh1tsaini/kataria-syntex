@@ -166,7 +166,12 @@ function details(
   switch (record.kind) {
     case "company":
       return facts(
-        [record.mobile, record.gstin, record.address],
+        [
+          record.phones.length ? record.phones.join(", ") : record.mobile,
+          record.email,
+          record.gstin,
+          record.address,
+        ],
         "Company details not filled in",
       );
     case "party":
@@ -536,6 +541,7 @@ export function MastersPage() {
     MASTER_LISTS.find((item) => item.kind === kind) ?? MASTER_LISTS[0];
   const parties = useMasters((s) => s.parties);
   const acceptRecord = useMasters((s) => s.acceptRecord);
+  const setActiveCompany = useMasters((s) => s.setActiveCompany);
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
@@ -544,9 +550,25 @@ export function MastersPage() {
     () => masterLayers.parse(searchParams.get(WORK_LAYER_PARAM)),
     [searchParams],
   );
+  const setLayerParams = useCallback(
+    (
+      next: URLSearchParams | ((current: URLSearchParams) => URLSearchParams),
+      options?: { replace?: boolean },
+    ) => {
+      setSearchParams((current) => {
+        const base = typeof next === "function" ? next(current) : next;
+        const updated = new URLSearchParams(base);
+        if (masterLayers.parse(updated.get(WORK_LAYER_PARAM)).length === 0) {
+          updated.delete("select");
+        }
+        return updated;
+      }, options);
+    },
+    [setSearchParams],
+  );
   const { appendLayer, closeLayers } = useWorkLayers(
     masterLayers,
-    setSearchParams,
+    setLayerParams,
   );
   useWorkLayerMemory(rootRef, layers.length);
   const detailIds = [
@@ -660,9 +682,18 @@ export function MastersPage() {
     if (registerAccountKey(useAuth.getState().user) !== account) return;
     acceptRecord(record);
   };
-  const formSaved = (record: MasterRecord) => {
+  const formSaved = (record: MasterRecord, editing: boolean) => {
+    const accountMatches =
+      registerAccountKey(useAuth.getState().user) === account;
+    const hadActiveCompany = Boolean(useMasters.getState().activeCompanyId);
+    const shouldSelect =
+      accountMatches &&
+      !editing &&
+      record.kind === "company" &&
+      (searchParams.get("select") === "1" || !hadActiveCompany);
     saved(record);
     closeLayers(layers.length - 1);
+    if (shouldSelect) setActiveCompany(record.id);
   };
   const history = useCallback(
     (record: MasterRecord) => {
@@ -743,7 +774,7 @@ export function MastersPage() {
               kind={kind}
               editing={null}
               onBack={() => closeLayers(index)}
-              onSaved={formSaved}
+              onSaved={(savedRecord) => formSaved(savedRecord, false)}
             />
           </div>
         );
@@ -756,7 +787,7 @@ export function MastersPage() {
             kind={kind}
             editing={record}
             onBack={() => closeLayers(index)}
-            onSaved={formSaved}
+            onSaved={(savedRecord) => formSaved(savedRecord, true)}
           />
         </div>
       );

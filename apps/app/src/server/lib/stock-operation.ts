@@ -242,7 +242,7 @@ export function isExpiredIntentResolutionWindow(
 }
 
 /** Caller must already hold assertBusinessWriteAccess locks in this transaction so any in-flight create settles first. Never writes stock or receipts. */
-export async function resolveRawStockOperationLookup(
+export async function resolveStockOperationLookup(
   tx: Transaction,
   userId: string,
   id: string,

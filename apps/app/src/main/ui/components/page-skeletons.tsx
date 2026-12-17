@@ -1,17 +1,12 @@
 import { useSearchParams } from "react-router-dom";
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Building2,
-  Calendar,
-  ChevronLeft,
   ChevronRight,
   Ellipsis,
   Info,
   KeyRound,
   Plus,
   RefreshCw,
-  Scale,
   ScanLine,
   Search,
   ShieldCheck,
@@ -21,12 +16,10 @@ import {
 
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
-import { currentYearMonth } from "@kataria-syntex/shared/worker-reconciliation-core";
 import {
   canWork,
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
-import { useMasters } from "@/store/masters";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -163,14 +156,6 @@ function useActionAllowed(permission: WorkPermission): boolean {
   return user ? canWork(user, permission) : true;
 }
 
-/** The Job work registers' own tabs, as `job-work-tabs.tsx` renders them. */
-const JOB_WORK_TABS = [
-  { label: "Sent", path: "/job-work" },
-  { label: "Received", path: "/job-work/received" },
-  { label: "Color program", path: "/job-work/color-program" },
-  { label: "Reconciliation", path: "/job-work/reconciliation" },
-] as const;
-
 /**
  * The Settings sections' copy, mirroring the loaded page's SECTION_META
  * (which stays in the settings chunk; the boot frame only needs the labels,
@@ -211,87 +196,35 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
   tare_item: "Search tare items",
 };
 
-/**
- * The reconciliation month field's text for its default value: the current
- * month, written the way `MonthField`'s `formatMonth` writes it. Duplicated
- * here rather than imported so the boot chunk keeps the month picker's
- * popover modules out.
- */
-const MONTH_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function formatCurrentMonth(): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(currentYearMonth());
-  if (!match) return "";
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  return MONTH_FORMAT.format(new Date(Date.UTC(year, month - 1, 1)));
-}
-
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 /**
- * The Job work tab row, shared by every Job work register skeleton. The
- * loaded row's own `.section-chips` nav with its own four real tab chips,
- * the active one marked by the route, so the chips wrap (wide) or scroll
- * (phone) with their real copy from the first frame.
- */
-function JobWorkTabsSkeleton({ active }: { active: string }) {
-  return (
-    <nav className="section-chips" aria-label="Job work registers" aria-hidden>
-      {JOB_WORK_TABS.map(({ label }) => (
-        <span
-          key={label}
-          className="section-chip"
-          aria-current={label === active ? "page" : undefined}
-        >
-          {label}
-        </span>
-      ))}
-    </nav>
-  );
-}
-
-/**
  * Home's overview access for the signed-in user's work role: which board
- * columns the loaded screen draws, and whether its raw-material summary shows.
- * While auth is still resolving the full set stays optimistic, matching the
- * usual owner boot.
+ * columns the loaded screen draws. While auth is still resolving the full set
+ * stays optimistic, matching the usual owner boot.
  */
-function useOverviewAccess(): { boardColumns: number; rawAllowed: boolean } {
+function useOverviewAccess(): number {
   const user = useAuth((state) => state.user);
-  if (!user) return { boardColumns: 4, rawAllowed: true };
+  if (!user) return 3;
   const ordersAllowed =
     canWork(user, "orders.view") || canWork(user, "orders.manage");
-  const rawAllowed =
-    canWork(user, "stock.view") || canWork(user, "receipts.manage");
-  const jobAllowed =
-    canWork(user, "stock.view") ||
-    canWork(user, "job_work.manage") ||
-    canWork(user, "job_work.settle");
-  return {
-    boardColumns: [ordersAllowed, rawAllowed, jobAllowed, jobAllowed].filter(
-      Boolean,
-    ).length,
-    rawAllowed,
-  };
+  const packingAllowed =
+    canWork(user, "stock.view") || canWork(user, "packing.manage");
+  const challansAllowed =
+    canWork(user, "stock.view") || canWork(user, "challans.manage");
+  return [ordersAllowed, packingAllowed, challansAllowed].filter(Boolean)
+    .length;
 }
 
 function HomeSkeleton() {
   const phone = useFormFactor();
-  const { view } = useRegisterView("board");
-  const { boardColumns, rawAllowed } = useOverviewAccess();
-  const canCreate = useActionAllowed("receipts.manage");
+  const { view: savedView } = useRegisterView("board");
+  // Phone has no List/Board switch: it loads the section chip row over the list.
+  const view = phone ? "list" : savedView;
+  const boardColumns = useOverviewAccess();
   return (
     <PageLayout width="wide" role="status" aria-label="Loading overview…">
-      <StaticPageHeader
-        title="Overview"
-        action={canCreate ? { icon: Plus, label: "New receipt" } : undefined}
-      />
-      {rawAllowed && <CompanySummarySkeleton />}
+      <StaticPageHeader title="Overview" />
       <section
         className="register-section process-overview"
         data-view={view}
@@ -305,31 +238,27 @@ function HomeSkeleton() {
             <h2>Needs action</h2>
             <CountPillSkeleton />
           </div>
-          {/* A work role that reads none of the four sources gets no search
+          {/* A work role that reads none of the three sources gets no search
            * or note on the loaded screen; here the controls are the real
-           * thing, disabled while the records resolve. */}
-          {boardColumns > 0 && (
+           * thing, disabled while the records resolve. Phone draws neither:
+           * its section chips replace the switch. */}
+          {boardColumns > 0 && !phone && (
             <div className="register-toolbar process-toolbar">
-              {/* Phone searches the overview from the shell's Search page, so
-                  the loading frame leaves the field off exactly as the loaded
-                  board does and only the view choice shares the row. */}
-              {!phone && (
-                <InputGroup className="register-search" role="search">
-                  <InputGroupAddon align="inline-start">
-                    <Search aria-hidden />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    aria-label="Search process overview"
-                    placeholder="Search overview"
-                    value=""
-                    onChange={() => {}}
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled
-                  />
-                </InputGroup>
-              )}
+              <InputGroup className="register-search" role="search">
+                <InputGroupAddon align="inline-start">
+                  <Search aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label="Search process overview"
+                  placeholder="Search overview"
+                  value=""
+                  onChange={() => {}}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled
+                />
+              </InputGroup>
               <div className="register-view-control">
                 <SlidingChoiceGroup
                   role="group"
@@ -389,22 +318,6 @@ function HomeSkeleton() {
         </RegisterCard>
       </section>
     </PageLayout>
-  );
-}
-
-function CompanySummarySkeleton() {
-  return (
-    <MetricStrip
-      className="register-summary"
-      label="Company raw material summary"
-      caption="Raw material receipts"
-      reserveNotes
-      metrics={[
-        { label: "Total received", value: undefined, unit: "kg" },
-        { label: "Receipts", singular: "Receipt", value: undefined },
-        { label: "Senders", singular: "Sender", value: undefined },
-      ]}
-    />
   );
 }
 
@@ -675,48 +588,6 @@ function SettingsSkeleton() {
   );
 }
 
-function RawMaterialSkeleton() {
-  const { view } = useRegisterView();
-  const canManage = useActionAllowed("receipts.manage");
-  return (
-    <PageLayout role="status" aria-label="Loading raw material…">
-      {/* The More menu stays for every role; the New receipt capsule is the
-       * manager's alone. */}
-      <StaticPageHeader
-        title="Raw material"
-        more="More raw material actions"
-        action={canManage ? { icon: Plus, label: "New receipt" } : undefined}
-      />
-      <MetricStrip
-        className="register-summary"
-        reserveNotes
-        metrics={[
-          { label: "Total received", value: undefined, unit: "kg" },
-          { label: "Receipts", singular: "Receipt", value: undefined },
-          { label: "Senders", singular: "Sender", value: undefined },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showViewControl
-          view={view}
-          title="Receipts"
-          searchLabel="Search raw material entries"
-          placeholder="Search receipts"
-        />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="raw"
-            view={view}
-            rows={5}
-            label="Loading entries…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
 function RecycleBinSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading recycle bin…">
@@ -734,9 +605,8 @@ function RecycleBinSkeleton() {
         <div className="register-note">
           <Info aria-hidden />
           <p>
-            Deleted records stay here for 30 days. Receipts used in a stock
-            check or job-work send stay until that stock check or send is
-            removed.
+            Deleted records stay here for 30 days. A packing entry or challan
+            used by another saved record stays until that record is removed.
           </p>
         </div>
         <RegisterCard>
@@ -768,15 +638,9 @@ export const SHELL_ROUTES = [
   "/",
   "/devices",
   "/orders",
-  "/raw-material",
-  "/job-work",
-  "/job-work/received",
-  "/job-work/color-program",
-  "/job-work/reconciliation",
   "/packing",
   "/challans",
   "/color-recipes",
-  "/pvc-tubes",
   "/recycle-bin",
   "/settings",
   "/masters",
@@ -788,22 +652,19 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/": <HomeSkeleton />,
   "/devices": <DevicesSkeleton />,
   "/orders": <OrdersSkeleton />,
-  "/raw-material": <RawMaterialSkeleton />,
-  "/job-work": <JobWorkSkeleton />,
-  "/job-work/received": <WorkerArrivalsSkeleton />,
-  "/job-work/color-program": <ColourProgramSkeleton />,
-  "/job-work/reconciliation": <ReconciliationSkeleton />,
   "/packing": <PackingSkeleton />,
   "/challans": <ChallansSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
-  "/pvc-tubes": <PvcTubesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/settings": <SettingsSkeleton />,
   "/masters": <MastersSkeleton />,
 };
 
 function OrdersSkeleton() {
-  const { view } = useRegisterView("list");
+  const phone = useFormFactor();
+  const { view: savedView } = useRegisterView("list");
+  // Phone has no List/Board switch: it loads the section chip row over the list.
+  const view = phone ? "list" : savedView;
   const canManage = useActionAllowed("orders.manage");
   return (
     <PageLayout role="status" aria-label="Loading orders…">
@@ -836,106 +697,6 @@ function OrdersSkeleton() {
             kind="orders"
             view={view}
             label="Loading orders…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-function JobWorkSkeleton() {
-  const { view } = useRegisterView();
-  const canManage = useActionAllowed("job_work.manage");
-  return (
-    <PageLayout role="status" aria-label="Loading job work…">
-      <StaticPageHeader
-        title="Job work"
-        action={
-          canManage ? { icon: ArrowUpFromLine, label: "Send yarn" } : undefined
-        }
-      />
-      <JobWorkTabsSkeleton active="Sent" />
-      <MetricStrip
-        className="register-summary"
-        label="Job-work summary"
-        reserveNotes
-        metrics={[
-          {
-            label: "Recorded pending",
-            value: undefined,
-            unit: "kg",
-            detail: "From returns and settlements",
-            explain: true,
-          },
-          { label: "Open sends", singular: "Open send", value: undefined },
-          {
-            label: "Workers with yarn",
-            singular: "Worker with yarn",
-            value: undefined,
-          },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showViewControl
-          view={view}
-          title="Sent yarn"
-          searchLabel="Search job work"
-          placeholder="Search sent yarn"
-        />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="sends"
-            view={view}
-            rows={3}
-            label="Loading sent yarn…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-/** Receive from job worker: tab row, received summary, standard register. */
-function WorkerArrivalsSkeleton() {
-  const { view } = useRegisterView();
-  const canManage = useActionAllowed("job_work.manage");
-  return (
-    <PageLayout role="status" aria-label="Loading received yarn…">
-      <StaticPageHeader
-        title="Job work"
-        action={
-          canManage
-            ? { icon: ArrowDownToLine, label: "Receive yarn" }
-            : undefined
-        }
-      />
-      <JobWorkTabsSkeleton active="Received" />
-      <MetricStrip
-        className="register-summary"
-        label="Received summary"
-        reserveNotes
-        metrics={[
-          { label: "Received", value: undefined, unit: "kg" },
-          { label: "Entries", singular: "Entry", value: undefined },
-          { label: "Still to match", value: undefined },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showFilters={false}
-          showViewControl
-          view={view}
-          title="Received entries"
-          searchLabel="Search received yarn"
-          placeholder="Search received yarn"
-        />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="arrivals"
-            view={view}
-            rows={3}
-            label="Loading received yarn…"
           />
         </RegisterCard>
       </section>
@@ -1051,379 +812,6 @@ function ColorRecipesSkeleton() {
             rows={3}
             label="Loading Color book shades…"
           />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-function PvcTubesSkeleton() {
-  const canManage = useActionAllowed("pvc.manage");
-  return (
-    <PageLayout role="status" aria-label="Loading PVC tubes…">
-      <StaticPageHeader
-        title="PVC tubes"
-        action={canManage ? { icon: Plus, label: "New tube item" } : undefined}
-      />
-      <MetricStrip
-        className="register-summary"
-        label="PVC tube summary"
-        reserveNotes
-        metrics={[
-          { label: "Inward", value: undefined, unit: "kg" },
-          { label: "Outward", value: undefined, unit: "kg" },
-          { label: "Balance", value: undefined, unit: "kg" },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          showFilters={false}
-          title="Tube items"
-          searchLabel="Search PVC tubes"
-          placeholder="Search tubes"
-          sortLabel="Supplier: A to Z"
-        />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="pvc"
-            rows={3}
-            label="Loading PVC tube items…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-function ColourProgramSkeleton() {
-  const canManage = useActionAllowed("job_work.manage");
-  const canAddMasters = useActionAllowed("masters.manage");
-  const companyId = useMasters((state) => state.activeCompanyId);
-  const companiesLoaded = useMasters((state) => state.companiesLoaded);
-  // Mirror the loaded page's company gate: once companies are known and
-  // none is active, the page drops its header action and shows the
-  // no-company empty state instead of the register. While companies are
-  // still loading the action stays optimistic, like the owner boot.
-  const noCompany = companiesLoaded && !companyId;
-  return (
-    <PageLayout role="status" aria-label="Loading color program…">
-      <StaticPageHeader
-        title="Job work"
-        action={
-          canManage && !noCompany
-            ? { icon: Plus, label: "Plan shade" }
-            : undefined
-        }
-      />
-      <JobWorkTabsSkeleton active="Color program" />
-      {noCompany ? (
-        <RegisterCard>
-          <Empty className="register-empty" aria-hidden>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Building2 aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>Add a company first</EmptyTitle>
-              <EmptyDescription>
-                Color program entries belong to a company.
-              </EmptyDescription>
-            </EmptyHeader>
-            {canAddMasters && (
-              <EmptyContent>
-                <Button type="button" disabled>
-                  Add company
-                </Button>
-              </EmptyContent>
-            )}
-          </Empty>
-        </RegisterCard>
-      ) : (
-        <>
-          <MetricStrip
-            className="register-summary"
-            label="Color program summary"
-            reserveNotes
-            metrics={[
-              { label: "Planned", value: undefined, unit: "kg" },
-              { label: "Delivered", value: undefined, unit: "kg" },
-              { label: "Pending", value: undefined, unit: "kg" },
-            ]}
-          />
-          <section className="register-section" aria-hidden>
-            <PendingRegisterToolbar
-              description="Planned weight against deliveries per shade, delivery party and broker."
-              title="Entries"
-              searchLabel="Search color program"
-              placeholder="Search entries"
-            />
-            <RegisterCard>
-              <RegisterRowsSkeleton
-                kind="colorProgram"
-                rows={3}
-                label="Loading color program…"
-              />
-            </RegisterCard>
-          </section>
-        </>
-      )}
-    </PageLayout>
-  );
-}
-
-/**
- * The phone balance card's fact labels, in the loaded card's own order
- * (`QUALITY_FACT_LABELS` in job-reconciliation.tsx). Duplicated here rather
- * than imported so the boot chunk keeps the reconciliation page's chunk out;
- * the labels are static copy, so only the fetched figures wait.
- */
-const RECONCILIATION_FACT_LABELS = [
-  "Opening",
-  "Out",
-  "Returned",
-  "Gain yarn",
-  "Shortage / surplus",
-  "Worker closing",
-] as const;
-
-/** The reconciliation statement's quality cards, as the phone renders them. */
-function ReconciliationCardsSkeleton({ canSettle }: { canSettle: boolean }) {
-  return (
-    <ul className="receipt-cards" aria-hidden>
-      {[0, 1].map((card) => (
-        <li key={card} className="receipt-card">
-          <RegisterCardHeader
-            quantity={
-              <div className="receipt-weight">
-                <Skeleton className="receipt-weight-number h-[1lh] w-16 max-w-full" />
-                <Skeleton className="receipt-weight-stock h-[1lh] w-12 max-w-full" />
-              </div>
-            }
-          >
-            <Skeleton className="receipt-title h-[1lh] w-28 max-w-full" />
-          </RegisterCardHeader>
-          <dl className="job-facts job-reconciliation-card-facts">
-            {RECONCILIATION_FACT_LABELS.map((label) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>
-                  <Skeleton className="h-[1lh] w-20 max-w-full" />
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {/* Only a role that may settle sees the card's action row, exactly
-           * as the loaded quality card gates it. */}
-          {canSettle && (
-            <RegisterCardActions>
-              <Skeleton
-                shape="pill"
-                className="h-(--control-h-sm) min-h-(--touch-min) w-16"
-              />
-            </RegisterCardActions>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The quality balance table, as wide layouts render it. */
-function ReconciliationTableSkeleton({ canSettle }: { canSettle: boolean }) {
-  const columns = [
-    "Quality",
-    "Opening kg",
-    "Out kg",
-    "Returned kg",
-    "Gain yarn kg",
-    "Shortage / surplus kg",
-    "Closing kg",
-    "Worker closing kg",
-    ...(canSettle ? ["Actions"] : []),
-  ];
-  return (
-    <div className="register-table-scroll" aria-hidden>
-      <table className="data-table job-table job-reconciliation-table">
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th
-                key={column}
-                scope="col"
-                className={cn(
-                  column !== "Quality" && column !== "Actions" && "numeric",
-                  column === "Actions" && "register-col-actions text-right",
-                )}
-              >
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: 3 }, (_, row) => (
-            <tr key={row}>
-              {columns.map((column, index) => (
-                <td
-                  key={column}
-                  className={cn(
-                    column !== "Quality" && column !== "Actions" && "numeric",
-                    column === "Actions" && "register-col-actions",
-                  )}
-                  data-actions={column === "Actions" ? "" : undefined}
-                >
-                  {column === "Actions" ? (
-                    /* The loaded row's own action, disabled: a plain bar here
-                       made the action column narrower than the loaded one and
-                       the loading table scrolled sideways where the rows fit. */
-                    <div className="register-row-actions">
-                      <Button type="button" {...REGISTER_ACTION} disabled>
-                        <Scale aria-hidden />
-                        Settle
-                      </Button>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="flex h-[1lh] items-center">
-                        {/* A narrow figure's bar, so the loading table fits
-                            the scroller exactly as the loaded one does: a
-                            wider bar raised every numeric column's floor and
-                            pushed the whole table sideways. */}
-                        <Skeleton
-                          className={cn(
-                            "h-3.5 max-w-full",
-                            index === 0 ? "w-36" : "w-16",
-                            index > 0 && "ml-auto",
-                          )}
-                        />
-                      </div>
-                      {index === 0 && (
-                        <div className="mt-(--space-0-5) flex h-[calc(var(--text-meta)*1.25)] items-center">
-                          <Skeleton className="h-2.5 w-24 max-w-full" />
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/**
- * `/job-work/reconciliation`: its own shape, not the color program's. The
- * month-and-worker controls, the six-fact monthly summary and the quality
- * statement that replaces them.
- */
-function ReconciliationSkeleton() {
-  const phone = useFormFactor();
-  const canSettle = useActionAllowed("job_work.settle");
-  return (
-    <PageLayout role="status" aria-label="Loading reconciliation…">
-      <StaticPageHeader
-        title="Job work"
-        action={
-          canSettle ? { icon: Scale, label: "Record settlement" } : undefined
-        }
-      />
-      <JobWorkTabsSkeleton active="Reconciliation" />
-      <section className="register-section" aria-hidden>
-        <div className="job-reconciliation-controls">
-          <div className="job-reconciliation-month">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              shape="circle"
-              aria-label="Previous month"
-              title="Previous month"
-              disabled
-            >
-              <ChevronLeft aria-hidden />
-            </Button>
-            <Field className="job-reconciliation-month-field">
-              <FieldLabel>Month</FieldLabel>
-              <InputGroup className="touch-44">
-                <InputGroupInput
-                  value={formatCurrentMonth()}
-                  readOnly
-                  disabled
-                  tabIndex={-1}
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-label="Month"
-                />
-                <InputGroupAddon align="inline-end" className="pr-1">
-                  <InputGroupButton
-                    size="icon-sm"
-                    disabled
-                    aria-label={`Choose month, ${formatCurrentMonth()}`}
-                  >
-                    <Calendar aria-hidden="true" />
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-            </Field>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              shape="circle"
-              aria-label="Next month"
-              title="Next month"
-              disabled
-            >
-              <ChevronRight aria-hidden />
-            </Button>
-          </div>
-          <Field>
-            <FieldLabel>Worker</FieldLabel>
-            <div className="section-chips job-reconciliation-workers">
-              {[0, 1, 2].map((chip) => (
-                <span key={chip} className="section-chip">
-                  <Skeleton className="h-[1lh] w-16 max-w-full" />
-                  <Skeleton className="h-3 w-10 max-w-full" />
-                </span>
-              ))}
-            </div>
-          </Field>
-        </div>
-      </section>
-      <MetricStrip
-        className="register-summary job-reconciliation-summary"
-        label="Monthly summary"
-        reserveNotes
-        metrics={[
-          { label: "Closing", value: undefined, unit: "kg" },
-          { label: "Out", value: undefined, unit: "kg" },
-          { label: "Returned", value: undefined, unit: "kg" },
-          { label: "Opening", value: undefined, unit: "kg" },
-          { label: "Gain yarn", value: undefined, unit: "kg" },
-          { label: "Shortage settled", value: undefined, unit: "kg" },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <RegisterBar title={<h2>Quality balance</h2>} />
-        {/* The statement's weights note is constant copy, so it rides the
-         * loading state as real text: the note wraps to the exact lines the
-         * loaded one does on every viewport, so the quality card keeps its
-         * place across the handoff. */}
-        <div className="register-note">
-          <Info aria-hidden />
-          <p>
-            Weights only, no prices. Closing tracks opening stock plus yarn sent
-            and gain, minus returns and settlements.
-          </p>
-        </div>
-        <RegisterCard>
-          {phone ? (
-            <ReconciliationCardsSkeleton canSettle={canSettle} />
-          ) : (
-            <ReconciliationTableSkeleton canSettle={canSettle} />
-          )}
         </RegisterCard>
       </section>
     </PageLayout>

@@ -125,7 +125,7 @@ test("exact arithmetic, Indian grouping and a live preview that clears on equals
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
@@ -155,7 +155,7 @@ test("percent stays contextual and AC, C, Backspace and sign each do one job", a
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
   const clear = clearKey(scope);
@@ -227,7 +227,7 @@ test("a divide by zero and an overflow report in place and typing recovers", asy
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
@@ -263,7 +263,7 @@ test("typing reaches the keypad, echoes the key and leaves a focused button alon
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
@@ -307,7 +307,7 @@ test("Copy hands over a plain decimal, and Ctrl or Cmd + C does the same", async
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
@@ -353,7 +353,7 @@ test("a blocked clipboard says so and keeps the result", async ({
     });
     document.execCommand = () => false;
   });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
 
   await page.keyboard.type("42");
@@ -378,7 +378,7 @@ test("a pasted figure becomes the entry, or the second operand of the sum on scr
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
@@ -418,7 +418,7 @@ test("a recalled line fills the second operand while a sum is waiting", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   const readout = result(scope);
 
@@ -450,7 +450,7 @@ test("closing and reopening continues the same sum", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
   await page.keyboard.type("12+");
   await expect(expression(scope)).toHaveText("12 +");
@@ -471,7 +471,7 @@ test("the History pill opens the view, and Clear empties the tape", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
 
   await page.keyboard.type("1+1=");
@@ -511,7 +511,7 @@ test("clearing the only entry closes History and hands focus back to the result"
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const scope = await openCalculator(page, isMobile);
 
   await page.keyboard.type("12+3=");

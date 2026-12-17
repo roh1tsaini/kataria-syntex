@@ -17,12 +17,10 @@ import {
 } from "@kataria-syntex/shared";
 import type { createDemoRecords } from "./content/records.ts";
 import type { demoOrdersApi } from "./orders.ts";
-import type { demoJobWorkApi } from "./job-work.ts";
 import type { demoOperationRegisters } from "./operation-registers.ts";
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   delivery: "Delivery",
-  job_send: "Job send",
   return: "Return",
   custom: "Custom",
 };
@@ -30,12 +28,10 @@ const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
 export function demoSearchApi({
   data,
   orders,
-  jobWork,
   operations,
 }: {
   data: ReturnType<typeof createDemoRecords>;
   orders: ReturnType<typeof demoOrdersApi>;
-  jobWork: ReturnType<typeof demoJobWorkApi>;
   operations: ReturnType<typeof demoOperationRegisters>;
 }) {
   const app = new Hono();
@@ -58,9 +54,6 @@ export function demoSearchApi({
       !category || category === name;
     const result: SearchResponse = {
       orders: [],
-      receipts: [],
-      sends: [],
-      arrivals: [],
       packing: [],
       challans: [],
       color_recipes: [],
@@ -102,119 +95,6 @@ export function demoSearchApi({
           badge: o.status,
           href: `/orders?task=detail:${o.id}`,
         }));
-    if (
-      company &&
-      allowed("receipts") &&
-      (canWork(data.user, "stock.view") ||
-        canWork(data.user, "receipts.manage"))
-    )
-      result.receipts = data.entries
-        .filter(
-          (e) =>
-            !e.deletedAt &&
-            e.companyId === company &&
-            match(
-              e.doNo,
-              e.challanNo,
-              e.invoiceNo,
-              e.lotNo,
-              e.supplierName,
-              e.ownerName,
-              e.denier,
-              e.notes,
-              e.entryKind === "opening_stock" ? "opening stock" : null,
-              e.creditNoteWithStock ? "credit note" : null,
-            ),
-        )
-        .sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            b.createdAt.localeCompare(a.createdAt),
-        )
-        .slice(0, 6)
-        .map((e) => ({
-          id: e.id,
-          category: "receipts",
-          title:
-            e.entryKind === "opening_stock"
-              ? e.lotNo
-                ? `Opening stock · ${e.lotNo}`
-                : "Opening stock"
-              : e.lotNo || e.doNo || e.challanNo || e.invoiceNo || e.ownerName,
-          subtitle: `${e.date} · ${e.netKg === null ? "Weight unknown" : `${e.netKg} kg`}${e.creditNoteWithStock ? " · Credit note" : ""}`,
-          href: `/raw-material?task=stock.${e.id}`,
-        }));
-    const jobAllowed =
-      canWork(data.user, "stock.view") ||
-      canWork(data.user, "job_work.manage") ||
-      canWork(data.user, "job_work.settle");
-    if (company && jobAllowed) {
-      const sends = jobWork.listSends(company);
-      if (allowed("sends"))
-        result.sends = sends
-          .filter(
-            (s) =>
-              numberMatch(s.number) ||
-              match(
-                s.workerName,
-                s.lotNo,
-                s.ownerName,
-                s.remarks,
-                ...s.rows.flatMap((row) => [
-                  row.colorName,
-                  row.deliveryPartyName,
-                  row.brokerName,
-                ]),
-              ),
-          )
-          .sort(
-            (a, b) =>
-              b.date.localeCompare(a.date) ||
-              b.createdAt.localeCompare(a.createdAt),
-          )
-          .slice(0, 6)
-          .map((s) => ({
-            id: s.id,
-            category: "sends",
-            title: `${s.number} · ${s.workerName}`,
-            subtitle: [s.lotNo, s.date, `${s.netKg} kg`]
-              .filter(Boolean)
-              .join(" · "),
-            badge: "Sent",
-            href: `/job-work?task=detail:${s.id}`,
-          }));
-      if (allowed("arrivals"))
-        result.arrivals = jobWork
-          .listArrivals(company)
-          .filter((r) => {
-            const a = r.arrival;
-            const worker = data.parties.find((p) => p.id === a.workerId)?.name;
-            return match(
-              worker,
-              a.challanNo,
-              a.workerInvoiceNo,
-              a.notes,
-              ...a.outputs.flatMap((o) => [o.lotNo, o.denier]),
-              ...r.sources.map(
-                (source) => sends.find((s) => s.id === source.sendId)?.number,
-              ),
-            );
-          })
-          .sort(
-            (a, b) =>
-              b.arrival.date.localeCompare(a.arrival.date) ||
-              b.createdAt.localeCompare(a.createdAt),
-          )
-          .slice(0, 6)
-          .map((r) => ({
-            id: r.arrival.id,
-            category: "arrivals",
-            title: `${r.arrival.challanNo || "Arrival"} · ${data.parties.find((p) => p.id === r.arrival.workerId)?.name ?? "Worker"}`,
-            subtitle: r.arrival.date,
-            badge: r.matchingStatus.replaceAll("_", " "),
-            href: `/job-work/received?task=detail:${r.arrival.id}`,
-          }));
-    }
     if (
       company &&
       allowed("packing") &&
@@ -385,7 +265,15 @@ export function demoSearchApi({
         const fields = (() => {
           switch (master.kind) {
             case "company":
-              return [master.name, master.gstin, master.pan, master.mobile];
+              return [
+                master.name,
+                master.gstin,
+                master.pan,
+                master.mobile,
+                ...master.phones,
+                master.email,
+                master.website,
+              ];
             case "party":
               return [
                 master.name,

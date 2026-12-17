@@ -138,22 +138,72 @@
   }
 }
 
-/* A printed sheet carries no work tab strip, so the heading is the page's only
-   name there and paints in full. */
+@media (width < 768px) {
+  .app-shell-col :is(.settings-page-heading, .work-page-heading):not([hidden]) {
+    display: contents;
+  }
+  .app-shell-col .page-header {
+    position: relative;
+  }
+  .app-shell-col .page-header .page-title {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .app-shell-col
+    .page-header:not([data-has-action="true"], [data-has-description="true"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app-shell-col .page-header:not([data-has-action="true"]) .page-header-main {
+    min-height: 0;
+  }
+  .app-shell-col .page-header:not([data-has-action="true"]) .page-description {
+    margin-top: 0;
+  }
+  .app-shell-col
+    .page-header[data-has-action="true"]:not([data-has-description="true"]) {
+    margin-block-end: calc(var(--space-3) - var(--space-section));
+  }
+}
+
+/* A printed sheet carries no work tab strip or floating phone header, so the
+   heading is the page's only name there and paints in full. */
 @media print {
+  .app-shell-col :is(.settings-page-heading, .work-page-heading):not([hidden]) {
+    display: flex;
+  }
+  .app-shell-col .page-header,
   .shell-tab-page .page-header:not(.work-page-heading .page-header) {
     position: static;
     width: auto;
     height: auto;
+    margin: 0;
     overflow: visible;
     clip-path: none;
   }
+  .app-shell-col .page-header .page-title,
   .shell-tab-page
     .page-header:not(.work-page-heading .page-header)
     .page-title {
     position: static;
     width: auto;
     height: auto;
+    margin: 0;
     overflow: visible;
     clip-path: none;
     white-space: normal;

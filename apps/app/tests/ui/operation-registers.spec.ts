@@ -71,7 +71,7 @@ async function pickOption(
   }
 }
 
-async function seedMeasuredRawLot(lotNo = "KS-PACK-90") {
+async function seedDemoParties(lotNo = "KS-PACK-90") {
   const companiesRes = await demoApi.request("http://localhost/api/companies");
   const { companies } = (await companiesRes.json()) as {
     companies: {
@@ -89,30 +89,6 @@ async function seedMeasuredRawLot(lotNo = "KS-PACK-90") {
   const partyId = parties[0]!.id;
   const customerName =
     parties.find((p) => p.tags?.includes("customer"))?.name ?? parties[0]!.name;
-
-  const receiptRes = await demoApi.request(
-    "http://localhost/api/raw-material",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Operation-Id": crypto.randomUUID(),
-        "X-Operation-Created-At": new Date().toISOString(),
-      },
-      body: JSON.stringify({
-        companyId,
-        supplierId: partyId,
-        ownerId: companyId,
-        date: "2026-11-26",
-        lotNo,
-        denier: "150D/48",
-        netKg: 80,
-        grossKg: 82,
-        tareKg: 2,
-      }),
-    },
-  );
-  expect(receiptRes.status).toBe(201);
   return {
     companyId,
     partyId,
@@ -122,11 +98,25 @@ async function seedMeasuredRawLot(lotNo = "KS-PACK-90") {
   };
 }
 
+/** Opens the Lot, shade and denier row and fills the lot the boxes carry. */
+async function fillPackingLot(
+  form: ReturnType<Page["locator"]>,
+  lotNo: string,
+) {
+  const summary = form.getByRole("button", {
+    name: "Lot, shade and denier",
+    exact: true,
+  });
+  if ((await summary.getAttribute("aria-expanded")) !== "true")
+    await summary.click();
+  await form.getByLabel("Lot number", { exact: true }).fill(lotNo);
+}
+
 test("packing, delivery challan packed-box lock, history, and recycle bin persist across reload", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo, partyName } = await seedMeasuredRawLot("KS-LOCK-1");
+  const { lotNo, partyName } = await seedDemoParties("KS-LOCK-1");
 
   await page.goto("/packing");
   await expect(page.getByText("No packing entries yet")).toBeVisible();
@@ -139,13 +129,13 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   ).toHaveCount(0);
   await expect(packingForm.getByText("Assigned when saved")).toHaveCount(0);
   await expect(packingForm.getByLabel("Box number")).toHaveCount(0);
-  // Lot, shade and denier wait in one disclosure until a source is picked.
-  await expect(
-    packingForm.getByRole("button", {
-      name: "Fills from stock source",
-      exact: true,
-    }),
-  ).toBeVisible();
+  // Lot, shade and denier wait in one disclosure that opens on demand.
+  const lotSummary = packingForm.getByRole("button", {
+    name: "Lot, shade and denier",
+    exact: true,
+  });
+  await expect(lotSummary).toBeVisible();
+  await expect(lotSummary).toHaveAttribute("aria-expanded", "false");
   await expect(
     packingForm.getByLabel("Lot number", { exact: true }),
   ).toHaveCount(0);
@@ -162,20 +152,8 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       throw new Error("Expected Tube tare and Box tare boxes");
     expect(Math.abs(tubeBox.y - boxTareBox.y)).toBeLessThanOrEqual(2);
   }
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
-  await expect(
-    packingForm.getByRole("button", {
-      name: `Lot ${lotNo} · Undyed / Raw · 150D/48`,
-      exact: true,
-    }),
-  ).toHaveAttribute("aria-expanded", "true");
+  await fillPackingLot(packingForm, lotNo);
+  await expect(lotSummary).toHaveAttribute("aria-expanded", "true");
 
   if (isMobile) {
     const box1 = await openRowSheet(
@@ -252,8 +230,6 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
       "Edit item 1",
     );
-    // Box, lot, denier and colour read from the stock source, so they wait.
-    await expect(row1.getByText("Lot number", { exact: true })).toHaveCount(0);
     await pickOption(
       page,
       row1,
@@ -269,7 +245,6 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     await saveRowSheet(row1, "Save changes");
   } else {
     const row1 = challanForm.locator("section.job-batch").first();
-    await expect(row1.getByText("Lot number", { exact: true })).toHaveCount(0);
     await pickOption(
       page,
       row1,
@@ -345,15 +320,12 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await expect(page.getByText("Used in challan")).toBeVisible();
   await page.getByRole("button", { name: "Edit packing", exact: true }).click();
   await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
-  // Lot, shade and denier fold into one stock summary row once a source is
-  // picked; open it when it starts folded.
+  // Lot, shade and denier fold into one summary row; open it when folded.
   const stockRow = page.getByRole("button", {
-    name: new RegExp(`^Lot ${lotNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`),
+    name: "Lot, shade and denier",
+    exact: true,
   });
-  if (
-    (await stockRow.count()) &&
-    (await stockRow.getAttribute("aria-expanded")) === "false"
-  ) {
+  if ((await stockRow.getAttribute("aria-expanded")) === "false") {
     await stockRow.click();
   }
   await expect(page.getByLabel("Lot number", { exact: true })).toHaveAttribute(
@@ -529,7 +501,7 @@ test("packing customer defaults stickers, challan transport and references persi
   page,
   isMobile,
 }) => {
-  const { lotNo, customerName } = await seedMeasuredRawLot("KS-FIELDS-1");
+  const { lotNo, customerName } = await seedDemoParties("KS-FIELDS-1");
 
   // Configure DC1 financial-year reset in Series settings.
   await page.goto("/challans");
@@ -554,14 +526,7 @@ test("packing customer defaults stickers, challan transport and references persi
   await page.goto("/packing");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
   const packingForm = page.locator('[data-work-page="packing-form"]');
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
+  await fillPackingLot(packingForm, lotNo);
   await pickOption(
     page,
     packingForm,
@@ -742,18 +707,11 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
       } as MediaDeviceInfo,
     ];
   });
-  const { lotNo } = await seedMeasuredRawLot("KS-STEADY-1");
+  const { lotNo } = await seedDemoParties("KS-STEADY-1");
   await page.goto("/packing");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
   const packingForm = page.locator('[data-work-page="packing-form"]');
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
+  await fillPackingLot(packingForm, lotNo);
 
   const box1 = await openRowSheet(
     page,
@@ -835,55 +793,16 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await expect(scan).toBeHidden();
 });
 
-test("packing folds complete stock details into a summary disclosure and opens it on manual change or invalid save", async ({
+test("packing folds lot details into a summary disclosure and opens it on manual change or invalid save", async ({
   page,
   isMobile,
 }) => {
-  await page.route("**/api/packing/stock*", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        stock: [
-          {
-            id: "colored-batch-1",
-            lotNo: "KS-1048",
-            denier: "150/48",
-            colorId: "demo-color",
-            availableKg: 60,
-            box: null,
-          },
-        ],
-      }),
-    });
-  });
-
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
-  // Nothing is typed here yet: the row waits for the stock source.
-  await expect(
-    packingForm.getByRole("button", {
-      name: "Fills from stock source",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    packingForm.getByLabel("Lot number", { exact: true }),
-  ).toHaveCount(0);
-
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    "KS-1048",
-    /KS-1048/,
-    isMobile,
-  );
-
   const summary = packingForm.getByRole("button", {
-    // The summary follows the lot, so match any lot once it is edited.
-    name: /^Lot .+ · .+ · 150\/48$/,
+    name: "Lot, shade and denier",
+    exact: true,
   });
   await expect(summary).toHaveAttribute("aria-expanded", "false");
   await expect(
@@ -978,20 +897,13 @@ test("a delivery challan takes several packed boxes in one pick", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo } = await seedMeasuredRawLot("KS-PICK-1");
+  const { lotNo } = await seedDemoParties("KS-PICK-1");
 
   // Two packed boxes in one entry, both still free for a challan.
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
+  await fillPackingLot(packingForm, lotNo);
   if (isMobile) {
     const box1 = await openRowSheet(
       page,
@@ -1064,7 +976,7 @@ test("Save & print stickers opens the sticker popup and never prints by itself",
   isMobile,
 }) => {
   await capturePrints(page);
-  const { lotNo } = await seedMeasuredRawLot("KS-STICK-1");
+  const { lotNo } = await seedDemoParties("KS-STICK-1");
 
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
@@ -1073,14 +985,7 @@ test("Save & print stickers opens the sticker popup and never prints by itself",
   await expect(
     page.getByRole("button", { name: "Save & print stickers", exact: true }),
   ).toHaveCount(0);
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
+  await fillPackingLot(packingForm, lotNo);
   await packFirstBox(page, packingForm, isMobile, "10", "10");
 
   await page
@@ -1119,19 +1024,12 @@ test("a failed Save & print never arms the next plain Save to print", async ({
 }) => {
   test.skip(isMobile, "Wide box cards keep the invalid box on screen.");
   await capturePrints(page);
-  const { lotNo } = await seedMeasuredRawLot("KS-STICK-2");
+  const { lotNo } = await seedDemoParties("KS-STICK-2");
 
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
+  await fillPackingLot(packingForm, lotNo);
   // Cones without a gross weight: printable, but not yet valid to save.
   await packFirstBox(page, packingForm, isMobile, "", "10");
   await page
@@ -1164,19 +1062,12 @@ test("packing remembers the tube tare picked last", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo } = await seedMeasuredRawLot("KS-TUBE-1");
+  const { lotNo } = await seedDemoParties("KS-TUBE-1");
 
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
-  await pickOption(
-    page,
-    packingForm,
-    "Stock source",
-    lotNo,
-    new RegExp(lotNo),
-    isMobile,
-  );
+  await fillPackingLot(packingForm, lotNo);
   // Tube tare is a plain select, not a searchable picker.
   await packingForm
     .getByRole("combobox", { name: "Tube tare", exact: true })

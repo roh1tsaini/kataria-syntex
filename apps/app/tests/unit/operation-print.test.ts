@@ -46,6 +46,9 @@ const company: MasterRecord = {
   gstin: "24ABCDE1234F1Z5",
   pan: "ABCDE1234F",
   mobile: "+91 93758 30760",
+  phones: ["+91 93758 30760"],
+  email: "",
+  website: "",
   terms: "",
 };
 
@@ -256,9 +259,6 @@ describe("delivery challan", () => {
   });
 
   test("titles follow the challan type", () => {
-    expect(challanTitle(challan({ challanType: "job_send" }))).toBe(
-      "Jobwork Delivery Challan",
-    );
     expect(challanTitle(challan({ challanType: "return" }))).toBe(
       "Return Challan",
     );

@@ -60,8 +60,30 @@ const gstin = optionalText(15)
     (s) => !s || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s),
     "Enter a 15-character GSTIN.",
   );
+const email = optionalText(254).refine(
+  (s) => !s || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s),
+  "Enter a valid email address",
+);
+/** One phone rule for the mobile field and every entry of the phone list. */
+const phonePattern = /^\+?[\d ()-]{7,24}$/;
+const validPhone = (s: string) => !s || phonePattern.test(s);
+const phones = array(
+  string().trim().max(24).refine(validPhone, "Enter a valid phone number."),
+)
+  .max(10, "Keep at most 10 phone numbers.")
+  .default([])
+  .transform((rows) => {
+    const seen = new Set<string>();
+    return rows.filter((row) => {
+      if (!row) return false;
+      const key = row.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  });
 const mobile = optionalText(24).refine(
-  (s) => !s || /^\+?[\d ()-]{7,24}$/.test(s),
+  validPhone,
   "Enter a valid mobile number.",
 );
 const positiveCount = number()
@@ -113,10 +135,13 @@ export const masterRecipeSchema = object({
 });
 export type MasterRecipe = ZodInfer<typeof masterRecipeSchema>;
 
-const companySchema = object({
+export const companySchema = object({
   kind: literal("company"),
   name,
   address: optionalText(1000),
+  phones,
+  email,
+  website: optionalText(254),
   gstin,
   pan: optionalText(10)
     .transform((s) => s.toUpperCase())
@@ -126,6 +151,17 @@ const companySchema = object({
     ),
   mobile,
   terms: optionalText(4000),
+}).transform((value) => {
+  const cleanPhones = value.phones.length
+    ? value.phones
+    : value.mobile
+      ? [value.mobile]
+      : [];
+  return {
+    ...value,
+    phones: cleanPhones,
+    mobile: cleanPhones[0] ?? "",
+  };
 });
 const partySchema = object({
   kind: literal("party"),
@@ -263,6 +299,14 @@ export type MasterVersion = {
 };
 
 export function newMaster(kind: MasterKind): MasterInput {
+  if (kind === "company")
+    return masterInputSchema.parse({
+      kind,
+      name: "Untitled",
+      phones: [],
+      email: "",
+      website: "",
+    });
   return masterInputSchema.parse({ kind, name: "Untitled" });
 }
 
@@ -276,6 +320,9 @@ export function masterSearchText(record: MasterRecord): string[] {
         record.gstin,
         record.pan,
         record.mobile,
+        ...record.phones,
+        record.email,
+        record.website,
       ];
     case "party":
       return [

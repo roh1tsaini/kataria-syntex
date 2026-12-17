@@ -56,27 +56,19 @@ export function toOverviewLaneSeed(
       orders: data.orders,
     };
   }
-  if (lane === "stock") {
-    if (!data.raw || !data.summary.raw) return null;
+  if (lane === "packing") {
+    if (!data.packing || data.summary.packingCount === null) return null;
     return {
-      lane: "stock",
-      count: data.summary.raw.actionable,
-      raw: data.raw,
+      lane: "packing",
+      count: data.summary.packingCount,
+      packing: data.packing,
     };
   }
-  if (lane === "job") {
-    if (!data.job || data.summary.jobCount === null) return null;
-    return {
-      lane: "job",
-      count: data.summary.jobCount,
-      job: data.job,
-    };
-  }
-  if (!data.returns || data.summary.returnsCount === null) return null;
+  if (!data.challans || data.summary.challansCount === null) return null;
   return {
-    lane: "returns",
-    count: data.summary.returnsCount,
-    returns: data.returns,
+    lane: "challans",
+    count: data.summary.challansCount,
+    challans: data.challans,
   };
 }
 
@@ -89,7 +81,7 @@ export function overviewInitialQuery(
     queryKey: overviewKeys.initial(account, companyId, q),
     queryFn: async ({ signal }) => {
       const data = await fetchOverview(companyId ?? "", q || undefined, signal);
-      for (const lane of ["orders", "stock", "job", "returns"] as const) {
+      for (const lane of ["orders", "packing", "challans"] as const) {
         const seed = toOverviewLaneSeed(lane, data);
         if (!seed) continue;
         const laneKey = overviewKeys.lane(account, companyId, lane, q);
@@ -128,22 +120,18 @@ export function overviewLaneInfiniteQuery(
       const slice =
         lastPage.lane === "orders"
           ? lastPage.orders
-          : lastPage.lane === "stock"
-            ? lastPage.raw
-            : lastPage.lane === "job"
-              ? lastPage.job
-              : lastPage.returns;
+          : lastPage.lane === "packing"
+            ? lastPage.packing
+            : lastPage.challans;
       return slice?.nextCursor ?? undefined;
     },
     getPreviousPageParam: (firstPage: OverviewLanePage) => {
       const slice =
         firstPage.lane === "orders"
           ? firstPage.orders
-          : firstPage.lane === "stock"
-            ? firstPage.raw
-            : firstPage.lane === "job"
-              ? firstPage.job
-              : firstPage.returns;
+          : firstPage.lane === "packing"
+            ? firstPage.packing
+            : firstPage.challans;
       return slice?.prevCursor ?? undefined;
     },
     maxPages: 5,

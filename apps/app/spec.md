@@ -2,7 +2,7 @@
 
 ## Rebuild status: confirmed areas approved for implementation
 
-- **Implementation authority:** the owner authorized implementing confirmed authentication and clear stock, job-work, and QC and redye rules while discussion continues. Build confirmed parts now; ask grouped multiple-choice questions only where a missing business rule blocks dependent work, and keep unrelated work moving. Unreviewed sections are not approved. No commit, deployment, live-account setup, or live-data operation is authorized here.
+- **Implementation authority:** the owner authorized implementing confirmed authentication and clear orders, packing, challans and masters rules while discussion continues. Build confirmed parts now; ask grouped multiple-choice questions only where a missing business rule blocks dependent work, and keep unrelated work moving. Unreviewed sections are not approved. No commit, deployment, live-account setup, or live-data operation is authorized here.
 - **Fresh development app:** there is no real business data. No backward compatibility is required for old code, clients, or test records, though this does not authorize deleting test data.
 - **Source of intent:** only the confirmed requirements below are the rebuild contract. The rejected specification sits separately under [Unreviewed implementation inventory](#unreviewed-implementation-inventory) and never proves intent.
 
@@ -13,7 +13,7 @@
 - **Confirmed:** agreed requirement. **Open:** unresolved decision or detail. **Deferred:** revisit later. **Current code:** verified implementation, which may differ from approved intent.
 - Each topic pairs its rules and limits with a Mermaid map; update both together when a rule changes.
 - Maps cover decisions agreed so far; screen names, exact stock math, and the full flow are still under discussion. A map does not mean a feature is implemented.
-- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [stock journeys](#flexible-stock-and-processing), [raw yarn and PVC cones](#raw-yarn-pvc-cones-and-dyeing), [weight scanning](#weight-scanning), [worker balances](#worker-return-balances), [physical stock checks](#physical-stock-checks-and-retained-evidence), [QC and redyeing](#qc-failed-yarn-and-redyeing), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
+- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
 - Open questions and gaps: [backlog](backlog.md#rebuild-requirements-discussion-active). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
 
 ### App structure and hosting
@@ -77,9 +77,9 @@ flowchart TB
 
 ### Page workflows and small popups
 
-- **Dedicated work pages:** receipts, stock checks and corrections, job-work sends and arrivals, record details and history, reference-record edits, and staff and role edits open as dedicated pages inside the shell when they hold substantial data or controls. Replace the previous page's content without a fullscreen modal, scrim, or focus trap. Keep related sections together without repeating fields or stacking boxes.
+- **Dedicated work pages:** order entry and details, record details and history, reference-record edits, and staff and role edits open as dedicated pages inside the shell when they hold substantial data or controls. Replace the previous page's content without a fullscreen modal, scrim, or focus trap. Keep related sections together without repeating fields or stacking boxes.
 - **Quick controls:** keep register filters, sorting, company switching, page search, calendars, date presets, and ordinary choices in context. Filters apply immediately while the register stays mounted. Long lists scroll and support text search. Dismissing a popup returns focus to its trigger.
-- **Phone row sheet:** on phone layouts (below 768 pixels), adding or editing repeating rows inside a work form (order items, worker-arrival portions, party delivery locations, color dye recipes, packing boxes, challan rows, and recipe ingredients) opens a floating bottom sheet island while committed rows show as compact summary cards on the work page. **Cancel**, Close, or Escape discards an unsaved row draft without altering the work page; **Add** or **Save changes** validates that row before committing it to the work page (keeping the sheet open and focusing the first invalid field when validation fails). Wide layouts keep repeating rows inline.
+- **Phone row sheet:** on phone layouts (below 768 pixels), adding or editing repeating rows inside a work form (order items, party delivery locations, color dye recipes, packing boxes, challan rows, and recipe ingredients) opens a floating bottom sheet island while committed rows show as compact summary cards on the work page. **Cancel**, Close, or Escape discards an unsaved row draft without altering the work page; **Add** or **Save changes** validates that row before committing it to the work page (keeping the sheet open and focusing the first invalid field when validation fails). Wide layouts keep repeating rows inline.
 - **Navigation:** every work page shows a clear heading and Back action. Browser and Android Back step back through the current task before leaving its register, preserving search, filters, and scroll while the register remains mounted. Stay in the same shell and wide tab without opening a new tab. A nested page returns to its immediate parent with its draft intact.
 - **Save safety:** Back from an entry form with unsaved changes asks **Discard unsaved changes?** before leaving; an unchanged form closes at once. Validation errors and failed requests keep the draft. Pending and uncertain stock saves keep their reconciliation controls and block Back, tab close, company change, and other navigation until resolved. Resizing reflows fields without unmounting the form or controller; a layout change never resubmits a write.
 - **Settings exception:** `/settings` opens a large floating window on wide layouts and a full-screen view on phone, sharing saved values and URL navigation. Closing the wide window returns to the retained workspace; direct visits fall back to a permitted page. Detailed staff and role management still opens dedicated work pages outside the window, with Back returning to the retained Settings section and full save-safety protection.
@@ -126,7 +126,7 @@ flowchart TD
 
 - **Confirmed scope:** Chrome-style work tabs on wide PC and web layouts only. Phone layouts and Android (including wide Android screens) keep their single-page navigation with no tab strip. Visual styling, dimensions, and drag-region geometry belong to [design.md](design.md#wide-work-tabs).
 - **Title bar and sidebar:** on wide layouts, the work tab strip sits outside the rounded work area panel, directly on the sidebar-tinted outer shell frame and aligned horizontally with the sidebar's top row (never above the sidebar). Directly below the tab strip, the work area sits inside an inset rounded-corner panel whose own crisp top border cleanly separates the tabs from the page below (phone stays full-bleed with no inset frame or work tabs). Closing the sidebar collapses it into a compact icon rail keeping **Open sidebar** at its top aligned with the tabs, plus Search, Workspace and Manage page icons with tooltips, Calculator, Settings, and a compact company switcher icon in the rail footer. Company selection lives in the open sidebar's top row (full name beside **Close sidebar**) and in the collapsed rail footer, never duplicated in the content title bar or a breadcrumb prefix. Page switching stays available via the rail, `+` and search; the full page heading remains below the title bar. Do not copy browser navigation or address controls.
-- **Single-page workspace:** split view is removed. Keep one tab row and one visible page with no split actions, grouped tabs, second pane, or resize divider. Stock and processing split operations elsewhere are unaffected.
+- **Single-page workspace:** split view is removed. Keep one tab row and one visible page with no split actions, grouped tabs, second pane, or resize divider.
 - **Navigation in a tab:** sidebar links, ordinary page search, and browser Back and Forward replace the current tab's page in place without creating another tab or changing other tabs. Each tab has its own identity; opening a page already open in another tab still loads it in the current tab.
 - **New tabs and closing:** `+` opens a menu of permitted work pages, excluding popup-only pages like Settings and Desktop-only WhatsApp. Picking a page opens a new tab (duplicates allowed); cancelling creates nothing. The number of open tabs is limited by window width: once every tab is at its minimum width, `+` is disabled and says to close a tab first. On Desktop, an explicit **Share on WhatsApp** action may still open the single dedicated **WhatsApp** tab even when `+` is disabled at that limit (see [Desktop: WhatsApp sharing](#desktop-whatsapp-sharing)). Widening the window or closing the sidebar or a tab makes room again. Shrinking the window never closes open tabs. Tabs can be selected, closed, and reordered. Closing the active tab activates its right neighbour, then its left; closing the last tab opens the first permitted work page. Reopening a closed page starts fresh local state. Settings stays outside the tab strip per [Page workflows and small popups](#page-workflows-and-small-popups).
 - **Pointer reordering:** Drag a tab along the strip to preview its new position. Release to apply the order or press Escape to restore the original order. The current page stays selected during reordering.
@@ -163,143 +163,18 @@ flowchart TB
 
 ### Business scope and firms
 
-- **Confirmed scope:** stock, processing, and challans only. **Deferred:** prices, job-work charges, invoicing, payments, and accounting (revisit only if requested later).
-- **Own firms:** start with one own firm and offer **Add firm** later; never require multi-firm setup. All firms share the one TiDB database. Auto-select the sole firm without prompting; the company control shows the active firm and switches when multiple exist. **Open:** per-firm stock boundaries, shared info, and inter-firm transfers.
-- **Concurrent own firms and real books (Assumption):** two own legal firms (such as `KATARIA SYNTEX` and a sister silk-mills firm) may stay active and bill concurrently from the same premises, each with its own registration details (GSTIN, PAN, address, mobile) and separate document series (for example `G-` GST sales and `S-` out-of-state sales, plus job-work and return series). Old `(JOB)` and `-RETURN` books are document types and registers inside a legal firm, never separate companies.
-- **Invoice links without pricing (Assumption):** keep rates, tax calculations, and billing out of scope (**Deferred**), while allowing challans to store optional Tally invoice back-references (`G-`, `S-`, `J-`) and producing quantity-only monthly summaries for reconciling dyer bills.
-- **Yarn ownership:** track both our own yarn and customer-owned yarn for processing. **Open:** exact ownership, custody, receipt, and dispatch rules.
+- **Confirmed scope:** orders, packing, delivery challans and masters. **Deferred:** prices, invoicing, payments, and accounting (revisit only if requested later).
+- **Own firms:** start with one own firm and offer **Add firm** later; never require multi-firm setup. All firms share the one TiDB database. Auto-select the sole firm without prompting; the company control shows the active firm and switches when multiple exist. **Open:** per-firm boundaries and shared information.
+- **Concurrent own firms and real books (Assumption):** two own legal firms (such as `KATARIA SYNTEX` and a sister silk-mills firm) may stay active and bill concurrently from the same premises, each with its own registration details (GSTIN, PAN, address, phone numbers) and separate document series (for example `G-` GST sales and `S-` out-of-state sales, plus delivery, return and custom series). Return and custom books are document types inside a legal firm, never separate companies.
+- **Invoice links without pricing (Assumption):** keep rates, tax calculations, and billing out of scope (**Deferred**), while allowing challans to store optional Tally invoice back-references (`G-`, `S-`).
 
 ```mermaid
 flowchart TB
-  Scope["Current app: stock, processing, challans"] --> Firm["Start with one own firm; select it automatically"]
+  Scope["Current app: orders, packing, delivery challans and masters"] --> Firm["Start with one own firm; select it automatically"]
   Firm --> Add["Add another own firm when needed (or run two active firms from the same premises)"]
-  Add --> Books["Job-work and return flows stay document series inside each legal firm, not separate firms"]
-  Scope --> Ours["Our business's yarn"]
-  Scope --> Customer["Customer-owned yarn"]
+  Add --> Books["Return and custom documents stay series inside each legal firm, not separate firms"]
   Scope -.-> Money["Deferred: money features, only if later requested (optional invoice number links only)"]
   Add -.-> Boundaries["Open: firm boundaries and shared information"]
-```
-
-### Flexible stock and processing
-
-- **Flexible routes:** own yarn may be traded unchanged or processed before sale. Do not impose the rejected specification's compulsory stage sequence.
-- **Inside or outside:** soft-cone winding, dyeing, final-cone winding, and packing can each happen in-house or at a job worker. A worker may handle the whole process or part of it (for example, through final coning while we pack).
-- **Direct physical delivery:** raw yarn may go from a supplier straight to a job worker without visiting our factory. **Open:** how documents and balances are recorded for direct deliveries.
-- **No raw-to-soft app entry:** the business convention is "raw equals soft." Winding onto PVC is physical context, not a required app step. After recording 500 kg of raw material, staff must be able to send it straight to a worker; never require a soft-production record, invent one, duplicate stock, or block a send.
-- **Lots in a run:** source lots may stay separate or physically mix. Keep links to every original source lot either way, without erasing origin or duplicating stock. For physically mixed same-owner lots, record one measured output linked to its inputs (100 kg from A + 50 kg from B producing 148 kg keeps those inputs and the 148 kg output; never invent a per-source split of the 2 kg difference).
-- **Unweighed input contributions:** same-owner portions may mix even when only the combined output is weighed. Save the combined measured kg and all source links; keep unmeasured input contributions and source remainders unknown until measured. Never split proportionally or require separate input weighing first.
-- **Owners in a run:** different owners' yarn may share processing, but each owner's yarn and quantities must stay separate. Never mix customers' stock or transfer ownership silently.
-- **Worker-to-worker transfer:** record one direct transfer from worker A to worker B, keeping source links and ownership without inventing a factory visit. Track dispatch and receipt: yarn dispatched from A but not yet received by B is in transit (reduces A's pending stock at dispatch; opens B's held balance at receipt; never held by both). Allow saving dispatch and receipt together if B already has the yarn. **Open:** transfer documents, measurements, and in-transit discrepancies.
-- **Other exceptions:** redyeing is confirmed; detailed splits and other rework remain **Open**.
-
-This map shows possible routes from the owner's examples, not a compulsory sequence.
-
-```mermaid
-flowchart TB
-  Supplier["Supplier"] --> Factory["Raw material reaches our factory"]
-  Supplier --> Direct["Raw material delivered directly to a job worker"]
-  Factory --> Example["Example: record 500 kg raw"]
-  Example --> Send["Send to worker directly; no required soft entry"]
-  Send --> Worker["Worker performs agreed processes"]
-  Direct --> Worker
-  Worker --> Whole["Worker does whole process, including packing"]
-  Worker --> Part["Worker does part; example: through final coning"]
-  Part --> Packing["We do packing"]
-  Factory --> Inside["Processing at our factory is also possible"]
-  Meaning["PVC winding is physical context; no raw-to-soft app record or duplicate stock"] -.-> Send
-  Worker --> Lots["Lots may stay separate or mix; retain all original source links"]
-  Lots --> Mixed["Same-owner physical mix: one measured output; no invented per-source loss"]
-  Mixed --> UnknownInputs["Only combined kg known? Keep each input contribution and source remainder unknown"]
-  Worker --> Owners["Shared run across owners: yarn and quantities stay separate"]
-  Worker --> Transfer["Direct worker A to B: one transfer; preserve source and owner"]
-  Transfer --> Transit["Dispatch reduces A; yarn stays in transit until B receives it"]
-  Transit --> Received["Receipt opens B's held balance; save dispatch + receipt together if already received"]
-  Exceptions["Open: transfer evidence, detailed splits and other rework"] -.-> Worker
-```
-
-### Raw yarn, PVC cones and dyeing
-
-The business buys its own raw yarn or receives party-owned yarn for job work. The usual physical path below is an example, not a compulsory app workflow.
-
-| Physical step          | Owner-confirmed description                                    | Boundary or clarification                                                               |
-| ---------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Incoming raw yarn      | Usually on large cones; about 3 kg or more given as an example | Example only, not a minimum cone weight or required size; document weight basis varies  |
-| Preparation for dyeing | Rewind onto smaller plastic tubes called **PVC** locally       | Keep PVC as the shop term; do not infer chemical specs or a fixed tube or tare weight   |
-| Small-cone size        | About 1,000–1,500 g per cone in the usual example              | Not a required size or conversion ratio; do not infer yarn-only weight or standard tare |
-| Next operation         | Usually continues to dyeing                                    | Not a compulsory app-entry sequence                                                     |
-| Repeated dyeing        | Redyeing also happens                                          | Track failed cones and actual shade; good returns become usable, failed stay separate   |
-
-- **PVC terminology:** the business winds yarn onto plastic tubes (it does not make them). Shop staff call this "soft" because yarn can then be dyed in hot water, whereas paper tubes fail. See [Flexible stock and processing](#flexible-stock-and-processing) for why this is not a required app entry.
-- **Flexible intake:** receive whatever arrives, including purchased yarn, customer-owned yarn, or old or already-dyed yarn for redyeing. Optional details include sender, supplier lot, challan reference, printed box details, yarn description, and notes. Never force separate forms or toggles per route or reject a receipt for missing lot or challan references; require only identity, ownership, and quantity details needed for safe stock records.
-- **Sender meaning:** picking a sender does not change yarn ownership or classify that party as a commercial supplier. A customer, worker, or other party may send yarn; preserve the actual relationship.
-- **Receipt entry:** start with date, sender, owner and weights. A new receipt defaults to today and the active company as owner. During the account session, each company remembers the last sender and weight unit from a confirmed new receipt. The sender field starts empty and the remembered sender appears first in the picker. **More details** holds lot, denier, `DO No.`, godown challan no, supplier invoice no, each-bag weight, bags, `Cones`, `Boxes`, `Credit note with stock (sales return)`, and notes. It starts open when the receipt has any of those values, including a zero count or credit-note flag. New receipts and opening stock offer **Save & add another** alongside the primary save action: it saves the entry, refreshes the register, keeps the entered date, sender (on receipts), and weight unit, clears every other field (returning owner to the active company and collapsing **More details**), assigns a fresh save reference, and focuses the next empty field (`Sender` when blank, otherwise `Net weight`).
-- **Incoming measurements:** accept the supplier or customer document weight or our own weighing; never force reweighing at receipt or invent a weight basis.
-- **Receipt counts:** bags, `Cones` and `Boxes` are optional whole-number observations (zero is recorded; blank means unknown). Never treat original receipt counts as remaining counts after a weighed send. When `bags` and `each-bag weight` are entered for merchant deliveries, net weight is filled as `bags × each-bag weight` unless both gross and tare are entered.
-- **Weight entry and field order:** show Net first, then Gross and Tare, in that visual and keyboard order on receipt entry, edit and weight correction. Worker-arrival portions also show Net first, with Gross and Tare in a disclosure. Combined arrival measurements show Gross, Tare and then Net. Send forms show gross before tare inputs and resulting net. Gross and tare are optional. When both are entered, net equals gross minus tare. Net-only entry leaves gross and tare blank without back-calculating. Zero tare is a present value. A known net must be positive. Reject impossible combinations. Net-only actions stay net-only.
-- **Technical receipt bounds:** weights accept up to 3 decimals in kg and compute net in integer grams. Entered net and gross: 0.001–100,000,000 kg; tare: 0–100,000,000 kg; `each-bag weight`: 0.001–100,000,000 kg (requires at least 1 bag, with product `bags × each-bag weight` at most 100,000,000 kg). Counts: nonnegative safe integers up to 9,007,199,254,740,991. These are validation bounds, not typical factory quantities.
-- **Unweighed arrivals:** allow saving a receipt before weight is known, keeping known bags and cones and references. Show kg as unknown or unweighed, never zero or an estimate. Ask for actual weight when moving a portion without inventing the remainder's weight or demanding the whole receipt be weighed first. Keep the remainder weight unknown until the operator marks **All material moved** on the final movement. Totals must separate known kg from unweighed stock.
-- **Sending weight:** gross can include yarn, PVC tubes, and bags or sacks; tare covers applicable tubes and bags or sacks. Subtract entered tare to get net. Support both entered total tare and component calculations without a compulsory mode switch; never assume missing tare components are zero.
-- **Weighing points:** weigh on send-out for dyeing, at packing, and when needed, not at every intermediate step.
-- **Weight correction after onward use:** allow correcting a wrong receipt weight with a reason while keeping movement history and issued documents unchanged. Surface any mismatch for review instead of hiding it, fabricating balancing stock, or cancelling linked work. Block further movement from a mismatched receipt until a check or correction establishes a usable remainder; unrelated stock stays usable. Example: correcting 100 kg to 80 kg after 90 kg moved shows a 10 kg mismatch and holds that receipt until resolved.
-- **No invented conversions:** never calculate small cones per large cone, assume equal cone weights, equate gross with yarn-only weight, or derive a duplicate soft balance from raw stock.
-- **Purchase references, merchant bag-weight entry and print column order:** receipt intake accepts optional linked purchase references (`DO No.` delivery order, godown delivery challan no, and supplier invoice number), mill `Cones` and `Boxes` counts, `Credit note with stock (sales return)`, and `bags × each-bag weight` calculation on merchant deliveries without forcing reweighing. Keep screen weight entry `Net` first with `Gross` and `Tare` optional, while printed challans and stickers display `Gross Wt.`, `Tare Wt.`, and `Net Wt.` from left to right.
-- **Tare formula and wording (Assumption):** use standard weighing terms (`Cones`, `Tare`, `Net`) while keeping trade packing units (`Bori` and `Bag` for bales/sacks), and calculate optional package tare with `tare = (cones × per-cone weight) + cover weight` (for example `0.08 kg` per cone plus a variable carton or bag cover weight around `1.8` to `1.9` kg), while keeping manual tare entry (**Enter tare manually**) and never assuming missing tare components are zero.
-- **PVC tubes as a stocked consumable item:** track **PVC tubes** in a separate stocked consumable ledger (**Tube ledger**) completely outside yarn stock weights: per tube supplier, tube size (such as `57x170`), pieces per bag (for example `350`), per-piece weight (`kg ÷ pieces` over the recorded inward rows), outward, inward and `RETURN PVC` challan rows (date, challan number, bags, pieces, kg), configurable outward loss allowance (such as `2%` or `3%`), and a yearly opening balance (help text: "Tubes already held at the start of this ledger."). Balance = `opening kg + IN kg + returned kg − (OUT kg − allowance)`. An outward row keeps the allowance it was saved with, so changing the percentage later never rewrites saved history.
-- **Explicit opening stock:** enter initial raw yarn balances through the explicit **Opening stock** header action (`entryKind = opening_stock`, omitting sender, purchase references and credit-note flag) instead of fake `OPENING STOCK` challans or remarks, clearly marked in registers, search, overview, recycle bin and history. Enter opening PVC-tube balances in the separate PVC-tube ledger.
-- **Open:** correction-resolution actions, direct-delivery bookkeeping, shortages and excess, dispatch, and packing ([backlog](backlog.md#stock-workflow-discovery-coverage)).
-
-```mermaid
-flowchart TB
-  Own["We buy our own raw yarn"] --> Raw["Incoming raw yarn: generally large cones; example about 3 kg or more"]
-  Party["Party supplies its yarn for job work"] --> Raw
-  Raw --> Wind["Usual preparation: wind smaller cones on plastic tubes called PVC"]
-  Size["Usual small cone: around 1000-1500 grams; no fixed conversion"] -.-> Wind
-  Wind --> Dye["Dyeing"]
-  Dye -->|When redyeing is needed| Redye["Redyeing: another dyeing pass"]
-  Redye --> Dye
-  Places["Each process may happen with us or an outside worker"] -.-> Wind
-  Places -.-> Dye
-  Prep["Rewind onto PVC if needed for the actual yarn; no compulsory entry"] -.-> Redye
-  Shortcut["Raw can be sent directly; no raw-to-soft app record"] -.-> Raw
-```
-
-Receipt measurements and measured movements are separate from that physical example:
-
-```mermaid
-flowchart TB
-  Docs["Document weights, bags × each-bag weight, and DO/challan/invoice refs accepted"] --> Fields["Receipt or correction: Net, then optional Gross and Tare"]
-  Start["New receipt: today, active company owner and choices from the last save"] --> Fields
-  SaveAnother["Save & add another: keep date, sender and unit; clear rest with a fresh save reference; focus next empty field"] -.-> Start
-  Fields --> Details["More details: references, notes, bags, Cones and boxes; opens for saved values"]
-  Fields --> Weight{"Gross and tare both entered?"}
-  Weight -->|Yes| Calculate["Net = gross minus tare (or tare = (cones × per-cone) + cover)"]
-  Weight -->|No| Net["Enter net if known; unentered gross and tare remain blank"]
-  Net -->|Net not known| Unknown["Save unweighed; keep known bags and cones and references"]
-  Unknown --> Move["Weigh the portion when moving it; remainder kg stays unknown"]
-  Counts["Optional whole bags and cones; zero is recorded, blank unknown; never convert to kg"] -.-> Unknown
-  Bounds["Receipt and corrections: 0.001–100,000,000 kg; tare may be zero; at most 3 decimals; safe whole counts"] -.-> Weight
-  Move --> Last{"All remaining material moved?"}
-  Last -->|No| Unknown
-  Last -->|Yes| Close["Operator marks All material moved; close the unweighed remainder"]
-  PrintOrder["Printed challans and stickers display Gross Wt., Tare Wt., Net Wt. left to right"] -.-> Calculate
-```
-
-```mermaid
-flowchart LR
-  PvcItem["PVC tube item: supplier, size (e.g. 57x170), pieces per bag, per-piece weight"] --> Ledger["Separate PVC-tube supplier ledger (outside yarn weights)"]
-  Opening["Yearly opening balance + Inward bags, pieces and kg"] --> Ledger
-  Outward["Outward tubes minus loss allowance (e.g. 2% to 3%)"] --> Ledger
-  ReturnPvc["Used tube returns (RETURN PVC)"] --> Ledger
-  Ledger --> Balance["Supplier PVC balance = Opening + In + returned − (Out − allowance)"]
-```
-
-```mermaid
-flowchart LR
-  Wrong["Receipt weight entered wrongly; some yarn already moved"] --> Reason["Fix receipt weight with a reason"]
-  Reason --> Retain["Retain movement history and issued documents"]
-  Retain --> Review["Show any quantity mismatch for review; no invented balancing stock"]
-  Review --> Hold["Check or correct this receipt's remaining quantity before its next movement"]
-  Hold --> Other["Other stock stays usable; issued history stays unchanged"]
 ```
 
 ### Weight scanning
@@ -311,27 +186,21 @@ Staff weigh cartons and yarn on digital platform scales with green or red seven-
 - **Confirmed: a scan only fills the field.** Staff see the value in the field and can change it. Nothing saves by itself; the form's own save and checks apply as usual.
 - **Confirmed: wherever staff enter a weight from a scale.** Every such field uses the shared weight input, so a new weight field gets **Scan** by using it:
 
-  | Screen                    | Fields with Scan                                                   |
-  | ------------------------- | ------------------------------------------------------------------ |
-  | New and edit receipt      | Net, Gross, Tare (kg or g, as the form's unit)                     |
-  | Receipt stock check       | Remaining net weight                                               |
-  | Receipt weight correction | Net, Gross, Tare                                                   |
-  | Stock by quality          | Physical count (kg)                                                |
-  | Send to job worker        | Gross and manual Tare (kg or g)                                    |
-  | Receive from job worker   | Gross, Tare and Net for each portion and for combined measurements |
-  | Color program entry       | Delivered kg (New delivery)                                        |
-  | Tare items (Masters)      | Weight per piece and Total measured weight (kg or g)               |
-  | PVC tubes                 | Opening balance and movement weight (kg)                           |
+  | Screen               | Fields with Scan                                     |
+  | -------------------- | ---------------------------------------------------- |
+  | Packing box          | Gross weight                                         |
+  | Challan item         | Gross weight                                         |
+  | Tare items (Masters) | Weight per piece and Total measured weight (kg or g) |
 
-- **Not scanned:** a Net worked out from gross minus tare (read-only), returned-share allocations, declared missing kg and order target kg. These are figures staff decide, not readings from a scale.
+- **Not scanned:** a Net worked out from gross minus tare (read-only) and order target kg. These are figures staff decide, not readings from a scale.
 - **Live reading:** the screen shows the number as it is read and keeps updating while the scale settles.
 - **Lock rule (engineering default):** the same digits in at least 3 reads in a row, spread over at least 300 milliseconds, lock the reading. A different reading starts the count again. Unreadable frames neither count nor restart it, unless more than 1 second passes between matching reads. A lock freezes the picture and shows **Use 18.400 kg** and **Scan again**.
-- **Fitting the field:** the value goes in as the display shows it, never rounded. Gram fields get the same weight in grams. A reading the forms would reject (negative, more than 3 decimal places, or above the [receipt bounds](#raw-yarn-pvc-cones-and-dyeing)) still fills the field, and the reason shows on the scan screen and under the field so staff correct it there.
+- **Fitting the field:** the value goes in as the display shows it, never rounded. Gram fields get the same weight in grams. A reading the forms would reject (negative, more than 3 decimal places, or above the form's own limit) still fills the field, and the reason shows on the scan screen and under the field so staff correct it there.
 - **After Use or Type instead:** the scanner closes and focus returns to the same weight field, so the next field follows as before.
 - **Failures:** the scanner says when the reader is still starting; after 4 seconds with no reading it shows **Can't read the display** with tips (move closer, avoid glare, hold steady) and **Type instead**. Blocked, missing, busy or paused cameras and a reader that fails to start each get a plain explanation and a retry where one can help. **Type instead** and Back are always available. The camera stops when the scanner closes, a weight is used, or the app goes to the background.
 - **Torch:** offered only when the camera supports it, and off by default because LED displays glare.
 - **Shells:** one shared scanner in every shell. Android: uses the existing `CAMERA` permission, hides **Scan** on devices without camera hardware, and asks for camera access before starting the stream (see [Android: device permissions](#android-device-permissions)). Web and Desktop: **Scan** shows only when the computer has a camera, so office PCs without one see plain fields. Web needs the secure app address; Desktop allows the camera only for the app's own pages. Accuracy on real scales and phones is `user-verified pending`.
-- **Not included:** no vibration on lock, because the app has no haptics plugin.
+- **Haptic feedback:** a locked reading gives a short confirmation pulse, and a reading the form would reject gives a warning pulse instead. This follows the app-wide haptics rule: on by default, and the **Haptic feedback** switch in Settings > Appearance turns it off.
 
 ```mermaid
 flowchart TD
@@ -342,8 +211,9 @@ flowchart TD
   Read -->|No reading for 4 seconds| Help["Can't read the display: tips + Type instead"]
   Read --> Live["Live number updates while the scale settles"]
   Live -->|Same digits 3 times over 300 milliseconds| Locked["Locked: Use 18.400 kg or Scan again"]
-  Locked -->|Scan again| Live
-  Locked -->|Use| Filled["Field filled, focus back on it; reason shown if the value does not fit"]
+  Locked --> Pulse["Confirmation pulse on lock; warning pulse if the value does not fit"]
+  Pulse -->|Scan again| Live
+  Pulse -->|Use| Filled["Field filled, focus back on it; reason shown if the value does not fit"]
   Help -->|Type instead| Field
   Filled --> Save["Staff review and save the form as usual"]
   Typed --> Save
@@ -368,287 +238,46 @@ flowchart TD
 
 - **Re-running the evaluation:** from `apps/app`, `bun --no-env-file scripts/scale-reading/evaluate.ts` (add `--details` for every case).
 
-### Worker-return balances
+### Haptic feedback
 
-- **Worker record:** track what was sent, received, and remains with each job worker against the original send, keeping ownership and references. Never require a separate handover for each process done by the same worker.
-- **Partial worker return:** subtract actual received net kg from the sent balance (100 kg sent, 40 kg back → 60 kg balance). Keep cone counts separate without asking for an original-weight share per return. Settle final weight differences at closure; never let weight gain make pending kg negative.
-- **Complete worker return:** once all sent yarn returns, close pending at zero even when actual net kg differs. Examples: 100 kg sent and 98 kg back → 98 kg received, -2 kg difference, 0 pending; 101 kg back → +1 kg difference, 0 pending, with an optional note for moisture or measurement differences. Never require owner approval for heavier returns, create negative pending, or alter the original sent weight.
-- **Later packing measurements:** a later packing weight never becomes the worker's returned weight automatically, since drying or processing may have changed it. Record or update the return's own weight explicitly.
-- **Issued worker-challan amendments:** correct issued details with a reason, keeping the original issued copy plus a corrected version under the same reference and linked work. Never overwrite the original or automatically void and reissue under a new number. **Open:** cancellation and stock effects of each amendment type.
+Short vibration confirms actions on phones. It supplements the visible feedback and never replaces it.
 
-**Chosen calculation for confirmed quantities**
-
-- **Totals and pending kg:** store actual send net kg, measured return net kg, and the count of unweighed return records separately. Unknown return weight is never zero or estimated from cones. While responsibility is open, pending = `max(0, sent net − actual received net − settled missing kg)` only when all relevant return and settlement weights are known; otherwise show pending as unknown alongside known totals and unweighed counts. Example: 100 kg sent, 40 kg back, 1 unweighed partial return → unknown pending; weighing that return at 20 kg → 40 kg pending; settling 10 kg missing → 30 kg pending.
-- **Closure and final difference:** completion is explicit, so a calculated zero never auto-closes an open send. Once all material returns and missing responsibility is settled, pending becomes zero even if some return weights are unknown (final difference stays unknown until those weights are entered). When all weights are known, final difference = actual total received − sent; missing-material settlements never count as returns or shrink that difference.
-- **Return-weight basis:** filling a missing return weight updates that same return once (not a new arrival). Returned-net fields already mean net yarn; never deduct the send's PVC or bag tare again (masters and send snapshots have no worker-wide tube-inclusion setting). When gross and tare are entered, compute net before counting the return.
-- **Cone counts (99A):** calculate pending cones only when sent and returned counts refer to the same physical cones and counts are known. Keep other counts separate (for example, rewound final cones); never subtract final cones from PVC cones, infer kg from counts, or split a send's weight across planned cone groups. Comparable missing-cone settlements stay separate from returned cones. A zero kg balance never establishes cone identity or missing counts.
-- **Needs matching (100A, 103A):** allow worker arrivals before original sends are identified. Hold unmatched portions from onward movement while letting separately matched portions move once other checks pass. Matching updates the same arrival without guessing sources or duplicating stock, and never clears an independent QC or quantity hold.
-- **Missing material (101A):** record yarn lost or discarded at the worker separately from returns and usable stock. A declaration leaves responsibility open. Explicit settlement releases only the recorded missing responsibility: it creates no factory return, changes no returned kg, and adds no financial fields. Example: 100 kg sent, 80 kg back, 20 kg settled missing → 0 pending, -20 kg actual return difference. Keep declaration and settlement as separate evidence. Declaring a known missing kg also needs every return and settlement on that send weighed, with no open missing case still holding an unknown kg; an unweighed return, an unknown missing settlement or an open case with unknown kg blocks a known-kg declaration until those weights are entered, while a declaration that leaves kg unknown stays allowed.
-- **Partial settlement (102A):** settling 10 kg of a 20 kg missing case leaves 10 kg open. Keep each settlement and its quantity; retries must never release the same quantity twice.
-- **Recovered after settlement (104A):** record recovered yarn as an actual return linked to the original send and settlement (20 kg settled + 5 kg later recovered keeps the 20 kg settlement evidence and adds a 5 kg arrival). Never erase the settlement or silently reopen responsibility. Returned totals count recovered yarn once; usable stock still follows matching, QC, and quantity holds.
-- **Settlement authority (105A):** settling missing material and reopening worker responsibility use a separate work permission (`job_work.settle`, included in **All work permissions**). Ordinary `job_work.manage` access does not grant it; account and security administration stays separate.
-- **Physical completion with missing material (106A):** allow marking **Nothing remains there** while a missing case is open. Physical completion is set, but responsibility stays open until the last unresolved case is explicitly settled.
-- **Partial reopening (107A):** pick the missing quantity to reopen while keeping the rest settled. Example: 20 kg settled, 5 kg recovered, reopen 10 kg → 10 kg open, 5 kg still settled; original records stay intact, and no stock or return is created or undone.
-- **Settlement with unknown kg (108A):** allow settling by known comparable cone counts or settling the whole remaining case explicitly when kg is unknown. Keep unknown kg unknown; never estimate per-cone weight or demand an agreed kg. Partial settlement needs a known quantity.
-- **Recovery allocation (109A):** reduce open missing responsibility first by default, then still-settled responsibility; allow overriding when the recovered portion is identifiable. Example: 20 kg settled, 5 kg recovered, 10 kg reopened, then 3 kg more recovered → 7 kg open, 5 kg still settled. Recovery never reopens responsibility or creates stock.
-- **Corrected recovery measurements (110A):** allow correcting an actual recovered return with a reason while keeping earlier settlements and reopenings intact. Flag the linked case for explicit manager confirmation (`job_work.settle`) of revised responsibility; never replay earlier actions, guess a new split, or block correcting the actual weight.
-- **Recovery awaiting case allocation (111A):** allow recording a recovered portion against its original send even when its missing case is unknown. Manager case allocation stays pending (never auto-pick a case) and stays independent of stock holds (matching, ownership, QC, quantity). A recovered return may reference a closed send without reopening it, counting once in actual returns while keeping existing settlements unchanged until allocated.
-- **Case versus actual return totals:** label a case's recovered figure **Recovered assigned to this case** so zero assigned never implies nothing returned. Unallocated recoveries still count in the send's actual received total and appear in Received yarn.
-- **Current code:** shared kg and cone balances, optional send `allowanceKg` with expected return target (`sent net + allowance`), optional `plannedKg` + delivery party + broker feeding the **Color program** register (`/job-work/color-program`), quality-wise worker running balance (`Opening + Out − Returned = Closing`, including visible negative over-returns and editable opening balances), quantity-only `Gain yarn` kg classification on arrival portions (`gainKg` up to portion net kg, never modifying Confirmed send `pendingKg`), per-portion matching, normalized return storage, optional worker challan and invoice numbers, optional `Quality check (QC)` disclosure defaulting to `Not recorded` (while keeping `Failed` blocking onward movement), the monthly **Reconciliation** page (`/job-work/reconciliation`, search title **Job work reconciliation**, comparison API `PUT /api/job-work/reconciliation/statement`, shared type `WorkerMonthlyStatement`) per worker/month/quality with dyer report/invoice/oil weight comparison (`dyer - ours` differences), the A4 reconciliation report and CSV export (`job-work-reconciliation-…`), audited monthly shortage/surplus settlements and reversals (`worker_monthly_settlements`, append-only `worker_monthly_settlement_events`, `job_work.settle`), arrival register and forms, explicit all-returned controls, missing declarations, partial and whole settlement and reopening, **Nothing remains there**, explicit physical reopening, and recovery-flag capture are implemented locally. Ordinary additions to closed sends are blocked. **Open gaps:** manager assignment of recovered portions to cases and settlements, linked-case correction review (110A), and general onward movement from returned stock. Migrations are unapplied; live TiDB and packaged-shell acceptance remain pending.
-
-**Chosen return-record structure**
-
-- **Arrival and portions:** one arrival record represents one real arrival (optional overall measurements). Default to one physical portion; add portions only for different ownership, matching, QC, colours, or handling; never force one portion per planned dye batch. Keep entered portion order in storage so reloads never reshuffle Portion 1 and Portion 2. Require worker, date, and a unique physical-portion reference; other fields stay optional where allowed. QC is explicitly `Good`, `Failed`, or `Not recorded` (redye release still uses `Good` or `Still failed`).
-- **Job work screens:** Receive leads with worker, date, first portion net under a **Weights** heading, and original send (named as the next step until a worker is chosen), with `Quality check (QC)` defaulting to `Not recorded` inside a collapsible disclosure alongside optional gross/tare, yarn details, more sends and recovery, worker challan and invoice numbers, and separate portions. Each received portion picks its denier from the Masters **Denier / quality** list, starting from the original send's denier when it is known, so no free-text denier is recorded. Choosing an original send fills any empty or previously inherited denier, lot number, and single planned color from that send without overwriting values the user entered or picked. When the chosen worker has exactly one open send, Portion 1 pre-selects that send automatically with its lot, denier, and single planned color filled, remaining clearable through **Original send not known**. Newly added extra portions inherit Portion 1's first original send (when within the 200-link limit). After saving a new arrival with **Save arrival**, the screen returns to the Received register and shows a confirmation notice with a **View** action that opens the saved arrival's details (edits still return to the detail page). In create mode, **Save & add another** saves the arrival, refreshes the register, keeps the arrival date and worker, clears all portions and arrival details (collapsing disclosures), allocates a fresh arrival ID and save reference, and focuses Portion 1 net weight for the next entry. Send leads with worker, yarn source and weight sent, keeping tare, optional `allowanceKg`, soft cones, and planned colors (with optional `plannedKg`, delivery party, and broker) in disclosures; switching **Yarn being sent** to soft opens the disclosures that hold required fields (`Soft-cone count`, `Planned color groups`, and `Packaging tare and bags` when no tube is chosen and tare is not manual), and issuing a send from a receipt offers **Print challan** and **Open send** in its confirmation toast. The **Worker** picker lists up to five recently used workers first, most recent first, then the rest, and picks none in advance; both issued sends and saved arrivals remember the worker for that company. **Color program** (`/job-work/color-program`) tracks `planned kg − delivered kg = pending kg` across deliveries, and **Reconciliation** (`/job-work/reconciliation`) handles monthly worker reconciliation (including the **Sent and returned** ledger with **Sent to worker** and **Returned by worker** filters), shortage/surplus settlement, the A4 reconciliation report and CSV export (`job-work-reconciliation-…`). Send details offer **Receive yarn** with recovery preselected for a closed send, display the quality-wise **Quality balance** ledger (`Opening + Out − Returned = Closing`), and group responsibility actions under **Close or report missing**. Keep recorded matching, quality and recovered-yarn facts visible. Hide next-step badges until manager allocation, redye and onward movement are available.
-- **Correcting a color program entry:** staff who plan entries edit a standalone entry's program date, planned weight, denier / quality, shade, delivery party, broker, worker and notes (the same fields the planning form collects). An entry created from a send's planned color group is corrected on that send, not here. Recorded deliveries stay as recorded, and pending weight follows the existing rule (`planned kg − delivered kg`), so setting the planned weight below what was delivered shows the same negative over-delivered figure the register already shows. Each save adds a version to **Change history** (the create is version 1, newest first, one row per changed fact). Saves carry the entry's revision that the page loaded and check it under the existing row lock, the same conflict check order edits use: every edit, recorded delivery and delete moves the revision on, so a save opened before any of them is refused with **This color program entry changed. Reload it before saving your changes.** and a **Reload entry** action instead of overwriting the newer change. A reply lost on the way keeps the entered values locked with **Check save status** (reading the entry list) and **Retry save**.
-- **Source links and stock batches:** one physically mixed output has one stock batch with multiple source links; different owners need separate portions. Unmatched outputs stay on the arrival without a usable stock batch; matching creates the batch once in a neutral returned state using the original send's server-verified firm, worker, and owner (user-entered IDs never override send ownership). Changing owner or denier on a used batch is blocked; reducing used weight below movements or clearing it holds the stock for quantity review. Matching never clears QC or quantity holds or reopens a fully-moved source.
-- **Attribution and display totals:** keep per-send attribution separate from output measurements. A fully matched arrival linked to one send can attribute its known combined net even if Good or Failed portions are unweighed, but never assign a combined total to one send while another portion is unmatched, and never split shared totals proportionally across multiple sends. The arrival register shows actual combined net, or sums portions only if every portion is weighed; unknown totals display `Unknown` with no `kg` suffix.
-- **Send records and balances:** a send stores actual total gross, tare, and net once with its source link and worker; planned cone and colour groups hold counts and colour only (never inferred kg, bags, or worker-held batches). Send balances keep aggregates and revisions; arrival edits subtract the arrival's previous contribution before adding its revised one (40 kg credited + 60 kg newly matched = 100 kg, never 140 kg), and filling an unknown weight clears its marker once.
-- **Corrections and recovery flag:** first matching or filling a missing weight needs no reason; replacing known weights, confirmed matches, or the per-portion boolean recovery flag (default off) requires a correction reason and retained before-and-after evidence. Pending recovery counts count physical portions, not missing cases. Because this pre-production payload requires the recovery flag without fallback, the eventual breaking release must raise `minAppVersion` under Section 12.
-- **Missing-case API and evidence:** `/api/job-work/responsibility` handles declarations and physical completion (`job_work.manage`) and settlements and reopening (`job_work.settle`); stock viewers have read-only access. Ordinary complete returns use **Mark fully returned**; **Nothing remains there** can precede any return once missing yarn is declared; **Reopen worker balance** clears physical completion while keeping evidence and settlements. Responsibility events store normalized action, save reference, payload hash, actor and time, and before-and-after case and balance independently of 30-day history expiry.
-- **Concurrency and uncertain saves:** arrival, responsibility and monthly settlement mutations recheck authority and revisions under transaction locks and use immutable save references with actor-bound status lookup (same protocol as Section 7). Exact retries return the original proof; changed payloads conflict; stale revisions require a fresh read. Lost replies or responses below HTTP 400 without saved proof lock the form with **Check save status** and **Retry original save** (expired or conflicting references cannot silently start a new save; rejected ordinary additions to closed sends keep the draft so the recovery flag can be fixed under a new reference). Confirmed saves reload live figures rather than applying old proofs. A standalone **Color program** entry follows the same rule with its entry id as the save reference: an exact retry returns the original entry, changed details under the same id conflict, and a lost reply keeps the form locked with **Check save status** (reading the entry list) and **Retry original save**.
-- **Database call bounds and limits:** batch reads and writes and lock rows in stable ID order within one sequential TiDB transaction (never parallelize inside a transaction or split one arrival across saves). Contract tests verify up to 200 planned groups, 200 portions, and 200 source links within 24 database HTTP calls (create) and 30 (update); middleware, CPU, and live latency remain launch checks. Configured limits (implementation bounds, not typical factory quantities): 200 portions and 200 source links per arrival; weights up to 100,000,000 kg with 3 decimals (case kg in nonnegative integer grams within JavaScript safe integers); nonnegative safe-integer counts; 1,000-character notes and reasons; 50 records per cursor page.
-- **Optional planned kg and color program (Assumption):** keep planned cone and color groups working with counts and color only (never inferring kg from counts or creating worker-held stock batches), and add optional user-entered `plannedKg` (plus optional delivery party and broker target) per planned shade so the **Color program** tracks `planned kg − delivered kg = pending kg` per delivery party, shade, and assigned dyer.
-- **Send allowance, worker running ledger and gain yarn (Assumption):** allow an optional `allowanceKg` on a job-work send (deliberate extra yarn such as a 20 kg allowance sent with a lot) without altering original `sentNetKg` or letting gain make the Confirmed send pending balance (`max(0, sent net − actual received net − settled missing kg)`) negative. Show `expected return = sent net + allowance` alongside a **quality-wise worker running balance** (`Opening + Out − Returned = Closing`, displaying negative closing weights for over-returns just as on the worker's own challan). Positive return differences may optionally be classified as **`Gain yarn`** (kg, quality, shade, party) alongside the moisture/measurement note so monthly reconciliations separate excess yarn that dyers price separately (pricing remains **Deferred**).
-- **Worker document refs, monthly shortage settlement and dyer reconciliation (Assumption):** worker arrivals also capture optional worker challan numbers (for example `J/2481`, `AM01307`) and worker invoice numbers alongside our send reference. Routine worker returns default QC to `Not recorded` inside an optional disclosure, allowing non-QC-gated returns to move directly while deriving process shortage from monthly quality counts alongside per-send missing cases. Provide **Monthly worker shortage & surplus settlement** per worker, quality, and optional shade under `job_work.settle` (replacing manual `ADJESTED` spreadsheet plugs while preserving full audit history) and a quantity-only **Job work reconciliation** (**Reconciliation**, `/job-work/reconciliation`) grouped by worker, month, and quality (showing opening stock, our challans out, returned net kg by `code + name` shade, worker challan and invoice references, optional oil/chemical kg, and gain-yarn kg without rates).
-
-```mermaid
-flowchart TB
-  Arrival["One real worker arrival; worker and date first; optional worker challan/invoice ref"] --> Basics["First portion net, quality and original send (auto-picks sole open send; fills empty or inherited denier, lot and single color); QC optional (defaults Not recorded)"]
-  Basics --> Parts["Optional rows: gross and tare; yarn details; more sends and recovery; then This arrival with extra portions (inheriting Portion 1's first send) and combined weight; challan and notes"]
-  Parts --> Owners["Keep different owners separate"]
-  Parts --> Links["One output stock record linked to every original source"]
-  Links --> Single{"All portions matched to one send?"}
-  Single -->|Yes| Total["Known whole-return net can belong to that send"]
-  Single -->|No| Shares["Only measured contributions are known; no proportional or unmatched-portion guesses"]
-  Arrival --> Save["Revision-checked atomic save; actor and retained evidence; remember worker"]
-  Save --> Return["New arrival returns to Received register with View notice; Save & add another keeps date and worker and clears the rest"]
-  Send["Send: worker, source, weight and optional send allowance"] --> Plan["Add tare, soft cones and planned colors (with optional planned kg for Color program)"]
-  Send --> Details["Send details: Receive yarn or Close or report missing"]
-  Send --> Balance
-  Save --> Balance["Send pending balance (zero-floored) + worker quality running balance + monthly dyer reconciliation"]
-  Balance --> Monthly["Monthly worker shortage settlement by worker and quality (job_work.settle) + gain yarn kg"]
-  Save --> Retry["Same save reference returns its saved result; no duplicate stock"]
-  Save --> Unverified["Lost reply or HTTP below 400 without proof: keep the reference and check status or retry the original"]
-  Save --> Delta["An edit replaces only that arrival's previous balance contribution"]
-  Save --> Bounded["Batch affected rows and writes; stable locks; one atomic arrival within free-host request budget"]
-  Delta --> Example["40 kg already credited + newly matched 60 kg = 100 kg, not 140 kg"]
-```
-
-```mermaid
-flowchart TB
-  Sent["Actual send net kg"] --> Returns["Measured return net + count of unweighed return records"]
-  Returns --> Missing["Separate missing declarations; only explicit settlements release responsibility"]
-  Missing --> Complete{"Physical work complete and responsibility explicitly closed?"}
-  Complete -->|No| Known{"Return and settlement weights known?"}
-  Known -->|Yes| Pending["Pending = sent minus actual received minus settled missing kg; minimum zero; remains open"]
-  Known -->|No| Unknown["Pending kg unknown; show known amounts separately"]
-  Complete -->|Yes| Closed["Zero pending; closed"]
-  Closed --> Measured{"Every return weight known?"}
-  Measured -->|Yes| Difference["Final difference = actual received minus sent"]
-  Measured -->|No| Wait["Difference unknown until the return's own weight is recorded"]
-  Wait --> Returns
-```
-
-```mermaid
-flowchart TB
-  Arrival["Worker arrival: retain actual measurements and counts"] --> Parts["Check each physical portion independently"]
-  Parts --> Match{"Original sends identified?"}
-  Match -->|No| Hold["Needs matching; no onward movement"]
-  Hold --> Link["Match original sends on the same arrival; no duplicate stock"]
-  Match -->|Yes| Link
-  Link --> Other["Matched portion can move only if its other QC and quantity checks pass"]
-  Counts["Actual sent and returned cone counts"] --> Same{"Same physical cones?"}
-  Same -->|Yes| Pending["Calculate comparable pending cones"]
-  Same -->|No or unknown| Separate["Keep counts separate; no cone-to-kg inference"]
-  Missing["Lost or discarded yarn"] --> Weighed{"Known missing kg: every return and settlement on the send weighed, and no open case with unknown kg?"}
-  Weighed -->|Yes| Declare["Record known kg separately; responsibility stays open"]
-  Weighed -->|No| Later["Declare with kg unknown; a known-kg claim waits until those weights are entered"]
-  Later --> Declare
-  Declare --> Settle["Explicit settlement; no returned kg or usable stock created"]
-  Authority["Chosen roles: separate settle and reopen permission; included in All work"] --> Settle
-  Declare --> Empty["Nothing remains there: physical completion; unsettled responsibility stays open"]
-  Empty --> Last["Explicitly settle last unresolved case: close responsibility"]
-  Settle --> Partial["Partial settlement leaves the remaining claim open"]
-  UnknownKg["Missing kg unknown"] --> CountsOnly["Settle known cones or explicitly settle whole case; kg stays unknown"]
-  CountsOnly --> Settle
-  Settle --> Recover["Recovered return links original send; link case when identified"]
-  Recover --> Keep["Retain settlement evidence; reopening is explicit"]
-  Keep --> Reopen["Choose amount to reopen; keep remainder settled; create no stock"]
-  Reopen --> More["Further recovery: reduce open responsibility first by default"]
-  More --> Override["Identifiable portion: allow changing the allocation; keep evidence"]
-  Recover --> Correct["Correct actual recovery weight with a reason; keep later actions"]
-  Correct --> Review["Flag linked case; manager explicitly confirms revised responsibility"]
-  Authority --> Review
-  Authority --> Keep
-  Recover --> Unallocated["Original send known; missing case unknown"]
-  Unallocated --> Manager["Case allocation waits for a manager; no guessed settlement"]
-  Unallocated --> Cleared["Stock may move after matching, ownership, QC and quantity checks"]
-```
-
-```mermaid
-flowchart TB
-  Action["Declare, settle, reopen or confirm physical completion"] --> Permission["Check current work permission"]
-  Permission --> Revision["Lock send, balance and case; check revisions"]
-  Revision -->|Stale| Reload["Reload current figures before re-entry"]
-  Revision -->|Current| Save["Save case + balance + retained event + operation receipt together"]
-  Save --> Reply{"Reply verified?"}
-  Reply -->|Yes| Fresh["Reload current cases and balance"]
-  Reply -->|No| Keep["Keep captured fields and reference; block dismissal"]
-  Keep --> Lookup["Read-only status check or identical explicit retry"]
-  Lookup --> Fresh
-  Save --> Stock["Actual returned kg and usable stock stay separate"]
-```
-
-```mermaid
-flowchart TB
-  Return["Worker return recorded without weight"] --> Later["Later packing measurement, possibly after drying or processing"]
-  Later --> Packing["Keep packing measurement on packing"]
-  Return --> Known["When the return weight becomes known, record it explicitly"]
-  Known --> Net["Returned net is already yarn-only; never deduct the send's PVC tare again"]
-  Wrong["Issued worker challan has incorrect details"] --> Reason["Amend with a reason"]
-  Reason --> Versions["Keep original issued copy + corrected version; preserve reference and links"]
-```
-
-```mermaid
-flowchart LR
-  Sent["Example: sent 100 kg"] --> All{"Everything returned?"}
-  All -->|Yes, 98 kg measured| Less["Received 98 kg; difference -2 kg; pending 0"]
-  All -->|Yes, 101 kg measured| More["Received 101 kg; difference +1 kg; pending 0; optional note"]
-  All -->|Only 40 kg returned| Partial["Recorded balance 60 kg; cone counts separate; no extra original-weight calculation"]
-  Partial --> Finish["Settle final difference when everything is marked returned"]
-```
-
-### Physical stock checks and retained evidence
-
-- **Separate observation:** record actual remaining stock, who checked it, and when. Receipt and movement records stay untouched.
-- **Confirmed discrepancy example:** corrected receipt is 80 kg, 90 kg already moved, and a check finds 20 kg remaining. Record the 20 kg check separately, keep the mismatch visible, and make only the 20 kg checked remainder available.
-- **No fabricated balancing stock:** never invent a receipt, loss, ownership transfer, or proportional split to make documents agree; fix evidence later with an explicit reason and history.
-- **Movement safety:** later movements consume the checked remainder; stale or repeated saves never restore moved stock.
-
-**Chosen implementation contract**
-
-- **Retained evidence and bin protection:** store append-only check and correction evidence (actor, time, source, observation or before-and-after measurements) and a monotonic stock revision, independent of 30-day history cleanup. A deleted source protected by stock evidence or referenced by an issued send stays in the recycle bin with no purge date (keeping both receipt and stock source so returns keep their origin). Restoring preserves checks and movements without refilling stock. Evidence loads 50 records per page, newest first.
-- **Availability math:** a check stores remaining kg and cumulative moved kg at that revision; later movements subtract from it (20 kg checked − 5 kg moved = 15 kg available). Paper edits and restores never recalculate physical stock from the document. A positive check can reopen a source marked fully moved; a zero check releases nothing. In the 80/90/20 example: paper balance = -10 kg, available = 20 kg, physical-versus-paper difference = +30 kg; after 5 kg more moves: available = 15 kg, paper balance = -15 kg, difference stays +30 kg. Negative paper balance is a discrepancy, not negative stock.
-- **Unknown and cleared weights:** without a valid check, an unweighed source stays unknown, while a used known weight cleared to unknown (or a backwards allocation counter) holds for checking. Valid checks keep their physical basis if paper measurements change.
-- **Permissions and stock view:** the same availability resolver backs receipt summaries, source lists, and locked send allocation. `receipts.manage` authorizes checks and corrections; stock viewers see read-only figures and evidence. The register's **Stock** action and receipt form's stock link open the same work page. **On receipt** shows receipt net weight; **Already moved** shows the moved weight; **Left here** shows available stock or that a count is needed. The paper balance appears separately only while it differs from **Left here** or a physical check exists, followed by the last check, the difference and the evidence history.
-- **Check and correction forms:** **Count what's left** opens a focused page, loads fresh stock, starts remaining net kg blank, and accepts zero. Stale saves clear the entered weight and require reload and re-entry. **Fix receipt weight** opens a focused page with fresh measurements, follows the [receipt weight-entry rules](#raw-yarn-pvc-cones-and-dyeing), and requires a reason whenever replacing a used or checked known weight (ordinary edits and history restores cannot bypass this; first recording a missing measurement stays allowed).
-- **Concurrency and uncertain saves:** requests carry the source revision and an immutable operation reference. Server locks the source and rejects stale revisions without writes; exact retries return the original proof and reload live stock. Uncertain saves lock the form with **Check save status** and **Retry original save** (conflicts and expiry block POST retries; account, firm, or permission changes invalidate the form).
-- **Configured limits:** remaining kg 0–100,000,000 kg (3 decimals); corrected net and gross positive, tare at least 0; correction reason 1–1,000 trimmed characters; new operation references valid for 24 hours (at most 60 seconds of clock lead), replay retained 30 days, stock evidence durable.
-- **Monthly quality-wise shortage check (Assumption):** alongside per-receipt `Count what's left`, provide a periodic **Monthly stock check & shortage summary** grouped by quality and owner/party (mirroring `GOODS SHORTAGE` monthly write-offs), comparing expected book kg against counted physical kg to derive monthly shortage or excess with an explicit audited adjustment rather than silent spreadsheet plugs.
-- **Current code:** shared model, evidence storage, revision-checked mutations, edit and restore guards, send allocation, UI, and local demo are implemented. Migration is unapplied; live TiDB and packaged-device acceptance remain pending.
-
-```mermaid
-flowchart TB
-  View["On receipt, Already moved and Left here; paper balance and evidence below"] --> Check["Count what's left: fresh source, blank actual net kg"]
-  View --> Monthly["Monthly quality-wise stock count: derive shortage or excess"]
-  View --> Correct["Fix receipt weight: fresh measurements and reason"]
-  Check --> Save["Save one captured intent"]
-  Monthly --> Save
-  Correct --> Save
-  Save --> Outcome{"Result"}
-  Outcome -->|Stale| Recheck["Discard earlier check kg; reload and re-enter"]
-  Outcome -->|Uncertain| Hold["Keep locked form; check status or explicitly retry same reference"]
-  Outcome -->|Confirmed| Reload["Reload current stock; never refill from an earlier saved result"]
-  Hold --> Outcome
-  Recheck -->|Check| Check
-  Recheck -->|Correction| Correct
-  Reload --> View
-  ReadOnly["Stock viewers: inspect facts and evidence; no write actions"] -.-> View
-```
-
-```mermaid
-flowchart TB
-  Form["Capture source revision + new observation or correction + operation reference"] --> Lock["Recheck work permission and lock current source"]
-  Lock --> Replay{"Exact operation already saved?"}
-  Replay -->|Yes| Saved["Return original proof; reload current stock"]
-  Replay -->|No| Version{"Source revision still matches?"}
-  Version -->|No| Reject["No writes; reload and recheck physical quantity"]
-  Version -->|Yes| Commit["Commit evidence, revised source and operation result together"]
-  Commit --> Resolve["Shared resolver: checked remainder minus later moves; keep paper discrepancy separate"]
-  Resolve --> Next["Next movement uses fresh locked availability"]
-  Commit --> Retain["Keep evidence and source beyond short-term cleanup; recycle-bin restore never refills stock"]
-  Issued["Receipt referenced by an issued send"] --> Retain
-```
-
-```mermaid
-flowchart TB
-  Records["Receipt: 80 kg; already moved: 90 kg"] --> Review["Mismatch remains visible; this source needs checking"]
-  Actual["Physical check finds 20 kg remaining"] --> Check["Record separate check with checker and time"]
-  Check --> Available["Only checked remaining stock becomes available"]
-  Available --> Move["Later movements consume that remainder; repeated saves cannot refill it"]
-  Records --> Evidence["Keep original receipt, movements and issued documents"]
-  Check --> Evidence
-  Evidence --> Investigate["Investigate mismatch; no invented balancing stock"]
-```
-
-### QC-failed yarn and redyeing
-
-- **Separate condition and shade:** record the actual color and QC pass or fail separately. Never overwrite an earlier actual color with a planned redye shade before work happens.
-- **Flexible reason:** redyeing can follow a bad shade, incomplete dyeing, or another issue. Use an optional note, not a closed reason list.
-- **Partial failure without separate weighing:** if 100 cones return and 10 fail, separate the 10 failed cones now and leave their kg blank until weighed. Never split kg proportionally by cone count or invent zero weight; keep lot totals distinct from unweighed part weights.
-- **Stock protection:** failed cones remain owned, visible stock for redyeing; never auto-loss, scrap, or usable stock. Unknown weights must not appear as available kg or allow double allocation of cones.
-- **Good cones move first:** in the 100-cone, 10-failed example, the 90 good cones can move or pack at their actual measured weight while the 10 failed cones stay unweighed. Never force weighing failed cones first or estimate from average cone weight.
-- **Preparation:** rewind onto PVC only when the actual yarn needs it; no compulsory raw-to-soft record.
-- **Redye receipt:** mark returned quantities **Good** or **Still failed**. Release only **Good** stock as usable; **Still failed** cones stay separate for another pass. Passing part of a lot never clears the rest.
-- **Traceability:** retain source, send and receipt, and earlier actual shade on subsequent work. Mixing and multi-owner rules follow [Flexible stock and processing](#flexible-stock-and-processing). **Open:** worker-to-worker movements, losses, and final disposal.
-- **Optional routine QC with monthly shortage derivation (Assumption):** keep the three QC states (`Not recorded`, `Good`, `Failed`) and the full redyeing workflow above whenever QC failure is recorded. Because routine daily dyeing returns skip per-return QC checks in practice, default arrival QC to `Not recorded` in an optional disclosure, let non-QC-gated returns move into packing or dispatch without blocking, and derive process shortage at month end from monthly worker and quality counts.
-
-```mermaid
-flowchart TB
-  Receipt["Receive yarn; retain actual color and quantities"] --> Inspect{"QC recorded?"}
-  Inspect -->|"Optional routine path (Not recorded)"| DirectUse["Usable stock; derive process loss from monthly counts"]
-  Inspect -->|Good| Good["Good portion: usable stock"]
-  Inspect -->|Failed| Failed["Failed cones: separate stock with actual color"]
-  Failed --> Unknown["Separate kg unknown? Keep blank until measured; no estimates"]
-  Good --> Move["Send or pack good cones using actual weight at movement; failed cones need not be weighed first"]
-  DirectUse --> Move
-  Failed --> Prepare["Rewind onto PVC only if actual yarn needs it"]
-  Prepare --> Redye["Redye inside or outside; retain source and earlier shade"]
-  Redye --> Return{"Record returned portions"}
-  Return -->|Good| Good
-  Return -->|Still failed| Failed
-```
+- **Switch:** Settings > Appearance holds one **Haptic feedback** switch. The choice is saved on this device (`kataria-haptics.v1`) and defaults to on. Turning it off silences every haptic; turning it on gives one light tap.
+- **Where it fires:** opening or closing the phone sidebar; Calculator keypad keys (a firmer impact for equals and clear) and copy (confirmation on success, an error buzz on failure); a locked weight scan (confirmation when the reading fits, warning when it does not); a QR scan (confirmation for a sign-in code, warning for an unrecognized code); and notices: success on saves, warning on destructive confirmations, and error on failed saves, validation errors and error alerts.
+- **Shells:** Android uses `@capacitor/haptics` under the `VIBRATE` permission. Mobile web uses `navigator.vibrate` where the browser supports it and the primary pointer is coarse. Desktop Electron and fine-pointer browsers stay silent. Haptics are best effort: a device without a vibrator, a blocked permission or a missing plugin never shows an error.
+- **Reduced motion:** routine taps stay silent when the device asks for reduced motion; confirmation and warning pulses still fire because they carry information.
 
 ### Kanban, lists and orders
 
-- **Whole-app overview:** Home provides one company-wide process overview with matching Kanban Board and List views covering orders, stock, job work, returns, and sales and dispatch. Both views share the same authoritative records, permissions, and filters, surfacing items that need action, reasons, and responsible workers in one place. Focused registers provide detailed work and full history without replacing the overview.
-- **Home shows only items needing action:** finished records do not appear on Home. Both Home Board and List views apply the same inclusion rules below, and each Home column (`Orders`, `Factory stock`, `Job work`, `Returns`) has a **See all** link to its owning register:
+- **Whole-app overview:** Home provides one company-wide process overview with matching Kanban Board and List views covering orders, packing and challans. Both views share the same authoritative records, permissions, and filters. Focused registers provide detailed work and full history without replacing the overview.
+- **Home lanes:** both Home Board and List views apply the same rules, and each Home column (`Orders`, `Packing`, `Challans`) has a **See all** link to its owning register:
   - **Orders** (`/orders`): include orders whose `status` is `open` or `in_progress` (which includes overdue orders: `open` or `in_progress` orders whose `dueDate` is before today). Exclude `completed` and `cancelled` orders.
-  - **Factory stock** (`/raw-material`): include raw receipts that need a physical stock check (`requiresCheck` is true) or are available to send (`requiresCheck` is false, `allMaterialMoved` is false, and `availableKg` is above zero or unknown (`null` for unweighed receipts)). Exclude receipts that do not need a check and have nothing left (`allMaterialMoved` is true or `availableKg` is `0`). If a receipt's stock summary failed to load, keep it visible until refreshed rather than hiding it as finished.
-  - **Job work**: include job-work sends with open worker responsibility (`balance.quantities.closed` is false). Exclude sends with closed worker responsibility (`balance.quantities.closed` is true). If a send's worker balance failed to load, keep it visible until refreshed rather than hiding it as closed. **See all** opens Sent.
-  - **Returns**: include worker arrivals that are not fully matched (`matchingStatus` is `needs_matching` or `partially_matched`). Exclude `matched` arrivals (which remain in Received via **See all**, including any with unchecked QC, failed quality, or pending recovery allocation).
-- **Current record coverage:** shows confirmed orders, receipts and stock, sends and balances, and arrivals with real source links and no compulsory pipeline. Order stock reservation and sales and dispatch remain unavailable; show them honestly with no fake totals, cards, or actions. Never claim a partially loaded list is complete. Overview loads one bounded permission-checked batch per active source alongside full-dataset totals, server search, and **See all** links to each owning register.
-- **Focused-register grouping:**
-  - **Raw material:** stock needing a physical check groups first (unknown stays unknown; a protective zero during a required check is never labelled empty); remaining receipts split into available versus no remaining stock.
-  - **Send:** open versus closed worker responsibility from the authoritative balance (never label closed responsibility as fully received when missing yarn was settled).
-  - **Receive:** **Needs matching**, **Partly matched**, and **Matched** from the matching summary.
-  - **Independent holds:** show unchecked-QC, failed-quality, and pending recovery-allocation counts separately; matching never implies QC is done.
-- **Supported actions and context:** Raw material opens a stock check or eligible Send form; Send opens a seeded arrival or completion review; unmatched and partly matched arrivals open matching. Drag targets expose only supported actions; partial or review saves refresh actual state rather than forcing a column move. Preselected receipt and send references survive reload and browser Forward via explicit server links (receipt and batch IDs are not interchangeable).
-- **Drag, Move, save, and partial moves:** dragging a card (or using the accessible **Move** action on phone and keyboard across all shells) opens the relevant prefilled form when details are needed (never mutate stock via a status label alone). Orders board drag-and-drop status changes follow [Orders](#orders). Saving commits through normal server rules; cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue. Forms allow partial moves (100 kg with 40 kg moved leaves 60 kg at source; never move the full quantity by default or invent unweighed kg). The owner's example of moving worker-received yarn toward sales illustrates form-on-move only, not final columns or dispatch fields.
-- **Deferred:** combined stock and order card identity, linked boards, production columns, stock reservation, and dispatch rules.
+  - **Packing** (`/packing`): include every saved packing entry that is not deleted.
+  - **Challans** (`/challans`): include every saved challan that is not deleted.
+- **Phone view:** below 768px Home shows one list with a section chip row (`All` first, then each Home column with its count) instead of the Board/List switch; a chip narrows the list to that column and `All` clears it. Wide keeps Board and List.
+- **Summary:** the Home summary reports the active order count, the packing entry count with its boxes and net kg, and the challan count with its net kg. Overview loads one bounded permission-checked batch per active lane alongside full-dataset totals, server search, and **See all** links. Never claim a partially loaded list is complete.
+- **Supported actions and context:** each card opens its record's own page or register. Drag targets expose only supported actions, and partial or review saves refresh actual state rather than forcing a column move.
+- **Drag, Move, save, and partial moves:** dragging a card (or using the accessible **Move** action on phone and keyboard across all shells) opens the relevant prefilled form when details are needed (never mutate stock via a status label alone). Orders board drag-and-drop status changes follow [Orders](#orders). Saving commits through normal server rules; cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue.
+- **Deferred:** combined card identity across lanes, linked boards, production columns, stock reservation, and dispatch rules.
 
 ```mermaid
 flowchart TB
-  Scope["Home: company-wide overview of items needing action"] --> Filter["Include only actionable records; exclude finished records"]
-  Filter --> OrdersCol["Orders: open or in progress, including overdue"]
-  Filter --> StockCol["Factory stock: needs stock check or available to send"]
-  Filter --> JobCol["Job work: open worker responsibility"]
-  Filter --> ReturnCol["Returns: needs matching or partly matched"]
+  Scope["Home: company-wide overview"] --> Lanes["Three lanes share Board and List"]
+  Lanes --> OrdersCol["Orders: open or in progress, including overdue"]
+  Lanes --> PackingCol["Packing: every saved entry"]
+  Lanes --> ChallanCol["Challans: every saved challan"]
   OrdersCol --> SeeAll["Each Home column links via See all to its owning register"]
-  StockCol --> SeeAll
-  JobCol --> SeeAll
-  ReturnCol --> SeeAll
-  Filter --> Views["Board and List share the same filtered records, permissions and search"]
-  Views --> Holds["Independent holds: matching, unchecked QC, failed quality and recovery allocation"]
+  PackingCol --> SeeAll
+  ChallanCol --> SeeAll
+  Lanes --> Summary["Summary: active orders; packing boxes and net kg; challan net kg"]
+  Lanes --> Views["Board and List share the same records, permissions and search"]
   Views --> Drag["Drag a card or use Move to start a supported action"]
-  Drag --> Form["Open prefilled form when details are required; keep source link"]
-  Form -->|Cancel| Same["No record or stock change"]
+  Drag --> Form["Open prefilled form when details are required"]
+  Form -->|Cancel| Same["No record change"]
   Form -->|Save| Check["Normal server validation, permissions and stock rules"]
   Check -->|Saved| Refresh["Both views refresh from authoritative records"]
-  Refresh --> Partial["Partial example: 40 kg moved; 60 kg remains at source"]
-  Check -->|Uncertain| Resolve["Keep pending result; reconcile without duplicate movement"]
-  Coverage["Reservation and sales remain unavailable; combined cards and production columns deferred"] -.-> Scope
+  Check -->|Uncertain| Resolve["Keep pending result; reconcile without duplicate writes"]
+  Coverage["Reservation and dispatch remain unavailable; combined cards and production columns deferred"] -.-> Scope
 ```
 
 ### Orders
@@ -659,8 +288,9 @@ flowchart TB
 - **Optional context:** Order type (`Our yarn` or `Party's yarn`, starts blank), Delivery location (from party's Masters locations; defaults to party's default on new orders, clearable or changeable), Party reference or PO (at most 60 characters), Notes (at most 1,000 characters).
 - **Pickers:** searchable Party, Color, and Denier pickers with inline **+ Add** for users with **Manage masters**. Color order: selected party's colors first, general (no-party) colors next, other parties' colors last (labelled with party name). Inline color creation links to the selected party. Saving adds the `customer` tag to the party if missing.
 - **Numbering and duplicate warning:** atomic company sequence assigns `ORD-1`, `ORD-2`, … (never reused on cancel or delete). Warn without blocking when another active non-deleted `open` or `in_progress` order in the same company, party, and order date matches a line's denier and color (including two blank colors), naming that order.
-- **Stock boundary:** no stock reservation or deduction yet; stock matching, reservations, job-work linking, and dispatch remain **Open**.
+- **Stock boundary:** no stock reservation or deduction yet; stock matching, reservations, and dispatch remain **Open**.
 - **Line lifecycle and overall status:** lines move between `Open`, `In progress`, `Completed`, and `Cancelled` with a status timestamp and optional reason (at most 1,000 characters, for example short or overweight closure like 97 kg versus a 100 kg target). Individual lines and whole orders support **Mark in progress**, **Complete**, **Cancel**, and **Reopen**; when some lines are already completed, distinguish cancelling remaining lines from cancelling the whole order. Overall status: `Cancelled` if all lines cancelled; `Completed` if none open or in progress and at least 1 completed; `In progress` if any in-progress or open and closed mixed; `Open` if all open.
+- **Phone sections:** below 768px the Orders register shows one section chip row instead of the List/Board switch: `All` first, then `Open`, `In progress`, `Completed` and `Cancelled` with their counts. A chip applies the same status filter the Filter sheet applies on wide, so its rows and counts stay true server figures; `All` clears it. The Status field leaves the phone Filter sheet because the chip row owns it.
 - **Orders board drag-and-drop status changes:** on the Orders board (`Open`, `In progress`, `Completed`, `Cancelled`), dropping an order card on another status column changes the order's status using the existing order-level status change (`changeOrderStatus` with `target: "order"` in `src/server/modules/orders-actions.ts`), requiring `orders.manage` and the order's current `revision`:
   - **Confirmation versus direct moves:** moving to `Cancelled` asks for a short confirmation first; cancelling the confirmation leaves the order unchanged. Moving to `Completed` (from Orders row or card actions, the Orders board, **Change status**, or **Complete order** on the order detail page) and other allowed moves apply directly without confirmation or a reason gate; completing shows a toast with **Undo** (reopening to the previous status) and **Add reason** (opening reason editing).
   - **Existing allowed transitions (no new transitions):**
@@ -698,7 +328,7 @@ flowchart TB
   Lifecycle --> Reason["Optional completion or cancellation reason and line status timestamp"]
   Lifecycle --> Revision["Revision checks; 30-day history and recycle bin"]
   Revision --> Restore["Authorized restore retains company and order number"]
-  Register -.-> Future["Future: stock matching and reservation, job-work linking, dispatch"]
+  Register -.-> Future["Future: stock matching and reservation, dispatch"]
   Access["Owner or granted order permissions; manage includes view"] --> Register
 ```
 
@@ -721,17 +351,17 @@ flowchart TB
 
 ### Packing, challans and color recipes
 
-- **Packing:** record the date (with derived financial year `FY YYYY-YY`), one measured factory stock source, optional customer (`customerId`), lot, shade, denier, tare choices and weights, remarks, and boxes with gross weight, cone count and any manual tare or reject note. Save moves the combined net weight out of the source and creates one traceable packed or reject stock batch per box. The source owner stays the same. The server assigns each box a permanent number from a single continuous sequence across firms. Picking a customer tags that party `customer` and sets the default party in the Stickers popup.
+- **Packing:** record the date (with derived financial year `FY YYYY-YY`), optional customer (`customerId`), lot, shade, denier, tare choices and weights, remarks, and boxes with gross weight, cone count and any manual tare or reject note. Save packs boxes directly: it creates one traceable packed or reject stock batch per box under the active company, with no source batch to pick or draw down. The server assigns each box a permanent number from a single continuous sequence across firms. Picking a customer tags that party `customer` and sets the default party in the Stickers popup.
 - **Packing words, tare formula, optional lot and Grade (Assumptions):** use standard weighing labels (**`Cones`**, **`Tare`** / **`Tare Wt.`**, **`Net`** / **`Net Wt.`**) alongside the trade terms **`Carton No.`** / **`Box No.`** and packing units **`Box` / `Carton` / `Bori` / `Bag`** (covering both cartons and 200–504 cone `bori` bales). Default per-box tare uses **`tare = (cones × per-cone weight) + cover weight`** (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.8` to `1.9` kg), keeping manual tare entry (**Enter tare manually**) per box and optional `Net`-only entry when gross and tare are unmeasured. Keep `Lot No.` optional free text (never auto-numbered or used as a stock key; mixed-shade boxes may select `MULTI COLOUR` or a combined shade). Add an optional **`Grade`** (`A`, `B`, `C`, `PDI`, blank by default) on each packed box. Print no standalone "Packing list"; packing outputs the six-up A4 carton stickers and feeds the dispatch report.
 - **Packing repeats the batch (owner rule):** a new box starts with the cone count of the box before it, because one lot is packed the same way box after box; staff change the count only when it differs. The device also remembers the last **Tube tare** and **Box tare** picked and starts the next packing entry on them, so the same tube and cover are never re-picked for every batch; both remembered tares clear on account reset. **Save & print stickers** saves the entry and then always opens the **Print stickers** popup for the saved entry, because the owner decided printing waits for the party choice and never runs on its own.
 - **Carton stickers (six-up A4, Assumption):** print six plain ruled heavy-frame labels per A4 sheet containing: firm name and financial year, customer/party name (honoring the party's `print name on document` flag), `Carton No.` (with year context), `Lot No.`, `Gross Wt.`, `Tare Wt.`, and `Net Wt.` (in that order), `Denier` (fused denier plus quality name), `Sh.` (shade `code + name` pair), `Cones`, and the exact notice `Please do not mix this lot no. with any other lot no.`.
-- **Challans:** record the date (and stored `financialYear`), type, party, delivery location when supplied, and collapsible **Transport and references** fields (`Through` transporter party picker, `P/P / R.R / M.R. No.`, `L.R. No.`, vehicle, driver, e-way bill, `Broker` party picker, `Consignee / deliver at` second party picker and address, `Buyer's order number`, `Invoice number`, `HSN code`), remarks and measured item rows. Transporter and broker pickers filter Parties by `transporter` or `broker` role when any exist (otherwise falling back to all parties), selecting them tags the party accordingly, and choosing a Bill-to party with a `defaultBrokerId` pre-fills Broker when empty. Delivery rows select company-owned factory stock. A packed box goes out whole. Other measured stock may go out by weight. Job-worker, return and custom documents record details. Actual worker movements are recorded in Job work.
+- **Challans:** record the date (and stored `financialYear`), type, party, delivery location when supplied, and collapsible **Transport and references** fields (`Through` transporter party picker, `P/P / R.R / M.R. No.`, `L.R. No.`, vehicle, driver, e-way bill, `Broker` party picker, `Consignee / deliver at` second party picker and address, `Buyer's order number`, `Invoice number`, `HSN code`), remarks and measured item rows. Transporter and broker pickers filter Parties by `transporter` or `broker` role when any exist (otherwise falling back to all parties), selecting them tags the party accordingly, and choosing a Bill-to party with a `defaultBrokerId` pre-fills Broker when empty. Delivery rows select company-owned factory stock. A packed box goes out whole. Other measured stock may go out by weight. Return and custom documents record details.
 - **Picking packed boxes (owner rule):** a delivery challan offers **Pick packed boxes** beside **Add item**. One checklist lists every unused packed box in stock, leaving out boxes other challans already send and boxes this challan already holds. Confirmed ticks become one whole-box row each, in the same order as the checklist, and the challan's untouched starting row makes way for them. **Add item** stays for loose stock sent by weight.
 - **Saving and printing a challan (owner rule):** **Save & print** beside **Save challan** saves the challan and then prints the saved record with its issued number, Original and Duplicate, exactly as **Print** does from the register. The **Challan saved** notice also offers **Print** and **Copy link** for that saved challan, so neither needs a trip back to the register.
 - **Real challan layout and dispatch record (Assumptions):** print challans in the **C5 "Reference classic"** layout (two copies side-by-side on A5 landscape for `Original` and `Duplicate`, plus optional `Triplicate`) with exact line columns **`Sr.` | `Box No.` | `Cones` | `Gross Wt.` | `Tare Wt.` | `Net Wt.` | `Denier` | `Color` | `Lot No.`** and totals stack **`Total Box` | `Total Cones` | `Total Gross Wt.` | `Total Tare Wt.` | `Total Net Wt.`**, terms (`1. Please do not mix different lots.`, `2. Subject to Surat jurisdiction.`), firm `GSTIN` and `PAN No.`, repeated document identity on continuation pages, and the **QR code** of the challan's shared link (`shared_document_links`). Respect the per-party **`print name on document`** flag (`NAME JAYGA / NAME NAHI JAYGA`, default enabled) on printed challans and stickers (both Bill-to `party` and second `Consignee / Delivery At` parties). Use the **`Date- and party-wise sales challan report`** (grouped register layout showing `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, and `Grand Total`) as the primary internal dispatch record rather than a separate "Dispatch list".
-- **Numbering:** delivery, supplemental job-worker and return documents use their own series (`DC1`, `JWS1`, `RT1`). Custom documents use a staff-entered series (default `CH1`). Each firm and series uses continuous numbering by default; **Series settings** on `/challans` (`operation_series_settings`) lets `challans.manage` users opt any series into an annual **1 April financial-year reset** (`resetOnFinancialYear`). Continuous saves also advance that year's floor in `operation_sequences`, and opening an annual bucket skips already issued numbers in that financial year across active and soft-deleted challans so numbers never collide. The preview (`GET /api/challans/next-number` with `date`) updates for the selected date and series. Save assigns the final number. The supplemental job-worker series is separate from the Job work series. Each challan keeps its issued number and financial year (`FY YYYY-YY`) through edits, deletion and restoration.
+- **Numbering:** delivery, return and custom documents use their own series (`DC1`, `RT1`, `CH1`). Each firm and series uses continuous numbering by default; **Series settings** on `/challans` (`operation_series_settings`) lets `challans.manage` users opt any series into an annual **1 April financial-year reset** (`resetOnFinancialYear`). Continuous saves also advance that year's floor in `operation_sequences`, and opening an annual bucket skips already issued numbers in that financial year across active and soft-deleted challans so numbers never collide. The preview (`GET /api/challans/next-number` with `date`) updates for the selected date and series. Save assigns the final number. Each challan keeps its issued number and financial year (`FY YYYY-YY`) through edits, deletion and restoration.
 - **Printing:** every printed document is generated from a typed view model in the shared bundle and opens the host print dialog on web, desktop and Android, laid out for its paper (challan A5 landscape, stickers A4 portrait, report A4 landscape). Paper uses black ink only, with no background fills, and the trade's shapes: weights with three decimals, challan dates `dd-mm-yy`, report dates `dd-mm-yyyy`, box numbers without the stored `BOX-` prefix (`1596`), and the financial year from the document date (`FY 2026-27`; 1 April starts a new year).
-  - **Challans register:** **Print** creates or reuses the challan's shared link QR code and prints Original and Duplicate side by side on one A5 landscape sheet; **Print 3 copies** adds a Triplicate on its own sheet. **Copy link** and **Turn off link** manage the challan's active shared link. The masthead title follows the type (`Delivery Challan`, `Jobwork Delivery Challan`, `Return Challan`, or the custom heading). The firm block, party address, mobile and GSTIN come from Masters; a second consignee (`consigneePartyId` / `consigneeName` / `consigneeAddress`) takes precedence over Bill-to's delivery location when filled to print `Consignee / Delivery At`. `Through`, `P/P / R.R / M.R. No.`, `L.R. No.` and `Vehicle` always print (leaving blank lines for pen if unset); `Driver`, `E-way bill`, `HSN`, `Broker`, `Buyer's Order No.` and `Invoice No.` print when filled. The firm's own terms replace the two standard lines when set. `Total Box` counts each numbered box once and each row sent by weight by its bags. Rows fill each page by measured height and never split; continuation pages repeat the firm, party and number, the totals stack always covers the whole challan, and the page foot shows that page's boxes and net weight.
+  - **Challans register:** **Print** creates or reuses the challan's shared link QR code and prints Original and Duplicate side by side on one A5 landscape sheet; **Print 3 copies** adds a Triplicate on its own sheet. **Copy link** and **Turn off link** manage the challan's active shared link. The masthead title follows the type (`Delivery Challan`, `Return Challan`, or the custom heading). The firm block, party address, mobile and GSTIN come from Masters; a second consignee (`consigneePartyId` / `consigneeName` / `consigneeAddress`) takes precedence over Bill-to's delivery location when filled to print `Consignee / Delivery At`. `Through`, `P/P / R.R / M.R. No.`, `L.R. No.` and `Vehicle` always print (leaving blank lines for pen if unset); `Driver`, `E-way bill`, `HSN`, `Broker`, `Buyer's Order No.` and `Invoice No.` print when filled. The firm's own terms replace the two standard lines when set. `Total Box` counts each numbered box once and each row sent by weight by its bags. Rows fill each page by measured height and never split; continuation pages repeat the firm, party and number, the totals stack always covers the whole challan, and the page foot shows that page's boxes and net weight.
   - **Long challan text:** Long addresses, terms and remarks carry over to numbered continuation pages for each printed copy.
   - **Sales report:** **Sales report** on the Challans page prints every delivery challan matching the current search and date filter, oldest first, one block per challan with its box rows and a block total, then `Grand Total`. A long block can continue on the next page. The party line names the party when only one appears, otherwise `All parties`. The report is internal, so it always shows party names.
   - **Carton stickers:** **Stickers** on a Packing entry opens a popup whose **Party on stickers** field defaults to the entry's saved customer (falling back to the last picked party for that company in the session); then one sticker prints per packed box, rejects excluded, six to an A4 sheet in box order. Leaving the party empty, or choosing a party whose name must not go on documents, prints a blank party line.
@@ -744,13 +374,13 @@ flowchart TB
 
 ```mermaid
 flowchart TD
-  Source["Measured factory stock"] --> Pack["Pack boxes (optional Grade and Lot No.; tare = (cones × cone) + cover)"]
+  Pack["Pack boxes directly (optional Grade and Lot No.; tare = (cones × cone) + cover)"]
   Pack --> Good["Packed stock + six-up A4 Carton stickers (with FY and do-not-mix line)"]
   Pack --> Reject["Reject stock"]
   Good --> Dispatch["C5 two-up A5 Delivery challan (broker, Through, P/P, LR, vehicle, e-way, PO, Consignee, QR, FY)"]
   Source --> DispatchKg["Delivery challan issues measured kilograms"]
   Dispatch --> Report["Date- and party-wise sales challan report (dispatch record)"]
-  Other["Outbound return, PVC return or custom document"] --> Record["Record details"]
+  Other["Outbound return or custom document"] --> Record["Record details"]
   Quality["Denier / quality, then shade and lab-dip reference"] --> Recipe["Versioned Color book recipe"]
   Doses["Doses typed in % on weight or g per kg"] -->|"Stored as g per kg"| Recipe
   Edit["Edit, delete or restore"] --> Verify["Check stock and related records"]
@@ -778,24 +408,20 @@ flowchart LR
 
 Search is one field over every workspace, with the same words and results on phone and wide layouts. Every result opens the record's own page, and a chip narrows the same words to one workspace.
 
-- **Searched:** orders, raw receipts, job-work sends, worker arrivals, packing entries, challans, color recipes, masters and this device's settings; quick actions are offered before anything is typed.
-- **Words matched, in any order and any case:** an order's number (with or without `ORD-` and its spacing), party, party reference, notes, and line denier or shade; a raw receipt's supplier challan, lot, supplier, owner, denier and notes; a send's number (with or without its dashes), worker, lot, owner and remarks; an arrival's worker, challan, notes, returned lots and deniers and its send numbers; a packing entry's lot, customer, financial year, shade, denier, remarks and box number; a challan's number, series (with or without its dashes) and financial year, party, delivery location, second consignee, through transporter, P/P / R.R / M.R. no., L.R. no., broker, buyer's order no., invoice no., custom heading, vehicle, driver, e-way bill, HSN, remarks, and row box number, lot, denier and shade; a color recipe's shade name, shade code, party, quality, yarn type, lab-dip reference, bath settings, steps and dye or chemical names; a master's name and a color's code; a setting's name and section.
-- **Each result line:** the record's name, one muted line of key facts including the date, and a badge where it helps (a status, a box count or an ingredient count). A packing entry or challan opens that entry's page, a color recipe opens its shade with the recipe, a master opens its form, and an order or raw receipt opens its detail.
-- **Work permissions decide what can appear:** orders need View orders or Manage orders; raw receipts need View stock or Manage receipts; packing needs View stock or Manage packing; challans need View stock or Manage challans; masters and color recipes need View stock or Manage masters; job-work sends and worker arrivals need View stock, Manage job work or Settle or reopen worker responsibility. A workspace without a permitted record is not offered.
+- **Searched:** orders, packing entries, challans, color recipes, masters and this device's settings; quick actions are offered before anything is typed.
+- **Words matched, in any order and any case:** an order's number (with or without `ORD-` and its spacing), party, party reference, notes, and line denier or shade; a packing entry's lot, customer, financial year, shade, denier, remarks and box number; a challan's number, series (with or without its dashes) and financial year, party, delivery location, second consignee, through transporter, P/P / R.R / M.R. no., L.R. no., broker, buyer's order no., invoice no., custom heading, vehicle, driver, e-way bill, HSN, remarks, and row box number, lot, denier and shade; a color recipe's shade name, shade code, party, quality, yarn type, lab-dip reference, bath settings, steps and dye or chemical names; a master's name and a color's code; a setting's name and section.
+- **Each result line:** the record's name, one muted line of key facts including the date, and a badge where it helps (a status, a box count or an ingredient count). A packing entry or challan opens that entry's page, a color recipe opens its shade with the recipe, a master opens its form, and an order opens its detail.
+- **Work permissions decide what can appear:** orders need View orders or Manage orders; packing needs View stock or Manage packing; challans need View stock or Manage challans; masters and color recipes need View stock or Manage masters. A workspace without a permitted record is not offered.
 - **Range:** results stay inside the active company, newest first, and stop at six per workspace (eight for masters and color recipes). Settings are read on the device without asking the server.
 
 ```mermaid
 flowchart TD
   Query["Typed words and the chosen chip"] --> Gate{"Work permission"}
   Gate -->|"View or Manage orders"| Orders["Orders"]
-  Gate -->|"View stock or Manage receipts"| Receipts["Raw receipts"]
-  Gate -->|"View stock, Manage job work or Settle"| Work["Job-work sends and worker arrivals"]
   Gate -->|"View stock or Manage packing"| Packing["Packing entries"]
   Gate -->|"View stock or Manage challans"| Challans["Challans"]
   Gate -->|"View stock or Manage masters"| Masters["Masters and color recipes"]
   Orders --> Page["Opens on its own page"]
-  Receipts --> Page
-  Work --> Page
   Packing --> Page
   Challans --> Page
   Masters --> Page
@@ -807,7 +433,7 @@ flowchart TD
 - **Fields:** name, mobile number, and username (email optional). Mobile, username, and supplied email are each unique to one account. Normalize identifiers before checks and lookup; prevent cross-field ambiguity.
 - **Role selection:** one reusable work role per staff member; pick an existing role, create and configure one, or select **All work permissions**.
 - **Authority boundary:** **All work permissions** grants business work only; account and security administration stays owner-only. The old Admin and Packer model is unreviewed and does not define rebuild roles.
-- **Current work-permission catalog:** `View stock`, `Manage receipts`, `View orders`, `Manage orders` (**Add and edit orders**), `Manage job work`, `Settle or reopen worker responsibility`, `Manage masters`, `Manage packing`, `Manage challans`, `Restore history`, `Manage PVC tubes`. Managing a workflow includes viewing it. Assigned roles can read reference choices needed by their forms; an empty or missing role grants no business access. Restoring a record also requires manage permission for its owning workflow. **All work permissions** selects every current work permission and never account and security administration.
+- **Current work-permission catalog:** `View stock`, `View orders`, `Manage orders` (**Add and edit orders**), `Manage masters`, `Manage packing`, `Manage challans`, `Restore history`. Managing a workflow includes viewing it. Assigned roles can read reference choices needed by their forms; an empty or missing role grants no business access. Restoring a record also requires manage permission for its owning workflow. **All work permissions** selects every current work permission and never account and security administration.
 - **Live enforcement:** role assignments and edits apply immediately on the server without signing staff out. Writes recheck current account, session, role version, and required actions inside their transaction. Clients refresh changed access and clear affected caches; stale UI cannot authorize writes. Viewers see details read-only; inline reference creation requires **Manage masters**.
 - **Open:** final role names and screen and action permissions with remaining workflows, changed or reassigned identifiers, and initial owner enrollment.
 
@@ -823,7 +449,7 @@ flowchart TB
   All --> Staff
   Owner --> Security["Work roles never grant account and security administration; separate Telegram delegation applies"]
   Staff -.-> Detail["Open: exact work permissions, with each screen"]
-  Staff --> Work["Stock view; receipts; order view and manage; job work; settle and reopen responsibility; masters; packing; challans; PVC tubes; history restore"]
+  Staff --> Work["Stock view; order view and manage; masters; packing; challans; history restore"]
   Work --> Guard["Server rechecks live role and action; missing role grants no business access"]
   Owner --> Edit["Role edits update work access without signing staff out"]
   Work --> UI["View-only details; mutations and reference creation follow assigned actions"]
@@ -959,22 +585,22 @@ flowchart TB
 
 Send any slash command alone for its field guide. `USER` accepts username, mobile, email, or account ID; roles accept name or ID. Separate fields with `|` (escape literal pipe as `\|`). Normalization matches the app; `-` omits or removes optional email.
 
-| Job                                                   | Command format                                                                                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Menu, availability, and identity                      | `/help`, `/start`, `/status`, `/whoami`                                                                           |
-| Find staff                                            | `/staff` or `/staff USER`                                                                                         |
-| Create staff                                          | `/add_staff Name \| username \| mobile \| email or - \| role`                                                     |
-| Edit staff                                            | `/edit_staff USER \| name=Name \| username=Username \| mobile=Mobile \| email=- \| role=Role` (changes only)      |
-| Assign a role                                         | `/assign_role USER \| Role`                                                                                       |
-| Disable, reactivate, or reset                         | `/disable_staff USER`, `/enable_staff USER`, `/reset_staff USER` (reset keeps account status)                     |
-| Devices                                               | `/devices USER`, `/revoke_device USER \| Device ID` (interactive selection also available)                        |
-| Reusable roles                                        | `/roles`, `/add_role Name \| all`, `/edit_role Role \| name=New name \| permissions=view,receipts` (changes only) |
-| Staff codes                                           | `/codes`, `/code USER` (request and device and original expiry; never owner credentials)                          |
-| Diagnostics and audit                                 | `/logs` (sanitized failures); `/events` (successful management changes)                                           |
-| Bot administrators (primary owner only)               | `/admins`, `/allow NUMERIC_ID`, `/remove_admin NUMERIC_ID` (replying `/allow` to a group message picks their ID)  |
-| Owner setup and recovery (private primary-owner chat) | `/setup MOBILE`, `/recover`, `/status` (**Current code** inventory; does not settle open owner primary login)     |
+| Job                                                   | Command format                                                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Menu, availability, and identity                      | `/help`, `/start`, `/status`, `/whoami`                                                                          |
+| Find staff                                            | `/staff` or `/staff USER`                                                                                        |
+| Create staff                                          | `/add_staff Name \| username \| mobile \| email or - \| role`                                                    |
+| Edit staff                                            | `/edit_staff USER \| name=Name \| username=Username \| mobile=Mobile \| email=- \| role=Role` (changes only)     |
+| Assign a role                                         | `/assign_role USER \| Role`                                                                                      |
+| Disable, reactivate, or reset                         | `/disable_staff USER`, `/enable_staff USER`, `/reset_staff USER` (reset keeps account status)                    |
+| Devices                                               | `/devices USER`, `/revoke_device USER \| Device ID` (interactive selection also available)                       |
+| Reusable roles                                        | `/roles`, `/add_role Name \| all`, `/edit_role Role \| name=New name \| permissions=view,orders` (changes only)  |
+| Staff codes                                           | `/codes`, `/code USER` (request and device and original expiry; never owner credentials)                         |
+| Diagnostics and audit                                 | `/logs` (sanitized failures); `/events` (successful management changes)                                          |
+| Bot administrators (primary owner only)               | `/admins`, `/allow NUMERIC_ID`, `/remove_admin NUMERIC_ID` (replying `/allow` to a group message picks their ID) |
+| Owner setup and recovery (private primary-owner chat) | `/setup MOBILE`, `/recover`, `/status` (**Current code** inventory; does not settle open owner primary login)    |
 
-Role permission aliases: `view` (stock viewing), `orders_view` (order viewing), `orders` (order management), `receipts` (receipt management), `jobwork` (job-work management), `settle` (settling or reopening worker responsibility), `masters` (masters management), `packing` (packing management), `challans` (challan management), `restore` (history restore), `pvc` (PVC-tube management). `all` selects every work permission; `none` grants none; neither grants account and security administration. Role edits affect every assigned staff member. Inline buttons cover navigation, selection, activation, reset, revocation, permission edits, confirm or cancel, refresh, and paging; text commands handle field entry with no extra bot framework.
+Role permission aliases: `view` (stock viewing), `orders_view` (order viewing), `orders` (order management), `masters` (masters management), `packing` (packing management), `challans` (challan management), `restore` (history restore). `all` selects every work permission; `none` grants none; neither grants account and security administration. Role edits affect every assigned staff member. Inline buttons cover navigation, selection, activation, reset, revocation, permission edits, confirm or cancel, refresh, and paging; text commands handle field entry with no extra bot framework.
 
 ```mermaid
 flowchart TB
@@ -990,21 +616,21 @@ flowchart TB
 
 ### Shared documents
 
-Owner decisions: challans (job-work sends and operation challans) are shared for now (other documents may follow later), live challan data, links work until revoked, and link holders see exactly what the printed challan shows.
+Owner decisions: challans are shared for now (other documents may follow later), live challan data, links work until revoked, and link holders see exactly what the printed challan shows.
 
 #### What is shared
 
-- **Documents:** job-work send challans (`job_sends`) and saved operation challans (`operation_records` with `kind = "challan"`, covering Delivery, Job-work send, Return and Custom series). Excel and other documents stay **Open** in [backlog.md](backlog.md#open-decisions).
-- **Content:** exactly the printed challan, built by the same shared layout (`jobChallanHtml` for job-work sends, `deliveryChallanHtml` two-up A5 landscape for operation challans). When an operation challan's Bill-to or Consignee party has `printNameOnDocument` turned off, the app Worker removes that hidden party name (and hidden Bill-to contact lines) before answering. Nothing beyond the paper copy is exposed: no prices, internal edit reasons, internal database IDs, stock lineage or job-work progress.
+- **Documents:** saved operation challans (`operation_records` with `kind = "challan"`, covering Delivery, Return and Custom series). Excel and other documents stay **Open** in [backlog.md](backlog.md#open-decisions).
+- **Content:** exactly the printed challan, built by the same shared layout (`deliveryChallanHtml` two-up A5 landscape for operation challans). When an operation challan's Bill-to or Consignee party has `printNameOnDocument` turned off, the app Worker removes that hidden party name (and hidden Bill-to contact lines) before answering. Nothing beyond the paper copy is exposed: no prices, internal edit reasons, internal database IDs or stock lineage.
 - **Live data:** the link always shows the challan as it is now. Amendments appear on the next open. A cancelled or deleted challan shows "This challan is no longer available" and nothing else.
-- **Layout choice:** for job-work sends, the link holder can switch between the summary and per-batch row layouts (`Summary | Per batch`) and A5 or A4 paper size; for operation challans, the viewer shows the fixed two-up A5 landscape paper alongside the phone Details view and Zoom controls.
+- **Layout choice:** for operation challans, the viewer shows the fixed two-up A5 landscape paper alongside the phone Details view and Zoom controls.
 
 #### Links and QR codes
 
 - **One active link per challan.** It is made the first time staff print the challan or press **Copy link**, and is reused after that.
-- **Printed QR:** every printed job-work send challan and operation challan carries a QR code of its link. If the link cannot be made (for example, the connection drops), the challan still prints without a QR code and a toast explains why.
+- **Printed QR:** every printed challan carries a QR code of its link. If the link cannot be made (for example, the connection drops), the challan still prints without a QR code and a toast explains why.
 - **Lifetime:** a link works until it is turned off. There is no expiry date, so old paper copies keep working.
-- **Turn off and replace:** staff with `job_work.manage` (for job-work sends) or `challans.manage` (for operation challans) can turn a link off. The old link and its printed QR stop working at once; the next print or **Copy link** makes a new link.
+- **Turn off and replace:** staff with `challans.manage` can turn a link off. The old link and its printed QR stop working at once; the next print or **Copy link** makes a new link.
 - **Forwarding:** anyone holding the link can open it. No customer sign-in.
 - **Link format:** `https://docs.katariasyntex.workers.dev/#` followed by a random code of at least 128 bits. The code sits after `#`, so browsers never send it to the server address, logs or other sites.
 
@@ -1026,7 +652,7 @@ flowchart TB
   Docs -->|"Private service binding"| App["App Worker checks link code"]
   App --> Live["Live printed-challan fields"]
   App --> Gone["Not available: unknown, turned off, cancelled or deleted"]
-  Live --> View["View, switch layout, print or save as PDF"]
+  Live --> View["View, zoom, print or save as PDF"]
 ```
 
 ```mermaid
@@ -1039,7 +665,7 @@ flowchart LR
 ### Desktop: WhatsApp sharing
 
 - **Scope:** Desktop wide layouts only (Electron on Windows, macOS and Linux), by the owner's decision. Web, Android, and desktop windows narrowed to phone layout (where work tabs do not exist) show no **Share on WhatsApp** action and never show a WhatsApp tab. Pages ask the platform adapter for the capability and never detect the shell.
-- **Dedicated work tab:** **Share on WhatsApp** beside **Print challan** on a job-work send turns that challan into an A5 PDF and opens or selects a single dedicated **WhatsApp** tab in the main Electron window's work-tab strip, keeping the originating work tab intact. Later shares reuse that same WhatsApp tab without creating duplicates. An explicit share opens the WhatsApp tab even when the `+` picker is disabled at its width limit; WhatsApp never appears in the `+` picker. The tab supports regular switching, closing, and reordering in the strip; switching to another tab (or opening Settings, Search, or an app menu or dialog) leaves the WhatsApp sessions and queued files waiting until staff return. Its in-tab toolbar below the tab strip holds the saved-account switcher pill (with an active-account status indicator), a waiting-challan indicator when files wait on another account, and **Reload** (presentation in [design.md](design.md#whatsapp-tab)). While WhatsApp has focus, `Ctrl/Cmd K` (search) and `Ctrl/Cmd ,` (Settings) forward to the business app while WhatsApp keeps `Ctrl/Cmd B` for bold text.
+- **Dedicated work tab:** **Share on WhatsApp** beside **Print challan** on a saved challan turns it into an A5 PDF and opens or selects a single dedicated **WhatsApp** tab in the main Electron window's work-tab strip, keeping the originating work tab intact. Later shares reuse that same WhatsApp tab without creating duplicates. An explicit share opens the WhatsApp tab even when the `+` picker is disabled at its width limit; WhatsApp never appears in the `+` picker. The tab supports regular switching, closing, and reordering in the strip; switching to another tab (or opening Settings, Search, or an app menu or dialog) leaves the WhatsApp sessions and queued files waiting until staff return. Its in-tab toolbar below the tab strip holds the saved-account switcher pill (with an active-account status indicator), a waiting-challan indicator when files wait on another account, and **Reload** (presentation in [design.md](design.md#whatsapp-tab)). While WhatsApp has focus, `Ctrl/Cmd K` (search) and `Ctrl/Cmd ,` (Settings) forward to the business app while WhatsApp keeps `Ctrl/Cmd B` for bold text.
 - **Waiting, cancelled, and superseded shares:** if a confirmation dialog or a pending or uncertain save is open when PDF preparation finishes, the WhatsApp tab is added in the background without stealing focus or leaving the current page, and the notice tells staff to switch to the WhatsApp tab when ready. If a newer share starts before an earlier one finishes, or if the workspace resets during preparation (sign-out, account, firm, permission, or form-factor change), the earlier share is cancelled cleanly: its temporary files are discarded, tabs in the newer workspace stay untouched, and its loading notice dismisses quietly with no stale error. If preparation fails in the active workspace, staff stay on the originating tab with an error notice.
 - **Manual sending:** inside the WhatsApp tab, staff pick a chat as they normally would in WhatsApp Web, then press the floating **Attach PDF** control. WhatsApp opens its own preview; staff add a caption and press Send themselves. The app never presses Send, never picks a chat, and never messages anyone; each attach starts from a staff click.
 - **How attaching works:** the app repeats the staff steps inside WhatsApp (**Attach**, then **Document**) and hands the PDF to the file picker WhatsApp opens, so no system file dialog appears. It hands files only to a picker that accepts PDFs, and stops if the open chat changes or the WhatsApp view moves during the handoff. If that path fails, dropping the file onto the chat is the backup. Everything the app knows about WhatsApp's page lives in `electron/whatsapp/whatsapp-dom.ts`, matched by icon names first so it works in any WhatsApp language.
@@ -1052,7 +678,7 @@ flowchart LR
   - **Waiting files per account:** prepared challan PDFs stay bound to the account that was active when sharing started. Switching to another saved account hides the attach card and shows a waiting indicator in the toolbar (with a **Switch** button) plus a **Waiting** badge on that account in the menu; returning to the bound account restores the attach card once signed in. Forgetting or removing the account that owns waiting files (or an in-progress share for it) cancels and discards those files.
   - **Busy guard:** switching, adding, reloading, forgetting, or removing an account waits while an attach or sign-out clear is running.
 - **Files:** PDF only for now. One share holds at most 10 files of at most 20 MB each. The app makes the files itself from its own challan layout; the business screens never hand over file paths.
-- **Cleanup:** files sit in a private temporary folder for each share, with readable names such as `Challan JW1-12.pdf`. Switching away to another work tab or another saved WhatsApp account keeps waiting files intact (bound to their original account). Files are deleted 10 minutes after attaching (WhatsApp may still be reading them while it uploads), when staff dismiss the files, when a new share replaces them, when the bound account is forgotten or removed, when the WhatsApp tab closes, when the workspace resets (reload, sign-out, account, firm, permission, or form-factor change), when the app quits, and at the next app start.
+- **Cleanup:** files sit in a private temporary folder for each share, with readable names such as `Challan DC1-12.pdf`. Switching away to another work tab or another saved WhatsApp account keeps waiting files intact (bound to their original account). Files are deleted 10 minutes after attaching (WhatsApp may still be reading them while it uploads), when staff dismiss the files, when a new share replaces them, when the bound account is forgotten or removed, when the WhatsApp tab closes, when the workspace resets (reload, sign-out, account, firm, permission, or form-factor change), when the app quits, and at the next app start.
 - **When attaching fails:** with no chat open, the control says **Open a chat first**. If WhatsApp already shows a preview, the control asks staff to send or close it first. If WhatsApp does not accept the file, the control says so and offers **Show file** so staff can drag it in by hand.
 - **Links and downloads in WhatsApp:** only WhatsApp's own pages open inside the tab; other links open in the default browser. Downloads offer the normal save dialog in the Downloads folder.
 - **WhatsApp logo on the tab:** the **WhatsApp** tab shows WhatsApp's own current logo, taken from WhatsApp itself so it stays right when WhatsApp changes it (presentation in [design.md](design.md#whatsapp-tab)).
@@ -1076,7 +702,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  Challan["Job-work send: Share on WhatsApp (Desktop wide layout only)"] --> Make["App makes the challan PDF bound to the active WhatsApp account"]
+  Challan["Saved challan: Share on WhatsApp (Desktop wide layout only)"] --> Make["App makes the challan PDF bound to the active WhatsApp account"]
   Make --> Outcome{"When PDF preparation finishes"}
   Outcome -->|Superseded, workspace reset or bound account cleared| Cancel["Discard files, dismiss loading notice quietly and leave tabs unchanged"]
   Outcome -->|Dialog or pending save open| Wait["Add WhatsApp tab in background without stealing focus; notify staff to switch when ready"]
@@ -1166,7 +792,7 @@ flowchart LR
 ### Discussion coverage
 
 - **Confirmed so far:** topics and maps above, including numerical OTP limits and the bounded current-code inventory.
-- **Open:** screen inventory, receipts, stock identities and units, job-work exceptions, in-house operations, packing, dispatch, and returns, masters, reports, and printing, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
+- **Open:** screen inventory, stock identities and units, packing, dispatch, masters, reports, and printing, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
 - **Deferred:** email and SMS delivery, shared-document details, monetary features (unless later requested), and parked processing exceptions. Business progress never finalizes unresolved owner-security decisions.
 
 ## Unreviewed implementation inventory
@@ -1183,27 +809,26 @@ These sections keep the earlier specification and implementation inventory for r
 
 #### Overview
 
-- Hosting, shells, scope, and flexible processing are governed by [App structure and hosting](#app-structure-and-hosting), [Business scope and firms](#business-scope-and-firms), and [Flexible stock and processing](#flexible-stock-and-processing).
-- Real-practice business profile: textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`) traded and dyed through job work; English UI with Hindi/Devanagari colour aliases where needed; fresh start with explicit Opening stock support rather than fake opening challans; retain years of stock entries, transactions, and lineage in one database.
+- Hosting, shells and scope are governed by [App structure and hosting](#app-structure-and-hosting) and [Business scope and firms](#business-scope-and-firms).
+- Real-practice business profile: textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`) traded and dyed; English UI with Hindi/Devanagari colour aliases where needed; retain years of records, transactions, and lineage in one database.
 
 #### Navigation
 
 - General: Home and Settings. Connected devices and Recycle bin sit in the sidebar's Manage group after Masters, in the wide sidebar and the phone drawer alike; Recycle bin appears for users with restore permission. Settings holds only its own sections and never links to them.
-- Operations: Raw material, Orders, Process board, Job work (Sent `/job-work`, Received `/job-work/received`, Color program `/job-work/color-program`, Reconciliation `/job-work/reconciliation`), In-house dyeing, Packing (`/packing`, outputting six-up carton stickers rather than a separate Packing list), Challans (`/challans`), Color recipes (`/color-recipes`), PVC tubes (`/pvc-tubes`), and Reports (including the Date- and party-wise sales challan report as the dispatch record, Monthly worker reconciliation, and Monthly shortage & stock check).
+- Operations: Orders, Process board, Packing (`/packing`, outputting six-up carton stickers rather than a separate Packing list), Challans (`/challans`), Color recipes (`/color-recipes`), and Reports (including the Date- and party-wise sales challan report as the dispatch record).
 - Focused registers with a Board start on List and remember the last choice for each register on this device. A view specified in a link takes precedence.
-- Masters: Companies, Parties, Color book, Denier/quality list, Tare items (plus PVC tube items).
+- Masters: Companies, Parties, Color book, Denier/quality list, Tare items.
 - Searchable master pickers filter as you type and offer a named **+ Add** (name only, rest filled in Masters); typing alone never creates a record. Exception: Owner accepts existing companies and parties only. Presentation: [design.md](design.md) Section 4. Screen order and gaps: [backlog.md](backlog.md).
 
 ```mermaid
 flowchart LR
-  Sidebar --> JobWork["Job work"]
-  JobWork --> Sent["Sent (default)"]
-  JobWork --> Received
-  JobWork --> ColorProgram["Color program"]
-  JobWork --> Reconciliation["Reconciliation"]
+  Sidebar --> Home["Home and process board"]
+  Sidebar --> Orders
   Sidebar --> Packing["Packing and stickers"]
   Sidebar --> Challans
-  Sidebar --> Reports["Dispatch, Reconciliation and Shortage reports"]
+  Sidebar --> Recipes["Color recipes"]
+  Sidebar --> Masters
+  Sidebar --> Reports["Dispatch report"]
   Sidebar --> Settings
   Sidebar --> Devices["Connected devices"]
   Sidebar --> Bin["Recycle bin (with restore permission)"]
@@ -1213,7 +838,7 @@ flowchart LR
 
 - Confirmed no-change save rule: [Masters and change history](#masters-and-change-history).
 - `/masters` manages Companies, Parties, Color book, Denier/quality, and Tare items with search, alphabetical sort, auto-loading on scroll, create and edit, trim/case-folded duplicate protection, and retained version history with restore.
-- Company details: name, address, GSTIN, PAN, mobile, terms, and active document/invoice series with optional 1 April financial-year reset (`resetOnFinancialYear`).
+- Company details: name, address, multiple phone numbers (`phones`), email, website, GST number (`gstin`), PAN number (`pan`), terms, and active document/invoice series with optional 1 April financial-year reset (`resetOnFinancialYear`). Legacy `mobile` stays as the first phone number.
 - Party details: `shortCode` (used on reports), tags (`supplier`, `customer`, `job worker`, `broker`), `city`, `state`, `printNameOnDocument` (`NAME JAYGA / NAME NAHI JAYGA`, default true), optional default broker, delivery locations (one default when any exist), transporter attributes (`bookingStation`, `godownAddress`, `distanceKm`), and optional job-worker short code, capacity (`cones`), and alert days. Built-in `In-house` keeps its fixed name, identity and job-worker tag.
 - Denier/quality: fused display name (`300 LICHI`, `2/40 SPUN`) plus structured `family` (`filament_dty`, `spun`, `jari`, `other`), `denierOrCount`, optional `ply` (`2/40`, `40/1`, `3/20`, omitted for filament deniers), `qualityName`, `hsnCode` (`54023300`, `55092100`, `998821`, etc.), `tubeColor` (nose colour ring/dot), and normalized search aliases (`2/40`, `2-40`, `40/1`, `40s`, `300D LICHI`).
 - Color book: three shade systems (`RAJ card`, `block code`, `customer_name` / `lab_dip`), storing `code` and `name` separately while displaying and searching the pair together (`1152 COFFEE`, `OFF WHITE -8012`, `SRE-101`), optional RAJ base and depth/tone (`LL`, `L`, base, `D`, `DD` alongside `isDark`), optional default quality (`defaultQualityId`), and spelling/Devanagari aliases (`लाल`, `MEHNDI`/`MEHANDI`). Names may repeat across parties; party is optional; each color holds multiple recipes headed by `Quality + Shade` with optional `labDipRef`, defaulting recipe entry to `% on weight` (`% o.w.f.`, 3 decimals) with a `g/kg` toggle, minutes, Celsius, and dye short-name aliases. Editing a recipe advances its version; restoring a color advances changed recipe versions instead of reusing old version numbers.
@@ -1234,58 +859,33 @@ flowchart LR
 - Confirmed no-change master-save rule: [Masters and change history](#masters-and-change-history).
 - Every change appends a version; snapshots and comparison evidence expire after a rolling 30 days and are permanently deleted. Expired versions are hidden from UI and API immediately even before physical cleanup; no archive retains expired baselines.
 - **History** shows who changed what and when with before-and-after comparison ([design.md](design.md) Section 4). Restoring requires current permissions and stock validation and creates a new higher version (version numbers never reset or reuse).
-- Expiry applies only to change snapshots, never to current records, stock entries, completed transactions, movement lineage, current recipes, or retained stock or responsibility evidence ([Physical stock checks and retained evidence](#physical-stock-checks-and-retained-evidence)).
-- Deleting soft-deletes to one cross-company **Recycle bin** (`deleted_at`). Every row names the company the record belonged to, and shared records such as color recipes show no company. Deleting a stock entry removes its stock; restoring returns it to its original company with its original number. Sequences and duplicate warnings ignore binned records. The bin is restore-only (no manual purge); ordinary binned records purge permanently after 30 days (evidence- or send-protected sources keep no purge date).
+- Expiry applies only to change snapshots, never to current records, stock entries, completed transactions, movement lineage, or current recipes.
+- Deleting soft-deletes to one cross-company **Recycle bin** (`deleted_at`). Every row names the company the record belonged to, and shared records such as color recipes show no company. Deleting a stock entry removes its stock; restoring returns it to its original company with its original number. Sequences and duplicate warnings ignore binned records. The bin is restore-only (no manual purge); ordinary binned records purge permanently after 30 days.
 - Data: `history(id, entity, record_id, version, data, user_id, at, kind)` (`create`, `edit`, `delete`, `restore`). Rollout and backfill gates live in [backlog.md](backlog.md) and [DEPLOY.md](../../DEPLOY.md).
 
 **Companies**
 
-- Per company (own legal firm): name, address, GSTIN, PAN, mobile, terms, document/invoice series, and stock (`+ Add company`, name only, from switcher). Two active own firms may bill concurrently from the same premises (`KATARIA SYNTEX` on `G-`, sister firm on `S-`). Job-work `(JOB)` and `-RETURN` flows are document series within a firm, never separate companies.
-- Shared across companies: parties, color book, tare items, denier/quality list, PVC-tube items, and dye aliases.
-- Data: `companies(id, name, address, gstin, pan, mobile, terms)`.
+- Per company (own legal firm): name, address, multiple phone numbers (`phones`), email, website, GST number (`gstin`), PAN number (`pan`), terms, document/invoice series, and stock (`+ Add company` from the switcher opens the full Company details form). Legacy `mobile` stays as the first phone number. Two active own firms may bill concurrently from the same premises (`KATARIA SYNTEX` on `G-`, sister firm on `S-`). Return and custom documents are series within a firm, never separate companies.
+- Shared across companies: parties, color book, tare items, denier/quality list, and dye aliases.
+- Data: `companies(id, name, address, phones, email, website, gstin, pan, mobile, terms)`.
 
 **Parties (one list)**
 
-- One list for suppliers, customers, brokers/agents, transport contractors, and job workers with preset (`supplier`, `customer`, `job worker`, `broker`, `transporter`) and custom tags; also auto-tagged on first purchase, delivery, or job-work send.
+- One list for suppliers, customers, brokers/agents, transport contractors, and job workers with preset (`supplier`, `customer`, `job worker`, `broker`, `transporter`) and custom tags; also auto-tagged on first purchase or delivery.
 - Fields: name, `shortCode`, tags, address, city, state, GSTIN, mobile, `printNameOnDocument` (`NAME JAYGA / NAME NAHI JAYGA`, default true), default broker; multiple delivery locations with one default; transporter booking station, godown address, and distance km; job-worker short code, dye-batch capacity (cones), and pending alert days; built-in `In-house` worker with its own capacity.
 - Data: `parties(id, name, short_code, tags, address, city, state, gstin, mobile, print_name_on_document, default_broker_id, booking_station, godown_address, distance_km)`, `locations(id, party_id, name, address, is_default)`, `job_workers(party_id, short_code, capacity_cones, alert_days)`.
 
 **Stock model**
 
 - Unit of stock is a batch: optional lot no, owner (one of our companies or any party), holder (our factory, job worker, or in transit), stage, denier/quality, color, cones, kg, parent links.
-- Supplier delivers; owner owns; holder stores or processes. Party-owned stock is job work only (processed and returned, never sold by us). **Change owner** records ownership transfer with history.
-- Filter by owner (one company, all companies, one party). Operations: opening stock, receive, send, return, process, split, merge, reject, adjust, change owner; each links parent to child for batch **History**.
+- Supplier delivers; owner owns; holder stores or processes. Party-owned stock is processed and returned, never sold by us. **Change owner** records ownership transfer with history.
+- Packing and challans link parent to child stock for batch **History**.
 - Data: `batches(id, lot_no, company_id, owner_id, holder_id, stage, denier, color_id, cones, kg)`, `movements(id, type, from_batch, to_batch, kg, cones, by, at)`, `links(parent_id, child_id, share)`.
 
 **Denier/quality list**
 
-- Managed list shared across companies (`300 LICHI`, `300 CATONIC`, `255 NEPS`, `2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`, `75/100/150` jari, plus `RETURN PVC` when needed), carrying fused `name`, `family`, `denierOrCount`, optional `ply`, `qualityName`, `hsnCode`, `tubeColor` (nose colour), and normalized search aliases. Reject canonical spelling duplicates (trim/case-folded, with `2-40` = `2/40` = `2x40`, `40s` = `40/1`, and `300D` = `300`).
+- Managed list shared across companies (`300 LICHI`, `300 CATONIC`, `255 NEPS`, `2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`, `75/100/150` jari), carrying fused `name`, `family`, `denierOrCount`, optional `ply`, `qualityName`, `hsnCode`, `tubeColor` (nose colour), and normalized search aliases. Reject canonical spelling duplicates (trim/case-folded, with `2-40` = `2/40` = `2x40`, `40s` = `40/1`, and `300D` = `300`).
 - Data: `qualities(id, name, family, denier_or_count, ply, quality_name, hsn_code, tube_color, aliases)`.
-
-**Raw material**
-
-- Measurement, weight-order, unweighed-arrival, and correction rules are governed by [Raw yarn, PVC cones and dyeing](#raw-yarn-pvc-cones-and-dyeing).
-- Color stays blank until dyeing unless pre-dyed/redye stock arrives; totals or stated `bags × each-bag weight` accepted on merchant deliveries without reweighing; optional mill `Cones` and `Boxes` counts and three linked purchase references (`DO No.`, godown challan no, supplier invoice no). Distinguish `Credit note with stock (sales return)` from account-only `without stock`, and use explicit **Opening stock** entries instead of `OPENING STOCK` challan text.
-- Duplicate supplier challan no for the same supplier warns `"already entered on <date>"` (trimmed, case-insensitive) without blocking save.
-- List and search show the active company's entries (date, sender or `Opening stock`, lot no, DO/challan/invoice references, net kg, `Credit note` badge, and owner when party-owned). **Stock by quality** groups remaining kg by quality and owner for physical check comparison and links into each receipt's **Stock** checks. Optional photo scan fills the form (see Scan challan).
-
-**Soft and sacks**
-
-- Raw and soft entry and PVC rules are governed by [Flexible stock and processing](#flexible-stock-and-processing) and [Raw yarn, PVC cones and dyeing](#raw-yarn-pvc-cones-and-dyeing).
-- One raw cone may become 2–4 soft cones (raw counts never reconcile to later counts); process a full raw lot together when possible (split and merge available); soft yarn in sacks (`bori`/`bag`) records sack count and kg.
-
-**Job-work implementation inventory**
-
-- Confirmed worker-return and stock-check rules live in [Worker-return balances](#worker-return-balances) and [Physical stock checks and retained evidence](#physical-stock-checks-and-retained-evidence).
-- **Current code:** company-scoped `JW1-<integer>` numbering (at most 16 characters), committing number, source allocation, issued snapshot, optional `allowanceKg`, optional **Color program** entries (`plannedKg`, delivery party, broker), and history atomically (exact retries return the same send); **Quality balance** ledger per worker and quality (`Opening + Out − Returned = Closing`); monthly **Reconciliation** (`/job-work/reconciliation`, comparison API `PUT /api/job-work/reconciliation/statement`) with dyer comparison, the A4 reconciliation report and CSV export (`job-work-reconciliation-…`); worker arrival optional `Quality check (QC)` disclosure defaulting to `Not recorded` plus worker challan and invoice numbers. Print output provides A5 Original and Duplicate copies via the host dialog (whole-send weights, optional allowance and planned groups, firm and worker references, terms, receiver signature; physical printing user-verified pending). **Change history** in a send's More menu lists its saved versions newest first, each with one row for every changed fact. Final numbering, statutory copies, and wider processing gaps live in [backlog.md](backlog.md).
-
-**In-house dyeing**
-
-- Same flow as a job worker using `In-house`, picking a Quality+Shade color-book recipe scaled from `% o.w.f.` (or `g/kg`) to batch kg; no challan needed.
-
-**Final coning**
-
-- Physical context when rewinding dyed yarn onto paper tubes; optional QC disclosure defaults to `Not recorded`, with optional rejected count and reason (`color`, `damage`, `other`) kept separate for redyeing under [QC-failed yarn and redyeing](#qc-failed-yarn-and-redyeing).
 
 **Packing (packer screen)**
 
@@ -1294,15 +894,14 @@ flowchart LR
 - Data: `boxes(id, box_no, financial_year, company_id, batch_id, lot_no, grade, unit_kind, gross, tare, cones, net, packed_by, packed_at, challan_id, status)`.
 - See [Packing, challans and color recipes](#packing-challans-and-color-recipes) for the register behavior.
 
-**Tare items and PVC-tube ledger**
+**Tare items**
 
 - Tare items: `tube` (with `PVC` / `paper` material flag), `box` / `carton`, `bag` / `cover`; name and weight per piece (`0.08 kg` cone and variable ~`1.85 kg` carton/bag cover, kg default with grams switch and average-of-N helper). Last pick remembered per stage and denier; formula helper `(cones × tube wt) + cover wt` plus manual tare override allowed.
-- Separate PVC-tube stocked consumable ledger (`pvc_tube_items`, `pvc_tube_ledger`): supplier, tube size (`57x170`), pieces per bag (`350`), per-piece weight (`kg ÷ pieces`), outward/inward challans, configurable outward loss allowance (`2%` or `3%`), yearly opening balance, and `RETURN PVC` returns, tracked completely outside yarn weights.
 - Data: `tare_items(id, type, material, name, grams, active)`.
 
 **Challans**
 
-- Types: delivery (`DC`), supplemental job-worker (`JWS`), outbound return (`RT`, for goods returned to party, `RETURN PVC`, sample, or not-for-sale), and custom, each with heading text, series code, financial-year display (`FY YYYY-YY`), optional 1 April reset (`resetOnFinancialYear`), direction, item type (`yarn` or `other`), columns, stock effect, and copies. Firm name stays constant; heading shows the type; party name obeys `printNameOnDocument`. Worker returns back from a dyer arrive on the worker's own challan in Job work.
+- Types: delivery (`DC`), outbound return (`RT`, for goods returned to party, sample, or not-for-sale), and custom, each with heading text, series code, financial-year display (`FY YYYY-YY`), optional 1 April reset (`resetOnFinancialYear`), direction, item type (`yarn` or `other`), columns, stock effect, and copies. Firm name stays constant; heading shows the type; party name obeys `printNameOnDocument`.
 - Fields: date, number + FY, my company, Bill-to party, `Consignee / Delivery At`, `Broker`, `Through`, `P/P / R.R / M.R. No.`, `L.R. No.`, vehicle no, driver, `Buyer's Order No.`, optional Tally `Invoice No.` link, optional e-way bill no, optional HSN, non-tare deduction note, remarks, and QR code of the shared link.
 - C5 "Reference classic" print layout: two-up side-by-side A5 landscape (`Original` and `Duplicate`, plus optional `Triplicate`); columns left-to-right `Sr.`, `Box No.`, `Cones`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier`, `Color` (`code + name`), `Lot No.`; totals stack `Total Box`, `Total Cones`, `Total Gross Wt.`, `Total Tare Wt.`, `Total Net Wt.`; footer `GSTIN`, `PAN No.`, `Remarks`, terms, signatures, repeated identity and separate page totals on continuation pages.
 - Local deliveries and out-of-state dispatches attach the **Date- and party-wise sales challan report** as the internal dispatch record.
@@ -1312,7 +911,7 @@ flowchart LR
 **Orders and kanban**
 
 - Confirmed order entry, status lifecycle, and overview board behavior live in [Orders](#orders) and [Kanban, lists and orders](#kanban-lists-and-orders).
-- Unreviewed future and inventory items: on order create, check matching stock (soft available, worker processing needed, raw needed, party-owned yarn) and reserve chosen sources (never auto oldest-first); progress bar in kg; partial delivery (for example, 95 of 100 kg); cancel or edit releases reservations; unreviewed 7-column board (`raw/soft stock`, `sacks`, `at job worker`, `dyed`, `final coning`, `packed`, `delivered`) with reject-loop arrow and customizable columns; legacy `order_batches(order_id, batch_id, kg)`. Card fields remain **Open** in [backlog.md](backlog.md).
+- Unreviewed future and inventory items: on order create, check matching stock and reserve chosen sources (never auto oldest-first); progress bar in kg; partial delivery (for example, 95 of 100 kg); cancel or edit releases reservations; legacy `order_batches(order_id, batch_id, kg)`. Card fields remain **Open** in [backlog.md](backlog.md).
 
 **Color book (with recipes)**
 
@@ -1324,31 +923,19 @@ flowchart LR
 **Reports (Excel and PDF generated on device)**
 
 - **Date- and party-wise sales challan report (`SALES CHALLAN REPORT (DATE-PARTY WISE)`):** primary internal dispatch record (R3 Grouped register layout: `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, with `Grand Total`), plus `Date-Denier`, `Date-Party-Denier`, and `Date-Wise` groupings.
-- **Job work reconciliation:** per worker, month, and quality: opening weight, our challans out, worker challan and invoice refs, returned net kg by `code + name` shade, optional oil kg, `Gain yarn` kg, and closing balance (no rates).
-- **Color program:** planned kg per delivery party, shade, broker, and assigned dyer (`planned kg − delivered kg = pending kg`).
-- **PVC-tube supplier ledger:** per supplier outward, allowance (`2%`/`3%`), inward (`bags`, `pieces`, `kg`), and closing balance.
-- **Inward, Shortage and Stock reports:** date-party-denier wise inward and shortage summaries; yarn pending at job workers (sent + allowance − received, days waiting); weight gain and loss per worker; stock by stage and owner; order status.
 
 **Alerts**
 
-- Daily check triggers app badge and Telegram admin alert when yarn is pending past a worker's alert days or an order is due in `n` days.
-
-#### Monthly stock check
-
-- Confirmed check mechanics and retained evidence live in [Physical stock checks and retained evidence](#physical-stock-checks-and-retained-evidence). **Stock by quality** on Raw material groups expected remaining stock by quality and owner for physical count comparison and opens each receipt's **Stock** check; bulk shortage/surplus settlement vouchers (`GOODS SHORTAGE` / surplus) remain open in [backlog.md](backlog.md).
-
-**Scan challan (optional)**
-
-- Manual totals-only entry always works; photos are never required. Scan 1–2 photos to fill header and totals without hard-coding supplier layouts, fitting [AGENTS.md](../../AGENTS.md) Section 4.2 ($0 policy). Validate gross − tare = net and row sums against printed totals; show mismatches for correction without silently saving inferred totals; count multi-page running totals once. Provider and retention choices live in [backlog.md](backlog.md).
+- Daily check triggers app badge and Telegram admin alert when an order is due in `n` days.
 
 **Printing**
 
-- Challan on A5 landscape (two copies side-by-side Original and Duplicate, optional Triplicate); carton stickers six-up on A4 (S6 plain heavy-frame); sales challan and reconciliation reports on A4; PDF for everything.
+- Challan on A5 landscape (two copies side-by-side Original and Duplicate, optional Triplicate); carton stickers six-up on A4 (S6 plain heavy-frame); sales challan report on A4; PDF for everything.
 
 **Settings**
 
 - Routing and window and full-screen behavior: [Page workflows and small popups](#page-workflows-and-small-popups). Presentation: [design.md](design.md) Sections 3 and 4.
-- Account and app: theme, sign-in methods, connected devices, updates. Owner setup: staff accounts, roles, security, Telegram link. Business setup (challan types and series, FY reset flag, alert limits) follows granted business permissions; Tare items and Master pages link from Settings while keeping their own routes.
+- Account and app: theme, haptic feedback, sign-in methods, connected devices, updates. Owner setup: staff accounts, roles, security, Telegram link. Business setup (challan types and series, FY reset flag, alert limits) follows granted business permissions; Tare items and Master pages link from Settings while keeping their own routes.
 
 **Core**
 
@@ -1358,19 +945,15 @@ flowchart LR
 **Calculations**
 
 - `tare = (cones × tube wt) + cover wt` (supporting `(boxes × box wt)` and `(bags × bag wt)` when multiple covers apply); `net = gross − tare`; challan totals = sum of rows (never typed).
-- `gain/loss % = (kg back − kg sent) ÷ kg sent × 100`; `dye batches = cones sent ÷ worker capacity`; `pending days = today − send date`; `Color program pending = planned kg − delivered kg`; `PVC balance = opening kg + IN kg + returned kg − (OUT kg − allowance%)`.
 - Tare weights copy into each saved entry so editing a master never alters past entries.
 
 **Stage rules**
 
-- Raw and soft: kg only; cones not matched.
-- Job-work send and receive: governed by [Worker-return balances](#worker-return-balances) and Job-work implementation inventory.
-- Final coning: cone count flexible (higher, lower, or merged).
 - Packing: optional lot, optional Grade, color (`code + name`), denier, box no, gross, tare, net, cones recorded.
 
 **Lot numbers**
 
-- Optional free text typed by hand (blank by default; alphanumeric such as `G-1`, `AS1510`, or `0` allowed); never auto-numbered and never used as a stock identity key. Multiple shades may share one lot number. Merge asks keep main lot (default: bigger) or make new; top-ups keep main lot and record source without a cone-count threshold.
+- Optional free text typed by hand (blank by default; alphanumeric such as `G-1`, `AS1510`, or `0` allowed); never auto-numbered and never used as a stock identity key. Multiple shades may share one lot number.
 
 **Box numbers**
 
@@ -1378,29 +961,11 @@ flowchart LR
 
 **Challan numbers**
 
-- Continuous per company and series code (`DC1`, `JW1`, `JWS1`, `RT1`, `G-`, `S-`, or plain integers), at most 16 characters (`[A-Za-z0-9/-]`), with optional 1 April financial-year reset (`resetOnFinancialYear`) and financial-year label (`FY YYYY-YY`) displayed and printed alongside every number. Cancelled challans stay `cancelled`, reverse stock, and never reuse the number. Issued challans are locked (admin edits with a reason).
+- Continuous per company and series code (`DC1`, `RT1`, `CH1`, `G-`, `S-`, or plain integers), at most 16 characters (`[A-Za-z0-9/-]`), with optional 1 April financial-year reset (`resetOnFinancialYear`) and financial-year label (`FY YYYY-YY`) displayed and printed alongside every number. Cancelled challans stay `cancelled`, reverse stock, and never reuse the number. Issued challans are locked (admin edits with a reason).
 
 **Selling**
 
 - Delivery challan rows take packed boxes or measured kg from company-owned stock (never party-owned yarn). Stock drops when the challan is created; challan carries Bill-to party, `Consignee / Delivery At`, `Broker`, transport details (`Through`, `P/P / R.R / M.R. No.`, `L.R. No.`, vehicle, driver, e-way bill), optional Tally `Invoice No.` back-reference, and respects `printNameOnDocument`. Internal dispatch is recorded by the Date- and party-wise sales challan report.
-
-**Job workers**
-
-- Balance, cone, matching, partial and complete return, send allowance, monthly reconciliation, gain yarn, optional QC, and return-weight basis rules are governed by [Worker-return balances](#worker-return-balances) (worker-wide tube-inclusion `kg basis` is superseded).
-- Unreviewed inventory items: worker short code (2–4 letters), per-worker capacity (cones per dye batch) and pending alert days; warn on sends not a multiple of capacity and suggest top-ups from soft or reject cones; flag (don't block) return color differing from plan; built-in `In-house` worker needs no challan.
-
-**Weight changes (normal, not errors)**
-
-- Oil and dyeing moisture normally raise yarn weight (`Gain yarn`), while normal processing losses occur within tolerance. Monthly dyer reconciliation and gain/loss reports show normal ranges and surface gain yarn and odd variances cleanly.
-
-**Merge and split**
-
-- Source-link and unweighed-mix rules are governed by [Flexible stock and processing](#flexible-stock-and-processing) (proportional source shares are superseded).
-- Unreviewed inventory items: split one batch into many (400 kg → 100 kg sent + 300 kg left); merge many into one (80 + 20 soft cones → 100); warn with confirmation when merging different color, shade, or denier or different supplier lots; source selection may skip earlier leftovers (never force oldest-first); tracing is per batch, not per cone.
-
-**Reject loop**
-
-- Confirmed QC and redye rules live in [QC-failed yarn and redyeing](#qc-failed-yarn-and-redyeing). Unreviewed inventory additions: group reject stock by denier keeping color and source links; flag dark colors so dark dye batches suggest matching-denier reject stock for dark or black orders.
 
 **Data limits**
 
@@ -1414,7 +979,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 - Internal stock SPA (`apps/app`) across three shells: web, Electron desktop, and Android WebView (contract: Section 5).
 - Backend: Hono on Cloudflare Workers + TiDB Cloud Starter (MySQL-compatible). Shared client core: `packages/app-core`.
-- Signed-in Home shows the company-wide process overview ([Kanban, lists and orders](#kanban-lists-and-orders)) from recorded orders, stock, job work, and returns; no invented metrics.
+- Signed-in Home shows the company-wide process overview ([Kanban, lists and orders](#kanban-lists-and-orders)) from recorded orders, packing and challans; no invented metrics.
 
 #### 2. Tech stack
 
@@ -1483,7 +1048,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 **Local UI demo**
 
 - Web command (`AGENTS.md` Section 3) opens the sample workspace on `localhost:1421` signed into a sample account.
-- Vite `demo` mode runs an in-memory API (`scripts/demo`) with fixtures (`scripts/demo/content`) supporting company switching, Masters editing and restore, receipts, history, recycle bin, and devices; restarting resets state. Device approval accepts only the sample request in `scripts/demo/content/records.ts`; security actions stay blocked.
+- Vite `demo` mode runs an in-memory API (`scripts/demo`) with fixtures (`scripts/demo/content`) supporting company switching, Masters editing and restore, orders, packing, challans, history, recycle bin, and devices; restarting resets state. Device approval accepts only the sample request in `scripts/demo/content/records.ts`; security actions stay blocked.
 - Loads no environment files, proxies no real server, fails unknown endpoints locally, and is rejected for production builds and previews.
 - Sign out ends the sample session in that browser, like a revoked real session. The sign-in screen offers **Open the sample workspace** to start a fresh one, because the demo has no accounts or sign-in codes.
 
@@ -1492,7 +1057,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 - `apps/android/android/` holds native Gradle and manifest configuration only, never UI. `cap sync` copies the built bundle and plugins; commands in [AGENTS.md](../../AGENTS.md) Sections 2.4 and 3. `build-web.ts` requires an HTTPS API origin.
 - `apps/android/android/app/build.gradle` derives `versionName` from `apps/app/package.json` and `versionCode = major*1000000 + minor*1000` (two parts, `minor < 1000`, result 1–2,100,000,000). ARM-only: `abiFilters 'armeabi-v7a', 'arm64-v8a'`.
 - `manifestPlaceholders.APP_HOST` (from `-PAPP_HOST`, default `localhost`) also sets the `buildConfigField` pinning installer downloads. Release artifact: `Kataria-Syntex-Biz-App-<version>.apk` at a versioned URL.
-- `AndroidManifest.xml` sets `allowBackup="false"` and requests `INTERNET`, `CAMERA` (QR and [weight scanning](#weight-scanning)), and `REQUEST_INSTALL_PACKAGES` (self-update). Sideloading may prompt an Android or Play Protect scan. Release signing: [DEPLOY.md](../../DEPLOY.md) Section 5.
+- `AndroidManifest.xml` sets `allowBackup="false"` and requests `INTERNET`, `CAMERA` (QR and [weight scanning](#weight-scanning)), `VIBRATE` ([haptic feedback](#haptic-feedback)), and `REQUEST_INSTALL_PACKAGES` (self-update). Sideloading may prompt an Android or Play Protect scan. Release signing: [DEPLOY.md](../../DEPLOY.md) Section 5.
 - Local Kotlin plugins: `InstallerPlugin.kt` (free-space check, size + SHA-256 check on download and install, copies into `PackageInstaller` session with no `FileProvider` URI grant), `DocumentPrintPlugin.kt` (Android print service via isolated WebView with scripts, network, and file access disabled, opening on the paper the document asks for: A5 or A4, portrait or landscape; shared adapter maps browser print dialog and Electron isolated print window to the same action and paper), and `PermissionsPlugin.kt` (camera and install-source checks, runtime request, and Android settings handoff; see [Android: device permissions](#android-device-permissions)).
 
 #### 5.3 Update mechanisms
@@ -1522,10 +1087,9 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 - `users` (mobile, username, and optional email, role, status, permission version; passwords removed), `work_roles`, `devices`, `sessions`, `staff_logins` (staff OTPs; [Authentication - staff OTPs](#authentication---staff-otps)), `qr_logins` (owner QR claims; Section 8), `owner_authenticators`, `telegram_admins`, `telegram_pending_actions`, `management_events`, `rate_limits`, `app_settings` (legacy public-registration table; public signup retired).
 - `companies`, `parties` (`tags` JSON array), `qualities`, `locations`, `job_workers` (built-in `In-house` seeded by migration), `colors` (current recipes as JSON; snapshots keep recipes present at that change), `dye_catalog`, `tare_items` (grams + active flag).
-- `batches` (source and returned stock: lot, owner, holder, stage, denier, cones, nullable kg, allocated kg, revision, quantity-review state; planned send groups do not create batches), `raw_entries`, `raw_stock_evidence`, `stock_operations`.
-- `job_sends`, `job_sequences` (`JW1`), `colour_program_entries`, `colour_program_deliveries`, `worker_quality_openings`, `worker_arrivals`, `worker_return_outputs`, `worker_return_sources`, `worker_send_balances`, `worker_return_evidence`, `worker_missing_cases`, `worker_responsibility_events`, `worker_monthly_hisab`, `worker_monthly_settlements`, `worker_monthly_settlement_events` ([Worker-return balances](#worker-return-balances)).
+- `batches` (stock: lot, owner, holder, stage, denier, cones, nullable kg, allocated kg, revision, quantity-review state), `stock_operations`.
 - `orders`, `order_lines`, `order_sequences` ([Orders](#orders); migration acceptance pending).
-- `operation_records`, `operation_batch_allocations`, `operation_sequences`, `operation_series_settings`, `packing_box_links` ([Packing, challans and color recipes](#packing-challans-and-color-recipes)), `pvc_tube_items`, `pvc_tube_ledger` ([Raw yarn, PVC cones and dyeing](#raw-yarn-pvc-cones-and-dyeing)), `shared_document_links` ([Shared documents](#shared-documents)).
+- `operation_records`, `operation_batch_allocations`, `operation_sequences`, `operation_series_settings`, `packing_box_links` ([Packing, challans and color recipes](#packing-challans-and-color-recipes)), `shared_document_links` ([Shared documents](#shared-documents)).
 - `history` (full after snapshot, nullable `before_data`, unique on entity, record, and version, indexed by expiry) and `history_version_counters` (durable numbering independent of snapshot expiry; checkpointed backfill must finish before physical cleanup).
 
 #### 7. API
@@ -1541,15 +1105,13 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 - **Version gate:** `src/server/lib/version-gate.ts` keeps only the exact paths `/api/health`, `/api/health/ready`, `/api/auth/config`, `/api/auth/me`, `/api/auth/logout`, `/api/auth/staff-login/start`, `/api/auth/staff-login/claim`, `/api/auth/owner/enrollment/start`, `/api/auth/owner/enrollment/confirm`, `/api/auth/owner/prove`, `/api/auth/qr/start`, and `/api/auth/qr/status` reachable below the `minAppVersion` floor. Every other path, including authenticated security-admin routes, returns `426 update_required` below that floor. `GET /api/health/ready` in `src/server/routes/health.ts` allows at most 30 requests per minute per IP on its fast budget before the token check. Telegram diagnostics (`botDiagnosticList` in `src/server/auth/telegram-bot-views.ts`) verify through `managementRead` that the configured owner account is still an active database owner account, for the primary owner as well as for other administrators. If TiDB cannot be reached during an outage, `/logs` falls back to the D1 diagnostics store for the primary Telegram owner only and shows a warning that owner authority could not be re-verified; a disabled or demoted owner and every other actor still fail closed.
 - **Rate limits and staff traffic safeguard:** per-route auth and OTP buckets return JSON 429. Normal authenticated work has no small daily cap. Abnormal bursts temporarily throttle only the affected device or session (engineering default: 600 authenticated requests per device per minute, best-effort per isolate) with one private owner alert per device per 15 minutes, bounded retry delay, preserved forms, and sign-out always open, never auto-sign-out, suspend accounts, hold Workers open, or auto-replay writes. Thresholds need workload verification before rollout.
 - **Efficiency and list loading:** combine related screen reads where bounded and role-checked. Enforce bounded server-side cursor batches with auth, search, filters, and stable sort on every request, auto-loading near scroll end; never fetch full datasets to slice client-side or expose batch size to staff. Cursors stay scoped to account, company, and permissions; aggregates cover all matching records.
-- **Stock-save safety and receipt protocol:** write only on valid explicit save; never write on typing, search, or navigation; no offline queue or auto-replay. Raw-material creation accepts optional `X-Operation-Id` (lowercase UUID) and `X-Operation-Created-At` (canonical UTC ISO, at most 24 hours old and at most 1 minute in the future; partial or malformed → 400; Android CORS allows both). Valid intent locks current user, device, and session authority and commits receipt, stock, and history atomically. Exact replay returns original `201 { entry }`; changed payload, timestamp, or scope returns `409`.
-- **Shared transport and receipt lookup:** `api(path, { operation })` sends validated `StockOperationReference` headers on POST, PUT, PATCH, and DELETE across web, Android, and Electron IPC (fails locally on bad metadata or reads; caller owns intent lifetime). `GET /api/raw-material/operations/:id` reads only the caller's `raw-material.create` receipt: committed → `{ status: "committed", scope, createdAt, result: { entry } }`; absent, pending, or other-scope → `{ status: "unknown" }` (never proof of failure). Scheduled cleanup retains receipts 30 days.
-- **Expired-intent resolution:** passing original canonical `createdAt` to that lookup keeps the query-free contract and returns `{ status: "not_saved", scope: "raw-material.create", id, createdAt }` only when the caller holds `receipts.manage`, no receipt exists, `createdAt` is strictly more than 24 hours and 1 minute old and less than 29 days old, and the server acquires the same authority locks and rechecks the window before reading (serializing against any in-flight create). Never modifies stock, receipts, or history; outside that window returns `unknown` unless committed evidence exists.
-- **Shared create controller and form recovery:** `packages/app-core/src/raw-create-save.ts` (wired to new-receipt page) captures `{ userId, companyId, permissionVersion, role }` on `submit()`, normalizes once, and deduplicates concurrent submits. Transport errors, 5xx, or status below 400 without matching proof trigger at most one lookup GET; unresolved outcomes stay `uncertain` with form fields locked, blocking dismissal and offering read-only **Check save status** and explicit **Retry original save** (never auto-retried on Enter, focus, or reconnect; conflicts and expiry disable retry; later retry failure never clears earlier uncertainty). Only verified matching proof shows success, refreshes, and closes. A user or company change invalidates the in-memory pending save state and suppresses late callbacks, as does `dispose()`; a permission or work-role version bump for the same user and company does not orphan an uncertain save. Durable cross-restart recovery and other stock writes remain in [backlog.md](backlog.md).
+- **Stock-save safety and operation references:** write only on valid explicit save; never write on typing, search, or navigation; no offline queue or auto-replay. Stock writes accept optional `X-Operation-Id` (lowercase UUID) and `X-Operation-Created-At` (canonical UTC ISO, at most 24 hours old and at most 1 minute in the future; partial or malformed → 400; Android CORS allows both). Valid intent locks current user, device, and session authority and commits the record, stock, and history atomically. Exact replay returns the original response; changed payload, timestamp, or scope returns `409`.
+- **Shared transport:** `api(path, { operation })` sends validated `StockOperationReference` headers on POST, PUT, PATCH, and DELETE across web, Android, and Electron IPC (fails locally on bad metadata or reads; caller owns intent lifetime).
 
 **Routes (`src/server/routes/`)**
 
 - Auth and admin: `auth-public`, `auth-owner`, `auth-staff`, `auth-staff-login`, `auth-qr`, `auth-session`, `auth-work-roles`, `auth-telegram-admins`, `auth-shared`, `telegram`, `diagnostics` ([auth inventory](#auth-implementation-inventory---verification-in-progress)).
-- Business: `overview` (`GET /api/overview`), `companies`, `parties`, `qualities`, `masters` (`src/server/modules/masters.ts`), `raw-material`, `job-work` (`src/server/modules/job-work.ts` and `GET /api/job-work/stock`), `worker-arrivals`, `worker-reconciliation`, `worker-responsibility`, `orders`, `operation-registers` (`/api/packing`, `/api/challans`, `/api/color-recipes`), `pvc-tubes`, `recycle-bin` (immediate expiry cutoff; physical purge only via scheduled maintenance), `search`, `health` (`GET /api/health`, `GET /api/health/ready`).
+- Business: `overview` (`GET /api/overview`), `companies`, `parties`, `qualities`, `masters` (`src/server/modules/masters.ts`), `orders`, `operation-registers` (`/api/packing`, `/api/challans`, `/api/color-recipes`), `recycle-bin` (immediate expiry cutoff; physical purge only via scheduled maintenance), `search`, `health` (`GET /api/health`, `GET /api/health/ready`).
 
 #### 8. Auth & security
 
@@ -1576,11 +1138,10 @@ Staff accounts, OTPs, and persistent sessions follow [Authentication - staff OTP
 **UI contract**
 
 - Tokens, fonts, skins, loading, and screen layouts: [design.md](design.md). Lazy route splitting (`React.lazy` + `src/main/lib/lazy-route.ts`): Section 5.1. Errors via `friendlyError`. Updates: Section 5.3. Settings routing: [Page workflows and small popups](#page-workflows-and-small-popups).
-- **Search, filters, and sort:** register search is case- and whitespace-insensitive and requires every word to match a displayed field, including the status and date words a row shows (Overview across permitted active orders, raw stock, job work, and unmatched returns; Orders, Received, Job sends, Raw material, Masters, and Recycle bin on their respective registers). Raw material filters by supplier, owner, denier, and receipt date; Recycle bin by deletion date and restore deadline (expiring within 7 days); Orders by status, party, and denier; Job sends by worker and open or closed balance. Date presets (`Today`, `Last 7 days`, `Last 30 days`, `This month`) include today in local calendar days.
-- Table headings and a labelled sort picker toggle ascending and descending (Raw material default: receipt date descending, created time descending; Recycle bin: deletion time descending). Text sorts case-insensitively with natural numbers; blanks sort last. Criteria apply server-side across all authorized matching records, reset cursors on change, reset raw-material criteria on company switch, and reset on leaving the register. Active filters clear individually or via **Clear all**.
+- **Search, filters, and sort:** register search is case- and whitespace-insensitive and requires every word to match a displayed field, including the status and date words a row shows (Overview across permitted active orders and saved packing and challans; Orders, Packing, Challans, Masters, and Recycle bin on their respective registers). Recycle bin filters by deletion date and restore deadline (expiring within 7 days); Orders by status, party, and denier. Date presets (`Today`, `Last 7 days`, `Last 30 days`, `This month`) include today in local calendar days.
+- Table headings and a labelled sort picker toggle ascending and descending (Recycle bin: deletion time descending). Text sorts case-insensitively with natural numbers; blanks sort last. Criteria apply server-side across all authorized matching records, reset cursors on change, and reset on leaving the register. Active filters clear individually or via **Clear all**.
 - **Auto-loading lists:** counts and totals cover all matching records; lists load automatically on scroll per Section 7 and [design.md](design.md) Section 4. Next-batch failures keep loaded rows, scroll position, and drafts with inline retry.
-- **Register summary:** a register that reports figures shows one summary strip above its list, built only from server aggregates over every matching record (never from the loaded window), so the figures stay put while later batches load. Home overview, Raw material, Orders, Job work Sent and Received, Packing, Challans, Color recipes, Color program and PVC tubes use it; Masters and Recycle bin keep a plain count. An empty register still shows its zeros, and a search or filter switches the strip to its matching caption and matching figures. Job work Received (**Received summary**) reports received net kg (unweighed receipts excluded and named), the number of received entries, and how many still need matching.
-- **Raw receipt form and deep link:** create and edit share one form (active company required; validation shared between API and demo per [Raw yarn, PVC cones and dyeing](#raw-yarn-pvc-cones-and-dyeing); at least 0.001 kg). `/raw-material?entry=<id>` fetches that authorized record directly when outside the loaded window, opens it, and consumes the query parameter. Stale duplicate-challan and history responses are ignored.
+- **Register summary:** a register that reports figures shows one summary strip above its list, built only from server aggregates over every matching record (never from the loaded window), so the figures stay put while later batches load. Home overview, Orders, Packing and Challans use it; Masters and Recycle bin keep a plain count. An empty register still shows its zeros, and a search or filter switches the strip to its matching caption and matching figures.
 
 **UI implementation**
 
@@ -1635,22 +1196,22 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 - **HTTP static (`public/_headers`):** `index.html` and unhashed files `max-age=0, must-revalidate`; hashed `/assets/*` `max-age=31536000, immutable`.
 - **HTTP API and releases (`src/server/index.ts`, `src/server/lib/releases.ts`):** `/api/*` `Cache-Control: no-store`; manifests `max-age=60`; versioned artifacts `immutable`.
 - **Client caches (`packages/app-core/src/data-caches.ts`):** keyed by account, refetched on mount, and wiped on logout, 401, or account switch (`invalidateDataCaches` + `clearSessionCache`). Cached profile is display-only (never enables offline work). Every cache declares TTL, version key, or explicit wipe event.
-- **Register reads:** Masters keeps one cached result per list because master lists are shared across companies. Opening Masters prefetches the sibling lists, and confirmed changes update the register and reference picks. Raw material keeps receipt rows and their stock summaries together in the company cache and refreshes them together in the background.
+- **Register reads:** Masters keeps one cached result per list because master lists are shared across companies. Opening Masters prefetches the sibling lists, and confirmed changes update the register and reference picks.
 - **Dye suggestions:** in-memory search results are fresh for 15 minutes and follow the account cache wipe rules above.
-- **Store lifetimes:** Companies, parties and quality picks stay in memory across pages and clear on account reset. Job-work lists refetch on visit, company change, refresh, and save (late replies cannot cross company or account boundaries); send tare picks stay in memory per denier per account session, and recently used workers stay in memory per company for the Worker picker. Selection-page history keeps at most 32 opaque transient requests per mounted scope (wiped on commit, reload, or account, permission, company, or form-factor change).
-- **TanStack Query contract:** keys include account, permission revision, company, dataset, and query and record identity (`staleTime` 60 seconds, `gcTime` 5 minutes on query defaults). Cancel in-flight and clear private data on logout, 401, account change, or revocation; retire stale permission data on role change. Confirmed saves invalidate affected queries. Overview, Orders, Raw material, Job sends, Received, Masters, and Recycle bin retain at most 5 bidirectional cursor pages (`nextCursor` and `prevCursor`) alongside TanStack Virtual row rendering (`useRegisterWindow`) while preserving scroll position; opened details and deep links fetch individual records directly by ID and load send/arrival form pickers only when a form opens; stop paging at end or while hidden or offline; never persist private data, queue offline mutations, or auto-retry stock writes. History cache entries expire at each change's retention deadline (revalidate restore eligibility on server).
+- **Store lifetimes:** Companies, parties and quality picks stay in memory across pages and clear on account reset. Selection-page history keeps at most 32 opaque transient requests per mounted scope (wiped on commit, reload, or account, permission, company, or form-factor change).
+- **TanStack Query contract:** keys include account, permission revision, company, dataset, and query and record identity (`staleTime` 60 seconds, `gcTime` 5 minutes on query defaults). Cancel in-flight and clear private data on logout, 401, account change, or revocation; retire stale permission data on role change. Confirmed saves invalidate affected queries. Overview, Orders, Packing, Challans, Masters, and Recycle bin retain at most 5 bidirectional cursor pages (`nextCursor` and `prevCursor`) alongside TanStack Virtual row rendering (`useRegisterWindow`) while preserving scroll position; opened details and deep links fetch individual records directly by ID; stop paging at end or while hidden or offline; never persist private data, queue offline mutations, or auto-retry stock writes. History cache entries expire at each change's retention deadline (revalidate restore eligibility on server).
 - **Device preference (persists across sign-out, no account data):** `ks-sidebar.v1` stores `open` or `closed` in `src/main/store/shell.ts`. Default behavior is in [design.md](design.md#20-two-presentations).
 
 #### 14. Dev & test
 
 - Root commands: `bun run test` runs every workspace suite (the business app's unit, API and database contracts, plus `packages`, website, docs and status); `bun run test:coverage` writes `apps/app/test-results/unit.xml` and `coverage/lcov.info`. Playwright commands run locally and need the Chromium browser installed for that run: `bun run test:e2e`, `bun run test:all` (every workspace suite, then the browser suite), and in the workspaces `apps/app` `test:e2e`, `test:e2e:headed`, `test:report` and `apps/status` `test:ui`. `apps/app` also has `test:db` for the database contracts alone.
 
-| Layer              | Coverage                                                                                                                                                                                                               | Boundary                                                                                                         |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Unit               | Receipt validation and precision, register search, filter, and sort, update versions, QR input, session cache, account isolation, API transport, reachability, recipes, camera geometry, job-work allocation           | In-memory fixtures and adapter storage across web, Android, and Electron transports                              |
-| API                | Hono auth, version floors, malformed JSON, Android CORS, security and cache headers, installer byte ranges                                                                                                             | No live database, OTP sender, or R2 account                                                                      |
-| Database contracts | Drizzle and TiDB HTTP driver, stock and history commit and rollback, auth claims, strict rate budgets                                                                                                                  | Scripted driver responses; does not prove live locking or concurrency                                            |
-| Browser            | Auth and OTP journeys, receipt create, edit, history, delete, and restore, validation, pending and failed saves, connectivity loss and recovery, masters, devices, job work, navigation, overlays, responsive controls | Chromium at 1440×900, 390×844, 320×740; light and dark, skins, keyboard and focus, reduced motion, enlarged text |
+| Layer              | Coverage                                                                                                                                                                                                                         | Boundary                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Unit               | Order lifecycle, register search, filter, and sort, update versions, QR input, session cache, account isolation, API transport, reachability, recipes, camera geometry, packing and challan totals                               | In-memory fixtures and adapter storage across web, Android, and Electron transports                              |
+| API                | Hono auth, version floors, malformed JSON, Android CORS, security and cache headers, installer byte ranges                                                                                                                       | No live database, OTP sender, or R2 account                                                                      |
+| Database contracts | Drizzle and TiDB HTTP driver, stock and history commit and rollback, auth claims, strict rate budgets                                                                                                                            | Scripted driver responses; does not prove live locking or concurrency                                            |
+| Browser            | Auth and OTP journeys, order create and edit, packing, challans, history, delete, and restore, validation, pending and failed saves, connectivity loss and recovery, masters, devices, navigation, overlays, responsive controls | Chromium at 1440×900, 390×844, 320×740; light and dark, skins, keyboard and focus, reduced motion, enlarged text |
 
 - Browser tests run against secret-free local demo mode with isolated sample API instances per journey, rejecting external requests and uncaught errors (synthetic OTPs, no real messages). Playwright serves the suite from the demo bundle that `apps/app/scripts/demo/serve-ui-test.ts` builds into `apps/app/dist-demo/`, and sets enlarged-text size before boot. `KC_UI_TEST=1` allows that build, which leaves the production `dist/` untouched.
 - CI forbids focused tests, allows 1 diagnostic retry (flaky passes still fail), and saves screenshots, traces, and HTML and JUnit reports ([DEPLOY.md](../../DEPLOY.md) Section 4). Bun coverage reflects loaded modules only, never a substitute for business assertions.

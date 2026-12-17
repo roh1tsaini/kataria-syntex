@@ -12,33 +12,44 @@ const CODE = "A".repeat(43);
 const ORIGIN = "https://docs.katariasyntex.workers.dev";
 
 const challan: SharedChallan = {
-  number: "JW1-12",
+  kind: "challan",
+  title: "Delivery Challan",
+  number: "DC1-12",
   date: "2026-11-22",
-  companyName: "Kataria Syntex",
-  companyAddress: "Ring Road, Surat, Gujarat",
-  companyGstin: "24AAAAA0000A1Z5",
-  companyPan: "AAAAA0000A",
-  companyMobile: "+91 93758 30760",
-  companyTerms: "Interest at 18% after 30 days.",
-  workerName: "Shree Dyeing",
-  workerAddress: "Pandesara, Surat",
-  workerGstin: "24BBBBB0000B1Z5",
-  ownerName: "Kataria Syntex",
-  bags: 12,
-  cones: 480,
-  grossKg: 512.4,
-  lessKg: 12.4,
-  netKg: 500,
-  denier: "75/36",
-  lotNo: "LOT-8842",
-  tubeTare: { name: "Paper tube", grams: 8 },
-  bagTare: { name: "PP bag", grams: 120 },
-  manualLess: false,
-  remarks: null,
-  byName: "Rohit Kataria",
+  financialYear: "FY 2026-27",
+  firm: {
+    name: "Kataria Syntex",
+    address: "Ring Road, Surat, Gujarat",
+    mobile: "+91 93758 30760",
+    gstin: "24AAAAA0000A1Z5",
+    pan: "AAAAA0000A",
+    terms: "Interest at 18% after 30 days.",
+  },
+  party: {
+    name: "Shree Textiles",
+    address: "Pandesara, Surat",
+    mobile: "",
+    gstin: "24BBBBB0000B1Z5",
+    printName: true,
+  },
+  deliveryAt: null,
+  vehicleNo: "",
+  driver: "",
+  ewayBillNo: "",
+  hsnCode: "5402",
+  remarks: "",
   rows: [
-    { cones: 240, colorName: "Indigo" },
-    { cones: 240, colorName: null },
+    {
+      boxNo: "1",
+      bags: null,
+      cheese: 24,
+      grossKg: 512.4,
+      lessKg: 12.4,
+      netKg: 500,
+      denier: "75/36",
+      color: "Indigo",
+      lotNo: "LOT-8842",
+    },
   ],
 };
 
@@ -303,7 +314,7 @@ describe("worker routing", () => {
       env(async () => challan),
     );
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("JW1-12");
+    expect(await response.text()).toContain("DC1-12");
   });
 
   test("answers unknown /api paths with JSON, never assets", async () => {

@@ -9,22 +9,14 @@ import {
 } from "@kataria-syntex/shared/masters";
 import type {
   Company,
-  HistoryVersion,
   Party,
   Quality,
-  RawEntry,
   StaffAccount,
   ManagementEvent,
   TelegramAdministrator,
   WorkRole,
 } from "@kataria-syntex/shared";
 import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared";
-
-export type DemoEntry = RawEntry & {
-  companyId: string;
-  deletedAt: string | null;
-  versions: HistoryVersion[];
-};
 
 export const DEMO_LOGIN = {
   id: "demo-login-request",
@@ -192,78 +184,6 @@ export function createDemoRecords() {
       isCurrent: false,
     },
   ];
-  const entries: DemoEntry[] = Array.from({ length: 10 }, (_, index) => {
-    const opening = index === 7;
-    const sender = index === 6 || opening ? null : (parties[index % 3] ?? null);
-    const company = companies[index === 8 ? 1 : 0];
-    const quality = qualities[index % qualities.length];
-    if (!company || !quality) throw new Error("Missing demo data");
-    const partyOwned = index === 2 || index === 5;
-    const date = ago(index).slice(0, 10);
-    const snapshot = {
-      date,
-      entryKind: opening ? ("opening_stock" as const) : ("receipt" as const),
-      supplierId: sender?.id ?? null,
-      ownerId: partyOwned ? "demo-owner" : company.id,
-      lotNo: index === 6 ? null : `KS-${1048 - index}`,
-      netKg:
-        [1248.5, 856, 2130.75, 640.25, 1520, 985.4, 418.125, 1750, 725, 360][
-          index
-        ] ?? 360,
-      grossKg: null,
-      tareKg: null,
-      bags: index === 1 ? 20 : null,
-      eachBagKg: index === 1 ? 42.8 : null,
-      cones: index === 3 ? 240 : null,
-      boxes: index === 3 ? 12 : null,
-      notes:
-        index === 6
-          ? "Box label: printed reference 06-26"
-          : opening
-            ? "Opening balance on 1 April"
-            : null,
-      denier: quality.name,
-      doNo: index === 1 ? "DO-412" : null,
-      challanNo: index === 6 || opening ? null : `SY-${268 - index}`,
-      invoiceNo: index === 1 ? "INV-2026-118" : index === 3 ? "MIL-889" : null,
-      creditNoteWithStock: index === 4,
-    };
-    const initialSnapshot = {
-      ...snapshot,
-      netKg: index === 0 ? 1240 : snapshot.netKg,
-    };
-    const versions: HistoryVersion[] = [
-      {
-        version: 1,
-        kind: "create",
-        byName: user.name,
-        at: ago(index),
-        data: initialSnapshot,
-        before: null,
-      },
-    ];
-    if (index === 0) {
-      versions.unshift({
-        version: 2,
-        kind: "edit",
-        byName: user.name,
-        at: new Date(now + 1000).toISOString(),
-        data: snapshot,
-        before: initialSnapshot,
-      });
-    }
-    return {
-      ...snapshot,
-      id: `demo-entry-${index + 1}`,
-      companyId: company.id,
-      supplierName: sender?.name ?? null,
-      ownerName: partyOwned ? "Shah Textiles" : company.name,
-      ownerType: partyOwned ? "party" : "company",
-      createdAt: ago(index),
-      deletedAt: index === 9 ? ago(1) : null,
-      versions,
-    };
-  });
   // Invented sample values in the trade's shapes; never copied from real records.
   const seed = (
     id: string,
@@ -465,7 +385,6 @@ export function createDemoRecords() {
     parties,
     qualities,
     devices,
-    entries,
     masters,
   };
 }

@@ -6,8 +6,10 @@ import {
   DEFAULT_BORDER_CONTRAST,
   DEFAULT_CONTRAST,
   DEFAULT_CONTRAST_COLOR,
+  DEFAULT_HAPTICS_ENABLED,
   DEFAULT_TEXT_SIZE,
   applyAppearance,
+  isHapticsEnabled,
   parseBorderContrast,
   parseContrast,
   parseContrastColor,
@@ -20,6 +22,7 @@ import {
   storedChoice,
   storedSolidSurfaces,
   storedTextSize,
+  subscribeHaptics,
   type BorderContrast,
   type Contrast,
   type ContrastColor,
@@ -489,6 +492,14 @@ export function getAppearance() {
 
 function useStoreValue<T>(value: () => T) {
   return useSyncExternalStore(subscribe, value, value);
+}
+
+export function useHapticsEnabled(): boolean {
+  return useSyncExternalStore(
+    subscribeHaptics,
+    isHapticsEnabled,
+    () => DEFAULT_HAPTICS_ENABLED,
+  );
 }
 
 export function useTheme() {

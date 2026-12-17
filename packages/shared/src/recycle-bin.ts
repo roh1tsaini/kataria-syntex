@@ -12,7 +12,6 @@ import type { output as ZodOutput, ZodType } from "zod";
 import type { RecycleItem } from "./business";
 
 export const recycleBinEntitySchema = zEnum([
-  "raw_entry",
   "order",
   "packing",
   "challan",

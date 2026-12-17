@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import { hapticError, hapticSuccess, hapticWarning } from "@/lib/platform";
 
 /**
  * Notification store. It owns what is on screen, when each notice expires and
@@ -296,6 +297,12 @@ function evictOverflow(items: ToastNotice[]) {
   );
 }
 
+function triggerToastHaptic(kind: ToastKind) {
+  if (kind === "success") hapticSuccess();
+  else if (kind === "error") hapticError();
+  else if (kind === "warning") hapticWarning();
+}
+
 function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
   const { id: requestedId, duration, ...content } = options;
   const total = duration ?? DEFAULT_DURATION[kind];
@@ -324,6 +331,7 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
         ? announce(next)
         : {}),
     });
+    if (existing.kind !== kind) triggerToastHaptic(kind);
     syncTimers();
     return requestedId;
   }
@@ -370,6 +378,7 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
     items: evictOverflow([...state.items, notice]),
     ...announce(notice),
   });
+  triggerToastHaptic(kind);
   syncTimers();
   return id;
 }

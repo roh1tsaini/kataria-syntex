@@ -51,14 +51,10 @@ const permissionAliases: Record<string, WorkPermission> = {
   view: "stock.view",
   orders_view: "orders.view",
   orders: "orders.manage",
-  receipts: "receipts.manage",
-  jobwork: "job_work.manage",
-  settle: "job_work.settle",
   masters: "masters.manage",
   packing: "packing.manage",
   challans: "challans.manage",
   restore: "history.restore",
-  pvc: "pvc.manage",
 };
 function permissions(value: string) {
   const lower = value.trim().toLowerCase();
@@ -97,9 +93,9 @@ export function botCommandGuide(name: TelegramCommandName): string {
     case "revoke_device":
       return "/revoke_device USER | Device ID\nFor buttons showing the person's devices, use /devices USER.";
     case "add_role":
-      return `Add work role\n/add_role Name | all\n/add_role Name | view,receipts,jobwork,masters,restore\n\n${BOT_PERMISSION_HELP}\nUse none for a role with no work access. Account/security administration is never a work permission.`;
+      return `Add work role\n/add_role Name | all\n/add_role Name | view,orders,packing,masters,restore\n\n${BOT_PERMISSION_HELP}\nUse none for a role with no work access. Account/security administration is never a work permission.`;
     case "edit_role":
-      return `Edit a reusable work role\n/edit_role Current role name | name=New name | permissions=view,receipts\nInclude only changes needed. Use all or none for permissions.\n\n${BOT_PERMISSION_HELP}\nChanges affect everyone assigned the role without signing them out.`;
+      return `Edit a reusable work role\n/edit_role Current role name | name=New name | permissions=view,orders\nInclude only changes needed. Use all or none for permissions.\n\n${BOT_PERMISSION_HELP}\nChanges affect everyone assigned the role without signing them out.`;
     case "allow":
       return "Allow a Telegram administrator\n/allow NUMERIC_ID\nOr reply /allow to their message in this group.\n\nThey receive full staff, role, code and log management. Owner recovery stays with the primary owner. Only the primary owner can allow/remove administrators.";
     case "remove_admin":

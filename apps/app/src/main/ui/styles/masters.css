@@ -15,6 +15,39 @@
   min-width: 0;
 }
 
+/* Phone numbers repeat as plain inline rows inside their labelled group. */
+.master-phone-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+  min-width: 0;
+}
+
+.master-phone-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-stack);
+  min-width: 0;
+}
+
+.master-phone-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-inline);
+  min-width: 0;
+}
+
+.master-phone-entry > .ui-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.master-phone-add {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .master-section-heading {
   display: flex;
   flex-wrap: wrap;

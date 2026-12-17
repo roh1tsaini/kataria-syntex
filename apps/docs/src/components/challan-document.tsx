@@ -9,10 +9,7 @@ import {
 } from "react";
 import { Printer, SlidersHorizontal } from "lucide-react";
 import { fmtDay } from "@kataria-syntex/shared/format";
-import {
-  isSharedDeliveryChallan,
-  type SharedChallan,
-} from "@kataria-syntex/shared/shared-documents";
+import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import { ChallanDetails } from "@/components/challan-details";
 import { CopyButton } from "@/components/document/copy-button";
 import {
@@ -32,30 +29,13 @@ import { Segmented } from "@/components/ui/segmented";
 import { copy as siteCopy } from "@/content/copy";
 import { documentCopy as text } from "@/content/document-copy";
 import {
-  a4FitScale,
   DELIVERY_SHEET,
   sharedChallanHtml,
   type PaperSize,
 } from "@/lib/challan-html";
-import {
-  fitScale,
-  readPaperPreference,
-  writePaperPreference,
-  type Zoom,
-} from "@/lib/document-view";
+import { fitScale, readPaperPreference, type Zoom } from "@/lib/document-view";
 
-type Rows = "summary" | "perBatch";
 type PhoneView = "details" | "printed";
-
-const rowOptions: { id: Rows; label: string }[] = [
-  { id: "summary", label: siteCopy.viewer.summary },
-  { id: "perBatch", label: siteCopy.viewer.perBatch },
-];
-
-const paperOptions: { id: PaperSize; label: string }[] = [
-  { id: "a5", label: text.paper.a5 },
-  { id: "a4", label: text.paper.a4 },
-];
 
 const viewOptions: { id: PhoneView; label: string }[] = [
   { id: "details", label: siteCopy.viewer.details },
@@ -81,8 +61,7 @@ function columnWidth(): number {
  * so Print always prints the chosen paper size and never the site around it.
  */
 export function ChallanDocument({ challan }: { challan: SharedChallan }) {
-  const [rows, setRows] = useState<Rows>("summary");
-  const [paper, setPaper] = useState<PaperSize>(readPaperPreference);
+  const [paper] = useState<PaperSize>(readPaperPreference);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [available, setAvailable] = useState(0);
   const [animate, setAnimate] = useState(false);
@@ -100,20 +79,8 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
   const stuckActions = useRef<HTMLDivElement>(null);
   const firstView = useRef(true);
 
-  const isDelivery = isSharedDeliveryChallan(challan);
-  const sheetSpec = isDelivery ? DELIVERY_SHEET : undefined;
-  const [a4Scale, setA4Scale] = useState(1);
-  const html = sharedChallanHtml(
-    challan,
-    rows === "perBatch",
-    paper,
-    paper === "a4" ? a4Scale : 1,
-  );
-  /** A4: draw a long copy slightly smaller so both copies share one sheet. */
-  const onCopyHeight = useCallback((naturalMm: number) => {
-    const next = a4FitScale(naturalMm);
-    setA4Scale((current) => (Math.abs(current - next) < 0.01 ? current : next));
-  }, []);
+  const sheetSpec = DELIVERY_SHEET;
+  const html = sharedChallanHtml(challan);
   const fit =
     available > 0
       ? fitScale(paper, Math.min(available, columnWidth()), sheetSpec)
@@ -131,15 +98,6 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
   }, []);
   useEffect(() => () => window.clearTimeout(animateTimer.current), []);
 
-  const chooseRows = (next: Rows) => {
-    glide();
-    setRows(next);
-  };
-  const choosePaper = (next: PaperSize) => {
-    glide();
-    setPaper(next);
-    writePaperPreference(next);
-  };
   const chooseZoom = (next: Zoom) => {
     glide();
     setZoom(next);
@@ -172,14 +130,8 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
     : copyState === "failed"
       ? siteCopy.viewer.copyFailed
       : null;
-  const paperNote = isDelivery
-    ? siteCopy.viewer.deliveryPrintNote
-    : paper === "a4"
-      ? text.paper.a4Note
-      : text.paper.a5Note;
-  const meta = isDelivery
-    ? `${siteCopy.viewer.meta} ${challan.party.printName && challan.party.name ? challan.party.name : "-"} · ${fmtDay(challan.date)}${challan.financialYear ? ` · ${challan.financialYear}` : ""}`
-    : `${siteCopy.viewer.meta} ${challan.workerName} · ${fmtDay(challan.date)}`;
+  const paperNote = siteCopy.viewer.deliveryPrintNote;
+  const meta = `${siteCopy.viewer.meta} ${challan.party.printName && challan.party.name ? challan.party.name : "-"} · ${fmtDay(challan.date)}${challan.financialYear ? ` · ${challan.financialYear}` : ""}`;
   const heading = `${siteCopy.viewer.title} ${challan.number}`;
 
   /** Details hides the paper off screen: it stays laid out so printing works. */
@@ -225,31 +177,7 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
           aria-label={text.options.title}
           className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-panel border border-line bg-surface/90 p-1.5 shadow-control backdrop-blur-md"
         >
-          {!isDelivery ? (
-            <>
-              <Segmented
-                size="sm"
-                label={siteCopy.viewer.rowsLabel}
-                value={rows}
-                options={rowOptions}
-                onChange={chooseRows}
-                className="w-auto"
-              />
-              <span aria-hidden="true" className="h-5 w-px bg-line" />
-              <Segmented
-                size="sm"
-                label={text.paper.label}
-                value={paper}
-                options={paperOptions}
-                onChange={choosePaper}
-                className="w-auto"
-              />
-            </>
-          ) : (
-            <span className="px-2 text-meta text-ink-soft">
-              {challan.title}
-            </span>
-          )}
+          <span className="px-2 text-meta text-ink-soft">{challan.title}</span>
           <span className="flex-1" />
           <ZoomControl
             placement="toolbar"
@@ -326,7 +254,6 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
           label={siteCopy.viewer.paperLabel}
           onAvailableWidth={setAvailable}
           onPrintBlocked={onPrintBlocked}
-          onCopyHeight={onCopyHeight}
         />
         {paperOffscreen ? null : (
           <p className="mx-auto max-w-page px-gutter text-center text-caption text-ink-faint md:pb-12 print:hidden">
@@ -369,30 +296,6 @@ export function ChallanDocument({ challan }: { challan: SharedChallan }) {
         open={optionsOpen && !wide}
         onClose={() => setOptionsOpen(false)}
       >
-        {!isDelivery ? (
-          <>
-            <OptionGroup id="option-rows" label={text.rows.label}>
-              <Segmented
-                label={siteCopy.viewer.rowsLabel}
-                value={rows}
-                options={rowOptions}
-                onChange={chooseRows}
-              />
-            </OptionGroup>
-            <OptionGroup
-              id="option-paper"
-              label={text.paper.label}
-              note={paperNote}
-            >
-              <Segmented
-                label={text.paper.label}
-                value={paper}
-                options={paperOptions}
-                onChange={choosePaper}
-              />
-            </OptionGroup>
-          </>
-        ) : null}
         <OptionGroup
           id="option-zoom"
           label={text.zoom.label}

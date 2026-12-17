@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, newReceipt, receiptRows, test } from "./fixtures/app";
+import { expect, registerRows, test } from "./fixtures/app";
 import { hold } from "./fixtures/hold";
 
 type WatchResult = {
@@ -117,74 +117,6 @@ async function sidebar(page: Page, name: string) {
   await page.getByRole("link", { name, exact: true }).click();
 }
 
-test("navigation retains the visible register while a route chunk loads", async ({
-  page,
-}) => {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  const chunk = hold();
-  // The static UI-test build serves the page as a hashed asset chunk, not
-  // its dev-server source path; hold that chunk (not masters-api, which the
-  // boot already read) so the destination stays unloaded below.
-  await page.route(
-    (url) =>
-      /^\/assets\/masters-[^/]+\.js$/.test(url.pathname) &&
-      !url.pathname.includes("masters-api"),
-    async (route) => {
-      await chunk.promise;
-      await route.continue();
-    },
-  );
-  const monitor = await observeContent(page);
-  try {
-    await sidebar(page, "Masters");
-    await expect(page).toHaveURL(/\/masters$/);
-    await expect(
-      page.getByRole("heading", { name: "Raw material", exact: true }),
-    ).toBeVisible();
-    await expect(receiptRows(page)).toHaveCount(8);
-  } finally {
-    chunk.release();
-  }
-  await expect(
-    page.getByRole("heading", { name: "Companies", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Edit Kataria Syntex" }),
-  ).toBeVisible();
-  const result = await monitor.evaluate((watch) => watch.stop());
-  expect(result.mainReplaced).toBe(false);
-  expect(result.skeletons).toEqual([]);
-  expect(result.emptyFrames).toBe(0);
-  expect(result.blankFrames).toBe(0);
-  expect(result.minOpacity).toBeGreaterThanOrEqual(0.98);
-
-  if ((page.viewportSize()?.width ?? 0) >= 768) {
-    await page.getByRole("button", { name: "New work tab" }).click();
-    await page
-      .getByRole("menuitem", { name: "Raw material", exact: true })
-      .click();
-    await expect(receiptRows(page)).toHaveCount(8);
-    const retained = await observeContent(page);
-    await page.getByRole("tab", { name: "Masters", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Edit Kataria Syntex" }),
-    ).toBeVisible();
-    await page.getByRole("tab", { name: "Raw material", exact: true }).click();
-    await expect(receiptRows(page)).toHaveCount(8);
-    expectSteadyNavigation(await retained.evaluate((watch) => watch.stop()));
-  } else {
-    const cached = await observeContent(page);
-    await sidebar(page, "Raw material");
-    await expect(receiptRows(page)).toHaveCount(8);
-    const result = await cached.evaluate((watch) => watch.stop());
-    expect(result.mainReplaced).toBe(false);
-    expect(result.skeletons).toEqual([]);
-    expect(result.blankFrames).toBe(0);
-    expect(result.minOpacity).toBeGreaterThanOrEqual(0.98);
-  }
-});
-
 test("Masters swaps lists without replacing the header, toolbar or register", async ({
   page,
 }) => {
@@ -222,36 +154,4 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
     page.getByRole("button", { name: "Edit Kataria Syntex" }),
   ).toBeVisible();
   expectSteadyNavigation(await monitor.evaluate((watch) => watch.stop()));
-});
-
-test("a saved receipt reveals the retained rows during a background refresh", async ({
-  page,
-}) => {
-  const form = await newReceipt(page, "NO-FLICKER");
-  const refresh = hold();
-  await page.route("**/api/raw-material/register?**", async (route) => {
-    await refresh.promise;
-    await route.fallback();
-  });
-  const requested = page.waitForRequest("**/api/raw-material/register?**");
-  const monitor = await observeContent(page);
-  try {
-    await form
-      .getByRole("button", { name: "Save receipt", exact: true })
-      .click();
-    await requested;
-    await expect(form).toBeHidden();
-    await expect(receiptRows(page)).toHaveCount(8);
-    await expect(page.locator(".shell-scroll:visible")).toHaveJSProperty(
-      "scrollTop",
-      0,
-    );
-  } finally {
-    refresh.release();
-  }
-  await expect(receiptRows(page)).toHaveCount(9);
-  await expect(
-    receiptRows(page).filter({ hasText: "NO-FLICKER" }),
-  ).toBeVisible();
-  expectRetainedContent(await monitor.evaluate((watch) => watch.stop()));
 });

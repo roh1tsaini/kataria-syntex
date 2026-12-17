@@ -135,33 +135,6 @@ const entries: CatalogEntry[] = [
     company: true,
   },
   {
-    id: "new-receipt",
-    category: "actions",
-    title: "New receipt",
-    href: "/raw-material?task=receipt.new",
-    keywords: "receipt stock",
-    permission: "receipts.manage",
-    company: true,
-  },
-  {
-    id: "new-send",
-    category: "actions",
-    title: "Send to job worker",
-    href: "/job-work?task=send",
-    keywords: "challan send",
-    permission: "job_work.manage",
-    company: true,
-  },
-  {
-    id: "new-arrival",
-    category: "actions",
-    title: "Receive from job worker",
-    href: "/job-work/received?task=new",
-    keywords: "arrival receive",
-    permission: "job_work.manage",
-    company: true,
-  },
-  {
     id: "new-packing",
     category: "actions",
     title: "New packing",
@@ -178,14 +151,6 @@ const entries: CatalogEntry[] = [
     keywords: "challan delivery return custom dispatch",
     permission: "challans.manage",
     company: true,
-  },
-  {
-    id: "new-pvc-tube",
-    category: "actions",
-    title: "New PVC tube",
-    href: "/pvc-tubes?task=new",
-    keywords: "pvc tube cone consumable supplier hisab",
-    permission: "pvc.manage",
   },
 ];
 
@@ -293,48 +258,6 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
       canWork(user, "orders.view") ? "orders.view" : "orders.manage",
   },
   {
-    id: "open-raw",
-    title: "Open Raw material",
-    href: "/raw-material",
-    keywords: "raw material",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "receipts.manage",
-  },
-  ...(
-    [
-      ["job-work", "Job work", "/job-work", "job work sent"],
-      [
-        "received-yarn",
-        "Received yarn",
-        "/job-work/received",
-        "received yarn arrivals",
-      ],
-      [
-        "colour-program",
-        "Color program",
-        "/job-work/color-program",
-        "color program colour program planned delivered pending broker",
-      ],
-      [
-        "job-work-reconciliation",
-        "Job work reconciliation",
-        "/job-work/reconciliation",
-        "reconciliation monthly worker statement dyer shortage surplus gain yarn settlement hisab",
-      ],
-    ] as const
-  ).map(([id, title, href, keywords]) => ({
-    id: `open-${id}`,
-    title: `Open ${title}`,
-    href,
-    keywords,
-    permission: (user: AuthUser | null) =>
-      canWork(user, "stock.view")
-        ? ("stock.view" as const)
-        : canWork(user, "job_work.manage")
-          ? ("job_work.manage" as const)
-          : ("job_work.settle" as const),
-  })),
-  {
     id: "open-packing",
     title: "Open Packing",
     href: "/packing",
@@ -356,14 +279,6 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
     href: "/color-recipes",
     keywords: "color recipes shades dyes formula",
     permission: (_user, recipeReadPermission) => recipeReadPermission,
-  },
-  {
-    id: "open-pvc-tubes",
-    title: "Open PVC tubes",
-    href: "/pvc-tubes",
-    keywords: "pvc tubes cones hisab supplier ledger",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "pvc.manage",
   },
   {
     id: "open-masters",

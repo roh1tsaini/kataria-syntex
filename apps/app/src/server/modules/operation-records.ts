@@ -95,7 +95,9 @@ function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
   return schema.parse(JSON.parse(row.data));
 }
 
-function searchWordFor(kind: OperationKind, word: string) {
+export const decodeOperationRecord = decode;
+
+export function operationSearchWord(kind: OperationKind, word: string) {
   if (kind === "packing") {
     return containsWord(
       word,
@@ -164,7 +166,7 @@ export async function listOperationRecords<K extends OperationKind>(
     challanCriteria?.challanType
       ? sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) = ${challanCriteria.challanType}`
       : undefined,
-    ...registerWords(criteria.q).map((word) => searchWordFor(kind, word)),
+    ...registerWords(criteria.q).map((word) => operationSearchWord(kind, word)),
   );
   const netKgExpr = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
   const sortField =
@@ -500,10 +502,6 @@ export async function listChallanSeriesSettings(
       { challanType: "delivery", label: CHALLAN_SERIES_LABELS.delivery },
     ],
     [
-      CHALLAN_SERIES.job_send,
-      { challanType: "job_send", label: CHALLAN_SERIES_LABELS.job_send },
-    ],
-    [
       CHALLAN_SERIES.return,
       { challanType: "return", label: CHALLAN_SERIES_LABELS.return },
     ],
@@ -522,7 +520,6 @@ export async function listChallanSeriesSettings(
       meta.set(row.seriesCode, {
         challanType:
           row.challanType === "delivery" ||
-          row.challanType === "job_send" ||
           row.challanType === "return" ||
           row.challanType === "custom"
             ? row.challanType

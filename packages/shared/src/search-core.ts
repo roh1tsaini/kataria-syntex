@@ -1,8 +1,5 @@
 export const SEARCH_CATEGORIES = [
   "orders",
-  "receipts",
-  "sends",
-  "arrivals",
   "packing",
   "challans",
   "color_recipes",
@@ -12,9 +9,6 @@ export const SEARCH_CATEGORIES = [
 ] as const;
 export const SERVER_SEARCH_CATEGORIES = [
   "orders",
-  "receipts",
-  "sends",
-  "arrivals",
   "packing",
   "challans",
   "color_recipes",
@@ -32,9 +26,6 @@ export type SearchHit = {
 };
 export type SearchResponse = {
   orders: SearchHit[];
-  receipts: SearchHit[];
-  sends: SearchHit[];
-  arrivals: SearchHit[];
   packing: SearchHit[];
   challans: SearchHit[];
   color_recipes: SearchHit[];

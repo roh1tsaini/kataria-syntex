@@ -6,103 +6,38 @@ describe("demo search", () => {
   test("validates requests and filters categories and companies", async () => {
     const app = createDemoApi();
     const data = createDemoRecords();
-    const entry = data.entries.find((row) => !row.deletedAt);
-    expect(entry).toBeDefined();
-    if (!entry) throw new Error("Missing demo entry");
-    const query = encodeURIComponent(entry.ownerName);
+    const party = data.parties[0];
+    if (!party) throw new Error("Missing demo party");
+    const query = encodeURIComponent(party.name);
     const response = await app.request(
-      `/api/search?company=${entry.companyId}&q=${query}`,
+      `/api/search?company=demo-company&q=${query}`,
     );
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(
-      body.receipts.some((row: { id: string }) => row.id === entry.id),
+      body.masters.some((row: { id: string }) => row.id === party.id),
     ).toBe(true);
     const filtered = await (
       await app.request(
-        `/api/search?company=${entry.companyId}&q=${query}&category=masters`,
+        `/api/search?company=demo-company&q=${query}&category=masters`,
       )
     ).json();
-    expect(filtered.receipts).toEqual([]);
     expect(filtered.orders).toEqual([]);
-    expect(filtered.sends).toEqual([]);
-    expect(filtered.arrivals).toEqual([]);
     expect(filtered.packing).toEqual([]);
     expect(filtered.challans).toEqual([]);
     expect(filtered.color_recipes).toEqual([]);
     const other = await (
-      await app.request(`/api/search?company=other&q=${query}`)
+      await app.request(`/api/search?company=other&q=ORD`)
     ).json();
-    expect(other.receipts).toEqual([]);
+    expect(other.orders).toEqual([]);
     const invalid = await app.request("/api/search?q=%20");
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toEqual({ error: "invalid_request" });
   });
 });
 
-test("searches real orders, sends, arrivals and masters without empty number matches", async () => {
+test("searches real orders and masters without empty number matches", async () => {
   const api = createDemoApi();
-  const headers = { "Content-Type": "application/json" };
-  const sendId = crypto.randomUUID();
-  const sent = await api.request("/api/job-work/send", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      id: sendId,
-      companyId: "demo-company",
-      workerId: "demo-worker",
-      sourceBatchId: "demo-entry-1",
-      date: new Date().toISOString().slice(0, 10),
-      material: "soft",
-      grossKg: 100,
-      manualLessKg: 0,
-      cones: 100,
-      bags: 3,
-      allMaterialMoved: false,
-      tubeTareId: null,
-      bagTareId: null,
-      colorIds: ["demo-color"],
-      remarks: null,
-    }),
-  });
-  expect(sent.status).toBe(201);
-  const { send } = await sent.json();
-  const arrivalId = crypto.randomUUID();
-  const arrival = await api.request("/api/job-work/arrivals", {
-    method: "POST",
-    headers: {
-      ...headers,
-      "X-Operation-Id": crypto.randomUUID(),
-      "X-Operation-Created-At": new Date().toISOString(),
-    },
-    body: JSON.stringify({
-      id: arrivalId,
-      companyId: "demo-company",
-      workerId: "demo-worker",
-      date: new Date().toISOString().slice(0, 10),
-      challanNo: "UNIQUE-ARRIVAL",
-      notes: null,
-      measurements: { grossKg: null, tareKg: null, netKg: null },
-      outputs: [
-        {
-          id: crypto.randomUUID(),
-          matchingStatus: "matched",
-          recovered: false,
-          qcStatus: "good",
-          lotNo: null,
-          denier: null,
-          colorId: null,
-          bags: null,
-          cones: null,
-          measurements: { grossKg: null, tareKg: null, netKg: 98 },
-          sourceLinks: [
-            { sendId, netKg: null, coneRelation: "unknown", cones: null },
-          ],
-        },
-      ],
-    }),
-  });
-  expect(arrival.status).toBe(201);
   const search = async (q: string) =>
     (
       await api.request(
@@ -111,24 +46,14 @@ test("searches real orders, sends, arrivals and masters without empty number mat
     ).json();
   expect((await search("ORD-1")).orders.length).toBeGreaterThan(0);
   expect((await search("ord 1")).orders.length).toBeGreaterThan(0);
-  expect(
-    (await search(send.number.replaceAll("-", " "))).sends.some(
-      (row: { id: string }) => row.id === sendId,
-    ),
-  ).toBe(true);
-  expect(
-    (await search("UNIQUE-ARRIVAL")).arrivals.some(
-      (row: { id: string }) => row.id === arrivalId,
-    ),
-  ).toBe(true);
   const data = createDemoRecords();
   expect((await search(data.masters[0].name)).masters.length).toBeGreaterThan(
     0,
   );
   const punctuation = await search("---");
   expect(punctuation.orders).toEqual([]);
-  expect(punctuation.sends).toEqual([]);
   expect(punctuation.packing).toEqual([]);
+  expect(punctuation.challans).toEqual([]);
   expect(punctuation.color_recipes).toEqual([]);
   const invalid = await api.request("/api/search?q=test&category=invalid");
   expect(invalid.status).toBe(400);
@@ -188,11 +113,6 @@ test("finds a packed box, a challan number with its series and a colour recipe",
       )
     ).json();
 
-  const stockBody = await (
-    await api.request("/api/packing/stock?company=demo-company")
-  ).json();
-  const source: { id: string } | undefined = stockBody.stock[0];
-  if (!source) throw new Error("Missing demo stock");
   const box = (boxNo: string, gross: string) => ({
     key: crypto.randomUUID(),
     boxNo,
@@ -212,7 +132,6 @@ test("finds a packed box, a challan number with its series and a colour recipe",
       reason: "",
       fields: {
         companyId: "demo-company",
-        sourceBatchId: source.id,
         date: "2026-11-26",
         lotNo: "KS-SEARCH-LOT",
         colorId: null,

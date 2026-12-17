@@ -2,24 +2,25 @@ import { Hono } from "hono";
 import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
+  canWork,
   fmtDay,
   formatOrderNumber,
   overviewCriteriaSchema,
   overviewCursorSchema,
-  workerArrivalDisplayNetKg,
+  roundKg3,
+  type ChallanRecord,
   type OverviewCursor,
+  type OverviewLanePage,
   type OverviewResponse,
-  type WorkerArrivalListItem,
-  type WorkerSendBalanceRecord,
+  type PackingRecord,
 } from "@kataria-syntex/shared";
-import { summarizeReceiptWeights } from "@kataria-syntex/app-core";
 import {
   readScopedCursor,
   registerScope,
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 import type { createDemoRecords } from "./content/records.ts";
-import type { demoJobWorkApi } from "./job-work.ts";
+import type { demoOperationRegisters } from "./operation-registers.ts";
 import type { demoOrdersApi } from "./orders.ts";
 
 type Data = ReturnType<typeof createDemoRecords>;
@@ -66,11 +67,11 @@ function paginateLane<T extends { id: string }>(
 export function demoOverviewApi({
   data,
   orders,
-  jobWork,
+  operations,
 }: {
   data: Data;
   orders: ReturnType<typeof demoOrdersApi>;
-  jobWork: ReturnType<typeof demoJobWorkApi>;
+  operations: ReturnType<typeof demoOperationRegisters>;
 }) {
   const app = new Hono();
 
@@ -94,9 +95,17 @@ export function demoOverviewApi({
 
     const company = criteria.company;
     const words = registerWords(criteria.q);
-    const partyNames = new Map(
-      data.parties.map((party) => [party.id, party.name]),
-    );
+    const allowed = {
+      orders:
+        canWork(data.user, "orders.view") ||
+        canWork(data.user, "orders.manage"),
+      packing:
+        canWork(data.user, "stock.view") ||
+        canWork(data.user, "packing.manage"),
+      challans:
+        canWork(data.user, "stock.view") ||
+        canWork(data.user, "challans.manage"),
+    };
     const batchSize = criteria.lane
       ? OVERVIEW_LANE_BATCH
       : OVERVIEW_INITIAL_BATCH;
@@ -124,7 +133,6 @@ export function demoOverviewApi({
               line.notes ?? "",
               line.colorName ?? "",
               line.colorCode ?? "",
-              line.colorPartyName ?? "",
             ]),
           ]
             .join(" ")
@@ -132,335 +140,193 @@ export function demoOverviewApi({
           return words.every((word) => haystack.includes(word));
         })
         .sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            (b.id < a.id ? -1 : b.id > a.id ? 1 : 0),
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
 
-    const companyRawEntries = () =>
-      data.entries.filter(
-        (entry) => entry.companyId === company && !entry.deletedAt,
-      );
-
-    const matchingRaw = (entries: ReturnType<typeof companyRawEntries>) =>
-      entries
-        .filter((entry) => {
-          const summary = jobWork.stockSummary(entry.id);
-          return (
-            summary.requiresCheck ||
-            (!summary.allMaterialMoved &&
-              (summary.availableKg === null || summary.availableKg > 0))
-          );
-        })
-        .filter((entry) => {
+    const matchingPacking = (): PackingRecord[] =>
+      operations
+        .listActiveRecords("packing", company)
+        .filter((record) => {
           if (!words.length) return true;
-          const summary = jobWork.stockSummary(entry.id);
           const haystack = [
-            "factory stock",
-            entry.entryKind === "opening_stock" ? "opening stock" : "",
-            entry.creditNoteWithStock ? "credit note" : "",
-            entry.supplierName ?? "",
-            entry.ownerName,
-            entry.lotNo ?? "",
-            entry.denier ?? "",
-            entry.doNo ?? "",
-            entry.challanNo ?? "",
-            entry.invoiceNo ?? "",
-            entry.notes ?? "",
-            entry.date,
-            fmtDay(entry.date),
-            summary.requiresCheck
-              ? "check stock before moving held"
-              : "available",
+            record.date,
+            record.lotNo,
+            record.colorLabel ?? "",
+            record.denier,
+            record.customerName ?? "",
+            record.financialYear,
+            record.remarks ?? "",
+            ...record.boxes.map((box) => box.boxNo),
           ]
             .join(" ")
             .toLowerCase();
           return words.every((word) => haystack.includes(word));
         })
         .sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            b.createdAt.localeCompare(a.createdAt) ||
-            (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
 
-    const matchingJobs = () =>
-      jobWork
-        .listSends(company)
-        .filter((send) => {
-          const balance = jobWork.balanceOf(send.id);
-          return !balance || !balance.quantities.closed;
-        })
-        .filter((send) => {
+    const matchingChallans = (): ChallanRecord[] =>
+      operations
+        .listActiveRecords("challan", company)
+        .filter((record) => {
           if (!words.length) return true;
-          const balance = jobWork.balanceOf(send.id);
           const haystack = [
-            "job work",
-            send.workerName,
-            send.number,
-            send.lotNo ?? "",
-            send.ownerName,
-            send.denier ?? "",
-            send.remarks ?? "",
-            send.date,
-            fmtDay(send.date),
-            balance
-              ? "worker responsibility open with worker"
-              : "worker balance unavailable balance unknown pending weight unavailable",
-            ...send.rows.map((row) => row.colorName ?? ""),
+            record.date,
+            record.challanNo,
+            record.financialYear,
+            record.partyName,
+            record.deliveryLocationLabel ?? "",
+            record.consigneeName ?? "",
+            record.through ?? "",
+            record.ppRrMrNo ?? "",
+            record.lrNo ?? "",
+            record.vehicleNo ?? "",
+            record.driver ?? "",
+            record.ewayBillNo ?? "",
+            record.broker ?? "",
+            record.buyersOrderNo ?? "",
+            record.invoiceNo ?? "",
+            record.customHeading ?? "",
+            record.remarks ?? "",
+            ...record.rows.flatMap((row) => [
+              row.lotNo,
+              row.boxNo,
+              row.denier,
+              row.colorLabel ?? "",
+            ]),
           ]
             .join(" ")
             .toLowerCase();
           return words.every((word) => haystack.includes(word));
         })
         .sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            b.createdAt.localeCompare(a.createdAt) ||
-            (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-        );
-
-    const matchingReturns = (): WorkerArrivalListItem[] =>
-      jobWork
-        .listArrivals(company)
-        .filter((record) => record.matchingStatus !== "matched")
-        .map((record) => {
-          const outputs = record.arrival.outputs;
-          return {
-            id: record.arrival.id,
-            companyId: record.arrival.companyId,
-            workerId: record.arrival.workerId,
-            workerName:
-              partyNames.get(record.arrival.workerId) ?? "Worker unavailable",
-            date: record.arrival.date,
-            challanNo: record.arrival.challanNo,
-            notes: record.arrival.notes,
-            netKg: workerArrivalDisplayNetKg(
-              record.arrival.measurements.netKg,
-              outputs.map((output) => output.measurements.netKg),
-            ),
-            revision: record.revision,
-            matchingStatus: record.matchingStatus,
-            portionCount: outputs.length,
-            pendingRecoveryPortionCount: outputs.filter((o) => o.recovered)
-              .length,
-            uncheckedPortionCount: outputs.filter(
-              (o) => o.qcStatus === "unchecked",
-            ).length,
-            failedPortionCount: outputs.filter((o) => o.qcStatus === "failed")
-              .length,
-          } satisfies WorkerArrivalListItem;
-        })
-        .filter((arrival) => {
-          if (!words.length) return true;
-          const haystack = [
-            "returns",
-            arrival.workerName ?? "",
-            arrival.challanNo ?? "",
-            arrival.notes ?? "",
-            arrival.id,
-            arrival.date,
-            fmtDay(arrival.date),
-            arrival.matchingStatus === "partially_matched"
-              ? "partly matched"
-              : "needs matching",
-            arrival.uncheckedPortionCount > 0 ? "awaiting qc" : "",
-            arrival.failedPortionCount > 0 ? "failed portion" : "",
-          ]
-            .join(" ")
-            .toLowerCase();
-          return words.every((word) => haystack.includes(word));
-        })
-        .sort(
-          (a, b) =>
-            b.date.localeCompare(a.date) ||
-            (b.id < a.id ? -1 : b.id > a.id ? 1 : 0),
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
 
     if (criteria.lane === "orders") {
-      const list = matchingOrders();
-      const page = paginateLane(list, batchSize, cursor, (item, edge) => ({
+      if (!allowed.orders) return c.json({ error: "forbidden" }, 403);
+      const all = matchingOrders();
+      const page = paginateLane(all, batchSize, cursor, (item, edge) => ({
         scope,
         lane: "orders",
         date: item.date,
         id: item.id,
         ...(edge ? { edge } : {}),
       }));
-      return c.json({
-        lane: "orders" as const,
-        count: list.length,
+      return c.json<OverviewLanePage>({
+        lane: "orders",
+        count: all.length,
         orders: page,
       });
     }
 
-    if (criteria.lane === "stock") {
-      const list = matchingRaw(companyRawEntries());
-      const page = paginateLane(list, batchSize, cursor, (item, edge) => ({
+    if (criteria.lane === "packing") {
+      if (!allowed.packing) return c.json({ error: "forbidden" }, 403);
+      const all = matchingPacking();
+      const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
         scope,
-        lane: "stock",
-        date: item.date,
-        createdAt: item.createdAt,
-        id: item.id,
+        lane: "packing",
+        date: record.date,
+        id: record.id,
         ...(edge ? { edge } : {}),
       }));
-      return c.json({
-        lane: "stock" as const,
-        count: list.length,
-        raw: {
-          entries: page.items,
-          stock: Object.fromEntries(
-            page.items.map((item) => [item.id, jobWork.stockSummary(item.id)]),
-          ),
+      return c.json<OverviewLanePage>({
+        lane: "packing",
+        count: all.length,
+        packing: {
+          records: page.items,
           nextCursor: page.nextCursor,
           prevCursor: page.prevCursor,
         },
       });
     }
 
-    if (criteria.lane === "job") {
-      const list = matchingJobs();
-      const page = paginateLane(list, batchSize, cursor, (item, edge) => ({
+    if (criteria.lane === "challans") {
+      if (!allowed.challans) return c.json({ error: "forbidden" }, 403);
+      const all = matchingChallans();
+      const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
         scope,
-        lane: "job",
-        date: item.date,
-        createdAt: item.createdAt,
-        id: item.id,
+        lane: "challans",
+        date: record.date,
+        id: record.id,
         ...(edge ? { edge } : {}),
       }));
-      const balances: Record<string, WorkerSendBalanceRecord> = {};
-      for (const send of page.items) {
-        const record = jobWork.balanceOf(send.id);
-        if (record) balances[send.id] = record;
-      }
-      return c.json({
-        lane: "job" as const,
-        count: list.length,
-        job: {
-          sends: page.items,
-          balances,
+      return c.json<OverviewLanePage>({
+        lane: "challans",
+        count: all.length,
+        challans: {
+          records: page.items,
           nextCursor: page.nextCursor,
           prevCursor: page.prevCursor,
         },
       });
     }
 
-    if (criteria.lane === "returns") {
-      const list = matchingReturns();
-      const page = paginateLane(list, batchSize, cursor, (item, edge) => ({
-        scope,
-        lane: "returns",
-        date: item.date,
-        id: item.id,
-        ...(edge ? { edge } : {}),
-      }));
-      const workerNames: Record<string, string> = {};
-      for (const arrival of page.items) {
-        workerNames[arrival.workerId] =
-          partyNames.get(arrival.workerId) ?? "Worker unavailable";
-      }
-      return c.json({
-        lane: "returns" as const,
-        count: list.length,
-        returns: {
-          arrivals: page.items,
-          workerNames,
-          nextCursor: page.nextCursor,
-          prevCursor: page.prevCursor,
-        },
-      });
-    }
+    const orderRows = allowed.orders ? matchingOrders() : [];
+    const packingRows = allowed.packing ? matchingPacking() : [];
+    const challanRows = allowed.challans ? matchingChallans() : [];
 
-    const orderList = matchingOrders();
-    const orderPage = paginateLane(orderList, batchSize, undefined, (item) => ({
+    const orderPage = paginateLane(orderRows, batchSize, undefined, (item) => ({
       scope,
       lane: "orders",
       date: item.date,
       id: item.id,
     }));
-
-    const allRaw = companyRawEntries();
-    const rawList = matchingRaw(allRaw);
-    const rawPage = paginateLane(rawList, batchSize, undefined, (item) => ({
-      scope,
-      lane: "stock",
-      date: item.date,
-      createdAt: item.createdAt,
-      id: item.id,
-    }));
-    const rawWeights = summarizeReceiptWeights(allRaw);
-
-    const jobList = matchingJobs();
-    const jobPage = paginateLane(jobList, batchSize, undefined, (item) => ({
-      scope,
-      lane: "job",
-      date: item.date,
-      createdAt: item.createdAt,
-      id: item.id,
-    }));
-    const jobBalances: Record<string, WorkerSendBalanceRecord> = {};
-    for (const send of jobPage.items) {
-      const record = jobWork.balanceOf(send.id);
-      if (record) jobBalances[send.id] = record;
-    }
-
-    const returnList = matchingReturns();
-    const returnPage = paginateLane(
-      returnList,
+    const packingPage = paginateLane(
+      packingRows,
       batchSize,
       undefined,
-      (item) => ({
+      (record) => ({
         scope,
-        lane: "returns",
-        date: item.date,
-        id: item.id,
+        lane: "packing",
+        date: record.date,
+        id: record.id,
       }),
     );
-    const workerNames: Record<string, string> = {};
-    for (const arrival of returnPage.items) {
-      workerNames[arrival.workerId] =
-        partyNames.get(arrival.workerId) ?? "Worker unavailable";
-    }
+    const challanPage = paginateLane(
+      challanRows,
+      batchSize,
+      undefined,
+      (record) => ({
+        scope,
+        lane: "challans",
+        date: record.date,
+        id: record.id,
+      }),
+    );
 
     const response: OverviewResponse = {
-      allowed: { orders: true, raw: true, job: true },
+      allowed,
       summary: {
-        raw: {
-          total: allRaw.length,
-          actionable: rawList.length,
-          knownKg: rawWeights.knownKg,
-          unweighedCount: rawWeights.unweighedCount,
-          supplierCount: new Set(
-            allRaw.flatMap((entry) =>
-              entry.supplierId ? [entry.supplierId] : [],
-            ),
-          ).size,
-        },
-        ordersCount: orderList.length,
-        jobCount: jobList.length,
-        returnsCount: returnList.length,
-        missingBalances: jobWork.missingBalanceCount(company),
+        ordersCount: allowed.orders ? orderRows.length : null,
+        packingCount: allowed.packing ? packingRows.length : null,
+        packingBoxesCount: allowed.packing
+          ? packingRows.reduce((sum, row) => sum + row.totalBoxes, 0)
+          : null,
+        packingNetKg: allowed.packing
+          ? roundKg3(packingRows.reduce((sum, row) => sum + row.totalNetKg, 0))
+          : null,
+        challansCount: allowed.challans ? challanRows.length : null,
+        challansNetKg: allowed.challans
+          ? roundKg3(challanRows.reduce((sum, row) => sum + row.totalNetKg, 0))
+          : null,
       },
-      orders: orderPage,
-      raw: {
-        entries: rawPage.items,
-        stock: Object.fromEntries(
-          rawPage.items.map((item) => [item.id, jobWork.stockSummary(item.id)]),
-        ),
-        nextCursor: rawPage.nextCursor,
-        prevCursor: rawPage.prevCursor,
-      },
-      job: {
-        sends: jobPage.items,
-        balances: jobBalances,
-        nextCursor: jobPage.nextCursor,
-        prevCursor: jobPage.prevCursor,
-      },
-      returns: {
-        arrivals: returnPage.items,
-        workerNames,
-        nextCursor: returnPage.nextCursor,
-        prevCursor: returnPage.prevCursor,
-      },
+      orders: allowed.orders ? orderPage : null,
+      packing: allowed.packing
+        ? {
+            records: packingPage.items,
+            nextCursor: packingPage.nextCursor,
+            prevCursor: packingPage.prevCursor,
+          }
+        : null,
+      challans: allowed.challans
+        ? {
+            records: challanPage.items,
+            nextCursor: challanPage.nextCursor,
+            prevCursor: challanPage.prevCursor,
+          }
+        : null,
     };
     return c.json(response);
   });

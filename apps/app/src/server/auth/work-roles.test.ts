@@ -388,14 +388,14 @@ describe("owner work-role storage", () => {
       commit,
     ]);
     const role = await updateWorkRole(f.db, auth, String(baseRole.id), {
-      name: "Stock and receipts",
-      permissions: ["stock.view", "receipts.manage"],
+      name: "Stock and orders",
+      permissions: ["stock.view", "orders.manage"],
       allWorkPermissions: false,
       version: 4,
     });
     expect(role).toMatchObject({
-      name: "Stock and receipts",
-      permissions: ["stock.view", "receipts.manage"],
+      name: "Stock and orders",
+      permissions: ["stock.view", "orders.manage"],
       version: 5,
       createdBy: ownerId,
       updatedBy: ownerId,
@@ -407,7 +407,7 @@ describe("owner work-role storage", () => {
     const nonce = "00000000-0000-4000-8000-000000000099";
     const input = {
       name: "  Bot role  ",
-      permissions: ["receipts.manage", "stock.view", "stock.view"],
+      permissions: ["orders.manage", "stock.view", "stock.view"],
       allWorkPermissions: false,
     };
     const action = workRoleCreateAction(input);
@@ -415,7 +415,7 @@ describe("owner work-role storage", () => {
       kind: "role.create",
       payload: {
         name: "Bot role",
-        permissions: ["stock.view", "receipts.manage"],
+        permissions: ["stock.view", "orders.manage"],
         allWorkPermissions: false,
       },
     });
@@ -424,7 +424,7 @@ describe("owner work-role storage", () => {
       begin,
       ...telegramAuthority(
         "role.create",
-        '{"allWorkPermissions":false,"name":"Bot role","permissions":["stock.view","receipts.manage"]}',
+        '{"allWorkPermissions":false,"name":"Bot role","permissions":["stock.view","orders.manage"]}',
       ),
       { query: /^update `telegram_pending_actions`/, changed: 1 },
       {
@@ -456,7 +456,7 @@ describe("owner work-role storage", () => {
     const nonce = "00000000-0000-4000-8000-000000000099";
     const input = {
       name: "Yarn role",
-      permissions: ["receipts.manage", "stock.view"],
+      permissions: ["orders.manage", "stock.view"],
       allWorkPermissions: false,
       version: 4,
     };
@@ -467,7 +467,7 @@ describe("owner work-role storage", () => {
         roleId: String(baseRole.id),
         version: 4,
         name: "Yarn role",
-        permissions: ["stock.view", "receipts.manage"],
+        permissions: ["stock.view", "orders.manage"],
         allWorkPermissions: false,
       },
     });
@@ -475,7 +475,7 @@ describe("owner work-role storage", () => {
       begin,
       ...telegramAuthority(
         "role.update",
-        `{"allWorkPermissions":false,"name":"Yarn role","permissions":["stock.view","receipts.manage"],"roleId":"${baseRole.id}","version":4}`,
+        `{"allWorkPermissions":false,"name":"Yarn role","permissions":["stock.view","orders.manage"],"roleId":"${baseRole.id}","version":4}`,
       ),
       { query: /^update `telegram_pending_actions`/, changed: 1 },
       {

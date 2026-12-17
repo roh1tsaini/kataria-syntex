@@ -119,7 +119,7 @@ test("every register picker offers both directions of every sort key", () => {
   expect(
     pages.length,
     "the registers still declare their sorts",
-  ).toBeGreaterThan(8);
+  ).toBeGreaterThan(5);
   let declared = 0;
   for (const path of pages) {
     const file = path.slice(appRoot.length + 1);
@@ -156,7 +156,7 @@ test("every register picker offers both directions of every sort key", () => {
   expect(
     declared,
     "the pages declare their sorts in the shared shape",
-  ).toBeGreaterThan(40);
+  ).toBeGreaterThan(30);
 });
 
 test("a declared direction always brings its opposite along", () => {
@@ -366,10 +366,6 @@ test("no token is defined for a value every control already states", () => {
 test("every title reads the tracking rung its own rank states", () => {
   const screens = readFileSync(join(mainDir, "styles", "screens.css"), "utf8");
   const jobWork = readFileSync(join(mainDir, "styles", "job-work.css"), "utf8");
-  const pvcTubes = readFileSync(
-    join(mainDir, "styles", "pvc-tubes.css"),
-    "utf8",
-  );
   const signedOut = readFileSync(
     join(mainDir, "styles", "signed-out.css"),
     "utf8",
@@ -386,7 +382,6 @@ test("every title reads the tracking rung its own rank states", () => {
     ["screens.css", screens, ".register-heading h2", "--tracking-section"],
     ["screens.css", screens, ".form-section-title", "--tracking-section"],
     ["job-work.css", jobWork, ".job-detail-title", "--tracking-section"],
-    ["pvc-tubes.css", pvcTubes, ".pvc-form-title", "--tracking-section"],
     [
       "calculator-surface.css",
       calculator,

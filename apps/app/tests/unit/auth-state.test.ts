@@ -258,8 +258,8 @@ describe("account isolation", () => {
       ...user,
       workRole: {
         ...role,
-        name: "Receipts",
-        permissions: ["receipts.manage" as const],
+        name: "Orders",
+        permissions: ["orders.manage" as const],
         version: 2,
       },
     };

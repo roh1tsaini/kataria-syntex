@@ -245,11 +245,20 @@ test("company details validate, survive a failed save, update the switcher and r
     form.getByRole("button", { name: "Save changes" }),
   ).toBeEnabled();
   await form.getByLabel("Address", { exact: true }).fill("Factory road, Surat");
-  await form.getByLabel("GSTIN", { exact: true }).fill("BAD");
+  await form.getByLabel("Phone number 1", { exact: true }).fill("9876543210");
+  await form.getByRole("button", { name: "Add phone", exact: true }).click();
+  await form.getByLabel("Phone number 2", { exact: true }).fill("9876543211");
+  await form
+    .getByLabel("Email", { exact: true })
+    .fill("accounts@katariasyntex.com");
+  await form
+    .getByLabel("Website", { exact: true })
+    .fill("https://katariasyntex.com");
+  await form.getByLabel("GST number", { exact: true }).fill("BAD");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form.getByText("Enter a 15-character GSTIN.")).toBeVisible();
-  await form.getByLabel("GSTIN", { exact: true }).fill("24ABCDE1234F1Z5");
-  await form.getByLabel("PAN", { exact: true }).fill("ABCDE1234F");
+  await form.getByLabel("GST number", { exact: true }).fill("24ABCDE1234F1Z5");
+  await form.getByLabel("PAN number", { exact: true }).fill("ABCDE1234F");
   await form
     .getByLabel("Challan terms", { exact: true })
     .fill("Check material on receipt.");
@@ -274,6 +283,26 @@ test("company details validate, survive a failed save, update the switcher and r
   );
   await fits(page);
   await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(form).not.toBeVisible();
+  await expect(
+    page.getByText("9876543210, 9876543211 · accounts@katariasyntex.com"),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Edit Kataria Syntex Trading", exact: true })
+    .click();
+  await expect(form.getByLabel("Phone number 1", { exact: true })).toHaveValue(
+    "9876543210",
+  );
+  await expect(form.getByLabel("Phone number 2", { exact: true })).toHaveValue(
+    "9876543211",
+  );
+  await expect(form.getByLabel("Email", { exact: true })).toHaveValue(
+    "accounts@katariasyntex.com",
+  );
+  await expect(form.getByLabel("Website", { exact: true })).toHaveValue(
+    "https://katariasyntex.com",
+  );
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).not.toBeVisible();
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
   await page
@@ -325,7 +354,8 @@ test("party locations keep one default and job-worker details persist", async ({
   await jobWorkerRole.click();
   await expect(jobWorkerRole).toHaveAttribute("aria-pressed", "true");
   await expect(
-    form.getByRole("checkbox", { name: "Job worker details" }),
+    // The worker details are a section, never a second checkbox switch.
+    form.getByRole("checkbox", { name: /^Job\s+worker details$/ }),
   ).toHaveCount(0);
   await form
     .getByRole("spinbutton", { name: "Dye batch capacity (cones)" })
@@ -585,14 +615,14 @@ test("denier creation updates entry pickers and master searches show an empty re
   await expect(
     page.getByRole("button", { name: "Edit 600/192", exact: true }),
   ).toBeVisible();
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const moreDetails = page.getByRole("button", {
-    name: "More details",
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const lotDetails = page.getByRole("button", {
+    name: "Lot, shade and denier",
     exact: true,
   });
-  if ((await moreDetails.getAttribute("aria-expanded")) !== "true")
-    await moreDetails.click();
+  if ((await lotDetails.getAttribute("aria-expanded")) !== "true")
+    await lotDetails.click();
   await page
     .getByRole("combobox", { name: "Denier / quality", exact: true })
     .fill("600");
@@ -1110,14 +1140,14 @@ test("entry pickers find a quality by another spelling and tare material saves",
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const moreDetails = page.getByRole("button", {
-    name: "More details",
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const lotDetails = page.getByRole("button", {
+    name: "Lot, shade and denier",
     exact: true,
   });
-  if ((await moreDetails.getAttribute("aria-expanded")) !== "true")
-    await moreDetails.click();
+  if ((await lotDetails.getAttribute("aria-expanded")) !== "true")
+    await lotDetails.click();
   await page
     .getByRole("combobox", { name: "Denier / quality", exact: true })
     .fill("2-40 spun");

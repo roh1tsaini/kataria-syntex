@@ -43,7 +43,7 @@ test("the phone company picker blurs the open drawer behind it and drops blur un
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone company picker");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await (await companyControl(page)).click();
   const picker = page.getByRole("dialog", { name: "Choose company" });
   const backdrop = page.locator(
@@ -117,7 +117,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   if (isMobile) {
     // Phone has no register field of its own: the circle opens the Search page
     // already narrowed to this register, and its field names that category.
@@ -126,25 +126,22 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       page.getByRole("dialog", { name: "Search" }).getByRole("combobox", {
         name: "Search",
       }),
-    ).toHaveAttribute("placeholder", "Search receipts");
+    ).toHaveAttribute("placeholder", "Search orders");
     await page
       .getByRole("button", { name: "Exit search", exact: true })
       .click();
   } else {
     await expect(
-      page.getByRole("searchbox", { name: "Search raw material entries" }),
-    ).toHaveAttribute("placeholder", "Search receipts");
+      page.getByRole("searchbox", { name: "Search orders" }),
+    ).toHaveAttribute("placeholder", "Search orders");
   }
   const sort = page.getByRole("combobox", { name: "Sort records" });
   const filters = page.getByRole("button", {
     name: isMobile ? "Filter and sort" : "Filters",
     exact: true,
   });
-  const create = page.getByRole("button", { name: "New receipt", exact: true });
-  const heading = page.getByRole("heading", {
-    name: "Raw material",
-    exact: true,
-  });
+  const create = page.getByRole("button", { name: "New order", exact: true });
+  const heading = page.locator("h1.page-title").first();
   const expectCentersAligned = async (first: Locator, second: Locator) => {
     const [a, b] = await Promise.all([
       first.boundingBox(),
@@ -202,35 +199,30 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     if (!circle) throw new Error("Expected the search circle to be visible");
     expect(after.width).toBeCloseTo(circle.height, 0);
     expect(after.height).toBeCloseTo(before.height, 0);
-    // Phone has no register search in its toolbar, so the List/Board switch
-    // and the compact Filter or Sort button share one page row: the switch at
-    // the start edge, the button at the end.
+    // Phone has no register search in its toolbar and no List/Board switch:
+    // the compact Filter or Sort button takes the heading's own line, and the
+    // register's sections ride one chip row at the top of the card.
     await expect(page.locator(".register-search")).toHaveCount(0);
-    const view = page.locator(".register-toolbar .register-view-control");
-    const [viewBox, filterBox] = await Promise.all([
-      view.boundingBox(),
-      filters.boundingBox(),
-    ]);
-    if (!viewBox || !filterBox)
-      throw new Error("Expected both toolbar controls to be visible");
-    expect(
-      Math.abs(
-        viewBox.y + viewBox.height / 2 - filterBox.y - filterBox.height / 2,
-      ),
-    ).toBeLessThan(2);
-    expect(viewBox.x).toBeLessThan(filterBox.x);
-    expect(viewBox.x + viewBox.width).toBeLessThanOrEqual(filterBox.x);
-    expect(
-      await page
-        .locator(".register-toolbar")
-        .evaluate((element) => element.scrollWidth <= element.clientWidth),
-    ).toBe(true);
-    for (const label of ["List", "Board"]) {
-      const segment = view.getByRole("button", { name: label, exact: true });
-      const size = await segment.boundingBox();
+    await expect(page.locator(".register-view-control")).toHaveCount(0);
+    await expect(
+      page.locator(".register-heading > .register-filter-button"),
+    ).toHaveCount(1);
+    const sectionChips = page.locator(".register-section-chips");
+    await expect(sectionChips).toBeVisible();
+    const chips = sectionChips.locator(".section-chip");
+    expect(await chips.count()).toBeGreaterThan(1);
+    await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(chips.first()).toContainText("All");
+    for (const chip of await chips.all()) {
+      const size = await chip.boundingBox();
       expect(size?.height).toBeGreaterThanOrEqual(44);
-      expect(size?.width).toBeGreaterThanOrEqual(44);
     }
+    // A section becomes the one pressed chip, and All clears it again.
+    await chips.nth(1).click();
+    await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(chips.first()).toHaveAttribute("aria-pressed", "false");
+    await chips.first().click();
+    await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
     await filters.click();
     const filterSheet = page.getByRole("dialog", {
       name: "Filter and sort",
@@ -298,13 +290,13 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
 
     await create.click();
     await expect(create).toBeHidden();
-    await page.getByRole("button", { name: /^Choose date,/ }).click();
+    await page.getByRole("button", { name: /^Choose order date,/ }).click();
     const sheet = page.getByRole("dialog", {
-      name: "Choose date",
+      name: "Choose order date",
       exact: true,
     });
     const title = sheet.getByRole("heading", {
-      name: "Choose date",
+      name: "Choose order date",
       exact: true,
     });
     await expectCentersAligned(
@@ -360,12 +352,12 @@ test("compact values, wrapped values, actions and suffixes stay readable at doub
   }
 });
 
-test("receipt unit choices and weight suffixes fit every skin and larger text", async ({
+test("packing unit choices and weight suffixes fit every skin and larger text", async ({
   page,
 }) => {
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator(`[data-work-page="receipt"]`);
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const form = page.locator(`[data-work-page="packing-form"]`);
   const unitChoices = form.getByRole("group", { name: "Weight unit" });
   for (const unit of ["g", "kg"]) {
     const choice = unitChoices.getByRole("button", { name: unit, exact: true });
@@ -409,7 +401,7 @@ test("receipt unit choices and weight suffixes fit every skin and larger text", 
 test("company dropdown keeps every option after switching, keyboard selection and adding a company", async ({
   page,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const trigger = await companyControl(page);
   for (let index = 0; index < 8; index++) {
     await trigger.click();
@@ -417,6 +409,13 @@ test("company dropdown keeps every option after switching, keyboard selection an
     await expect(page.getByRole("option").first()).toBeVisible();
     const chosen = index % 2 === 0 ? "Second demo company" : "Kataria Syntex";
     if (index % 3 === 0) {
+      await expect(
+        page
+          .locator(
+            '[data-slot="select-content"]:focus, [data-slot="select-content"] :focus',
+          )
+          .first(),
+      ).toBeVisible();
       await page.keyboard.press("Home");
       if (chosen === "Second demo company")
         await page.keyboard.press("ArrowDown");
@@ -427,10 +426,16 @@ test("company dropdown keeps every option after switching, keyboard selection an
   }
   await trigger.click();
   await page.getByRole("button", { name: "Add company", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add company", exact: true });
-  await dialog.getByRole("textbox").fill("Third company for regression");
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  const form = page.locator('[data-work-page="master-form"]');
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByRole("heading", { name: "Add company", exact: true }),
+  ).toBeVisible();
+  await form
+    .getByLabel("Name", { exact: true })
+    .fill("Third company for regression");
+  await form.getByRole("button", { name: "Add company", exact: true }).click();
+  await expect(form).toBeHidden();
   await expectCompanyName(page, "Third company for regression");
   await trigger.click();
   await expect(page.getByRole("option")).toHaveCount(3);
@@ -463,14 +468,14 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     width: page.viewportSize()?.width ?? 1440,
     height: 500,
   });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const initialWidth = page.viewportSize()?.width ?? 1440;
   const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
+    name: "Search orders",
     includeHidden: true,
   });
   if (initialWidth >= 768) await expect(search).toBeVisible();
-  await expect(page.getByText(/\bKS-1048\b/).first()).toBeVisible();
+  await expect(page.getByText(/Shah Textiles/).first()).toBeVisible();
   // The page scrolls the register on every layout.
   const parentScroll = page.locator(".shell-scroll:visible").first();
   await parentScroll.evaluate((element) => {
@@ -512,8 +517,9 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     if (!phone)
       await expect(
         page.getByRole("heading", {
-          name: "Receipts",
+          name: "Orders",
           exact: true,
+          level: 2,
           includeHidden: true,
         }),
       ).toBeVisible();
@@ -554,7 +560,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
       .click();
   await expect(
     page.locator(".mobile-shell-header .shell-page-topic"),
-  ).toHaveText("Raw material");
+  ).toHaveText("Orders");
   const trigger = await companyControl(page);
   await expect(trigger).toHaveAccessibleName("Company: Second demo company");
   await trigger.click();
@@ -564,10 +570,17 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   ).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Add company", exact: true }).click();
   await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-  const create = page.getByRole("dialog", { name: "Add company", exact: true });
+  const create = page.locator('[data-work-page="master-form"]');
   await expect(create).toBeVisible();
-  await create.getByRole("textbox").fill("Company from a long list");
-  await create.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    create.getByRole("heading", { name: "Add company", exact: true }),
+  ).toBeVisible();
+  await create
+    .getByLabel("Name", { exact: true })
+    .fill("Company from a long list");
+  await create
+    .getByRole("button", { name: "Add company", exact: true })
+    .click();
   await expect(create).toBeHidden();
   await expectCompanyName(page, "Company from a long list");
 });
@@ -582,104 +595,39 @@ test("master fields reset visible searches, retain all options and wrap long nam
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: longName,
-      tag: "Yarn packaging supplier",
+      tag: "customer",
     }),
   });
   expect(created.status).toBe(201);
-  const partyCount = createDemoRecords().parties.length + 1;
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = page.locator(`[data-work-page="receipt"]`);
-  const supplier = form.getByRole("combobox", {
-    name: "Sender",
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const form = page.locator(`[data-work-page="packing-form"]`);
+  const customer = form.getByRole("combobox", {
+    name: "Customer",
     exact: true,
   });
-  await supplier.fill("Shree");
+  await customer.fill("Shah");
   await expect(
-    page.getByRole("option").filter({ hasText: "Shreeji Yarns" }),
+    page.getByRole("option").filter({ hasText: "Shah Textiles" }),
   ).toHaveCount(1);
-  await page.getByRole("option").filter({ hasText: "Shreeji Yarns" }).click();
-  await form
-    .getByRole("button", {
-      name: "Show sender options",
-      exact: true,
-    })
-    .click();
-  await expect(page.getByRole("option")).toHaveCount(partyCount + 1);
-  await expect(
-    page.getByRole("option", { name: "No sender", exact: true }),
-  ).toBeVisible();
-  const longOption = page.getByRole("option").filter({ hasText: longName });
-  for (const size of [16, 32]) {
-    await page.evaluate(
-      (value) => (document.documentElement.style.fontSize = `${value}px`),
-      size,
-    );
-    await longOption.scrollIntoViewIfNeeded();
-    await expectTextFits(longOption);
-  }
-  await page.evaluate(() => (document.documentElement.style.fontSize = "16px"));
-  await page.keyboard.press("Escape");
-  await supplier.fill("A new supplier for yarn packaging and dyeing");
-  const add = page.getByRole("option", { name: /Add “A new supplier/ });
+  await page.getByRole("option").filter({ hasText: "Shah Textiles" }).click();
+  await customer.fill("A new yarn packaging customer");
+  const add = page.getByRole("option", { name: /Add “A new yarn packaging/ });
   await expectTextFits(add);
   await add.click();
-  await expect(supplier).toHaveValue(
-    "A new supplier for yarn packaging and dyeing",
-  );
-  await form
-    .getByRole("button", {
-      name: "Show sender options",
-      exact: true,
-    })
-    .click();
-  await expect(page.getByRole("option")).toHaveCount(partyCount + 2);
-  await page.keyboard.press("Escape");
-
-  for (const { label, query, count } of [
-    {
-      label: "Owner",
-      query: "Second",
-      count: createDemoRecords().companies.length + partyCount + 1,
-    },
-    {
-      label: "Denier / quality",
-      query: "150",
-      count:
-        createDemoRecords().masters.filter((m) => m.kind === "quality").length +
-        1,
-    },
-  ]) {
-    // Denier lives in the collapsed More details group below the weights.
-    if (label === "Denier / quality")
-      await form
-        .getByRole("button", { name: "More details", exact: true })
-        .click();
-    const field = form.getByRole("combobox", { name: label, exact: true });
-    await field.fill(query);
-    await expect(page.getByRole("option").first()).toBeVisible();
-    await page.keyboard.press("Escape");
-    await form
-      .getByRole("button", {
-        name: `Show ${label.toLowerCase()} options`,
-        exact: true,
-      })
-      .click();
-    await expect(page.getByRole("option")).toHaveCount(count);
-    await page.keyboard.press("Escape");
-  }
+  await expect(customer).toHaveValue("A new yarn packaging customer");
 });
 
 test("sort pickers open as in-context lists that keep the register and draft visible; Escape returns focus", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const phone = isMobile;
   // Wide keeps a register search draft behind the list. Phone has no register
   // field of its own, so only the wide path has words to keep.
   const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
+    name: "Search orders",
     includeHidden: true,
   });
   if (!phone) await search.fill("sort-draft-query");
@@ -731,12 +679,12 @@ test("wide sort menus have room for full labels and stay inside the viewport", a
 }) => {
   test.skip(isMobile, "Anchored sort menu");
   await page.setViewportSize({ width: 820, height: 740 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const sort = page.getByRole("combobox", { name: "Sort records" });
   await sort.click();
   const menu = page.locator('[data-slot="select-content"]:visible');
   const option = menu.getByRole("option", {
-    name: "Received net kg: high to low",
+    name: "Order number: Z to A",
     exact: true,
   });
   await option.scrollIntoViewIfNeeded();

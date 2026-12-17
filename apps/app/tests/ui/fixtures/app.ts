@@ -74,15 +74,6 @@ export function registerRows(page: Page) {
   );
 }
 
-/** Visible kanban board cards within the page or a specific column. */
-export function boardCards(scope: Page | Locator) {
-  return scope.locator(".register-board-card:visible");
-}
-
-export function receiptRows(page: Page) {
-  return registerRows(page);
-}
-
 /** True at the phone width that opens search as its own full-screen page. */
 export function phoneLayout(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
@@ -112,104 +103,32 @@ export async function searchAndSettle(
   return rows;
 }
 
-/**
- * A job-work send opens from the worker name, which is the first button in its
- * row or phone card, so the send number finds that record first.
- */
-export async function openJobSend(page: Page, number: string) {
-  await registerRows(page)
-    // Row text runs together ("Surat Dye WorksJW1-14 days pending"), so match
-    // the element that shows the send number on its own.
-    .filter({ has: page.getByText(number, { exact: true }) })
-    .first()
-    .getByRole("button")
-    .first()
-    .click();
-  await expect(
-    page.locator('[data-work-page="job-send-details"]'),
-  ).toBeVisible();
-}
-
-export async function openReceiptHistory(
-  page: Page,
-  row: ReturnType<typeof receiptRows>,
-) {
-  const history = { name: /^Change history for / };
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await row.getByRole("button", { name: /^More actions for / }).click();
-    await page.getByRole("button", history).click();
-  } else {
-    await row.getByRole("button", history).click();
-  }
-}
-
-/** The dedicated receipt work page (not a dialog). */
-export function receiptPage(page: Page) {
-  return page.locator('[data-work-page="receipt"]');
-}
-
-/** The read-first receipt page a register name opens. */
-export function receiptDetailPage(page: Page) {
-  return page.locator('[data-work-page="receipt-detail"]');
-}
-
-/** Picks one action from the receipt detail page's More menu or phone sheet. */
-export async function openReceiptAction(page: Page, name: string) {
-  await page
-    .getByRole("button", { name: "More receipt actions", exact: true })
-    .click();
-  await page
-    .getByRole("menuitem", { name, exact: true })
-    .or(
-      page
-        .getByRole("dialog", {
-          name: "More receipt actions",
-          exact: true,
-        })
-        .getByRole("button", { name, exact: true }),
-    )
-    .click();
-}
-
-/** The receipt name is the only link into the record, and it reads first. */
-export async function openReceiptDetail(
-  page: Page,
-  row: ReturnType<typeof receiptRows>,
-) {
-  await row.getByRole("button", { name: /^Details for / }).click();
-  await expect(receiptDetailPage(page)).toBeVisible();
-}
-
-/** The detail page's menu carries the receipt form. */
-export async function openReceiptEdit(
-  page: Page,
-  row: ReturnType<typeof receiptRows>,
-) {
-  await openReceiptDetail(page, row);
-  await openReceiptAction(page, "Edit receipt");
-  await expect(receiptPage(page)).toBeVisible();
-}
-
-export async function newReceipt(page: Page, lot = "E2E-LOT") {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  return fillNewReceipt(page, receiptPage(page), lot);
+/** The dedicated order form work page. */
+export function orderFormPage(page: Page) {
+  return page.locator('[data-work-page="order-form"]');
 }
 
 /**
- * Fills an open receipt form down to its lot number and returns it. The
- * sender, weight and details steps are the same wherever the form was opened.
+ * Opens a fresh order form, picks the party every save needs, and returns the
+ * form. A note fills Order details so a caller can watch a draft value survive.
  */
-export async function fillNewReceipt(page: Page, form: Locator, lot: string) {
+export async function newOrder(page: Page, note?: string) {
+  await page.goto("/orders");
+  await expect(registerRows(page).first()).toBeVisible();
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = orderFormPage(page);
+  await form.getByRole("combobox", { name: "Party", exact: true }).click();
+  await page.getByRole("option", { name: /Shah Textiles/ }).click();
   await form
-    .getByRole("combobox", { name: "Sender", exact: true })
-    .fill("Shreeji");
-  await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
-  const net = form.getByLabel("Net weight", { exact: false });
-  await net.fill("12.345");
-  await net.blur();
-  await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot number", { exact: false }).fill(lot);
+    .getByRole("combobox", { name: "Denier / quality", exact: true })
+    .first()
+    .click();
+  await page.getByRole("option", { name: "150/48", exact: true }).click();
+  if (note) {
+    await form
+      .getByRole("button", { name: "Order details", exact: true })
+      .click();
+    await form.getByLabel("Notes", { exact: true }).fill(note);
+  }
   return form;
 }

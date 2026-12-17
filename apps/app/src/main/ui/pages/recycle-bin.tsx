@@ -76,7 +76,6 @@ const DEFAULT_SORT: RegisterSort<RecycleSortKey> = {
   direction: "desc",
 };
 const entityLabels: Record<RecycleItem["entity"], string> = {
-  raw_entry: "Raw material receipt",
   order: "Order",
   packing: "Packing",
   challan: "Challan",
@@ -84,7 +83,6 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
 };
 function restorePermission(entity: RecycleItem["entity"]) {
   if (entity === "order") return "orders.manage";
-  if (entity === "raw_entry") return "receipts.manage";
   return operationPermissions[entity];
 }
 /**
@@ -462,11 +460,7 @@ export function RecycleBinPage() {
             appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
           ]).catch(() => undefined);
         }
-        if (
-          item.entity === "packing" ||
-          item.entity === "challan" ||
-          item.entity === "raw_entry"
-        ) {
+        if (item.entity === "packing" || item.entity === "challan") {
           void invalidateOperations().catch(() => undefined);
         }
         if (item.entity === "order") {
@@ -605,8 +599,8 @@ export function RecycleBinPage() {
             <div className="register-note" role="note">
               <Info aria-hidden />
               <p>
-                Deleted records stay here for 30 days. Receipts used in a stock
-                check or job-work send stay until that stock check or send is
+                Deleted records stay here for 30 days. A packing entry or
+                challan used by another saved record stays until that record is
                 removed.
               </p>
             </div>

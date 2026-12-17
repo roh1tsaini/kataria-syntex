@@ -1,4 +1,4 @@
-import { test, expect, openReceiptAction } from "./fixtures/app";
+import { test, expect } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 
 /** Staff details keep secondary actions in one "More staff actions" menu. */
@@ -111,10 +111,8 @@ test("a new role can be created from staff selection without losing the staff dr
   );
   const rolePage = page.locator('[data-work-page="work-role"]');
   await expect(rolePage).toBeVisible();
-  await rolePage.getByLabel("Role name").fill("Receipt team");
-  await rolePage
-    .getByLabel("Add and edit raw material receipts", { exact: true })
-    .check();
+  await rolePage.getByLabel("Role name").fill("Order team");
+  await rolePage.getByLabel("Add and edit orders", { exact: true }).check();
   await rolePage
     .getByRole("button", { name: "Add work role", exact: true })
     .click();
@@ -131,7 +129,7 @@ test("a new role can be created from staff selection without losing the staff dr
   );
   await expect(
     page.getByRole("combobox", { name: "Work role", exact: true }),
-  ).toContainText("Receipt team");
+  ).toContainText("Order team");
   const saved = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/auth/staff") &&
@@ -146,12 +144,10 @@ test("a new role can be created from staff selection without losing the staff dr
   ).toBeVisible();
 });
 
-test("stock viewers can inspect receipts, masters and worker stock without write controls", async ({
+test("stock viewers can inspect masters without write controls", async ({
   page,
   demoApi,
 }) => {
-  // This walkthrough covers five screens and their detail dialogs.
-  test.setTimeout(60_000);
   const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
     user: Record<string, unknown>;
   };
@@ -176,7 +172,7 @@ test("stock viewers can inspect receipts, masters and worker stock without write
   page.on("request", (request) => {
     if (
       request.method() !== "GET" &&
-      /\/api\/(raw-material|job-work|masters)/.test(request.url())
+      /\/api\/(orders|packing|challans|masters)/.test(request.url())
     )
       writes.push(request.url());
   });
@@ -185,55 +181,9 @@ test("stock viewers can inspect receipts, masters and worker stock without write
     page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "New receipt", exact: true }),
+    page.getByRole("button", { name: "New order", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator('a[href="/recycle-bin"]')).toHaveCount(0);
-  await page.goto("/raw-material");
-  await expect(
-    page.getByRole("button", { name: "New receipt", exact: true }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: /^Details for / })
-    .first()
-    .click();
-  // Read-only roles keep the read-first page and get no destructive action.
-  const receiptDetail = page.locator('[data-work-page="receipt-detail"]');
-  await expect(receiptDetail).toBeVisible();
-  await expect(
-    receiptDetail.getByRole("button", { name: /Delete receipt/ }),
-  ).toHaveCount(0);
-  await openReceiptAction(page, "Edit receipt");
-  const receipt = page.locator('[data-work-page="receipt"]');
-  await expect(receipt).toBeVisible();
-  await expect(
-    receipt.getByLabel("Net weight", { exact: false }),
-  ).toBeDisabled();
-  await expect(
-    receipt.getByRole("button", { name: /Save|Delete/ }),
-  ).toHaveCount(0);
-  const moreDetails = receipt.getByRole("button", {
-    name: "More details",
-    exact: true,
-  });
-  const initialExpanded = await moreDetails.getAttribute("aria-expanded");
-  await moreDetails.click();
-  await expect(moreDetails).toHaveAttribute(
-    "aria-expanded",
-    initialExpanded === "true" ? "false" : "true",
-  );
-  if (initialExpanded === "true") await moreDetails.click();
-  await expect(receipt.getByLabel("Notes", { exact: true })).toBeDisabled();
-  await receipt.getByRole("button", { name: "Stock", exact: true }).click();
-  const stock = page.locator('[data-work-page="receipt-stock"]');
-  await expect(stock.getByText("Left here", { exact: true })).toBeVisible();
-  await expect(
-    stock.getByRole("button", { name: /Fix receipt weight|Count what's left/ }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  // Back returns to the receipt draft; it is still mounted underneath.
-  await expect(receipt).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(receipt).toBeHidden();
   await page.goto("/masters?list=company", { waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("button", { name: "Add company", exact: true }),
@@ -247,13 +197,6 @@ test("stock viewers can inspect receipts, masters and worker stock without write
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save changes", exact: true }),
-  ).toHaveCount(0);
-  await page.goto("/receive-from-job-worker");
-  await expect(
-    page.getByRole("heading", { name: "Job work", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /Receive yarn|^Receive / }),
   ).toHaveCount(0);
   expect(writes).toEqual([]);
 });
@@ -274,7 +217,7 @@ test("workflow managers can choose existing references without permission to cre
           workRole: {
             id: viewerRole,
             name: "Yarn operations",
-            permissions: ["receipts.manage", "job_work.manage"],
+            permissions: ["stock.view", "packing.manage"],
             allWorkPermissions: false,
             version: 1,
           },
@@ -282,30 +225,23 @@ test("workflow managers can choose existing references without permission to cre
       },
     }),
   );
-  await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const receipt = page.locator('[data-work-page="receipt"]');
-  await receipt
-    .getByRole("combobox", { name: "Sender", exact: true })
-    .fill("New sender");
-  await expect(page.getByRole("option", { name: /Add sender/ })).toHaveCount(0);
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const packing = page.locator('[data-work-page="packing-form"]');
+  await packing
+    .getByRole("combobox", { name: "Customer", exact: true })
+    .fill("New customer");
+  await expect(page.getByRole("option", { name: /Add customer/ })).toHaveCount(
+    0,
+  );
   await page.keyboard.press("Escape");
-  await receipt
-    .getByRole("combobox", { name: "Sender", exact: true })
-    .fill("Shreeji");
-  await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
+  await packing
+    .getByRole("combobox", { name: "Customer", exact: true })
+    .fill("Shah");
+  await page.getByRole("option", { name: /Shah Textiles/ }).click();
   await expect(
-    receipt.getByRole("combobox", { name: "Sender", exact: true }),
-  ).toHaveValue("Shreeji Yarns");
-  await page.goto("/send-to-job-worker");
-  await page.getByRole("button", { name: "Send yarn", exact: true }).click();
-  const send = page.locator('[data-work-page="job-send"]');
-  await send
-    .getByRole("combobox", { name: "Worker", exact: true })
-    .fill("New worker");
-  await expect(
-    page.getByRole("option", { name: /Add job worker/ }),
-  ).toHaveCount(0);
+    packing.getByRole("combobox", { name: "Customer", exact: true }),
+  ).toHaveValue("Shah Textiles");
 });
 
 test("staff form retains input after server rejection", async ({ page }) => {

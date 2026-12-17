@@ -2647,6 +2647,12 @@ button.receipt-title {
     padding-inline: var(--focus-room);
     scroll-padding-inline: var(--gutter);
   }
+  /* The phone register's section chips sit at the top of the card, so they
+     keep the gap below themselves that a board's tab row keeps: the row's own
+     focus-room padding plus this margin restore the surface padding. */
+  .section-chips.register-section-chips {
+    margin-block-end: calc(var(--surface-padding) - var(--focus-room));
+  }
   .section-chips::-webkit-scrollbar {
     display: none;
   }
@@ -2668,20 +2674,8 @@ button.receipt-title {
   .register-heading > .register-filter-button {
     margin-inline-start: auto;
   }
-  /* A register with a List/Board switch moves both onto one page row under the
-   * heading: the switch takes the start edge at its own two-label width and
-   * the Filter or Sort button keeps the end edge. They share one centre line
-   * down to 320px, and the button wraps whole below the switch only when
-   * enlarged text leaves no room beside it, so the row never scrolls
-   * sideways. */
-  .register-toolbar:has(> .register-view-control) {
-    justify-content: space-between;
-  }
-  .register-toolbar > .register-view-control {
-    max-width: 100%;
-  }
-  /* The Filter or Sort button keeps its own width on the toolbar row and on
-   * the heading line down to 320px. */
+  /* The Filter or Sort button keeps its own width on the heading line down to
+   * 320px. */
   .register-toolbar > .register-filter-button {
     flex: 0 0 auto;
     padding-inline: var(--space-3);

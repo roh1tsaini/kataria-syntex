@@ -36,6 +36,7 @@ export const TEXT_SIZE_PRESETS = [90, 100, 115, 130, 150] as const;
 export const DEFAULT_CONTRAST: Contrast = "standard";
 export const DEFAULT_BORDER_CONTRAST: BorderContrast = "standard";
 export const DEFAULT_CONTRAST_COLOR: ContrastColor = "default";
+export const DEFAULT_HAPTICS_ENABLED = true;
 
 export const APPEARANCE_KEYS = {
   theme: "kataria-theme",
@@ -45,6 +46,7 @@ export const APPEARANCE_KEYS = {
   borderContrast: "kataria-border-contrast.v1",
   contrastColor: "kataria-contrast-color.v1",
   solidSurfaces: "kataria-solid-surfaces.v1",
+  haptics: "kataria-haptics.v1",
 } as const;
 
 type Option<T extends string> = {
@@ -178,6 +180,9 @@ export const parseContrastColor = (value: string | null): ContrastColor =>
 export const parseSolidSurfaces = (value: string | null): boolean =>
   value === "true";
 
+export const parseHapticsEnabled = (value: string | null): boolean =>
+  value !== "false";
+
 type AppearanceValues = {
   theme: Theme;
   skin: Skin;
@@ -249,4 +254,73 @@ export function storedChoice<T extends string>(
 
 export function storedSolidSurfaces(on: boolean): string | null {
   return on ? "true" : null;
+}
+
+export function storedHapticsEnabled(enabled: boolean): string | null {
+  return enabled ? null : "false";
+}
+
+let hapticsMemory = DEFAULT_HAPTICS_ENABLED;
+const hapticsListeners = new Set<() => void>();
+let hapticsStorageBound = false;
+
+function readHapticsStorage(): string | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage.getItem(APPEARANCE_KEYS.haptics);
+  } catch {
+    return null;
+  }
+}
+
+function bindHapticsStorage(): void {
+  if (
+    hapticsStorageBound ||
+    typeof window === "undefined" ||
+    typeof window.addEventListener !== "function"
+  ) {
+    return;
+  }
+  hapticsStorageBound = true;
+  window.addEventListener("storage", (event) => {
+    if (event.key !== null && event.key !== APPEARANCE_KEYS.haptics) return;
+    hapticsMemory = parseHapticsEnabled(readHapticsStorage());
+    hapticsListeners.forEach((listener) => listener());
+  });
+}
+
+export function isHapticsEnabled(): boolean {
+  try {
+    if (typeof localStorage !== "undefined") {
+      hapticsMemory = parseHapticsEnabled(
+        localStorage.getItem(APPEARANCE_KEYS.haptics),
+      );
+    }
+  } catch {
+    // Keep the in-memory preference when storage is unavailable.
+  }
+  return hapticsMemory;
+}
+
+export function setHapticsEnabled(enabled: boolean): void {
+  const next = Boolean(enabled);
+  hapticsMemory = next;
+  try {
+    if (typeof localStorage !== "undefined") {
+      const stored = storedHapticsEnabled(next);
+      if (stored === null) localStorage.removeItem(APPEARANCE_KEYS.haptics);
+      else localStorage.setItem(APPEARANCE_KEYS.haptics, stored);
+    }
+  } catch {
+    // State remains usable in memory when storage is unavailable.
+  }
+  hapticsListeners.forEach((listener) => listener());
+}
+
+export function subscribeHaptics(listener: () => void): () => void {
+  bindHapticsStorage();
+  hapticsListeners.add(listener);
+  return () => {
+    hapticsListeners.delete(listener);
+  };
 }

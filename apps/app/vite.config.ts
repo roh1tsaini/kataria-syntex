@@ -460,7 +460,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // them, so they stay off that path while the small primitives
                 // below ride with their importers.
                 name: "ui-form-fields",
-                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|month-field|calendar|select)|weight-input|job-work-fields)\./,
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|month-field|calendar|select)|weight-input)\./,
                 priority: 12,
               },
               {
@@ -478,7 +478,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // Nothing here is reachable from boot: every entry in this list
                 // is imported by a lazy page or its loader.
                 name: "register-queries",
-                test: /src[\\/]main[\\/]lib[\\/](?:register-queries|raw-register-queries|master-register-queries|orders-queries|overview-queries|job-sends-queries|operation-queries|worker-arrivals-queries|recycle-bin-queries|pvc-tubes-api)\./,
+                test: /src[\\/]main[\\/]lib[\\/](?:register-queries|master-register-queries|orders-queries|overview-queries|operation-queries|recycle-bin-queries)\./,
                 minSize: 0,
               },
             ],

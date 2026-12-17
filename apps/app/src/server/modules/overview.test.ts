@@ -41,24 +41,18 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
         }
       }
       fieldList.push(rawSelect.slice(start));
-      const isRawSummary =
-        queryText.includes("from `raw_entries`") &&
-        queryText.includes("round(coalesce");
-      const isJobCount =
-        queryText.includes("from `job_sends`") &&
+      const isOpSummary =
+        queryText.includes("from `operation_records`") &&
         queryText.includes("count(*)");
-      const isSimpleCount =
-        queryText.includes("count(*)") && !isRawSummary && !isJobCount;
-      const fields = isRawSummary
-        ? ["total", "actionable", "knownKg", "unweighedCount", "supplierCount"]
-        : isJobCount
-          ? ["count", "missingBalances"]
-          : isSimpleCount
-            ? ["count"]
-            : fieldList.map(
-                (field) =>
-                  [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field.trim(),
-              );
+      const isSimpleCount = queryText.includes("count(*)") && !isOpSummary;
+      const fields = isOpSummary
+        ? ["count", "boxesCount", "netKg"]
+        : isSimpleCount
+          ? ["count"]
+          : fieldList.map(
+              (field) =>
+                [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field.trim(),
+            );
       return Response.json(
         {
           rows: rows.map((row) =>
@@ -95,7 +89,7 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
 }
 
 describe("readOverview", () => {
-  test("executes zero unauthorized SQL queries for staff limited to job_work.settle", async () => {
+  test("executes zero unauthorized SQL queries for staff limited to packing.manage", async () => {
     const scope = "s".repeat(43);
     const auth: AuthContext = {
       userId: "user-1",
@@ -105,23 +99,17 @@ describe("readOverview", () => {
       permissionVersion: 1,
       workRoleId: "role-1",
       workRoleVersion: 1,
-      workPermissions: ["job_work.settle"],
+      workPermissions: ["packing.manage"],
     };
     const { db, queries } = makeMockDb((query) => {
+      if (query.includes("from `orders`") || query.includes("'challan'"))
+        throw new Error(`Unauthorized query executed: ${query}`);
       if (
-        query.includes("from `raw_entries`") ||
-        query.includes("from `orders`")
-      )
-        throw new Error(`Unauthorized table queried: ${query}`);
-      if (query.includes("from `job_sends`") && query.includes("count(*)"))
-        return [{ count: 0, missingBalances: 0 }];
-      if (query.includes("from `job_sends`")) return [];
-      if (
-        query.includes("from `worker_arrivals`") &&
+        query.includes("from `operation_records`") &&
         query.includes("count(*)")
       )
-        return [{ count: 0 }];
-      if (query.includes("from `worker_arrivals`")) return [];
+        return [{ count: 0, boxesCount: 0, netKg: 0 }];
+      if (query.includes("from `operation_records`")) return [];
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -133,19 +121,19 @@ describe("readOverview", () => {
     );
     expect("allowed" in result && result.allowed).toEqual({
       orders: false,
-      raw: false,
-      job: true,
+      packing: true,
+      challans: false,
     });
     expect("orders" in result && result.orders).toBeNull();
-    expect("raw" in result && result.raw).toBeNull();
-    expect(queries.some((q) => q.includes("raw_entries"))).toBe(false);
+    expect("challans" in result && result.challans).toBeNull();
+    expect(queries.some((q) => q.includes("from `orders`"))).toBe(false);
     expect(queries.some((q) => q.includes("limit 21"))).toBe(true);
 
     await expect(
       readOverview(
         db,
         auth,
-        overviewCriteriaSchema.parse({ company: "c1", lane: "stock" }),
+        overviewCriteriaSchema.parse({ company: "c1", lane: "orders" }),
         scope,
       ),
     ).rejects.toThrow(AuthorizationError);

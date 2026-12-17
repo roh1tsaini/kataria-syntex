@@ -114,13 +114,11 @@ test("search shows categories and quick actions", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   for (const name of [
     "All",
     "Orders",
-    "Receipts",
-    "Job work",
     "Packing",
     "Challans",
     "Color recipes",
@@ -144,11 +142,6 @@ async function seedPackingRecord(
     "X-Operation-Id": crypto.randomUUID(),
     "X-Operation-Created-At": new Date().toISOString(),
   };
-  const stock = await demoApi.request(
-    "http://localhost/api/packing/stock?company=demo-company",
-  );
-  const source = ((await stock.json()) as { stock: { id: string }[] }).stock[0];
-  if (!source) throw new Error("Missing demo stock");
   const saved = await demoApi.request("http://localhost/api/packing", {
     method: "POST",
     headers,
@@ -157,7 +150,7 @@ async function seedPackingRecord(
       reason: "",
       fields: {
         companyId: "demo-company",
-        sourceBatchId: source.id,
+        sourceBatchId: null,
         date: "2026-11-26",
         lotNo: "KS-UI-SEARCH",
         colorId: null,
@@ -203,7 +196,7 @@ test("search finds a packed box and opens the packing record", async ({
   isMobile,
 }) => {
   const packed = await seedPackingRecord(demoApi);
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   const input = page.getByRole("combobox", { name: "Search" });
   await input.fill(packed.boxNo);
@@ -233,7 +226,7 @@ test("search filters settings and opens the first typed result with Enter", asyn
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("option", { name: /Text size/ })).toBeVisible();
@@ -330,7 +323,7 @@ test("the phone Search page bar rides above the keyboard", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   // The tokens live in the app's own stylesheet, so the page has to be on it
   // before a probe can resolve them.
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const gap = await lengthPx(page, "var(--space-3)");
   // One baseline for the whole bottom line: the bar keeps the circle's own
   // `--space-group` lift with no height compensation, because the circle and
@@ -372,7 +365,7 @@ test("the phone Search page keeps one 12px gap above a keyboard that resized the
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const gap = await lengthPx(page, "var(--space-3)");
   const resting = await lengthPx(
     page,
@@ -434,7 +427,7 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", async (
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const circle = page.locator(".mobile-search-circle");
   await expect(circle).toHaveAttribute("aria-label", "Search");
   await circle.click();
@@ -506,18 +499,7 @@ test("phone search opens on the route's own category and returns to All in one t
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
   const cases = [
-    {
-      path: "/raw-material",
-      chip: "Receipts",
-      placeholder: "Search receipts",
-    },
     { path: "/orders", chip: "Orders", placeholder: "Search orders" },
-    // The colour program belongs to the job-work area.
-    {
-      path: "/colour-program",
-      chip: "Job work",
-      placeholder: "Search job work",
-    },
     { path: "/masters", chip: "Masters", placeholder: "Search masters" },
     // A page without records of one category starts on everything.
     { path: "/devices", chip: "All", placeholder: "Search" },
@@ -533,21 +515,21 @@ test("phone search opens on the route's own category and returns to All in one t
     await expect(chip).toHaveAttribute("aria-pressed", "true");
     const input = searchPage.getByRole("combobox", { name: "Search" });
     await expect(input).toHaveAttribute("placeholder", item.placeholder);
-    if (item.path === "/raw-material") {
+    if (item.path === "/orders") {
       // Typing on a route-seeded session keeps that route's category: the words
-      // narrow to receipts instead of quietly widening the page to All.
-      await input.fill("KS-1048");
+      // narrow to orders instead of quietly widening the page to All.
+      await input.fill("ORD-1");
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       await expect(
         searchPage.getByRole("button", { name: "All", exact: true }),
       ).not.toHaveAttribute("aria-pressed", "true");
-      await expect(input).toHaveAttribute("placeholder", "Search receipts");
-      const receipt = searchPage
+      await expect(input).toHaveAttribute("placeholder", "Search orders");
+      const order = searchPage
         .getByRole("listbox", { name: "Search results" })
         .getByRole("option")
         .first();
-      await expect(receipt).toBeVisible();
-      await expect(receipt).toContainText("KS-1048");
+      await expect(order).toBeVisible();
+      await expect(order).toContainText("ORD-1");
       // The field keeps the keyboard: a chip tap hands focus back to it.
       await expect(input).toBeFocused();
       await input.fill("");
@@ -567,7 +549,7 @@ test("the phone drawer holds no Search row and the shortcut still opens All", as
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
@@ -595,7 +577,7 @@ test("phone search clears its words without leaving the page", async ({
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   const searchPage = page.getByRole("dialog", { name: "Search" });
   const input = searchPage.getByRole("combobox", { name: "Search" });
@@ -669,7 +651,7 @@ test("Escape closes search from a category chip", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   await page.getByRole("button", { name: "Settings", exact: true }).focus();
   await page.keyboard.press("Escape");
@@ -680,7 +662,7 @@ test("history navigation and explicit dismissal handle forward differently", asy
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const input = page.getByRole("combobox", { name: "Search" });
   await openWholeAppSearch(page, isMobile);
   await expect(input).toBeVisible();
@@ -699,7 +681,7 @@ test("rapid dismissal and reopen leaves search responsive", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   if (isMobile) await page.getByRole("button", { name: "Exit search" }).click();
   else await page.keyboard.press("Escape");
@@ -785,7 +767,7 @@ test("phone: the Search layers emerge and recede like the Calculator page", asyn
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.locator(".mobile-search-circle").click();
   await expect(
     page.locator('.phone-search-overlay[data-phase="open"]'),
@@ -923,8 +905,6 @@ test("phone: the Search layers emerge and recede like the Calculator page", asyn
 const SEARCH_CHIPS = [
   "All",
   "Orders",
-  "Receipts",
-  "Job work",
   "Packing",
   "Challans",
   "Color recipes",
@@ -937,7 +917,7 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   isMobile,
 }) => {
   test.skip(isMobile, "Wide command palette only");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
@@ -1020,7 +1000,7 @@ test("wide search palette rings the launcher field and leaves the header a quiet
   isMobile,
 }) => {
   test.skip(isMobile, "Wide command palette only");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
@@ -1082,7 +1062,7 @@ test("wide search palette moves the highlight with the keyboard", async ({
   isMobile,
 }) => {
   test.skip(isMobile, "Wide command palette only");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
@@ -1154,7 +1134,7 @@ test("search exposes grouped options and announces results", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   const chips = page.getByRole("group", { name: "Search categories" });
   await expect(chips).toBeVisible();
@@ -1189,7 +1169,7 @@ test("search retry returns focus to the search field", async ({
   isMobile,
 }) => {
   await page.route("**/api/search?**", (route) => route.abort());
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   const input = page.getByRole("combobox", { name: "Search" });
   await input.fill("ORD retry");
@@ -1209,7 +1189,7 @@ test("wide search returns focus to the trigger after Escape and Close", async ({
   isMobile,
 }) => {
   test.skip(isMobile, "Wide command palette only");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const trigger = page.getByRole("button", { name: "Search", exact: true });
   const palette = page.getByRole("dialog", { name: "Search" });
   await trigger.click();
@@ -1228,7 +1208,7 @@ test("wide search uses the shared dialog scrim and blur", async ({
   isMobile,
 }) => {
   test.skip(isMobile, "Wide command palette only");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   await expect(palette.getByRole("combobox", { name: "Search" })).toBeFocused();
@@ -1243,7 +1223,7 @@ test("search keeps the typed query across the phone and wide breakpoint", async 
   isMobile,
 }) => {
   test.skip(isMobile, "Resizes a wide window down to phone width");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.keyboard.press("ControlOrMeta+k");
   const input = page.getByRole("combobox", { name: "Search" });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -1268,7 +1248,7 @@ test("search results stay usable at 150% text on a short window", async ({
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Missing viewport");
   if (!isMobile) await page.setViewportSize({ width: 1024, height: 560 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.evaluate(() =>
     document.documentElement.style.setProperty("--text-scale", "1.5"),
   );
@@ -1306,7 +1286,7 @@ test("search palette stays inside a narrow wide window", async ({
 }) => {
   test.skip(isMobile, "Wide command palette only");
   await page.setViewportSize({ width: 800, height: 600 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   await expect(palette.getByRole("combobox", { name: "Search" })).toBeFocused();
@@ -1340,7 +1320,7 @@ test("phone search filters scroll inside the results panel without page overflow
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone search only");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   const panel = page.locator(".phone-search-results");
   await expect(panel).toBeVisible();

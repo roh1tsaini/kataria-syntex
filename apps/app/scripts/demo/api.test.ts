@@ -1,36 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { z } from "zod";
 import {
   managementEventsPageSchema,
   masterInputSchema,
-  rawRegisterPageSchema,
   telegramAdminsPageSchema,
-  type RawSnapshot,
 } from "@kataria-syntex/shared";
 import viteConfig from "../../vite.config.ts";
 import { createDemoApi } from "./api.ts";
 import { DEMO_LOGIN } from "./content/records.ts";
-
-const input = {
-  entryKind: "receipt",
-  date: "2026-10-28",
-  supplierId: null,
-  ownerId: "demo-company",
-  lotNo: "DEMO-TEST",
-  netKg: 100,
-  grossKg: null,
-  tareKg: null,
-  bags: null,
-  eachBagKg: null,
-  cones: null,
-  boxes: null,
-  notes: "Printed box reference 06-26",
-  denier: null,
-  doNo: null,
-  challanNo: null,
-  invoiceNo: null,
-  creditNoteWithStock: false,
-} satisfies RawSnapshot;
 
 describe("local UI demo", () => {
   test("device approval accepts only the local sample request or code", async () => {
@@ -173,308 +149,6 @@ describe("local UI demo", () => {
     );
   });
 
-  test("keeps receipt edits, history and recycle-bin changes in sample data", async () => {
-    const api = createDemoApi();
-    const created = await api.request("/api/raw-material", {
-      method: "POST",
-      body: JSON.stringify({ ...input, companyId: "demo-company" }),
-      headers: { "Content-Type": "application/json" },
-    });
-    expect(created.status).toBe(201);
-    const createdBody = await created.json();
-    expect(createdBody).toMatchObject({
-      entry: {
-        supplierId: null,
-        supplierName: null,
-        notes: "Printed box reference 06-26",
-      },
-    });
-    const { entry } = z
-      .object({ entry: z.object({ id: z.string() }) })
-      .parse(createdBody);
-    const path = `/api/raw-material/${entry.id}`;
-    const updated = await api.request(path, {
-      method: "PUT",
-      body: JSON.stringify({
-        ...input,
-        netKg: 120,
-        notes: "Manual reference recorded later",
-      }),
-      headers: { "Content-Type": "application/json" },
-    });
-    expect(updated.status).toBe(200);
-    expect(await updated.json()).toMatchObject({
-      entry: {
-        supplierId: null,
-        supplierName: null,
-        netKg: 120,
-        notes: "Manual reference recorded later",
-      },
-    });
-    const history = await api.request(`${path}/history`);
-    expect(await history.json()).toMatchObject({
-      versions: [
-        {
-          version: 2,
-          kind: "edit",
-          data: { netKg: 120, notes: "Manual reference recorded later" },
-        },
-        {
-          version: 1,
-          kind: "create",
-          data: {
-            netKg: 100,
-            supplierId: null,
-            notes: "Printed box reference 06-26",
-          },
-        },
-      ],
-    });
-    const restored = await api.request(`${path}/versions/1/restore`, {
-      method: "POST",
-    });
-    expect(await restored.json()).toMatchObject({
-      entry: {
-        netKg: 100,
-        supplierId: null,
-        supplierName: null,
-        notes: "Printed box reference 06-26",
-      },
-    });
-    const otherCompany = await api.request(
-      "/api/raw-material?company=demo-company-2",
-    );
-    expect(await otherCompany.json()).not.toMatchObject({
-      entries: expect.arrayContaining([
-        expect.objectContaining({ id: entry.id }),
-      ]),
-    });
-    expect((await api.request(path, { method: "DELETE" })).status).toBe(204);
-    const bin = await api.request("/api/recycle-bin");
-    expect(await bin.json()).toMatchObject({
-      items: expect.arrayContaining([
-        // The bin spans companies, so each deleted record names its company.
-        expect.objectContaining({
-          id: entry.id,
-          companyName: "Kataria Syntex",
-        }),
-      ]),
-    });
-    const recovered = await api.request(
-      `/api/recycle-bin/raw_entry/${entry.id}/restore`,
-      { method: "POST" },
-    );
-    expect(recovered.status).toBe(200);
-    const register = await api.request(
-      "/api/raw-material?company=demo-company",
-    );
-    expect(await register.json()).toMatchObject({
-      entries: expect.arrayContaining([
-        expect.objectContaining({
-          id: entry.id,
-          netKg: 100,
-          supplierId: null,
-          notes: "Printed box reference 06-26",
-        }),
-      ]),
-    });
-    const freshDemo = createDemoApi();
-    expect((await freshDemo.request(path, { method: "DELETE" })).status).toBe(
-      404,
-    );
-  });
-
-  test("replays one raw create receipt without a second entry", async () => {
-    const api = createDemoApi();
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    const body = { ...input, companyId: "demo-company", lotNo: "REPLAY-LOT" };
-    const headers = {
-      "Content-Type": "application/json",
-      "X-Operation-Id": id,
-      "X-Operation-Created-At": createdAt,
-    };
-    const first = await api.request("/api/raw-material", {
-      method: "POST",
-      body: JSON.stringify(body),
-      headers,
-    });
-    expect(first.status).toBe(201);
-    const firstBody: unknown = await first.json();
-    const entry = z
-      .object({ entry: z.object({ id: z.string() }) })
-      .parse(firstBody).entry;
-
-    const replay = await api.request("/api/raw-material", {
-      method: "POST",
-      body: JSON.stringify(body),
-      headers,
-    });
-    expect(replay.status).toBe(201);
-    expect(await replay.json()).toEqual(firstBody);
-
-    const list = await api.request("/api/raw-material?company=demo-company");
-    const entries = z
-      .object({ entries: z.array(z.object({ id: z.string() })) })
-      .parse(await list.json()).entries;
-    expect(entries).toHaveLength(9);
-    expect(entries.filter((row) => row.id === entry.id)).toHaveLength(1);
-
-    const lookup = await api.request(`/api/raw-material/operations/${id}`);
-    expect(await lookup.json()).toMatchObject({
-      status: "committed",
-      scope: "raw-material.create",
-      createdAt,
-      result: { entry: { id: entry.id } },
-    });
-  });
-
-  test("rejects a changed payload, timestamp or unknown receipt", async () => {
-    const api = createDemoApi();
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    const body = { ...input, companyId: "demo-company", lotNo: "CONFLICT-LOT" };
-    const headers = {
-      "Content-Type": "application/json",
-      "X-Operation-Id": id,
-      "X-Operation-Created-At": createdAt,
-    };
-    expect(
-      (
-        await api.request("/api/raw-material", {
-          method: "POST",
-          body: JSON.stringify(body),
-          headers,
-        })
-      ).status,
-    ).toBe(201);
-
-    const changed = await api.request("/api/raw-material", {
-      method: "POST",
-      body: JSON.stringify({ ...body, netKg: 101 }),
-      headers,
-    });
-    expect(changed.status).toBe(409);
-    expect(await changed.json()).toEqual({ error: "operation_conflict" });
-
-    const retimed = await api.request("/api/raw-material", {
-      method: "POST",
-      body: JSON.stringify(body),
-      headers: {
-        ...headers,
-        "X-Operation-Created-At": new Date(Date.now() + 1_000).toISOString(),
-      },
-    });
-    expect(retimed.status).toBe(409);
-    expect(await retimed.json()).toEqual({ error: "operation_conflict" });
-
-    const unknown = await api.request(
-      `/api/raw-material/operations/${crypto.randomUUID()}`,
-    );
-    expect(unknown.status).toBe(200);
-    expect(await unknown.json()).toEqual({ status: "unknown" });
-  });
-
-  test("rejects stale or malformed operation references", async () => {
-    const api = createDemoApi();
-    const body = { ...input, companyId: "demo-company", lotNo: "EXPIRED-LOT" };
-    const post = (headers: Record<string, string>) =>
-      api.request("/api/raw-material", {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: { "Content-Type": "application/json", ...headers },
-      });
-
-    const expired = await post({
-      "X-Operation-Id": crypto.randomUUID(),
-      "X-Operation-Created-At": new Date(
-        Date.now() - 25 * 60 * 60 * 1000,
-      ).toISOString(),
-    });
-    expect(expired.status).toBe(409);
-    expect(await expired.json()).toEqual({ error: "operation_expired" });
-
-    const future = await post({
-      "X-Operation-Id": crypto.randomUUID(),
-      "X-Operation-Created-At": new Date(
-        Date.now() + 2 * 60 * 1000,
-      ).toISOString(),
-    });
-    expect(future.status).toBe(409);
-    expect(await future.json()).toEqual({ error: "operation_expired" });
-
-    const partial = await post({ "X-Operation-Id": crypto.randomUUID() });
-    expect(partial.status).toBe(400);
-    expect(await partial.json()).toEqual({ error: "invalid_request" });
-
-    const badId = await post({
-      "X-Operation-Id": "not-a-uuid",
-      "X-Operation-Created-At": new Date().toISOString(),
-    });
-    expect(badId.status).toBe(400);
-
-    const badTime = await post({
-      "X-Operation-Id": crypto.randomUUID(),
-      "X-Operation-Created-At": "2026-01-01",
-    });
-    expect(badTime.status).toBe(400);
-
-    const lookup = await api.request("/api/raw-material/operations/not-a-uuid");
-    expect(lookup.status).toBe(400);
-  });
-
-  test("bounds stored operation receipts", async () => {
-    const api = createDemoApi();
-    const ids = Array.from({ length: 65 }, () => crypto.randomUUID());
-    const createdAt = new Date().toISOString();
-    for (const [index, id] of ids.entries()) {
-      const created = await api.request("/api/raw-material", {
-        method: "POST",
-        body: JSON.stringify({
-          ...input,
-          companyId: "demo-company",
-          lotNo: `BOUND-${index}`,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-          "X-Operation-Id": id,
-          "X-Operation-Created-At": createdAt,
-        },
-      });
-      expect(created.status).toBe(201);
-    }
-    expect(
-      await (
-        await api.request(`/api/raw-material/operations/${ids[0]}`)
-      ).json(),
-    ).toEqual({ status: "unknown" });
-    expect(
-      await (
-        await api.request(`/api/raw-material/operations/${ids[64]}`)
-      ).json(),
-    ).toMatchObject({ status: "committed" });
-  });
-
-  test("rejects invalid weights and unknown owners", async () => {
-    const api = createDemoApi();
-    for (const change of [
-      { netKg: -1 },
-      { grossKg: 90 },
-      { ownerId: "missing" },
-    ]) {
-      const response = await api.request("/api/raw-material", {
-        method: "POST",
-        body: JSON.stringify({
-          ...input,
-          ...change,
-          companyId: "demo-company",
-        }),
-        headers: { "Content-Type": "application/json" },
-      });
-      expect(response.status).toBe(400);
-    }
-  });
-
   test("does not load environment files, proxy live APIs or enter production builds", async () => {
     if (typeof viteConfig !== "function")
       throw new Error("Expected a Vite config factory");
@@ -513,24 +187,10 @@ describe("local UI demo", () => {
     expect(production.define?.["import.meta.env.VITE_API_URL"]).toBeUndefined();
   });
 
-  test("raw-material and masters register endpoints paginate forward and backward across full datasets", async () => {
+  test("masters register endpoints paginate forward and backward across full datasets", async () => {
     const api = createDemoApi();
+    let lastNumber = 0;
     for (let index = 0; index < 55; index += 1) {
-      const response = await api.request("/api/raw-material", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Operation-Id": crypto.randomUUID(),
-          "X-Operation-Created-At": new Date().toISOString(),
-        },
-        body: JSON.stringify({
-          ...input,
-          companyId: "demo-company",
-          lotNo: `PAGE-LOT-${String(index + 1).padStart(3, "0")}`,
-          netKg: 100 + index,
-        }),
-      });
-      expect(response.status).toBe(201);
       const color = await api.request("/api/masters/color", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -543,49 +203,6 @@ describe("local UI demo", () => {
       });
       expect(color.status).toBe(201);
     }
-
-    const rawPage1 = rawRegisterPageSchema.parse(
-      await (
-        await api.request(
-          "/api/raw-material/register?company=demo-company&sort=netKg&direction=asc",
-        )
-      ).json(),
-    );
-    expect(rawPage1.entries).toHaveLength(50);
-    expect(rawPage1.prevCursor).toBeNull();
-    expect(rawPage1.nextCursor).not.toBeNull();
-    expect(rawPage1.summary.total).toBeGreaterThanOrEqual(55);
-
-    const rawPage2 = rawRegisterPageSchema.parse(
-      await (
-        await api.request(
-          `/api/raw-material/register?company=demo-company&sort=netKg&direction=asc&cursor=${encodeURIComponent(JSON.stringify(rawPage1.nextCursor))}`,
-        )
-      ).json(),
-    );
-    expect(rawPage2.entries.length).toBeGreaterThan(0);
-    expect(rawPage2.prevCursor?.edge).toBe("prev");
-
-    const rawBack = rawRegisterPageSchema.parse(
-      await (
-        await api.request(
-          `/api/raw-material/register?company=demo-company&sort=netKg&direction=asc&cursor=${encodeURIComponent(JSON.stringify(rawPage2.prevCursor))}`,
-        )
-      ).json(),
-    );
-    expect(rawBack.entries.map((entry) => entry.id)).toEqual(
-      rawPage1.entries.map((entry) => entry.id),
-    );
-    expect(rawBack.prevCursor).toBeNull();
-
-    const stockRes = await api.request(
-      "/api/job-work/stock?company=demo-company",
-    );
-    expect(stockRes.status).toBe(200);
-    const stockPayload = (await stockRes.json()) as {
-      stock: Array<{ receiptId: string }>;
-    };
-    expect(stockPayload.stock.length).toBeGreaterThanOrEqual(55);
 
     const colorPage1 = (await (
       await api.request("/api/masters/color/register?direction=asc")
@@ -624,24 +241,47 @@ describe("local UI demo", () => {
     expect(colorBack.prevCursor).toBeNull();
   });
 
-  test("recycle bin paginates forward and backward, applies 30-day retention with link protection, and sign-out gates protected routes", async () => {
+  test("recycle bin paginates forward and backward, applies 30-day retention, and sign-out gates protected routes", async () => {
     const api = createDemoApi();
-    const lotBase = Date.now();
+    const refBase = Date.now();
+    let lastNumber = 0;
     for (let index = 0; index < 55; index += 1) {
-      const created = await api.request("/api/raw-material", {
+      const created = await api.request("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Id": crypto.randomUUID(),
+          "X-Operation-Created-At": new Date().toISOString(),
+        },
         body: JSON.stringify({
-          ...input,
           companyId: "demo-company",
-          lotNo: `BIN-${lotBase}-${index + 1}`,
-          netKg: 80 + index,
+          partyId: "demo-owner",
+          date: "2026-10-28",
+          dueDate: null,
+          orderType: null,
+          deliveryLocationId: null,
+          partyReference: `BIN-${refBase}-${index + 1}`,
+          notes: null,
+          lines: [
+            {
+              denier: "150/48",
+              colorId: null,
+              targetKg: 80 + index,
+              targetCones: null,
+              notes: null,
+            },
+          ],
         }),
       });
       expect(created.status).toBe(201);
-      const { entry } = (await created.json()) as { entry: { id: string } };
-      const deleted = await api.request(`/api/raw-material/${entry.id}`, {
+      const { order } = (await created.json()) as {
+        order: { id: string; number: number; revision: number };
+      };
+      lastNumber = order.number;
+      const deleted = await api.request(`/api/orders/${order.id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ revision: order.revision }),
       });
       expect(deleted.status).toBe(204);
     }
@@ -684,7 +324,7 @@ describe("local UI demo", () => {
 
     const filteredBin = (await (
       await api.request(
-        `/api/recycle-bin?q=${encodeURIComponent(`BIN-${lotBase}-55`)}`,
+        `/api/recycle-bin?q=${encodeURIComponent(`ORD-${lastNumber}`)}`,
       )
     ).json()) as typeof binPage1;
     expect(filteredBin.summary.count).toBe(1);

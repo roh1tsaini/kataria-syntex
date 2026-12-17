@@ -99,27 +99,6 @@ const SettingsRoute = lazyRoute(() =>
     default: m.SettingsRoute,
   })),
 );
-const RawMaterialPage = lazyRoute(() =>
-  import("@/ui/pages/raw-material").then((m) => ({
-    default: m.RawMaterialPage,
-  })),
-);
-const JobWorkPage = lazyRoute(() =>
-  import("@/ui/pages/job-work").then((m) => ({ default: m.JobWorkPage })),
-);
-const WorkerArrivalsPage = lazyRoute(() =>
-  import("@/ui/pages/worker-arrivals").then((m) => ({
-    default: m.WorkerArrivalsPage,
-  })),
-);
-const ColourProgramPage = lazyRoute(() =>
-  import("@/ui/pages/colour-program").then((m) => ({
-    default: m.ColourProgramPage,
-  })),
-);
-const JobReconciliationPage = lazyRoute(() =>
-  import("@/ui/pages/job-reconciliation").then((m) => ({ default: m.default })),
-);
 const PackingPage = lazyRoute(() =>
   import("@/ui/pages/packing").then((m) => ({ default: m.PackingPage })),
 );
@@ -130,9 +109,6 @@ const ColorRecipesPage = lazyRoute(() =>
   import("@/ui/pages/color-recipes").then((m) => ({
     default: m.ColorRecipesPage,
   })),
-);
-const PvcTubesPage = lazyRoute(() =>
-  import("@/ui/pages/pvc-tubes").then((m) => ({ default: m.PvcTubesPage })),
 );
 const MastersPage = lazyRoute(() =>
   import("@/ui/pages/masters").then((m) => ({ default: m.MastersPage })),
@@ -149,15 +125,9 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/auth": AuthPage.preload,
   "/downloads": DownloadPage.preload,
   "/devices": DevicesPage.preload,
-  "/raw-material": RawMaterialPage.preload,
-  "/job-work": JobWorkPage.preload,
-  "/job-work/received": WorkerArrivalsPage.preload,
-  "/job-work/color-program": ColourProgramPage.preload,
-  "/job-work/reconciliation": JobReconciliationPage.preload,
   "/packing": PackingPage.preload,
   "/challans": ChallansPage.preload,
   "/color-recipes": ColorRecipesPage.preload,
-  "/pvc-tubes": PvcTubesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
   "/settings": SettingsRoute.preload,
@@ -215,36 +185,6 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
-    case "/job-work":
-      if (!company) return;
-      void import("@/lib/job-sends-queries")
-        .then(({ jobSendsPageQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchInfiniteQuery(
-            jobSendsPageQuery(account, {
-              company,
-              status: "all",
-              sort: "date",
-              direction: "desc",
-            }),
-          );
-        })
-        .catch(() => {});
-      return;
-    case "/job-work/received":
-      if (!company) return;
-      void import("@/lib/worker-arrivals-queries")
-        .then(({ workerArrivalsPageQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchInfiniteQuery(
-            workerArrivalsPageQuery(account, company, {
-              sort: "date",
-              direction: "desc",
-            }),
-          );
-        })
-        .catch(() => {});
-      return;
     case "/packing":
     case "/challans":
       if (!company) return;
@@ -273,14 +213,6 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
-    case "/pvc-tubes":
-      void import("@/lib/pvc-tubes-api")
-        .then(({ pvcTubeItemsQuery }) => {
-          if (!stillCurrent()) return;
-          return appQueryClient.prefetchQuery(pvcTubeItemsQuery(account));
-        })
-        .catch(() => {});
-      return;
     case "/recycle-bin":
       void import("@/lib/recycle-bin-queries")
         .then(({ recycleBinPageQuery }) => {
@@ -305,53 +237,14 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
-    case "/job-work/color-program":
-      if (!company) return;
-      void import("@/lib/job-sends-queries")
-        .then(({ colourProgramListQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchQuery(
-            colourProgramListQuery(account, { company, status: "all" }),
-          );
-        })
-        .catch(() => {});
-      return;
-    case "/job-work/reconciliation":
-      if (!company) return;
-      void Promise.all([
-        import("@/lib/job-sends-queries"),
-        import("@kataria-syntex/shared/worker-reconciliation-core"),
-      ])
-        .then(([{ workerReconciliationQuery }, { currentYearMonth }]) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchQuery(
-            workerReconciliationQuery(account, company, currentYearMonth()),
-          );
-        })
-        .catch(() => {});
-      return;
-    case "/raw-material":
-      if (!company) return;
-      void import("@/lib/raw-register-queries")
-        .then(({ rawRegisterPageQuery }) => {
-          if (!companyCurrent()) return;
-          return appQueryClient.prefetchInfiniteQuery(
-            rawRegisterPageQuery(account, company),
-          );
-        })
-        .catch(() => {});
-      return;
     default:
       return;
   }
 }
 
-/** The key a pathname prefetches as: a scan approval shares one chunk, and a
- *  legacy job link folds into the address that replaced it. */
+/** The key a pathname prefetches as: a scan approval shares one chunk. */
 function routeKey(pathname: string): string {
-  return pathname.startsWith("/login/scan/")
-    ? "/login/scan/"
-    : (legacyJobPath(pathname) ?? pathname);
+  return pathname.startsWith("/login/scan/") ? "/login/scan/" : pathname;
 }
 
 export function prefetchRoute(pathname: string): void {
@@ -420,7 +313,7 @@ export function prefetchRouteData(pathname: string): void {
   const account = registerAccountKey(user);
   if (!account) return;
   const key = routeKey(pathname);
-  // Job work's own registers share one nav entry and one permission.
+  // Every work register has one nav entry and one permission.
   const item = NAV_ITEMS_BY_PATH.get(workTabPath(key));
   if (!item || !canOpenNavItem(user, item)) return;
   seedRouteQuery(key, account);
@@ -433,15 +326,9 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/": <HomePage />,
   "/devices": <DevicesPage />,
   "/orders": <OrdersPage />,
-  "/raw-material": <RawMaterialPage />,
-  "/job-work": <JobWorkPage />,
-  "/job-work/received": <WorkerArrivalsPage />,
-  "/job-work/color-program": <ColourProgramPage />,
-  "/job-work/reconciliation": <JobReconciliationPage />,
   "/packing": <PackingPage />,
   "/challans": <ChallansPage />,
   "/color-recipes": <ColorRecipesPage />,
-  "/pvc-tubes": <PvcTubesPage />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
@@ -509,23 +396,6 @@ function usePermissionsSetup(authed: boolean, pathname: string) {
   return isLoading ? "checking" : null;
 }
 
-function legacyJobPath(pathname: string) {
-  switch (pathname.replace(/\/+$/, "")) {
-    case "/send-to-job-worker":
-      return "/job-work";
-    case "/receive-from-job-worker":
-      return "/job-work/received";
-    case "/colour-program":
-      return "/job-work/color-program";
-    case "/reconciliation":
-    case "/job-hisab":
-    case "/hisab":
-      return "/job-work/reconciliation";
-    default:
-      return null;
-  }
-}
-
 function ShellAccess() {
   const renderPage = useCallback(
     (href: string) => <WorkRoutes href={href} />,
@@ -539,16 +409,6 @@ function ShellAccess() {
     status === "authed",
     location.pathname,
   );
-  const jobPath = legacyJobPath(location.pathname);
-  if (jobPath) {
-    return (
-      <Navigate
-        to={{ pathname: jobPath, search: location.search, hash: location.hash }}
-        state={location.state}
-        replace
-      />
-    );
-  }
   if (status === "guest" && location.pathname === "/") {
     return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
   }

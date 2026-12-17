@@ -51,7 +51,6 @@ const box = object({
 
 const packing = object({
   companyId: id,
-  sourceBatchId: id,
   date: iso.date(),
   lotNo: text(40),
   colorId: id.nullable(),
@@ -101,7 +100,7 @@ export const challanSeriesSchema = text(16)
 
 const challan = object({
   companyId: id,
-  challanType: zEnum(["delivery", "job_send", "return", "custom"]),
+  challanType: zEnum(["delivery", "return", "custom"]),
   seriesCode: challanSeriesSchema,
   customHeading: text(120),
   date: iso.date(),
@@ -145,11 +144,10 @@ export const challanFieldsSchema = challan.refine((value) => {
     new Set(value.rows.map((row) => row.key)).size === value.rows.length &&
     value.rows.every(
       (row) =>
-        (value.challanType === "delivery"
-          ? row.sourceBatchId !== null
-          : row.sourceBatchId === null &&
-            Boolean(row.lotNo || row.boxNo) &&
-            Boolean(row.denier)) && challanRowWeights(row).netKg > 0,
+        (row.sourceBatchId !== null ||
+          (Boolean(row.lotNo || row.boxNo) && Boolean(row.denier))) &&
+        (value.challanType === "delivery" || row.sourceBatchId === null) &&
+        challanRowWeights(row).netKg > 0,
     )
   );
 });
@@ -250,7 +248,7 @@ export const challanRegisterCriteriaSchema = object({
   q: text(1000).optional(),
   first: iso.date().optional(),
   last: iso.date().optional(),
-  challanType: zEnum(["delivery", "job_send", "return", "custom"]).optional(),
+  challanType: zEnum(["delivery", "return", "custom"]).optional(),
   sort: zEnum(["date", "challanNo", "partyName", "netKg"]).default("date"),
   direction: zEnum(["asc", "desc"]).default("desc"),
 });

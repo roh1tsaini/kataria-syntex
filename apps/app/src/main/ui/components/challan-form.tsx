@@ -106,7 +106,6 @@ const DEFAULT_LOCATION = "__default__";
 const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
 const RESERVED_SERIES_CODES = new Set<string>([
   CHALLAN_SERIES.delivery,
-  CHALLAN_SERIES.job_send,
   CHALLAN_SERIES.return,
   "JW1",
 ]);
@@ -120,11 +119,6 @@ export const CHALLAN_TYPE_ITEMS: {
     value: "delivery",
     label: "Delivery challan (DC1)",
     series: CHALLAN_SERIES.delivery,
-  },
-  {
-    value: "job_send",
-    label: "Job-worker document (JWS1)",
-    series: CHALLAN_SERIES.job_send,
   },
   {
     value: "return",
@@ -210,18 +204,19 @@ function computeRowMetrics(
 
 function validateChallanRow(
   row: ChallanItemDraft,
-  delivery: boolean,
   unit: WeightUnit,
 ): RowErrors {
   const issues: RowErrors = {};
   const metrics = computeRowMetrics(row, unit);
-  if (delivery && !row.sourceBatchId)
-    issues.lotNo = "Choose stock for this row.";
-  if (!delivery && !row.lotNo.trim() && !row.boxNo.trim()) {
-    issues.lotNo = "Enter a lot number or box number.";
-  }
-  if (!delivery && !row.denier.trim()) {
-    issues.denier = "Choose a denier or quality.";
+  // A row either sends one picked box, or carries its own lot or box number
+  // and denier, so a loose lot can go out by weight.
+  if (!row.sourceBatchId) {
+    if (!row.lotNo.trim() && !row.boxNo.trim()) {
+      issues.lotNo = "Enter a lot number or box number.";
+    }
+    if (!row.denier.trim()) {
+      issues.denier = "Choose a denier or quality.";
+    }
   }
   const rawBags = parseNumberField(row.bags);
   if (rawBags !== null && (!Number.isInteger(rawBags) || rawBags < 0)) {
@@ -285,9 +280,10 @@ function ChallanRowInputs({
   const isDelivery = Boolean(stock);
   // A delivery item reads box, lot, denier and colour from the stock source it
   // picks, so those four rows wait until one is chosen.
-  const showsStockDetails = !isDelivery || Boolean(row.sourceBatchId);
   const isPackedRow =
-    isDelivery && (Boolean(pickedStock?.box) || Boolean(row.boxNo.trim()));
+    isDelivery &&
+    Boolean(row.sourceBatchId) &&
+    (Boolean(pickedStock?.box) || Boolean(row.boxNo.trim()));
   const selectedColorName = row.colorId
     ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
       (row.colorLabel || "Selected shade"))
@@ -341,10 +337,9 @@ function ChallanRowInputs({
       {stock && (
         <PickerField
           label="Stock source"
-          required
           options={stockOptions}
           value={row.sourceBatchId}
-          placeholder="Choose measured stock"
+          placeholder="Choose packed box (optional)"
           description={
             pickedStock
               ? `${fmtKg(pickedStock.availableKg)} kg available`
@@ -378,9 +373,9 @@ function ChallanRowInputs({
           }}
         />
       )}
-      {showsStockDetails && (
+      {
         <div className="job-field-grid">
-          {isDelivery ? (
+          {isDelivery && row.sourceBatchId ? (
             <Field>
               <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
               <output
@@ -407,7 +402,7 @@ function ChallanRowInputs({
               />
             </Field>
           )}
-          {isDelivery ? (
+          {isDelivery && row.sourceBatchId ? (
             <Field>
               <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
               <output
@@ -440,7 +435,7 @@ function ChallanRowInputs({
               )}
             </Field>
           )}
-          {isDelivery ? (
+          {isDelivery && row.sourceBatchId ? (
             <Field>
               <FieldLabel htmlFor={denierId}>Denier / quality</FieldLabel>
               <output
@@ -462,7 +457,7 @@ function ChallanRowInputs({
               onChange={(denier) => onChange({ denier: denier ?? "" })}
             />
           )}
-          {isDelivery ? (
+          {isDelivery && row.sourceBatchId ? (
             <Field>
               <FieldLabel htmlFor={colorId}>Color</FieldLabel>
               <output
@@ -495,7 +490,7 @@ function ChallanRowInputs({
             />
           )}
         </div>
-      )}
+      }
 
       <div className="draft-field-grid-3">
         <Field data-invalid={Boolean(errors.grossKg) || undefined}>
@@ -1346,11 +1341,7 @@ export function ChallanForm({
 
   const commitRowSheet = () => {
     if (!rowSheet) return false;
-    const issues = validateChallanRow(
-      rowSheet.draft,
-      challanType === "delivery",
-      unit,
-    );
+    const issues = validateChallanRow(rowSheet.draft, unit);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
       return false;
@@ -1442,7 +1433,7 @@ export function ChallanForm({
     }
     const nextRows: Record<string, RowErrors> = {};
     for (const row of rows) {
-      const issues = validateChallanRow(row, challanType === "delivery", unit);
+      const issues = validateChallanRow(row, unit);
       if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
     }
     setHeaderErrors(nextHeader);
@@ -1596,7 +1587,6 @@ export function ChallanForm({
               onValueChange={(value) => {
                 if (
                   value === "delivery" ||
-                  value === "job_send" ||
                   value === "return" ||
                   value === "custom"
                 ) {

@@ -34,6 +34,7 @@ import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import {
   desktopWindow,
+  hapticTap,
   supportsFloatingCalculator,
   supportsWorkTabs,
 } from "@/lib/platform";
@@ -49,7 +50,6 @@ import { OfflineBanner } from "@/ui/components/offline-banner";
 import {
   PageHeadingProvider,
   ScrolledPageTitle,
-  cancelScrolledPageTitleMorph,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
 import { PhoneBottomSearch } from "@/ui/components/phone-bottom-search";
@@ -1253,10 +1253,6 @@ function Shell({
       toastError(OPEN_WORK_PAGE_BLOCK_COPY);
       return;
     }
-    // Search takes the phone's header over, and its surface fades in above the
-    // page: a heading copy still in the air would paint over that fade, so a
-    // Search opened within the flight's first frames ends it right here.
-    if (phone) cancelScrolledPageTitleMorph();
     const fallbackTrigger = () => {
       if (trigger) return trigger;
       // The phone's own bottom-left circle sits at the bottom edge, where a
@@ -1740,6 +1736,60 @@ function Shell({
     // page under that same slot.
   }, [phone, workspaceKey, deferredHref, companySwitches]);
 
+  const [phoneScrolled, setPhoneScrolled] = useState(false);
+  useEffect(() => {
+    if (!phone) {
+      setPhoneScrolled(false);
+      return;
+    }
+    const page = pageRef.current;
+    const defaultScroller = scrollRef.current;
+    let activeScroller: HTMLElement | null = null;
+    const sync = () => {
+      const next = (activeScroller?.scrollTop ?? 0) > 2;
+      setPhoneScrolled((prev) => (prev === next ? prev : next));
+    };
+    const attach = (target: HTMLElement | null) => {
+      if (activeScroller === target) {
+        sync();
+        return;
+      }
+      activeScroller?.removeEventListener("scroll", sync);
+      activeScroller = target;
+      activeScroller?.addEventListener("scroll", sync, { passive: true });
+      sync();
+    };
+
+    if (!calculatorPageOpen) {
+      attach(defaultScroller);
+      return () => {
+        activeScroller?.removeEventListener("scroll", sync);
+      };
+    }
+
+    // Calculator lazy-loads inside `.app-shell-col`, so watch until its
+    // `.calculator-page-stage` mounts if not yet in the DOM.
+    const findCalculatorScroller = () =>
+      page?.querySelector<HTMLElement>(".calculator-page-stage") ?? null;
+    attach(findCalculatorScroller());
+    if (activeScroller || !page) {
+      return () => {
+        activeScroller?.removeEventListener("scroll", sync);
+      };
+    }
+    const observer = new MutationObserver(() => {
+      const stage = findCalculatorScroller();
+      if (!stage) return;
+      attach(stage);
+      observer.disconnect();
+    });
+    observer.observe(page, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      activeScroller?.removeEventListener("scroll", sync);
+    };
+  }, [phone, calculatorPageOpen, currentHref, companySwitches]);
+
   // The Calculator page is on screen from its first entry frame until its own
   // exit reports back. One attribute on the column says so, which is how the
   // phone hides the floating action and the bottom-left search circle without a
@@ -1833,6 +1883,7 @@ function Shell({
   }, [phone]);
   useEffect(() => {
     if (!phone) {
+      drawerOpenRef.current = false;
       transformRunningRef.current = false;
       setDrawerMoving(false);
       return;
@@ -1903,17 +1954,6 @@ function Shell({
       cancelAnimationFrame(frame);
     };
   }, [phone, getDrawerWidth, setDrawerMoving]);
-  // The pinned circle sits above the swipe area, so a Menu tap arrives as
-  // `onOpenChange` instead; a left-edge swipe starts right here, and it has to
-  // clear a heading copy in flight on the finger's first contact rather than
-  // once the drawer reports the open its gesture is still finishing.
-  useEffect(() => {
-    const area = swipeAreaRef.current;
-    if (!phone || !area) return;
-    const arm = () => cancelScrolledPageTitleMorph();
-    area.addEventListener("pointerdown", arm, { passive: true });
-    return () => area.removeEventListener("pointerdown", arm);
-  }, [phone]);
   // The corner caps cannot read Base UI's swipe progress (registered without
   // inheritance), so mirror it as `--drawer-corner-scale` while a finger owns
   // the slide: opening reports distance revealed, dismissing reports distance
@@ -2247,10 +2287,17 @@ function Shell({
                       <header
                         className="mobile-shell-header"
                         style={noDragStyle}
+                        data-scrolled={
+                          phone && phoneScrolled ? "true" : "false"
+                        }
                         data-search-open={
                           phone && choice.current ? "true" : undefined
                         }
                       >
+                        <div
+                          className="mobile-shell-header-backdrop"
+                          aria-hidden="true"
+                        />
                         <div
                           className="mobile-header-controls"
                           inert={phone && Boolean(choice.current)}
@@ -2513,13 +2560,11 @@ function Shell({
                   }
                 }}
                 onOpenChange={(open) => {
+                  const wasOpen = drawerOpenRef.current;
                   drawerOpenRef.current = open;
+                  if (wasOpen !== open) hapticTap();
                   if (open) {
                     choiceOpeningRef.current = false;
-                    // A heading copy in flight paints above this drawer's own
-                    // layer, so a Menu tap inside the flight's few frames ends
-                    // it here, before the menu paints under a stray title.
-                    cancelScrolledPageTitleMorph();
                     // Mark the opening slide before first paint with no layout
                     // read; `onTransitionEnd` or swipe-release settle clears it.
                     setDrawerMoving(!reducedMotionList()?.matches);

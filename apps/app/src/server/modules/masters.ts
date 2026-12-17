@@ -182,6 +182,9 @@ export async function listMasters(
           gstin: row.gstin ?? "",
           pan: row.pan ?? "",
           mobile: row.mobile ?? "",
+          phones: parseTags(row.phones ?? "[]"),
+          email: row.email ?? "",
+          website: row.website ?? "",
           terms: row.terms ?? "",
         }),
       );
@@ -532,8 +535,17 @@ export async function saveMaster(
       const common = { name: input.name, updatedAt: now };
       switch (input.kind) {
         case "company": {
-          const { kind, ...values } = input;
-          void kind;
+          const values = {
+            name: input.name,
+            address: input.address,
+            gstin: input.gstin,
+            pan: input.pan,
+            mobile: input.mobile,
+            phones: JSON.stringify(input.phones),
+            email: input.email,
+            website: input.website,
+            terms: input.terms,
+          };
           if (id)
             await tx
               .update(companies)

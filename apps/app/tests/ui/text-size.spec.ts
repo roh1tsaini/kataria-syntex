@@ -71,7 +71,7 @@ test("minus, plus and the range adjust text live and persist the chosen size", a
     await expect(
       page
         .locator(".shell-nav-link")
-        .filter({ hasText: "Job work" })
+        .filter({ hasText: "Connected devices" })
         .locator("span")
         .first(),
     ).toHaveCSS("white-space", "normal");
@@ -211,7 +211,7 @@ test("phone control height follows the text size with the 44px floor", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone control heights");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   /** The box the floating controls wear, plus the share its glyph holds. */
   const measure = () =>
     page.evaluate(() => {
@@ -240,6 +240,19 @@ test("phone control height follows the text size with the 44px floor", async ({
         nav: box(".mobile-nav-host .mobile-nav-trigger"),
         calculator: box(".mobile-shell-header .mobile-calculator-trigger"),
         action: box(".mobile-primary-action-host .page-primary-action"),
+        topic: (() => {
+          const el = document.querySelector<HTMLElement>(
+            ".mobile-shell-header .shell-page-topic",
+          );
+          if (!el) return null;
+          const rect = el.getBoundingClientRect();
+          return {
+            top: rect.top,
+            height: rect.height,
+            fontSize: Number.parseFloat(getComputedStyle(el).fontSize),
+            overflows: el.scrollWidth > el.clientWidth + 1,
+          };
+        })(),
       };
     });
 
@@ -269,8 +282,21 @@ test("phone control height follows the text size with the 44px floor", async ({
       .poll(async () => (await measure()).controlHeight)
       .toBeCloseTo(expected, 1);
     const measured = await measure();
-    if (!measured.nav || !measured.calculator || !measured.action)
+    if (
+      !measured.nav ||
+      !measured.calculator ||
+      !measured.action ||
+      !measured.topic
+    )
       throw new Error("The floating controls must be on screen");
+    expect(
+      measured.topic.fontSize,
+      `${size}% scales the phone header title`,
+    ).toBeCloseTo((16 * size) / 100, 1);
+    expect(
+      measured.topic.overflows,
+      `${size}% title fits without horizontal overflow`,
+    ).toBe(false);
     for (const [name, box] of [
       ["navigation", measured.nav],
       ["calculator", measured.calculator],

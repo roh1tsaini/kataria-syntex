@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
-import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
+import { test, expect } from "./fixtures/app";
+import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 /** One measured element box: its offset from the viewport top and height. */
 type Box = { top: number; height: number };
@@ -71,42 +72,12 @@ function expectStableBox(
   }
 }
 
-// `/send-to-job-worker` and `/receive-from-job-worker` are the legacy paths
-// App.tsx redirects to `/job-work` and `/job-work/received`.
 for (const { path, request, label, summary, boardColumns } of [
   {
     path: "/",
     request: "**/api/overview?*",
     label: "Loading process records…",
     summary: true,
-    boardColumns: 4,
-  },
-  {
-    path: "/raw-material",
-    request: "**/api/raw-material/register?**",
-    label: "Loading entries…",
-    summary: true,
-    boardColumns: 3,
-  },
-  {
-    path: "/send-to-job-worker",
-    request: "**/api/job-work/sends?**",
-    label: "Loading sent yarn…",
-    summary: true,
-    // The demo seeds no sends, so the board paints its normal two columns
-    // (open and closed) while the list loads; only real missing balances
-    // add the third. The register toolbar stays mounted through the swap:
-    // it carries the loading state itself.
-    boardColumns: 2,
-  },
-  {
-    path: "/receive-from-job-worker",
-    request: "**/api/job-work/arrivals?**",
-    label: "Loading received yarn…",
-    summary: true,
-    // The demo seeds no arrivals, so this register loads into its empty state.
-    // The toolbar stays mounted there too, so the count pill filling in and
-    // the empty card landing move nothing above them.
     boardColumns: 3,
   },
 ]) {
@@ -126,7 +97,8 @@ for (const { path, request, label, summary, boardColumns } of [
       try {
         await page.goto(`${path}?view=${view}`);
         const phone = (page.viewportSize()?.width ?? 0) < 768;
-        const isHomeBoard = path === "/" && view === "board";
+        const homeListOnPhone = path === "/" && phone;
+        const isHomeBoard = path === "/" && view === "board" && !phone;
         const register = isHomeBoard
           ? page
               .locator(".ui-register")
@@ -140,10 +112,19 @@ for (const { path, request, label, summary, boardColumns } of [
         if (summary) {
           await expect(page.locator(".register-summary")).toBeVisible();
         }
-        await expect(
-          page.locator(".register-section .register-toolbar, .process-toolbar"),
-        ).toBeVisible();
-        if (isHomeBoard) {
+        if ((page.viewportSize()?.width ?? 0) >= 768) {
+          await expect(
+            page.locator(
+              ".register-section .register-toolbar, .process-toolbar",
+            ),
+          ).toBeVisible();
+        }
+        if (homeListOnPhone) {
+          await expect(
+            register.locator(".register-loading-card").first(),
+          ).toBeVisible();
+          await expect(register.locator("table")).toHaveCount(0);
+        } else if (isHomeBoard) {
           await expect(
             register.locator(".register-board-loading").first(),
           ).toBeVisible();
@@ -203,13 +184,16 @@ for (const { path, request, label, summary, boardColumns } of [
           "top",
         );
         // The toolbar never unmounts, the empty register included, so the
-        // swap fills in its count pill without moving a control.
-        expectStableBox(
-          "the toolbar",
-          loadingBoxes.toolbar,
-          loadedBoxes.toolbar,
-          "top and height",
-        );
+        // swap fills in its count pill without moving a control. Phone
+        // registers keep their controls on the heading line instead.
+        if ((page.viewportSize()?.width ?? 0) >= 768) {
+          expectStableBox(
+            "the toolbar",
+            loadingBoxes.toolbar,
+            loadedBoxes.toolbar,
+            "top and height",
+          );
+        }
         expectStableBox(
           ".ui-register",
           loadingBoxes.register,
@@ -221,35 +205,49 @@ for (const { path, request, label, summary, boardColumns } of [
   }
 }
 
-test("receipt validation returns to the first invalid field and keeps the draft", async ({
+test("packing validation returns to the first invalid field and keeps the draft", async ({
   page,
 }) => {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = receiptPage(page);
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const form = page.locator('[data-work-page="packing-form"]');
   await expect(form).toBeVisible();
-  const net = form.getByLabel("Net weight", { exact: false });
-  await net.fill("-1");
-  await net.blur();
-  await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot number", { exact: false }).fill("RETAIN-DRAFT");
-  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
-  await expect(net).toHaveAttribute("aria-invalid", "true");
-  await expect(net).toBeFocused();
-  await expect(net).toBeInViewport();
-  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
-    "RETAIN-DRAFT",
-  );
-  await net.fill("12");
-  await expect(net).not.toHaveAttribute("aria-invalid", "true");
+  const details = form.getByRole("button", {
+    name: "Lot, shade and denier",
+    exact: true,
+  });
+  if ((await details.getAttribute("aria-expanded")) !== "true")
+    await details.click();
+  const lot = form.getByLabel("Lot number", { exact: true });
+  await lot.evaluate((element) => element.removeAttribute("maxlength"));
+  await lot.fill("K".repeat(41));
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  if (phone) {
+    const box = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box.getByLabel("Gross weight", { exact: true }).fill("10");
+    await box.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(box, "Save changes");
+  } else {
+    const card = form.locator("section.job-batch").first();
+    await card.getByLabel("Gross weight", { exact: true }).fill("10");
+    await card.getByLabel("Cones", { exact: true }).fill("10");
+  }
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(lot).toHaveAttribute("aria-invalid", "true");
+  await expect(lot).toBeFocused();
+  await expect(lot).toBeInViewport();
+  await expect(lot).toHaveValue("K".repeat(41));
+  await lot.fill("RETAIN-DRAFT");
+  await expect(lot).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("registers have no manual refresh buttons", async ({ page }) => {
   for (const [path, name] of [
     ["/orders", "Refresh orders"],
-    ["/send-to-job-worker", "Refresh job work"],
-    ["/receive-from-job-worker", "Refresh worker arrivals"],
     ["/masters", "Refresh masters"],
   ]) {
     await page.goto(path);
@@ -261,27 +259,6 @@ test("registers have no manual refresh buttons", async ({ page }) => {
   }
 });
 
-test("job-work load failure can be retried", async ({ page }) => {
-  let fail = true;
-  await page.route("**/api/job-work/sends?**", async (route) => {
-    if (fail) {
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: '{"error":"service_unavailable"}',
-      });
-    } else {
-      await route.fallback();
-    }
-  });
-  await page.goto("/send-to-job-worker");
-  const retry = page.getByRole("button", { name: "Try again", exact: true });
-  await expect(retry).toBeVisible();
-  fail = false;
-  await retry.click();
-  await expect(retry).toHaveCount(0);
-});
-
 test("the phone primary action holds its place while a register loads", async ({
   page,
   isMobile,
@@ -291,7 +268,7 @@ test("the phone primary action holds its place while a register loads", async ({
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/raw-material/register?**", async (route) => {
+  await page.route("**/api/orders?**", async (route) => {
     await pending;
     await route.fallback();
   });
@@ -300,7 +277,7 @@ test("the phone primary action holds its place while a register loads", async ({
   );
   let loadingBox: Awaited<ReturnType<typeof action.boundingBox>> = null;
   try {
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     const register = page.locator(".ui-register").filter({
       has: page.locator(".register-loading"),
     });
@@ -309,7 +286,7 @@ test("the phone primary action holds its place while a register loads", async ({
     // labelled capsule, in its final place, so nothing appears or moves once
     // the rows land.
     await expect(action).toHaveCount(1);
-    await expect(action).toHaveAttribute("aria-label", "New receipt");
+    await expect(action).toHaveAttribute("aria-label", "New order");
     await expect(action).toBeVisible();
     loadingBox = await action.boundingBox();
     expect(
@@ -412,7 +389,6 @@ async function requestGate(page: Page, request: string) {
 // moves as the rows land (design.md Section 4, "Register loading").
 for (const { path, request } of [
   { path: "/orders", request: "**/api/orders?**" },
-  { path: "/raw-material", request: "**/api/raw-material/register?**" },
 ]) {
   // A row carries both action groups and CSS paints one, so the frame holds the
   // loaded width at the content column's cap (the full labelled group) and

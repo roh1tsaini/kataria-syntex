@@ -3,7 +3,6 @@ import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import {
   A4_COPY_MAX_MM,
   A4_HALF_MM,
-  A4_MIN_SCALE,
   a4FitScale,
   sharedChallanHtml,
 } from "./challan-html";
@@ -20,84 +19,66 @@ import {
 } from "./document-view";
 
 const challan: SharedChallan = {
-  number: "JW1-12",
+  kind: "challan",
+  title: "Delivery Challan",
+  number: "DC1-12",
   date: "2026-11-22",
-  companyName: "Kataria Syntex",
-  companyAddress: "Ring Road, Surat",
-  companyGstin: "24AAAAA0000A1Z5",
-  companyPan: "AAAAA0000A",
-  companyMobile: "+91 93758 30760",
-  companyTerms: null,
-  workerName: "Shree Dyeing",
-  workerAddress: "Pandesara, Surat",
-  workerGstin: null,
-  ownerName: "Kataria Syntex",
-  bags: 24,
-  cones: 480,
-  grossKg: 1512.4,
-  lessKg: 12.4,
-  netKg: 1500,
-  denier: "75/36",
-  lotNo: null,
-  tubeTare: null,
-  bagTare: null,
-  manualLess: false,
-  remarks: null,
-  byName: "Rohit",
-  rows: [{ cones: 480, colorName: "Indigo" }],
+  financialYear: "FY 2026-27",
+  firm: {
+    name: "Kataria Syntex",
+    address: "Ring Road, Surat",
+    mobile: "+91 93758 30760",
+    gstin: "24AAAAA0000A1Z5",
+    pan: "AAAAA0000A",
+    terms: "",
+  },
+  party: {
+    name: "Shree Textiles",
+    address: "Pandesara, Surat",
+    mobile: "",
+    gstin: "",
+    printName: true,
+  },
+  deliveryAt: null,
+  vehicleNo: "",
+  driver: "",
+  ewayBillNo: "",
+  hsnCode: "5402",
+  remarks: "",
+  rows: [
+    {
+      boxNo: "1",
+      bags: null,
+      cheese: 10,
+      grossKg: 20,
+      lessKg: 1.5,
+      netKg: 18.5,
+      denier: "300 LICHI",
+      color: "COFFEE",
+      lotNo: "KS-1",
+    },
+  ],
 };
 
-describe("paper size in the printed copy", () => {
-  test("A5 keeps the shared page size and hides the duplicate on screen", () => {
-    const html = sharedChallanHtml(challan, false, "a5");
-    expect(html).toContain("@page{size:A5;margin:8mm}");
-    expect(html).toContain("@media screen{.copy~.copy{display:none}}");
-    expect(html).not.toContain("size:A4");
-    // Both copies are still in the document, so printing gives both.
-    expect(html.match(/<section class="copy">/g)).toHaveLength(2);
-  });
-
-  test("A4 puts both copies on one sheet with the cut line in the middle", () => {
-    const html = sharedChallanHtml(challan, false, "a4");
-    expect(A4_HALF_MM).toBe(140.5);
-    // The viewer's rule follows the shared one, so it wins.
-    expect(html.indexOf("size:A4")).toBeGreaterThan(html.indexOf("size:A5"));
-    expect(html).toContain(`.copy:first-child{min-height:${A4_HALF_MM}mm`);
-    expect(html).toContain("border-bottom:0.5pt dashed CanvasText");
-    expect(html).toContain(".copy{break-after:auto;break-inside:avoid}");
-    expect(html).toContain("@media screen{.copy~.copy{display:none}}");
-    expect(html).not.toContain("zoom:");
-  });
-
-  test("a long A4 copy is drawn smaller, never below the floor", () => {
-    expect(sharedChallanHtml(challan, true, "a4", 0.9)).toContain(
-      ".copy>*{zoom:0.9}",
-    );
-    expect(sharedChallanHtml(challan, true, "a4", 0.5)).toContain(
-      `.copy>*{zoom:${A4_MIN_SCALE}}`,
-    );
-    // The scale only applies to A4.
-    expect(sharedChallanHtml(challan, true, "a5", 0.9)).not.toContain("zoom:");
+describe("shared challan HTML", () => {
+  test("renders both copies and escapes remarks", () => {
+    const html = sharedChallanHtml({
+      ...challan,
+      remarks: '<script>alert("x")</script>',
+    });
+    expect(html.match(/class="copy"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
   });
 
   test("the A4 fit scale shrinks only what does not fit", () => {
+    expect(A4_HALF_MM).toBe(140.5);
     expect(a4FitScale(A4_COPY_MAX_MM - 10)).toBe(1);
     expect(a4FitScale(A4_COPY_MAX_MM)).toBe(1);
     const scale = a4FitScale(A4_COPY_MAX_MM / 0.9);
     expect(scale).toBeGreaterThanOrEqual(0.89);
     expect(scale).toBeLessThanOrEqual(0.9);
-    // Too long to fit at a readable size: full size, duplicate on sheet two.
     expect(a4FitScale(A4_COPY_MAX_MM * 2)).toBe(1);
-  });
-
-  test("the challan fields are escaped in every size", () => {
-    const html = sharedChallanHtml(
-      { ...challan, remarks: '<script>alert("x")</script>' },
-      false,
-      "a4",
-    );
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("&lt;script&gt;");
   });
 });
 

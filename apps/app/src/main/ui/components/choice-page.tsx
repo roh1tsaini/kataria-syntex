@@ -20,19 +20,13 @@ import {
   Search,
   X,
   ClipboardList,
-  PackageOpen,
   PackageCheck,
   FileSpreadsheet,
   FlaskConical,
-  Cylinder,
-  ArrowUpFromLine,
   BookOpen,
   House,
-  Palette,
-  Scale,
   ShieldCheck,
   Users,
-  ArrowDownToLine,
   Settings,
   Plus,
   type LucideIcon,
@@ -459,9 +453,6 @@ const groups: {
   icon: typeof Search;
 }[] = [
   { category: "orders", label: "Orders", icon: ClipboardList },
-  { category: "receipts", label: "Raw receipts", icon: PackageOpen },
-  { category: "sends", label: "Sent yarn", icon: ArrowUpFromLine },
-  { category: "arrivals", label: "Received yarn", icon: ArrowDownToLine },
   { category: "packing", label: "Packing", icon: PackageCheck },
   { category: "challans", label: "Challans", icon: FileSpreadsheet },
   { category: "color_recipes", label: "Color recipes", icon: FlaskConical },
@@ -475,26 +466,16 @@ const groups: {
     without an entry fall back to the group icon. */
 const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-order": ClipboardList,
-  "new-receipt": PackageOpen,
-  "new-send": ArrowUpFromLine,
-  "new-arrival": ArrowDownToLine,
   "new-packing": PackageCheck,
   "new-challan": FileSpreadsheet,
-  "new-pvc-tube": Cylinder,
   "new-color-recipe": FlaskConical,
   "new-staff": Users,
   "new-role": ShieldCheck,
   "open-home": House,
   "open-orders": ClipboardList,
-  "open-raw": PackageOpen,
-  "open-job-work": ArrowUpFromLine,
-  "open-received-yarn": ArrowDownToLine,
-  "open-colour-program": Palette,
-  "open-job-work-reconciliation": Scale,
   "open-packing": PackageCheck,
   "open-challans": FileSpreadsheet,
   "open-color-recipes": FlaskConical,
-  "open-pvc-tubes": Cylinder,
   "open-masters": BookOpen,
 };
 
@@ -504,8 +485,6 @@ const ALL_SEARCH_HINT =
 export type SearchFilterId =
   | "all"
   | "orders"
-  | "receipts"
-  | "job-work"
   | "packing"
   | "challans"
   | "color-recipes"
@@ -528,9 +507,7 @@ const ALL_FILTER: SearchFilter = {
   actions: [],
 };
 
-/** Chips name the workspaces search covers, in navigation wording, so a chip
-    never borrows a route name: `Job work` holds its sends and receipts, which
-    keeps `Challans` free for the separate challan register. */
+/** Chips name the workspaces search covers, in navigation wording. */
 const SEARCH_FILTERS: readonly SearchFilter[] = [
   ALL_FILTER,
   {
@@ -538,18 +515,6 @@ const SEARCH_FILTERS: readonly SearchFilter[] = [
     label: "Orders",
     categories: ["orders"],
     actions: ["new-order"],
-  },
-  {
-    id: "receipts",
-    label: "Receipts",
-    categories: ["receipts"],
-    actions: ["new-receipt"],
-  },
-  {
-    id: "job-work",
-    label: "Job work",
-    categories: ["sends", "arrivals"],
-    actions: ["new-send", "new-arrival"],
   },
   {
     id: "packing",
@@ -845,14 +810,6 @@ function RouteSearchList({
     () => [
       ...(canWork(user, "orders.view") || canWork(user, "orders.manage")
         ? ["orders" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "receipts.manage")
-        ? ["receipts" as const]
-        : []),
-      ...(canWork(user, "stock.view") ||
-      canWork(user, "job_work.manage") ||
-      canWork(user, "job_work.settle")
-        ? ["sends" as const, "arrivals" as const]
         : []),
       ...(canWork(user, "stock.view") || canWork(user, "packing.manage")
         ? ["packing" as const]

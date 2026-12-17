@@ -36,14 +36,10 @@ const permissionNames = {
   "stock.view": "View stock",
   "orders.view": "View orders",
   "orders.manage": "Orders",
-  "receipts.manage": "Receipts",
-  "job_work.manage": "Job work",
-  "job_work.settle": "Settle or reopen worker responsibility",
   "masters.manage": "Reference lists",
   "packing.manage": "Manage packing",
   "challans.manage": "Manage challans",
   "history.restore": "Restore history",
-  "pvc.manage": "Manage PVC tubes",
 } as const;
 export function botRoleDescription(role: WorkRole): string {
   return role.allWorkPermissions
@@ -394,5 +390,5 @@ export async function botDiagnosticList(
 
 export const BOT_PERMISSION_HELP = WORK_ROLE_PERMISSION_CATALOG.map(
   (permission) =>
-    `${permission === "orders.view" ? "orders_view" : permission === "orders.manage" ? "orders" : permission === "job_work.settle" ? "settle" : permission.split(".")[0] === "stock" ? "view" : permission.split(".")[0] === "job_work" ? "jobwork" : permission.split(".")[0] === "history" ? "restore" : permission.split(".")[0]} = ${permissionNames[permission]}`,
+    `${permission === "orders.view" ? "orders_view" : permission === "orders.manage" ? "orders" : permission.split(".")[0] === "stock" ? "view" : permission.split(".")[0] === "history" ? "restore" : permission.split(".")[0]} = ${permissionNames[permission]}`,
 ).join("; ");

@@ -1,24 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowDownToLine,
   ArrowRightLeft,
-  ArrowUpFromLine,
   Check,
-  ClipboardCheck,
   Copy,
   Ellipsis,
-  FileText,
-  Layers,
-  Link2,
   Link2Off,
-  PencilLine,
   Plus,
   Printer,
   RotateCcw,
   RotateCcwClock,
-  Scale,
   Trash,
-  Truck,
   type LucideIcon,
 } from "lucide-react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
@@ -32,22 +23,13 @@ import {
 import { RegisterBoardSkeleton } from "@/ui/components/register-board-skeleton";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-// The wide sends and arrivals placeholder renders the real `.job-table`, so
-// its column rules load with the skeleton instead of after the data swap.
-import "@/ui/styles/job-work.css";
-
 export type RegisterKind =
   | "orders"
   | "overview"
-  | "raw"
-  | "sends"
-  | "arrivals"
   | "masters"
   | "colorRecipes"
-  | "colorProgram"
   | "devices"
   | "recycle"
-  | "pvc"
   | "packing"
   | "challan";
 
@@ -59,44 +41,10 @@ export type RegisterKind =
 const COLUMNS: Record<RegisterKind, readonly string[]> = {
   orders: ["Party / order", "Items / targets", "Dates", "Status", "Actions"],
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
-  raw: ["Sender", "Lot / denier", "Owner", "Date", "Net kg", "Actions"],
-  sends: [
-    "Worker / challan",
-    "Lot / owner",
-    "Sent on",
-    "Sent kg",
-    "Pending kg",
-    "Actions",
-  ],
-  arrivals: [
-    "Job worker / challan",
-    "Date",
-    "Net received",
-    "Matching / quality",
-    "Actions",
-  ],
   masters: ["Name", "Details", "Actions"],
   colorRecipes: ["Color / shade", "Party", "Saved recipes", "Actions"],
-  colorProgram: [
-    "Shade / quality",
-    "Delivery party / broker",
-    "Worker / date",
-    "Planned kg",
-    "Delivered kg",
-    "Pending kg",
-    "Actions",
-  ],
   devices: ["Device", "Last active", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
-  pvc: [
-    "Supplier",
-    "Tube size",
-    "Pieces / bag",
-    "Weight / tube kg",
-    "Allowance",
-    "Balance kg",
-    "Actions",
-  ],
   packing: ["Lot / Shade", "Date", "Boxes / Cones", "Net kg", "Actions"],
   challan: [
     "Challan / Party",
@@ -118,16 +66,6 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
     "Items / targets": "register-col-items",
     Dates: "register-col-date",
   },
-  raw: {
-    "Lot / denier": "register-col-lot",
-    Owner: "register-col-owner",
-    Date: "register-col-date",
-  },
-  sends: {
-    "Lot / owner": "register-col-lot",
-    "Sent on": "register-col-date",
-  },
-  arrivals: { Date: "register-col-date" },
   packing: { Date: "register-col-date" },
 };
 
@@ -135,16 +73,6 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
 const NUMERIC_COLUMNS = new Map<string, "weight" | "value">([
   ["Quantity", "weight"],
   ["Net kg", "weight"],
-  ["Sent kg", "weight"],
-  ["Pending kg", "weight"],
-  ["Net received", "weight"],
-  ["Planned kg", "weight"],
-  ["Delivered kg", "weight"],
-  // PVC figures size to their own values; the loaded table sets no kg width.
-  ["Pieces / bag", "value"],
-  ["Weight / tube kg", "value"],
-  ["Allowance", "value"],
-  ["Balance kg", "value"],
 ]);
 
 function numericClass(column: string) {
@@ -242,35 +170,14 @@ const ROW_ACTIONS: Record<RegisterKind, readonly RowActionPreview[]> = {
     { label: "Change status", icon: ArrowRightLeft },
     { label: "History", icon: RotateCcwClock },
   ],
-  overview: [
-    { label: "Receive", icon: ArrowDownToLine },
-    { label: "Review", icon: ClipboardCheck },
-  ],
-  raw: [
-    { label: "Send", icon: ArrowUpFromLine },
-    { label: "Stock", icon: Scale },
-    { label: "History", icon: RotateCcwClock },
-  ],
-  sends: [
-    { label: "Receive", icon: ArrowDownToLine },
-    { label: "Review", icon: ClipboardCheck },
-  ],
-  arrivals: [
-    { label: "Match", icon: Link2 },
-    { label: "View arrival", icon: FileText },
-  ],
+  overview: [{ label: "Change status", icon: ArrowRightLeft }],
   masters: [{ label: "History", icon: RotateCcwClock }],
   colorRecipes: [
     { label: "Add recipe", icon: Plus },
     { label: "History", icon: RotateCcwClock },
   ],
-  colorProgram: [{ label: "Record delivery", icon: Truck }],
   devices: [{ label: "Revoke" }],
   recycle: [{ label: "Restore", icon: RotateCcw }],
-  pvc: [
-    { label: "Ledger", icon: Layers },
-    { label: "Edit", icon: PencilLine },
-  ],
   packing: [
     { label: "Stickers", icon: Printer },
     { label: "History", icon: RotateCcwClock },
@@ -351,14 +258,7 @@ export function RegisterRowsSkeleton({
       registerColumnWidths(kind, scroller.getBoundingClientRect().width),
     );
   }, [kind, phone, view]);
-  const hasWeight =
-    kind === "raw" ||
-    kind === "sends" ||
-    kind === "arrivals" ||
-    kind === "colorProgram" ||
-    kind === "pvc" ||
-    kind === "packing" ||
-    kind === "challan";
+  const hasWeight = kind === "packing" || kind === "challan";
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
@@ -388,18 +288,10 @@ export function RegisterRowsSkeleton({
                 <div className="flex h-[1lh] items-center">
                   <Skeleton className="h-2.5 w-2/3" />
                 </div>
-                {(kind === "raw" || kind === "sends" || kind === "pvc") && (
-                  <div className="flex h-[1lh] items-center">
-                    <Skeleton className="h-2.5 w-1/3" />
-                  </div>
-                )}
               </div>
               <RegisterCardActions
                 status={
-                  kind === "sends" ||
-                  kind === "arrivals" ||
-                  kind === "orders" ||
-                  kind === "colorProgram" ? (
+                  kind === "orders" ? (
                     <Skeleton className="h-5 w-16" />
                   ) : undefined
                 }
@@ -424,11 +316,7 @@ export function RegisterRowsSkeleton({
       ) : (
         <div ref={tableScrollRef} className="register-table-scroll" aria-hidden>
           <table
-            className={cn(
-              "data-table",
-              kind === "raw" && "raw-material-table",
-              (kind === "sends" || kind === "arrivals") && "job-table",
-            )}
+            className="data-table"
             // The stored widths are this table's own colgroup, so a fixed
             // layout hands each column exactly the width its rows painted.
             style={columnWidths ? { tableLayout: "fixed" } : undefined}
@@ -448,7 +336,6 @@ export function RegisterRowsSkeleton({
                     scope="col"
                     className={cn(
                       columnClasses?.[column],
-                      column === "Owner" && "register-owner-cell",
                       column === "Actions" && "register-col-actions text-right",
                       numericClass(column),
                     )}
@@ -466,7 +353,6 @@ export function RegisterRowsSkeleton({
                       key={column}
                       className={cn(
                         columnClasses?.[column],
-                        column === "Owner" && "register-owner-cell",
                         column === "Actions" && "register-col-actions",
                         numericClass(column),
                       )}

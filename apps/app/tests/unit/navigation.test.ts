@@ -15,7 +15,7 @@ describe("sign-in destinations", () => {
   });
   test.each([
     "/",
-    "/raw-material?entry=receipt-1",
+    "/packing?entry=pack-1",
     "/settings?section=security",
     "/login/scan/request-123#approve",
   ])("preserves an internal destination: %s", (input) => {

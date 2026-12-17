@@ -164,77 +164,8 @@ describe("business role enforcement through actual Hono routes", () => {
   });
 
   test.each([
-    {
-      permissions: ["job_work.manage"],
-      action: {
-        kind: "settle",
-        caseId: "11111111-1111-4111-8111-111111111111",
-        expectedCaseRevision: 1,
-        quantity: "all",
-      },
-    },
-    {
-      permissions: ["job_work.settle"],
-      action: {
-        kind: "declare",
-        caseId: "11111111-1111-4111-8111-111111111111",
-        date: "2026-11-08",
-        quantity: { netKg: 20, cones: null },
-        coneRelation: "unknown",
-      },
-    },
-  ])(
-    "worker responsibility denies the action missing from $permissions before any business SQL",
-    async ({ permissions, action }) => {
-      const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-        session("staff", true, JSON.stringify(permissions)),
-      );
-      const response = await app.request(
-        "/api/job-work/responsibility",
-        {
-          method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            companyId: "company",
-            sendId: "send",
-            expectedBalanceRevision: 1,
-            notes: null,
-            ...action,
-          }),
-        },
-        databaseEnv,
-      );
-      expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({ error: "forbidden" });
-      expect(transport).toHaveBeenCalledTimes(1);
-    },
-  );
-  test.each([
-    ["GET", "/api/raw-material?company=company"],
-    ["POST", "/api/raw-material"],
-    ["GET", "/api/raw-material/record/history"],
-    ["GET", "/api/raw-material/record/stock"],
-    ["POST", "/api/raw-material/record/physical-check"],
-    ["POST", "/api/raw-material/record/weight-correction"],
-    ["POST", "/api/raw-material/record/versions/1/restore"],
     ["GET", "/api/masters/company"],
     ["POST", "/api/masters/company"],
-    ["GET", "/api/job-work/sends?company=company"],
-    ["GET", "/api/job-work/balances?company=company&sendId=send-id"],
-    ["POST", "/api/job-work/complete"],
-    ["POST", "/api/job-work/responsibility"],
-    ["GET", "/api/job-work/responsibility?company=company&sendId=send"],
-    ["GET", "/api/job-work/responsibility/history?company=company&sendId=send"],
-    ["GET", "/api/job-work/responsibility/operations/record-id"],
-    ["GET", "/api/job-work/operations/record-id"],
-    ["GET", "/api/job-work/arrivals?company=company"],
-    ["POST", "/api/job-work/arrivals"],
-    ["GET", "/api/job-work/arrivals/record-id?company=company"],
-    ["PUT", "/api/job-work/arrivals/record-id"],
-    ["GET", "/api/job-work/arrivals/operations/record-id"],
-    ["POST", "/api/job-work/send"],
-    ["POST", "/api/job-work/sends/record-id/share-link"],
-    ["DELETE", "/api/job-work/sends/record-id/share-link"],
     ["GET", "/api/orders?company=company"],
     ["GET", "/api/orders/record"],
     [
@@ -249,7 +180,7 @@ describe("business role enforcement through actual Hono routes", () => {
     ["POST", "/api/orders/record/versions/1/restore"],
     ["POST", "/api/recycle-bin/order/record/restore"],
     ["GET", "/api/recycle-bin"],
-    ["POST", "/api/recycle-bin/raw_entry/record/restore"],
+    ["POST", "/api/recycle-bin/packing/record/restore"],
     ["POST", "/api/companies"],
     ["POST", "/api/parties"],
     ["POST", "/api/qualities"],
@@ -272,7 +203,7 @@ describe("business role enforcement through actual Hono routes", () => {
       session("owner"),
     );
     const result = await app.request(
-      "/api/raw-material?company=company",
+      "/api/orders?company=company",
       { headers },
       databaseEnv,
     );
@@ -367,7 +298,7 @@ describe("business role enforcement through actual Hono routes", () => {
     "malformed Authorization is rejected before SQL: %s",
     async (Authorization) => {
       const transport = spyOn(globalThis, "fetch");
-      const result = await app.request("/api/raw-material", {
+      const result = await app.request("/api/orders?company=company", {
         headers: { ...headers, Authorization },
       });
       expect(result.status).toBe(401);
@@ -377,7 +308,7 @@ describe("business role enforcement through actual Hono routes", () => {
 
   test("conflicting cookie and bearer identities are rejected before SQL", async () => {
     const transport = spyOn(globalThis, "fetch");
-    const result = await app.request("/api/raw-material", {
+    const result = await app.request("/api/orders?company=company", {
       headers: { ...headers, Cookie: `kc_session=${"B".repeat(43)}` },
     });
     expect(result.status).toBe(401);

@@ -38,10 +38,14 @@ test("a cut-off select list scrolls inside the popup with no fade or shadow", as
   test.skip(Boolean(isMobile), "Phone opens the option sheet instead");
   // A short window leaves ten options taller than the space below the trigger.
   await page.setViewportSize({ width: 1440, height: 520 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.locator(".app-shell-root")).toBeVisible();
 
-  await page.locator(".register-sort-picker").first().click();
+  await page.getByRole("button", { name: "Filters" }).first().click();
+  await page
+    .locator(".register-filter-popover")
+    .getByRole("combobox", { name: "Party", exact: true })
+    .click();
   const popup = page.locator('[data-slot="select-content"]:visible').first();
   await expect(popup).toBeVisible();
   const list = popup.locator('[role="listbox"]');
@@ -104,8 +108,8 @@ test("the filter popover clips its panel and keeps its title flat", async ({
   await page.addInitScript(() => {
     window.localStorage.setItem("kataria-text-size.v1", "150");
   });
-  await page.setViewportSize({ width: 1440, height: 520 });
-  await page.goto("/raw-material");
+  await page.setViewportSize({ width: 1440, height: 300 });
+  await page.goto("/orders");
   await expect(page.locator(".app-shell-root")).toBeVisible();
   await page.getByRole("button", { name: "Filters" }).first().click();
 

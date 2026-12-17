@@ -1871,3 +1871,11 @@ export function initializeDesktopChrome(): void {
     root.style.setProperty("--tl-inset", "2.25rem");
   }
 }
+
+export {
+  hapticError,
+  hapticImpact,
+  hapticSuccess,
+  hapticTap,
+  hapticWarning,
+} from "./platform-haptics";

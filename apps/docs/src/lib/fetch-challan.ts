@@ -1,4 +1,4 @@
-import { array, boolean, literal, number, object, string, union } from "zod";
+import { array, boolean, literal, number, object, string } from "zod";
 import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 
 type ChallanResult =
@@ -53,50 +53,13 @@ const deliveryChallanSchema = object({
   invoiceNo: string().optional(),
   rows: array(deliveryRowSchema),
 });
-const tareSchema = object({ name: string(), grams: number() });
-const jobRowSchema = object({
-  cones: number().nullable(),
-  colorName: nullableText,
-  plannedKg: number().optional(),
-  deliveryPartyName: string().optional(),
-});
-const jobChallanSchema = object({
-  kind: literal("job_send").optional(),
-  number: string(),
-  date: string(),
-  companyName: string(),
-  companyAddress: nullableText,
-  companyGstin: nullableText,
-  companyPan: nullableText,
-  companyMobile: nullableText,
-  companyTerms: nullableText,
-  workerName: string(),
-  workerAddress: nullableText,
-  workerGstin: nullableText,
-  ownerName: string(),
-  bags: number(),
-  cones: number().nullable(),
-  grossKg: number(),
-  lessKg: number(),
-  netKg: number(),
-  allowanceKg: number().optional(),
-  denier: nullableText,
-  lotNo: nullableText,
-  tubeTare: tareSchema.nullable(),
-  bagTare: tareSchema.nullable(),
-  manualLess: boolean(),
-  remarks: nullableText,
-  byName: string(),
-  rows: array(jobRowSchema),
-});
-
 /**
  * The app Worker owns the document shape; the viewer validates every field it
  * renders, so a malformed reply fails as a load error instead of rendering
  * half a challan. The shared package carries the types only, so the schema
  * lives beside its one consumer and mirrors the producer field for field.
  */
-const sharedChallanSchema = union([deliveryChallanSchema, jobChallanSchema]);
+const sharedChallanSchema = deliveryChallanSchema;
 
 /**
  * One POST per open. The code travels in the request body, never in a URL, so

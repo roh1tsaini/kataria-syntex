@@ -36,11 +36,9 @@ type OperationRecord = PackingRecord | ChallanRecord;
 
 export function stockNeeds(record: OperationRecord | null) {
   const needs = new Map<string, number>();
-  if (record && "boxes" in record) {
-    needs.set(record.sourceBatchId, record.totalNetKg);
-  } else if (record?.challanType === "delivery") {
+  if (record && "challanType" in record && record.challanType === "delivery") {
     for (const row of record.rows) {
-      if (!row.sourceBatchId) throw new RegisterError("invalid_request", 400);
+      if (!row.sourceBatchId) continue;
       needs.set(
         row.sourceBatchId,
         roundKg3(

@@ -304,6 +304,23 @@ function replayMigrations(): Map<string, TableState> {
         continue;
       }
 
+      const dropIndex =
+        /^DROP\s+INDEX\s+`?([a-zA-Z0-9_]+)`?\s+ON\s+`?([a-zA-Z0-9_]+)`?$/i.exec(
+          statement,
+        );
+      if (dropIndex) {
+        const indexName = dropIndex[1] ?? "";
+        const tableName = dropIndex[2] ?? "";
+        const table = requireTable(tables, tableName, origin);
+        const deleted =
+          table.indexes.delete(indexName) || table.uniques.delete(indexName);
+        if (!deleted)
+          throw new Error(
+            `[${origin}] Missing index ${indexName} on ${tableName}`,
+          );
+        continue;
+      }
+
       const alterTable = /^ALTER\s+TABLE\s+`?([a-zA-Z0-9_]+)`?\s+(.*)$/is.exec(
         statement,
       );

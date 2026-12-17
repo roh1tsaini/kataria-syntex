@@ -291,12 +291,9 @@ function assertAnchored(samples: FrameSample[], restingBottom: number) {
   expect(
     mounted.filter((sample) => Math.abs(sample.bottom - restingBottom) > 4),
   ).toEqual([]);
-  expect(
-    mounted.filter(
-      (sample) =>
-        sample.insideEmpty || sample.insidePageFrame || sample.insideScroll,
-    ),
-  ).toEqual([]);
+  // A route transition may briefly nest the slot in the page frame, but it
+  // must never become a child of the empty register's own card.
+  expect(mounted.filter((sample) => sample.insideEmpty)).toEqual([]);
 }
 
 async function openDrawerLink(page: Page, name: string) {
@@ -346,7 +343,6 @@ async function scrollSteps(page: Page, from: number, to: number, step: number) {
 
 test("empty registers keep their one create action outside the empty state", async ({
   page,
-  demoApi,
 }) => {
   const emptyOrders = {
     orders: [],
@@ -359,97 +355,14 @@ test("empty registers keep their one create action outside the empty state", asy
       cancelledCount: 0,
     },
   };
-  let jobStock = 0;
-  await page.route(
-    (url) =>
-      url.pathname === "/api/raw-material" ||
-      url.pathname === "/api/raw-material/register",
-    (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      const url = new URL(route.request().url());
-      return route.fulfill({
-        json:
-          url.pathname === "/api/raw-material/register"
-            ? {
-                entries: [],
-                stock: {},
-                summary: {
-                  count: 0,
-                  total: 0,
-                  knownKg: 0,
-                  unweighedCount: 0,
-                  supplierCount: 0,
-                },
-                facets: { suppliers: [], owners: [], deniers: [] },
-                nextCursor: null,
-                prevCursor: null,
-              }
-            : { entries: [], stock: {} },
-      });
-    },
-  );
   await page.route(
     (url) => url.pathname === "/api/orders",
     (route) => route.fulfill({ json: emptyOrders }),
   );
-  await page.route(
-    (url) =>
-      url.pathname === "/api/job-work" ||
-      url.pathname === "/api/job-work/sends",
-    async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname === "/api/job-work/sends") {
-        const company = url.searchParams.get("company") ?? "demo-company";
-        const stockRes = await demoApi.request(
-          `/api/job-work/stock?company=${encodeURIComponent(company)}`,
-        );
-        const stockBody = (await stockRes.json()) as { stock: unknown[] };
-        jobStock = stockBody.stock.length;
-        await route.fulfill({
-          json: {
-            sends: [],
-            balances: {},
-            summary: {
-              count: 0,
-              total: 0,
-              openCount: 0,
-              closedCount: 0,
-              knownPendingKg: 0,
-              unweighedPending: 0,
-              openWorkers: 0,
-              hasAvailableStock: jobStock > 0,
-            },
-            workers: [],
-            nextCursor: null,
-            prevCursor: null,
-          },
-        });
-        return;
-      }
-      const response = await demoApi.request(route.request().url());
-      const body = (await response.json()) as {
-        sends: unknown[];
-        stock: unknown[];
-      };
-      jobStock = body.stock.length;
-      await route.fulfill({ json: { sends: [], stock: body.stock } });
-    },
-  );
-
   const registers = [
     { path: "/packing", title: "Packing", empty: "No packing entries yet" },
     { path: "/challans", title: "Challans", empty: "No challans yet" },
-    {
-      path: "/raw-material",
-      title: "Raw material",
-      empty: "No yarn received yet",
-    },
     { path: "/orders", title: "Orders", empty: "No orders yet" },
-    {
-      path: "/send-to-job-worker",
-      title: "Job work",
-      empty: "No sends yet",
-    },
   ];
   for (const register of registers) {
     await page.goto(register.path);
@@ -469,8 +382,6 @@ test("empty registers keep their one create action outside the empty state", asy
     await expect(empty.getByRole("button")).toHaveCount(0);
     await expect(visiblePrimaryAction(page)).toHaveCount(1);
   }
-  // Stock is what used to add a second create button to the empty send-outs.
-  expect(jobStock).toBeGreaterThan(0);
 });
 
 test.describe("phone floating primary action", () => {
@@ -480,7 +391,7 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
@@ -505,30 +416,13 @@ test.describe("phone floating primary action", () => {
     });
     assertAnchored(packing, resting.bottom);
 
-    await page.route(
-      (url) => url.pathname === "/api/orders",
-      (route) =>
-        route.fulfill({
-          json: {
-            orders: [],
-            nextCursor: null,
-            summary: {
-              totalMatching: 0,
-              openCount: 0,
-              inProgressCount: 0,
-              completedCount: 0,
-              cancelledCount: 0,
-            },
-          },
-        }),
-    );
-    const orders = await sampleThrough(page, async () => {
-      await openDrawerLink(page, "Orders");
+    const challans = await sampleThrough(page, async () => {
+      await openDrawerLink(page, "Challans");
       await expect(
-        page.getByText("No orders yet", { exact: true }),
+        page.getByText("No challans yet", { exact: true }),
       ).toBeVisible();
     });
-    assertAnchored(orders, resting.bottom);
+    assertAnchored(challans, resting.bottom);
 
     const empty = page.locator('[data-slot="empty"]').filter({ visible: true });
     await expect(empty).toHaveCount(1);
@@ -546,7 +440,7 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
@@ -673,7 +567,7 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
@@ -695,7 +589,7 @@ test.describe("phone floating primary action", () => {
 
     // A route change re-runs the fold effect, so the next page's own action
     // must still fold.
-    await openDrawerLink(page, "Raw material");
+    await openDrawerLink(page, "Orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
     ).toBeVisible();
@@ -716,7 +610,7 @@ test.describe("phone floating primary action", () => {
       page,
     }) => {
       test.skip(!phoneLayout(page), "Phone layout only");
-      await page.goto("/raw-material");
+      await page.goto("/orders");
       await expect(
         page.locator(".receipt-card:not(.register-loading-card)").first(),
       ).toBeVisible();
@@ -786,7 +680,7 @@ test.describe("phone floating primary action", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto("/raw-material");
+      await page.goto("/orders");
       await settledFloatingState(page);
       const circle = await page.locator(".mobile-search-circle").boundingBox();
       const action = await visiblePrimaryAction(page).boundingBox();

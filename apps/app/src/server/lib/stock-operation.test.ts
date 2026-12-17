@@ -8,7 +8,7 @@ import {
   getStockOperation,
   isExpiredIntentResolutionWindow,
   OperationError,
-  resolveRawStockOperationLookup,
+  resolveStockOperationLookup,
 } from "./stock-operation";
 
 type Row = Record<string, string | number | null>;
@@ -307,7 +307,7 @@ describe("stock operation TiDB transaction", () => {
     const fMissing = fixture([begin, currentRead, commit]);
     expect(
       await fMissing.db.transaction((tx) =>
-        resolveRawStockOperationLookup(tx, "owner", id, expiredAt),
+        resolveStockOperationLookup(tx, "owner", id, expiredAt),
       ),
     ).toEqual({ status: "not_saved", createdAt: expiredAt });
     fMissing.done();
@@ -320,7 +320,7 @@ describe("stock operation TiDB transaction", () => {
     ]);
     expect(
       await fPending.db.transaction((tx) =>
-        resolveRawStockOperationLookup(tx, "owner", id, expiredAt),
+        resolveStockOperationLookup(tx, "owner", id, expiredAt),
       ),
     ).toEqual({ status: "unknown" });
     fPending.done();
@@ -332,7 +332,7 @@ describe("stock operation TiDB transaction", () => {
     ]);
     expect(
       await fCommitted.db.transaction((tx) =>
-        resolveRawStockOperationLookup(tx, "owner", id, expiredAt),
+        resolveStockOperationLookup(tx, "owner", id, expiredAt),
       ),
     ).toMatchObject({ status: "committed", result: { id: "saved" } });
     fCommitted.done();

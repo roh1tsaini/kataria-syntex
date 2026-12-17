@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { hapticSuccess, hapticWarning } from "@/lib/platform";
 import { createQrDecoder, loginCode, type QrDecoder } from "@/lib/qr-decoder";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
 
@@ -12,12 +13,14 @@ export function useCameraScanner(
   active: boolean,
 ) {
   const [unrecognized, setUnrecognized] = useState(false);
+  const unrecognizedRef = useRef(false);
   const decoderRef = useRef<QrDecoder | undefined>(undefined);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
 
   useEffect(() => {
     if (!active) return;
+    unrecognizedRef.current = false;
     setUnrecognized(false);
     // Detection and the fallback worker start now, in parallel with the
     // camera permission prompt, so the first frame is never wasted.
@@ -41,11 +44,18 @@ export function useCameraScanner(
       if (signal.aborted) return;
       const id = loginCode(values);
       if (id) {
+        hapticSuccess();
         onCodeRef.current(id);
         return "stop";
       }
       // Only a frame with a readable QR that is not a login code is a miss.
-      if (values.length > 0) setUnrecognized(true);
+      if (values.length > 0) {
+        if (!unrecognizedRef.current) {
+          unrecognizedRef.current = true;
+          hapticWarning();
+        }
+        setUnrecognized(true);
+      }
     },
   });
 

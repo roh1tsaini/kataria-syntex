@@ -77,32 +77,6 @@ const BUSINESS_RULES: readonly BusinessRule[] = [
     read: ["stock.view", "masters.manage"],
   },
   {
-    prefix: "/api/raw-material",
-    write: ["receipts.manage"],
-    read: ["stock.view", "receipts.manage"],
-  },
-  {
-    prefix: "/api/job-work",
-    write: ["job_work.manage"],
-    read: ["stock.view", "job_work.manage", "job_work.settle"],
-  },
-  {
-    prefix: "/api/job-work/reconciliation/settlements",
-    write: ["job_work.settle"],
-    read: ["stock.view", "job_work.manage", "job_work.settle"],
-  },
-  {
-    prefix: "/api/job-work/reconciliation",
-    write: ["job_work.manage", "job_work.settle"],
-    read: ["stock.view", "job_work.manage", "job_work.settle"],
-  },
-  {
-    prefix: "/api/job-work/responsibility",
-    // The action in the body selects manage or settle; holding neither is always denied.
-    write: ["job_work.manage", "job_work.settle"],
-    read: ["stock.view", "job_work.manage", "job_work.settle"],
-  },
-  {
     prefix: "/api/orders",
     write: ["orders.manage"],
     read: ["orders.view", "orders.manage"],
@@ -133,11 +107,6 @@ const BUSINESS_RULES: readonly BusinessRule[] = [
     read: ["masters.manage"],
   },
   {
-    prefix: "/api/pvc-tubes",
-    write: ["pvc.manage"],
-    read: ["stock.view", "pvc.manage"],
-  },
-  {
     prefix: "/api/recycle-bin",
     write: ["history.restore"],
     read: ["history.restore"],
@@ -158,7 +127,7 @@ function businessRule(path: string): BusinessRule | undefined {
 
 const SAMPLE_PARAMS: Record<string, string> = {
   kind: "quality",
-  entity: "raw_entry",
+  entity: "order",
   version: "1",
 };
 
@@ -284,7 +253,7 @@ const allExcept = (removed: readonly WorkPermission[]) =>
 
 describe("every API route has an access class", () => {
   test("the route table is not empty and every route is classified", () => {
-    expect(ROUTES.length).toBeGreaterThan(50);
+    expect(ROUTES.length).toBeGreaterThan(35);
     const unclassified = ROUTES.filter(
       ({ key, path }) =>
         !PUBLIC_ROUTES.has(key) &&
@@ -416,7 +385,7 @@ describe("session-only routes", () => {
     expect(overview.status).toBe(200);
     expect(transport).toHaveBeenCalledTimes(1);
 
-    for (const lane of ["orders", "stock", "job", "returns"] as const) {
+    for (const lane of ["orders", "packing", "challans"] as const) {
       transport.mockClear();
       transport.mockResolvedValueOnce(sessionReply("staff", []));
       const denied = await app.request(

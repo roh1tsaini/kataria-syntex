@@ -15,7 +15,7 @@ const sample = {
   code: "client_error",
   category: "client",
   platform: "web",
-  route: "/raw-material",
+  route: "/orders",
 } as const;
 async function setup() {
   const db = await testD1();
@@ -318,7 +318,7 @@ describe("private diagnostics", () => {
     expect(
       clientDiagnosticSchema.safeParse({
         ...sample,
-        route: "/raw-material?phone=123",
+        route: "/orders?phone=123",
       }).success,
     ).toBe(false);
     const db = await setup();

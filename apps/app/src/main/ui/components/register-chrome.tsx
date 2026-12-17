@@ -322,9 +322,9 @@ const SORT_TRIGGER_CLASS =
  * view controls disabled exactly as `pending` renders them), so
  * `.register-toolbar` holds the live toolbar's box from the first paint and
  * no static control ever waits as a grey bar. Phone draws the loaded toolbar's
- * own row: the compact Filter or Sort button alone on the heading when the
- * register has no view switch, and that switch beside the button in
- * `.register-toolbar` when it has one, so loading and loaded match exactly.
+ * own row: the compact Filter or Sort button alone on the heading, since phone
+ * never shows the List/Board switch. Wide draws search, Filters, sort and the
+ * switch.
  */
 export function PendingRegisterToolbar({
   showViewControl = false,
@@ -351,11 +351,10 @@ export function PendingRegisterToolbar({
   view?: "list" | "board";
 }) {
   const phone = useFormFactor();
-  // Phone holds the compact Filter or Sort button on the heading's own line, so
-  // the loading frame and the loaded register draw the same row. A register
-  // with a view switch moves the button to the toolbar row below the heading,
-  // exactly as the loaded toolbar does. Phone searches the register from the
-  // shell's Search page, so no field of its own waits for this frame.
+  // Phone holds the compact Filter or Sort button on the heading's own line,
+  // and never draws the List/Board switch: the loaded register's section chips
+  // above the list are its one view control. Wide keeps the switch at the end
+  // of its toolbar row.
   const phoneFilter = phone ? (
     <Button
       type="button"
@@ -370,8 +369,7 @@ export function PendingRegisterToolbar({
       {showFilters ? "Filter" : "Sort"}
     </Button>
   ) : null;
-  // One switch for both rows: the wide toolbar's last control and the phone
-  // row's first, so the two frames never drift apart.
+  // The wide toolbar's last control. Phone never draws it.
   const viewControl = showViewControl ? (
     <div className="register-view-control">
       <SlidingChoiceGroup
@@ -410,17 +408,11 @@ export function PendingRegisterToolbar({
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}
         <CountPillSkeleton />
-        {!showViewControl && phoneFilter}
+        {phoneFilter}
         {description && (
           <p className="register-heading-description">{description}</p>
         )}
       </div>
-      {phone && showViewControl && (
-        <div className="register-toolbar" data-loading="" aria-busy="true">
-          {viewControl}
-          {phoneFilter}
-        </div>
-      )}
       {!phone && (
         <div className="register-toolbar" data-loading="" aria-busy="true">
           <InputGroup className="register-search" role="search">

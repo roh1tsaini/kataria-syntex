@@ -11,7 +11,6 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
-import { registerCursorSchema } from "@kataria-syntex/shared/register-page";
 import type { ZodType } from "zod";
 
 export const REGISTER_BATCH = 50;
@@ -42,10 +41,6 @@ export async function registerScope(
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replaceAll("=", "");
-}
-
-export function readRegisterCursor(cursor: string | undefined, scope: string) {
-  return readScopedCursor(cursor, scope, registerCursorSchema);
 }
 
 export function readScopedCursor<T extends { scope: string }>(

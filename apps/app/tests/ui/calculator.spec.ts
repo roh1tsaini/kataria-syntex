@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, newReceipt, test } from "./fixtures/app";
+import { expect, newOrder, test } from "./fixtures/app";
 
 /**
  * Calculator as the shell paints it.
@@ -108,15 +108,16 @@ const calculatorOpenTrigger =
 const calculatorCloseTrigger =
   '.mobile-shell-header .mobile-calculator-trigger[aria-label="Close calculator"]';
 
-/** Scrolls the covered page until its heading is gone, retrying while the
- *  register grows through its first read. */
-async function scrollBackPageAway(page: Page, topic: Locator) {
+/** Scrolls the covered page until the phone header marks scrolled state,
+ *  retrying while the register grows through its first read. */
+async function scrollBackPageAway(page: Page) {
+  const header = page.locator(".mobile-shell-header");
   await expect
     .poll(async () => {
       await page.locator(".shell-scroll").evaluate((element) => {
         element.scrollTop = 450;
       });
-      return topic.getAttribute("data-visible");
+      return header.getAttribute("data-scrolled");
     })
     .toBe("true");
 }
@@ -617,7 +618,7 @@ test("phone: Calculator is a full-screen page of the shell, never a popup", asyn
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone page");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
 
   // It mounts inside the page column, beside the workspace it covers, so the
@@ -685,14 +686,15 @@ test("phone: Calculator is a full-screen page of the shell, never a popup", asyn
   );
 });
 
-test("phone: the header keeps the Menu circle, the Calculator pill and the X", async ({
+test("phone: the header keeps the Menu circle, the centered Calculator title and the X", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone header");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(menuCircle(page)).toBeVisible();
-  await expect(topicPill(page)).toBeHidden();
+  await expect(topicPill(page)).toBeVisible();
+  await expect(topicPill(page)).toHaveText("Orders");
   const closedGlass = await circleGlass(page);
 
   await openCalculator(page, true);
@@ -708,7 +710,7 @@ test("phone: the header keeps the Menu circle, the Calculator pill and the X", a
   await expect(menu).toHaveAttribute("aria-label", "Open navigation");
   await expect(backCircle(page), "no Back circle is painted").toHaveCount(0);
 
-  // The pill names the page it stands over.
+  // The centered title names the page it stands over without a pill container.
   const pill = topicPill(page);
   await expect(pill).toHaveAttribute("data-visible", "true");
   await expect(pill).toHaveText("Calculator");
@@ -730,7 +732,7 @@ test("phone: the header keeps the Menu circle, the Calculator pill and the X", a
     "opening the page never repaints the circle a thumb just tapped",
   ).toEqual(closedGlass);
 
-  // One row: the Menu circle, the pill and the X, with mirrored gaps.
+  // One row: the Menu circle, the centered title and the X, with mirrored gaps.
   const geometry = await page.evaluate(() => {
     const box = (selector: string) => {
       const element = document.querySelector<HTMLElement>(selector);
@@ -750,168 +752,127 @@ test("phone: the header keeps the Menu circle, the Calculator pill and the X", a
   expect(Math.abs(closeBox.width - closeBox.height)).toBeLessThanOrEqual(0.5);
   expect(closeBox.width, "the X is the same 44px circle").toBeCloseTo(44, 0);
   expect(
-    Math.abs(menuBox.top - pillBox.top),
-    "the pill sits on the circles' line",
-  ).toBeLessThanOrEqual(1);
+    Math.abs(
+      menuBox.top + menuBox.height / 2 - (pillBox.top + pillBox.height / 2),
+    ),
+    "the centered title aligns on the circles' vertical axis",
+  ).toBeLessThanOrEqual(1.5);
   expect(
     Math.abs(menuBox.left - (geometry.viewport.width - closeBox.right)),
     "the two circles mirror each other",
   ).toBeLessThanOrEqual(1);
   expect(
     Math.abs(pillBox.left - menuBox.right - (closeBox.left - pillBox.right)),
-    "the pill sits centred between the two circles",
+    "the title sits centred between the two circles",
   ).toBeLessThanOrEqual(1);
-  // The pill wears the same frosted frame as the circles it sits between.
-  const pillGlass = await pill.evaluate((element) => {
+  // The title is plain typography with no pill container or glass.
+  const topicStyle = await pill.evaluate((element) => {
     const style = getComputedStyle(element);
     return {
       background: style.backgroundColor,
-      border: style.borderTopColor,
+      borderWidth: style.borderTopWidth,
+      radius: style.borderTopLeftRadius,
+      backdropFilter: style.backdropFilter,
+      boxShadow: style.boxShadow,
     };
   });
-  expect(pillGlass.background).toBe(closedGlass.background);
-  expect(pillGlass.border).toBe(closedGlass.border);
+  expect(topicStyle.background).toBe("rgba(0, 0, 0, 0)");
+  expect(topicStyle.borderWidth).toBe("0px");
+  expect(topicStyle.radius).toBe("0px");
+  expect(topicStyle.backdropFilter).toBe("none");
+  expect(topicStyle.boxShadow).toBe("none");
 
-  // A pinned title names the page instead of tracking a heading: the pill takes
-  // the same full middle column as every other phone title pill, 10px from each
-  // circle rather than hugging its own words.
   await expect(pill).toHaveAttribute("data-pinned", "true");
   expect(
     Math.abs(pillBox.left - (menuBox.right + 10)),
-    "the pill starts 10px after the Menu circle",
+    "the title column starts 10px after the Menu circle",
   ).toBeLessThanOrEqual(1);
   expect(
     Math.abs(closeBox.left - (pillBox.right + 10)),
-    "the pill ends 10px before the Close circle",
+    "the title column ends 10px before the Close circle",
   ).toBeLessThanOrEqual(1);
-  expect(pillBox.height, "the pinned pill is one circle tall").toBeCloseTo(
-    44,
-    0,
-  );
-  expect(
-    Number.parseFloat(
-      await pill.evaluate(
-        (element) => getComputedStyle(element).borderTopLeftRadius,
-      ),
-    ),
-    "the pinned pill is a capsule",
-  ).toBeCloseTo(22, 0);
   expect(
     Math.abs(pillBox.left + pillBox.width / 2 - geometry.viewport.width / 2),
-    "the pinned pill keeps the header's centre line",
+    "the pinned title keeps the header's centre line",
   ).toBeLessThanOrEqual(1);
 });
 
-test("phone: leaving an unscrolled page holds the Calculator pill through its exit", async ({
+test("phone: leaving Calculator over an unscrolled page crossfades back to the page title", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "The phone title pill");
+  test.skip(!isMobile, "The phone header title");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
-  // The accessibility tree hides the covered workspace, so the background
-  // heading is read by its own box.
+  await page.goto("/orders");
   const title = page.locator(".shell-scroll h1.page-title");
-  await expect(title).toHaveText("Raw material");
+  await expect(title).toHaveText("Orders");
   const topic = topicPill(page);
-  await expect(title).toBeInViewport();
-  await expect(title).not.toHaveAttribute("data-heading-docked");
-  await expect(topic).toBeHidden();
+  await expect(topic).toBeVisible();
+  await expect(topic).toHaveText("Orders");
+  await expect(page.locator(".mobile-shell-header")).toHaveAttribute(
+    "data-scrolled",
+    "false",
+  );
 
   await openCalculator(page, true);
   await expect(topic).toHaveAttribute("data-visible", "true");
   await expect(topic).toHaveText("Calculator");
   await expect(topic).toHaveAttribute("data-pinned", "true");
-  // A pinned page names the pill; it never docks the heading it covers.
-  await expect(title).not.toHaveAttribute("data-heading-docked");
 
-  // From the close click through the exit fade, the pill's only words stay
-  // "Calculator": the page title must never flash inside a still-visible pill.
-  const samples = await page.evaluate(async () => {
-    const pill = document.querySelector<HTMLElement>(
-      ".mobile-shell-header .shell-page-topic",
-    );
-    const close = document.querySelector<HTMLButtonElement>(
-      '.mobile-shell-header .mobile-calculator-trigger[aria-label="Close calculator"]',
-    );
-    if (!pill || !close) throw new Error("Missing the Calculator pill");
-    const frames: Array<{
-      opacity: number;
-      text: string;
-      visible: boolean;
-    }> = [];
-    const done = new Promise<void>((resolve) => {
-      let painted = 0;
-      const tick = () => {
-        const style = getComputedStyle(pill);
-        frames.push({
-          opacity: Number(style.opacity),
-          text: pill.textContent ?? "",
-          visible: style.visibility === "visible",
-        });
-        painted += 1;
-        if (style.visibility === "hidden" || painted > 240) resolve();
-        else requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
-    close.click();
-    await Promise.race([
-      done,
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ]);
-    return frames;
-  });
+  const closing = await samplePillToggle(page, calculatorCloseTrigger);
   expect(
-    samples.filter(
-      (frame) =>
-        frame.visible &&
-        frame.opacity > 0.05 &&
-        frame.text.trim() !== "Calculator",
-    ),
-    "the page title never flashes inside the fading pill",
-  ).toEqual([]);
-  expect(
-    samples.some(
-      (frame) => frame.visible && frame.opacity > 0.05 && frame.opacity < 0.99,
-    ),
-    "the exit fade was sampled while it painted",
+    closing.every((frame) => frame.visible === "true" && frame.opacity === 1),
+    "closing keeps the centered title visible throughout the swap",
   ).toBe(true);
-  await expect(topic).toBeHidden();
-  // Once hidden, the pill carries the page's own words again.
-  await expect(topic).toHaveText("Raw material");
+  expect(
+    closing.some((frame) => frame.leaving === "Calculator"),
+    "the Calculator title fades out as a leaving label",
+  ).toBe(true);
+  expect(closing.at(-1)?.labels).toEqual(["Orders"]);
+  await expect(topic).toHaveText("Orders");
   await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
 
-  // The page still docks its title pill normally when it is really scrolled.
-  await scrollBackPageAway(page, topic);
-  await expect(title).toHaveAttribute("data-heading-docked", "true");
+  // Scrolling the background page marks the header scrolled; opening Calculator
+  // clears it while Calculator owns the screen, and closing restores it.
+  await scrollBackPageAway(page);
+  await openCalculator(page, true);
+  await expect(page.locator(".mobile-shell-header")).toHaveAttribute(
+    "data-scrolled",
+    "false",
+  );
+  await page.locator(calculatorCloseTrigger).click();
+  await expect(calculatorPage(page)).toHaveCount(0);
+  await expect(page.locator(".mobile-shell-header")).toHaveAttribute(
+    "data-scrolled",
+    "true",
+  );
 });
 
-test("phone: Calculator over a scrolled page crossfades inside a steady pill", async ({
+test("phone: Calculator over a scrolled page crossfades inside a steady header", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "The phone title pill");
+  test.skip(!isMobile, "The phone header title");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const topic = topicPill(page);
-  await scrollBackPageAway(page, topic);
+  await scrollBackPageAway(page);
   await expect(topic).toHaveCSS("opacity", "1");
-  await expect(topic).toHaveText("Raw material");
+  await expect(topic).toHaveText("Orders");
 
   const opening = await samplePillToggle(page, calculatorOpenTrigger);
   expect(
     opening.every((frame) => frame.visible === "true"),
-    "opening keeps the pill up over a scrolled page",
+    "opening keeps the title up over a scrolled page",
   ).toBe(true);
   expect(
     opening.every((frame) => frame.opacity === 1),
-    "the pill shell never bounces while its words crossfade",
+    "the title wrapper never bounces while its words crossfade",
   ).toBe(true);
   expect(
-    opening.some((frame) => frame.leaving === "Raw material"),
+    opening.some((frame) => frame.leaving === "Orders"),
     "the page title fades out as a leaving label",
   ).toBe(true);
   expect(opening.at(-1)?.labels).toEqual(["Calculator"]);
@@ -921,31 +882,31 @@ test("phone: Calculator over a scrolled page crossfades inside a steady pill", a
   const closing = await samplePillToggle(page, calculatorCloseTrigger);
   expect(
     closing.every((frame) => frame.visible === "true"),
-    "closing keeps the pill up over a scrolled page",
+    "closing keeps the title up over a scrolled page",
   ).toBe(true);
   expect(
     closing.every((frame) => frame.opacity === 1),
-    "the pill shell stays steady on the way back",
+    "the title wrapper stays steady on the way back",
   ).toBe(true);
   expect(
     closing.some((frame) => frame.leaving === "Calculator"),
     "the pinned title fades out as a leaving label",
   ).toBe(true);
-  expect(closing.at(-1)?.labels).toEqual(["Raw material"]);
-  await expect(topic).toHaveText("Raw material");
+  expect(closing.at(-1)?.labels).toEqual(["Orders"]);
+  await expect(topic).toHaveText("Orders");
   await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
 });
 
-test("phone: rapid Calculator toggles settle the pill on one label", async ({
+test("phone: rapid Calculator toggles settle the header on one label", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "The phone title pill");
+  test.skip(!isMobile, "The phone header title");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const topic = topicPill(page);
-  await scrollBackPageAway(page, topic);
+  await scrollBackPageAway(page);
 
   // Open, close, open and close again while the fade and crossfade are still
   // running: each leg cancels the previous one instead of stacking.
@@ -958,20 +919,20 @@ test("phone: rapid Calculator toggles settle the pill on one label", async ({
     }
   });
   await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
-  await expect(topic).toHaveText("Raw material");
+  await expect(topic).toHaveText("Orders");
   await expect(page.locator(".calculator-page")).toHaveCount(0);
 });
 
-test("phone: reduced motion swaps the Calculator pill with no hold or crossfade", async ({
+test("phone: reduced motion swaps the Calculator title with no hold or crossfade", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "The phone title pill");
+  test.skip(!isMobile, "The phone header title");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const topic = topicPill(page);
-  await scrollBackPageAway(page, topic);
+  await scrollBackPageAway(page);
 
   const opening = await samplePillToggle(page, calculatorOpenTrigger);
   expect(
@@ -985,7 +946,7 @@ test("phone: reduced motion swaps the Calculator pill with no hold or crossfade"
     closing.every((frame) => frame.leaving === null),
     "reduced motion never holds the old words",
   ).toBe(true);
-  expect(closing.at(-1)?.labels).toEqual(["Raw material"]);
+  expect(closing.at(-1)?.labels).toEqual(["Orders"]);
 });
 
 test("phone: opening over a work page keeps the Menu circle and closing restores the draft", async ({
@@ -993,7 +954,7 @@ test("phone: opening over a work page keeps the Menu circle and closing restores
   isMobile,
 }) => {
   test.skip(!isMobile, "A work page on the phone");
-  const form = await newReceipt(page, "CALCULATOR-DRAFT");
+  const form = await newOrder(page, "CALCULATOR-DRAFT");
   const url = page.url();
   // The work page owns its own Back circle in that corner before the page opens.
   await expect(backCircle(page)).toBeVisible();
@@ -1037,11 +998,8 @@ test("phone: opening over a work page keeps the Menu circle and closing restores
   await expect(topicPill(page)).not.toHaveText("Calculator");
   await expect(page).toHaveURL(url);
   // The draft and the scroll position under the page were never disturbed.
-  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Notes", { exact: true })).toHaveValue(
     "CALCULATOR-DRAFT",
-  );
-  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
-    "12.345",
   );
   expect(
     await page.evaluate(
@@ -1056,7 +1014,7 @@ test("phone: one history entry carries the page, and every way out takes it back
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone page's own history entry");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.locator(".app-shell-col")).toBeVisible();
   const base = await entryState(page);
 
@@ -1097,7 +1055,7 @@ test("wide: a window crossing 768px keeps Calculator open and strands no entry",
 }) => {
   test.skip(isMobile, "One window crosses the breakpoint");
   await page.setViewportSize({ width: 700, height: 800 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.locator(".app-shell-col")).toBeVisible();
   const base = await entryState(page);
   expect(
@@ -1140,7 +1098,7 @@ test("phone: Back with the drawer over the page closes the drawer first", async 
   isMobile,
 }) => {
   test.skip(!isMobile, "The drawer owns Back over the page");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
   await focusReading(calculatorPage(page));
   await page.keyboard.type("42");
@@ -1164,7 +1122,7 @@ test("phone: Back with the drawer over the page closes the drawer first", async 
   await expect
     .poll(async () => (await entryState(page)).idx)
     .toBe(before.idx - 1);
-  await expect(page).toHaveURL(/\/raw-material$/);
+  await expect(page).toHaveURL(/\/orders$/);
 });
 
 test("phone: the Menu circle slides the drawer over the page and a route closes it", async ({
@@ -1172,7 +1130,7 @@ test("phone: the Menu circle slides the drawer over the page and a route closes 
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone drawer");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
   await focusReading(calculatorPage(page));
   await page.keyboard.type("42");
@@ -1233,7 +1191,7 @@ test("phone: the drawer keeps its own colors over the Calculator page", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone drawer");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
 
   await menuCircle(page).click();
@@ -1265,12 +1223,12 @@ test("phone: the floating action and the Search circle step out while the page i
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone corner controls");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const actionHost = page.locator(".mobile-primary-action-host");
   const searchHost = page.locator(".mobile-search-host");
   const action = page.locator(".page-primary-action");
   const search = page.locator(".mobile-search-circle");
-  await expect(actionHost).toContainText("New receipt");
+  await expect(actionHost).toContainText("New order");
   for (const control of [action, search]) {
     await expect(control).toHaveCSS("opacity", "1");
     await expect(control).toHaveCSS("pointer-events", "auto");
@@ -1327,7 +1285,7 @@ test("phone: the Calculator page emerges and recedes from its own centre", async
   test.skip(!isMobile, "The phone Calculator page");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
   const pageElement = calculatorPage(page);
   await expect(pageElement).toHaveAttribute("data-phase", "open");
@@ -1449,7 +1407,7 @@ test("phone: Escape closes the History view first and Back closes the page", asy
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone page's own exits");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
   await focusReading(calculatorPage(page));
   await page.keyboard.type("7+7=");
@@ -1493,7 +1451,7 @@ test("phone: the keypad is a 4 by 5 grid of pill keys above one display", async 
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone keypad");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
   const metrics = await keyMetrics(calculatorPage(page));
   expectPillKeypad(metrics, 44);
@@ -1522,7 +1480,7 @@ test("phone: the Calculator keys grow with the phone and stay dial-pad pills", a
   ];
   for (const item of cases) {
     await page.setViewportSize({ width: item.width, height: item.height });
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await openCalculator(page, true);
     const metrics = await keyMetrics(calculatorPage(page));
     expect(
@@ -1571,7 +1529,7 @@ test("phone: a short screen keeps the display and every key without scrolling", 
 }) => {
   test.skip(!isMobile, "A phone in a short window");
   await page.setViewportSize({ width: 390, height: 600 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, true);
   const metrics = await keyMetrics(calculatorPage(page));
   expectPillKeypad(metrics, 44);
@@ -1621,7 +1579,7 @@ test("phone: the narrowest phone at 150% text keeps a 16-digit readout on one li
   await page.addInitScript(() =>
     localStorage.setItem("kataria-text-size.v1", "150"),
   );
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.locator("html")).toHaveAttribute("data-text-size", "150");
   await openCalculator(page, true);
   await focusReading(calculatorPage(page));
@@ -1662,7 +1620,7 @@ test("phone: Copy, History and the live preview never collide on a narrow phone"
   await page.addInitScript(() =>
     localStorage.setItem("kataria-text-size.v1", "150"),
   );
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.locator("html")).toHaveAttribute("data-text-size", "150");
   await openCalculator(page, true);
   const scope = calculatorPage(page);
@@ -1743,7 +1701,7 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   isMobile,
 }) => {
   test.skip(isMobile, "Wide layouts open the movable panel");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const sidebar = page.getByRole("complementary", {
     name: "Sidebar",
     exact: true,
@@ -1767,7 +1725,7 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   // The panel floats with no scrim, so the form beside it stays readable and
   // clickable while a figure is worked out.
   const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
+    name: "Search orders",
     exact: true,
   });
   await expect(search).toBeVisible();
@@ -1841,7 +1799,7 @@ test("wide: the panel moves by drag and by arrow keys inside the window", async 
 }) => {
   test.skip(isMobile, "Wide layouts open the movable panel");
   await page.setViewportSize({ width: 911, height: 512 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, false);
   const dialog = calculatorPanel(page);
   const handle = dialog.locator(".calculator-panel-move");
@@ -1980,7 +1938,7 @@ test("wide: the panel resizes from corners and edges, clamps to bounds, and reme
 }) => {
   test.skip(isMobile, "Wide layouts open the movable panel");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, false);
   const dialog = calculatorPanel(page);
 
@@ -2163,7 +2121,7 @@ test("wide: re-clicking the sidebar row focuses the open panel and closing hands
   isMobile,
 }) => {
   test.skip(isMobile, "Wide layouts open the movable panel");
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const row = await sidebarCalculatorRow(page);
   await row.click();
   const dialog = calculatorPanel(page);
@@ -2172,7 +2130,7 @@ test("wide: re-clicking the sidebar row focuses the open panel and closing hands
   await page.keyboard.type("12+");
 
   const search = page.getByRole("searchbox", {
-    name: "Search raw material entries",
+    name: "Search orders",
     exact: true,
   });
   await search.click();
@@ -2209,7 +2167,7 @@ for (const size of [
   }) => {
     test.skip(isMobile, "Wide layouts open the movable panel");
     await page.setViewportSize(size);
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await openCalculator(page, false);
     const dialog = calculatorPanel(page);
     const before = await dialog.boundingBox();
@@ -2273,7 +2231,7 @@ test.describe("the touchscreen panel at 911x512", () => {
     isMobile,
   }) => {
     test.skip(isMobile, "A touchscreen window is a wide layout");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     // The compact rules key off a coarse primary pointer, so the context states
     // that it really reports one instead of running as a mouse.
     expect(
@@ -2318,7 +2276,7 @@ test.describe("the touchscreen panel at 911x512", () => {
     isMobile,
   }) => {
     test.skip(isMobile, "A touchscreen window is a wide layout");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await openCalculator(page, false);
     const dialog = calculatorPanel(page);
     await focusReading(dialog);
@@ -2388,7 +2346,7 @@ test.describe("the touchscreen panel at 911x512", () => {
     await page.addInitScript(() =>
       localStorage.setItem("kataria-text-size.v1", "150"),
     );
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     await expect(page.locator("html")).toHaveAttribute("data-text-size", "150");
     await openCalculator(page, false);
     const dialog = calculatorPanel(page);
@@ -2454,7 +2412,7 @@ test.describe("the short fine pointer panel at 911x512", () => {
     isMobile,
   }) => {
     test.skip(isMobile, "A short PC window is a wide layout");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     expect(
       await page.evaluate(() => matchMedia("(pointer: fine)").matches),
       "the context reports a fine pointer",
@@ -2505,7 +2463,7 @@ for (const [presentation, phone] of [
     isMobile,
   }) => {
     test.skip(phone ? !isMobile : isMobile, "One presentation per form factor");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     const scope = await openCalculator(page, phone);
     for (const scheme of ["light", "dark"] as const) {
       for (const skin of ["tokyo", "graphite"] as const) {
@@ -2560,7 +2518,7 @@ for (const [presentation, phone] of [
     isMobile,
   }) => {
     test.skip(phone ? !isMobile : isMobile, "One presentation per form factor");
-    await page.goto("/raw-material");
+    await page.goto("/orders");
     const scope = await openCalculator(page, phone);
     const tiers = ["digit", "utility", "operator", "equals"] as const;
     for (const scheme of ["light", "dark"] as const) {
@@ -2632,7 +2590,7 @@ test("wide: the panel arrives on the surface curve and stays painted through its
   // transition at its source; this test is about the curves it takes when it
   // does animate.
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await openCalculator(page, false);
   const dialog = calculatorPanel(page);
   await expect(dialog).toBeVisible();

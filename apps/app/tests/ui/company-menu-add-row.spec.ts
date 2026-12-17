@@ -60,7 +60,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
       isMobile,
     }) => {
-      await page.goto("/raw-material");
+      await page.goto("/orders");
       if (!isMobile) {
         // The pill truncates a long name, so the shell's styled label carries
         // the full one and the control keeps no native `title`.
@@ -114,13 +114,25 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       // The press opened the Add company form; close it and reopen the menu
       // from the keyboard for its focus state.
-      const dialog = page.getByRole("dialog", {
-        name: "Add company",
-        exact: true,
-      });
-      await expect(dialog).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
+      const form = page.locator('[data-work-page="master-form"]');
+      await expect(form).toBeVisible();
+      await expect(
+        form.getByRole("heading", { name: "Add company", exact: true }),
+      ).toBeVisible();
+      for (const label of [
+        "Name",
+        "Address",
+        "Phone number 1",
+        "Email",
+        "Website",
+        "GST number",
+        "PAN number",
+        "Challan terms",
+      ]) {
+        await expect(form.getByLabel(label, { exact: true })).toBeVisible();
+      }
+      await form.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(form).toBeHidden();
 
       await page.locator(".company-switcher:visible").focus();
       await page.keyboard.press("Enter");

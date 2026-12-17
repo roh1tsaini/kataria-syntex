@@ -35,7 +35,6 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const companies = useMasters((s) => s.companies);
   const activeCompanyId = useMasters((s) => s.activeCompanyId);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
-  const addCompany = useMasters((s) => s.addCompany);
   const [open, setOpen] = useState(false);
   const [wantMenu, setWantMenu] = useState(false);
   // A failed chunk drops back to the pill and retries on the next press,
@@ -138,9 +137,6 @@ export const CompanySwitcher = memo(function CompanySwitcher({
           companyItems={companyItems}
           activeId={active?.id ?? null}
           onPick={setActiveCompany}
-          onAddCompany={async (name) => {
-            await addCompany(name);
-          }}
         />
       </Suspense>
     </LazyLoadBoundary>

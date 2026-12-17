@@ -1,6 +1,7 @@
 import { useId, useRef, type CSSProperties } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
+import { hapticTap } from "@/lib/platform";
 import {
   BORDER_CONTRASTS,
   CONTRAST_COLORS,
@@ -13,8 +14,9 @@ import {
   MIN_TEXT_SIZE,
   TEXT_SIZE_PRESETS,
   TEXT_SIZE_STEP,
+  setHapticsEnabled,
 } from "@/ui/lib/appearance";
-import { useTheme } from "@/ui/hooks/use-theme";
+import { useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import "./appearance-settings.css";
 
 const TEXT_SIZE_STOPS = Array.from(
@@ -401,6 +403,7 @@ export function ContrastSettings() {
     setSolidSurfaces,
     resetContrast,
   } = useTheme();
+  const hapticsEnabled = useHapticsEnabled();
   const id = useId();
   const changed =
     contrast !== DEFAULT_CONTRAST ||
@@ -510,6 +513,31 @@ export function ContrastSettings() {
             aria-describedby={`${id}-solid-hint`}
             disabled={solidFromContrast}
             onClick={() => setSolidSurfaces(!solidSurfaces)}
+          >
+            <span className="appearance-switch-thumb" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="contrast-group contrast-switch-row">
+          <div className="min-w-0 flex-1">
+            <p id={`${id}-haptics`} className="contrast-group-title">
+              Haptic feedback
+            </p>
+            <p id={`${id}-haptics-hint`} className="contrast-group-hint">
+              Light vibration on phone taps, scans and alerts.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="appearance-switch"
+            aria-checked={hapticsEnabled}
+            aria-labelledby={`${id}-haptics`}
+            aria-describedby={`${id}-haptics-hint`}
+            onClick={() => {
+              const next = !hapticsEnabled;
+              setHapticsEnabled(next);
+              if (next) hapticTap();
+            }}
           >
             <span className="appearance-switch-thumb" aria-hidden="true" />
           </button>

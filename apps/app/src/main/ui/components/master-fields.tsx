@@ -1,5 +1,6 @@
 import {
   memo,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -72,6 +73,7 @@ type RowSheet<Row> = {
 };
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_ERRORS: Errors = {};
+const MAX_PHONES = 10;
 const identityText = (item: string) => item;
 /** Fields whose typed text is stored uppercased, applied by the stable
  *  per-field handlers in MasterFields and QualityDetailFields. */
@@ -416,6 +418,126 @@ function RemovePartButton({
     >
       <X aria-hidden />
     </Button>
+  );
+}
+
+/** The first phone with any text; legacy mobile stays in sync with it. */
+function firstNonEmptyPhone(phones: readonly string[]): string {
+  for (const phone of phones) {
+    const trimmed = phone.trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
+function PhoneListField({
+  value,
+  onChange,
+  onRemove,
+  errors,
+}: {
+  value: readonly string[];
+  onChange: (phones: string[]) => void;
+  /** Called before a row leaves, so its errors move with the rows below. */
+  onRemove?: (index: number) => void;
+  errors: Errors;
+}) {
+  const id = useId();
+  const rows = value.length ? value : [""];
+  const rowCount = rows.length;
+  const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const focusAt = useRef<number | null>(null);
+  useEffect(() => {
+    const index = focusAt.current;
+    if (index === null) return;
+    focusAt.current = null;
+    inputRefs.current[index]?.focus();
+  }, [rowCount]);
+  const firstFilled = rows.findIndex((phone) => phone.trim().length > 0);
+  const groupError = errors.phones;
+  const errorFor = (index: number) =>
+    errors[`phones.${index}`] ??
+    // The schema still validates the legacy mobile field, which mirrors the
+    // first non-empty phone, so show that message on the phone it came from.
+    (index === firstFilled ? errors.mobile : undefined);
+  const groupInvalid = Boolean(errors.mobile) || hasError(errors, "phones");
+  return (
+    <Field data-invalid={groupInvalid}>
+      <FieldLabel id={`${id}-label`}>Phone numbers</FieldLabel>
+      <div
+        role="group"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={groupError ? `${id}-error` : undefined}
+        className="master-phone-list"
+      >
+        {rows.map((phone, index) => {
+          const error = errorFor(index);
+          const inputId = `${id}-phone-${index}`;
+          const errorId = `${inputId}-error`;
+          const describedBy =
+            [Boolean(error) && errorId, Boolean(groupError) && `${id}-error`]
+              .filter(Boolean)
+              .join(" ") || undefined;
+          return (
+            <div key={index} className="master-phone-row">
+              <div className="master-phone-entry">
+                <Input
+                  ref={(element) => {
+                    inputRefs.current[index] = element;
+                  }}
+                  id={inputId}
+                  type="tel"
+                  value={phone}
+                  onChange={(event) => {
+                    const next = rows.map((row, rowIndex) =>
+                      rowIndex === index ? event.target.value : row,
+                    );
+                    onChange(next);
+                  }}
+                  maxLength={24}
+                  autoComplete="tel"
+                  aria-label={`Phone number ${index + 1}`}
+                  placeholder="e.g. 98765 43210"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={describedBy}
+                />
+                {rowCount > 1 && (
+                  <RemovePartButton
+                    label={`Remove phone number ${index + 1}`}
+                    row=".master-phone-row"
+                    onClick={() => {
+                      onRemove?.(index);
+                      onChange(
+                        rows.filter((_, rowIndex) => rowIndex !== index),
+                      );
+                    }}
+                  />
+                )}
+              </div>
+              {error && <FieldError id={errorId}>{error}</FieldError>}
+            </div>
+          );
+        })}
+      </div>
+      {groupError && <FieldError id={`${id}-error`}>{groupError}</FieldError>}
+      {rowCount < MAX_PHONES && (
+        <div className="master-phone-add">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (rowCount >= MAX_PHONES) return;
+              focusAt.current = rowCount;
+              onChange([...rows, ""]);
+            }}
+          >
+            <Plus aria-hidden />
+            Add phone
+          </Button>
+        </div>
+      )}
+    </Field>
   );
 }
 
@@ -1206,9 +1328,42 @@ export function MasterFields({
             maxLength={1000}
             error={errors.address}
           />
-          <div className="master-field-grid master-field-grid-3">
+          <PhoneListField
+            value={value.phones}
+            onChange={(phones) =>
+              onChange({
+                ...value,
+                phones,
+                mobile: firstNonEmptyPhone(phones),
+              })
+            }
+            onRemove={(index) => shiftErrors("phones", index)}
+            errors={rowErrors}
+          />
+          <div className="master-field-grid">
             <TextField
-              label="GSTIN"
+              label="Email"
+              value={value.email}
+              onChange={fieldHandler("email")}
+              type="email"
+              maxLength={254}
+              placeholder="e.g. accounts@company.com"
+              error={errors.email}
+            />
+            <TextField
+              label="Website"
+              value={value.website}
+              onChange={fieldHandler("website")}
+              type="text"
+              inputMode="url"
+              maxLength={254}
+              placeholder="e.g. www.company.com"
+              error={errors.website}
+            />
+          </div>
+          <div className="master-field-grid">
+            <TextField
+              label="GST number"
               value={value.gstin}
               onChange={fieldHandler("gstin")}
               maxLength={15}
@@ -1217,15 +1372,7 @@ export function MasterFields({
               error={errors.gstin}
             />
             <TextField
-              label="Mobile number"
-              value={value.mobile}
-              onChange={fieldHandler("mobile")}
-              type="tel"
-              maxLength={24}
-              error={errors.mobile}
-            />
-            <TextField
-              label="PAN"
+              label="PAN number"
               value={value.pan}
               onChange={fieldHandler("pan")}
               maxLength={10}

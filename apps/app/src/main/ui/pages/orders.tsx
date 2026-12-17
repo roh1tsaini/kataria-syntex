@@ -90,6 +90,10 @@ import {
   RegisterViewPanel,
   useRegisterView,
 } from "@/ui/components/register-board";
+import {
+  RegisterSectionChips,
+  type RegisterSection,
+} from "@/ui/components/register-sections";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -805,7 +809,10 @@ export function OrdersPage() {
   }, []);
   const filters = useMemo(
     () => [
-      ...(status
+      // Phone owns status through the section chips above the list, so the
+      // applied-filter row carries only what the Filter sheet still offers
+      // there: the chips already state the chosen status.
+      ...(status && !phone
         ? [
             {
               key: "status",
@@ -833,7 +840,7 @@ export function OrdersPage() {
           ]
         : []),
     ],
-    [status, party, parties, denier],
+    [status, phone, party, parties, denier],
   );
   const rows = useMemo(
     () =>
@@ -846,6 +853,30 @@ export function OrdersPage() {
         : [],
     [pages],
   );
+  // Phone sections are the board's own status columns: the chip row replaces
+  // the List/Board switch, and each chip drives the same status query the
+  // filter sheet drives on wide, so its rows and counts are true server figures.
+  const sections = useMemo<RegisterSection[]>(() => {
+    const counts = firstPage
+      ? {
+          open: firstPage.summary.openCount,
+          in_progress: firstPage.summary.inProgressCount,
+          completed: firstPage.summary.completedCount,
+          cancelled: firstPage.summary.cancelledCount,
+        }
+      : null;
+    return columns.map((column) => ({
+      id: column.id,
+      label: column.label,
+      count: counts?.[column.id],
+    }));
+  }, [firstPage]);
+  const sectionTotal = firstPage
+    ? firstPage.summary.openCount +
+      firstPage.summary.inProgressCount +
+      firstPage.summary.completedCount +
+      firstPage.summary.cancelledCount
+    : undefined;
   const registerSectionRef = useRef<HTMLElement>(null);
   const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
     rows,
@@ -1169,12 +1200,17 @@ export function OrdersPage() {
                     <RegisterViewControl value={view} onChange={setView} />
                   }
                 >
-                  <RegisterFilterField
-                    label="Status"
-                    value={status}
-                    options={STATUS_OPTIONS}
-                    onChange={setStatus}
-                  />
+                  {/* Phone's status control is the section chip row above the
+                      list, so the Filter sheet there holds only the remaining
+                      fields instead of a second status picker. */}
+                  {!phone && (
+                    <RegisterFilterField
+                      label="Status"
+                      value={status}
+                      options={STATUS_OPTIONS}
+                      onChange={setStatus}
+                    />
+                  )}
                   <RegisterFilterField
                     label="Party"
                     value={party}
@@ -1189,16 +1225,28 @@ export function OrdersPage() {
                   />
                 </RegisterToolbar>
                 <RegisterCard>
+                  {phone && firstPage && (rows.length > 0 || status) && (
+                    <RegisterSectionChips
+                      label="Order sections"
+                      sections={sections}
+                      value={status || "all"}
+                      onChange={(next) => setStatus(next === "all" ? "" : next)}
+                      allCount={sectionTotal}
+                    />
+                  )}
                   {!firstPage && !error ? (
                     <DelayedSkeleton
                       reserve={
                         <div className="register-loading-reserve" aria-hidden />
                       }
                     >
-                      <RegisterRowsSkeleton kind="orders" view={view} />
+                      <RegisterRowsSkeleton
+                        kind="orders"
+                        view={phone ? "list" : view}
+                      />
                     </DelayedSkeleton>
                   ) : firstPage && rows.length === 0 ? (
-                    filters.length || search ? (
+                    filters.length || status || search ? (
                       <RegisterNoMatches onClear={clear} />
                     ) : (
                       <Empty className="register-empty">
@@ -1215,9 +1263,9 @@ export function OrdersPage() {
                       </Empty>
                     )
                   ) : (
-                    <RegisterViewPanel view={view}>
+                    <RegisterViewPanel view={phone ? "list" : view}>
                       {listHeader}
-                      {view === "board" ? (
+                      {!phone && view === "board" ? (
                         <>
                           <RegisterBoard
                             label="Orders board, loaded orders"

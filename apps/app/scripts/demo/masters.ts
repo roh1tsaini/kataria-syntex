@@ -73,6 +73,7 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
         return current;
       }
     }
+    if (restoring) input = masterInputSchema.parse(input);
     const history = versions.get(id) ?? [];
     const maximums = recipeCounters.get(id) ?? new Map<string, number>();
     if (current?.kind === "color") {
@@ -122,11 +123,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
       const found = data.qualities.find((row) => row.id === id);
       if (found) Object.assign(found, record);
       else data.qualities.push(record);
-    }
-    for (const entry of data.entries) {
-      if (entry.supplierId === id && record.kind === "party")
-        entry.supplierName = record.name;
-      if (entry.ownerId === id) entry.ownerName = record.name;
     }
     return record;
   }

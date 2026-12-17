@@ -104,14 +104,10 @@ describe("work-role contract", () => {
       "stock.view",
       "orders.view",
       "orders.manage",
-      "receipts.manage",
-      "job_work.manage",
-      "job_work.settle",
       "masters.manage",
       "packing.manage",
       "challans.manage",
       "history.restore",
-      "pvc.manage",
     ]);
     expect(all.permissions).toEqual([...WORK_ROLE_PERMISSION_CATALOG]);
     expect(all.allWorkPermissions).toBe(true);

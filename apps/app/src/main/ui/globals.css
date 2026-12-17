@@ -340,6 +340,7 @@
      alike, and enough blur and saturation to erase the text sliding behind it.
      Phone runs the same recipe below. */
   --navigation-control-backdrop-filter: blur(16px) saturate(150%);
+  --phone-header-scroll-backdrop-filter: blur(16px) saturate(150%);
   /* The same glass without its blur, for the Appearance sample bar: it floats
      on the preview's own flat gradient, where a blur paints nothing, and it
      drops this stage wherever the fallbacks below drop the glass. */
@@ -941,6 +942,7 @@
     --overlay-backdrop-filter: blur(10px) saturate(135%);
     --popover-backdrop-filter: blur(8px) saturate(200%);
     --navigation-control-backdrop-filter: blur(16px) saturate(150%);
+    --phone-header-scroll-backdrop-filter: blur(16px) saturate(150%);
   }
 }
 
@@ -1529,6 +1531,7 @@
   :root[data-border-contrast="subtle"],
   :root[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
     --navigation-control-backdrop-filter: none;
+    --phone-header-scroll-backdrop-filter: none;
     --navigation-control-saturation-filter: none;
     --navigation-control-surface: var(--card);
     --navigation-control-border: var(--border);
@@ -1858,6 +1861,7 @@
   --navigation-control-surface: var(--card);
   --navigation-control-hover: var(--surface-hover);
   --phone-bar-surface: var(--background);
+  --phone-header-scroll-backdrop-filter: none;
   --overlay-backdrop-filter: none;
   --popover-backdrop-filter: none;
   --overlay-popover-tint: 100%;

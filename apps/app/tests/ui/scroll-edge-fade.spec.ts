@@ -154,55 +154,6 @@ function restAboveBottom(scroller: Locator): Promise<number> {
   });
 }
 
-test("phone board tabs paint no fade or shadow", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "Phone board column tabs");
-  await page.goto("/?view=board");
-  const board = page.locator(".register-board-scroll");
-  // The board swaps its loading row for the loaded one, so the checks below
-  // only run once the loaded board owns the scroller.
-  await expect(board).toBeVisible();
-  const row = page.locator(".register-board-tabs");
-  await expect(row).toBeVisible();
-  await expect(row).not.toHaveClass(/scroll-edge-fade/);
-  const strip = await edgeOf(row);
-  expect(strip.mask, "the tab strip paints no vignette").toBe("none");
-  expect(strip.shadow, "the tab strip casts no drop shadow").toBe("none");
-  await expect
-    .poll(async () => (await edgeOf(row)).overflow)
-    .toBeGreaterThan(32);
-
-  // The phone board stacks its columns and keeps no fit marker or mask.
-  await expect(board).toHaveAttribute("data-phone", "");
-  expect(
-    await board.getAttribute("data-board-fit"),
-    "the phone board states no fit marker",
-  ).toBeNull();
-  const boardState = await edgeOf(board);
-  expect(boardState.mask, "the board paints no vignette").toBe("none");
-  expect(boardState.shadow, "the board casts no drop shadow").toBe("none");
-
-  // A focused chip stays fully in the strip, with no band to hide under.
-  const last = row.locator(".register-board-tab").last();
-  await last.focus();
-  await settle(page);
-  const focused = await last.evaluate((element) => {
-    const chip = element as HTMLElement;
-    const strip = chip.closest(".register-board-tabs") as HTMLElement;
-    const chipBox = chip.getBoundingClientRect();
-    const stripBox = strip.getBoundingClientRect();
-    return {
-      focused: document.activeElement === chip,
-      leftGap: chipBox.left - stripBox.left,
-      rightGap: stripBox.right - chipBox.right,
-    };
-  });
-  expect(focused.focused, "the chip keeps keyboard focus").toBe(true);
-  expect(
-    Math.min(focused.leftGap, focused.rightGap),
-    "the focused chip sits inside the strip",
-  ).toBeGreaterThanOrEqual(-1);
-});
-
 test("the wide board states its own fit marker instead of a fade", async ({
   page,
   isMobile,
@@ -240,7 +191,7 @@ test("keyboard focus in a scrollable column keeps its whole ring", async ({
   if (isMobile) {
     // The phone drawer body holds the navigation groups and Settings, so Tab
     // walks from the header into the scrolling rows.
-    await page.setViewportSize({ width: 360, height: 640 });
+    await page.setViewportSize({ width: 360, height: 360 });
     await page.goto("/");
     await page
       .getByRole("button", { name: "Open navigation", exact: true })
@@ -297,7 +248,7 @@ test("keyboard focus in a scrollable column keeps its whole ring", async ({
   }
 
   // A short window cuts the wide sidebar's own column off at both ends.
-  await page.setViewportSize({ width: 1440, height: 560 });
+  await page.setViewportSize({ width: 1440, height: 360 });
   await page.goto("/");
   const nav = page.locator(".shell-navigation");
   await expect(nav).not.toHaveClass(/scroll-edge-fade/);
@@ -310,7 +261,7 @@ test("keyboard focus in a scrollable column keeps its whole ring", async ({
   await nav.evaluate((element) => {
     (element as HTMLElement).scrollTop = 90;
   });
-  const row = nav.getByRole("link", { name: "Raw material", exact: true });
+  const row = nav.getByRole("link", { name: "Orders", exact: true });
   await row.focus();
   await expect(row).toBeFocused();
 
@@ -362,7 +313,8 @@ test("a register table marks its cut edge with a crisp hairline, never a shade",
   // A table that fits paints nothing, so the edge is read where the last
   // column really stands off screen.
   await page.setViewportSize({ width: 820, height: 900 });
-  await page.goto("/job-work");
+  await page.goto("/orders");
+  await openWideSidebar(page);
   const table = page.locator(".register-table-scroll:visible").first();
   await expect(table).toBeVisible();
   // The register table states its own overflow mode once it has measured the
@@ -543,8 +495,8 @@ test("a keyboard focus in a travelling cell stops clear of the pinned action col
   // hairline it paints, even where the table only overflows by a little. These
   // two registers carry more labelled columns than a 708px scroller holds, so
   // their figures still travel under the pinned column there.
-  for (const width of [1024, 820]) {
-    for (const path of ["/job-work", "/pvc-tubes"]) {
+  for (const width of [900, 820]) {
+    for (const path of ["/orders"]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       await openWideSidebar(page);

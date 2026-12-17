@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
+import { test, expect } from "./fixtures/app";
 import type { ScaleScript } from "./fixtures/fake-scale-reading";
 
 /**
@@ -69,12 +69,18 @@ async function setUp(
   );
 }
 
-async function openReceipt(page: Page) {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New receipt", exact: true }).click();
-  const form = receiptPage(page);
-  const gross = form.getByRole("textbox", { name: /^Gross weight/ });
+async function openPackingBox(page: Page) {
+  await page.goto("/packing?task=new");
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await page.getByRole("button", { name: "Add box", exact: true }).tap();
+    const form = page.getByRole("dialog", { name: "Add box", exact: true });
+    await expect(form).toBeVisible();
+    const gross = form.getByRole("textbox", { name: /^Gross weight/ });
+    await expect(gross).toBeVisible();
+    return { form, gross };
+  }
+  const form = page.locator('[data-work-page="packing-form"]');
+  const gross = form.getByLabel("Gross weight", { exact: true }).first();
   await expect(gross).toBeVisible();
   return { form, gross };
 }
@@ -90,6 +96,11 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
  */
 async function scanFrom(page: Page, field: Locator) {
   if (isPhone(page)) {
+    const docked = page.locator(".weight-scan-sheet-button");
+    if (await docked.isVisible()) {
+      await docked.click();
+      return;
+    }
     await field.focus();
     const pill = page.getByRole("button", {
       name: "Scan weight",
@@ -126,7 +137,7 @@ test("typing stays the default and Scan hides without a camera", async ({
   page,
 }) => {
   await setUp(page, "none");
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await gross.fill("12.5");
   await expect(gross).toHaveValue("12.5");
   await expectScanOffered(page, gross, false);
@@ -139,7 +150,7 @@ test("locks a steady reading and fills the field only when used", async ({
     reads: ["18.380", "18.380", "18.400"],
     loadDelayMs: 300,
   });
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await gross.fill("1");
   const id = await gross.getAttribute("id");
   await scanFrom(page, gross);
@@ -170,7 +181,7 @@ test("explains a reading the form would reject and leaves it to fix", async ({
   page,
 }) => {
   await setUp(page, "working", { reads: ["2.3455"] });
-  const { form, gross } = await openReceipt(page);
+  const { form, gross } = await openPackingBox(page);
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByRole("alert")).toContainText("3 decimal places");
@@ -183,7 +194,7 @@ test("explains a reading the form would reject and leaves it to fix", async ({
 
 test("guides staff when the display stays unreadable", async ({ page }) => {
   await setUp(page, "working", { reads: [null] });
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await gross.fill("7");
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
@@ -202,7 +213,7 @@ test("guides staff when the display stays unreadable", async ({ page }) => {
 
 test("explains blocked camera access in plain words", async ({ page }) => {
   await setUp(page, "blocked", { reads: [null] });
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByRole("alert")).toContainText(
@@ -218,7 +229,7 @@ test("explains blocked camera access in plain words", async ({ page }) => {
 
 test("offers a retry when the reader cannot start", async ({ page }) => {
   await setUp(page, "working", { reads: [null], failLoad: true });
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByRole("alert")).toContainText(
@@ -227,20 +238,11 @@ test("offers a retry when the reader cannot start", async ({ page }) => {
   await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
-test("job-work send weights offer Scan too", async ({ page }) => {
-  await setUp(page, "working", { reads: ["25.000"] });
-  await page.goto("/job-work");
-  await page.getByRole("button", { name: "Send yarn", exact: true }).click();
-  const gross = page.getByRole("textbox", { name: /^Gross weight/ });
-  await expect(gross).toBeVisible();
-  await expectScanOffered(page, gross, true);
-});
-
 test("the scanner Back is a visible outline circle and Torch shows when it is on", async ({
   page,
 }) => {
   await setUp(page, "working", { reads: [] }, true);
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog).toBeVisible();
@@ -285,7 +287,7 @@ test("Torch stays tappable while the reading tips are open", async ({
   page,
 }) => {
   await setUp(page, "working", { reads: [null] }, true);
-  const { gross } = await openReceipt(page);
+  const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByText("Can’t read the display")).toBeVisible({

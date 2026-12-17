@@ -1,10 +1,5 @@
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
-import { jobChallanHtml } from "@kataria-syntex/shared/job-challan";
-import {
-  isSharedDeliveryChallan,
-  type SharedChallan,
-  type SharedJobChallan,
-} from "@kataria-syntex/shared/shared-documents";
+import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 
 export type SheetSpec = { widthMm: number; heightMm: number; marginMm: number };
 export const DELIVERY_SHEET: SheetSpec = {
@@ -50,62 +45,12 @@ export function a4FitScale(naturalMm: number): number {
 }
 
 /**
- * The printed layout reads only the fields a shared challan carries, but its
- * parameter type is the full `JobSend` because staff print from a complete
- * send. Narrowing the signature here keeps one cast at this boundary instead
- * of inventing the private fields (ids, material, created time) that a link
- * holder must never receive.
+ * The challan as staff print it.
  */
-const render = jobChallanHtml as unknown as (
-  challan: SharedJobChallan,
-  perBatch: boolean,
-) => string;
-
-/**
- * A screen shows the original copy only; printing still gives original and
- * duplicate.
- */
-const SCREEN_FIRST_COPY_ONLY = "@media screen{.copy~.copy{display:none}}";
-
-/**
- * A4: both copies on one sheet, one above the other. The original fills the
- * top half and ends in a dashed cut line. The wider A4 line leaves room to
- * tighten the vertical spacing (same type sizes) so a per-batch challan with a
- * few groups still fits a half. A copy never splits across sheets, so a longer
- * challan moves its duplicate to a second sheet instead.
- */
-const A4_TWO_COPIES = `@page{size:A4;margin:${PAPER_MARGIN_MM}mm}
-.copy{break-after:auto;break-inside:avoid}
-.copy:first-child{min-height:${A4_HALF_MM}mm;padding-bottom:4mm;border-bottom:0.5pt dashed CanvasText}
-.copy+.copy{padding-top:4mm}
-header{padding-bottom:2mm}h2{margin:2mm 0}p{margin:1.2mm 0}
-table{margin-top:1.5mm}footer{padding-top:6mm}`;
-
-/**
- * The challan as staff print it, plus the viewer's own rules. They are added
- * after the shared styles so they win, and the shared layout stays untouched.
- */
-export function sharedChallanHtml(
-  challan: SharedChallan,
-  perBatch: boolean,
-  paper: PaperSize = "a5",
-  a4Scale = 1,
-): string {
-  if (isSharedDeliveryChallan(challan)) {
-    return deliveryChallanHtml({
-      ...challan,
-      copies: ["Original", "Duplicate"],
-      qrSvg: null,
-    });
-  }
-  const fit =
-    a4Scale < 1 ? `.copy>*{zoom:${Math.max(A4_MIN_SCALE, a4Scale)}}` : "";
-  const viewer =
-    paper === "a4"
-      ? `${SCREEN_FIRST_COPY_ONLY}${A4_TWO_COPIES}${fit}`
-      : SCREEN_FIRST_COPY_ONLY;
-  return render(challan, perBatch).replace(
-    "</head>",
-    `<style>${viewer}</style></head>`,
-  );
+export function sharedChallanHtml(challan: SharedChallan): string {
+  return deliveryChallanHtml({
+    ...challan,
+    copies: ["Original", "Duplicate"],
+    qrSvg: null,
+  });
 }

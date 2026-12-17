@@ -45,20 +45,14 @@ The order is written as a comment on the function and is load-bearing: role chan
 
 Two writes that touch the same firm's stock must not interleave, so firm-scoped writes take a `companies` row lock first. The lock is not universal; the table below records what each path actually locks, verified against the code.
 
-| Write path                       | First lock                                                                                                    | Then                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Worker arrival create and update | `companies` row in [worker-arrival-update.ts](src/server/modules/worker-arrival-update.ts)                    | arrival, `worker_return_*`, stock revisions        |
-| Job work send create             | `companies` row in [job-work.ts](src/server/modules/job-work.ts)                                              | `job_sequences`, `job_sends`, allocation           |
-| Worker send complete             | `companies` row in [worker-send-balance.ts](src/server/modules/worker-send-balance.ts)                        | `job_sends`, `worker_send_balances`                |
-| Operation register write         | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`, stock, history                |
-| Order create                     | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines`                            |
-| Order update and status          | `orders` row via `lockedOrder`                                                                                | `order_lines`, history                             |
-| Colour program write             | `companies` row via `lockCompany` in [colour-program.ts](src/server/modules/colour-program.ts)                | entry, deliveries, `parties` in ascending id order |
-| Worker reconciliation write      | `companies` row via `lockCompany` in [worker-reconciliation.ts](src/server/modules/worker-reconciliation.ts)  | settlements, events                                |
-| Raw receipt create and edit      | `raw_entries` and its batch row                                                                               | `history_version_counters`                         |
-| Master save                      | the master row, when editing an existing record                                                               | children, history                                  |
+| Write path               | First lock                                                                                                    | Then                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`, stock, history |
+| Order create             | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines`             |
+| Order update and status  | `orders` row via `lockedOrder`                                                                                | `order_lines`, history              |
+| Master save              | the master row, when editing an existing record                                                               | children, history                   |
 
-Order edits therefore serialize on the order row rather than the firm row, and raw receipts serialize on the entry and its version counter. Both are correct for their own invariant; neither may assume a firm lock.
+Order edits therefore serialize on the order row rather than the firm row. That is correct for its own invariant, and no path may assume a firm lock it did not take.
 
 ### Sequential awaits inside one TiDB HTTP transaction
 
@@ -85,20 +79,9 @@ Order edits therefore serialize on the order row rather than the firm row, and r
 | 1      | Rate limit bucket             | implicit | `rate_limits`                                                                                                      | open, full, reset                                                                 |
 | 2      | Operation reference           | explicit | `stock_operations.state`                                                                                           | absent, pending, committed                                                        |
 | 2      | Caller-visible save outcome   | derived  | [stock-operation.ts](src/server/lib/stock-operation.ts)                                                            | `unknown`, `not_saved`, `committed`, `conflict`, `expired`                        |
-| 2      | Raw receipt                   | derived  | `batches` and `raw_entries` columns                                                                                | live, held for check, allocated, all moved, binned, restored, purged              |
-| 2      | Raw stock evidence            | explicit | `raw_stock_evidence.kind`                                                                                          | `physical_check`, `weight_correction`                                             |
 | 2      | History version counter       | explicit | `history_version_counters`                                                                                         | unseeded, seeded, backfilled                                                      |
 | 2      | History backfill gate         | explicit | `app_settings.history-counters-v1`                                                                                 | preparing, complete                                                               |
 | 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at`                                                                                           | live, binned, protected, purgeable, purged                                        |
-| 3      | Job send balance projection   | derived  | `worker_send_balances`                                                                                             | no projection, open, physically complete, closed                                  |
-| 3      | Worker arrival header         | explicit | `worker_arrivals.revision`                                                                                         | current, superseded                                                               |
-| 3      | Portion matching              | explicit | `worker_return_outputs.matching_status`                                                                            | `needs_matching`, `partially_matched`, `matched`                                  |
-| 3      | QC condition                  | explicit | `worker_return_outputs.qc_status`                                                                                  | `unchecked`, `good`, `failed`                                                     |
-| 3      | Returned stock batch          | implicit | `batches.stage` set to `returned`                                                                                  | releasable, held, retired                                                         |
-| 3      | Missing material case         | explicit | `worker_missing_cases.state`                                                                                       | `open`, `settled`, `recovered`                                                    |
-| 3      | Monthly settlement            | explicit | `worker_monthly_settlements.status`                                                                                | `active`, `reversed`                                                              |
-| 3      | Colour program entry          | derived  | `colour_program_entries`                                                                                           | `standalone-live`, `send-linked-live`, deleted                                    |
-| 3      | Worker quality opening        | explicit | `worker_quality_openings`                                                                                          | absent, set, revised                                                              |
 | 4      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 4      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 4      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
@@ -106,7 +89,6 @@ Order edits therefore serialize on the order row rather than the firm row, and r
 | 4      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 4      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
 | 4      | Colour recipe version         | implicit | `colors.recipes` JSON plus `history`                                                                               | current, retained revision                                                        |
-| 4      | PVC tube item and ledger      | implicit | `pvc_tube_items`, `pvc_tube_ledger`                                                                                | opening, issued, returned                                                         |
 | 4      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
 | 4      | Shared document link          | explicit | `shared_document_links.revoked_at`                                                                                 | `active`, `revoked`                                                               |
 | 4      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
@@ -126,6 +108,7 @@ Order edits therefore serialize on the order row rather than the firm row, and r
 | 5      | Scale reader pool             | explicit | [engine.ts](src/main/lib/scale-reading/engine.ts)                                                                  | unstarted, leased, released, restarted                                            |
 | 5      | Weight scan lock              | explicit | [weight-scan.ts](src/main/ui/lib/weight-scan.ts)                                                                   | searching, locked, stale                                                          |
 | 5      | Device permissions            | explicit | [device-permissions.ts](src/main/lib/device-permissions.ts)                                                        | `prompt`, `granted`, `denied`, unsupported                                        |
+| 5      | Haptics preference            | explicit | `kataria-haptics.v1`                                                                                               | enabled, disabled                                                                 |
 | 5      | Chunk reload guard            | implicit | [lazy-route.ts](src/main/lib/lazy-route.ts)                                                                        | armed, spent                                                                      |
 | 5      | Pointer drag                  | implicit | [use-pointer-drag.ts](src/main/ui/hooks/use-pointer-drag.ts)                                                       | idle, pressing, dragging, dropped                                                 |
 | 5      | Session hint                  | implicit | [session-hint.ts](src/main/ui/lib/session-hint.ts)                                                                 | unknown, cached, cleared                                                          |
@@ -313,7 +296,7 @@ The version also travels inside `AuthContext` as `workRoleVersion`, so a demotio
 | `qr_logins`                | `expires_at` has passed                          |
 | `rate_limits`              | the window is more than one day old              |
 
-## Domain 2 - Stock operations, raw material, evidence, history and recycle bin
+## Domain 2 - Stock operations, history and recycle bin
 
 ### Operation reference states
 
@@ -327,7 +310,7 @@ The version also travels inside `AuthContext` as `workRoleVersion`, so a demotio
 | committed | conflict  | same reference, different payload         | canonical payload hash compared                   |
 | pending   | expired   | the resolution window passes              | `isExpiredIntentResolutionWindow`                 |
 
-Caller-visible outcomes come from `getStockOperation` and `resolveRawStockOperationLookup` in [stock-operation.ts](src/server/lib/stock-operation.ts).
+Caller-visible outcomes come from `getStockOperation` in [stock-operation.ts](src/server/lib/stock-operation.ts).
 
 | Outcome     | Meaning                                           |
 | ----------- | ------------------------------------------------- |
@@ -353,56 +336,6 @@ stateDiagram-v2
 
 `not_saved` and `unknown` are deliberately different. The first lets the client offer a safe retry; the second tells it to keep the outcome unresolved.
 
-### Raw receipt derived lifecycle
-
-Raw receipts are not status rows. The lifecycle is derived from `batches` and `raw_entries` columns, so these labels are reading aids, never stored values.
-
-| Label          | Derived from                                                       |
-| -------------- | ------------------------------------------------------------------ |
-| live-weighed   | `batches.stage = raw`, `weight_supplied = 1`, `deleted_at IS NULL` |
-| live-unweighed | `batches.stage = raw`, `weight_supplied = 0`, `kg` null            |
-| live-corrected | a `weight_correction` evidence row exists for the batch            |
-| held-for-check | `quantity_review_required = 1`, or an unresolved `physical_check`  |
-| allocated      | `allocated_kg > 0`                                                 |
-| all-moved      | `all_material_moved = 1`                                           |
-| binned         | `raw_entries.deleted_at` and `batches.deleted_at` set              |
-| restored       | the same rows live again after a bin restore                       |
-| purged         | both rows deleted by `purgeExpiredBin`                             |
-
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Live : receipt saved, stock batch created
-  Live --> HeldForCheck : quantity review or physical check opened
-  HeldForCheck --> Live : check closed as consistent
-  Live --> Allocated : a register holds part of the weight
-  Live --> AllMoved : all material moved, unknown weight closed
-  Live --> Binned : receipt binned
-  Allocated --> Binned : receipt binned
-  AllMoved --> Binned : receipt binned
-  Binned --> Live : restored from the Recycle bin
-  Binned --> Purged : no evidence, no send, 30 days passed
-  Purged --> [*]
-  AllMoved --> [*]
-```
-
-### Raw stock evidence kinds
-
-`raw_stock_evidence.kind` has exactly two values.
-
-- `physical_check`: a counted check with its own revision, carrying the measured kg, the variance and the actor.
-- `weight_correction`: a replacement of the recorded weight for a receipt whose first weight was wrong.
-
-Both are append-only. A correction never edits an earlier row; it adds one and moves the stock revision.
-
-### Availability resolver
-
-`resolveBatchRawStockSummary` in [raw-stock.ts](src/server/modules/raw-stock.ts) is the single place that answers how much of a raw batch may be allocated.
-
-- Returns `requiresCheck` when an unresolved physical check exists, and `availableKg` otherwise.
-- Callers treat a null `availableKg` as unavailable, never as unlimited.
-- `operationStock` in [operation-stock.ts](src/server/modules/operation-stock.ts) applies the same rule, and additionally requires a returned batch to be matched and to pass QC.
-
 ### History version counter allocation
 
 States: unseeded, seeded, backfilled, stored on `history_version_counters` with `last_version`.
@@ -422,143 +355,25 @@ States: unseeded, seeded, backfilled, stored on `history_version_counters` with 
 
 One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
 
-| Entity         | Table                                | Protected when                                  |
-| -------------- | ------------------------------------ | ----------------------------------------------- |
-| `raw_entry`    | `raw_entries` plus its `batches` row | physical evidence exists, or a job send used it |
-| `order`        | `orders` and `order_lines`           | never                                           |
-| `packing`      | `operation_records`                  | never                                           |
-| `challan`      | `operation_records`                  | never                                           |
-| `color_recipe` | the entry inside `colors.recipes`    | never                                           |
+| Entity         | Table                             | Protected when |
+| -------------- | --------------------------------- | -------------- |
+| `order`        | `orders` and `order_lines`        | never          |
+| `packing`      | `operation_records`               | never          |
+| `challan`      | `operation_records`               | never          |
+| `color_recipe` | the entry inside `colors.recipes` | never          |
 
 | From      | To        | Trigger                              | Guard                                        |
 | --------- | --------- | ------------------------------------ | -------------------------------------------- |
 | live      | binned    | delete                               | row and its stock move in one transaction    |
 | binned    | live      | restore                              | `history.restore` plus the entity permission |
 | binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                          |
-| binned    | protected | evidence or a send arrives           | `purge_at` null                              |
-| purgeable | purged    | `purgeExpiredBin`                    | row and evidence re-locked, expiry rechecked |
+| purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked              |
 
 ### Bin purge maintenance
 
-`purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) commits per row.
+`purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) is the scheduled, finite purge hook. Physical purge stays disabled until its history and rollout prerequisites pass, so it currently deletes nothing. When enabled, it commits per row: lock one candidate, recheck its expiry, delete it, then commit. A scheduled run handles at most three rows every five minutes, so one bad row cannot discard another row's purge.
 
-1. Open a transaction for one candidate.
-2. Re-lock the `raw_entries` row where `deleted_at` is at or before the cutoff, with `for("update")`.
-3. Refuse when `raw_stock_evidence` exists for the batch.
-4. Refuse when `job_sends.source_batch_id` points at the batch.
-5. Delete the entry and the batch, then commit.
-
-A scheduled run handles at most three rows every five minutes, so committing per row is cheap and one bad row cannot discard another row's purge.
-
-## Domain 3 - Job work, worker arrivals, QC, responsibility, reconciliation and colour program
-
-### Job send balance projection
-
-The projection row in `worker_send_balances` is the only place a send's balance lives. Its state is derived from two timestamps.
-
-| Derived state       | Condition                                      |
-| ------------------- | ---------------------------------------------- |
-| no-projection       | no `worker_send_balances` row                  |
-| open                | row exists, `physical_complete_at` null        |
-| physically-complete | `physical_complete_at` set, `closed_at` null   |
-| closed              | `physical_complete_at` set and `closed_at` set |
-
-| From                | To                  | Trigger                        | Guard                                                    |
-| ------------------- | ------------------- | ------------------------------ | -------------------------------------------------------- |
-| no-projection       | open                | first return contribution      | send metadata rechecked under lock                       |
-| open                | open                | return, correction, settlement | `revision` compare-and-set                               |
-| open                | physically-complete | `physical_complete` action     | at least one missing case exists                         |
-| physically-complete | closed              | last open case settles         | `closed = physical_complete_at !== null && !open`        |
-| physically-complete | open                | `reopen_send`                  | clears `physical_complete_at`, keeps evidence            |
-| closed              | physically-complete | `reopen` of one case           | the reopened case is open again, so closure is withdrawn |
-
-`completeWorkerSend` in [worker-send-balance.ts](src/server/modules/worker-send-balance.ts) requires an existing projection, so it is never a way to create one.
-
-### Job send and missing-case map
-
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> NoProjection
-  NoProjection --> Open : first return contribution
-  Open --> Open : return, correction, settlement
-  Open --> PhysicallyComplete : Nothing remains there, a case is open
-  PhysicallyComplete --> Closed : last open case settled
-  PhysicallyComplete --> Open : reopen send
-  Closed --> PhysicallyComplete : reopen one case withdraws closure
-  Open --> AllReturned : every kg returned, no case open
-  AllReturned --> [*]
-  Closed --> [*]
-```
-
-### Raw source consumption and job sequence
-
-- A send takes its weight from one `batches` row whose stage is `raw`; that batch's `allocated_kg` grows by the sent net weight in the same transaction.
-- `all_material_moved` closes an unknown-weight source after its final measured send. It is the only way an unweighed source leaves availability.
-- `job_sequences` is the per-company send number, locked before it is read, and committed with the send.
-
-### Worker arrival header revision
-
-`worker_arrivals.revision` is the concurrency token for the whole arrival: header, portions and evidence save under one compare-and-set. A stale revision fails the save instead of merging two people's edits.
-
-### Portion matching and QC condition
-
-| Machine          | Values                                           | Storage                                 | Meaning                                                              |
-| ---------------- | ------------------------------------------------ | --------------------------------------- | -------------------------------------------------------------------- |
-| Portion matching | `needs_matching`, `partially_matched`, `matched` | `worker_return_outputs.matching_status` | `needs_matching` owns no send; `matched` points at one or more sends |
-| QC condition     | `unchecked`, `good`, `failed`                    | `worker_return_outputs.qc_status`       | `failed` blocks onward movement                                      |
-
-- The arrival input allows `needs_matching` or `matched` for a portion, per [worker-arrival.ts](../../packages/shared/src/worker-arrival.ts).
-- `unchecked` is the default and counts as releasable; `failed` does not.
-- Matching gives a returned batch an owner, so unmatching retires it: the portion's `batchId` is set to null and the batch is binned in the same transaction, while a batch carrying any allocation blocks unmatching with `stock_already_moved`.
-
-### Returned stock batch
-
-A returned batch is a `batches` row with `stage = returned`. It is releasable only while its portion is matched and its QC is `good` or `unchecked`. [operation-stock.ts](src/server/modules/operation-stock.ts) enforces that in two places: the availability query at line 78, and the allocation check at line 253, which re-reads every returned batch a saved record still keeps rather than only the batches whose need grows.
-
-### Missing material case
-
-`worker_missing_cases.state` is `open`, `settled` or `recovered`.
-
-| From    | To        | Trigger                              | Guard                                       |
-| ------- | --------- | ------------------------------------ | ------------------------------------------- |
-| none    | open      | `declare`                            | `job_work.manage`, balance revision matches |
-| open    | settled   | `settle`                             | `job_work.settle`, case revision matches    |
-| settled | open      | `reopen`                             | `job_work.settle`                           |
-| open    | recovered | recovery flags on a returned portion | settled quantities stay untouched           |
-
-The reported total must satisfy `reported = open + settled + recovered` at all times. A settlement moves grams from open to settled; a recovery moves them to recovered. No action may leave a fourth bucket.
-
-### Monthly worker settlement
-
-`worker_monthly_settlements.status` is `active` or `reversed`, with an append-only `worker_monthly_settlement_events` trail.
-
-| From     | To       | Trigger                                                    | Guard                                  |
-| -------- | -------- | ---------------------------------------------------------- | -------------------------------------- |
-| none     | active   | `changeWorkerMonthlySettlement` with a shortage or surplus | firm locked, revision checked          |
-| active   | reversed | reversal action                                            | event appended in the same transaction |
-| reversed | active   | not allowed                                                | a new settlement is the only way back  |
-
-Earlier months feed later opening balances, but only `active` settlements do.
-
-### Colour program entry
-
-| Derived state      | Condition                               |
-| ------------------ | --------------------------------------- |
-| `standalone-live`  | `send_id IS NULL`, `deleted_at IS NULL` |
-| `send-linked-live` | `send_id` set, `deleted_at IS NULL`     |
-| deleted            | `deleted_at` set                        |
-
-- A send-linked entry is edited and deleted on the send, never in the colour program, because the send owns its planned kg.
-- Delivery rows in `colour_program_deliveries` are binned with their entry in the same transaction.
-
-### Worker quality opening and quality ledger
-
-- `worker_quality_openings` holds the opening balance per worker and quality. Saving it appends history rather than editing in place.
-- The quality ledger computes `Opening + Out - Returned = Closing` per worker and quality.
-- A return with no weighed net kg is not a zero: it raises `unweighedReturnCount` and makes `closingKg` null, and an over-return is reported only while every return is weighed. Reconciliation, the demo server and the details panel read the same fields.
-
-## Domain 4 - Orders, operation registers, PVC tubes, masters, shared documents and diagnostics
+## Domain 4 - Orders, operation registers, masters, shared documents and diagnostics
 
 ### Order and line status
 
@@ -628,12 +443,6 @@ A challan's printed shared link is part of the record's blast radius: binning re
 - Recipes are JSON in `colors.recipes`, and each recipe carries its own `version`.
 - Versions come from `history_version_counters` under the `color_recipe` entity, so a removed recipe cannot replay its number when it returns.
 - Every recipe edit appends a `history` row; the current array is the live view.
-
-### PVC tube ledger
-
-- `pvc_tube_items` holds the physical item; `pvc_tube_ledger` holds append-only issue and return entries.
-- The balance is derived by summing the ledger, never stored twice.
-- A write locks the tube item row through `lockItem`, then its ledger entries, so one item's balance cannot move under two savers.
 
 ### Masters
 
@@ -743,7 +552,7 @@ stateDiagram-v2
 
 ### `useOperationSave` and the class safe-save family
 
-The hook in [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts) and the eight class safe-save controllers in `packages/app-core` (`job-send-create-save.ts`, `order-create-save.ts`, `raw-create-save.ts`, `raw-stock-save.ts`, `worker-arrival-save.ts`, `worker-responsibility-save.ts`, `worker-send-complete-save.ts`, `worker-settlement-save.ts`) share one contract.
+The hook in [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts) and the class safe-save controllers in `packages/app-core` (`order-create-save.ts` and `save-outcome-save.ts`) share one contract.
 
 | State         | Meaning                          | What the person may do            |
 | ------------- | -------------------------------- | --------------------------------- |
@@ -759,7 +568,7 @@ Invariants:
 
 - One intent per reference. A second `save()` returns while a write, a check, or this user's recovery panel is live, so nothing queues behind the first. Any other intent - a previous user's, or one with no recovery panel - is dropped before a new save starts.
 - `retryBlocked` disables retry after a conflict or expiry, and no later failure may clear an earlier uncertainty.
-- The identity token is the signed-in user, never a permission or role version, because a permission bump does not orphan a receipt.
+- The identity token is the signed-in user, never a permission or role version, because a permission bump does not orphan a save.
 - A user switch drops the intent, clears the recovery panel and suppresses late callbacks.
 - `unmount()` clears the visible busy flag but keeps the intent, so a remount republishes an unresolved save instead of a stuck button.
 
@@ -839,6 +648,17 @@ The store holds local workspace only: no business data and no drafts. `reconcile
 | `prompt`    | `denied`    | native prompt refused       | bridge present    |
 | `denied`    | `granted`   | granted in Android settings | re-read on resume |
 | unsupported | unsupported | no bridge                   | Web, Desktop      |
+
+### Haptics preference
+
+[appearance.ts](src/main/ui/lib/appearance.ts) keeps one device preference, `kataria-haptics.v1`, defaulting to on when the key is absent (only `"false"` turns it off). [platform-haptics.ts](src/main/lib/platform-haptics.ts) reads it before every pulse.
+
+| From     | To       | Trigger                                  | Guard                            |
+| -------- | -------- | ---------------------------------------- | -------------------------------- |
+| enabled  | disabled | the **Haptic feedback** switch turns off | saved to local storage           |
+| disabled | enabled  | the switch turns on                      | one light tap plays after saving |
+
+A cross-tab storage change updates the in-memory value. Missing storage, a device without a vibrator or a missing plugin leaves the preference readable and the pulse silently skipped.
 
 ### Chunk reload guard
 
@@ -967,55 +787,7 @@ Ordered by impact: P0 High, then P1 Medium. There are no P2 findings. Each issue
 
 Line numbers were re-checked against the current tree. Re-grep the quoted expression when a number drifts; the quoting is deliberate.
 
-### Issue 1 (P0 High) - Worker arrival returned-stock release and QC invariants
-
-#### SM-01 - Unmatching a matched portion kept its returned stock releasable
-
-- Status: `Fixed`
-- Defect: changing a portion from `matched` to `needs_matching` reversed the send balance but left the `returned` batch live and releasable, so the same yarn counted twice: once as an unmatched arrival and once as free stock.
-- Evidence: `worker-arrival-update.ts` `const matched = output.matchingStatus === "matched"` and the stock update that followed it; `operation-stock.ts` availability query.
-- Trace:
-  1. An arrival is saved with one matched portion; a `returned` batch is created with its owner and weight.
-  2. `applyWorkerArrivalBalances` adds the contribution to `worker_send_balances`.
-  3. Staff unmatches the portion and saves with the same revision.
-  4. The balances subtract the contribution, so the send shows the yarn as not returned.
-  5. The batch keeps `stage = returned` and stays in the availability list, so it can be allocated.
-- Invariant: a portion that owns no send may not keep releasable stock.
-- Fix: an unmatched portion retires its batch in the same transaction and clears the portion's `batchId`, so a rematch creates a fresh batch. A batch with any allocation blocks unmatching with `stock_already_moved`, and availability requires `matching_status = matched`.
-- Guard now: [worker-arrival-update.ts](src/server/modules/worker-arrival-update.ts) line 155 `const matched = output.matchingStatus === "matched"`, line 181 `throw new JobWorkError("stock_already_moved")`, line 182 `if (!matched) {` writes `deletedAt` on the batch, line 200 `batchId = null`. [operation-stock.ts](src/server/modules/operation-stock.ts) line 78 requires a matched portion in the chooser and line 275 rejects a saved record that still names an unmatched batch.
-- Regression test: [worker-arrival-update.test.ts](src/server/modules/worker-arrival-update.test.ts) line 700 "unmatching a portion whose yarn has not moved retires its returned batch", line 728 "unmatching a portion already moved into packing is rejected", line 743 "rematching after an unmatch creates a fresh batch instead of reusing a retired one"; [operation-stock.test.ts](src/server/modules/operation-stock.test.ts) line 304 "a saved record keeps no returned batch whose portion is not matched yet, even without a change in quantity".
-
-#### SM-02 - Failing QC on an allocated returned batch was accepted
-
-- Status: `Fixed`
-- Defect: the arrival update wrote `qcStatus` back with no block, and `operation-stock.ts` checked QC only for batches whose allocation grew, so a batch already held by a challan could be marked `failed` and keep its allocation.
-- Evidence: `worker-arrival-update.ts` `qcStatus: output.qcStatus` write; `operation-stock.ts` `const returned = increasing.filter(...)`.
-- Trace:
-  1. A matched portion passes QC and its batch is allocated into a challan.
-  2. Staff change QC to `failed` and save.
-  3. The allocation check runs only for batches whose need grows, so the unchanged allocation is never re-checked.
-  4. The batch stays allocated while QC says `failed`, and every later save that keeps the quantity also passes.
-- Invariant: a `failed` returned batch may never be allocated.
-- Fix: the arrival guard refuses a `failed` transition on a batch with `allocated_kg > 0`, and the stock check re-reads every returned batch the saved record still holds, not only the ones that grow. A batch retired by a zeroed portion keeps its `deletedAt` out of the way when the same save releases it, so binning a challan never wedges.
-- Guard now: [worker-arrival-update.ts](src/server/modules/worker-arrival-update.ts) line 172 `batch.allocatedKg > 0 &&` with line 178 `output.qcStatus === "failed" && previous.qcStatus !== "failed"`, throwing at line 181. [operation-stock.ts](src/server/modules/operation-stock.ts) line 253 collects every returned batch the record keeps, line 266 requires `matching_status = matched`, line 275 throws `operation_stock_unavailable`; line 144 gates `row.deletedAt` on `consuming`, so releasing a zero-kilogram allocation on a retired batch still frees it.
-- Regression test: [worker-arrival-update.test.ts](src/server/modules/worker-arrival-update.test.ts) line 760 "failing the quality check of a returned batch already moved into packing is rejected", line 775 "failing the quality check of an unmoved returned batch is recorded"; [operation-stock.test.ts](src/server/modules/operation-stock.test.ts) line 286 "a saved record keeps no returned batch whose quality check failed, even without a change in quantity", line 359 "binning a zero-kilogram portion frees it on a batch retired after the save".
-
-#### SM-03 - Ordinary returns allowed after physical completion
-
-- Status: `Fixed`
-- Defect: the balance guard tested `closed_at` only, so a send marked physically complete while a missing case stayed open still accepted ordinary returns that were not recoveries, even though the UI said nothing remained there.
-- Evidence: `worker-arrival-balances.ts` guard on `current?.closedAt`; closure derived in [worker-responsibility.ts](src/server/modules/worker-responsibility.ts) as `physicalCompleteAt !== null && !open`.
-- Trace:
-  1. A send has declared missing yarn and staff press Nothing remains there. `physical_complete_at` is set and the case stays open, so `closed_at` stays null.
-  2. An ordinary arrival for the same send is saved.
-  3. The guard sees `closed_at` null and accepts it.
-  4. The send now has both a physical completion and a new ordinary return.
-- Invariant: physical completion ends ordinary arrivals; only recoveries and corrections may add material afterwards.
-- Fix: block a first ordinary return when either marker is set, using `introducesOrdinaryWorkerReturn` so an edit that adds no ordinary portion, a `recovered: true` portion and a correction all still pass.
-- Guard now: [worker-arrival-balances.ts](src/server/modules/worker-arrival-balances.ts) line 93 `(current?.closedAt != null || current?.physicalCompleteAt != null)`, line 95 `introducesOrdinaryWorkerReturn(...)`, throwing `worker_send_closed` at line 101. The demo server keeps the same guard at [worker-arrivals.ts](scripts/demo/worker-arrivals.ts) line 258, over `introducesOrdinaryWorkerReturn` from [worker-arrival.ts](../../packages/shared/src/worker-arrival.ts) line 141.
-- Regression test: [worker-arrivals.test.ts](src/server/modules/worker-arrivals.test.ts) line 782 "physical completion with missing cases still open rejects a new ordinary portion", line 807 "physical completion with missing cases still open accepts a recovered portion"; [worker-arrival-update.test.ts](src/server/modules/worker-arrival-update.test.ts) line 790 "physical completion without a closed send still blocks a newly matched portion", line 814 "physical completion without a closed send still accepts recovered yarn and corrections".
-
-### Issue 2 (P0 High) - Client auth session lifecycle and revocation teardown
+### Issue 1 (P0 High) - Client auth session lifecycle and revocation teardown
 
 #### SM-04 - Logout could be resurrected by an in-flight bootstrap
 
@@ -1079,7 +851,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Guard now: [session-hint.ts](src/main/ui/lib/session-hint.ts) line 29 `registerDataCache(() => {` with line 30 `cachedProfile = false;`.
 - Regression test: [auth-state.test.ts](tests/unit/auth-state.test.ts) line 684 "the boot-time session hint resets when the account caches are wiped", line 692 "logout clears the boot-time hint so a guest boots the guest shell".
 
-### Issue 3 (P0 High) - Client safe-save intent orphaning
+### Issue 2 (P0 High) - Client safe-save intent orphaning
 
 #### SM-08 - An identity token that includes the permission version orphaned the save
 
@@ -1098,7 +870,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Guard now: [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts) line 37 `userId: string | null` on `SaveIntent`, line 66 `createOperationSaveController`, line 99 `function sameUser`, line 104 `function drop`, line 113 `if (!sameUser(intent.userId))`, line 211 `if (sameUser(pending.userId) && recovery) return;` with line 212 `drop(pending)`, line 239 `unmount()` clearing `busy` at line 246.
 - Regression test: [use-operation-save.test.ts](src/main/ui/hooks/use-operation-save.test.ts) line 120 "a committed write clears the intent, unlocks the guard and reports the save", line 267 "signing out mid-write drops the intent instead of locking the guard", line 333 "a stale intent from another user never blocks this user's first save", line 357 "an unmount during an in-flight write cannot leave busy stuck after a remount", line 402 "a remount republishes the unresolved save instead of losing it".
 
-### Issue 4 (P1 Medium) - Challan shared-link resurrection and order lifecycle guards
+### Issue 3 (P1 Medium) - Challan shared-link resurrection and order lifecycle guards
 
 #### SM-09 - Binning a challan left its bearer link alive
 
@@ -1147,7 +919,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Guard now: [orders-actions.ts](src/server/modules/orders-actions.ts) line 258 `throw new OrderError("invalid_order_transition", 409)` for a dropped closed line, with `deriveOrderStatus` at line 279 running only after it.
 - Regression test: [orders.test.ts](src/server/modules/orders.test.ts) line 970 "an edit may drop an open line but never a completed or cancelled one", line 726 "update retains closed line status and accepts a renamed denier".
 
-### Issue 5 (P1 Medium) - Quality master concurrency, worker ledger unknown weights and colour-program guards
+### Issue 4 (P1 Medium) - Quality master concurrency
 
 #### SM-12 - Concurrent duplicate quality names
 
@@ -1164,36 +936,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Guard now: [masters.ts](src/server/modules/masters.ts) line 296 `const QUALITY_SAVE_LOCK_KEY = "lock:master:quality"`, line 305 `async function lockQualitySave`, called at line 422 before `checkMasterLinks` at line 423, which scans live names at line 354 and throws `master_name_taken` at line 363.
 - Regression test: [masters.test.ts](src/server/modules/masters.test.ts) line 861 "a new quality takes the lock before scanning names and inserting", line 884 "a renamed quality takes the same lock before scanning names and updating"; [tidb.test.ts](src/server/db/tidb.test.ts) line 124 "failed history rolls back the master rather than returning a saved record" scripts the same lock statements.
 
-#### SM-13 - Unweighed returns silently dropped from the quality ledger
-
-- Status: `Fixed`
-- Defect: the ledger skipped any return whose net kg is null, so its closing balance looked definite and overstated while Reconciliation counted the unknown.
-- Evidence: the ledger filtered out `netKg === null` rows before summing.
-- Trace:
-  1. A worker returns 12 cones with no weighed kg.
-  2. Reconciliation records an unknown return and keeps the balance open.
-  3. The quality ledger skips the row and adds nothing to either side.
-  4. `closingKg` reads as an exact number that is higher than the truth.
-- Invariant: an unknown weight makes a balance unknown, never zero.
-- Fix: keep the unknown return in the ledger and carry the count through to the closing figure, which reads `null` while any return on that quality is unweighed. Over-return is reported only when every return is weighed. Reconciliation, the demo server and the details panel read the same fields.
-- Guard now: [worker-quality-ledger.ts](src/server/modules/worker-quality-ledger.ts) line 156 pushes the return with `netKg: null`; [worker-quality-ledger.ts](../../packages/shared/src/worker-quality-ledger.ts) line 23 `closingKg: number | null`, line 27 `unweighedReturnCount`, line 91 increments it per unweighed return, line 134 `overReturned: entry.unweighedReturnCount === 0 && closingGrams < 0`; the demo at [job-work.ts](scripts/demo/job-work.ts) line 1195 and the panel at [job-work-details.tsx](src/main/ui/components/job-work-details.tsx) line 68 `LedgerClosing`.
-- Regression test: [worker-quality-ledger.test.ts](src/server/modules/worker-quality-ledger.test.ts) line 128 "counts an unweighed return portion and leaves closing unknown", line 167 "counts a lone portion by its arrival weight when the portion has none"; [wp3-jobwork.test.ts](../../packages/shared/src/wp3-jobwork.test.ts) line 61 "worker quality ledger supports Opening + Out - Returned = Closing with negative over-returns".
-
-#### SM-14 - Colour program delete guard and party lock order
-
-- Status: `Fixed`
-- Defect: `deleteColourProgramEntry` lacked the `sendId !== null` guard that update has, and the write paths took party locks in pick order rather than ascending id, so two writes could deadlock.
-- Evidence: `deleteColourProgramEntry` deleted a send-linked entry, and `tagEntryParties` locked parties in the order the picker sent them.
-- Trace:
-  1. Staff open a send-linked colour entry and delete it. With no guard the delete is accepted and a send loses its planned group.
-  2. Separately, write A tags worker X then party Y, and write B tags party Y then worker X.
-  3. Each holds one party row and waits for the other, so TiDB reports a deadlock.
-- Invariant: writes take shared rows in one documented order, and a send owns its own planned group.
-- Fix: apply the same `sendId` guard to delete, take the firm row first on all four write paths, and tag parties in ascending id order with duplicates merged.
-- Guard now: [colour-program.ts](src/server/modules/colour-program.ts) line 606 `if (entry.sendId !== null) throw new JobWorkError("invalid_job_work")` in `deleteColourProgramEntry` at line 584, matching the update guard at line 481; `lockCompany` at line 86 is the first lock on every write, called at lines 364, 466, 522 and 591; `tagEntryParties` at line 131 iterates `[...tagsByPartyId.keys()].sort()` at line 146.
-- Regression test: [colour-program.test.ts](tests/api/colour-program.test.ts) line 522 "refuses a send-linked entry without changing the database", line 463 "locks the company row before the entry on update", line 474 "locks the company row before the entry on delete", line 485 "locks picked parties in ascending id order whatever their role".
-
-### Issue 6 (P1 Medium) - Staff-login OTP state-machine hardening
+### Issue 5 (P1 Medium) - Staff-login OTP state-machine hardening
 
 #### SM-15a - Repeat start answered 200 for a terminal request
 
@@ -1240,7 +983,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Guard now: [staff.ts](src/server/auth/staff.ts) line 259 `const accessChanged =` over those five fields, written at lines 286 to 288.
 - Regression test: [staff.test.ts](src/server/auth/staff.test.ts) line 392 "a name-only edit keeps the permission version so live codes stay valid", line 413 "resaving an unchanged full form keeps the permission version", line 482 "clearing a stored email still advances permissions".
 
-### Issue 7 (P1 Medium) - Native shells and work-tabs state integrity
+### Issue 6 (P1 Medium) - Native shells and work-tabs state integrity
 
 #### SM-16 - Closing the WhatsApp tab wiped pending share folders
 
@@ -1291,25 +1034,24 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 
 ### Bug priority summary
 
-| Priority  | Issue   | Items                      | Machines                                                | Status  |
-| --------- | ------- | -------------------------- | ------------------------------------------------------- | ------- |
-| P0 High   | Issue 1 | SM-01, SM-02, SM-03        | Returned stock batch, QC condition, job send projection | `Fixed` |
-| P0 High   | Issue 2 | SM-04, SM-05, SM-06, SM-07 | Client auth store, session validity, session hint       | `Fixed` |
-| P0 High   | Issue 3 | SM-08                      | Safe save                                               | `Fixed` |
-| P1 Medium | Issue 4 | SM-09, SM-10, SM-11        | Shared document link, order status                      | `Fixed` |
-| P1 Medium | Issue 5 | SM-12, SM-13, SM-14        | Quality master, quality ledger, colour program          | `Fixed` |
-| P1 Medium | Issue 6 | SM-15a, SM-15b, SM-15c     | Staff login OTP, staff account                          | `Fixed` |
-| P1 Medium | Issue 7 | SM-16, SM-17, SM-18        | WhatsApp queue, Android installer, work tabs            | `Fixed` |
+| Priority  | Issue   | Items                      | Machines                                          | Status  |
+| --------- | ------- | -------------------------- | ------------------------------------------------- | ------- |
+| P0 High   | Issue 1 | SM-04, SM-05, SM-06, SM-07 | Client auth store, session validity, session hint | `Fixed` |
+| P0 High   | Issue 2 | SM-08                      | Safe save                                         | `Fixed` |
+| P1 Medium | Issue 3 | SM-09, SM-10, SM-11        | Shared document link, order status                | `Fixed` |
+| P1 Medium | Issue 4 | SM-12                      | Quality master                                    | `Fixed` |
+| P1 Medium | Issue 5 | SM-15a, SM-15b, SM-15c     | Staff login OTP, staff account                    | `Fixed` |
+| P1 Medium | Issue 6 | SM-16, SM-17, SM-18        | WhatsApp queue, Android installer, work tabs      | `Fixed` |
 
 ## Deferred and tracked non-defect gaps
 
 These are recorded so the refresh pass does not rediscover them as new defects. None is a bug against the current rules; each carries the status `Tracked / Deferred`.
 
-### SM-D1 - A purge date exists on non-raw entities while physical purge is disabled
+### SM-D1 - A purge date exists while physical purge is disabled
 
 - Status: `Tracked / Deferred`
 - `purge_at` is computed for orders, packing, challans and colour recipes, but physical purge stays disabled until the history and rollout prerequisites pass, per the planned implementation table in [backlog.md](backlog.md) and the Recycle bin rule in [spec.md](spec.md#unreviewed-implementation-inventory).
-- Only `purgeExpiredBin` deletes rows, and it handles raw entries with their batches.
+- Only `purgeExpiredBin` deletes rows.
 - Owner: [backlog.md](backlog.md).
 
 ### SM-D2 - No duplicate-name rule for `company`, `party` or `tare_item`
@@ -1318,35 +1060,26 @@ These are recorded so the refresh pass does not rediscover them as new defects. 
 - `quality` rejects a duplicate normalised name. The other three master kinds have no such check in `checkMasterLinks`, and [spec.md](spec.md#masters-and-change-history) states no rule for them yet.
 - Treating a missing rule as a bug would invent intent, so it stays a gap until the rule is written.
 
-### SM-D3 - Redyeing and recovery-case allocation are not implemented
-
-- Status: `Tracked / Deferred`
-- Redyeing passes, both full and partial and repeated, and manager allocation of recovered portions to open cases are specified but not built, per [backlog.md](backlog.md) and [spec.md](spec.md#qc-failed-yarn-and-redyeing).
-- The recovery flag and case settlement exist; the allocation step between them does not.
-
 ## Verified-guarded concurrency summary
 
 These properties were read and confirmed in the code. They are the reason most of the machines above hold under load.
 
-| Property                                                    | Where                                                                                                                                 | Why it holds                                                                                  |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Operation reference writes are serialized per user          | `executeStockOperation` inside `businessTransaction`                                                                                  | the caller holds the `users` row lock for the whole transaction                               |
-| Firm stock writes are serialized per firm                   | `companies` row lock in job work, worker arrival, send complete, operation registers, colour program, reconciliation and order create | one row, one order, first lock                                                                |
-| Order edits serialize on the order                          | `lockedOrder`                                                                                                                         | revision compare-and-set under `for("update")`                                                |
-| Raw receipt writes serialize on the receipt and its counter | `raw_entries` plus `history_version_counters`                                                                                         | the counter row is locked, then updated                                                       |
-| Worker send completion never invents a projection           | `completeWorkerSend`                                                                                                                  | a missing projection throws `job_work_conflict`                                               |
-| TOTP replay is blocked                                      | `consumeOwnerTotp`                                                                                                                    | compare-and-set on `(encrypted_secret, last_counter)`                                         |
-| QR approve and claim are single-winner                      | [qr-login.ts](src/server/auth/qr-login.ts)                                                                                            | compare-and-set on `status` and `claimed_at`                                                  |
-| Challan series buckets cannot disagree                      | `operation_sequences` plus `operation_series_settings`                                                                                | both derive from the same `financialYearKey`                                                  |
-| Bin purge cannot drop protected rows                        | `purgeExpiredBin`                                                                                                                     | the entry and its evidence are re-locked and expiry is rechecked per row                      |
-| History counters cannot replay a version                    | `allocateRecordVersion`                                                                                                               | the counter is locked before the read, then updated in the same transaction                   |
-| Quality creates queue behind one row                        | `lockQualitySave`                                                                                                                     | insert-then-`for update` on `lock:master:quality`                                             |
-| Desktop state writes cannot interleave                      | `saveDesktopState`                                                                                                                    | one promise chain, `.tmp` then rename                                                         |
-| Android plugin work is single-flight per call               | `InstallerPlugin.claimOp`                                                                                                             | a `@Synchronized` slot, released on destroy                                                   |
-| Android token reads never block the UI thread               | `SecureTokenPlugin`                                                                                                                   | disk and crypto work stay off the main thread                                                 |
-| Client saves never queue two intents                        | `useOperationSave` (implicit: `busy` and `recovery`); eight class safe-save controllers (explicit `intent` slot)                      | a second `save()` returns while a save or recovery is live; other-user or orphan intents drop |
-| A stale bootstrap cannot win                                | `bootstrapGeneration`                                                                                                                 | every late answer compares its generation                                                     |
-| A sign-out cannot be reconciled back                        | `logoutFlight`                                                                                                                        | both generations move before the request leaves and again before `guest`                      |
-| A dead session is torn down by the session that sent it     | 401 handler keyed on `sessionGeneration`                                                                                              | `applySession` and `signOut` move that generation                                             |
-| Returned stock is releasable only while matched and QC-good | `applyOperationStock` returned check                                                                                                  | every save re-reads each returned batch the record still keeps                                |
-| Work-tab reconciliation moves the URL with the store        | `reconcile` returns the surviving href                                                                                                | the component replaces the route before the next paint                                        |
+| Property                                                | Where                                                                                                      | Why it holds                                                                                  |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Operation reference writes are serialized per user      | `executeStockOperation` inside `businessTransaction`                                                       | the caller holds the `users` row lock for the whole transaction                               |
+| Firm stock writes are serialized per firm               | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                |
+| Order edits serialize on the order                      | `lockedOrder`                                                                                              | revision compare-and-set under `for("update")`                                                |
+| TOTP replay is blocked                                  | `consumeOwnerTotp`                                                                                         | compare-and-set on `(encrypted_secret, last_counter)`                                         |
+| QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                  |
+| Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                  |
+| Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                      |
+| History counters cannot replay a version                | `allocateRecordVersion`                                                                                    | the counter is locked before the read, then updated in the same transaction                   |
+| Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                             |
+| Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                         |
+| Android plugin work is single-flight per call           | `InstallerPlugin.claimOp`                                                                                  | a `@Synchronized` slot, released on destroy                                                   |
+| Android token reads never block the UI thread           | `SecureTokenPlugin`                                                                                        | disk and crypto work stay off the main thread                                                 |
+| Client saves never queue two intents                    | `useOperationSave` (implicit: `busy` and `recovery`); class safe-save controllers (explicit `intent` slot) | a second `save()` returns while a save or recovery is live; other-user or orphan intents drop |
+| A stale bootstrap cannot win                            | `bootstrapGeneration`                                                                                      | every late answer compares its generation                                                     |
+| A sign-out cannot be reconciled back                    | `logoutFlight`                                                                                             | both generations move before the request leaves and again before `guest`                      |
+| A dead session is torn down by the session that sent it | 401 handler keyed on `sessionGeneration`                                                                   | `applySession` and `signOut` move that generation                                             |
+| Work-tab reconciliation moves the URL with the store    | `reconcile` returns the surviving href                                                                     | the component replaces the route before the next paint                                        |

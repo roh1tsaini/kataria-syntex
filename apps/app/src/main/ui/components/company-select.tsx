@@ -1,10 +1,5 @@
-import {
-  lazy,
-  Suspense,
-  useState,
-  type ReactElement,
-  type RefObject,
-} from "react";
+import { type ReactElement, type RefObject } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 
@@ -16,17 +11,6 @@ import {
   SelectItem,
 } from "@/ui/components/ui/select";
 import { blockWorkNavigation } from "@/ui/lib/save-guard";
-
-const loadThinCreateDialog = () =>
-  import("@/ui/components/ui/picker").then((m) => ({
-    default: m.ThinCreateDialog,
-  }));
-const ThinCreateDialog = lazy(loadThinCreateDialog);
-// The company form opens from the list's footer, so its chunk warms on the
-// hover or focus that precedes the tap.
-const prefetchThinCreateDialog = () => {
-  void loadThinCreateDialog().catch(() => {});
-};
 
 export type CompanyOption = { id: string; name: string };
 
@@ -45,7 +29,6 @@ export function CompanySelect({
   companyItems,
   activeId,
   onPick,
-  onAddCompany,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -58,76 +41,67 @@ export function CompanySelect({
   companyItems: readonly { value: string; label: string }[];
   activeId: string | null;
   onPick: (id: string) => void;
-  onAddCompany: (name: string) => Promise<void>;
 }) {
-  const [thinOpen, setThinOpen] = useState(false);
+  const navigate = useNavigate();
   return (
-    <>
-      <Select
-        items={[...companyItems]}
-        value={activeId}
-        open={open}
-        onOpenChange={onOpenChange}
-        triggerRef={triggerRef}
-        sheetTitle="Choose company"
-        sheetForceOverlay={drawer}
-        onValueChange={(next) => {
-          // Switching is fine with no unfinished work; a pending save or an
-          // open work page keeps the current company and its draft.
-          if (blockWorkNavigation()) return;
-          onOpenChange(false);
-          if (next) onPick(next);
-        }}
+    <Select
+      items={[...companyItems]}
+      value={activeId}
+      open={open}
+      onOpenChange={onOpenChange}
+      triggerRef={triggerRef}
+      sheetTitle="Choose company"
+      sheetForceOverlay={drawer}
+      onValueChange={(next) => {
+        // Switching is fine with no unfinished work; a pending save or an
+        // open work page keeps the current company and its draft.
+        if (blockWorkNavigation()) return;
+        onOpenChange(false);
+        if (next) onPick(next);
+      }}
+    >
+      <SelectPrimitive.Trigger render={trigger} />
+      <SelectContent
+        align={drawer ? "end" : "start"}
+        alignItemWithTrigger={false}
+        footer={
+          <div className="mt-1 border-t border-border pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              shape="control"
+              className={MENU_ADD_ROW_CLASS}
+              onClick={() => {
+                // A newly created company becomes the active one; keep
+                // unfinished work from losing its context with this switch.
+                if (blockWorkNavigation()) return;
+                onOpenChange(false);
+                if (drawer) {
+                  triggerRef?.current
+                    ?.closest(".shell-nav-drawer")
+                    ?.querySelector<HTMLButtonElement>(".shell-drawer-close")
+                    ?.click();
+                }
+                navigate("/masters?list=company&task=form&select=1");
+              }}
+            >
+              <Plus aria-hidden />
+              Add company
+            </Button>
+          </div>
+        }
       >
-        <SelectPrimitive.Trigger render={trigger} />
-        <SelectContent
-          align={drawer ? "end" : "start"}
-          alignItemWithTrigger={false}
-          footer={
-            <div className="mt-1 border-t border-border pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                shape="control"
-                className={MENU_ADD_ROW_CLASS}
-                onPointerEnter={prefetchThinCreateDialog}
-                onFocus={prefetchThinCreateDialog}
-                onClick={() => {
-                  // A newly created company becomes the active one; keep
-                  // unfinished work from losing its context with this switch.
-                  if (blockWorkNavigation()) return;
-                  onOpenChange(false);
-                  setThinOpen(true);
-                }}
-              >
-                <Plus aria-hidden />
-                Add company
-              </Button>
-            </div>
-          }
-        >
-          {companies.length === 0 && (
-            <p className="px-3 py-2 text-muted-foreground">
-              No company yet. Add one to start entering stock.
-            </p>
-          )}
-          {companies.map((company) => (
-            <SelectItem key={company.id} value={company.id}>
-              {company.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {thinOpen && (
-        <Suspense fallback={null}>
-          <ThinCreateDialog
-            open={thinOpen}
-            onOpenChange={setThinOpen}
-            title="Add company"
-            onSubmit={onAddCompany}
-          />
-        </Suspense>
-      )}
-    </>
+        {companies.length === 0 && (
+          <p className="px-3 py-2 text-muted-foreground">
+            No company yet. Add one to start entering stock.
+          </p>
+        )}
+        {companies.map((company) => (
+          <SelectItem key={company.id} value={company.id}>
+            {company.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

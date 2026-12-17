@@ -6,23 +6,18 @@ import {
   literal,
   number,
   object,
-  record,
   strictObject,
   string,
   enum as zEnum,
 } from "zod";
 import type { output as ZodOutput } from "zod";
-import { jobSendRecordSchema } from "./job-work";
 import { orderRecordSchema } from "./orders";
-import { rawEntrySchema } from "./raw-material";
-import { rawStockSummarySchema } from "./raw-stock";
-import { workerArrivalListItemSchema } from "./worker-arrival";
-import { workerSendBalanceRecordSchema } from "./worker-send-balance";
+import { challanRecordSchema, packingRecordSchema } from "./packing-challan";
 
 export const OVERVIEW_INITIAL_BATCH = 20;
 export const OVERVIEW_LANE_BATCH = 50;
 
-export const overviewLaneSchema = zEnum(["orders", "stock", "job", "returns"]);
+export const overviewLaneSchema = zEnum(["orders", "packing", "challans"]);
 export type OverviewLane = ZodOutput<typeof overviewLaneSchema>;
 
 const idSchema = string().trim().min(1).max(36);
@@ -44,23 +39,14 @@ export const overviewCursorSchema = discriminatedUnion("lane", [
   }),
   strictObject({
     scope: string().length(43),
-    lane: literal("stock"),
+    lane: literal("packing"),
     date: iso.date(),
-    createdAt: string().min(1).max(30),
     id: idSchema,
     edge: zEnum(["next", "prev"]).optional(),
   }),
   strictObject({
     scope: string().length(43),
-    lane: literal("job"),
-    date: iso.date(),
-    createdAt: string().min(1).max(30),
-    id: idSchema,
-    edge: zEnum(["next", "prev"]).optional(),
-  }),
-  strictObject({
-    scope: string().length(43),
-    lane: literal("returns"),
+    lane: literal("challans"),
     date: iso.date(),
     id: idSchema,
     edge: zEnum(["next", "prev"]).optional(),
@@ -68,20 +54,13 @@ export const overviewCursorSchema = discriminatedUnion("lane", [
 ]);
 export type OverviewCursor = ZodOutput<typeof overviewCursorSchema>;
 
-export const overviewRawSummarySchema = strictObject({
-  total: number().int().nonnegative(),
-  actionable: number().int().nonnegative(),
-  knownKg: number().nonnegative(),
-  unweighedCount: number().int().nonnegative(),
-  supplierCount: number().int().nonnegative(),
-});
-
 export const overviewSummarySchema = strictObject({
-  raw: overviewRawSummarySchema.nullable(),
   ordersCount: number().int().nonnegative().nullable(),
-  jobCount: number().int().nonnegative().nullable(),
-  returnsCount: number().int().nonnegative().nullable(),
-  missingBalances: number().int().nonnegative(),
+  packingCount: number().int().nonnegative().nullable(),
+  packingBoxesCount: number().int().nonnegative().nullable(),
+  packingNetKg: number().nonnegative().nullable(),
+  challansCount: number().int().nonnegative().nullable(),
+  challansNetKg: number().nonnegative().nullable(),
 });
 
 export const overviewOrdersSliceSchema = strictObject({
@@ -89,21 +68,13 @@ export const overviewOrdersSliceSchema = strictObject({
   nextCursor: overviewCursorSchema.nullable(),
   prevCursor: overviewCursorSchema.nullable(),
 });
-export const overviewRawSliceSchema = strictObject({
-  entries: array(rawEntrySchema),
-  stock: record(string(), rawStockSummarySchema),
+export const overviewPackingSliceSchema = strictObject({
+  records: array(packingRecordSchema),
   nextCursor: overviewCursorSchema.nullable(),
   prevCursor: overviewCursorSchema.nullable(),
 });
-export const overviewJobSliceSchema = strictObject({
-  sends: array(jobSendRecordSchema),
-  balances: record(string(), workerSendBalanceRecordSchema),
-  nextCursor: overviewCursorSchema.nullable(),
-  prevCursor: overviewCursorSchema.nullable(),
-});
-export const overviewReturnsSliceSchema = strictObject({
-  arrivals: array(workerArrivalListItemSchema),
-  workerNames: record(string(), string()),
+export const overviewChallansSliceSchema = strictObject({
+  records: array(challanRecordSchema),
   nextCursor: overviewCursorSchema.nullable(),
   prevCursor: overviewCursorSchema.nullable(),
 });
@@ -111,14 +82,13 @@ export const overviewReturnsSliceSchema = strictObject({
 export const overviewResponseSchema = strictObject({
   allowed: strictObject({
     orders: boolean(),
-    raw: boolean(),
-    job: boolean(),
+    packing: boolean(),
+    challans: boolean(),
   }),
   summary: overviewSummarySchema,
   orders: overviewOrdersSliceSchema.nullable(),
-  raw: overviewRawSliceSchema.nullable(),
-  job: overviewJobSliceSchema.nullable(),
-  returns: overviewReturnsSliceSchema.nullable(),
+  packing: overviewPackingSliceSchema.nullable(),
+  challans: overviewChallansSliceSchema.nullable(),
 });
 export type OverviewResponse = ZodOutput<typeof overviewResponseSchema>;
 
@@ -126,8 +96,7 @@ export const overviewLanePageSchema = strictObject({
   lane: overviewLaneSchema,
   count: number().int().nonnegative(),
   orders: overviewOrdersSliceSchema.optional(),
-  raw: overviewRawSliceSchema.optional(),
-  job: overviewJobSliceSchema.optional(),
-  returns: overviewReturnsSliceSchema.optional(),
+  packing: overviewPackingSliceSchema.optional(),
+  challans: overviewChallansSliceSchema.optional(),
 });
 export type OverviewLanePage = ZodOutput<typeof overviewLanePageSchema>;

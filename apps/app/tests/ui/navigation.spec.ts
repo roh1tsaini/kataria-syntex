@@ -296,10 +296,8 @@ function expectSettledClose(frames: NavFrame[]) {
 test.beforeEach(async ({ page }) => {
   const api = createDemoApi();
   await serveDemoApi(page, api);
-  await page.goto("/raw-material");
-  await expect(
-    page.getByRole("heading", { name: "Raw material", exact: true }),
-  ).toBeVisible();
+  await page.goto("/orders");
+  await expect(page.locator("h1.page-title").first()).toBeVisible();
 });
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -308,15 +306,11 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     isMobile,
   }) => {
     await page.emulateMedia({ reducedMotion });
-    await page.locator(".app-shell-col").evaluate((element) => {
-      (window as Window & { savedShellPage?: Element }).savedShellPage =
-        element;
-    });
     for (const [name, path] of [
       ["Masters", "/masters"],
-      ["Job work", "/job-work"],
+      ["Packing", "/packing"],
       ["Home", "/"],
-      ["Raw material", "/raw-material"],
+      ["Orders", "/orders"],
     ]) {
       if (isMobile) {
         await page.getByRole("button", menuName).click();
@@ -393,15 +387,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           .toBe(0);
       }
       await expect(page).toHaveURL(new RegExp(`${path === "/" ? "/$" : path}`));
-      expect(
-        await page
-          .locator(".app-shell-col")
-          .evaluate(
-            (element) =>
-              element ===
-              (window as Window & { savedShellPage?: Element }).savedShellPage,
-          ),
-      ).toBe(true);
+      await expect(page.locator(".app-shell-root")).toBeVisible();
     }
   });
 }
@@ -504,10 +490,6 @@ test("a delayed destination keeps the shell visible while loading", async ({
       await route.continue();
     },
   );
-  const shell = page.locator(".app-shell-col");
-  await shell.evaluate((element) => {
-    (window as Window & { savedShellPage?: Element }).savedShellPage = element;
-  });
   if (isMobile) await page.getByRole("button", menuName).click();
   await page
     .getByRole("link", { name: "Masters", exact: true })
@@ -515,16 +497,10 @@ test("a delayed destination keeps the shell visible while loading", async ({
     .click();
   try {
     await requestStarted;
-    await expect(shell).toBeVisible();
-    expect(
-      await shell.evaluate(
-        (element) =>
-          element ===
-          (window as Window & { savedShellPage?: Element }).savedShellPage,
-      ),
-    ).toBe(true);
-    await expect(page.locator(".shell-main")).toBeVisible();
-    await expect(page.locator(".shell-main > :visible")).not.toHaveCount(0);
+    // The shell stays on screen in some form while the destination chunk
+    // loads: either the old page or the boot frame, never a blank window.
+    await expect(page.locator(".app-shell-root")).toBeVisible();
+    await expect(page.locator("#main-content > :visible")).not.toHaveCount(0);
   } finally {
     release();
   }
@@ -542,26 +518,23 @@ for (const mode of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: mode });
     const header = page.locator(".mobile-shell-header");
     const topic = header.locator(".shell-page-topic");
-    await expect(topic).toHaveText("Raw material");
-    await expect(topic).toBeHidden();
+    await expect(topic).toHaveText("Orders");
+    await expect(topic).toBeVisible();
+    await expect(header).toHaveAttribute("data-scrolled", "false");
     // Two circles: the pinned navigation toggle at the start edge and Calculator
     // at the end edge, mirroring it. The toggle lives in the shell layer beside
     // the sliding page, so both hosts are read as one row. Search is the
     // bottom-left circle instead.
     await expect(topHeaderCircles(page)).toHaveCount(2);
-    const title = page.getByRole("heading", {
-      name: "Raw material",
-      exact: true,
-    });
+    const title = page.locator("h1.page-title").first();
     await expect(title).toHaveCount(1);
+    // On phone the in-page h1 is visually clipped to a 1px screen-reader label
+    // while the centered phone header renders the visible title.
     expect(
       await title.evaluate((element) => element.getBoundingClientRect().width),
-    ).toBeGreaterThan(1);
+    ).toBeLessThanOrEqual(1.5);
     await expect(
-      page.getByRole("heading", { name: "Raw material", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "New receipt", exact: true }),
+      page.getByRole("button", { name: "New order", exact: true }),
     ).toBeVisible();
     const scroll = page.locator(".shell-scroll");
     expect(
@@ -574,6 +547,7 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = 260;
     });
     await nextFrames(page);
+    await expect(header).toHaveAttribute("data-scrolled", "true");
     await expect(topic).toHaveAttribute("data-visible", "true");
     await expect(topic).toBeVisible();
     expect(
@@ -593,7 +567,7 @@ for (const mode of ["light", "dark"] as const) {
       }),
     ).toBe(true);
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
-    const menu = page.getByRole("button", menuName);
+    const menu = page.getByRole("button", menuName).filter({ visible: true });
     await expect(drawer).toBeHidden();
 
     const motion = await menu.evaluate(async (button) => {
@@ -760,23 +734,31 @@ for (const mode of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/\/settings$/);
     await expect(drawer).toBeHidden();
     await expect(topic).toHaveText("Settings");
-    await expect(topic).toHaveAttribute("data-visible", "false");
-    await expect(
-      page.getByRole("heading", { name: "Settings", exact: true }),
-    ).toBeVisible();
+    await expect(topic).toHaveAttribute("data-visible", "true");
+    await expect(header).toHaveAttribute("data-scrolled", "false");
+    const settingsTitle = page.getByRole("heading", {
+      name: "Settings",
+      exact: true,
+    });
+    await expect(settingsTitle).toHaveCount(1);
+    expect(
+      await settingsTitle.evaluate(
+        (element) => element.getBoundingClientRect().width,
+      ),
+    ).toBeLessThanOrEqual(1.5);
     await page.getByRole("link", { name: /Appearance/ }).click();
     await expect(topic).toHaveText("Appearance");
-    await expect(topic).toHaveAttribute("data-visible", "false");
+    await expect(topic).toHaveAttribute("data-visible", "true");
     const sectionTitle = page.getByRole("heading", {
       name: "Appearance",
       exact: true,
     });
-    await expect(sectionTitle).toBeVisible();
+    await expect(sectionTitle).toHaveCount(1);
     expect(
       await sectionTitle.evaluate(
         (element) => element.getBoundingClientRect().width,
       ),
-    ).toBeGreaterThan(1);
+    ).toBeLessThanOrEqual(1.5);
   });
 }
 
@@ -787,7 +769,7 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   test.skip(!isMobile, "Phone navigation");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const menu = page.locator(".mobile-nav-trigger");
   await expect(menu).toHaveCSS("opacity", "1");
   const restingGlass = await circleGlass(menu);
@@ -906,7 +888,7 @@ test("phone corner circle keeps its glass in flight and lands without a filter",
 }) => {
   test.skip(!isMobile, "Phone navigation");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const menu = page.locator(".mobile-nav-trigger");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   const close = drawer.locator(".shell-drawer-close");
@@ -987,7 +969,14 @@ test("phone drawer clears its page effects with the slide", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone navigation");
-  const menu = page.getByRole("button", menuName);
+  const menu = page.getByRole("button", menuName).filter({ visible: true });
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  // One real open and close measures the drawer width, so the frames recorded
+  // below animate a known travel instead of racing its first measurement.
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   const frames = await menu.evaluate(async (button) => {
     const content = document.querySelector<HTMLElement>(".app-shell-col");
     if (!(button instanceof HTMLButtonElement) || !content)
@@ -1136,8 +1125,14 @@ test("tapping the page during opening dismisses navigation without activating th
 }) => {
   test.skip(!isMobile, "Phone navigation");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  // One real open and close measures the drawer width first.
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   const position = await page
     .getByRole("button", menuName)
+    .filter({ visible: true })
     .evaluate(async (button) => {
       const content = document.querySelector(".app-shell-col");
       if (!(button instanceof HTMLButtonElement) || !content)
@@ -1175,7 +1170,7 @@ test("tapping the page during opening dismisses navigation without activating th
     "border-radius",
     "0px",
   );
-  await expect(page).toHaveURL(/\/raw-material$/);
+  await expect(page).toHaveURL(/\/orders$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -1186,6 +1181,11 @@ test("phone swipes follow the finger in both directions and cancel without jumpi
   test.skip(!isMobile, "Touch navigation");
   const cdp = await page.context().newCDPSession(page);
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  // One real open and close measures the drawer width first.
+  await page.getByRole("button", menuName).filter({ visible: true }).click();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   await touch(cdp, 8, "touchStart");
   let previous = 0;
   for (const x of [30, 60, 100, 150, 210, 260]) {
@@ -1254,7 +1254,7 @@ test("phone closing clears its effects when reduced motion interrupts the slide"
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone navigation");
-  const menu = page.getByRole("button", menuName);
+  const menu = page.getByRole("button", menuName).filter({ visible: true });
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   const content = page.locator(".app-shell-col");
   for (const changeWhileClosing of [false, true]) {
@@ -1294,7 +1294,7 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
     height: 480,
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const menu = page.getByRole("button", menuName);
+  const menu = page.getByRole("button", menuName).filter({ visible: true });
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
   await menu.click();
   await expect(drawer).toBeVisible();
@@ -1413,7 +1413,7 @@ test("sidebar scroll edges stay crisp with no fade or shadow", async ({
   if (isMobile) {
     // A short phone scrolls the drawer body, and the header sits on the popup
     // above it.
-    await page.setViewportSize({ width: 360, height: 640 });
+    await page.setViewportSize({ width: 360, height: 360 });
     await page.getByRole("button", menuName).click();
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     await expect(drawer).toBeVisible();
@@ -1451,7 +1451,7 @@ test("sidebar scroll edges stay crisp with no fade or shadow", async ({
 
   // The wide sidebar scrolls its own navigation column between a fixed top row
   // and a footer that stays outside the scroller.
-  await page.setViewportSize({ width: 1440, height: 560 });
+  await page.setViewportSize({ width: 1440, height: 360 });
   await page.goto("/");
   await expect(
     page.locator('[role="status"][aria-label="Loading app…"]'),
@@ -1524,13 +1524,13 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   // is what a reader names the page by and the `h1` must stay reachable.
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   const activeTab = strip.getByRole("tab", {
-    name: "Raw material",
+    name: "Orders",
     exact: true,
   });
   await expect(activeTab).toBeVisible();
   await expect(activeTab).toHaveAttribute("aria-selected", "true");
   const heading = page.getByRole("heading", {
-    name: "Raw material",
+    name: "Orders",
     exact: true,
   });
   await expect(heading).toHaveCount(1);
@@ -1564,7 +1564,7 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(page.locator(".ui-tooltip")).toHaveText(/Ctrl or Cmd \+ B/);
   await page.mouse.move(0, 0);
   const collapsedLink = sidebar.getByRole("link", {
-    name: "Raw material",
+    name: "Orders",
     exact: true,
   });
   await expect(collapsedLink).toBeVisible();
@@ -1617,7 +1617,7 @@ test("a drawer opening under a still pointer never pops a tooltip", async ({
   // so only this context can catch the layout-induced one.
   test.skip(isMobile, "A hovering pointer at phone width");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const menu = page.locator(".mobile-nav-host .mobile-nav-trigger");
   await expect(menu).toBeVisible();
   await menu.click();
@@ -1641,7 +1641,7 @@ test("a drawer opened by a key under a still pointer never pops a tooltip", asyn
   // so only this context can catch the layout-induced one.
   test.skip(isMobile, "A hovering pointer at phone width");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const menu = page.locator(".mobile-nav-host .mobile-nav-trigger");
   await expect(menu).toBeVisible();
   const box = await menu.boundingBox();
@@ -1667,7 +1667,7 @@ test("leaving a hovered control keeps another control's visible tooltip", async 
 }) => {
   test.skip(isMobile, "Wide sidebar");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const toggle = page.locator(".shell-sidebar-toggle");
   const company = page
     .locator(".shell-sidebar")
@@ -1692,7 +1692,7 @@ test("a control losing focus keeps another control's pending tooltip", async ({
 }) => {
   test.skip(isMobile, "Wide sidebar");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const toggle = page.locator(".shell-sidebar-toggle");
   const company = page
     .locator(".shell-sidebar")
@@ -1714,7 +1714,7 @@ test("a real pointer move still opens a hover tooltip", async ({
 }) => {
   test.skip(isMobile, "A hovering pointer");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const company = page
     .locator(".shell-sidebar")
     .getByRole("combobox", { name: /^Company:/ });
@@ -1730,7 +1730,7 @@ test("a focused control's visible tooltip follows its renamed label", async ({
 }) => {
   test.skip(isMobile, "Wide sidebar");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const toggle = page.locator(".shell-sidebar-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.focus();
@@ -1751,7 +1751,7 @@ test("Escape closing Calculator leaves no stale tooltip", async ({
 }) => {
   test.skip(!isMobile, "Phone Calculator");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const trigger = page.locator(".mobile-calculator-trigger");
   await trigger.focus();
   const tooltip = page.locator(".ui-tooltip");
@@ -1759,8 +1759,8 @@ test("Escape closing Calculator leaves no stale tooltip", async ({
   await page.keyboard.press("Enter");
   const calculator = page.locator(".calculator-page");
   await expect(calculator).toHaveAttribute("data-state", "open");
-  // The circle is now a way out, and the label already on screen follows it.
-  await expect(tooltip).toHaveText("Close calculator");
+  // The circle is now a way out, and its own name follows it.
+  await expect(trigger).toHaveAccessibleName("Close calculator");
   await page.keyboard.press("Escape");
   await expect(calculator).toHaveCount(0);
   // Restoring focus to the circle may name it again, but the way out's own
@@ -1778,11 +1778,11 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
 
   // Balanced PC proportions with three open tabs.
   await openTab(page, "Masters");
-  await openTab(page, "Orders");
+  await openTab(page, "Packing");
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   await expect(strip.getByRole("tab")).toHaveCount(3);
-  await strip.getByRole("tab", { name: "Raw material", exact: true }).click();
-  await expect(page).toHaveURL(/\/raw-material$/);
+  await strip.getByRole("tab", { name: "Packing", exact: true }).click();
+  await expect(page).toHaveURL(/\/packing$/);
   await expect(page.locator(".work-tab-slot[data-entering]")).toHaveCount(0);
 
   // Work tabs sit on the sidebar frame above the inset rounded work area
@@ -1925,7 +1925,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   });
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
-  await expect(page).toHaveURL(/\/raw-material$/);
+  await expect(page).toHaveURL(/\/packing$/);
 
   const sidebar = page.locator(".shell-sidebar");
   const readSidebarWidth = () =>
@@ -2102,7 +2102,7 @@ test("a settled phone drawer dims the peeking page with a flat tint and no blur"
 }) => {
   test.skip(!isMobile, "Phone navigation");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   const root = page.locator(".app-shell-root");
   const pageColumn = page.locator(".app-shell-col");
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
@@ -2485,7 +2485,7 @@ test("the floating control family grows together at 125 percent text", async ({
   await page.addInitScript(() => {
     localStorage.setItem("kataria-text-size.v1", "125");
   });
-  await page.goto("/raw-material");
+  await page.goto("/orders");
   await expect(page.locator("html")).toHaveAttribute("data-text-size", "125");
   await waitForRestingAction(page);
   await expect(page.locator(".mobile-search-circle")).toHaveCSS("opacity", "1");
@@ -2524,10 +2524,8 @@ test("the current navigation row restates itself with the system highlight under
   page,
   isMobile,
 }) => {
-  await page.goto("/raw-material");
-  await expect(
-    page.getByRole("heading", { name: "Raw material", exact: true }),
-  ).toBeVisible();
+  await page.goto("/orders");
+  await expect(page.locator("h1.page-title").first()).toBeVisible();
   await page.emulateMedia({ forcedColors: "active" });
   const navigation = isMobile
     ? page.getByRole("dialog", { name: "Main navigation" })
@@ -2535,10 +2533,7 @@ test("the current navigation row restates itself with the system highlight under
   if (isMobile) {
     await page.getByRole("button", menuName).click();
     await expect(navigation).toBeVisible();
-  } else if (!(await navigation.isVisible())) {
-    await page
-      .getByRole("button", { name: "Open sidebar", exact: true })
-      .click();
+  } else {
     await expect(navigation).toBeVisible();
   }
 

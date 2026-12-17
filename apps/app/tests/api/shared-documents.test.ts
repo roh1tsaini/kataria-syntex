@@ -10,7 +10,7 @@ import { SHARED_DOCS_ORIGIN } from "@kataria-syntex/shared";
 
 type Row = Record<string, string | number | null>;
 
-const sendId = "11111111-1111-4111-8111-111111111111";
+const challanId = "11111111-1111-4111-8111-111111111111";
 const headers = {
   Authorization: `Bearer ${"A".repeat(43)}`,
   "X-App-Version": APP_VERSION,
@@ -19,8 +19,8 @@ const env = {
   DATABASE_URL: "mysql://test:test@database.example.invalid/test",
 } as Env;
 
-/** Stateless TiDB stub: authority, the send, and one optional active link. */
-function installDb(options: { send: boolean; activeCode?: string }) {
+/** Stateless TiDB stub: authority, the challan, and one optional active link. */
+function installDb(options: { challan: boolean; activeCode?: string }) {
   const now = new Date();
   const rows: Record<string, Row> = {
     users: {
@@ -47,7 +47,7 @@ function installDb(options: { send: boolean; activeCode?: string }) {
       expires_at: new Date(now.getTime() + 86_400_000).toISOString(),
     },
     work_roles: fixtureWorkRoleRow,
-    job_sends: { id: sendId, company_id: "company" },
+    operation_records: { id: challanId, company_id: "company" },
     shared_document_links: { code: options.activeCode ?? null },
   };
   const queries: string[] = [];
@@ -72,8 +72,8 @@ function installDb(options: { send: boolean; activeCode?: string }) {
         };
       });
     const visible =
-      from === "job_sends"
-        ? options.send
+      from === "operation_records"
+        ? options.challan
         : from === "shared_document_links"
           ? options.activeCode !== undefined
           : true;
@@ -109,7 +109,7 @@ afterEach(() => mock.restore());
 test("share-link routes require a session", async () => {
   const transport = spyOn(globalThis, "fetch");
   const result = await app.request(
-    `/api/job-work/sends/${sendId}/share-link`,
+    `/api/challans/${challanId}/share-link`,
     { method: "POST", headers: { "X-App-Version": APP_VERSION } },
     env,
   );
@@ -118,10 +118,10 @@ test("share-link routes require a session", async () => {
   expect(transport).not.toHaveBeenCalled();
 });
 
-test("a malformed send id is refused before any business SQL", async () => {
-  const queries = installDb({ send: true });
+test("a malformed challan id is refused before any business SQL", async () => {
+  const queries = installDb({ challan: true });
   const result = await app.request(
-    "/api/job-work/sends/not-a-send/share-link",
+    `/api/challans/${"x".repeat(37)}/share-link`,
     { method: "POST", headers },
     env,
   );
@@ -131,10 +131,10 @@ test("a malformed send id is refused before any business SQL", async () => {
   expect(queries.filter((query) => /^BEGIN$/.test(query))).toEqual([]);
 });
 
-test("an unknown send answers not_found and makes no link", async () => {
-  const queries = installDb({ send: false });
+test("an unknown challan answers not_found and makes no link", async () => {
+  const queries = installDb({ challan: false });
   const result = await app.request(
-    `/api/job-work/sends/${sendId}/share-link`,
+    `/api/challans/${challanId}/share-link`,
     { method: "POST", headers },
     env,
   );
@@ -144,9 +144,9 @@ test("an unknown send answers not_found and makes no link", async () => {
 });
 
 test("a new link comes back as the document URL and is stored once", async () => {
-  const queries = installDb({ send: true });
+  const queries = installDb({ challan: true });
   const result = await app.request(
-    `/api/job-work/sends/${sendId}/share-link`,
+    `/api/challans/${challanId}/share-link`,
     { method: "POST", headers },
     env,
   );
@@ -161,16 +161,16 @@ test("a new link comes back as the document URL and is stored once", async () =>
   );
   expect(inserted).toHaveLength(1);
   expect(inserted[0]).toContain(`'${code}'`);
-  expect(inserted[0]).toContain(`'${sendId}'`);
+  expect(inserted[0]).toContain(`'${challanId}'`);
   expect(inserted[0]).toContain("'company'");
   expect(inserted[0]).toContain("'staff'");
 });
 
 test("the existing active link is reused instead of stored again", async () => {
   const code = "Z".repeat(43);
-  const queries = installDb({ send: true, activeCode: code });
+  const queries = installDb({ challan: true, activeCode: code });
   const result = await app.request(
-    `/api/job-work/sends/${sendId}/share-link`,
+    `/api/challans/${challanId}/share-link`,
     { method: "POST", headers },
     env,
   );
@@ -182,9 +182,9 @@ test("the existing active link is reused instead of stored again", async () => {
 });
 
 test("turning the link off revokes the active row", async () => {
-  const queries = installDb({ send: true, activeCode: "Y".repeat(43) });
+  const queries = installDb({ challan: true, activeCode: "Y".repeat(43) });
   const result = await app.request(
-    `/api/job-work/sends/${sendId}/share-link`,
+    `/api/challans/${challanId}/share-link`,
     { method: "DELETE", headers },
     env,
   );
@@ -195,13 +195,13 @@ test("turning the link off revokes the active row", async () => {
   );
   expect(updates).toHaveLength(1);
   expect(updates[0]).toContain("`revoked_at` is null");
-  expect(updates[0]).toContain("'staff'");
+  expect(updates[0]).toContain("`revoked_by`");
 });
 
-test("turning off the link of an unknown send answers not_found", async () => {
-  const queries = installDb({ send: false });
+test("turning off the link of an unknown challan answers not_found", async () => {
+  const queries = installDb({ challan: false });
   const result = await app.request(
-    `/api/job-work/sends/${sendId}/share-link`,
+    `/api/challans/${challanId}/share-link`,
     { method: "DELETE", headers },
     env,
   );
