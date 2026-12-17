@@ -19,7 +19,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** Rohit asked to remove extra complexity and make the app easier to use without waiting for answers.
   - **Undo:** each individual simplification is listed separately below.
 - **Decision:** when one model hits its usage limit, its unfinished work moves to the fallback model at the highest thinking level and is checked by the next review pass instead of pausing.
-  - **Current status:** active under [AI models](AI-MODELS.md), where work moves to the fallback model at the highest thinking level when the primary model fails, is unavailable, or hits its usage limit; if both models fail or hit their limits, work pauses and Rohit is asked.
+  - **Current status:** reversed by Rohit. [AI models](AI-MODELS.md) now lists one model, Mistral 5 Flash, with no fallback; if it fails, is unavailable, or hits its usage limit, work pauses and Rohit is asked.
   - **Why:** Rohit asked for uninterrupted progress without stopping to ask about model switches.
   - **Undo:** pause work whenever a model hits its limit.
 

@@ -14,17 +14,16 @@ The main conversation agent is the coordinator: the guiding model Rohit talks wi
 
 ## Model roster
 
-| Role                                                                                                                                                                     | Model                         | Model ID                                    | Provider instance                        | Thinking                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | ------------------------------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| All sub-agent work: finding and reading code/docs, solving, editing code/docs/tests, running builds/tests/checks/scripts/git, visual inspection, audits and final checks | DeepSeek V4.1 Flash 1214 Free | `runcomputer/deepseek-v4.1-flash-1214-free` | OpenCode (`opencode`, `opencode` driver) | `variant: max` ([Thinking levels](#thinking-levels)) |
-| Fallback for all sub-agent work when the primary model fails, is unavailable, or hits its usage limit                                                                    | SubQ Savant 1.4 Free          | `opencode/subq-savant-1.4-free`             | OpenCode (`opencode`, `opencode` driver) | `variant: max` ([Thinking levels](#thinking-levels)) |
+| Role                                                                                                                                                                     | Model                     | Model ID            | Provider instance                   | Thinking                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ------------------- | ----------------------------------- | -------------------------------------------------- |
+| All sub-agent work: finding and reading code/docs, solving, editing code/docs/tests, running builds/tests/checks/scripts/git, visual inspection, audits and final checks | Mistral 5 Flash (Preview) | `mistral-5-0-flash` | Built-in Mistral provider (harness) | Max thinking ([Thinking levels](#thinking-levels)) |
 
-Sub-agents use DeepSeek V4.1 Flash 1214 Free first, and fall back to SubQ Savant 1.4 Free only when the primary model fails, is unavailable, or hits its usage limit. Any other model, provider or account is out of scope without Rohit's approval. If both models fail or hit their limits, stop and ask Rohit.
+Sub-agents use Mistral 5 Flash for all work. Any other model, provider or account is out of scope without Rohit's approval. If the model fails, is unavailable, or hits its usage limit, stop and ask Rohit.
 
 ## Work flow
 
 1. **The coordinator plans, decides and briefs.** The coordinator uses sub-agent discovery reports (when repo context is needed) to make decisions, advise Rohit, divide the work into small independent tasks, and write self-contained briefs for parallel sub-agents.
-2. **Sub-agents execute in parallel.** Multiple roster sub-agents (primary model first, fallback if it fails) handle all hands-on work in parallel: finding and reading files, solving problems, editing code, docs and tests, applying fixes, inspecting UI, running builds, tests, checks and scripts, and doing git operations.
+2. **Sub-agents execute in parallel.** Multiple roster sub-agents handle all hands-on work in parallel: finding and reading files, solving problems, editing code, docs and tests, applying fixes, inspecting UI, running builds, tests, checks and scripts, and doing git operations.
 3. **Separate auditing sub-agents check it.** Fresh roster sub-agents that did not write the change inspect the diff, code, tests and behavior for bugs, edge cases, regressions and drift from the spec or brief. The coordinator reviews the audit reports and sends real defects back to implementation sub-agents to fix.
 4. **A separate final-check sub-agent signs it off** when the next section says so. A fresh roster sub-agent that neither wrote nor audited the change checks the finished code, UI, screenshots and interaction states. The coordinator reviews the report and sends real issues back to implementation sub-agents to fix.
 
@@ -50,7 +49,7 @@ When a task sits near the line, treat it as small.
 
 ## Thinking levels
 
-- Set `variant` to `max` whenever live capabilities expose it for `runcomputer/deepseek-v4.1-flash-1214-free` and `opencode/subq-savant-1.4-free`.
+- Set thinking to `max` whenever live capabilities expose it for `mistral-5-0-flash`. The option name depends on the driver: `variant` on OpenCode, `thinking` in the harness config.
 - If the thinking or `variant` option is exposed without `max`, stop and ask Rohit instead of picking a lower level.
 - Omit the option when live capabilities expose none; never guess or pass an unsupported value.
 - Never lower thinking level to save time. Split the work into smaller tasks instead.
@@ -60,8 +59,7 @@ When a task sits near the line, treat it as small.
 When a sub-agent hits a transient error, resume its thread up to three times if the harness supports resuming; otherwise start a fresh sub-agent. A fresh sub-agent starts from nothing, so the briefing and reasoning get paid for twice.
 
 - If the sub-agent stays stuck, start a fresh sub-agent with the findings so far, and say why.
-- If the primary model (`runcomputer/deepseek-v4.1-flash-1214-free`) fails, is unavailable, or hits its usage limit, move that task to the fallback model (`opencode/subq-savant-1.4-free`) at `variant: max` and report the switch to Rohit.
-- If both the primary and fallback models fail or hit quota, stop and ask Rohit.
+- If `mistral-5-0-flash` fails, is unavailable, or hits its usage limit, stop and ask Rohit.
 - Always use a fresh sub-agent for a separate audit or final-check pass.
 
 ## Vision
@@ -84,9 +82,8 @@ Sub-agents inspect screenshots, mockups and rendered UI states and report concre
 
 ## Guardrails
 
-- Check live capabilities before the first delegation so `runcomputer/deepseek-v4.1-flash-1214-free` (and fallback `opencode/subq-savant-1.4-free`) is on an enabled provider, and apply [Thinking levels](#thinking-levels).
-- Never assign execution to any model outside this roster without Rohit's approval. If both primary and fallback models are unavailable, stop and ask Rohit.
-- Never switch models silently. Report any fallback switch to Rohit.
+- Check live capabilities before the first delegation so `mistral-5-0-flash` is on an enabled provider, and apply [Thinking levels](#thinking-levels).
+- Never assign execution to any model outside this roster without Rohit's approval, and never switch models silently. If the roster model is unavailable, stop and ask Rohit.
 - Keep decision ownership with the coordinator and execution with sub-agents: the coordinator decides, plans and writes clear prompts, while sub-agents do all the finding, solving, editing, testing, seeing and checking.
 - Once work qualifies for the final check, never drop it; say it is outstanding.
 - Newest user instruction wins.
