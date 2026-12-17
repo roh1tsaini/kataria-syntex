@@ -25,6 +25,7 @@ const API_CODES = [
   "operation_revision_changed",
   "operation_challan_reason_required",
   "operation_recipe_limit",
+  "operation_job_work_unavailable",
   "operation_conflict",
   "operation_expired",
   "master_name_taken",

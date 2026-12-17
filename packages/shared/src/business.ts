@@ -45,7 +45,13 @@ export type Quality = {
 export type HistoryKind = "create" | "edit" | "delete" | "restore";
 
 export type RecycleItem = {
-  entity: "order" | "packing" | "challan" | "color_recipe";
+  entity:
+    | "order"
+    | "packing"
+    | "challan"
+    | "color_recipe"
+    | "job_work_send"
+    | "job_work_receive";
   id: string;
   title: string;
   description: string;

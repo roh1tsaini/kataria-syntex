@@ -40,6 +40,7 @@ const permissionNames = {
   "packing.manage": "Manage packing",
   "challans.manage": "Manage challans",
   "history.restore": "Restore history",
+  "job_work.manage": "Send and receive job work",
 } as const;
 export function botRoleDescription(role: WorkRole): string {
   return role.allWorkPermissions

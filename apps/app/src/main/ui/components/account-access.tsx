@@ -33,7 +33,7 @@ export function AccountAccess() {
         <div className="flex flex-wrap gap-3">
           <Button
             variant="outline"
-            render={<Link to="/devices" />}
+            render={<Link to="/settings?section=devices" />}
             nativeButton={false}
           >
             Devices

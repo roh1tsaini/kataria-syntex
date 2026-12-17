@@ -120,7 +120,9 @@ test("search shows categories and quick actions", async ({
     "All",
     "Orders",
     "Packing",
+    "Job work",
     "Challans",
+    "Match & Analysis",
     "Color recipes",
     "Masters",
     "Settings",
@@ -132,6 +134,41 @@ test("search shows categories and quick actions", async ({
   await expect(page.getByRole("option", { name: /^Home/ })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Search" }).fill("Text size");
   await expect(page.getByRole("option", { name: /Text size/ })).toBeVisible();
+});
+
+test("job work search offers its quick actions and finds sent and received records", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/orders");
+  await openWholeAppSearch(page, isMobile);
+  const chip = page.getByRole("button", { name: "Job work", exact: true });
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // The chip's own quick actions come before anything is typed.
+  await expect(
+    page.getByRole("option", { name: /New job work send/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: /Receive from job worker/ }),
+  ).toBeVisible();
+  // A sent record is a job_work hit from the server, not only a catalog row.
+  const input = page.getByRole("combobox", { name: "Search" });
+  await input.fill("JW1-1");
+  const send = page.getByRole("option", { name: /JW1-1/ });
+  await expect(send).toBeVisible();
+  await expect(send).toContainText("Surat Dye Works");
+  // The receive series is searchable under the same chip.
+  await input.fill("JWR-1");
+  await expect(page.getByRole("option", { name: /JWR-1/ })).toBeVisible();
+  // Match & Analysis keeps the analysis chip's own quick action.
+  await input.fill("");
+  await page
+    .getByRole("button", { name: "Match & Analysis", exact: true })
+    .click();
+  await expect(
+    page.getByRole("option", { name: /Open Match & Analysis/ }),
+  ).toBeVisible();
 });
 
 async function seedPackingRecord(
@@ -244,7 +281,7 @@ test("phone search morphs from the bottom-left circle and fits 390px and 320px",
   test.skip(!isMobile, "Phone controls only");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/devices");
+    await page.goto("/recycle-bin");
     // The boot frame paints a disabled placeholder with the circle's class
     // until the loaded shell takes over, and a box read across that handoff
     // resolves the placeholder and comes back empty. Only the live circle is
@@ -502,7 +539,7 @@ test("phone search opens on the route's own category and returns to All in one t
     { path: "/orders", chip: "Orders", placeholder: "Search orders" },
     { path: "/masters", chip: "Masters", placeholder: "Search masters" },
     // A page without records of one category starts on everything.
-    { path: "/devices", chip: "All", placeholder: "Search" },
+    { path: "/recycle-bin", chip: "All", placeholder: "Search" },
   ];
   for (const item of cases) {
     await page.goto(item.path);
@@ -702,7 +739,7 @@ test("phone search takes the screen, traps Tab and hands focus back", async ({
   test.skip(!isMobile, "Phone controls only");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   // Every phone page opens search from the same bottom-left circle.
-  await page.goto("/devices");
+  await page.goto("/recycle-bin");
   const circle = page.locator(".mobile-search-circle");
   await circle.click();
   const searchPage = page.getByRole("dialog", { name: "Search" });
@@ -906,7 +943,9 @@ const SEARCH_CHIPS = [
   "All",
   "Orders",
   "Packing",
+  "Job work",
   "Challans",
+  "Match & Analysis",
   "Color recipes",
   "Masters",
   "Settings",

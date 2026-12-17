@@ -92,8 +92,8 @@ const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
 
 /**
  * The Search page's first category chip for a route. Everything that is not a
- * workspace area of its own, such as Home, Devices or the recycle bin, starts on
- * All so the person sees every match.
+ * workspace area of its own, such as Home or the recycle bin, starts on All so
+ * the person sees every match.
  */
 export function routeSearchFilter(pathname: string): SearchFilterId {
   const path = pathname.replace(/\/+$/, "") || "/";

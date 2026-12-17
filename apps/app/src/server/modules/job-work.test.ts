@@ -1,0 +1,1373 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "@tidbcloud/serverless";
+import { drizzle } from "drizzle-orm/tidb-serverless";
+import {
+  challanRecordSchema,
+  jobWorkReceiveRecordSchema,
+  jobWorkReceiveSaveSchema,
+  jobWorkSendRecordSchema,
+  jobWorkSendSaveSchema,
+  packingRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
+import type {
+  ChallanRecord,
+  JobWorkReceiveRecord,
+  JobWorkSendRecord,
+  PackingRecord,
+} from "@kataria-syntex/shared/packing-challan";
+import {
+  applyOperationStock,
+  operationStock,
+  packingBoxStatuses,
+} from "./operation-stock";
+import {
+  buildJobWorkReceiveRecord,
+  buildJobWorkSendRecord,
+  stockNeeds,
+} from "./operation-register-rules";
+import {
+  allocateReceiveCredits,
+  assertPackingFitsReceive,
+  assertSendEditSafe,
+  closeJobWorkSend,
+  hydrateJobWorkReceives,
+  hydrateJobWorkSends,
+  jobWorkSendProgress,
+  listReceiveStock,
+  validateSendLinks,
+} from "./job-work";
+import {
+  listChallanSeriesSettings,
+  previewNextJobWorkSendNumber,
+  saveOperationRecord,
+} from "./operation-records";
+import {
+  fixtureAuth,
+  fixtureWorkRoleId,
+  fixtureWorkRoleRow,
+} from "../db/auth-fixture";
+
+type Row = Record<string, string | number | null>;
+
+const company = "company";
+const at = "2026-11-26T09:00:00.000Z";
+
+/**
+ * Answers reads from table fixtures by SQL shape. Joined columns are read from
+ * the same fixture row, so a test names the joined fields it expects to see.
+ */
+function selectedFields(query: string): string[] {
+  const start = /^select /i.exec(query)?.[0].length ?? 0;
+  const fields: string[] = [];
+  let depth = 0;
+  let field = "";
+  for (let index = start; index < query.length; index++) {
+    const character = query[index] ?? "";
+    if (depth === 0 && query.slice(index, index + 6).toLowerCase() === " from ")
+      break;
+    if (character === "(") depth++;
+    if (character === ")") depth--;
+    if (depth === 0 && character === ",") {
+      fields.push(field.trim());
+      field = "";
+      continue;
+    }
+    field += character;
+  }
+  fields.push(field.trim());
+  return fields.map(
+    (text) =>
+      / as `([^`]+)`$/i.exec(text)?.[1] ??
+      [...text.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ??
+      text,
+  );
+}
+
+function database(
+  tables: Record<string, Row[]>,
+  reflect: readonly string[] = [],
+) {
+  const queries: string[] = [];
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("bad_request");
+      const query = body.query;
+      queries.push(query);
+      const table = /\bfrom `([^`]+)`/i.exec(query)?.[1];
+      const fields = selectedFields(query);
+      const selected = tables[table ?? ""] ?? [];
+      return Response.json(
+        {
+          rows: selected.map((row) =>
+            fields.map((field) =>
+              row[field] == null ? null : String(row[field]),
+            ),
+          ),
+          types: fields.map((name) => ({
+            name,
+            type:
+              typeof selected[0]?.[name] === "number" ? "DOUBLE" : "VARCHAR",
+          })),
+          rowsAffected: 1,
+        },
+        { headers: { "TiDB-Session": "job-work-test-session" } },
+      );
+    },
+  });
+  return { db: drizzle({ client }), queries };
+}
+
+const box = (overrides: Row = {}): Row => ({
+  id: "b1",
+  company_id: company,
+  owner_id: company,
+  owner_type: "company",
+  holder_id: company,
+  holder_type: "factory",
+  stage: "packed",
+  lot_no: "LOT-1",
+  color_id: null,
+  denier: "150D/48",
+  kg: 10,
+  allocated_kg: 0,
+  cones: 10,
+  weight_supplied: 1,
+  quantity_review_required: 0,
+  all_material_moved: 0,
+  stock_revision: 1,
+  created_at: at,
+  updated_at: at,
+  deleted_at: null,
+  ...overrides,
+});
+
+function send(overrides: Partial<JobWorkSendRecord> = {}): JobWorkSendRecord {
+  const fields = jobWorkSendSaveSchema.parse({
+    revision: null,
+    reason: "",
+    fields: {
+      companyId: company,
+      date: "2026-11-26",
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Rainbow Dyeing",
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "2",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+    },
+  }).fields;
+  return jobWorkSendRecordSchema.parse({
+    ...fields,
+    id: "send-1",
+    sendNo: "JW1-1",
+    financialYear: "FY 2026-27",
+    reason: "",
+    totalRows: 1,
+    totalBags: 2,
+    totalCones: 10,
+    totalGrossKg: 10,
+    totalLessKg: 0,
+    totalNetKg: 10,
+    revision: 1,
+    updatedAt: at,
+    ...overrides,
+  });
+}
+
+function receive(
+  overrides: Partial<JobWorkReceiveRecord> = {},
+): JobWorkReceiveRecord {
+  const fields = jobWorkReceiveSaveSchema.parse({
+    revision: null,
+    reason: "",
+    fields: {
+      companyId: company,
+      date: "2026-11-26",
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Rainbow Dyeing",
+      rows: [
+        {
+          key: "row-1",
+          unit: "kg",
+          boxNo: "",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          gross: "8",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+        },
+        {
+          key: "row-2",
+          unit: "kg",
+          boxNo: "",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "2",
+          gross: "2",
+          manualLess: false,
+          less: "",
+          isReject: true,
+          rejectNote: "Shade off",
+        },
+      ],
+    },
+  }).fields;
+  return jobWorkReceiveRecordSchema.parse({
+    ...fields,
+    id: "receive-1",
+    receiveNo: "JWR-1",
+    financialYear: "FY 2026-27",
+    reason: "",
+    rows: fields.rows.map((row, index) => ({
+      ...row,
+      batchId: null,
+      boxNo: `BOX-${index + 1}`,
+    })),
+    totalRows: 2,
+    totalBags: 2,
+    totalCones: 7,
+    totalGoodKg: 8,
+    totalRejectKg: 2,
+    totalGrossKg: 10,
+    totalLessKg: 0,
+    totalNetKg: 10,
+    revision: 1,
+    updatedAt: at,
+    ...overrides,
+  });
+}
+
+function challan(
+  type: "delivery" | "return" | "custom",
+  overrides: Partial<ChallanRecord> = {},
+): ChallanRecord {
+  return challanRecordSchema.parse({
+    id: `challan-${type}`,
+    companyId: company,
+    challanType: type,
+    seriesCode: type === "delivery" ? "DC1" : type === "return" ? "RT1" : "CH1",
+    customHeading: type === "custom" ? "Job work finish" : "",
+    date: "2026-11-26",
+    partyId: "party-1",
+    partyName: "Mehta Textiles",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    consigneePartyId: null,
+    consigneeName: "",
+    consigneeAddress: "",
+    throughPartyId: null,
+    through: "",
+    ppRrMrNo: "",
+    lrNo: "",
+    vehicleNo: "",
+    driver: "",
+    ewayBillNo: "",
+    brokerId: null,
+    broker: "",
+    buyersOrderNo: "",
+    invoiceNo: "",
+    hsnCode: "",
+    remarks: "",
+    orderId: null,
+    orderNo: "",
+    rows: [
+      {
+        key: "row-1",
+        sourceBatchId: "b1",
+        boxNo: "BOX-1",
+        lotNo: "LOT-1",
+        denier: "150D/48",
+        colorId: null,
+        colorLabel: "",
+        bags: "",
+        cones: "10",
+        grossKg: "10",
+        lessKg: "0",
+      },
+    ],
+    challanNo: `${type === "delivery" ? "DC1" : type === "return" ? "RT1" : "CH1"}-1`,
+    financialYear: "FY 2026-27",
+    reason: "",
+    totalRows: 1,
+    totalBags: 0,
+    totalCones: 10,
+    totalGrossKg: 10,
+    totalLessKg: 0,
+    totalNetKg: 10,
+    revision: 1,
+    updatedAt: at,
+    ...overrides,
+  });
+}
+
+function packing(overrides: Partial<PackingRecord> = {}): PackingRecord {
+  return packingRecordSchema.parse({
+    companyId: company,
+    date: "2026-11-26",
+    lotNo: "LOT-1",
+    colorId: null,
+    colorLabel: "",
+    denier: "150D/48",
+    customerId: null,
+    customerName: "",
+    orderId: "order-1",
+    orderNo: "ORD-1",
+    sourceReceiveId: "receive-1",
+    sourceReceiveNo: "JWR-1",
+    tubeTareId: null,
+    tubeTareLabel: "None (0 g)",
+    tubeGrams: 0,
+    boxTareId: null,
+    boxTareLabel: "None (0 g)",
+    boxGrams: 0,
+    remarks: "",
+    boxes: [
+      {
+        key: "box-1",
+        boxNo: "BOX-1",
+        unit: "kg",
+        gross: "10",
+        cones: "10",
+        manualLess: false,
+        less: "",
+        isReject: false,
+        rejectNote: "",
+        batchId: "b1",
+      },
+    ],
+    id: "pack-1",
+    updatedAt: at,
+    revision: 1,
+    totalBoxes: 1,
+    rejectBoxes: 0,
+    totalCones: 10,
+    totalGrossKg: 10,
+    totalLessKg: 0,
+    totalNetKg: 10,
+    ...overrides,
+  });
+}
+
+function link(overrides: Row = {}): Row {
+  return {
+    batch_id: "b1",
+    packing_id: "pack-1",
+    box_no: "BOX-1",
+    gross_kg: 10,
+    less_kg: 0,
+    cones: 10,
+    ...overrides,
+  };
+}
+
+describe("unified packing pool", () => {
+  test("offers Packing and already-packed receive boxes, minus boxes held elsewhere", async () => {
+    const data = database({
+      batches: [
+        box({
+          id: "b1",
+          allocated_kg: 10,
+          source_record_id: "pack-1",
+          kind: "packing",
+          data: JSON.stringify({
+            orderId: "order-1",
+            orderNo: "ORD-1",
+            customerId: "customer-1",
+          }),
+        }),
+        box({
+          id: "b2",
+          allocated_kg: 10,
+          source_record_id: "receive-1",
+          kind: "job_work_receive",
+          data: JSON.stringify({
+            alreadyPacked: true,
+            orderId: "order-2",
+            orderNo: "ORD-2",
+          }),
+        }),
+      ],
+      packing_box_links: [
+        link(),
+        link({ batch_id: "b2", packing_id: "receive-1", box_no: "BOX-2" }),
+      ],
+      operation_batch_allocations: [
+        {
+          batch_id: "b1",
+          id: "challan-1",
+          kind: "challan",
+          data: JSON.stringify({ challanNo: "DC1-1" }),
+        },
+        {
+          batch_id: "b2",
+          id: "send-1",
+          kind: "job_work_send",
+          data: JSON.stringify({ sendNo: "JW1-1" }),
+        },
+      ],
+    });
+
+    const kept = await operationStock(data.db, company, false, "challan-1");
+    expect(kept.map((row) => row.id)).toEqual(["b1"]);
+    expect(kept[0]).toMatchObject({
+      sourceKind: "packing",
+      sourceRecordId: "pack-1",
+      orderNo: "ORD-1",
+      customerId: "customer-1",
+      availableKg: 10,
+    });
+
+    expect(await operationStock(data.db, company, false)).toEqual([]);
+  });
+
+  test("Packing asks for no stock at all", async () => {
+    const data = database({ batches: [box()] });
+    expect(await operationStock(data.db, company, true)).toEqual([]);
+    expect(data.queries).toEqual([]);
+  });
+
+  test("box statuses name the holding send and keep rejects separate", async () => {
+    const record = packing({
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "BOX-1",
+          unit: "kg",
+          gross: "10",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "b1",
+        },
+        {
+          key: "box-2",
+          boxNo: "BOX-2",
+          unit: "kg",
+          gross: "2",
+          cones: "2",
+          manualLess: false,
+          less: "",
+          isReject: true,
+          rejectNote: "Off shade",
+          batchId: "b2",
+        },
+      ],
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalCones: 12,
+      totalGrossKg: 12,
+      totalNetKg: 12,
+    });
+    const data = database({
+      batches: [box({ id: "b1", allocated_kg: 10 })],
+      operation_batch_allocations: [
+        {
+          batch_id: "b1",
+          id: "send-1",
+          kind: "job_work_send",
+          data: JSON.stringify({ sendNo: "JW1-1" }),
+        },
+      ],
+    });
+    const statuses = await packingBoxStatuses(data.db, [record]);
+    expect(statuses.get(record.id)?.get("b1")).toEqual({
+      status: "sent_to_jw",
+      refId: "send-1",
+      refNo: "JW1-1",
+      refKind: "job_work_send",
+    });
+    expect(statuses.get(record.id)?.get("b2")?.status).toBe("reject");
+  });
+});
+
+describe("stock needs by document type", () => {
+  test("every challan type and a job-work send allocate their imported boxes", () => {
+    for (const type of ["delivery", "return", "custom"] as const) {
+      const needs = stockNeeds(challan(type));
+      expect(needs.get("b1")).toBe(10);
+    }
+    expect(
+      stockNeeds(
+        send({
+          rows: [
+            {
+              key: "row-1",
+              sourceBatchId: "b1",
+              boxNo: "BOX-1",
+              lotNo: "LOT-1",
+              denier: "150D/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "",
+              cones: "10",
+              grossKg: "10",
+              lessKg: "0",
+            },
+          ],
+        }),
+      ).get("b1"),
+    ).toBe(10);
+    expect(stockNeeds(packing())).toEqual(new Map());
+  });
+});
+
+describe("job work builders", () => {
+  test("a send records its number and totals", () => {
+    const record = buildJobWorkSendRecord(
+      jobWorkSendSaveSchema.parse({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: company,
+          date: "2026-11-26",
+          jobWorkerId: "worker-1",
+          jobWorkerName: "Rainbow Dyeing",
+          rows: [
+            {
+              key: "row-1",
+              sourceBatchId: null,
+              boxNo: "",
+              lotNo: "LOT-1",
+              denier: "150D/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "2",
+              cones: "10",
+              grossKg: "10",
+              lessKg: "0.5",
+            },
+          ],
+        },
+      }),
+      null,
+      "send-1",
+      at,
+      "JW1-4",
+    );
+    expect(record).toMatchObject({
+      sendNo: "JW1-4",
+      financialYear: "FY 2026-27",
+      totalRows: 1,
+      totalBags: 2,
+      totalCones: 10,
+      totalNetKg: 9.5,
+      revision: 1,
+    });
+  });
+
+  test("an already-packed receive assigns batch ids and BOX numbers", async () => {
+    const record = await buildJobWorkReceiveRecord(
+      jobWorkReceiveSaveSchema.parse({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: company,
+          date: "2026-11-26",
+          jobWorkerId: "worker-1",
+          jobWorkerName: "Rainbow Dyeing",
+          alreadyPacked: true,
+          rows: [
+            {
+              key: "row-1",
+              unit: "kg",
+              boxNo: "",
+              lotNo: "LOT-1",
+              denier: "150D/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "5",
+              gross: "8",
+              manualLess: false,
+              less: "",
+              isReject: false,
+              rejectNote: "",
+            },
+            {
+              key: "row-2",
+              unit: "kg",
+              boxNo: "BOX-99",
+              lotNo: "LOT-1",
+              denier: "150D/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "2",
+              gross: "2",
+              manualLess: false,
+              less: "",
+              isReject: true,
+              rejectNote: "Shade off",
+            },
+          ],
+        },
+      }),
+      null,
+      "receive-1",
+      at,
+      "JWR-2",
+      async (count) => {
+        expect(count).toBe(1);
+        return 7;
+      },
+    );
+    expect(record.rows[0]?.boxNo).toBe("BOX-7");
+    expect(record.rows[0]?.batchId?.length).toBeGreaterThan(10);
+    expect(record.rows[1]?.boxNo).toBe("BOX-99");
+    expect(record).toMatchObject({
+      receiveNo: "JWR-2",
+      totalGoodKg: 8,
+      totalRejectKg: 2,
+      totalCones: 7,
+      totalNetKg: 10,
+    });
+  });
+});
+
+describe("job work stock effects", () => {
+  test("a send importing a packed box allocates the batch to the send", async () => {
+    const data = database({
+      batches: [box()],
+      packing_box_links: [link()],
+    });
+    const record = send({
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: "b1",
+          boxNo: "BOX-1",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+    });
+    await data.db.transaction((tx) =>
+      applyOperationStock(tx, null, record, at),
+    );
+    expect(
+      data.queries.some((query) => query.startsWith("update `batches`")),
+    ).toBe(true);
+    const allocation = data.queries.find((query) =>
+      query.startsWith("insert into `operation_batch_allocations`"),
+    );
+    expect(allocation).toContain("send-1");
+    expect(allocation).toContain("b1");
+  });
+
+  test("a return challan may import a box and rejects changed weights", async () => {
+    const data = database({
+      batches: [box()],
+      packing_box_links: [link()],
+    });
+    await data.db.transaction((tx) =>
+      applyOperationStock(tx, null, challan("return"), at),
+    );
+    const allocation = data.queries.find((query) =>
+      query.startsWith("insert into `operation_batch_allocations`"),
+    );
+    expect(allocation).toContain("challan-return");
+
+    const changed = database({
+      batches: [box()],
+      packing_box_links: [link({ gross_kg: 9 })],
+    });
+    await expect(
+      changed.db.transaction((tx) =>
+        applyOperationStock(tx, null, challan("custom"), at),
+      ),
+    ).rejects.toMatchObject({ code: "operation_stock_changed" });
+  });
+
+  test("an already-packed receive creates packed batch rows and box links", async () => {
+    const data = database({ batches: [] });
+    const record = receive({
+      alreadyPacked: true,
+      rows: [
+        {
+          key: "row-1",
+          unit: "kg",
+          boxNo: "BOX-9",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          gross: "8",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "rb1",
+        },
+      ],
+    });
+    await data.db.transaction((tx) =>
+      applyOperationStock(tx, null, record, at),
+    );
+    const batchInsert = data.queries.find((query) =>
+      query.startsWith("insert into `batches`"),
+    );
+    expect(batchInsert).toContain("rb1");
+    const linkInsert = data.queries.find((query) =>
+      query.startsWith("insert into `packing_box_links`"),
+    );
+    expect(linkInsert).toContain("BOX-9");
+    expect(linkInsert).toContain("receive-1");
+  });
+
+  test("deleting a receive whose box sits on a challan is unavailable", async () => {
+    const data = database({
+      batches: [box({ id: "rb1", allocated_kg: 8 })],
+      operation_batch_allocations: [
+        { record_id: "challan-1", batch_id: "rb1" },
+      ],
+    });
+    const record = receive({
+      alreadyPacked: true,
+      rows: [
+        {
+          key: "row-1",
+          unit: "kg",
+          boxNo: "BOX-9",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          gross: "8",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "rb1",
+        },
+      ],
+    });
+    await expect(
+      data.db.transaction((tx) => applyOperationStock(tx, record, null, at)),
+    ).rejects.toMatchObject({ code: "operation_job_work_unavailable" });
+  });
+});
+
+describe("job work progress", () => {
+  test("a receive shared by two sends is split, not credited to both", () => {
+    const first = send({ id: "send-1", sendNo: "JW1-1" });
+    const second = send({ id: "send-2", sendNo: "JW1-2" });
+    const shared = receive({
+      id: "receive-1",
+      sendLinks: [
+        { sendId: "send-1", sendNo: "JW1-1" },
+        { sendId: "send-2", sendNo: "JW1-2" },
+      ],
+      totalGoodKg: 15,
+      totalRejectKg: 0,
+      totalCones: 12,
+    });
+    const credits = allocateReceiveCredits([first, second], [shared]);
+    expect(credits.get("send-1")).toEqual({
+      receivedGoodKg: 10,
+      receivedRejectKg: 0,
+      receivedCones: 10,
+    });
+    expect(credits.get("send-2")).toEqual({
+      receivedGoodKg: 5,
+      receivedRejectKg: 0,
+      receivedCones: 2,
+    });
+  });
+
+  test("a receive beyond the linked sends' capacity never over-credits the last send", () => {
+    const first = send({ id: "send-1", sendNo: "JW1-1" });
+    const second = send({ id: "send-2", sendNo: "JW1-2" });
+    const shared = receive({
+      id: "receive-1",
+      sendLinks: [
+        { sendId: "send-1", sendNo: "JW1-1" },
+        { sendId: "send-2", sendNo: "JW1-2" },
+      ],
+      totalGoodKg: 30,
+      totalRejectKg: 0,
+      totalCones: 30,
+    });
+    const credits = allocateReceiveCredits([first, second], [shared]);
+    expect(credits.get("send-1")).toEqual({
+      receivedGoodKg: 10,
+      receivedRejectKg: 0,
+      receivedCones: 10,
+    });
+    expect(credits.get("send-2")).toEqual({
+      receivedGoodKg: 10,
+      receivedRejectKg: 0,
+      receivedCones: 10,
+    });
+  });
+
+  test("send progress rejects a missing or over-filling credit", () => {
+    const target = send();
+    expect(() => jobWorkSendProgress(target, [], undefined)).toThrow(
+      "operation_job_work_unavailable",
+    );
+    expect(() =>
+      jobWorkSendProgress(target, [], {
+        receivedGoodKg: 11,
+        receivedRejectKg: 0,
+        receivedCones: 0,
+      }),
+    ).toThrow("operation_job_work_unavailable");
+    expect(
+      jobWorkSendProgress(target, [], {
+        receivedGoodKg: 4,
+        receivedRejectKg: 0,
+        receivedCones: 2,
+      }),
+    ).toMatchObject({ pendingKg: 6, pendingStatus: "partial" });
+  });
+
+  test("send progress comes from linked receives", async () => {
+    const target = send();
+    const linked = receive({
+      sendLinks: [{ sendId: target.id, sendNo: target.sendNo }],
+    });
+    const data = database({
+      operation_records: [
+        {
+          id: linked.id,
+          data: JSON.stringify(linked),
+        },
+      ],
+    });
+    const [hydrated] = await hydrateJobWorkSends(data.db, [target]);
+    expect(hydrated).toMatchObject({
+      receivedGoodKg: 8,
+      receivedRejectKg: 2,
+      receivedCones: 7,
+      pendingKg: 0,
+      pendingStatus: "completed",
+    });
+    const [closed] = await hydrateJobWorkSends(
+      database({ operation_records: [] }).db,
+      [{ ...target, closedManually: true }],
+    );
+    expect(closed?.pendingStatus).toBe("completed");
+  });
+
+  test("receive packing progress counts only non-reject boxes", async () => {
+    const record = receive();
+    const packed = packing({
+      sourceReceiveId: record.id,
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "BOX-1",
+          unit: "kg",
+          gross: "4",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "b1",
+        },
+        {
+          key: "box-2",
+          boxNo: "BOX-2",
+          unit: "kg",
+          gross: "2",
+          cones: "2",
+          manualLess: false,
+          less: "",
+          isReject: true,
+          rejectNote: "Off shade",
+          batchId: "b2",
+        },
+      ],
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalNetKg: 6,
+    });
+    const data = database({
+      operation_records: [{ data: JSON.stringify(packed) }],
+    });
+    const [hydrated] = await hydrateJobWorkReceives(data.db, [record]);
+    expect(hydrated).toMatchObject({ packedKg: 4, remainingToPackKg: 4 });
+  });
+
+  test("the Packing receive picker offers only receives with weight left", async () => {
+    const open = receive({ id: "open-1", receiveNo: "JWR-1" });
+    const packed = packing({
+      sourceReceiveId: "open-1",
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "BOX-1",
+          unit: "kg",
+          gross: "4",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "b1",
+        },
+      ],
+      totalNetKg: 4,
+    });
+    const finished = receive({
+      id: "done-1",
+      receiveNo: "JWR-2",
+      alreadyPacked: true,
+    });
+    const data = database({
+      operation_records: [
+        { id: open.id, data: JSON.stringify(open) },
+        { id: finished.id, data: JSON.stringify(finished) },
+        { data: JSON.stringify(packed) },
+      ],
+    });
+    const choices = await listReceiveStock(
+      data.db,
+      fixtureAuth("user-1"),
+      company,
+    );
+    expect(choices).toHaveLength(1);
+    expect(choices[0]).toMatchObject({
+      id: "open-1",
+      receiveNo: "JWR-1",
+      goodKg: 8,
+      packedKg: 4,
+      remainingKg: 4,
+    });
+  });
+});
+
+describe("packing against a receive", () => {
+  const goodBox = (key: string, gross: string, batchId: string) => ({
+    key,
+    boxNo: `BOX-${key}`,
+    unit: "kg" as const,
+    gross,
+    cones: "10",
+    manualLess: false,
+    less: "",
+    isReject: false,
+    rejectNote: "",
+    batchId,
+  });
+
+  test("packing within the receive's good weight saves", async () => {
+    const record = receive();
+    const incoming = packing({
+      sourceReceiveId: record.id,
+      boxes: [goodBox("b1", "4", "batch-1")],
+      totalNetKg: 4,
+    });
+    const data = database({ operation_records: [] });
+    await expect(
+      data.db.transaction((tx) =>
+        assertPackingFitsReceive(tx, company, record, incoming, null),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  test("packing past the receive's good weight is unavailable", async () => {
+    const record = receive();
+    const stored = packing({
+      id: "pack-1",
+      sourceReceiveId: record.id,
+      boxes: [goodBox("b1", "6", "batch-1")],
+      totalNetKg: 6,
+    });
+    const incoming = packing({
+      sourceReceiveId: record.id,
+      boxes: [goodBox("b2", "4", "batch-2")],
+      totalNetKg: 4,
+    });
+    const data = database({
+      operation_records: [{ id: "pack-1", data: JSON.stringify(stored) }],
+    });
+    await expect(
+      data.db.transaction((tx) =>
+        assertPackingFitsReceive(tx, company, record, incoming, null),
+      ),
+    ).rejects.toMatchObject({ code: "operation_job_work_unavailable" });
+  });
+
+  test("reject boxes never count toward the packed total", async () => {
+    const record = receive();
+    const stored = packing({
+      id: "pack-1",
+      sourceReceiveId: record.id,
+      boxes: [
+        {
+          ...goodBox("b1", "5", "batch-1"),
+          isReject: true,
+          rejectNote: "Off shade",
+        },
+      ],
+      rejectBoxes: 1,
+      totalNetKg: 5,
+    });
+    const incoming = packing({
+      sourceReceiveId: record.id,
+      boxes: [goodBox("b2", "8", "batch-2")],
+      totalNetKg: 8,
+    });
+    const data = database({
+      operation_records: [{ id: "pack-1", data: JSON.stringify(stored) }],
+    });
+    // The stored carton is all reject, so the incoming 8 good kg exactly
+    // fill the receive; counting its gross weight would overfill it.
+    await expect(
+      data.db.transaction((tx) =>
+        assertPackingFitsReceive(tx, company, record, incoming, null),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  test("the record being edited is excluded from the packed total", async () => {
+    const record = receive();
+    const incoming = packing({
+      id: "pack-1",
+      sourceReceiveId: record.id,
+      boxes: [goodBox("b3", "8", "batch-3")],
+      totalNetKg: 8,
+    });
+    const data = database({ operation_records: [] });
+    await expect(
+      data.db.transaction((tx) =>
+        assertPackingFitsReceive(tx, company, record, incoming, "pack-1"),
+      ),
+    ).resolves.toBeUndefined();
+    const scan = data.queries.find((query) =>
+      query.includes("from `operation_records`"),
+    );
+    expect(scan).toContain("pack-1");
+  });
+});
+
+describe("send link rules", () => {
+  test("a receive cannot link a send that is already closed", async () => {
+    const target = send({ closedManually: true });
+    const data = database({
+      operation_records: [{ id: target.id, data: JSON.stringify(target) }],
+    });
+    await expect(
+      data.db.transaction((tx) =>
+        validateSendLinks(tx, company, "worker-1", [{ sendId: target.id }]),
+      ),
+    ).rejects.toMatchObject({ code: "operation_job_work_unavailable" });
+    await expect(
+      data.db.transaction((tx) =>
+        validateSendLinks(
+          tx,
+          company,
+          "worker-1",
+          [{ sendId: target.id }],
+          [{ sendId: target.id }],
+        ),
+      ),
+    ).resolves.toHaveLength(1);
+  });
+
+  test("a send with a live receive keeps its rows under an edit", async () => {
+    const target = send();
+    const linked = receive({
+      sendLinks: [{ sendId: target.id, sendNo: target.sendNo }],
+    });
+    const data = database({
+      operation_records: [
+        { id: target.id, data: JSON.stringify(target) },
+        { id: linked.id, data: JSON.stringify(linked) },
+      ],
+    });
+    await expect(
+      data.db.transaction((tx) =>
+        assertSendEditSafe(tx, company, target, send({ remarks: "note" })),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      data.db.transaction((tx) =>
+        assertSendEditSafe(
+          tx,
+          company,
+          target,
+          send({
+            rows: [
+              {
+                key: "row-1",
+                sourceBatchId: null,
+                boxNo: "",
+                lotNo: "LOT-1",
+                denier: "150D/48",
+                colorId: null,
+                colorLabel: "",
+                bags: "2",
+                cones: "10",
+                grossKg: "8",
+                lessKg: "0",
+              },
+            ],
+          }),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "operation_job_work_unavailable" });
+  });
+});
+
+describe("job work numbering", () => {
+  test("series settings list the job work send series", async () => {
+    const data = database({
+      operation_records: [
+        {
+          data: "SMP",
+          challan_type: "custom",
+          custom_heading: "Gate pass",
+        },
+      ],
+      operation_sequences: [
+        { series: "JW1", financial_year: "", next_number: 7 },
+      ],
+    });
+    const settings = await listChallanSeriesSettings(
+      data.db,
+      company,
+      "2026-11-26",
+    );
+    expect(settings.find((setting) => setting.series === "JW1")).toMatchObject({
+      nextNumber: "JW1-7",
+      resetOnFinancialYear: false,
+      financialYear: "FY 2026-27",
+    });
+    expect(settings.find((setting) => setting.series === "JWR")).toMatchObject({
+      nextNumber: "JWR-1",
+      resetOnFinancialYear: false,
+      financialYear: "FY 2026-27",
+    });
+  });
+
+  test("the JW1 preview scans issued sends when no counter row exists", async () => {
+    const data = database({
+      operation_records: [
+        { data: JSON.stringify(send({ sendNo: "JW1-4" })) },
+        { data: JSON.stringify(challan("delivery", { challanNo: "DC1-9" })) },
+      ],
+    });
+    expect(
+      await previewNextJobWorkSendNumber(data.db, company, "2026-11-26"),
+    ).toBe("JW1-5");
+    expect(data.queries.at(-1)).toContain("'job_work_send'");
+  });
+});
+
+describe("job work saves", () => {
+  const auth = fixtureAuth("staff-1");
+  const opRef = {
+    id: "11111111-1111-4111-8111-111111111111",
+    createdAt: new Date().toISOString(),
+  };
+  const authority: Record<string, Row[]> = {
+    users: [
+      {
+        id: "staff-1",
+        role: "staff",
+        status: "active",
+        permission_version: 1,
+        work_role_id: fixtureWorkRoleId,
+      },
+    ],
+    devices: [
+      {
+        id: "test-device",
+        revoked_at: null,
+        last_seen_at: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    sessions: [
+      {
+        id: "test-session",
+        revoked_at: null,
+        expires_at: "2099-01-01T00:00:00.000Z",
+      },
+    ],
+    work_roles: [fixtureWorkRoleRow],
+    companies: [{ id: company }],
+    parties: [{ id: "worker-1", name: "Rainbow Dyeing" }],
+    operation_sequences: [{ next_number: 1 }],
+    history_version_counters: [{ last_version: 0, legacy_max: 0 }],
+    history: [{ last_version: 0, legacy_max: 0 }],
+  };
+
+  test("a send saves with a JW1 number and its history", async () => {
+    const data = database(authority);
+    const input = jobWorkSendSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: "2026-11-26",
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Forged",
+        rows: [
+          {
+            key: "row-1",
+            sourceBatchId: null,
+            boxNo: "",
+            lotNo: "LOT-1",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            grossKg: "8",
+            lessKg: "0",
+          },
+        ],
+      },
+    });
+    await expect(
+      saveOperationRecord(
+        data.db,
+        auth,
+        { kind: "job_work_send", input },
+        null,
+        opRef,
+      ),
+    ).resolves.toMatchObject({ id: expect.any(String) });
+    const insert = data.queries.find((query) =>
+      query.startsWith("insert into `operation_records`"),
+    );
+    expect(insert).toContain("JW1-1");
+    expect(insert).toContain("job_work_send");
+    expect(insert).toContain("Rainbow Dyeing");
+    expect(
+      data.queries.some((query) => query.startsWith("insert into `history`")),
+    ).toBe(true);
+  });
+
+  test("closing a send bumps its revision and writes history", async () => {
+    const target = send();
+    const data = database({
+      ...authority,
+      operation_records: [
+        {
+          id: target.id,
+          kind: "job_work_send",
+          company_id: company,
+          date: target.date,
+          data: JSON.stringify(target),
+          updated_at: at,
+          deleted_at: null,
+        },
+      ],
+    });
+    await expect(
+      closeJobWorkSend(data.db, auth, company, target.id, {
+        revision: 1,
+        closed: true,
+      }),
+    ).resolves.toEqual({ id: target.id });
+    const update = data.queries.find((query) =>
+      query.startsWith("update `operation_records`"),
+    );
+    expect(update).toContain("closedManually");
+    expect(
+      data.queries.some((query) => query.startsWith("insert into `history`")),
+    ).toBe(true);
+  });
+
+  test("an already-packed receive saves batches, BOX numbers and its JWR number", async () => {
+    const data = database(authority);
+    const input = jobWorkReceiveSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: "2026-11-26",
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Forged",
+        alreadyPacked: true,
+        rows: [
+          {
+            key: "row-1",
+            unit: "kg",
+            boxNo: "",
+            lotNo: "LOT-1",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            gross: "8",
+            manualLess: false,
+            less: "",
+            isReject: false,
+            rejectNote: "",
+          },
+        ],
+      },
+    });
+    await expect(
+      saveOperationRecord(
+        data.db,
+        auth,
+        { kind: "job_work_receive", input },
+        null,
+        opRef,
+      ),
+    ).resolves.toMatchObject({ id: expect.any(String) });
+    const insert = data.queries.find((query) =>
+      query.startsWith("insert into `operation_records`"),
+    );
+    expect(insert).toContain("JWR-1");
+    expect(insert).toContain("job_work_receive");
+    const batchInsert = data.queries.find((query) =>
+      query.startsWith("insert into `batches`"),
+    );
+    expect(batchInsert).toBeDefined();
+    const linkInsert = data.queries.find((query) =>
+      query.startsWith("insert into `packing_box_links`"),
+    );
+    expect(linkInsert).toContain("BOX-1");
+  });
+});

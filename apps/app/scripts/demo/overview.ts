@@ -9,6 +9,7 @@ import {
   overviewCursorSchema,
   roundKg3,
   type ChallanRecord,
+  type JobWorkSendRecord,
   type OverviewCursor,
   type OverviewLanePage,
   type OverviewResponse,
@@ -20,10 +21,40 @@ import {
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 import type { createDemoRecords } from "./content/records.ts";
-import type { demoOperationRegisters } from "./operation-registers.ts";
+import {
+  allocateReceiveCredits,
+  jobWorkSendProgress,
+  type DemoSendProgress,
+  type demoOperationRegisters,
+} from "./operation-registers.ts";
 import type { demoOrdersApi } from "./orders.ts";
 
 type Data = ReturnType<typeof createDemoRecords>;
+type HydratedSend = JobWorkSendRecord & DemoSendProgress;
+
+/** Company-day ISO date, so "today" and "recent" follow the Indian business day. */
+function todayIst(): string {
+  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+function recentDateCutoff(days: number): string {
+  const now = new Date(Date.now() + 330 * 60_000);
+  now.setUTCDate(now.getUTCDate() - days);
+  return now.toISOString().slice(0, 10);
+}
+
+/** A send is past its due date when due date plus alert days has passed. */
+function isSendOverdue(
+  send: { dueDate: string | null; date: string },
+  alertDays: number,
+  today: string,
+): boolean {
+  const base = send.dueDate ?? send.date;
+  const due = new Date(`${base}T00:00:00Z`);
+  if (!Number.isFinite(due.getTime())) return false;
+  due.setUTCDate(due.getUTCDate() + alertDays);
+  return due.toISOString().slice(0, 10) < today;
+}
 
 function paginateLane<T extends { id: string }>(
   items: T[],
@@ -64,6 +95,12 @@ function paginateLane<T extends { id: string }>(
   };
 }
 
+function searchWords(text: string, words: string[]) {
+  if (!words.length) return true;
+  const haystack = text.toLowerCase();
+  return words.every((word) => haystack.includes(word));
+}
+
 export function demoOverviewApi({
   data,
   orders,
@@ -99,6 +136,9 @@ export function demoOverviewApi({
       orders:
         canWork(data.user, "orders.view") ||
         canWork(data.user, "orders.manage"),
+      job_work:
+        canWork(data.user, "job_work.manage") ||
+        canWork(data.user, "stock.view"),
       packing:
         canWork(data.user, "stock.view") ||
         canWork(data.user, "packing.manage"),
@@ -109,6 +149,14 @@ export function demoOverviewApi({
     const batchSize = criteria.lane
       ? OVERVIEW_LANE_BATCH
       : OVERVIEW_INITIAL_BATCH;
+    const today = todayIst();
+    const recentChallans = recentDateCutoff(30);
+    const alertDays = new Map<string, number>();
+    for (const master of data.masters) {
+      if (master.kind === "party" && master.jobWorker?.alertDays != null) {
+        alertDays.set(master.id, master.jobWorker.alertDays);
+      }
+    }
 
     const matchingOrders = () =>
       orders
@@ -116,52 +164,100 @@ export function demoOverviewApi({
         .filter(
           (order) => order.status === "open" || order.status === "in_progress",
         )
-        .filter((order) => {
-          if (!words.length) return true;
-          const haystack = [
-            "orders",
-            formatOrderNumber(order.number),
-            order.partyName,
-            order.partyReference ?? "",
-            order.notes ?? "",
-            order.date,
-            fmtDay(order.date),
-            order.dueDate ? `${order.dueDate} ${fmtDay(order.dueDate)}` : "",
-            order.status === "in_progress" ? "in progress" : "open",
-            ...order.lines.flatMap((line) => [
-              line.denier,
-              line.notes ?? "",
-              line.colorName ?? "",
-              line.colorCode ?? "",
-            ]),
-          ]
-            .join(" ")
-            .toLowerCase();
-          return words.every((word) => haystack.includes(word));
-        })
+        .filter((order) =>
+          searchWords(
+            [
+              "orders",
+              formatOrderNumber(order.number),
+              order.partyName,
+              order.notes ?? "",
+              order.date,
+              fmtDay(order.date),
+              order.dueDate ? `${order.dueDate} ${fmtDay(order.dueDate)}` : "",
+              order.status === "in_progress" ? "in progress" : "open",
+              ...order.lines.flatMap((line) => [
+                line.denier,
+                line.notes ?? "",
+                line.colorName ?? "",
+                line.colorCode ?? "",
+              ]),
+            ].join(" "),
+            words,
+          ),
+        )
         .sort(
           (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
 
+    const matchingSends = (): HydratedSend[] => {
+      // Only the stored closed flag and the words narrow first; pending
+      // weight needs the exact receive split, so hydrate the matched sends
+      // against every live receive like the server does.
+      const matched = operations
+        .listActiveRecords("job_work_send", company)
+        .filter((record) => !record.closedManually)
+        .filter((record) =>
+          searchWords(
+            [
+              "job work",
+              record.sendNo,
+              record.date,
+              fmtDay(record.date),
+              record.jobWorkerName,
+              record.orderNo,
+              record.vehicleNo,
+              record.remarks,
+              record.dueDate
+                ? `${record.dueDate} ${fmtDay(record.dueDate)}`
+                : "",
+              record.pendingStatus ?? "",
+              ...record.rows.flatMap((row) => [
+                row.lotNo,
+                row.boxNo,
+                row.denier,
+                row.colorLabel,
+              ]),
+            ].join(" "),
+            words,
+          ),
+        );
+      const receives = operations.listActiveRecords(
+        "job_work_receive",
+        company,
+      );
+      const credits = allocateReceiveCredits(matched, receives);
+      const hydrated: HydratedSend[] = matched.map((send) => ({
+        ...send,
+        ...jobWorkSendProgress(send, credits.get(send.id)),
+      }));
+      return hydrated
+        .filter(
+          (send) => send.pendingStatus !== "completed" && send.pendingKg > 0,
+        )
+        .sort(
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+        );
+    };
+
     const matchingPacking = (): PackingRecord[] =>
       operations
         .listActiveRecords("packing", company)
-        .filter((record) => {
-          if (!words.length) return true;
-          const haystack = [
-            record.date,
-            record.lotNo,
-            record.colorLabel ?? "",
-            record.denier,
-            record.customerName ?? "",
-            record.financialYear,
-            record.remarks ?? "",
-            ...record.boxes.map((box) => box.boxNo),
-          ]
-            .join(" ")
-            .toLowerCase();
-          return words.every((word) => haystack.includes(word));
-        })
+        .filter((record) => (record.availableBoxes ?? 0) > 0)
+        .filter((record) =>
+          searchWords(
+            [
+              record.date,
+              record.lotNo,
+              record.colorLabel ?? "",
+              record.denier,
+              record.customerName ?? "",
+              record.financialYear,
+              record.remarks ?? "",
+              ...record.boxes.map((box) => box.boxNo),
+            ].join(" "),
+            words,
+          ),
+        )
         .sort(
           (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
@@ -169,40 +265,83 @@ export function demoOverviewApi({
     const matchingChallans = (): ChallanRecord[] =>
       operations
         .listActiveRecords("challan", company)
-        .filter((record) => {
-          if (!words.length) return true;
-          const haystack = [
-            record.date,
-            record.challanNo,
-            record.financialYear,
-            record.partyName,
-            record.deliveryLocationLabel ?? "",
-            record.consigneeName ?? "",
-            record.through ?? "",
-            record.ppRrMrNo ?? "",
-            record.lrNo ?? "",
-            record.vehicleNo ?? "",
-            record.driver ?? "",
-            record.ewayBillNo ?? "",
-            record.broker ?? "",
-            record.buyersOrderNo ?? "",
-            record.invoiceNo ?? "",
-            record.customHeading ?? "",
-            record.remarks ?? "",
-            ...record.rows.flatMap((row) => [
-              row.lotNo,
-              row.boxNo,
-              row.denier,
-              row.colorLabel ?? "",
-            ]),
-          ]
-            .join(" ")
-            .toLowerCase();
-          return words.every((word) => haystack.includes(word));
-        })
+        .filter((record) => record.date >= recentChallans)
+        .filter((record) =>
+          searchWords(
+            [
+              record.date,
+              record.challanNo,
+              record.financialYear,
+              record.partyName,
+              record.deliveryLocationLabel ?? "",
+              record.consigneeName ?? "",
+              record.through ?? "",
+              record.ppRrMrNo ?? "",
+              record.lrNo ?? "",
+              record.vehicleNo ?? "",
+              record.driver ?? "",
+              record.ewayBillNo ?? "",
+              record.broker ?? "",
+              record.buyersOrderNo ?? "",
+              record.invoiceNo ?? "",
+              record.customHeading ?? "",
+              record.remarks ?? "",
+              ...record.rows.flatMap((row) => [
+                row.lotNo,
+                row.boxNo,
+                row.denier,
+                row.colorLabel ?? "",
+              ]),
+            ].join(" "),
+            words,
+          ),
+        )
         .sort(
           (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
+
+    /**
+     * Free cartons that arrived already packed through a receive. The server
+     * counts them with the packing lane's available boxes; the words narrow
+     * them by the receive's own fields.
+     */
+    const availableReceiveBoxes = (): { boxes: number; kg: number } => {
+      const receiveById = new Map(
+        operations
+          .listActiveRecords("job_work_receive", company)
+          .map((receive) => [receive.id, receive]),
+      );
+      let boxes = 0;
+      let kg = 0;
+      for (const stock of operations.availableStock(company)) {
+        if (stock.sourceKind !== "job_work_receive") continue;
+        const receive = receiveById.get(stock.sourceRecordId);
+        if (!receive?.alreadyPacked) continue;
+        if (
+          !searchWords(
+            [
+              receive.date,
+              receive.receiveNo,
+              receive.jobWorkerName,
+              receive.orderNo,
+              receive.workerChallanNo,
+              receive.remarks,
+              ...receive.rows.flatMap((row) => [
+                row.lotNo,
+                row.boxNo,
+                row.denier,
+                row.colorLabel,
+              ]),
+            ].join(" "),
+            words,
+          )
+        )
+          continue;
+        boxes++;
+        kg += stock.kg ?? 0;
+      }
+      return { boxes, kg: roundKg3(kg) };
+    };
 
     if (criteria.lane === "orders") {
       if (!allowed.orders) return c.json({ error: "forbidden" }, 403);
@@ -218,6 +357,27 @@ export function demoOverviewApi({
         lane: "orders",
         count: all.length,
         orders: page,
+      });
+    }
+
+    if (criteria.lane === "job_work") {
+      if (!allowed.job_work) return c.json({ error: "forbidden" }, 403);
+      const all = matchingSends();
+      const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
+        scope,
+        lane: "job_work",
+        date: record.date,
+        id: record.id,
+        ...(edge ? { edge } : {}),
+      }));
+      return c.json<OverviewLanePage>({
+        lane: "job_work",
+        count: all.length,
+        job_work: {
+          records: page.items,
+          nextCursor: page.nextCursor,
+          prevCursor: page.prevCursor,
+        },
       });
     }
 
@@ -264,14 +424,24 @@ export function demoOverviewApi({
     }
 
     const orderRows = allowed.orders ? matchingOrders() : [];
+    const sendRows = allowed.job_work ? matchingSends() : [];
     const packingRows = allowed.packing ? matchingPacking() : [];
     const challanRows = allowed.challans ? matchingChallans() : [];
+    const receiveBoxes = allowed.packing
+      ? availableReceiveBoxes()
+      : { boxes: 0, kg: 0 };
 
     const orderPage = paginateLane(orderRows, batchSize, undefined, (item) => ({
       scope,
       lane: "orders",
       date: item.date,
       id: item.id,
+    }));
+    const sendPage = paginateLane(sendRows, batchSize, undefined, (record) => ({
+      scope,
+      lane: "job_work",
+      date: record.date,
+      id: record.id,
     }));
     const packingPage = paginateLane(
       packingRows,
@@ -300,6 +470,15 @@ export function demoOverviewApi({
       allowed,
       summary: {
         ordersCount: allowed.orders ? orderRows.length : null,
+        jobWorkCount: allowed.job_work ? sendRows.length : null,
+        jobWorkPendingKg: allowed.job_work
+          ? roundKg3(sendRows.reduce((sum, row) => sum + row.pendingKg, 0))
+          : null,
+        jobWorkOverdueCount: allowed.job_work
+          ? sendRows.filter((row) =>
+              isSendOverdue(row, alertDays.get(row.jobWorkerId) ?? 7, today),
+            ).length
+          : null,
         packingCount: allowed.packing ? packingRows.length : null,
         packingBoxesCount: allowed.packing
           ? packingRows.reduce((sum, row) => sum + row.totalBoxes, 0)
@@ -307,12 +486,33 @@ export function demoOverviewApi({
         packingNetKg: allowed.packing
           ? roundKg3(packingRows.reduce((sum, row) => sum + row.totalNetKg, 0))
           : null,
+        packingAvailableBoxesCount: allowed.packing
+          ? packingRows.reduce(
+              (sum, row) => sum + (row.availableBoxes ?? 0),
+              0,
+            ) + receiveBoxes.boxes
+          : null,
+        packingAvailableNetKg: allowed.packing
+          ? roundKg3(
+              packingRows.reduce(
+                (sum, row) => sum + (row.availableNetKg ?? 0),
+                0,
+              ) + receiveBoxes.kg,
+            )
+          : null,
         challansCount: allowed.challans ? challanRows.length : null,
         challansNetKg: allowed.challans
           ? roundKg3(challanRows.reduce((sum, row) => sum + row.totalNetKg, 0))
           : null,
       },
       orders: allowed.orders ? orderPage : null,
+      job_work: allowed.job_work
+        ? {
+            records: sendPage.items,
+            nextCursor: sendPage.nextCursor,
+            prevCursor: sendPage.prevCursor,
+          }
+        : null,
       packing: allowed.packing
         ? {
             records: packingPage.items,

@@ -617,12 +617,13 @@
 
 @media (width < 768px) {
   /* The shared `.section-chips` rule in screens.css loads after this file and
-   * sets the phone `margin-block` shorthand, which would cancel this rule at
-   * equal specificity and let the tabs sit flush against the board card. The
-   * second class keeps this margin winning: the row's own 6px focus-room
-   * padding plus this 6px margin restore the 12px gap the board skeleton also
-   * reserves. */
+   * sets the phone block margins on the bare row, which would otherwise let
+   * the tabs sit flush against the board. The second class lifts this rule
+   * above the bare row at any stylesheet order: the row's own focus-room
+   * padding plus these margins restore the surface padding above the first
+   * tab and below the last, the gap the board skeleton also reserves. */
   .section-chips.register-board-tabs {
+    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
     margin-block-end: calc(var(--surface-padding) - var(--focus-room));
   }
 

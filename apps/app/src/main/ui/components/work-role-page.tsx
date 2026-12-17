@@ -14,12 +14,13 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 
-type PermissionGroup = "stock" | "orders" | "packing" | "masters";
+type PermissionGroup = "stock" | "orders" | "packing" | "job_work" | "masters";
 
 const permissionGroupOrder: readonly PermissionGroup[] = [
   "stock",
   "orders",
   "packing",
+  "job_work",
   "masters",
 ];
 
@@ -27,6 +28,7 @@ const permissionGroupTitles: Record<PermissionGroup, string> = {
   stock: "Stock",
   orders: "Orders",
   packing: "Packing and challans",
+  job_work: "Job work",
   masters: "Masters and recovery",
 };
 
@@ -47,6 +49,10 @@ const permissionDetails: Record<
     label: "Add and edit packing entries",
   },
   "challans.manage": { group: "packing", label: "Add and edit challans" },
+  "job_work.manage": {
+    group: "job_work",
+    label: "Send and receive job work",
+  },
   "masters.manage": {
     group: "masters",
     label: "Manage masters and color recipes",

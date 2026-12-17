@@ -15,8 +15,12 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
-import { fmtDay } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
+import {
+  jobWorkReceiveRecordSchema,
+  jobWorkSendRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
 import type {
   RecycleBinCriteria,
   RecycleBinCursor,
@@ -31,6 +35,7 @@ import {
 } from "../db/schema";
 import type { Database } from "../lib/db";
 import { toIso } from "../lib/datetime";
+import { historyCutoff } from "../lib/history";
 import {
   containsWord,
   oppositeDirection,
@@ -150,6 +155,42 @@ function tableCursorCondition(
     : registerAfter(deletedAtCol, direction, cursor.deletedAt, sameDeletedAt);
 }
 
+type OperationBinRow = {
+  id: string;
+  kind: string;
+  data: string;
+  deletedAt: string | null;
+  companyName: string | null;
+};
+
+function jobWorkBinItem(row: OperationBinRow): RecycleItem | null {
+  if (!row.deletedAt) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.data);
+  } catch {
+    return null;
+  }
+  const record =
+    row.kind === "job_work_send"
+      ? jobWorkSendRecordSchema.safeParse(parsed)
+      : jobWorkReceiveRecordSchema.safeParse(parsed);
+  if (!record.success) return null;
+  const doc = record.data;
+  const number = "sendNo" in doc ? doc.sendNo : doc.receiveNo;
+  return {
+    entity: row.kind === "job_work_send" ? "job_work_send" : "job_work_receive",
+    id: row.id,
+    title: `${number} · ${doc.jobWorkerName}`,
+    description: `${fmtDay(doc.date)} · ${fmtKg(doc.totalNetKg)} kg`,
+    companyName: row.companyName,
+    deletedAt: row.deletedAt,
+    purgeAt: new Date(
+      Date.parse(row.deletedAt) + (Date.now() - Date.parse(historyCutoff())),
+    ).toISOString(),
+  };
+}
+
 export async function listRecycleBinPage(
   db: Database,
   criteria: RecycleBinCriteria,
@@ -197,6 +238,8 @@ export async function listRecycleBinPage(
   const opTitleExpr = sql<string>`case
     when ${operationRecords.kind} = 'packing' then coalesce(nullif(json_unquote(json_extract(${operationRecords.data}, '$.lotNo')), ''), 'Packing entry')
     when ${operationRecords.kind} = 'challan' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.partyName')), ''))
+    when ${operationRecords.kind} = 'job_work_send' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.sendNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
+    when ${operationRecords.kind} = 'job_work_receive' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
     else concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.shadeName')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.recipe.yarnName')), ''))
   end`;
   const opTitleLower = sql<string>`lower(${opTitleExpr})`;
@@ -207,7 +250,13 @@ export async function listRecycleBinPage(
   const opsBase = and(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),
-    inArray(operationRecords.kind, ["packing", "challan", "color_recipe"]),
+    inArray(operationRecords.kind, [
+      "packing",
+      "challan",
+      "color_recipe",
+      "job_work_send",
+      "job_work_receive",
+    ]),
   );
   const opsCriteria = and(
     criteria.deletedAfter
@@ -331,7 +380,11 @@ export async function listRecycleBinPage(
   }
   for (const row of opRows) {
     const item =
-      row.kind === "color_recipe" ? recipeBinItem(row) : operationBinItem(row);
+      row.kind === "color_recipe"
+        ? recipeBinItem(row)
+        : row.kind === "job_work_send" || row.kind === "job_work_receive"
+          ? jobWorkBinItem(row)
+          : operationBinItem(row);
     if (item) candidates.push(item);
   }
 

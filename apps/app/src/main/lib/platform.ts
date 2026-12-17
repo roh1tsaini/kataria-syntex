@@ -1735,53 +1735,133 @@ export function prewarmAndroidToken(): void {
 
 // ── Camera capability (used by the weight Scan action) ──────────────────────
 
+/** The viewport width at which web layouts switch from phone to wide. Camera
+ *  scanning is a phone-only capability, so wide web viewports never scan. */
+const CAMERA_SCAN_WIDE_QUERY = "(min-width: 768px)";
+
 /**
- * Reports camera availability for the Scan action. Android checks for camera
- * hardware. Web and desktop look for a video input and watch for device changes.
- * Without a secure context there is no camera API at all.
+ * True when this host and viewport support camera scanning. Electron never
+ * scans at any width, Android always can, and web only on phone-width
+ * viewports (below 768px), never on wide PC browser windows.
+ */
+export function isCameraScanSupported(): boolean {
+  const host = detectHost();
+  if (host === "electron") return false;
+  if (host === "android") return true;
+  return typeof window !== "undefined" &&
+    typeof window.matchMedia === "function"
+    ? !window.matchMedia(CAMERA_SCAN_WIDE_QUERY).matches
+    : false;
+}
+
+/**
+ * Subscribes to camera scan support. Emits the current value immediately,
+ * then updates on viewport width changes (web only; Android and Electron are
+ * fixed for the life of the process).
+ */
+export function watchCameraScanSupported(
+  onChange: (supported: boolean) => void,
+): () => void {
+  onChange(isCameraScanSupported());
+  if (
+    detectHost() !== "web" ||
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return () => {};
+  }
+  const query = window.matchMedia(CAMERA_SCAN_WIDE_QUERY);
+  const listener = () => onChange(isCameraScanSupported());
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+/**
+ * Reports camera availability for the Scan action. Camera scanning is
+ * phone-only: Electron and wide web viewports emit false immediately without
+ * probing devices. Android checks the native permission. Phone web looks for
+ * a video input and watches for device changes. On web, crossing the 768px
+ * boundary starts or stops probing so a resize updates availability at once.
  */
 export function watchCameraAvailability(
   onChange: (available: boolean) => void,
 ): () => void {
-  const devices = navigator.mediaDevices;
-  if (!devices?.getUserMedia) {
-    onChange(false);
-    return () => {};
-  }
+  const host = detectHost();
   let active = true;
-  if (detectHost() === "android") {
-    void androidPermissions.check("camera").then(
-      (status) => {
-        if (active) onChange(status !== "unavailable");
-      },
-      () => {
-        // Offer Scan when the check fails; the camera request still asks.
-        if (active) onChange(true);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }
-  const check = () => {
-    if (typeof devices.enumerateDevices !== "function") {
+  let removeDeviceListener: (() => void) | null = null;
+
+  const probe = () => {
+    const devices = navigator.mediaDevices;
+    if (!devices?.getUserMedia) {
       onChange(false);
       return;
     }
-    devices.enumerateDevices().then(
-      (list) => {
-        if (active) onChange(list.some((item) => item.kind === "videoinput"));
-      },
-      () => {
-        if (active) onChange(false);
-      },
-    );
+    if (host === "android") {
+      void androidPermissions.check("camera").then(
+        (status) => {
+          if (active) onChange(status !== "unavailable");
+        },
+        () => {
+          // Offer Scan when the check fails; the camera request still asks.
+          if (active) onChange(true);
+        },
+      );
+      return;
+    }
+    const check = () => {
+      if (!active) return;
+      if (typeof devices.enumerateDevices !== "function") {
+        onChange(false);
+        return;
+      }
+      devices.enumerateDevices().then(
+        (list) => {
+          if (active) onChange(list.some((item) => item.kind === "videoinput"));
+        },
+        () => {
+          if (active) onChange(false);
+        },
+      );
+    };
+    check();
+    devices.addEventListener?.("devicechange", check);
+    removeDeviceListener = () => {
+      devices.removeEventListener?.("devicechange", check);
+    };
   };
-  check();
-  devices.addEventListener?.("devicechange", check);
+
+  const update = () => {
+    removeDeviceListener?.();
+    removeDeviceListener = null;
+    if (!active) return;
+    // Electron and wide web never probe for cameras at all.
+    if (!isCameraScanSupported()) {
+      onChange(false);
+      return;
+    }
+    probe();
+  };
+
+  update();
+
+  // Only web viewports change width; Android and Electron are fixed.
+  if (
+    host === "web" &&
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function"
+  ) {
+    const query = window.matchMedia(CAMERA_SCAN_WIDE_QUERY);
+    query.addEventListener("change", update);
+    return () => {
+      active = false;
+      query.removeEventListener("change", update);
+      removeDeviceListener?.();
+    };
+  }
+
   return () => {
     active = false;
-    devices.removeEventListener?.("devicechange", check);
+    removeDeviceListener?.();
   };
 }
 
@@ -1878,4 +1958,5 @@ export {
   hapticSuccess,
   hapticTap,
   hapticWarning,
+  supportsHaptics,
 } from "./platform-haptics";

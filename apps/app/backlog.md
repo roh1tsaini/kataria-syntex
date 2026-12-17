@@ -4,7 +4,7 @@ Planned implementation, launch checks and open decisions for `apps/app` and `app
 
 ## Rebuild requirements discussion: active
 
-Local implementation of confirmed authentication, Orders, Packing and Challans work continues while remaining rules are discussed ([AGENTS.md](../../AGENTS.md) Section 0). No commit, deployment, release or live-data work is authorized.
+Local implementation of confirmed authentication, Orders, Packing, Job work, Match & Analysis and Challans continues while remaining rules are discussed ([AGENTS.md](../../AGENTS.md) Section 0). No commit, deployment, release or live-data work is authorized.
 
 - **Current topic:** packing, challans and printed documents ([spec.md](spec.md#packing-challans-and-color-recipes)).
 - **Discussion order:** hosting and security; account setup and sign-in; users, devices and access; companies and stock identity; each real operation in order; packing and dispatch; returns, rejects and corrections; masters, search, reports and printing; settings and operations; acceptance and rollout.
@@ -87,15 +87,9 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 **Orders, packing and challans**
 
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed ([spec.md](spec.md#orders)).
-- **Flexible optional linking and Order progress:** allow optional Order and Job Work Receive references on Packing, Job Work, and Challans without blocking standalone saves, and surface live Sent, Received, Packed, and Dispatched totals on Orders ([Flexible processing, job work and matching](spec.md#flexible-processing-job-work-and-matching)).
-- **Job Work screen (`Sent` and `Received` tabs):** build a dedicated screen supporting Packing box import or loose and direct entry on Send, a printable Job Work Slip, Send-versus-Receive matching (partial returns, multi-shade splits, rejects), and an optional `Already packed` switch on Receive for direct Sales Challan import ([Flexible processing, job work and matching](spec.md#flexible-processing-job-work-and-matching)).
-- **Packing and Return Challan updates:** keep `Lot, shade and denier` visible at the top of Packing by default; let unified Packing boxes import into Job Work Send or Delivery, Return, and Custom Challans with clear box status (`Available`, `Sent to job worker`, `On challan`) and one-tap next-step actions ([Packing, challans and color recipes](spec.md#packing-challans-and-color-recipes), [Flexible processing, job work and matching](spec.md#flexible-processing-job-work-and-matching)).
-- **Home pending-work focus:** filter Home to pending work only (active orders, pending job-work sends, unsold or available packed boxes, and recent challans) with one-tap handoffs ([Flexible processing, job work and matching](spec.md#flexible-processing-job-work-and-matching)).
-- **Match & Analysis screen:** build quantity-only inward and outward matching with **Job Worker Balance**, **Order Flow Trace**, and **Packing & Godown Match** including unmatched exception alerts ([Flexible processing, job work and matching](spec.md#flexible-processing-job-work-and-matching)).
 - **Operation follow-up:** further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`), packing across multiple sources, differences between packed and source weights, and additional dispatch and return movements.
 - **Color-book sample photos and scan extraction:** implement after the photo-retention and extraction-provider decisions in [Open decisions](#open-decisions) are settled.
 - **Dye names:** shop spellings that the matching rules cannot place (`RED2BX`, `RED 02 B SUPRA`, `RED C2B`, `BLUE GNX`, `BLUE LX`, `GREEN M`) still need a staff-editable alias list, and the built-in Colourtex price list (August 2022) needs a way to refresh when a newer list arrives ([spec.md](spec.md#dye-suggestions-for-recipes)).
-- **Color recipes merge:** the Color book form in Masters still has its own recipe editor beside the Color recipes page; merge them into one.
 
 **UI and shell follow-ups**
 

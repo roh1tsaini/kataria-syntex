@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
-import { fmtDay } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
   formatOrderNumber,
   type OrderStatus,
@@ -56,7 +56,6 @@ import {
   OrderReopenedError,
   orderLoadFailure,
   orderStatusLabel,
-  orderTypeLabel,
   undoOrderCompletion,
   type OrderCompletionReasonDraft,
 } from "@/ui/components/order-details";
@@ -174,6 +173,32 @@ const STATUS_OPTIONS: readonly {
 const orderColumn = (row: OrderRecord) => row.status;
 const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
 
+/**
+ * One compact line of the stages an order has actually reached, so a row says
+ * `Sent 12 kg · Packed 10 kg` only once something moved downstream. A stage
+ * with cones but no kilograms reads in cones instead of a bare zero.
+ */
+function orderProgressSummary(row: OrderRecord): string | null {
+  const progress = row.progress;
+  if (!progress) return null;
+  const stages: readonly [string, number, number][] = [
+    ["Sent", progress.sentKg, progress.sentCones],
+    ["Received", progress.receivedKg, progress.receivedCones],
+    ["Packed", progress.packedKg, progress.packedCones],
+    ["Dispatched", progress.dispatchedKg, progress.dispatchedCones],
+  ];
+  const parts = stages
+    .filter(([, kg, cones]) => kg > 0 || cones > 0)
+    .map(([label, kg, cones]) =>
+      kg > 0
+        ? `${label} ${fmtKg(kg)}\u00A0kg`
+        : `${label} ${fmtInt(cones)}\u00A0cones`,
+    );
+  // A non-breaking space keeps each dot with the fact before it, so a wrapped
+  // line starts with the next stage instead of a lone separator.
+  return parts.length > 0 ? parts.join("\u00A0· ") : null;
+}
+
 type SortKey = "date" | "due" | "party" | "number";
 /* Both directions of every sort key, so toggling a column header always finds
  * the label the picker has to show. */
@@ -257,6 +282,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
   overdue: (row: OrderRecord) => boolean;
 }) {
   const actions = actionsFor(row);
+  const progress = orderProgressSummary(row);
   if (start !== undefined) {
     return (
       <li
@@ -275,10 +301,14 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
               <span className="record-id">{orderName(row)}</span> ·{" "}
               {fmtDay(row.date)} ·{" "}
               {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
-              {row.orderType ? ` · ${orderTypeLabel(row.orderType)}` : ""}
             </p>
           </div>
           <p className="register-record-summary">{orderLineSummary(row)}</p>
+          {progress && (
+            <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
+              {progress}
+            </p>
+          )}
         </div>
         <RegisterCardActions
           status={
@@ -311,9 +341,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
       </td>
       <td className="register-col-items">
         <p className="text-foreground">{orderLineSummary(row)}</p>
-        {row.orderType && (
-          <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
-        )}
+        {progress && <p className="table-secondary tabular-nums">{progress}</p>}
       </td>
       <td className="register-col-date tabular-nums whitespace-nowrap">
         <p>{fmtDay(row.date)}</p>
@@ -997,7 +1025,6 @@ export function OrdersPage() {
         row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"
       }`,
       quantity: orderLineSummary(row),
-      detail: row.orderType ? orderTypeLabel(row.orderType) : undefined,
       status: overdue(row) ? (
         <Badge variant="destructive" className="status-badge">
           Overdue

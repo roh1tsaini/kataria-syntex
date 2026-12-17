@@ -158,9 +158,7 @@ function matchesSavedEntry(
     order.date === payload.date &&
     order.dueDate === payload.dueDate &&
     order.partyId === payload.partyId &&
-    order.orderType === payload.orderType &&
     order.deliveryLocationId === payload.deliveryLocationId &&
-    order.partyReference === payload.partyReference &&
     order.notes === payload.notes &&
     order.lines.length === payload.lines.length &&
     payload.lines.every((line, index) => {

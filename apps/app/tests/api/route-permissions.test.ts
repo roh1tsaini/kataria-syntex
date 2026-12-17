@@ -111,6 +111,13 @@ const BUSINESS_RULES: readonly BusinessRule[] = [
     write: ["history.restore"],
     read: ["history.restore"],
   },
+  {
+    prefix: "/api/job-work",
+    write: ["job_work.manage"],
+    read: ["stock.view", "job_work.manage"],
+  },
+  // Analysis is a read-only report that accepts any business work permission.
+  { prefix: "/api/analysis", write: [], read: null },
 ];
 
 const OWNER_ROUTE = (key: string) =>
@@ -385,7 +392,7 @@ describe("session-only routes", () => {
     expect(overview.status).toBe(200);
     expect(transport).toHaveBeenCalledTimes(1);
 
-    for (const lane of ["orders", "packing", "challans"] as const) {
+    for (const lane of ["orders", "job_work", "packing", "challans"] as const) {
       transport.mockClear();
       transport.mockResolvedValueOnce(sessionReply("staff", []));
       const denied = await app.request(

@@ -7,35 +7,20 @@ import {
   useState,
 } from "react";
 
-import { ChevronRight, MonitorSmartphone } from "lucide-react";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { LeadTile } from "@/ui/components/lead-tile";
-import { Badge } from "@/ui/components/ui/badge";
-import {
-  RegisterBar,
-  RegisterCard,
-  RegisterTable,
-} from "@/ui/components/register-card";
-import { CountPillSkeleton } from "@/ui/components/register-chrome";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
-import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
-import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
-import { useConfirm } from "@/ui/components/confirm-dialog";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { useLoadingDelay } from "@/ui/hooks/use-loading-delay";
-import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
+import { ScanLine } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
-import { lastActive, platformIcon } from "./device-session-shared";
+import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
+import { useConfirm } from "@/ui/components/confirm-dialog";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import { Badge } from "@/ui/components/ui/badge";
+import { Button } from "@/ui/components/ui/button";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
+import { lastActive } from "./device-session-shared";
 
 const loadDeviceInfoDialog = () =>
   import("@/ui/components/device-info-dialog").then((module) => ({
@@ -48,7 +33,7 @@ const preloadDeviceInfoDialog = () => {
 
 /**
  * One confirmed revoke at a time across the list and the details popup, so a
- * wide row Revoke and a popup Revoke can never send overlapping requests.
+ * row Revoke and a popup Revoke can never send overlapping requests.
  */
 function useRevokeDevice() {
   const deleteDevice = useAuth((s) => s.deleteDevice);
@@ -98,101 +83,81 @@ function useRevokeDevice() {
 
 function DeviceRow({
   device,
+  index,
   onDelete,
   revoking,
   revokeLocked,
   expanded,
-  phone,
   onInspect,
 }: {
   device: Device;
+  /** Position in the ordered list, so focus recovery finds the row again. */
+  index: number;
   onDelete: () => void;
   /** This row is the one in flight. */
   revoking: boolean;
-  /** A revoke request is in flight. Confirmations stay enabled so focus can
-   *  return to the button; the shared guard blocks a second trigger. */
+  /** A revoke is in flight on another row; this one waits its turn. */
   revokeLocked: boolean;
   /** This device's details popup is open. */
   expanded: boolean;
-  phone: boolean;
   onInspect: () => void;
 }) {
-  const platform = devicePlatformLabel(device.platform);
-
   const lastSeen = lastActive(device);
-  const activity = (
-    <time dateTime={device.lastSeenAt} title={lastSeen.exact}>
-      {lastSeen.text}
-    </time>
-  );
-  const identity = (
-    <button
-      type="button"
-      className="device-open"
-      onPointerEnter={preloadDeviceInfoDialog}
-      onFocus={preloadDeviceInfoDialog}
-      onClick={onInspect}
-      aria-label={`View ${device.label}`}
-      aria-haspopup="dialog"
-      aria-expanded={expanded}
-      data-device-open={device.id}
-    >
-      <LeadTile ariaHidden>{platformIcon(device.platform)}</LeadTile>
-      <span className="device-identity-copy">
-        <span className="device-name-line">
-          <span className="device-name">{device.label}</span>
+  return (
+    <li className="settings-list-row" data-index={index}>
+      <div className="settings-list-main">
+        <p className="settings-list-title flex flex-wrap items-center gap-x-(--space-inline) gap-y-(--space-unit)">
+          <span className="min-w-0">{device.label}</span>
           {device.isCurrent && (
             <Badge variant="secondary" className="status-badge">
               This device
             </Badge>
           )}
-        </span>
-        <span className="device-meta">{platform}</span>
-        {phone && (
-          <span className="device-last-active">
-            <span>Last active</span>
-            {activity}
-          </span>
+        </p>
+        <p className="settings-list-meta">
+          {devicePlatformLabel(device.platform)} · Last active{" "}
+          <time dateTime={device.lastSeenAt} title={lastSeen.exact}>
+            {lastSeen.text}
+          </time>
+        </p>
+      </div>
+      <div className="settings-list-actions">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onPointerEnter={preloadDeviceInfoDialog}
+          onFocus={preloadDeviceInfoDialog}
+          onClick={onInspect}
+          aria-label={`View ${device.label}`}
+          aria-haspopup="dialog"
+          aria-expanded={expanded}
+          data-device-open={device.id}
+        >
+          Details
+        </Button>
+        {!device.isCurrent && (
+          <LoadingButton
+            type="button"
+            size="sm"
+            variant="destructive-outline"
+            onClick={onDelete}
+            disabled={revokeLocked}
+            loading={revoking}
+            aria-label={`Revoke ${device.label}`}
+          >
+            Revoke
+          </LoadingButton>
         )}
-      </span>
-      <ChevronRight
-        className="device-open-chevron size-(--icon-size)"
-        aria-hidden
-      />
-    </button>
-  );
-  const action =
-    !phone && !device.isCurrent ? (
-      <LoadingButton
-        variant="destructive-outline"
-        size="sm"
-        onClick={onDelete}
-        disabled={revokeLocked}
-        loading={revoking}
-        className="device-revoke"
-        aria-label={`Revoke ${device.label}`}
-      >
-        <span>Revoke</span>
-      </LoadingButton>
-    ) : null;
-
-  return phone ? (
-    <li className="device-session">{identity}</li>
-  ) : (
-    <tr>
-      <td>{identity}</td>
-      <td className="device-activity-cell">{activity}</td>
-      <td className="device-action-cell">
-        {action ?? <span className="sr-only">Current session</span>}
-      </td>
-    </tr>
+      </div>
+    </li>
   );
 }
 
 /**
  * Where focus lands when the popup closes: the device's row, the first row,
- * or the register heading. Scoped to this panel so a hidden Devices work tab
- * can never take focus.
+ * or the section heading. Scoped to this panel so a hidden Settings pane can
+ * never take focus.
  */
 function deviceFocusTarget(
   root: HTMLElement | null,
@@ -205,37 +170,23 @@ function deviceFocusTarget(
   return (
     row ??
     root.querySelector<HTMLElement>("[data-device-open]") ??
-    root.querySelector<HTMLElement>("[data-devices-heading]") ??
+    root.querySelector<HTMLElement>("#devices-heading") ??
     true
   );
 }
 
 /**
- * Matches the session rows while their first request is pending. Wide layouts
- * load the same devices table skeleton as the route (real `thead`, three
- * rows); phone keeps the session row list.
+ * The Connected devices section of Settings: one signed-in session per row,
+ * the current device first. Details opens the device popup; Revoke ends a
+ * session after one confirmation. The owner's Sign in device action hands
+ * back to Settings, which opens the QR approval dialog over this pane.
  */
-function DevicesPanelSkeleton({ phone }: { phone: boolean }) {
-  if (!phone) {
-    return (
-      <RegisterRowsSkeleton kind="devices" rows={3} label="Loading devices…" />
-    );
-  }
-  return (
-    <div role="status" aria-live="polite">
-      <span className="sr-only">Loading devices…</span>
-      <div aria-hidden>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <DeviceRowSkeleton key={i} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Signed-in devices list for the Devices page, the surface's one home. */
-export function DevicesPanel() {
-  const phone = useFormFactor();
+export function DevicesPanel({
+  onSignInDevice,
+}: {
+  /** Owner-only action; Settings wires it to the QR approval dialog. */
+  onSignInDevice?: () => void;
+}) {
   const devices = useAuth((s) => s.devices);
   const refreshDevices = useAuth((s) => s.refreshDevices);
   const [loading, setLoading] = useState(true);
@@ -275,48 +226,48 @@ export function DevicesPanel() {
   );
   const { recoverRowFocus } = useRowFocusRecovery(ordered, sectionRef);
   const pendingFirstLoad = loading && devices.length === 0;
-  const showSkeleton = useLoadingDelay(pendingFirstLoad);
-  const rows = ordered.map((device) => (
-    <DeviceRow
-      key={device.id}
-      device={device}
-      phone={phone}
-      revoking={revokingId === device.id}
-      revokeLocked={revokingId !== null}
-      expanded={infoOpen && selectedId === device.id}
-      onDelete={() => {
-        void revoke(device).then((revoked) => {
-          if (revoked) recoverRowFocus(device.id);
-        });
-      }}
-      onInspect={() => {
-        setSelectedId(device.id);
-        setInfoOpen(true);
-      }}
-    />
-  ));
 
   return (
     <>
-      <section className="register-section" ref={sectionRef}>
-        <RegisterBar
-          title={
-            <>
-              <h2 tabIndex={-1} data-devices-heading>
-                Signed-in sessions
-              </h2>
-              {/* RegisterBar renders a counted pill only, so the loading pill
-               * rides in the title slot, the same flex position the count
-               * takes once the rows land. */}
-              {showSkeleton && <CountPillSkeleton />}
-            </>
-          }
-          count={
-            pendingFirstLoad || (loadError && ordered.length === 0)
-              ? undefined
-              : ordered.length
-          }
-        />
+      <section
+        id="setting-devices"
+        className="settings-section"
+        aria-labelledby="devices-heading"
+        ref={sectionRef}
+      >
+        <div className="settings-section-header items-start">
+          <div className="settings-section-heading">
+            <h2
+              id="devices-heading"
+              tabIndex={-1}
+              className="settings-section-title"
+            >
+              Signed-in devices
+            </h2>
+            <p className="settings-section-hint">
+              Review signed-in sessions and revoke access for devices you do not
+              use.
+            </p>
+          </div>
+          {onSignInDevice && (
+            <span id="setting-sign-in-device">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onSignInDevice}
+              >
+                <ScanLine aria-hidden="true" />
+                Sign in device
+              </Button>
+            </span>
+          )}
+        </div>
+        {pendingFirstLoad && !loadError && (
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton label="Loading devices…" action twoLine />
+          </DelayedSkeleton>
+        )}
         {loadError && (
           <LoadErrorNotice
             message={loadError}
@@ -324,48 +275,33 @@ export function DevicesPanel() {
             onRetry={() => void load()}
           />
         )}
-        {(!loadError || ordered.length > 0) && (
-          <RegisterCard className="devices-register">
-            {showSkeleton ? (
-              <DevicesPanelSkeleton phone={phone} />
-            ) : ordered.length === 0 ? (
-              <Empty className="register-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <MonitorSmartphone aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>No devices yet</EmptyTitle>
-                  <EmptyDescription>
-                    Devices appear here once someone signs in on them.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : phone ? (
-              <ul className="device-list" aria-label="Devices">
-                {rows}
-              </ul>
-            ) : (
-              <RegisterTable label="Devices">
-                <table className="data-table device-table">
-                  <caption className="sr-only">
-                    Devices, current session first
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Device</th>
-                      <th scope="col" className="device-activity-column">
-                        Last active
-                      </th>
-                      <th scope="col" className="device-action-column">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>{rows}</tbody>
-                </table>
-              </RegisterTable>
-            )}
-          </RegisterCard>
+        {!pendingFirstLoad && !loadError && ordered.length === 0 && (
+          <div className="settings-list">
+            <p className="settings-list-empty">No devices yet</p>
+          </div>
+        )}
+        {ordered.length > 0 && (
+          <ul className="settings-list" aria-label="Signed-in devices">
+            {ordered.map((device, index) => (
+              <DeviceRow
+                key={device.id}
+                device={device}
+                index={index}
+                revoking={revokingId === device.id}
+                revokeLocked={revokingId !== null}
+                expanded={infoOpen && selectedId === device.id}
+                onDelete={() => {
+                  void revoke(device).then((revoked) => {
+                    if (revoked) recoverRowFocus(device.id);
+                  });
+                }}
+                onInspect={() => {
+                  setSelectedId(device.id);
+                  setInfoOpen(true);
+                }}
+              />
+            ))}
+          </ul>
         )}
       </section>
       {(infoOpen || selectedId !== null) && (

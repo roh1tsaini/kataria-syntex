@@ -4,7 +4,7 @@ const owner = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 test("manual device proof approves only the owner without fetching staff targets", async ({
   page,
-}) => {
+}, testInfo) => {
   let body: unknown;
   const privateReads: string[] = [];
   page.on("request", (request) => {
@@ -13,12 +13,25 @@ test("manual device proof approves only the owner without fetching staff targets
     if (new URL(request.url()).pathname === "/api/auth/staff")
       privateReads.push(request.url());
   });
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await page.getByRole("button", { name: "Sign in device" }).click();
-  const back = page.getByRole("button", { name: "Choose another method" });
-  await expect(back).toHaveCount(0);
   const phone = (page.viewportSize()?.width ?? 1440) < 768;
-  await page.getByRole("button", { name: /Enter login code/ }).click();
+  const wide = testInfo.project.name === "wide";
+  const back = page.getByRole("button", { name: "Choose another method" });
+  // Camera scanning is phone-only. Wide PC web opens code entry directly and
+  // never offers Scan QR code; phone keeps the method chooser with both options.
+  if (wide) {
+    await expect(
+      page.getByRole("button", { name: /Scan QR code/ }),
+    ).toHaveCount(0);
+    await expect(page.getByLabel("Login code")).toBeVisible();
+  } else {
+    await expect(back).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Scan QR code", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Enter login code/ }).click();
+  }
   const header = phone
     ? page.locator('[data-slot="sheet-top-bar"]')
     : page.locator(".device-approval-header");
@@ -45,14 +58,18 @@ test("manual device proof approves only the owner without fetching staff targets
         .evaluate((element) => getComputedStyle(element).backgroundColor);
     expect(await fill("Choose another method")).toBe(await fill("Close"));
   }
-  await back.click();
-  await expect(back).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Sign in another device" }),
-  ).toBeFocused();
-  await page.getByRole("button", { name: /Enter login code/ }).click();
+  if (!wide) {
+    // Phone returns to the method chooser, then re-enters code entry. Wide has
+    // no chooser, so its code entry is already on screen.
+    await back.click();
+    await expect(back).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Sign in another device" }),
+    ).toBeFocused();
+    await page.getByRole("button", { name: /Enter login code/ }).click();
+  }
   const code = page.getByLabel("Login code");
-  await expect(code).toBeFocused();
+  if (!wide) await expect(code).toBeFocused();
   await code.fill("KSYNDEMK2226ABCD");
   const submit = page.getByRole("button", {
     name: "Approve device",
@@ -129,7 +146,7 @@ test("expired request cannot be approved", async ({ page }) => {
 
 test("a staff-purpose response cannot enable retired device approval", async ({
   page,
-}) => {
+}, testInfo) => {
   let approvals = 0;
   await page.route("**/api/auth/qr/info?**", (route) =>
     route.fulfill({
@@ -157,9 +174,11 @@ test("a staff-purpose response cannot enable retired device approval", async ({
   ).toBeVisible();
   await expect(page.getByText("Signs in as")).toHaveCount(0);
   await expect(page.getByText("Choose an account below")).toHaveCount(0);
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await page.getByRole("button", { name: "Sign in device" }).click();
-  await page.getByRole("button", { name: /Enter login code/ }).click();
+  // Wide PC web opens code entry directly; phone shows the method chooser.
+  if (testInfo.project.name !== "wide")
+    await page.getByRole("button", { name: /Enter login code/ }).click();
   await page.getByLabel("Login code").fill("KSYNDEMK2226ABCD");
   await expect(
     page.getByText(

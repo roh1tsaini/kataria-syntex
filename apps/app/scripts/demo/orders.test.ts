@@ -13,9 +13,7 @@ const input = {
   partyId: "demo-supplier-1",
   date: "2026-10-20",
   dueDate: null,
-  orderType: null,
   deliveryLocationId: null,
-  partyReference: null,
   notes: null,
   lines: [
     {
@@ -225,7 +223,6 @@ describe("demo orders", () => {
     const api = createDemoApi();
     const payload = {
       ...input,
-      partyReference: "RefNeedle",
       notes: "OrderNeedle",
       lines: [{ ...input.lines[0], notes: "LineNeedle" }, input.lines[1]],
     };
@@ -240,7 +237,6 @@ describe("demo orders", () => {
     ).order;
     for (const q of [
       "ord-5",
-      "RefNeedle",
       "OrderNeedle",
       "LineNeedle",
       created.partyName,
@@ -550,5 +546,42 @@ describe("demo orders", () => {
     ]) {
       expect((await api.request(bad)).status).toBe(400);
     }
+  });
+
+  test("seeded downstream records fill order progress and linked records", async () => {
+    const api = createDemoApi();
+    const page = orderPageSchema.parse(
+      await (await api.request("/api/orders?company=demo-company")).json(),
+    );
+    const first = page.orders.find((order) => order.number === 1);
+    if (!first) throw new Error("Missing first sample order");
+    expect(first.progress?.orderedKg).toBe(300);
+    expect(first.progress?.sentKg).toBeGreaterThan(0);
+    expect(first.progress?.receivedKg).toBeGreaterThan(0);
+    expect(first.progress?.packedKg).toBeGreaterThan(0);
+    // Only delivery challans count as dispatched: order 1's challan is custom.
+    expect(first.progress?.dispatchedKg).toBe(0);
+    const second = page.orders.find((order) => order.number === 2);
+    if (!second) throw new Error("Missing second sample order");
+    expect(second.progress?.dispatchedKg).toBeGreaterThan(0);
+    const detail = orderEnvelopeSchema.parse(
+      await (
+        await api.request(`/api/orders/${first.id}?company=demo-company`)
+      ).json(),
+    );
+    const kinds = (detail.linkedRecords ?? []).map((row) => row.kind);
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        "packing",
+        "job_work_send",
+        "job_work_receive",
+        "challan",
+      ]),
+    );
+    // The send badge carries its derived pending status, not a stored field.
+    const send = (detail.linkedRecords ?? []).find(
+      (row) => row.kind === "job_work_send",
+    );
+    expect(send?.status).toBeTruthy();
   });
 });

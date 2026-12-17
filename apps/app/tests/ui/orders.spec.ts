@@ -3,7 +3,6 @@ import type { Locator, Page } from "@playwright/test";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
-import { openOrderDetails } from "./fixtures/order-form";
 import { signInAsStaff } from "./fixtures/staff-route";
 
 function orderActionItem(page: Page, name: string) {
@@ -112,7 +111,18 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator(".register-server-end")).toHaveText("");
     await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
     await expect(page.locator(".register-result-count")).toBeVisible();
-    if (!isMobile) {
+    if (isMobile) {
+      // The chip row above the list is phone's status control; the Filter
+      // sheet keeps only the fields it still offers there.
+      const sections = page.getByRole("group", {
+        name: "Order sections",
+        exact: true,
+      });
+      await expect(sections).toBeVisible();
+      await expect(
+        sections.getByRole("button", { name: /^All/ }),
+      ).toHaveAttribute("aria-pressed", "true");
+    } else {
       // Narrowing the list in place is the wide register's own field; phone
       // searches the Search page, so its list never narrows while typing.
       const search = page.getByRole("searchbox", { name: "Search orders" });
@@ -128,47 +138,58 @@ for (const theme of ["light", "dark"] as const) {
     }
     const filterName = isMobile ? "Filter and sort" : "Filters";
     await page.getByRole("button", { name: filterName, exact: true }).click();
-    await expect(
-      page.getByText("Status", { exact: true }).last(),
-    ).toBeVisible();
-    await expect(page.getByText("Party", { exact: true }).last()).toBeVisible();
-    await expect(
-      page.getByText("Denier", { exact: true }).last(),
-    ).toBeVisible();
     if (isMobile) {
+      const sheet = page.getByRole("dialog", {
+        name: "Filter and sort",
+        exact: true,
+      });
+      await expect(sheet.getByText("Party", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("Denier", { exact: true })).toBeVisible();
+      await expect(sheet.getByText("Status", { exact: true })).toHaveCount(0);
       // The view switch sits on the page beside Filter, never in the sheet.
       await expect(
-        page
-          .getByRole("dialog", { name: "Filter and sort", exact: true })
-          .getByRole("group", { name: "List or board", exact: true }),
+        sheet.getByRole("group", { name: "List or board", exact: true }),
       ).toHaveCount(0);
       await closeFilterSheet(page);
     } else {
+      await expect(
+        page.getByText("Status", { exact: true }).last(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Party", { exact: true }).last(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Denier", { exact: true }).last(),
+      ).toBeVisible();
       await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+      await expect(
+        page.getByRole("region", { name: "Orders board, loaded orders" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "List", exact: true }).click();
     }
-    await page.getByRole("button", { name: "Board", exact: true }).click();
-    await expect(
-      page.getByRole("region", { name: "Orders board, loaded orders" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "List", exact: true }).click();
     await page.getByRole("button", { name: "New order", exact: true }).click();
     const form = page.locator('[data-work-page="order-form"]');
     await expect(form).toBeVisible();
     await expect(form.locator(".page-title")).toBeFocused();
     await expect(form.getByRole("button", { name: "Add item" })).toBeVisible();
     if (isMobile) {
-      // Item 1 stays inline, because every order needs an item.
-      const firstItem = form.getByRole("region", {
-        name: "Item 1",
-        exact: true,
-      });
+      // A new phone order starts with no item: every item is added through
+      // the row sheet and renders as a summary card.
       await expect(
-        firstItem.getByRole("combobox", {
-          name: "Denier / quality",
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(firstItem.getByLabel("Target weight")).toBeVisible();
+        form.getByRole("region", { name: "Item 1", exact: true }),
+      ).toHaveCount(0);
+      // Submitting an empty item list puts the group error on Add item and
+      // focuses it, once the party is chosen.
+      await form.getByRole("combobox", { name: "Party", exact: true }).click();
+      await page.getByRole("option", { name: /Shah Textiles/ }).click();
+      await form
+        .getByRole("button", { name: "Save order", exact: true })
+        .click();
+      await expect(form.getByText("Add at least one item.")).toBeVisible();
+      await expect(
+        form.getByRole("button", { name: "Add item", exact: true }),
+      ).toBeFocused();
       // Cancel discards a new item instead of leaving a blank one behind.
       let sheet = await openRowSheet(
         page,
@@ -177,7 +198,9 @@ for (const theme of ["light", "dark"] as const) {
       );
       await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(sheet).toBeHidden();
-      await expect(form.getByText("Item 2", { exact: true })).toHaveCount(0);
+      await expect(
+        form.getByRole("region", { name: "Item 1", exact: true }),
+      ).toHaveCount(0);
       sheet = await openRowSheet(
         page,
         form.getByRole("button", { name: "Add item" }),
@@ -191,7 +214,37 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("combobox", { name: "Denier / quality", exact: true })
         .click();
       await page.getByRole("option", { name: "150/48", exact: true }).click();
+      // Add & next commits Item 1 and resets the island for the next item.
+      await sheet
+        .getByRole("button", { name: "Add & next", exact: true })
+        .click();
+      await expect(sheet).toBeVisible();
+      await expect(
+        sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+      ).toHaveText("Choose denier");
+      await expect(sheet.getByLabel("Target weight")).toHaveValue("");
+      await sheet
+        .getByRole("combobox", { name: "Denier / quality", exact: true })
+        .click();
+      await page.getByRole("option", { name: "75/36", exact: true }).click();
       await saveRowSheet(sheet, "Add item");
+      // Both committed items render as cards with their own Edit and Remove,
+      // and the first commit cleared the empty-list error.
+      const firstItem = form.getByRole("region", {
+        name: "Item 1",
+        exact: true,
+      });
+      await expect(firstItem).toContainText("150/48");
+      await expect(
+        firstItem.getByRole("button", { name: "Edit item 1", exact: true }),
+      ).toBeVisible();
+      await expect(
+        firstItem.getByRole("button", { name: "Remove item 1", exact: true }),
+      ).toBeVisible();
+      await expect(
+        form.getByRole("region", { name: "Item 2", exact: true }),
+      ).toContainText("75/36");
+      await expect(form.getByText("Add at least one item.")).toHaveCount(0);
     } else {
       await form.getByRole("button", { name: "Add item" }).click();
     }
@@ -277,6 +330,30 @@ test("order viewers can inspect details and history without mutation controls", 
     .click();
   const detail = page.locator('[data-work-page="order-details"]');
   await expect(detail).toBeVisible();
+  const progress = detail.getByRole("region", { name: "Order progress" });
+  await expect(progress).toBeVisible();
+  await expect(progress.locator("dt")).toHaveText([
+    "Ordered",
+    "Sent",
+    "Received",
+    "Packed",
+    "Dispatched",
+  ]);
+  // The ordered target leads, and a stage that moved counts kg and cones.
+  await expect(progress.locator("dd").first()).toContainText("kg");
+  await expect(progress.locator("dd").nth(1)).toContainText("cones");
+  const linked = detail.getByRole("region", { name: "Linked movements" });
+  await expect(linked).toBeVisible();
+  for (const kind of [
+    "Packing",
+    "Job work sent",
+    "Job work received",
+    "Challan",
+  ]) {
+    await expect(
+      linked.getByRole("link", { name: new RegExp(`^Open ${kind} `) }).first(),
+    ).toBeVisible();
+  }
   for (const name of [
     "Edit order",
     "Delete order",
@@ -300,34 +377,50 @@ test("Home leads with orders and opens order details", async ({
   const result = (await (
     await demoApi.request("/api/orders?company=demo-company")
   ).json()) as { orders: { id: string; number: number }[] };
+  expect(result.orders.length).toBeGreaterThan(0);
   await page.goto("/");
-  const board = page.getByRole("region", { name: "Company process board" });
-  const orders = isMobile
-    ? board.getByRole("tabpanel", { name: "Orders", exact: true })
-    : board.getByRole("region", { name: "Orders", exact: true });
-  await expect(orders).toBeVisible();
-  if (!isMobile) {
-    await expect(board.getByRole("region").first()).toHaveAttribute(
-      "aria-label",
-      "Orders",
-    );
-  }
-  await expect(
-    orders.getByRole("link", { name: "See all orders", exact: true }),
-  ).toBeVisible();
   await page.getByRole("button", { name: "Why?", exact: true }).click();
   await expect(
     page.getByText(
-      /Sales and dispatch are not recorded yet, and orders do not reserve or deduct stock yet\./,
+      /sends still out with a job worker, packing with a free box/,
     ),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  const link = orders.locator(".register-board-name a.record-link").first();
-  await expect(link).toHaveAttribute("href", /\/orders\?task=detail/);
-  await link.click();
+  if (isMobile) {
+    // Phone swaps the board for section chips over one list; orders lead it.
+    const chips = page.getByRole("group", { name: "Overview sections" });
+    await expect(
+      chips.getByRole("button", { name: /^Active orders/ }),
+    ).toBeVisible();
+    const list = page.getByRole("region", { name: "Company process list" });
+    // The lane sorts by date, not by the orders API order, so the leading
+    // card must be an order, not a particular order number.
+    const card = list.locator(".receipt-card").first();
+    await expect(card).toContainText(/ORD-\d+/);
+    const link = card.locator("a.record-link").first();
+    await expect(link).toHaveAttribute("href", /\/orders\?task=detail/);
+    await link.click();
+  } else {
+    const board = page.getByRole("region", { name: "Company process board" });
+    const orders = board.getByRole("region", {
+      name: "Active orders",
+      exact: true,
+    });
+    await expect(orders).toBeVisible();
+    // Orders own the leading lane on the board.
+    await expect(board.getByRole("region").first()).toHaveAttribute(
+      "aria-label",
+      "Active orders",
+    );
+    await expect(
+      orders.getByRole("link", { name: "See all orders", exact: true }),
+    ).toBeVisible();
+    const link = orders.locator(".register-board-name a.record-link").first();
+    await expect(link).toHaveAttribute("href", /\/orders\?task=detail/);
+    await link.click();
+  }
   await expect(page).toHaveURL(/\/orders\?task=detail/);
   await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
-  expect(result.orders.length).toBeGreaterThan(0);
 });
 
 test("creates an order with two lines in the entered order", async ({
@@ -339,8 +432,15 @@ test("creates an order with two lines in the entered order", async ({
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  // Item 1 is inline on both layouts, so its fields sit in the page form.
-  const first = form;
+  // Wide keeps Item 1 inline on the page form; a phone new order starts
+  // empty, so Item 1 is added through the row sheet like every later item.
+  const first = isMobile
+    ? await openRowSheet(
+        page,
+        form.getByRole("button", { name: "Add item" }),
+        "Add item",
+      )
+    : form;
   await first
     .getByRole("combobox", { name: "Denier / quality", exact: true })
     .first()
@@ -357,6 +457,7 @@ test("creates an order with two lines in the entered order", async ({
   await first.getByLabel("Target weight").first().fill("100");
   await first.getByLabel("Target cones").first().fill("60");
   await expect(first.getByLabel("Target weight").first()).toHaveValue("100");
+  if (isMobile) await saveRowSheet(first, "Add item");
   const second = isMobile
     ? await openRowSheet(
         page,
@@ -394,17 +495,32 @@ test("creates an order with two lines in the entered order", async ({
 test("uncertain order save resolves without another post", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  await form
-    .getByRole("combobox", { name: "Denier / quality" })
-    .first()
-    .click();
-  await page.getByRole("option", { name: "150/48", exact: true }).click();
+  if (isMobile) {
+    // A phone new order starts with no item, so Item 1 comes from the sheet.
+    const sheet = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add item" }),
+      "Add item",
+    );
+    await sheet
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+    await saveRowSheet(sheet, "Add item");
+  } else {
+    await form
+      .getByRole("combobox", { name: "Denier / quality" })
+      .first()
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+  }
   let posts = 0;
   let checks = 0;
   let order: unknown;
@@ -501,7 +617,6 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   const detail = page.locator('[data-work-page="order-details"]');
   await openOrderAction(page, detail, "Edit order");
   const form = page.locator('[data-work-page="order-form"]');
-  await openOrderDetails(form);
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await page.route(
     `**/api/orders/${order.id}`,
@@ -594,24 +709,39 @@ test("Home Change status confirms an order status change", async ({
     ).json()) as {
       orders: { id: string; number: number; status: string }[];
     };
+  const statusSheet = (name: string) =>
+    page.getByRole("dialog", { name, exact: true });
   await page.goto("/");
-  const board = page.getByRole("region", { name: "Company process board" });
+  if (isMobile) {
+    // Phone carries every lane in one list, so narrow it to orders first.
+    await page
+      .getByRole("group", { name: "Overview sections" })
+      .getByRole("button", { name: /^Active orders/ })
+      .click();
+  }
   const orders = isMobile
-    ? board.getByRole("tabpanel", { name: "Orders", exact: true })
-    : board.getByRole("region", { name: "Orders", exact: true });
+    ? page.getByRole("region", { name: "Company process list" })
+    : page
+        .getByRole("region", { name: "Company process board" })
+        .getByRole("region", { name: "Active orders", exact: true });
   const card = (number: string) =>
     orders.locator('[class*="card"]').filter({ hasText: number }).first();
   const home = page.locator(".work-page-host").first();
-  const sheet = page.getByRole("dialog");
+  // The card's actions after the first sit in its More menu.
+  const openStatusSheet = async (number: string) => {
+    await card(number)
+      .getByRole("button", { name: /^More actions for / })
+      .click();
+    await page.getByRole("button", { name: /^Change status for / }).click();
+    return statusSheet("Update order status");
+  };
 
   // The island must never slide the page behind it, so the watch starts
   // before the first open and is read once the sheet has opened and closed.
   if (isMobile) await watchPageTransitions(page);
 
   // ORD-2 keeps a completed line, so cancelling offers both scopes.
-  await card("ORD-2")
-    .getByRole("button", { name: /Change status/ })
-    .click();
+  const sheet = await openStatusSheet("ORD-2");
   await expect(sheet).toBeVisible();
   await expect(
     sheet.getByRole("heading", { name: "Update order status", exact: true }),
@@ -667,16 +797,15 @@ test("Home Change status confirms an order status change", async ({
   await sheet
     .getByRole("button", { name: "Cancel entire order", exact: true })
     .click();
-  await expect(
-    sheet.getByRole("heading", { name: "Cancel ORD-2?" }),
-  ).toBeVisible();
-  await sheet
+  const confirm = statusSheet("Cancel ORD-2?");
+  await expect(confirm).toBeVisible();
+  await confirm
     .getByLabel("Reason", { exact: true })
     .fill("Delivered 97 kg, party closed");
-  await sheet
+  await confirm
     .getByRole("button", { name: "Cancel entire order", exact: true })
     .click();
-  await expect(sheet).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
   await expect(page).not.toHaveURL(/sheet=/);
   expect(
     (await status()).orders.find((item) => item.number === 2)?.status,
@@ -684,16 +813,17 @@ test("Home Change status confirms an order status change", async ({
   await expect(card("ORD-2")).toHaveCount(0);
 
   // Escape closes the sheet, clears the sheet parameter and returns focus.
-  await card("ORD-1")
-    .getByRole("button", { name: /Change status/ })
-    .click();
-  await expect(sheet).toBeVisible();
+  const escapeSheet = await openStatusSheet("ORD-1");
+  await expect(escapeSheet).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(sheet).toHaveCount(0);
+  await expect(escapeSheet).toHaveCount(0);
   await expect(page).not.toHaveURL(/sheet=/);
-  await expect(
-    card("ORD-1").getByRole("button", { name: /Change status/ }),
-  ).toBeFocused();
+  // Focus comes back to the card that opened the sheet, never to the body.
+  await expect
+    .poll(() =>
+      card("ORD-1").evaluate((node) => node.contains(document.activeElement)),
+    )
+    .toBe(true);
   if (isMobile) {
     // Opening and closing twice left the page frame still: no ghost, no
     // push-in class, no animation on the frame, a ghost or the push dim.
@@ -708,13 +838,14 @@ test("Home Change status confirms an order status change", async ({
   expect(open).toBeDefined();
   if (!open) return;
   await page.goto(`/?sheet=order_status:${open.id}`);
-  await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText("ORD-1 · Shah Textiles");
+  const deepSheet = statusSheet("Update order status");
+  await expect(deepSheet).toBeVisible();
+  await expect(deepSheet).toContainText("ORD-1 · Shah Textiles");
   // A direct step applies without a confirmation step.
-  await sheet
+  await deepSheet
     .getByRole("button", { name: "Mark in progress", exact: true })
     .click();
-  await expect(sheet).toHaveCount(0);
+  await expect(deepSheet).toHaveCount(0);
   await expect(page).not.toHaveURL(/sheet=/);
   expect(
     (await status()).orders.find((item) => item.number === 1)?.status,
@@ -843,8 +974,17 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  await form.getByRole("combobox", { name: "Denier / quality" }).click();
+  // A phone new order starts with no item, so Item 1 comes from the sheet.
+  const sheet = await openRowSheet(
+    page,
+    form.getByRole("button", { name: "Add item" }),
+    "Add item",
+  );
+  await sheet
+    .getByRole("combobox", { name: "Denier / quality", exact: true })
+    .click();
   await page.getByRole("option", { name: "150/48", exact: true }).click();
+  await saveRowSheet(sheet, "Add item");
   await form.getByRole("button", { name: /^Choose order date,/ }).click();
   await page
     .getByRole("dialog", { name: "Choose order date" })
@@ -888,6 +1028,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
 test("party defaults and color choices follow the selected party", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const parties = (await (
     await demoApi.request("/api/masters/party")
@@ -941,7 +1082,19 @@ test("party defaults and color choices follow the selected party", async ({
   await expect(
     form.getByRole("combobox", { name: "Delivery location" }),
   ).toHaveValue("Default warehouse");
-  const color = form.getByRole("combobox", { name: "Color", exact: true });
+  // Wide types in Item 1's inline Color field; a phone new order starts
+  // empty, so its Color picker lives in the Add item sheet.
+  const colorScope = isMobile
+    ? await openRowSheet(
+        page,
+        form.getByRole("button", { name: "Add item" }),
+        "Add item",
+      )
+    : form;
+  const color = colorScope.getByRole("combobox", {
+    name: "Color",
+    exact: true,
+  });
   await color.click();
   const options = page.getByRole("option");
   const names = await options.allTextContents();
@@ -954,10 +1107,23 @@ test("party defaults and color choices follow the selected party", async ({
   await expect(options.filter({ hasText: "Other test color" })).toContainText(
     String(other.name),
   );
-  // Item 1 stays inline on phone, so its pickers type in the field like wide.
-  await color.fill("New linked shade");
-  await page.getByRole("option", { name: /New linked shade/ }).click();
-  await expect(color).toHaveValue("New linked shade");
+  if (isMobile) {
+    // The phone island searches and offers the typed name as an Add row;
+    // the trigger then reads the picked shade.
+    await page
+      .getByRole("combobox", { name: "Search color", exact: true })
+      .fill("New linked shade");
+    await page.getByRole("option", { name: /New linked shade/ }).click();
+    await expect(color).toHaveText("New linked shade");
+    // The shade is already saved against the party; discard the item draft.
+    await colorScope
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+  } else {
+    await color.fill("New linked shade");
+    await page.getByRole("option", { name: /New linked shade/ }).click();
+    await expect(color).toHaveValue("New linked shade");
+  }
   const colors = (await (
     await demoApi.request("/api/masters/color")
   ).json()) as { records: Array<{ name: string; partyId: string | null }> };
@@ -985,9 +1151,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
         partyId: "demo-supplier-1",
         date: `2026-08-${String((i % 28) + 1).padStart(2, "0")}`,
         dueDate: null,
-        orderType: null,
         deliveryLocationId: null,
-        partyReference: null,
         notes: `BatchOrder-${i}`,
         lines: [
           {
@@ -1096,9 +1260,7 @@ test("orders support direct completion with Undo and Add reason, while cancel co
       partyId: "demo-supplier-1",
       date: "2026-08-15",
       dueDate: null,
-      orderType: null,
       deliveryLocationId: null,
-      partyReference: null,
       notes: null,
       lines: [
         {

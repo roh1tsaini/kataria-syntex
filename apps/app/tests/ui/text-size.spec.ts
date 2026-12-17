@@ -71,7 +71,7 @@ test("minus, plus and the range adjust text live and persist the chosen size", a
     await expect(
       page
         .locator(".shell-nav-link")
-        .filter({ hasText: "Connected devices" })
+        .filter({ hasText: "Match & Analysis" })
         .locator("span")
         .first(),
     ).toHaveCSS("white-space", "normal");

@@ -108,6 +108,7 @@ describe("work-role contract", () => {
       "packing.manage",
       "challans.manage",
       "history.restore",
+      "job_work.manage",
     ]);
     expect(all.permissions).toEqual([...WORK_ROLE_PERMISSION_CATALOG]);
     expect(all.allWorkPermissions).toBe(true);

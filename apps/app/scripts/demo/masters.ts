@@ -316,7 +316,11 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
       return c.json({ error: "invalid_request" }, 400);
     if (nameTaken(parsed.data, id))
       return c.json({ error: "master_name_taken" }, 400);
-    return c.json({ record: save(parsed.data, id) });
+    const next =
+      record.kind === "color" && parsed.data.kind === "color"
+        ? { ...parsed.data, recipes: record.recipes }
+        : parsed.data;
+    return c.json({ record: save(next, id) });
   });
   app.get("/masters/:kind/:id/history", (c) => {
     const record = records.find(

@@ -91,9 +91,6 @@ const ScanApprovePage = lazyRoute(() =>
     default: m.ScanApprovePage,
   })),
 );
-const DevicesPage = lazyRoute(() =>
-  import("@/ui/pages/devices").then((m) => ({ default: m.DevicesPage })),
-);
 const SettingsRoute = lazyRoute(() =>
   import("@/ui/components/settings-page").then((m) => ({
     default: m.SettingsRoute,
@@ -104,6 +101,12 @@ const PackingPage = lazyRoute(() =>
 );
 const ChallansPage = lazyRoute(() =>
   import("@/ui/pages/challans").then((m) => ({ default: m.ChallansPage })),
+);
+const JobWorkPage = lazyRoute(() =>
+  import("@/ui/pages/job-work").then((m) => ({ default: m.JobWorkPage })),
+);
+const AnalysisPage = lazyRoute(() =>
+  import("@/ui/pages/analysis").then((m) => ({ default: m.AnalysisPage })),
 );
 const ColorRecipesPage = lazyRoute(() =>
   import("@/ui/pages/color-recipes").then((m) => ({
@@ -124,9 +127,10 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/orders": OrdersPage.preload,
   "/auth": AuthPage.preload,
   "/downloads": DownloadPage.preload,
-  "/devices": DevicesPage.preload,
   "/packing": PackingPage.preload,
   "/challans": ChallansPage.preload,
+  "/job-work": JobWorkPage.preload,
+  "/analysis": AnalysisPage.preload,
   "/color-recipes": ColorRecipesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
@@ -197,6 +201,46 @@ function seedRouteQuery(key: string, account: string) {
               key === "/packing" ? "packing" : "challan",
               { company, sort: "date", direction: "desc" },
             ),
+          );
+        })
+        .catch(() => {});
+      return;
+    case "/job-work":
+      if (!company) return;
+      void import("@/lib/operation-queries")
+        .then(({ operationRegisterQueryOptions }) => {
+          if (!companyCurrent()) return;
+          // Sent and received share one route and either tab can open from a
+          // link, so both registers seed with the page's default criteria:
+          // no search, every date, newest first.
+          const criteria = {
+            company,
+            sort: "date",
+            direction: "desc",
+          } as const;
+          return Promise.all([
+            appQueryClient.prefetchInfiniteQuery(
+              operationRegisterQueryOptions(account, "job_work_send", criteria),
+            ),
+            appQueryClient.prefetchInfiniteQuery(
+              operationRegisterQueryOptions(
+                account,
+                "job_work_receive",
+                criteria,
+              ),
+            ),
+          ]);
+        })
+        .catch(() => {});
+      return;
+    case "/analysis":
+      if (!company) return;
+      void import("@/lib/analysis-queries")
+        .then(({ analysisQueryOptions }) => {
+          if (!companyCurrent()) return;
+          // The page opens on the worker balance tab, with no search or dates.
+          return appQueryClient.prefetchQuery(
+            analysisQueryOptions(company, { tab: "job_worker" }),
           );
         })
         .catch(() => {});
@@ -324,10 +368,11 @@ export function prefetchRouteData(pathname: string): void {
  * here, and every `ShellRoute` needs a skeleton there. */
 const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/": <HomePage />,
-  "/devices": <DevicesPage />,
   "/orders": <OrdersPage />,
   "/packing": <PackingPage />,
   "/challans": <ChallansPage />,
+  "/job-work": <JobWorkPage />,
+  "/analysis": <AnalysisPage />,
   "/color-recipes": <ColorRecipesPage />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,
@@ -367,6 +412,12 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
           }
         />
       ))}
+      {/* The Devices page moved into Settings; its old address forwards
+       *  there for every signed-in user, no work permission needed. */}
+      <Route
+        path="/devices"
+        element={<Navigate to="/settings?section=devices" replace />}
+      />
       <Route path={WHATSAPP_TAB_PATH} element={<WhatsAppRoute />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
@@ -431,7 +482,11 @@ function ShellAccess() {
       canWork(user, permission),
     )
   ) {
-    if (!phone && location.pathname !== "/devices") {
+    // The Devices page moved into Settings; its old address forwards there.
+    if (location.pathname.replace(/\/+$/, "") === "/devices") {
+      return <Navigate to="/settings?section=devices" replace />;
+    }
+    if (!phone) {
       return (
         <>
           <Suspense fallback={<ShellBootSkeleton />}>
@@ -445,14 +500,9 @@ function ShellAccess() {
         </>
       );
     }
-    return location.pathname === "/devices" ||
-      location.pathname === "/settings" ? (
-      <Suspense
-        fallback={routeSkeleton(
-          location.pathname === "/devices" ? "/devices" : "/settings",
-        )}
-      >
-        {location.pathname === "/devices" ? <DevicesPage /> : <SettingsRoute />}
+    return location.pathname === "/settings" ? (
+      <Suspense fallback={routeSkeleton("/settings")}>
+        <SettingsRoute />
       </Suspense>
     ) : (
       <Suspense fallback={<ShellBootSkeleton />}>

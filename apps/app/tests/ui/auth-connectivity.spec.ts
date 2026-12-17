@@ -14,14 +14,15 @@ async function newPacking(page: import("@playwright/test").Page) {
     await details.click();
   await form.getByLabel("Lot number", { exact: true }).fill("E2E-LOT");
   if ((page.viewportSize()?.width ?? 1440) < 768) {
+    // A new packing on phone starts empty: the first box comes from Add box.
     const box = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Edit box 1", exact: true }),
-      "Edit box 1",
+      form.getByRole("button", { name: "Add box", exact: true }),
+      "Add box",
     );
     await box.getByLabel("Gross weight", { exact: true }).fill("12.345");
     await box.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box, "Save changes");
+    await saveRowSheet(box, "Add box");
   } else {
     const card = form.locator("section.job-batch").first();
     await card.getByLabel("Gross weight", { exact: true }).fill("12.345");

@@ -431,7 +431,7 @@ test("the tracking ladder gives each heading rank its own token", () => {
     [
       "shell.css",
       ["components", "shell.css"],
-      "\n.settings-dialog-pane-heading h1 {",
+      "\n.settings-dialog-section-title {",
     ],
     ["shell.css", ["components", "shell.css"], "\n.settings-section-title {"],
     [

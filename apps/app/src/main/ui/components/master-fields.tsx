@@ -8,17 +8,13 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, FlaskConical, Plus, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import {
   masterInputSchema,
   type MasterInput,
-  type MasterRecipe,
 } from "@kataria-syntex/shared/masters";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
-import {
-  doseTextFromGramsPerKg,
-  gramsPerKgFromDoseText,
-} from "@kataria-syntex/shared/recipe-dose";
 import {
   colorDisplayName,
   PARTY_ROLE_TAGS,
@@ -49,7 +45,6 @@ import { Textarea } from "@/ui/components/ui/textarea";
 import { PickerField } from "@/ui/components/ui/picker";
 import { RegisterFilterField } from "@/ui/components/register-controls";
 import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
-import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { WeightInput } from "@/ui/components/weight-input";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -232,65 +227,6 @@ const NumberField = memo(function NumberField({
       max={max}
       step="any"
       hint={hint}
-      error={error}
-      required={required}
-    />
-  );
-});
-
-/**
- * A recipe dose kept as typed percent text, so "0.500" never loses its
- * trailing zeros through a number round-trip. Stored as grams per kg.
- */
-const DoseField = memo(function DoseField({
-  label,
-  gramsPerKg,
-  onGramsPerKg,
-  error,
-  required,
-}: {
-  label: string;
-  gramsPerKg: number;
-  onGramsPerKg: (gramsPerKg: number) => void;
-  error?: string;
-  required?: boolean;
-}) {
-  const [text, setText] = useState(() =>
-    Number.isFinite(gramsPerKg)
-      ? doseTextFromGramsPerKg(gramsPerKg, "percent")
-      : "",
-  );
-  const [shown, setShown] = useState(gramsPerKg);
-  if (!Object.is(gramsPerKg, shown)) {
-    setShown(gramsPerKg);
-    const typed = gramsPerKgFromDoseText(text, "percent");
-    const same =
-      typed !== null && Number.isFinite(typed) && Number.isFinite(gramsPerKg)
-        ? Math.abs(typed - gramsPerKg) <=
-          1e-9 * Math.max(1, Math.abs(gramsPerKg))
-        : typed === null
-          ? Number.isNaN(gramsPerKg)
-          : Number.isNaN(typed);
-    if (!same)
-      setText(
-        Number.isFinite(gramsPerKg)
-          ? doseTextFromGramsPerKg(gramsPerKg, "percent")
-          : "",
-      );
-  }
-  return (
-    <TextField
-      label={label}
-      value={text}
-      onChange={(next) => {
-        setText(next);
-        // Shift the decimal point exactly; stored in g per kg.
-        const grams = gramsPerKgFromDoseText(next, "percent") ?? Number.NaN;
-        setShown(grams);
-        onGramsPerKg(grams);
-      }}
-      type="text"
-      inputMode="decimal"
       error={error}
       required={required}
     />
@@ -814,184 +750,6 @@ function QualityDetailFields({
   );
 }
 
-function RecipeFields({
-  recipe,
-  onChange,
-  onRemove,
-  onRemoveItem,
-  index,
-  errors,
-}: {
-  recipe: MasterRecipe;
-  onChange: (value: MasterRecipe) => void;
-  onRemove: () => void;
-  onRemoveItem?: (itemIndex: number) => void;
-  index: number;
-  errors: Errors;
-}) {
-  return (
-    <section className="master-subsection" aria-label={`Recipe ${index + 1}`}>
-      <div className="master-section-heading">
-        <h3 className="form-section-title">
-          Recipe {index + 1}{" "}
-          <span className="text-(length:--text-meta) text-muted-foreground">
-            · Version {recipe.version}
-          </span>
-        </h3>
-        <RemovePartButton
-          label={`Remove recipe ${index + 1}`}
-          onClick={onRemove}
-        />
-      </div>
-      <RecipeInputs
-        recipe={recipe}
-        onChange={onChange}
-        onRemoveItem={onRemoveItem}
-        index={index}
-        errors={errors}
-      />
-    </section>
-  );
-}
-
-/**
- * One recipe's fields with its dyes and chemicals. The same set fills a wide
- * card and the phone island, so a chemical never needs a second sheet.
- */
-function RecipeInputs({
-  recipe,
-  onChange,
-  onRemoveItem,
-  index,
-  errors,
-}: {
-  recipe: MasterRecipe;
-  onChange: (value: MasterRecipe) => void;
-  /** Called after a chemical is removed, so its errors can move with it. */
-  onRemoveItem?: (itemIndex: number) => void;
-  index: number;
-  errors: Errors;
-}) {
-  const error = (field: string) => errors[`recipes.${index}.${field}`];
-  return (
-    <>
-      <div className="master-field-grid">
-        <TextField
-          label="Denier / quality"
-          value={recipe.yarnName}
-          onChange={(yarnName) => onChange({ ...recipe, yarnName })}
-          maxLength={120}
-          error={error("yarnName")}
-          required
-        />
-        <TextField
-          label="Lab-dip reference"
-          value={recipe.labDipRef}
-          onChange={(labDipRef) => onChange({ ...recipe, labDipRef })}
-          maxLength={40}
-          error={error("labDipRef")}
-        />
-        <TextField
-          label="Yarn type"
-          value={recipe.yarnType}
-          onChange={(yarnType) => onChange({ ...recipe, yarnType })}
-          maxLength={60}
-          placeholder="e.g. Polyester"
-          error={error("yarnType")}
-        />
-        <NumberField
-          label="Time (minutes)"
-          value={recipe.timeMinutes}
-          onChange={(timeMinutes) => onChange({ ...recipe, timeMinutes })}
-          error={error("timeMinutes")}
-        />
-        <NumberField
-          label="Temperature (°C)"
-          value={recipe.temperatureC}
-          onChange={(temperatureC) => onChange({ ...recipe, temperatureC })}
-          max={300}
-          error={error("temperatureC")}
-        />
-      </div>
-      {recipe.items.map((item, itemIndex) => (
-        <section
-          key={itemIndex}
-          className="master-ingredient-row"
-          aria-label={`Chemical ${itemIndex + 1}`}
-        >
-          <div className="master-section-heading">
-            <h4 className="form-section-title">Chemical {itemIndex + 1}</h4>
-            <RemovePartButton
-              label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
-              row=".master-ingredient-row"
-              onClick={() => {
-                onChange({
-                  ...recipe,
-                  items: recipe.items.filter((_, i) => i !== itemIndex),
-                });
-                onRemoveItem?.(itemIndex);
-              }}
-            />
-          </div>
-          <div className="master-ingredient">
-            <DyeSuggestionField
-              label={`Dye / chemical ${itemIndex + 1}`}
-              value={item.name}
-              onChange={(name) =>
-                onChange({
-                  ...recipe,
-                  items: recipe.items.map((row, i) =>
-                    i === itemIndex ? { ...row, name } : row,
-                  ),
-                })
-              }
-              error={error(`items.${itemIndex}.name`)}
-              required
-            />
-            <DoseField
-              label="Dose (% on weight)"
-              gramsPerKg={item.gramsPerKg}
-              onGramsPerKg={(gramsPerKg) =>
-                onChange({
-                  ...recipe,
-                  items: recipe.items.map((row, i) =>
-                    i === itemIndex ? { ...row, gramsPerKg } : row,
-                  ),
-                })
-              }
-              error={error(`items.${itemIndex}.gramsPerKg`)}
-              required
-            />
-          </div>
-        </section>
-      ))}
-      {error("items") && <FieldError>{error("items")}</FieldError>}
-      <Button
-        variant="outline"
-        size="sm"
-        type="button"
-        onClick={() =>
-          onChange({
-            ...recipe,
-            items: [...recipe.items, { name: "", gramsPerKg: Number.NaN }],
-          })
-        }
-      >
-        <Plus aria-hidden />
-        Add chemical
-      </Button>
-      <TextField
-        label="Steps / instructions"
-        value={recipe.steps}
-        onChange={(steps) => onChange({ ...recipe, steps })}
-        multiline
-        maxLength={4000}
-        error={error("steps")}
-      />
-    </>
-  );
-}
-
 function LocationTextFields({
   location,
   onChange,
@@ -1137,12 +895,15 @@ export function MasterFields({
   onChange,
   errors = NO_ERRORS,
   recordId,
+  onOpenRecipe,
 }: {
   value: MasterInput;
   onChange: (value: MasterInput) => void;
   errors?: Errors;
   recordId?: string;
+  onOpenRecipe?: (recipeId?: string) => void;
 }) {
+  const navigate = useNavigate();
   const parties = useMasters((s) => s.parties);
   const qualities = useMasters((s) => s.qualities);
   const defaultBrokerId = value.kind === "party" ? value.defaultBrokerId : null;
@@ -1158,9 +919,6 @@ export function MasterFields({
   const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
   const phone = useFormFactor();
   const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
-    null,
-  );
-  const [recipeSheet, setRecipeSheet] = useState<RowSheet<MasterRecipe> | null>(
     null,
   );
   // Rows fixed in their island since the page last checked the form.
@@ -1218,28 +976,17 @@ export function MasterFields({
     markFixed(draft.id);
     return true;
   };
-  const commitRecipe = () => {
-    if (!recipeSheet || value.kind !== "color") return false;
-    const { id, draft } = recipeSheet;
-    const index =
-      id === null
-        ? value.recipes.length
-        : value.recipes.findIndex((row) => row.id === id);
-    const next = {
-      ...value,
-      recipes:
-        id === null
-          ? [...value.recipes, draft]
-          : value.recipes.map((row) => (row.id === id ? draft : row)),
-    };
-    const issues = rowIssues(next, `recipes.${index}`);
-    if (Object.keys(issues).length) {
-      setRecipeSheet({ ...recipeSheet, errors: issues });
-      return false;
+  const openRecipe = (recipeId?: string) => {
+    if (!recordId) return;
+    if (onOpenRecipe) {
+      onOpenRecipe(recipeId);
+      return;
     }
-    onChange(next);
-    markFixed(draft.id);
-    return true;
+    navigate(
+      recipeId
+        ? `/color-recipes?task=color:${recordId}:${recipeId}`
+        : `/color-recipes?task=color:${recordId}`,
+    );
   };
   // Stable per-field handlers over the latest draft (through refs), so a
   // keystroke re-renders only the field being edited, not every picker
@@ -1876,151 +1623,78 @@ export function MasterFields({
           >
             <div className="grid gap-(--space-1)">
               <h3 id={`${sectionId}-recipes`} className="form-section-title">
-                Dye recipes
+                Color recipes
               </h3>
-              <p className="text-(length:--text-meta) text-muted-foreground">
-                Doses are % on weight of yarn. Saved recipe versions stay
-                readable in History.
-              </p>
+              <FieldDescription>
+                {recordId
+                  ? "Ingredients, doses and batch scaling are managed in Color recipes."
+                  : "Save this color first to add or edit its recipes in Color recipes."}
+              </FieldDescription>
             </div>
-            {phone &&
-              value.recipes.map((recipe, index) => (
-                <RowSummaryCard
-                  key={recipe.id}
-                  title={`Recipe ${index + 1}`}
-                  status={
-                    <span className="text-(length:--text-meta) font-normal text-muted-foreground">
-                      Version {recipe.version}
-                    </span>
-                  }
-                  facts={[
-                    recipe.yarnName.trim(),
-                    recipe.yarnType.trim(),
-                    recipe.timeMinutes !== null &&
-                      Number.isFinite(recipe.timeMinutes) &&
-                      `${recipe.timeMinutes} min`,
-                    recipe.temperatureC !== null &&
-                      Number.isFinite(recipe.temperatureC) &&
-                      `${recipe.temperatureC} °C`,
-                    recipe.items.filter((item) => item.name.trim()).length >
-                      0 &&
-                      `${recipe.items.filter((item) => item.name.trim()).length} dyes and chemicals`,
-                  ]}
-                  emptyText="No details yet"
-                  error={
-                    fixedIds.has(recipe.id)
-                      ? undefined
-                      : firstRowError(rowErrors, `recipes.${index}`)
-                  }
-                  editLabel={`Edit recipe ${index + 1}`}
-                  onEdit={() =>
-                    setRecipeSheet({
-                      id: recipe.id,
-                      draft: recipe,
-                      errors: fixedIds.has(recipe.id)
-                        ? {}
-                        : Object.fromEntries(
-                            Object.entries(rowErrors).filter(([key]) =>
-                              key.startsWith(`recipes.${index}.`),
-                            ),
-                          ),
-                    })
-                  }
-                  removeLabel={`Remove recipe ${index + 1}`}
-                  onRemove={() => {
-                    shiftErrors("recipes", index);
-                    onChange({
-                      ...value,
-                      recipes: value.recipes.filter(
-                        (row) => row.id !== recipe.id,
-                      ),
-                    });
-                  }}
-                />
+            {recordId &&
+              (value.recipes.length === 0 ? (
+                <FieldDescription>
+                  No recipes saved for this color yet.
+                </FieldDescription>
+              ) : (
+                value.recipes.map((recipe, index) => {
+                  const ingredientCount = recipe.items.length;
+                  const shadeLabel = value.name.trim()
+                    ? colorDisplayName(value)
+                    : "";
+                  const summary = [
+                    `Recipe ${index + 1}`,
+                    `Version ${recipe.version}`,
+                    recipe.yarnName.trim() || "Yarn not set",
+                    shadeLabel,
+                    `${ingredientCount} ${ingredientCount === 1 ? "ingredient" : "ingredients"}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <section
+                      key={recipe.id}
+                      className="master-subsection"
+                      aria-label={`Recipe ${index + 1}`}
+                    >
+                      <div className="master-section-heading">
+                        <div className="grid min-w-0 gap-(--space-1)">
+                          <h4 className="form-section-title">
+                            Recipe {index + 1}{" "}
+                            <span className="text-(length:--text-meta) font-normal text-muted-foreground">
+                              · Version {recipe.version}
+                            </span>
+                          </h4>
+                          <p className="text-(length:--text-meta) wrap-anywhere text-muted-foreground">
+                            {summary}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Open recipe ${index + 1}`}
+                          onClick={() => openRecipe(recipe.id)}
+                        >
+                          <FlaskConical aria-hidden />
+                          Open recipe
+                        </Button>
+                      </div>
+                    </section>
+                  );
+                })
               ))}
-            {!phone &&
-              value.recipes.map((recipe, index) => (
-                <RecipeFields
-                  key={recipe.id}
-                  recipe={recipe}
-                  index={index}
-                  errors={rowErrors}
-                  onRemoveItem={(itemIndex) =>
-                    shiftErrors(`recipes.${index}.items`, itemIndex)
-                  }
-                  onChange={(next) =>
-                    onChange({
-                      ...value,
-                      recipes: value.recipes.map((row) =>
-                        row.id === recipe.id ? next : row,
-                      ),
-                    })
-                  }
-                  onRemove={() => {
-                    shiftErrors("recipes", index);
-                    onChange({
-                      ...value,
-                      recipes: value.recipes.filter(
-                        (row) => row.id !== recipe.id,
-                      ),
-                    });
-                  }}
-                />
-              ))}
-            <Button
-              size="sm"
-              type="button"
-              variant="outline"
-              className="self-start"
-              onClick={() => {
-                const recipe = {
-                  id: randomId(),
-                  version: 1,
-                  yarnName: "",
-                  yarnType: "",
-                  labDipRef: "",
-                  timeMinutes: null,
-                  temperatureC: null,
-                  steps: "",
-                  items: [{ name: "", gramsPerKg: Number.NaN }],
-                };
-                if (phone)
-                  setRecipeSheet({ id: null, draft: recipe, errors: {} });
-                else
-                  onChange({ ...value, recipes: [...value.recipes, recipe] });
-              }}
-            >
-              <Plus aria-hidden />
-              Add recipe
-            </Button>
-            {phone && (
-              <RowSheetDialog
-                open={recipeSheet !== null}
-                onOpenChange={(open) => {
-                  if (!open) setRecipeSheet(null);
-                }}
-                title={
-                  recipeSheet?.id == null
-                    ? "Add recipe"
-                    : `Edit recipe ${sheetIndex(value.recipes, recipeSheet) + 1}`
-                }
-                description="Doses are % on weight of yarn."
-                submitLabel={
-                  recipeSheet?.id == null ? "Add recipe" : "Save changes"
-                }
-                onSubmit={commitRecipe}
+            {recordId && (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                className="self-start"
+                onClick={() => openRecipe()}
               >
-                {recipeSheet && (
-                  <RecipeInputs
-                    recipe={recipeSheet.draft}
-                    index={sheetIndex(value.recipes, recipeSheet)}
-                    errors={recipeSheet.errors}
-                    onChange={(draft) =>
-                      setRecipeSheet({ ...recipeSheet, draft, errors: {} })
-                    }
-                  />
-                )}
-              </RowSheetDialog>
+                <Plus aria-hidden />
+                Add recipe
+              </Button>
             )}
           </section>
           <DisclosureGroup>

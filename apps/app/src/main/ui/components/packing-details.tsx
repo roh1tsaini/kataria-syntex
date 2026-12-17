@@ -1,7 +1,16 @@
-import { PencilLine, Printer, RotateCcwClock, Trash } from "lucide-react";
+import {
+  FileText,
+  PencilLine,
+  Printer,
+  RotateCcwClock,
+  Send,
+  Trash,
+} from "lucide-react";
+import { Link } from "react-router-dom";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
+import type { BoxAllocationStatus } from "@kataria-syntex/shared/packing-challan-core";
 import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { KgValue, MutedValue } from "./detail-values";
@@ -17,13 +26,52 @@ type PackingDetailsPageProps = {
   record: PackingRecord;
   /** Boxes already used in a challan or job send, from the shared edit lock. */
   lockedBoxIds: readonly string[];
+  /** Live box statuses from the register row, keyed by batch id. */
+  boxStatusesByBatchId?: ReadonlyMap<string, BoxAllocationStatus>;
   canManage: boolean;
+  canSendToJobWork?: boolean;
+  canMakeChallan?: boolean;
   onBack: () => void;
   onEdit: () => void;
   onStickers: () => void;
   onHistory: () => void;
   onDelete: (record: PackingRecord) => void;
 };
+
+const BOX_STATUS_LABELS: Record<BoxAllocationStatus["status"], string> = {
+  available: "Available",
+  sent_to_jw: "Sent to job worker",
+  on_challan: "On challan",
+  reject: "Reject",
+};
+
+function boxStatusBadge(status: BoxAllocationStatus) {
+  const label = BOX_STATUS_LABELS[status.status];
+  const badge = (
+    <Badge
+      variant={
+        status.status === "reject"
+          ? "warning"
+          : status.status === "available"
+            ? "outline"
+            : "secondary"
+      }
+      className="status-badge"
+    >
+      {status.refNo ? `${label} · ${status.refNo}` : label}
+    </Badge>
+  );
+  if (!status.refId || !status.refKind) return badge;
+  const href =
+    status.refKind === "job_work_send"
+      ? `/job-work?tab=sent&record=${encodeURIComponent(status.refId)}`
+      : `/challans?record=${encodeURIComponent(status.refId)}`;
+  return (
+    <Link className="record-link" to={href}>
+      {badge}
+    </Link>
+  );
+}
 
 /**
  * The read-first packing page: the batch's total beside its box count, the
@@ -33,7 +81,10 @@ type PackingDetailsPageProps = {
 export function PackingDetailsPage({
   record,
   lockedBoxIds,
+  boxStatusesByBatchId,
   canManage,
+  canSendToJobWork = false,
+  canMakeChallan = false,
   onBack,
   onEdit,
   onStickers,
@@ -45,6 +96,30 @@ export function PackingDetailsPage({
   const financialYear = record.financialYear || financialYearLabel(record.date);
   // Stickers print per packed box, so an all-reject entry offers none.
   const printable = record.boxes.some((box) => !box.isReject);
+  const statusFor = (
+    box: PackingRecord["boxes"][number],
+  ): BoxAllocationStatus => {
+    const known = boxStatusesByBatchId?.get(box.batchId);
+    const locked = lockedBoxIds.includes(box.batchId);
+    // A lock is fresher than a register row that still says available.
+    if (known && !(locked && known.status === "available")) return known;
+    if (box.isReject)
+      return { status: "reject", refId: null, refNo: null, refKind: null };
+    if (locked)
+      return { status: "on_challan", refId: null, refNo: null, refKind: null };
+    return { status: "available", refId: null, refNo: null, refKind: null };
+  };
+  let availableBoxes = 0;
+  let availableNetKg = 0;
+  for (const box of record.boxes) {
+    if (statusFor(box).status !== "available") continue;
+    availableBoxes += 1;
+    availableNetKg += packingBoxWeights(
+      box,
+      record.tubeGrams,
+      record.boxGrams,
+    ).netKg;
+  }
   const moreItems: MoreMenuItem[] = [
     ...(printable
       ? [
@@ -144,6 +219,13 @@ export function PackingDetailsPage({
             <dd>{fmtInt(record.totalCones)}</dd>
           </div>
           <div>
+            <dt>Available</dt>
+            <dd>
+              {availableBoxes} {availableBoxes === 1 ? "box" : "boxes"} ·{" "}
+              {fmtKg(availableNetKg)} kg
+            </dd>
+          </div>
+          <div>
             <dt>Tube tare</dt>
             <dd>
               {record.tubeTareLabel ? (
@@ -171,6 +253,37 @@ export function PackingDetailsPage({
           </div>
         )}
       </section>
+      {availableBoxes > 0 && (canSendToJobWork || canMakeChallan) && (
+        <div className="flex flex-wrap items-center gap-(--space-inline)">
+          {canSendToJobWork && (
+            <Button
+              nativeButton={false}
+              render={
+                <Link
+                  to={`/job-work?tab=sent&task=new&packingId=${encodeURIComponent(record.id)}`}
+                />
+              }
+            >
+              <Send aria-hidden="true" />
+              Send to job worker
+            </Button>
+          )}
+          {canMakeChallan && (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={
+                <Link
+                  to={`/challans?task=new&packingId=${encodeURIComponent(record.id)}`}
+                />
+              }
+            >
+              <FileText aria-hidden="true" />
+              Make challan
+            </Button>
+          )}
+        </div>
+      )}
       <section className="job-section" aria-label="Boxes">
         <h2 className="job-detail-title">Boxes</h2>
         {record.boxes.map((box, index) => {
@@ -180,21 +293,13 @@ export function PackingDetailsPage({
             record.boxGrams,
           );
           const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
+          const status = statusFor(box);
           return (
             <section className="job-batch" key={box.key} aria-label={boxTitle}>
               <div className="draft-row-head">
                 <div className="draft-row-title">
                   <h3 className="form-section-title">{boxTitle}</h3>
-                  {lockedBoxIds.includes(box.batchId) && (
-                    <Badge variant="secondary" className="status-badge">
-                      Used in challan
-                    </Badge>
-                  )}
-                  {box.isReject && (
-                    <Badge variant="warning" className="status-badge">
-                      Reject
-                    </Badge>
-                  )}
+                  {boxStatusBadge(status)}
                 </div>
               </div>
               <dl className="job-facts">

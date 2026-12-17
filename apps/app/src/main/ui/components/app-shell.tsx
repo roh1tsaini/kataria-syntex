@@ -169,11 +169,14 @@ const NavItemLink = memo(function NavItemLink({
   item,
   phone,
   collapsed,
+  circle = false,
   onNavigate,
 }: {
   item: NavItem;
   phone: boolean;
   collapsed: boolean;
+  /** True in the phone drawer footer, where the link is a floating circle. */
+  circle?: boolean;
   onNavigate?: () => void;
 }) {
   const tooltip = useTooltip(collapsed ? item.label : undefined, {
@@ -184,8 +187,14 @@ const NavItemLink = memo(function NavItemLink({
       {...tooltip}
       to={item.to}
       end={item.end}
+      aria-label={circle ? item.label : undefined}
       className={({ isActive }) =>
-        cn("shell-nav-link", isActive && "shell-nav-link-active")
+        circle
+          ? cn(
+              "mobile-shell-circle mobile-drawer-settings",
+              isActive && "mobile-drawer-settings-active",
+            )
+          : cn("shell-nav-link", isActive && "shell-nav-link-active")
       }
       onPointerEnter={(event) => {
         prefetchRoute(item.to);
@@ -218,7 +227,7 @@ const NavItemLink = memo(function NavItemLink({
       }}
     >
       <item.icon aria-hidden />
-      <span>{item.label}</span>
+      {!circle && <span>{item.label}</span>}
     </NavLink>
   );
 });
@@ -227,10 +236,13 @@ const RouteLinks = memo(function RouteLinks({
   routes,
   onNavigate,
   collapsed = false,
+  circle = false,
 }: {
   routes: NavItem[];
   onNavigate?: () => void;
   collapsed?: boolean;
+  /** True in the phone drawer footer, where links render as floating circles. */
+  circle?: boolean;
 }) {
   const phone = useFormFactor();
   const user = useAuth((state) => state.user);
@@ -242,6 +254,7 @@ const RouteLinks = memo(function RouteLinks({
         item={item}
         phone={phone}
         collapsed={collapsed}
+        circle={circle}
         onNavigate={onNavigate}
       />
     ));
@@ -2649,7 +2662,10 @@ function Shell({
                           }
                         />
                         <div className="shell-company-control">
-                          <CompanySwitcher variant="drawer" />
+                          <CompanySwitcher
+                            variant="drawer"
+                            onNavigate={closeNavigation}
+                          />
                         </div>
                       </div>
                       <Drawer.Title className="sr-only">
@@ -2659,7 +2675,10 @@ function Shell({
                           the navigation groups and the Settings footer scroll
                           together under the header that stays on the popup.
                           Search is the phone's bottom-left circle, not a row
-                          here, so the list starts on the first group. */}
+                          here, so the list starts on the first group. The
+                          Settings footer link is the drawer's own floating
+                          circle, aligned with the Menu and Search circles on
+                          the same left rail and bottom baseline. */}
                       <div className="shell-drawer-scroll">
                         <div className="shell-drawer-content">
                           <Navigation
@@ -2669,6 +2688,7 @@ function Shell({
                           <div className="shell-sidebar-footer">
                             <RouteLinks
                               routes={settingsLinks}
+                              circle
                               onNavigate={closeNavigation}
                             />
                           </div>

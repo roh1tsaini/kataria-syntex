@@ -8,8 +8,16 @@ import { openColumn as openBoardColumn } from "./fixtures/kanban";
 const openColumn = (page: Page, isMobile: boolean, name: string) =>
   openBoardColumn(page, isMobile, "Company process board", name);
 
-test("wide Home keeps its three lanes and criteria across Board and List", async ({
+/** One tile of the Home summary strip, found by its label. */
+const summaryMetric = (page: Page, label: string) =>
+  page
+    .getByLabel("Company process summary")
+    .locator(".metric")
+    .filter({ hasText: label });
+
+test("wide Home keeps its four lanes and criteria across Board and List", async ({
   page,
+  demoApi,
   isMobile,
 }) => {
   test.skip(isMobile, "Phone shows section chips over one list");
@@ -17,17 +25,71 @@ test("wide Home keeps its three lanes and criteria across Board and List", async
   const board = page.getByRole("region", { name: "Company process board" });
   await expect(board).toBeVisible();
 
-  const orders = await openColumn(page, isMobile, "Orders");
+  // The summary names each lane's figure from the same server aggregates.
+  const overview = (await (
+    await demoApi.request("/api/overview?company=demo-company")
+  ).json()) as OverviewResponse;
+  const summary = overview.summary;
+  await expect(
+    summaryMetric(page, "Active orders").locator(".metric-value"),
+  ).toContainText(String(summary.ordersCount ?? 0));
+  await expect(
+    summaryMetric(page, "With job workers").locator(".metric-value"),
+  ).toContainText(String(summary.jobWorkCount ?? 0));
+  await expect(
+    summaryMetric(page, "Available packed stock").locator(".metric-value"),
+  ).toContainText(String(summary.packingAvailableBoxesCount ?? 0));
+  await expect(
+    summaryMetric(page, "Challans").locator(".metric-value"),
+  ).toContainText(String(summary.challansCount ?? 0));
+
+  const orders = await openColumn(page, isMobile, "Active orders");
   await expect(orders).toContainText("Shah Textiles");
   await expect(orders).toContainText("ORD-1");
-  await expect(await openColumn(page, isMobile, "Packing")).toBeVisible();
-  await expect(await openColumn(page, isMobile, "Challans")).toBeVisible();
+  // Lanes read in work order: orders first, challans last.
+  await expect(board.getByRole("region").nth(0)).toHaveAttribute(
+    "aria-label",
+    "Active orders",
+  );
+  await expect(board.getByRole("region").nth(3)).toHaveAttribute(
+    "aria-label",
+    "Challans",
+  );
+
+  // Every lane card offers its next step, with the rest one tap away.
+  const orderCard = orders
+    .locator(".register-board-card")
+    .filter({ hasText: "ORD-1" })
+    .first();
+  await expect(
+    orderCard.getByRole("button", { name: /^Pack for / }),
+  ).toBeVisible();
+  await orderCard.getByRole("button", { name: /^More actions for / }).click();
+  const orderMenu = page.getByRole("group", { name: /^Shah Textiles · ORD-1/ });
+  await expect(
+    orderMenu.getByRole("button", { name: /^Send .* to a job worker$/ }),
+  ).toBeVisible();
+  await expect(
+    orderMenu.getByRole("button", { name: /^Make a challan for / }),
+  ).toBeVisible();
+  await expect(
+    orderMenu.getByRole("button", { name: /^Change status for / }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  const jobWork = await openColumn(page, isMobile, "With job workers");
+  await expect(
+    jobWork.getByRole("button", { name: /^Receive back / }).first(),
+  ).toBeVisible();
+  const packing = await openColumn(page, isMobile, "Available packed stock");
+  await expect(
+    packing.getByRole("button", { name: /^Send .* to a job worker$/ }).first(),
+  ).toBeVisible();
 
   // Why? states what the board holds and that quantities stay per source.
   await page.getByRole("button", { name: "Why?", exact: true }).click();
   await expect(
     page.getByText(
-      /Open and in-progress orders, and every saved packing entry and challan\./,
+      /sends still out with a job worker, packing with a free box, and recent challans/,
     ),
   ).toBeVisible();
   await page.keyboard.press("Escape");
@@ -36,11 +98,11 @@ test("wide Home keeps its three lanes and criteria across Board and List", async
     name: "Search process overview",
   });
   await search.fill("150/48");
-  await expect(await openColumn(page, isMobile, "Orders")).toContainText(
+  await expect(await openColumn(page, isMobile, "Active orders")).toContainText(
     "ORD-1",
   );
   await expect(
-    (await openColumn(page, isMobile, "Packing")).locator(
+    (await openColumn(page, isMobile, "Challans")).locator(
       ".register-board-card",
     ),
   ).toHaveCount(0);
@@ -100,26 +162,52 @@ test("Home names its queue, states the count and swaps in one no-match state", a
 
 test("phone Home starts on All and its chips filter one section at a time", async ({
   page,
+  demoApi,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone section chips");
+  const base = (await (
+    await demoApi.request("/api/overview?company=demo-company")
+  ).json()) as OverviewResponse;
+  // Keep the seed counts true while one lane's list comes back empty, so the
+  // section's own empty state stays reachable from a chip.
+  await page.route("**/api/overview?**", (route) =>
+    route.fulfill({
+      json: {
+        ...base,
+        challans: { records: [], nextCursor: null, prevCursor: null },
+      },
+    }),
+  );
   await page.goto("/");
   const chips = page.getByRole("group", { name: "Overview sections" });
   await expect(chips).toBeVisible();
-  const all = chips.getByRole("button", { name: /^All/ });
+  const chip = (label: string) =>
+    chips.getByRole("button", { name: new RegExp(`^${label}`) });
+  const all = chip("All");
+  const summary = base.summary;
+  const total =
+    (summary.ordersCount ?? 0) +
+    (summary.jobWorkCount ?? 0) +
+    (summary.packingCount ?? 0) +
+    (summary.challansCount ?? 0);
   await expect(all).toHaveAttribute("aria-pressed", "true");
-  await expect(all).toContainText("2");
-  await expect(chips.getByRole("button", { name: /^Orders/ })).toContainText(
-    "2",
+  await expect(all).toContainText(String(total));
+  await expect(chip("Active orders")).toContainText(
+    String(summary.ordersCount ?? 0),
   );
-  await expect(chips.getByRole("button", { name: /^Packing/ })).toContainText(
-    "0",
+  await expect(chip("With job workers")).toContainText(
+    String(summary.jobWorkCount ?? 0),
   );
-  await expect(chips.getByRole("button", { name: /^Challans/ })).toContainText(
-    "0",
+  await expect(chip("Available packed stock")).toContainText(
+    String(summary.packingCount ?? 0),
+  );
+  await expect(chip("Challans")).toContainText(
+    String(summary.challansCount ?? 0),
   );
 
-  await chips.getByRole("button", { name: /^Packing/ }).click();
+  await chip("Challans").click();
+  await expect(chip("Challans")).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByText("Nothing in this section", { exact: true }),
   ).toBeVisible();
@@ -129,10 +217,11 @@ test("phone Home starts on All and its chips filter one section at a time", asyn
     }),
   ).toBeVisible();
 
-  await chips.getByRole("button", { name: /^Orders/ }).click();
-  await expect(
-    page.getByRole("region", { name: "Company process list" }),
-  ).toContainText("Shah Textiles");
+  await chip("Available packed stock").click();
+  const list = page.getByRole("region", { name: "Company process list" });
+  await expect(list).toContainText("KS-RCVD-150");
+  await chip("Active orders").click();
+  await expect(list).toContainText("ORD-2");
   await all.click();
   await expect(all).toHaveAttribute("aria-pressed", "true");
 });
@@ -158,7 +247,7 @@ test("overview search runs server-side across all company items and List view bo
     number: 900 - index,
     date: `2026-10-${String((index % 28) + 1).padStart(2, "0")}`,
     status: "open" as const,
-    partyReference: `OV-REF-${index + 1}`,
+    notes: `OV-NOTE-${index + 1}`,
   }));
   const scope = "s".repeat(43);
   await page.route("**/api/overview?**", async (route) => {
@@ -171,7 +260,7 @@ test("overview search runs server-side across all company items and List view bo
       : null;
     const matching = q
       ? manyOrders.filter((order) =>
-          `${order.partyName} ${order.partyReference ?? ""} ORD-${order.number}`
+          `${order.partyName} ${order.notes ?? ""} ORD-${order.number}`
             .toLowerCase()
             .includes(q),
         )
@@ -223,13 +312,19 @@ test("overview search runs server-side across all company items and List view bo
         summary: {
           ...baseOverview.summary,
           ordersCount: matching.length,
+          jobWorkCount: 0,
+          jobWorkPendingKg: 0,
+          jobWorkOverdueCount: 0,
           packingCount: 0,
           packingBoxesCount: 0,
           packingNetKg: 0,
+          packingAvailableBoxesCount: 0,
+          packingAvailableNetKg: 0,
           challansCount: 0,
           challansNetKg: 0,
         },
         orders: ordersPayload,
+        job_work: { records: [], nextCursor: null, prevCursor: null },
         packing: { records: [], nextCursor: null, prevCursor: null },
         challans: { records: [], nextCursor: null, prevCursor: null },
       },
@@ -248,12 +343,12 @@ test("overview search runs server-side across all company items and List view bo
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
-  await search.fill("OV-REF-260");
+  await search.fill("OV-NOTE-260");
   await expect(end).toHaveAttribute("data-shown", "1");
   await expect(end).toHaveAttribute("data-total", "1");
   await expect(
     page.getByRole("region", { name: "Company process list" }),
-  ).toContainText("OV-REF-260");
+  ).toContainText("OV-NOTE-260");
   await search.fill("");
   await expect(end).toHaveAttribute("data-shown", "20");
 

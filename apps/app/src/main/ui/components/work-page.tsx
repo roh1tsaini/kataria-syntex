@@ -45,8 +45,8 @@ function assignRef(
  * staff, details):
  *
  * - Render instead of the parent register's visible content; keep the
- *   register mounted and hidden (see `raw-material.tsx` for the pattern) or
- *   navigate to the page's route.
+ *   register mounted and hidden beneath it, or navigate to the page's
+ *   route.
  * - `id` becomes `data-work-page` for tests and styling hooks.
  * - Pass `width="form"` for entry forms (one left-aligned column on wide),
  *   `width="compact"` (default) for focused details and

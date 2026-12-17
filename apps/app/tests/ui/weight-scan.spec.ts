@@ -1,14 +1,21 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
 import type { ScaleScript } from "./fixtures/fake-scale-reading";
 
 /**
- * Camera weight scan on a real weight field. The camera is a moving canvas
- * stream and the reader is scripted (tests/ui/fixtures/fake-scale-reading.ts),
- * so these cover the screen's behaviour, not recognition accuracy.
+ * Camera weight scan on a real weight field. Camera scanning is phone-only:
+ * the flow tests run on the phone projects, while the wide PC web project
+ * never offers a scan action. The camera is a moving canvas stream and the
+ * reader is scripted (tests/ui/fixtures/fake-scale-reading.ts), so these
+ * cover the screen's behaviour, not recognition accuracy.
  */
 
 type Camera = "working" | "blocked" | "none";
+
+/** Camera scanning is phone-only; flow tests skip the wide PC web project. */
+function skipOnWide(testInfo: TestInfo): void {
+  test.skip(testInfo.project.name === "wide", "Camera scanning is phone-only.");
+}
 
 async function setUp(
   page: Page,
@@ -85,57 +92,41 @@ async function openPackingBox(page: Page) {
   return { form, gross };
 }
 
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
-
 /**
- * The scan affordance for one weight field: an icon button inside the field on
- * wide layouts, and on phone a floating "Scan weight" pill above the keyboard
- * on full pages (while the field has focus) or one persistent button docked
- * inside a sheet's card. These flows run on full pages, so phone reaches the
- * focus-anchored pill.
+ * The scan affordance for one weight field on phone: a floating "Scan weight"
+ * pill above the keyboard on full pages (while the field has focus) or one
+ * persistent button docked inside a sheet's card. Wide PC web and Desktop
+ * never offer any scan affordance.
  */
 async function scanFrom(page: Page, field: Locator) {
-  if (isPhone(page)) {
-    const docked = page.locator(".weight-scan-sheet-button");
-    if (await docked.isVisible()) {
-      await docked.click();
-      return;
-    }
-    await field.focus();
-    const pill = page.getByRole("button", {
-      name: "Scan weight",
-      description: "For Gross weight",
-    });
-    await expect(pill).toBeVisible();
-    await pill.click();
+  const docked = page.locator(".weight-scan-sheet-button");
+  if (await docked.isVisible()) {
+    await docked.click();
     return;
   }
-  await page
-    .getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross weight",
-    })
-    .click();
+  await field.focus();
+  const pill = page.getByRole("button", {
+    name: "Scan weight",
+    description: "For Gross weight",
+  });
+  await expect(pill).toBeVisible();
+  await pill.click();
 }
 
-/** Whether the affordance is offered at all, without opening the scanner. */
+/** Whether the phone scan affordance is offered at all, without opening the scanner. */
 async function expectScanOffered(page: Page, field: Locator, offered: boolean) {
-  if (isPhone(page)) await field.focus();
-  const scan = isPhone(page)
-    ? page.getByRole("button", {
-        name: "Scan weight",
-        description: "For Gross weight",
-      })
-    : page.getByRole("button", {
-        name: "Scan from scale",
-        description: "For Gross weight",
-      });
+  await field.focus();
+  const scan = page.getByRole("button", {
+    name: "Scan weight",
+    description: "For Gross weight",
+  });
   await expect(scan).toHaveCount(offered ? 1 : 0);
 }
 
 test("typing stays the default and Scan hides without a camera", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "none");
   const { gross } = await openPackingBox(page);
   await gross.fill("12.5");
@@ -145,7 +136,8 @@ test("typing stays the default and Scan hides without a camera", async ({
 
 test("locks a steady reading and fills the field only when used", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "working", {
     reads: ["18.380", "18.380", "18.400"],
     loadDelayMs: 300,
@@ -179,7 +171,8 @@ test("locks a steady reading and fills the field only when used", async ({
 
 test("explains a reading the form would reject and leaves it to fix", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "working", { reads: ["2.3455"] });
   const { form, gross } = await openPackingBox(page);
   await scanFrom(page, gross);
@@ -192,7 +185,10 @@ test("explains a reading the form would reject and leaves it to fix", async ({
   await expect(form.getByText(/saved to 3 decimal places/)).toHaveCount(0);
 });
 
-test("guides staff when the display stays unreadable", async ({ page }) => {
+test("guides staff when the display stays unreadable", async ({
+  page,
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "working", { reads: [null] });
   const { gross } = await openPackingBox(page);
   await gross.fill("7");
@@ -211,7 +207,10 @@ test("guides staff when the display stays unreadable", async ({ page }) => {
   await expect(gross).toBeFocused();
 });
 
-test("explains blocked camera access in plain words", async ({ page }) => {
+test("explains blocked camera access in plain words", async ({
+  page,
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "blocked", { reads: [null] });
   const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
@@ -227,7 +226,10 @@ test("explains blocked camera access in plain words", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("offers a retry when the reader cannot start", async ({ page }) => {
+test("offers a retry when the reader cannot start", async ({
+  page,
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "working", { reads: [null], failLoad: true });
   const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
@@ -240,16 +242,14 @@ test("offers a retry when the reader cannot start", async ({ page }) => {
 
 test("the scanner Back is a visible outline circle and Torch shows when it is on", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "working", { reads: [] }, true);
   const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog).toBeVisible();
-  const phone = (page.viewportSize()?.width ?? 1440) < 768;
-  const circle = phone
-    ? dialog.getByRole("button", { name: "Back from scanner" })
-    : dialog.getByRole("button", { name: "Close", exact: true });
+  const circle = dialog.getByRole("button", { name: "Back from scanner" });
   await expect(circle).toBeVisible();
   const look = await circle.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -263,11 +263,9 @@ test("the scanner Back is a visible outline circle and Torch shows when it is on
   });
   expect(look.ratio).toBeCloseTo(1, 2);
   expect(look.background).not.toBe("rgba(0, 0, 0, 0)");
-  if (phone) {
-    // Same page Back as the QR scanner: --card fill and a visible edge.
-    expect(look.borderWidth).toBeGreaterThan(0);
-    expect(look.border).not.toBe("rgba(0, 0, 0, 0)");
-  }
+  // Same page Back as the QR scanner: --card fill and a visible edge.
+  expect(look.borderWidth).toBeGreaterThan(0);
+  expect(look.border).not.toBe("rgba(0, 0, 0, 0)");
 
   const torch = dialog.getByRole("button", { name: "Torch" });
   await expect(torch).toHaveAttribute("aria-pressed", "false");
@@ -285,7 +283,8 @@ test("the scanner Back is a visible outline circle and Torch shows when it is on
 
 test("Torch stays tappable while the reading tips are open", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await setUp(page, "working", { reads: [null] }, true);
   const { gross } = await openPackingBox(page);
   await scanFrom(page, gross);
@@ -313,4 +312,25 @@ test("Torch stays tappable while the reading tips are open", async ({
   expect(tips).toBeGreaterThanOrEqual(torchBottom);
   await torch.click();
   await expect(torch).toHaveAttribute("aria-pressed", "true");
+});
+
+test("wide PC web never offers a scan action, even when a webcam exists", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "wide",
+    "Runs on the wide PC web project.",
+  );
+  // A fake webcam (videoinput) is present, but camera scanning is phone-only.
+  await setUp(page, "working");
+  const { gross } = await openPackingBox(page);
+  await expect(
+    page.getByRole("button", { name: "Scan from scale", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Scan weight" })).toHaveCount(
+    0,
+  );
+  // Typing stays the default on PC web.
+  await gross.fill("12.5");
+  await expect(gross).toHaveValue("12.5");
 });

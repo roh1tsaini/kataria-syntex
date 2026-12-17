@@ -7,25 +7,35 @@ function isPhone(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
 }
 
+/** The Settings-native session rows inside the Connected devices pane. */
 function rows(page: Page) {
-  return page.locator(
-    isPhone(page) ? ".device-session" : ".device-table tbody tr",
-  );
+  return page.locator("#setting-devices .settings-list-row");
 }
 
 function popup(page: Page) {
   return page.locator(".device-popup");
 }
 
+/** The Settings surface: the wide dialog or the phone page. */
+function settingsSurface(page: Page) {
+  return page.locator("[data-settings-dialog], [data-settings-page]");
+}
+
 async function expectFits(page: Page) {
   const overflow = await page
     .locator(
       [
-        ".devices-register",
-        ".device-open",
-        ".device-session",
-        ".device-table td",
-        ".device-revoke",
+        ".settings-section",
+        ".settings-section-header",
+        ".settings-section-heading",
+        ".settings-section-title",
+        ".settings-section-hint",
+        ".settings-list",
+        ".settings-list-row",
+        ".settings-list-main",
+        ".settings-list-title",
+        ".settings-list-meta",
+        ".settings-list-actions",
         ".device-popup",
         ".device-popup-header",
         ".device-popup-heading",
@@ -51,6 +61,40 @@ async function expectFits(page: Page) {
       }),
     );
   expect(overflow).toEqual([]);
+}
+
+/**
+ * Settings-native chrome around the pane: one section heading, the Settings
+ * breadcrumb on wide or the page title on phone, and no horizontal overflow.
+ */
+async function expectSettingsChrome(page: Page) {
+  const surface = settingsSurface(page);
+  await expect(surface).toBeVisible();
+  // Exactly one top-level heading names the section, never a duplicate.
+  if (isPhone(page)) {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Connected devices" }),
+    ).toHaveCount(1);
+  } else {
+    const header = page.locator(".settings-dialog-header");
+    await expect(header.locator('[data-slot="dialog-title"]')).toHaveText(
+      "Settings",
+    );
+    await expect(header.locator(".settings-dialog-separator")).toHaveText("/");
+    await expect(header.locator("h1")).toHaveText("Connected devices");
+    await expect(page.locator(".settings-dialog h1")).toHaveCount(1);
+  }
+  // The pane's own section heading sits below the Settings chrome.
+  await expect(
+    page.getByRole("heading", { name: "Signed-in devices", exact: true }),
+  ).toHaveCount(1);
+  await expect(page.locator("#setting-devices .settings-list")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "the Settings pane never scrolls sideways",
+  ).toBe(true);
 }
 
 /** Centered compact dialog on wide; floating bottom island on phones. */
@@ -116,10 +160,18 @@ test.beforeEach(async ({ page }) => {
   await serveDemoApi(page, createDemoApi());
 });
 
+test("the old /devices address forwards into Settings", async ({ page }) => {
+  await page.goto("/devices");
+  await expect(page).toHaveURL(/\/settings\?section=devices/);
+  await expectSettingsChrome(page);
+  await expect(rows(page)).toHaveCount(3);
+});
+
 test("sessions stay simple and open device details in a popup", async ({
   page,
 }) => {
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
+  await expectSettingsChrome(page);
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).first()).toContainText("This device");
   await expect(
@@ -127,16 +179,21 @@ test("sessions stay simple and open device details in a popup", async ({
       .first()
       .getByRole("button", { name: /^Revoke / }),
   ).toHaveCount(0);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  // Settings-native rows: no register toolbar, pagination or search field
+  // inside the devices pane (the Settings rail keeps its own search).
+  await expect(
+    page.locator("#setting-devices").getByRole("searchbox"),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", {
       name: /^(Filters|Sort by|Next page|Previous page)/,
     }),
   ).toHaveCount(0);
   await expect(
-    page.locator(".register-toolbar, .register-pagination"),
+    settingsSurface(page).locator(
+      ".register-toolbar, .register-pagination, .register-bar",
+    ),
   ).toHaveCount(0);
-  await expect(page.getByText("Details", { exact: true })).toHaveCount(0);
 
   const device = page.getByRole("button", {
     name: "View Factory computer",
@@ -224,17 +281,8 @@ test("sessions stay simple and open device details in a popup", async ({
 test("revoke from the popup keeps confirmation, cancel and session removal working", async ({
   page,
 }) => {
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
-  if (isPhone(page)) {
-    // Phone rows omit Revoke; it lives in the device popup.
-    await expect(
-      page.getByRole("button", {
-        name: "Revoke Factory computer",
-        exact: true,
-      }),
-    ).toHaveCount(0);
-  }
   await page
     .getByRole("button", { name: "View Factory computer", exact: true })
     .click();
@@ -294,7 +342,6 @@ test("revoke from the popup keeps confirmation, cancel and session removal worki
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.locator(".register-bar")).toContainText("2");
   await expect(rows(page).first()).toContainText("This device");
   await expect
     .poll(
@@ -328,7 +375,7 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
     });
     await route.fulfill({ status, json: { error: "server_error" } });
   });
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
   const device = page.getByRole("button", {
     name: "View Factory computer",
@@ -356,13 +403,12 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
   await page.keyboard.press("Escape");
   await page.mouse.click(4, 60);
   await expect(dialog).toBeVisible();
-  if (!isPhone(page)) {
-    // The wide row Revoke shares the same guard.
-    await expect(
-      // The page behind the modal is inert, so query it by label directly.
-      page.locator('.device-revoke[aria-label="Revoke Android phone"]'),
-    ).toBeDisabled();
-  }
+  // The row Revoke shares the same guard while the popup's revoke is in flight.
+  await expect(
+    page.locator(
+      '#setting-devices .settings-list-row [aria-label="Revoke Android phone"]',
+    ),
+  ).toBeDisabled();
 
   // A failed request keeps the popup and its actions usable.
   release(500);
@@ -388,7 +434,7 @@ test("long device details stay reachable on a short screen with enlarged text", 
     route.fulfill({ json: { devices } }),
   );
   await page.setViewportSize({ width: 320, height: 480 });
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await page.evaluate(() => {
     document.documentElement.style.setProperty("--text-scale", "1.5");
     document.documentElement.toggleAttribute("data-text-large", true);
@@ -421,9 +467,8 @@ test("long device details stay reachable on a short screen with enlarged text", 
   await expectFits(page);
 });
 
-test("wide rows keep the quick Revoke beside the popup", async ({ page }) => {
-  test.skip(isPhone(page), "Phone rows open the popup for Revoke");
-  await page.goto("/devices");
+test("a row Revoke asks once and removes the session", async ({ page }) => {
+  await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
   const revoke = page.getByRole("button", {
     name: "Revoke Android phone",
@@ -459,14 +504,18 @@ test("opening and closing the popup leaves a long list where it was", async ({
     width: page.viewportSize()?.width ?? 1440,
     height: 600,
   });
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(24);
   const device = page.getByRole("button", {
     name: "View Work device 24",
     exact: true,
   });
   await device.scrollIntoViewIfNeeded();
-  const scroll = page.locator(".shell-scroll:visible").first();
+  // The list scrolls inside the Settings pane on wide and the page scroller
+  // on phone; read whichever container actually moved.
+  const scroll = isPhone(page)
+    ? page.locator(".shell-scroll:visible").first()
+    : page.locator(".settings-dialog-pane");
   const position = await scroll.evaluate((element) => element.scrollTop);
   expect(position).toBeGreaterThan(100);
   await device.click();
@@ -492,7 +541,7 @@ test("long device names, details and actions fit every skin and enlarged text", 
   await page.route("**/api/auth/devices", (route) =>
     route.fulfill({ json: { devices } }),
   );
-  await page.goto("/devices");
+  await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
   await page
     .getByRole("button", {
@@ -519,93 +568,4 @@ test("long device names, details and actions fit every skin and enlarged text", 
     }
   }
   await expectPopupGeometry(page);
-});
-
-/**
- * The identity button is the row's link, so its chevron closes the row at the
- * identity column's trailing edge in every row, whatever the device name's
- * length: one x for the table, never a glyph trailing each name's own text in
- * the middle of a wide cell.
- */
-test("every device row link ends its chevron at the identity column's edge", async ({
-  page,
-}) => {
-  test.skip(isPhone(page), "A phone row keeps its own trailing edge");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/devices");
-  await expect(rows(page)).toHaveCount(3);
-  const measured = await page
-    .locator(".device-table tbody")
-    .evaluate((body) => {
-      const round = (value: number) => Math.round(value * 10) / 10;
-      const table = body.closest("table");
-      if (!table) throw new Error("The device table is missing its table.");
-      const scroller = table.closest(".register-table-scroll");
-      if (!scroller) throw new Error("The device table needs its scroller.");
-      const scrollerRight = scroller.getBoundingClientRect().right;
-      return [...body.querySelectorAll("tr")].map((row) => {
-        const cell = row.cells[0];
-        const chevron = row.querySelector(".device-open-chevron");
-        const copy = row.querySelector(".device-identity-copy");
-        if (!cell || !chevron || !copy)
-          throw new Error("A device row needs its cell, copy and chevron.");
-        const cellBox = cell.getBoundingClientRect();
-        const cellStyle = getComputedStyle(cell);
-        // The copy fills the row and its child lines are full-width flex
-        // boxes, so neither box says where the text ends: the rects of the
-        // text nodes inside it do.
-        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
-        const ends: number[] = [];
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (!node.textContent?.trim()) continue;
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          for (const rect of range.getClientRects()) ends.push(rect.right);
-        }
-        const textRight = Math.max(...ends);
-        return {
-          text: (copy.textContent ?? "").replace(/\s+/g, " ").trim(),
-          chevronLeft: round(chevron.getBoundingClientRect().left),
-          chevronRight: round(chevron.getBoundingClientRect().right),
-          cellRight: round(cellBox.right),
-          contentRight: round(
-            cellBox.right - Number.parseFloat(cellStyle.paddingRight),
-          ),
-          textRight: round(textRight),
-          insideScroller:
-            chevron.getBoundingClientRect().right <= scrollerRight,
-        };
-      });
-    });
-  const rowsMeasured = measured.filter((row) => row.text);
-  expect(rowsMeasured.length, "the table shows its rows").toBe(3);
-  const firstLeft = rowsMeasured[0].chevronLeft;
-  for (const row of rowsMeasured) {
-    expect(
-      Math.abs(row.chevronLeft - firstLeft),
-      `${row.text}: the chevron holds one x for the whole table`,
-    ).toBeLessThanOrEqual(1);
-    expect(
-      row.contentRight - row.chevronRight,
-      `${row.text}: the chevron ends at the identity column's edge`,
-    ).toBeLessThanOrEqual(1);
-    expect(
-      row.cellRight - row.chevronRight,
-      `${row.text}: the chevron sits inside the cell's own padding`,
-    ).toBeGreaterThan(0);
-    expect(
-      row.insideScroller,
-      `${row.text}: the chevron stays inside the scroller`,
-    ).toBe(true);
-  }
-  // Two rows of different text length close at the same place, so the arrow
-  // follows the column and never a name's own end.
-  const short = rowsMeasured.reduce((left, row) =>
-    row.textRight < left.textRight ? row : left,
-  );
-  const long = rowsMeasured.reduce((left, row) =>
-    row.textRight > left.textRight ? row : left,
-  );
-  expect(short.textRight).toBeLessThan(long.textRight - 20);
-  expect(short.chevronLeft).toBe(long.chevronLeft);
 });

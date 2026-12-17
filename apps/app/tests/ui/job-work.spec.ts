@@ -1,0 +1,700 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, registerRows, test } from "./fixtures/app";
+import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+
+const THEMES = ["light", "dark"] as const;
+
+/** Picks one option from a picker, in the wide dropdown or the phone island. */
+async function pickOption(
+  page: Page,
+  scope: Page | Locator,
+  fieldLabel: string,
+  searchQuery: string,
+  optionMatch: RegExp,
+  mobile: boolean,
+) {
+  const combobox = scope.getByRole("combobox", {
+    name: fieldLabel,
+    exact: true,
+  });
+  await combobox.click();
+  const input = mobile
+    ? page.getByRole("combobox", {
+        name: new RegExp(`Search ${fieldLabel}`, "i"),
+      })
+    : combobox;
+  if (await input.count()) await input.fill(searchQuery);
+  const option = page.getByRole("option", { name: optionMatch }).first();
+  await expect(option).toBeVisible();
+  if (mobile) await option.tap();
+  else await option.click();
+}
+
+/** The packed-box checklist: a phone island or a wide popover. */
+function packedChecklist(page: Page, mobile: boolean): Locator {
+  return mobile
+    ? page.getByRole("dialog", { name: "Pick packed boxes", exact: true })
+    : page.locator('[data-slot="popover-content"]:visible');
+}
+
+/** Rare row or page actions: a wide menu or a phone action sheet. */
+async function chooseMoreAction(page: Page, trigger: string, action: string) {
+  await page.getByRole("button", { name: trigger, exact: true }).click();
+  const item = page
+    .getByRole("menuitem", { name: action, exact: true })
+    .or(page.getByRole("button", { name: action, exact: true }));
+  await item.first().click();
+}
+
+async function openSendDetail(page: Page, sendNo: string): Promise<Locator> {
+  await page
+    .getByRole("button", { name: `Details for ${sendNo}`, exact: true })
+    .click();
+  const detail = page.locator('[data-work-page="job-work-send-detail"]');
+  await expect(detail).toBeVisible();
+  return detail;
+}
+
+/**
+ * The seeded packing entry's id, read from the sample API, so a test opens it
+ * by deep link instead of hunting for its row in a virtualized register.
+ */
+async function packingIdForLot(
+  demoApi: { request: (url: string) => Promise<Response> | Response },
+  lotNo: string,
+): Promise<string> {
+  const response = await demoApi.request(
+    `http://localhost/api/packing?company=demo-company&q=${encodeURIComponent(lotNo)}`,
+  );
+  const body = (await response.json()) as {
+    records: { id: string; lotNo: string }[];
+  };
+  const record = body.records.find((row) => row.lotNo === lotNo);
+  if (!record) throw new Error(`Missing demo packing entry ${lotNo}`);
+  return record.id;
+}
+
+/** Prints by writing an iframe's srcdoc, so a test can read every page printed. */
+async function capturePrints(page: Page) {
+  await page.addInitScript(() => {
+    const captured: string[] = [];
+    (window as unknown as { __capturedPrints?: string[] }).__capturedPrints =
+      captured;
+    const descriptor = Object.getOwnPropertyDescriptor(
+      HTMLIFrameElement.prototype,
+      "srcdoc",
+    );
+    if (descriptor?.set) {
+      Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
+        configurable: true,
+        get() {
+          return descriptor.get?.call(this) ?? "";
+        },
+        set(value: string) {
+          captured.push(value);
+          descriptor.set?.call(this, value);
+        },
+      });
+    }
+    window.print = () => undefined;
+  });
+}
+
+function readCapturedPrints(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __capturedPrints?: string[] }).__capturedPrints ??
+      [],
+  );
+}
+
+for (const theme of THEMES) {
+  test(`${theme}: job work registers list seeded sends and receives`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/job-work");
+    await expect(
+      page.getByRole("heading", { name: "Job work", level: 1 }),
+    ).toBeVisible();
+    const sections = page.getByRole("group", { name: "Job work section" });
+    const sent = sections.getByRole("button", { name: "Sent", exact: true });
+    const received = sections.getByRole("button", {
+      name: "Received",
+      exact: true,
+    });
+    await expect(sent).toHaveAttribute("aria-pressed", "true");
+    await expect(received).toHaveAttribute("aria-pressed", "false");
+
+    const sendSummary = page.getByLabel("Send summary", { exact: true });
+    await expect(sendSummary).toContainText("Total net");
+    await expect(sendSummary).toContainText("Pending");
+    await expect(sendSummary).toContainText("Saved sends");
+    await expect(
+      page.locator(".register-result-count span").first(),
+    ).toHaveText("3");
+
+    const rows = registerRows(page);
+    await expect(rows.filter({ hasText: "JW1-1" })).toContainText(
+      "Surat Dye Works",
+    );
+    await expect(rows.filter({ hasText: "JW1-2" })).toContainText("Partial");
+    await expect(rows.filter({ hasText: "JW1-3" })).toContainText("Closed");
+
+    if (!isMobile) {
+      const search = page.getByRole("searchbox", {
+        name: "Search job work sends",
+      });
+      await search.fill("JW1-2");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("JW1-2");
+      await search.fill("");
+      await expect(rows).toHaveCount(3);
+    }
+
+    await received.click();
+    await expect(page).toHaveURL(/tab=received/);
+    await expect(received).toHaveAttribute("aria-pressed", "true");
+    const receiveSummary = page.getByLabel("Receive summary", { exact: true });
+    await expect(receiveSummary).toContainText("Good kg");
+    await expect(receiveSummary).toContainText("Reject kg");
+    await expect(receiveSummary).toContainText("Saved receives");
+    await expect(
+      page.locator(".register-result-count span").first(),
+    ).toHaveText("2");
+    await expect(
+      page.getByRole("button", { name: "Details for JWR-1", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Details for JWR-2", exact: true }),
+    ).toBeVisible();
+    await expect(rows.filter({ hasText: "JWR-2" })).toContainText(
+      "Already packed",
+    );
+    await expect(
+      page.getByRole("button", {
+        name: "Receive from job worker",
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+  test(`${theme}: a send imports a packed box, locks it and leaves the challan picker`, async ({
+    page,
+    isMobile,
+    demoApi,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    // BOX-103 is still free on the seeded KS-JW-150 packing entry.
+    await page.goto("/challans?task=new");
+    const challanForm = page.locator('[data-work-page="challan-form"]');
+    await expect(challanForm).toBeVisible();
+    await challanForm
+      .getByRole("button", { name: "Pick packed boxes", exact: true })
+      .click();
+    let checklist = packedChecklist(page, isMobile);
+    await expect(
+      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-103" }),
+    ).toBeVisible();
+    await checklist
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+
+    await page.goto("/job-work?task=new");
+    const form = page.locator('[data-work-page="job-work-send-form"]');
+    await expect(form).toBeVisible();
+    await pickOption(
+      page,
+      form,
+      "Job worker",
+      "Surat Dye Works",
+      /Surat Dye Works/,
+      isMobile,
+    );
+    await pickOption(page, form, "Order", "ORD-1", /ORD-1/, isMobile);
+
+    await form
+      .getByRole("button", { name: "Pick packed boxes", exact: true })
+      .click();
+    checklist = packedChecklist(page, isMobile);
+    await checklist
+      .locator(".draft-pick-row")
+      .filter({ hasText: "BOX-103" })
+      .getByRole("checkbox")
+      .click();
+    await checklist
+      .getByRole("button", { name: "Add 1 box", exact: true })
+      .click();
+
+    if (isMobile) {
+      const sheet = await openRowSheet(
+        page,
+        form.getByRole("button", { name: "Add loose row", exact: true }),
+        "Add row",
+      );
+      await sheet.getByLabel("Lot number", { exact: true }).fill("KS-LOOSE-1");
+      await pickOption(
+        page,
+        sheet,
+        "Denier / quality",
+        "150/48",
+        /150\/48/,
+        isMobile,
+      );
+      await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
+      await sheet.getByLabel("Cones", { exact: true }).fill("2");
+      await saveRowSheet(sheet, "Add row");
+    } else {
+      await form
+        .getByRole("button", { name: "Add loose row", exact: true })
+        .click();
+      const row = form.locator("section.job-batch").nth(1);
+      await row.getByLabel("Lot number", { exact: true }).fill("KS-LOOSE-1");
+      await pickOption(
+        page,
+        row,
+        "Denier / quality",
+        "150/48",
+        /150\/48/,
+        isMobile,
+      );
+      await row.getByLabel("Gross weight", { exact: true }).fill("4");
+      await row.getByLabel("Cones", { exact: true }).fill("2");
+    }
+
+    await expect(form.getByLabel("Send totals")).toContainText("Total net");
+    await page.getByRole("button", { name: "Save send", exact: true }).click();
+    await expect(form).toBeHidden();
+
+    const saved = registerRows(page).filter({ hasText: "JW1-4" });
+    await expect(saved).toContainText("Surat Dye Works");
+    await expect(saved).toContainText("ORD-1");
+    await expect(
+      page.locator(".register-result-count span").first(),
+    ).toHaveText("4");
+
+    await page.goto(
+      `/packing?record=${await packingIdForLot(demoApi, "KS-JW-150")}`,
+    );
+    const packingDetail = page.locator('[data-work-page="packing-detail"]');
+    await expect(packingDetail).toBeVisible();
+    await expect(
+      packingDetail.getByText("Sent to job worker · JW1-4", { exact: true }),
+    ).toBeVisible();
+
+    await page.goto("/challans?task=new");
+    await expect(challanForm).toBeVisible();
+    await challanForm
+      .getByRole("button", { name: "Pick packed boxes", exact: true })
+      .click();
+    checklist = packedChecklist(page, isMobile);
+    await expect(checklist.getByText("BOX-501", { exact: true })).toBeVisible();
+    await expect(checklist.getByText("BOX-103", { exact: true })).toHaveCount(
+      0,
+    );
+    await checklist
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+  });
+
+  test(`${theme}: Receive back links the send, records shades and packs boxes for a challan`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/job-work");
+    const sendDetail = await openSendDetail(page, "JW1-2");
+    await sendDetail
+      .getByRole("button", { name: "Receive back", exact: true })
+      .click();
+
+    const form = page.locator('[data-work-page="job-work-receive-form"]');
+    await expect(form).toBeVisible();
+    await expect(
+      form.getByRole("button", { name: /Linked sends \(1\)/ }),
+    ).toBeVisible();
+    await expect(
+      form.getByRole("list", { name: "Linked sends" }).getByText("JW1-2"),
+    ).toBeVisible();
+
+    await form.getByLabel("Already packed for sale", { exact: true }).click();
+    await expect(form.getByText(/Packed cartons get a Box No\./)).toBeVisible();
+
+    if (isMobile) {
+      const sheet = await openRowSheet(
+        page,
+        form.getByRole("button", { name: "Edit row 1", exact: true }),
+        "Edit row 1",
+      );
+      await expect(sheet.getByLabel("Lot number", { exact: true })).toHaveValue(
+        "KS-JW-150",
+      );
+      await sheet.getByLabel("Box number", { exact: true }).fill("BOX-601");
+      await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
+      await sheet.getByLabel("Cones", { exact: true }).fill("3");
+      await saveRowSheet(sheet, "Save changes");
+    } else {
+      const row1 = form.locator("section.job-batch").first();
+      await expect(row1.getByLabel("Lot number", { exact: true })).toHaveValue(
+        "KS-JW-150",
+      );
+      await row1.getByLabel("Box number", { exact: true }).fill("BOX-601");
+      await row1.getByLabel("Gross weight", { exact: true }).fill("4");
+      await row1.getByLabel("Cones", { exact: true }).fill("3");
+    }
+
+    if (isMobile) {
+      const sheet = await openRowSheet(
+        page,
+        form.getByRole("button", { name: "Add row", exact: true }),
+        "Add row",
+      );
+      await sheet.getByLabel("Lot number", { exact: true }).fill("KS-RCV-2");
+      await pickOption(
+        page,
+        sheet,
+        "Denier / quality",
+        "300/96",
+        /300\/96/,
+        isMobile,
+      );
+      await pickOption(page, sheet, "Color", "SKY", /SKY/, isMobile);
+      await sheet.getByLabel("Box number", { exact: true }).fill("BOX-602");
+      await sheet.getByLabel("Gross weight", { exact: true }).fill("2");
+      await sheet.getByLabel("Cones", { exact: true }).fill("2");
+      await sheet.getByLabel("Mark as reject", { exact: true }).click();
+      await sheet
+        .getByLabel("Reject note", { exact: true })
+        .fill("Shade patch");
+      await saveRowSheet(sheet, "Add row");
+    } else {
+      await form.getByRole("button", { name: "Add row", exact: true }).click();
+      const row2 = form.locator("section.job-batch").nth(1);
+      await row2.getByLabel("Lot number", { exact: true }).fill("KS-RCV-2");
+      await pickOption(
+        page,
+        row2,
+        "Denier / quality",
+        "300/96",
+        /300\/96/,
+        isMobile,
+      );
+      await pickOption(page, row2, "Color", "SKY", /SKY/, isMobile);
+      await row2.getByLabel("Box number", { exact: true }).fill("BOX-602");
+      await row2.getByLabel("Gross weight", { exact: true }).fill("2");
+      await row2.getByLabel("Cones", { exact: true }).fill("2");
+      await row2.getByLabel("Mark as reject", { exact: true }).click();
+      await row2.getByLabel("Reject note", { exact: true }).fill("Shade patch");
+    }
+
+    const balance = form.getByLabel("Sent versus received");
+    await expect(balance).toContainText("Still pending");
+    await expect(balance).toContainText("At the worker");
+
+    await page
+      .getByRole("button", { name: "Save receive", exact: true })
+      .click();
+    await expect(form).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Details for JWR-3", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Details for JWR-3", exact: true })
+      .click();
+    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
+    await expect(detail).toBeVisible();
+    await expect(
+      detail.getByLabel("Receive summary", { exact: true }),
+    ).toContainText("Already packed");
+    await expect(
+      detail.getByText("Shade patch", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByRole("link", { name: "JW1-2", exact: true }),
+    ).toBeVisible();
+
+    await detail
+      .getByRole("button", { name: "Make challan", exact: true })
+      .click();
+    const challanForm = page.locator('[data-work-page="challan-form"]');
+    await expect(challanForm).toBeVisible();
+    await challanForm
+      .getByRole("button", { name: "Pick packed boxes", exact: true })
+      .click();
+    const checklist = packedChecklist(page, isMobile);
+    await expect(
+      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-601" }),
+    ).toBeVisible();
+    await expect(
+      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-602" }),
+    ).toHaveCount(0);
+    await checklist
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+  });
+
+  test(`${theme}: send details close and reopen, print the slip and keep change history`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await capturePrints(page);
+    await page.goto("/job-work");
+    const detail = await openSendDetail(page, "JW1-1");
+    const summary = detail.getByLabel("Send summary", { exact: true });
+    await expect(summary).not.toContainText("Closed");
+
+    await chooseMoreAction(page, "More send actions", "Close send");
+    await expect(summary).toContainText("Closed");
+    await chooseMoreAction(page, "More send actions", "Reopen send");
+    await expect(summary).not.toContainText("Closed");
+
+    await chooseMoreAction(page, "More send actions", "Print slip");
+    await expect
+      .poll(async () => (await readCapturedPrints(page)).length)
+      .toBeGreaterThan(0);
+    expect((await readCapturedPrints(page)).join("\n")).toContain("JW1-1");
+
+    await chooseMoreAction(page, "More send actions", "Change history");
+    const history = page.locator('[data-work-page="job-work-history"]');
+    await expect(history).toBeVisible();
+    await expect(history.getByText("Version 1", { exact: true })).toBeVisible();
+    await expect(history.getByText("Created", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(history).toBeHidden();
+    await expect(detail).toBeVisible();
+  });
+
+  test(`${theme}: a deleted send waits in the recycle bin and restores`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/job-work");
+    const detail = await openSendDetail(page, "JW1-1");
+    await detail
+      .getByRole("button", { name: "Delete send", exact: true })
+      .click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Delete this job work entry?");
+    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(detail).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Details for JW1-1", exact: true }),
+    ).toHaveCount(0);
+
+    await page.goto("/recycle-bin");
+    await expect(
+      page.getByText("JW1-1 · Surat Dye Works").first(),
+    ).toBeVisible();
+    await page
+      .getByRole("button", {
+        name: "Restore JW1-1 · Surat Dye Works",
+        exact: true,
+      })
+      .click();
+    await expect(page.getByText("JW1-1 · Surat Dye Works")).toHaveCount(0);
+
+    await page.goto("/job-work");
+    await expect(
+      page.getByRole("button", { name: "Details for JW1-1", exact: true }),
+    ).toBeVisible();
+  });
+
+  test(`${theme}: a send due date saves, shows overdue and stays editable with linked receives`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+
+    // JW1-3 starts with no due date. Set one in the past so it reads overdue.
+    await page.goto("/job-work");
+    const detail = await openSendDetail(page, "JW1-3");
+    await detail
+      .getByRole("button", { name: "Edit send", exact: true })
+      .click();
+    const form = page.locator('[data-work-page="job-work-send-form"]');
+    await expect(form).toBeVisible();
+    const pastDate = new Date(Date.now() - 3 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    await form.getByLabel("Due date", { exact: true }).fill(pastDate);
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(form).toBeHidden();
+
+    // The due date persisted: reopen the edit form and read it back.
+    const reopened = await openSendDetail(page, "JW1-3");
+    await reopened
+      .getByRole("button", { name: "Edit send", exact: true })
+      .click();
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
+      pastDate,
+    );
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(form).toBeHidden();
+
+    // The past due date raises an overdue alert on Match & Analysis.
+    await page.goto("/analysis");
+    const overdueAlert = page
+      .locator("a.analysis-alert")
+      .filter({ hasText: "Overdue send" })
+      .filter({ hasText: "JW1-3" });
+    await expect(overdueAlert).toBeVisible();
+
+    // JW1-2 has a live linked receive (JWR-1). Editing only its due date is a
+    // metadata change, so the save stays allowed.
+    await page.goto("/job-work");
+    const linkedDetail = await openSendDetail(page, "JW1-2");
+    await linkedDetail
+      .getByRole("button", { name: "Edit send", exact: true })
+      .click();
+    await expect(form).toBeVisible();
+    const futureDate = new Date(Date.now() + 5 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    await form.getByLabel("Due date", { exact: true }).fill(futureDate);
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(form).toBeHidden();
+
+    // The new due date persisted on the send with linked receives.
+    const verifyDetail = await openSendDetail(page, "JW1-2");
+    await verifyDetail
+      .getByRole("button", { name: "Edit send", exact: true })
+      .click();
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
+      futureDate,
+    );
+  });
+
+  test(`${theme}: a receive row whose packed box is on a challan stays locked`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+
+    // JWR-2 is an already-packed receive. Both its cartons (BOX-401 on RT1-1
+    // and BOX-402 on CH1-1) are used on challans, so both rows stay locked.
+    await page.goto("/job-work?tab=received");
+    await page
+      .getByRole("button", { name: "Details for JWR-2", exact: true })
+      .click();
+    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
+    await expect(detail).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Edit receive", exact: true })
+      .click();
+
+    const form = page.locator('[data-work-page="job-work-receive-form"]');
+    await expect(form).toBeVisible();
+
+    // The Already packed for sale switch is disabled while locked rows exist.
+    const alreadyPacked = form.getByLabel("Already packed for sale", {
+      exact: true,
+    });
+    await expect(alreadyPacked).toBeDisabled();
+    await expect(alreadyPacked).toBeChecked();
+
+    if (isMobile) {
+      // Phone shows each row as a RowSummaryCard (section.row-summary) that
+      // opens a bottom island. The locked row shows a Used on a challan badge
+      // and read-only fields.
+      const rowCard = form.locator("section.row-summary").first();
+      await expect(rowCard.getByText("Used on a challan")).toBeVisible();
+      // The remove control is hidden on the card for a locked row.
+      await expect(
+        rowCard.getByRole("button", { name: "Remove row 1", exact: true }),
+      ).toHaveCount(0);
+      const sheet = await openRowSheet(
+        page,
+        rowCard.getByRole("button", { name: "Edit row 1", exact: true }),
+        "Edit row 1",
+      );
+      await expect(
+        sheet.getByLabel("Gross weight", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(sheet.getByLabel("Cones", { exact: true })).toHaveAttribute(
+        "readonly",
+        "",
+      );
+      await expect(
+        sheet.getByLabel("Box number", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      // A locked row's sheet commits with Done, not Save changes.
+      await expect(
+        sheet.getByRole("button", { name: "Done", exact: true }),
+      ).toBeVisible();
+      await expect(
+        sheet.getByRole("button", { name: "Save changes", exact: true }),
+      ).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+      // The second locked row shows the same badge and no Remove control.
+      const rowCard2 = form.locator("section.row-summary").nth(1);
+      await expect(rowCard2.getByText("Used on a challan")).toBeVisible();
+      await expect(
+        rowCard2.getByRole("button", { name: "Remove row 2", exact: true }),
+      ).toHaveCount(0);
+    } else {
+      // Wide shows the rows inline with read-only fields and the badge.
+      const row1 = form.locator("section.job-batch").first();
+      await expect(row1.getByText("Used on a challan")).toBeVisible();
+      await expect(
+        row1.getByLabel("Gross weight", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(row1.getByLabel("Cones", { exact: true })).toHaveAttribute(
+        "readonly",
+        "",
+      );
+      await expect(
+        row1.getByLabel("Box number", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        row1.getByRole("button", { name: "Remove", exact: true }),
+      ).toHaveCount(0);
+
+      const row2 = form.locator("section.job-batch").nth(1);
+      await expect(row2.getByText("Used on a challan")).toBeVisible();
+      await expect(
+        row2.getByLabel("Gross weight", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+    }
+  });
+}
+
+test("the phone send island offers Add & next on a new loose row and keeps an invalid draft open", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The row island is a phone control.");
+  await page.goto("/job-work?task=new");
+  const form = page.locator('[data-work-page="job-work-send-form"]');
+  await expect(form).toBeVisible();
+  // Zero-start: a new send on phone opens with no row cards.
+  await expect(
+    form.getByRole("button", { name: "Edit row 1", exact: true }),
+  ).toHaveCount(0);
+  await expect(form.locator("section.row-summary")).toHaveCount(0);
+  await form.getByRole("button", { name: "Add loose row", exact: true }).tap();
+  const sheet = page.getByRole("dialog", { name: "Add row", exact: true });
+  await expect(sheet).toBeVisible();
+  // The island offers Add & next beside the Add row submit.
+  await expect(
+    sheet.getByRole("button", { name: "Add & next", exact: true }),
+  ).toBeVisible();
+  // An invalid draft keeps the island open with its field errors.
+  await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
+  await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
+  await expect(sheet).toBeVisible();
+  await expect(
+    sheet.getByText("Enter a lot number or box number."),
+  ).toBeVisible();
+});

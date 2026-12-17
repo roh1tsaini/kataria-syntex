@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { coerce, iso, object } from "zod";
+import { coerce, iso, object, string } from "zod";
 import {
   challanRegisterCriteriaSchema,
   challanSaveSchema,
@@ -21,7 +21,6 @@ import { sharedChallanUrl } from "@kataria-syntex/shared/shared-documents";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type {
   ChallanRegisterCriteria,
-  OperationKind,
   PackingRegisterCriteria,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
@@ -66,8 +65,12 @@ const datedCompanyQuery = companyQuery.extend({
   date: iso.date().optional(),
 });
 const numberQuery = datedCompanyQuery.extend({ series: challanSeriesSchema });
+const stockQuery = companyQuery.extend({
+  recordId: operationIdSchema.optional(),
+  q: string().trim().max(200).optional(),
+});
 
-function registerRoute(
+export function registerRoute(
   permission: (typeof operationPermissions)[keyof typeof operationPermissions],
 ) {
   const route = new Hono<AuthEnv>();
@@ -94,7 +97,7 @@ function registerRoute(
   return route;
 }
 
-function registerSaveLookup(
+export function registerSaveLookup(
   route: Hono<AuthEnv>,
   permission: (typeof operationPermissions)[keyof typeof operationPermissions],
   scope: string,
@@ -130,7 +133,7 @@ function registerSaveLookup(
   );
 }
 
-export function operationRegisterRoute(kind: OperationKind) {
+export function operationRegisterRoute(kind: "packing" | "challan") {
   const route = registerRoute(operationPermissions[kind]);
   registerSaveLookup(route, operationPermissions[kind], `${kind}.save`);
   route.get("/", async (c) => {
@@ -173,13 +176,15 @@ export function operationRegisterRoute(kind: OperationKind) {
     );
   });
   route.get("/stock", async (c) => {
-    const query = companyQuery.safeParse(c.req.query());
+    const query = stockQuery.safeParse(c.req.query());
     if (!query.success) return apiError(c, "invalid_request", 400);
     return c.json({
       stock: await operationStock(
         getDb(c.env),
         query.data.company,
         kind === "packing",
+        query.data.recordId,
+        query.data.q,
       ),
     });
   });

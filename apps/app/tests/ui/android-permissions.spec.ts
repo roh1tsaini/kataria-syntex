@@ -1,31 +1,26 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
 
+/** Camera scanning is phone-only; camera-prompt flows skip the wide project. */
+function skipOnWide(testInfo: TestInfo): void {
+  test.skip(testInfo.project.name === "wide", "Camera scanning is phone-only.");
+}
+
 /**
- * Wide places the scan button inside the field. Phone floats a "Scan weight"
- * pill above the keyboard on full pages, while a weight field holds focus, and
- * docks one persistent button inside a sheet's card. These flows run on the
- * full-page receipt form, so phone reaches the focus-anchored pill.
+ * Phone floats a "Scan weight" pill above the keyboard while a weight field
+ * holds focus. Camera scanning is phone-only, so these flows run on the phone
+ * projects; wide PC web and Desktop never offer a scan action.
  */
 async function scanGrossWeight(page: Page, gross: Locator) {
-  if (isPhone(page)) {
-    await gross.focus();
-    const pill = page.getByRole("button", {
-      name: "Scan weight",
-      description: "For Gross weight",
-    });
-    await expect(pill).toBeVisible();
-    await pill.click();
-    return;
-  }
-  await page
-    .getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross weight",
-    })
-    .click();
+  await gross.focus();
+  const pill = page.getByRole("button", {
+    name: "Scan weight",
+    description: "For Gross weight",
+  });
+  await expect(pill).toBeVisible();
+  await pill.click();
 }
 
 /** Opens a packing draft and returns the gross weight field it can scan. */
@@ -33,9 +28,10 @@ async function openPackingGross(page: Page) {
   await page.goto("/packing?androidPermissions=1");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
   if (isPhone(page)) {
-    await page.getByRole("button", { name: "Edit box 1", exact: true }).click();
+    // A new packing on phone starts empty: the first box comes from Add box.
+    await page.getByRole("button", { name: "Add box", exact: true }).click();
     return page
-      .getByRole("dialog", { name: "Edit box 1", exact: true })
+      .getByRole("dialog", { name: "Add box", exact: true })
       .getByLabel("Gross weight", { exact: true });
   }
   return page
@@ -174,7 +170,8 @@ test("web and desktop keep three Settings sections and no Permissions", async ({
 
 test("the in-app prompt explains the camera before scanning a weight", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await skipGuidedSetup(page);
   await page.addInitScript(() => {
     navigator.mediaDevices.enumerateDevices = async () => [
@@ -267,7 +264,8 @@ test("guided setup recovers from a failed check with Try again or Continue", asy
 
 test("the weight scanner offers Try again when the camera check fails", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await skipGuidedSetup(page);
   await failPermissionChecks(page);
   await page.addInitScript(() => {
@@ -344,7 +342,8 @@ test("guided setup stays centred and inside the screen at large text", async ({
 
 test("the in-app prompt keeps its primary action on top when stacked", async ({
   page,
-}) => {
+}, testInfo) => {
+  skipOnWide(testInfo);
   await skipGuidedSetup(page);
   await page.addInitScript(() => {
     navigator.mediaDevices.enumerateDevices = async () => [
@@ -384,4 +383,37 @@ test("the in-app prompt keeps its primary action on top when stacked", async ({
     expect(Math.abs(description.width - title.width)).toBeLessThan(1);
     expect(title.x - box.x).toBeGreaterThan(0);
   }
+});
+
+test("wide PC web never offers camera scanning, even with a webcam and the permissions preview", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "wide",
+    "Runs on the wide PC web project.",
+  );
+  await skipGuidedSetup(page);
+  // A fake webcam (videoinput) is present, but camera scanning is phone-only.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.enumerateDevices = async () => [
+      {
+        deviceId: "test-camera",
+        groupId: "test",
+        kind: "videoinput",
+        label: "",
+        toJSON: () => ({}),
+      } as MediaDeviceInfo,
+    ];
+  });
+  const gross = await openPackingGross(page);
+  await expect(gross).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Scan from scale", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Scan weight" })).toHaveCount(
+    0,
+  );
+  // Typing stays the default on PC web.
+  await gross.fill("12.5");
+  await expect(gross).toHaveValue("12.5");
 });

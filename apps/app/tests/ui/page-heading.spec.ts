@@ -238,10 +238,20 @@ for (const mode of ["light", "dark"] as const) {
     await page.getByRole("combobox", { name: "Search" }).fill("Connected");
     await launcher.getByRole("option", { name: /Connected devices/ }).click();
     await expect(launcher).toBeHidden();
+    // The search entry opens Settings on the Connected devices section: the
+    // page heading names the section and the pane shows its own h2.
+    await expect(page).toHaveURL(/\/settings\?section=devices/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Devices", exact: true }),
+      page.getByRole("heading", {
+        level: 1,
+        name: "Connected devices",
+        exact: true,
+      }),
     ).toHaveCount(1);
-    await expect(topic).toHaveText("Devices");
+    await expect(
+      page.getByRole("heading", { name: "Signed-in devices", exact: true }),
+    ).toBeVisible();
+    await expect(topic).toHaveText("Connected devices");
     await expect(topic).toBeVisible();
     await expect(bar).toHaveAttribute("data-scrolled", "false");
     expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0);

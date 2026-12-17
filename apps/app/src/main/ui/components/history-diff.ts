@@ -14,6 +14,8 @@ import {
 } from "@kataria-syntex/shared/master-normalize";
 import type {
   ChallanRecord,
+  JobWorkReceiveRecord,
+  JobWorkSendRecord,
   PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import type { MasterInput } from "@kataria-syntex/shared/masters";
@@ -436,22 +438,12 @@ export function orderFields(order: OrderRecord): DiffField[] {
       identity: order.dueDate ?? "",
     },
     diffField(
-      "type",
-      "Order type",
-      order.orderType === "own_yarn"
-        ? "Our yarn"
-        : order.orderType === "party_yarn"
-          ? "Party's yarn"
-          : "Not specified",
-    ),
-    diffField(
       "location",
       "Delivery location",
       [order.deliveryLocationName, order.deliveryLocationAddress]
         .filter(Boolean)
         .join(" · "),
     ),
-    diffField("reference", "Party reference", order.partyReference),
     diffField("notes", "Notes", order.notes),
     diffField("status", "Status", orderStatusText(order.status)),
     diffField("reason", "Status reason", order.statusReason),
@@ -521,8 +513,138 @@ export function orderFields(order: OrderRecord): DiffField[] {
 }
 
 /**
- * One send's saved facts. Planned color groups keep one row each so a plan
- * change reads beside the weight and packaging changes.
+ * One send's saved facts. Imported packed boxes and loose rows share the row
+ * line, with the box source named first when the row came from stock.
  */
+export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
+  return [
+    { key: "sendNo", label: "Send no", value: data.sendNo },
+    {
+      key: "date",
+      label: "Date",
+      value: fmtDay(data.date),
+      identity: data.date,
+    },
+    diffField("financialYear", "Financial year", data.financialYear),
+    {
+      key: "jobWorker",
+      label: "Job worker",
+      value: data.jobWorkerName,
+      identity: data.jobWorkerId,
+    },
+    diffField("order", "Order", data.orderNo, data.orderId ?? ""),
+    diffField(
+      "dueDate",
+      "Due date",
+      data.dueDate ? fmtDay(data.dueDate) : null,
+      data.dueDate ?? "",
+    ),
+    diffField("vehicle", "Vehicle no", data.vehicleNo),
+    diffField("remarks", "Remarks", data.remarks),
+    diffField("closed", "Closed by hand", data.closedManually),
+    diffField("reason", "Change reason", data.reason),
+    {
+      key: "progress",
+      label: "Received back",
+      value: `${fmtKg(data.receivedGoodKg ?? 0)} kg good · ${fmtKg(data.receivedRejectKg ?? 0)} kg reject · ${fmtInt(data.receivedCones ?? 0)} cones`,
+    },
+    {
+      key: "totals",
+      label: "Totals",
+      value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalNetKg)} kg net`,
+    },
+    ...data.rows.map((row, index) => {
+      const weights = challanRowWeights(row);
+      return {
+        key: `row:${row.key}`,
+        label: `Row ${index + 1}`,
+        value: [
+          row.sourceBatchId ? "From packed box" : null,
+          row.boxNo ? `Box ${row.boxNo}` : null,
+          row.lotNo ? `Lot ${row.lotNo}` : null,
+          row.denier || null,
+          row.colorLabel || "Undyed / Raw",
+          row.bags ? `${row.bags} bags` : null,
+          row.cones ? `${row.cones} cones` : null,
+          `Gross ${fmtKg(weights.grossKg)} kg`,
+          `Tare ${fmtKg(weights.lessKg)} kg`,
+          `Net ${fmtKg(weights.netKg)} kg`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    }),
+  ];
+}
 
-/** One color program entry's saved planned facts, in plan-form order. */
+/** One receive's saved facts, including its send links and packing state. */
+export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
+  return [
+    { key: "receiveNo", label: "Receive no", value: data.receiveNo },
+    {
+      key: "date",
+      label: "Date",
+      value: fmtDay(data.date),
+      identity: data.date,
+    },
+    diffField("financialYear", "Financial year", data.financialYear),
+    {
+      key: "jobWorker",
+      label: "Job worker",
+      value: data.jobWorkerName,
+      identity: data.jobWorkerId,
+    },
+    diffField("workerChallanNo", "Worker challan no", data.workerChallanNo),
+    diffField("order", "Order", data.orderNo, data.orderId ?? ""),
+    diffField(
+      "sendLinks",
+      "Linked sends",
+      data.sendLinks.map((link) => link.sendNo || link.sendId).join(", "),
+    ),
+    diffField("closeLinkedSends", "Closed linked sends", data.closeLinkedSends),
+    diffField("alreadyPacked", "Already packed for sale", data.alreadyPacked),
+    diffField(
+      "tubeTare",
+      "Tube tare",
+      data.tubeTareLabel,
+      `${data.tubeTareId ?? ""}:${data.tubeGrams}`,
+    ),
+    diffField(
+      "boxTare",
+      "Box tare",
+      data.boxTareLabel,
+      `${data.boxTareId ?? ""}:${data.boxGrams}`,
+    ),
+    diffField("remarks", "Remarks", data.remarks),
+    diffField("reason", "Change reason", data.reason),
+    {
+      key: "totals",
+      label: "Totals",
+      value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalGoodKg)} kg good · ${fmtKg(data.totalRejectKg)} kg reject · ${fmtKg(data.totalNetKg)} kg net`,
+    },
+    ...data.rows.map((row, index) => {
+      const weights = packingBoxWeights(row, data.tubeGrams, data.boxGrams);
+      return {
+        key: `row:${row.key}`,
+        label: row.boxNo ? `Box ${row.boxNo}` : `Row ${index + 1}`,
+        value: [
+          row.lotNo ? `Lot ${row.lotNo}` : null,
+          row.denier || null,
+          row.colorLabel || "Undyed / Raw",
+          row.bags ? `${row.bags} bags` : null,
+          `${weights.cones} cones`,
+          `Gross ${fmtKg(weights.grossKg)} kg`,
+          `Tare ${fmtKg(weights.lessKg)} kg${row.manualLess ? " (manual)" : ""}`,
+          `Net ${fmtKg(weights.netKg)} kg`,
+          row.isReject
+            ? row.rejectNote
+              ? `Reject (${row.rejectNote})`
+              : "Reject"
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    }),
+  ];
+}

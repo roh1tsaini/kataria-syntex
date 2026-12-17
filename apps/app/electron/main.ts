@@ -52,6 +52,14 @@ import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
 import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
 
+/** The desktop shell denies camera outright: scanning is phone-only. The
+ *  shared policy keeps `camera=(self)` for Android WebView and phone web;
+ *  here it becomes `camera=()` so the renderer never exposes camera access. */
+const DESKTOP_PERMISSIONS_POLICY = APP_PERMISSIONS_POLICY.replace(
+  "camera=(self)",
+  "camera=()",
+);
+
 // The packaged SPA must not load from file://: Chromium blocks ES-module
 // scripts (CORS, null origin) and CSP 'self' matches nothing there, leaving
 // a black window. A privileged custom scheme gives the renderer a real
@@ -275,7 +283,7 @@ function secureHeaders(immutable: boolean): Headers {
   );
   headers.set("X-Frame-Options", "DENY");
   headers.set("Content-Security-Policy", "frame-ancestors 'none'");
-  headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
+  headers.set("Permissions-Policy", DESKTOP_PERMISSIONS_POLICY);
   return headers;
 }
 
@@ -900,33 +908,8 @@ function createWindow(): void {
   trackWindow(win);
   if (initialState.maximized) win.maximize();
 
-  // Camera for QR-code scan/approve: Chromium asks the embedder, and with no
-  // handler the request is denied, so grant `media` only to the app's own
-  // origins (packaged app://bundle, Vite dev server). Everything else stays
-  // denied, matching the no-handler default. Both handlers are needed for
-  // complete permission handling (query + request).
-  const mediaOrigins = DEV ? ["http://localhost:1420"] : ["app://bundle"];
-  const allowsMedia = (url: unknown) =>
-    typeof url === "string" && mediaOrigins.some((o) => sameOrigin(url, o));
-  win.webContents.session.setPermissionRequestHandler(
-    (_webContents, permission, callback, details) => {
-      if (permission !== "media") {
-        callback(false);
-        return;
-      }
-      const requestingUrl = (details as { requestingUrl?: unknown } | null)
-        ?.requestingUrl;
-      callback(allowsMedia(requestingUrl));
-    },
-  );
-  win.webContents.session.setPermissionCheckHandler(
-    (_webContents, permission, requestingOrigin, details) => {
-      if (permission !== "media") return false;
-      const requestingUrl = (details as { requestingUrl?: unknown } | null)
-        ?.requestingUrl;
-      return allowsMedia(requestingUrl) || allowsMedia(requestingOrigin);
-    },
-  );
+  // Camera scanning is phone-only: no permission handler is registered, so
+  // Chromium denies every permission request (including media) by default.
 
   // The UI is an app, not a web page: pinch, ctrl-wheel and the keyboard
   // zoom accelerators must all leave the layout exactly as designed.

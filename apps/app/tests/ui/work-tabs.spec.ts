@@ -785,7 +785,7 @@ test("the + button stops new tabs once the strip is full for the window width", 
     "Masters",
     "Challans",
     "Color recipes",
-    "Connected devices",
+    "Orders",
     "Recycle bin",
   ];
   let opened = 0;

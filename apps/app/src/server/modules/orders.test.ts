@@ -34,13 +34,23 @@ function database(steps: Step[]) {
       expect(query).toMatch(step.query);
       step.inspect?.(query);
       const rows = step.rows ?? [];
-      const fields =
-        /^select (.+?) from /i
-          .exec(query)?.[1]
-          ?.split(", ")
-          .map(
-            (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-          ) ?? [];
+      const rawSelect = /^select (.+?) from /i.exec(query)?.[1] ?? "";
+      const parts: string[] = [];
+      let depth = 0;
+      let start = 0;
+      for (let i = 0; i < rawSelect.length; i++) {
+        const character = rawSelect[i];
+        if (character === "(") depth++;
+        else if (character === ")") depth--;
+        else if (depth === 0 && rawSelect.startsWith(", ", i)) {
+          parts.push(rawSelect.slice(start, i));
+          start = i + 2;
+        }
+      }
+      parts.push(rawSelect.slice(start));
+      const fields = parts.map(
+        (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
+      );
       return Response.json(
         {
           rows: rows.map((row) =>
@@ -77,9 +87,7 @@ const input = {
   date: "2026-11-01",
   dueDate: null,
   partyId: "party",
-  orderType: null,
   deliveryLocationId: null,
-  partyReference: null,
   notes: null,
   lines: [
     {
@@ -270,6 +278,7 @@ describe("order reads and transitions", () => {
           inspect: (query) => expect(query).toMatch(/limit 51$/),
         },
         { query: /^select .* from `order_lines`/ },
+        { query: /^select .* from `operation_records`/ },
       ]);
       const result = await listOrders(fixture.db, { companyId: "company" });
       expect(result.orders).toHaveLength(50);
@@ -317,6 +326,7 @@ describe("order reads and transitions", () => {
           expect(q).not.toContain("`recipe`");
         },
       },
+      { query: /^select .* from `operation_records`/ },
     ]);
     const result = await listOrders(fixture.db, { companyId: "company" });
     expect(result.orders[0]).toMatchObject({
@@ -440,6 +450,7 @@ describe("order reads and transitions", () => {
         },
       },
       { query: /^select .* from `order_lines`/ },
+      { query: /^select .* from `operation_records`/ },
     ]);
     const duePage = await listOrders(dueFixture.db, {
       companyId: "company",
@@ -483,6 +494,7 @@ describe("order reads and transitions", () => {
         },
       },
       { query: /^select .* from `order_lines`/ },
+      { query: /^select .* from `operation_records`/ },
     ]);
     const prevPage = await listOrders(prevFixture.db, {
       companyId: "company",
@@ -609,11 +621,9 @@ const snapshot = {
   dueDate: null,
   partyId: "party",
   partyName: "Customer",
-  orderType: null,
   deliveryLocationId: "location",
   deliveryLocationName: "Old location",
   deliveryLocationAddress: "Old address",
-  partyReference: null,
   notes: null,
   status: "open",
   statusReason: null,
@@ -1111,6 +1121,7 @@ test("history parses snapshots and resolves lookup names", async () => {
       rows: [lineRow("line", "order", 0, "open")],
     },
     partyRead,
+    { query: /^select .* from `operation_records`/ },
     {
       query: /^select .* from `history`/,
       rows: [
@@ -1202,6 +1213,243 @@ test("restore clears a missing location while retaining its historical details",
     deliveryLocationId: null,
     deliveryLocationName: "Old location",
     deliveryLocationAddress: "Old address",
+  });
+  fixture.done();
+});
+
+import { getOrder } from "./orders";
+import {
+  challanRecordSchema,
+  jobWorkReceiveRecordSchema,
+  jobWorkSendRecordSchema,
+  packingRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
+
+function linkedRow(id: string, kind: string, orderId: string, data: unknown) {
+  return {
+    id,
+    kind,
+    order_id: orderId,
+    data: JSON.stringify(data),
+  };
+}
+
+test("order detail carries live progress and every linked document", async () => {
+  const packing = packingRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-02",
+    lotNo: "LOT-1",
+    colorId: null,
+    colorLabel: "",
+    denier: "75D",
+    tubeTareId: null,
+    tubeTareLabel: "None (0 g)",
+    tubeGrams: 0,
+    boxTareId: null,
+    boxTareLabel: "None (0 g)",
+    boxGrams: 0,
+    remarks: "",
+    boxes: [
+      {
+        key: "box-1",
+        boxNo: "B-1",
+        unit: "kg",
+        gross: "20",
+        cones: "5",
+        manualLess: false,
+        less: "",
+        isReject: false,
+        rejectNote: "",
+        batchId: "batch-pack",
+      },
+    ],
+    id: "pack",
+    revision: 1,
+    updatedAt: timestamp,
+    totalBoxes: 1,
+    rejectBoxes: 0,
+    totalCones: 5,
+    totalGrossKg: 20,
+    totalLessKg: 0,
+    totalNetKg: 20,
+  });
+  const send = jobWorkSendRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-03",
+    jobWorkerId: "worker",
+    jobWorkerName: "Shree Dyers",
+    rows: [
+      {
+        key: "row-1",
+        sourceBatchId: "batch-pack",
+        boxNo: "B-1",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "21",
+        lessKg: "1",
+      },
+    ],
+    id: "send",
+    revision: 1,
+    updatedAt: timestamp,
+    sendNo: "JW1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGrossKg: 21,
+    totalLessKg: 1,
+    totalNetKg: 20,
+  });
+  const receive = jobWorkReceiveRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-04",
+    jobWorkerId: "worker",
+    jobWorkerName: "Shree Dyers",
+    rows: [
+      {
+        key: "row-1",
+        unit: "kg",
+        boxNo: "B-2",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        gross: "19",
+        manualLess: false,
+        less: "",
+        isReject: false,
+        rejectNote: "",
+      },
+    ],
+    id: "receive",
+    revision: 1,
+    updatedAt: timestamp,
+    receiveNo: "JWR-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGoodKg: 19,
+    totalRejectKg: 0,
+    totalGrossKg: 19,
+    totalLessKg: 0,
+    totalNetKg: 19,
+  });
+  const challan = challanRecordSchema.parse({
+    companyId: "company",
+    challanType: "delivery",
+    seriesCode: "DC1",
+    date: "2026-11-05",
+    partyId: "party",
+    partyName: "Customer",
+    customHeading: "",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    vehicleNo: "",
+    driver: "",
+    ewayBillNo: "",
+    hsnCode: "",
+    remarks: "",
+    rows: [
+      {
+        key: "row-1",
+        sourceBatchId: "batch-pack",
+        boxNo: "B-1",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "18",
+        lessKg: "0",
+      },
+    ],
+    id: "challan",
+    revision: 1,
+    updatedAt: timestamp,
+    challanNo: "DC1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGrossKg: 18,
+    totalLessKg: 0,
+    totalNetKg: 18,
+  });
+  const fixture = database([
+    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [
+        {
+          ...lineRow("line", "order", 0, "open"),
+          target_kg: 100,
+          target_cones: 10,
+        },
+      ],
+    },
+    partyRead,
+    {
+      query: /^select .* from `operation_records`/,
+      rows: [
+        linkedRow("pack", "packing", "order", packing),
+        linkedRow("send", "job_work_send", "order", send),
+        linkedRow("receive", "job_work_receive", "order", receive),
+        linkedRow("challan", "challan", "order", challan),
+      ],
+    },
+    { query: /^select .* from `operation_batch_allocations`/ },
+    { query: /^select .* from `packing_box_links`/ },
+    { query: /^select .* from `operation_records`/ },
+    { query: /^select .* from `operation_records`/ },
+    // Send hydration reads the receives naming the linked sends; the test
+    // receive carries no send links, so the read comes back empty.
+    {
+      query:
+        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
+      rows: [],
+    },
+  ]);
+  const result = await getOrder(fixture.db, "order", "company");
+  expect(result.order.progress).toEqual({
+    orderedKg: 100,
+    orderedCones: 10,
+    sentKg: 20,
+    sentCones: 5,
+    receivedKg: 19,
+    receivedCones: 5,
+    packedKg: 20,
+    packedCones: 5,
+    dispatchedKg: 18,
+    dispatchedCones: 5,
+  });
+  const linked = result.linkedRecords ?? [];
+  expect(linked.map((item) => item.kind).sort()).toEqual([
+    "challan",
+    "job_work_receive",
+    "job_work_send",
+    "packing",
+  ]);
+  expect(linked.find((item) => item.kind === "challan")).toMatchObject({
+    id: "challan",
+    number: "DC1-1",
+    partyName: "Customer",
+    netKg: 18,
+    cones: 5,
+    status: "delivery",
+  });
+  // The send badge reflects its derived pending status, not a stored field.
+  expect(linked.find((item) => item.kind === "job_work_send")).toMatchObject({
+    id: "send",
+    status: "open",
   });
   fixture.done();
 });

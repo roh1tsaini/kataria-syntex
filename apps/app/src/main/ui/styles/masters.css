@@ -5,6 +5,72 @@
   min-width: 0;
 }
 
+/* The master form and history popups: a crisp centered window on wide, the
+   phone bottom island on narrow. The chrome follows the settings dialog:
+   edge-to-edge header and footer hairlines around a scrolling body. */
+.master-dialog {
+  --form-dialog-w: 44rem;
+  --form-dialog-max-h: 46rem;
+  gap: 0;
+  padding: 0;
+}
+
+.master-dialog-header {
+  display: flex;
+  min-height: var(--control-h-lg);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-grid) var(--overlay-padding);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.master-dialog-header [data-slot="dialog-title"] {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.master-dialog-close {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.master-dialog-body {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-group);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: var(--overlay-padding);
+}
+
+/* The form body answers its own inline size, so field grids reflow on the
+   popup's room rather than the window's, exactly like the work page body. */
+@media (width >= 768px) {
+  .master-dialog-body {
+    container: work-page / inline-size;
+  }
+}
+
+.master-dialog-footer {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+  padding: var(--space-grid) var(--overlay-padding);
+  border-top: var(--border-w) solid var(--border);
+}
+
 .master-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -121,15 +187,7 @@
   }
 }
 
-.master-form-column {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-group);
-}
-
-.master-form-column .screen-notice,
+.master-dialog-body .screen-notice,
 .page-layout > .screen-notice {
   width: 100%;
 }
@@ -143,23 +201,6 @@
   font-size: var(--text-body);
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
-}
-
-.master-ingredient {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--space-grid);
-}
-
-.master-ingredient > * {
-  min-width: 0;
-}
-
-.master-ingredient-row {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-inline);
 }
 
 .master-table td {
@@ -202,8 +243,7 @@
 }
 
 @media (width < 768px) {
-  .master-field-grid,
-  .master-ingredient {
+  .master-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

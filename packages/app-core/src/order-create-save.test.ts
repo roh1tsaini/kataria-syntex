@@ -16,9 +16,7 @@ const input: OrderInput = {
   date: "2026-01-02",
   dueDate: null,
   partyId: "p",
-  orderType: null,
   deliveryLocationId: null,
-  partyReference: null,
   notes: null,
   lines: [
     {

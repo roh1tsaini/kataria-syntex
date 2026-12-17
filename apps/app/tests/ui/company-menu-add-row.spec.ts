@@ -131,7 +131,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       ]) {
         await expect(form.getByLabel(label, { exact: true })).toBeVisible();
       }
-      await form.getByRole("button", { name: "Back", exact: true }).click();
+      await form.getByRole("button", { name: "Close", exact: true }).click();
       await expect(form).toBeHidden();
 
       await page.locator(".company-switcher:visible").focus();

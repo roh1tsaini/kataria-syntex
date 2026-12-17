@@ -579,6 +579,7 @@ export function SecurityPanel({
           className="security-index flex flex-col gap-(--space-section)"
         >
           <section
+            id="setting-account"
             className="settings-section"
             aria-labelledby="security-access-heading"
           >
@@ -619,7 +620,7 @@ export function SecurityPanel({
               )}
             </div>
           </section>
-          <div className="settings-sign-out">
+          <div id="setting-sign-out" className="settings-sign-out">
             <LoadingButton
               variant="outline"
               loading={signingOut}
@@ -633,7 +634,9 @@ export function SecurityPanel({
           {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
           {user.role === "super_admin" && (
             <>
-              <StaffLoginCodes />
+              <div id="setting-staff-codes">
+                <StaffLoginCodes />
+              </div>
               <StaffSections
                 roles={roles}
                 staff={staff}

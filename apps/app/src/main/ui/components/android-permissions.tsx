@@ -521,6 +521,7 @@ export function PermissionsPane() {
 
   return (
     <section
+      id="setting-permissions"
       className="settings-section"
       aria-labelledby="permissions-access-heading"
     >

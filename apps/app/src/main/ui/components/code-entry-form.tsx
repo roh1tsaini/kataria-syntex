@@ -13,6 +13,7 @@ import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
+import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 const loadQrScannerDialog = () =>
   import("@/ui/components/qr-scanner-dialog").then((m) => ({
     default: m.QrScannerDialog,
@@ -73,7 +74,12 @@ export function CodeEntryForm({
   const owner = user?.role === "super_admin";
   const approveCode = useAuth((s) => s.approveQrLoginByCode);
   const approveScanned = useAuth((s) => s.approveQrLoginBySuffix);
-  const [method, setMethod] = useState<"choose" | "code" | "scanned">("choose");
+  const scanSupported = useCameraScanSupported();
+  // Camera scanning is phone-only. On PC and Electron the form starts on code
+  // entry instead of offering a dead Scan QR code choice.
+  const [method, setMethod] = useState<"choose" | "code" | "scanned">(
+    scanSupported ? "choose" : "code",
+  );
   const [code, setCode] = useState("");
   const [scannedId, setScannedId] = useState<string | null>(null);
   const [suffix, setSuffix] = useState("");
@@ -93,6 +99,11 @@ export function CodeEntryForm({
   useEffect(() => {
     if (method === "code" && !scannerOpen) codeRef.current?.focus();
   }, [method, scannerOpen]);
+  // When scanning is unsupported the form opens on code entry, so the parent
+  // learns about the sub-step right away instead of on a choice tap.
+  useEffect(() => {
+    if (!scanSupported) onSubStepChange(true);
+  }, [scanSupported, onSubStepChange]);
   useEffect(() => {
     if (approved) successRef.current?.focus();
   }, [approved]);
@@ -128,6 +139,7 @@ export function CodeEntryForm({
     setError(null);
   }
   function startScan() {
+    if (!scanSupported) return;
     setError(null);
     setScannerOpen(true);
   }
@@ -212,22 +224,24 @@ export function CodeEntryForm({
     <>
       {method === "choose" ? (
         <div className="device-approval-choices">
-          <Button
-            ref={scanButtonRef}
-            variant="outline"
-            className="device-approval-choice"
-            onClick={startScan}
-            onPointerEnter={prefetchQrScannerDialog}
-            onFocus={prefetchQrScannerDialog}
-          >
-            <span className="device-approval-choice-icon">
-              <ScanLine aria-hidden />
-            </span>
-            <span>
-              <strong>Scan QR code</strong>
-            </span>
-            <ArrowRight aria-hidden />
-          </Button>
+          {scanSupported && (
+            <Button
+              ref={scanButtonRef}
+              variant="outline"
+              className="device-approval-choice"
+              onClick={startScan}
+              onPointerEnter={prefetchQrScannerDialog}
+              onFocus={prefetchQrScannerDialog}
+            >
+              <span className="device-approval-choice-icon">
+                <ScanLine aria-hidden />
+              </span>
+              <span>
+                <strong>Scan QR code</strong>
+              </span>
+              <ArrowRight aria-hidden />
+            </Button>
+          )}
           <Button
             variant="outline"
             className="device-approval-choice"
@@ -287,15 +301,17 @@ export function CodeEntryForm({
                   <p>
                     Show a fresh QR code on the other device and scan it again.
                   </p>
-                  <Button
-                    variant="outline"
-                    onClick={startScan}
-                    onPointerEnter={prefetchQrScannerDialog}
-                    onFocus={prefetchQrScannerDialog}
-                  >
-                    <ScanLine aria-hidden />
-                    Scan again
-                  </Button>
+                  {scanSupported && (
+                    <Button
+                      variant="outline"
+                      onClick={startScan}
+                      onPointerEnter={prefetchQrScannerDialog}
+                      onFocus={prefetchQrScannerDialog}
+                    >
+                      <ScanLine aria-hidden />
+                      Scan again
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -456,17 +472,19 @@ export function CodeEntryForm({
             </LoadingButton>
           )}
           {!scanned ? (
-            <Button
-              variant="ghost"
-              size="lg"
-              disabled={busy}
-              onClick={startScan}
-              onPointerEnter={prefetchQrScannerDialog}
-              onFocus={prefetchQrScannerDialog}
-            >
-              <ScanLine aria-hidden />
-              Scan QR code instead
-            </Button>
+            scanSupported && (
+              <Button
+                variant="ghost"
+                size="lg"
+                disabled={busy}
+                onClick={startScan}
+                onPointerEnter={prefetchQrScannerDialog}
+                onFocus={prefetchQrScannerDialog}
+              >
+                <ScanLine aria-hidden />
+                Scan QR code instead
+              </Button>
+            )
           ) : (
             <Button
               variant="ghost"
@@ -480,7 +498,7 @@ export function CodeEntryForm({
           )}
         </form>
       )}
-      {scannerOpen && (
+      {scannerOpen && scanSupported && (
         <Suspense fallback={null}>
           <QrScannerDialog
             open={scannerOpen}

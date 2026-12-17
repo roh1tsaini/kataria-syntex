@@ -24,7 +24,6 @@ import {
   findDuplicateOrderMatches,
   formatOrderNumber,
   MAX_ORDER_LINES,
-  type OrderYarnType,
 } from "@kataria-syntex/shared/orders-core";
 import {
   orderInputSchema,
@@ -50,13 +49,6 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/ui/components/ui/select";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -70,7 +62,6 @@ import {
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
-import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -96,11 +87,6 @@ type Line = {
   notes: string;
   status: string;
 };
-const ORDER_TYPE_ITEMS = [
-  { value: "unspecified", label: "Not specified" },
-  { value: "own_yarn", label: "Our yarn" },
-  { value: "party_yarn", label: "Party's yarn" },
-];
 const newLine = (): Line => ({
   key: randomId(),
   denier: "",
@@ -129,8 +115,11 @@ function mapOrderIssue(issue: {
       : "Choose a valid delivery date.";
   if (leaf === "targetKg") return "Enter a valid weight above zero.";
   if (leaf === "targetCones") return "Enter a whole number of cones.";
-  if (leaf === "partyReference") return "Party reference is too long.";
   if (leaf === "notes") return "Note is too long.";
+  if (leaf === "lines")
+    return issue.code === "too_small"
+      ? "Add at least one item."
+      : issue.message;
   return issue.message;
 }
 
@@ -365,8 +354,8 @@ export function OrderForm({
   const addParty = useMasters((state) => state.addParty);
   const addQuality = useMasters((state) => state.addQuality);
   const acceptRecord = useMasters((state) => state.acceptRecord);
-  const orderTypeLabelId = useId();
   const notesId = useId();
+  const linesErrorId = useId();
   const [records, setRecords] = useState<MasterRecord[]>([]);
   const [colors, setColors] = useState<MasterRecord[]>([]);
   const [party, setParty] = useState<string | null>(order?.partyId ?? null);
@@ -377,23 +366,28 @@ export function OrderForm({
   const [location, setLocation] = useState<string | null>(
     order?.deliveryLocationId ?? null,
   );
-  const [type, setType] = useState<OrderYarnType | "">(order?.orderType ?? "");
-  const [reference, setReference] = useState(order?.partyReference ?? "");
   const [notes, setNotes] = useState(order?.notes ?? "");
-  const [lines, setLines] = useState<Line[]>(() =>
-    order
-      ? order.lines.map((line) => ({
-          key: line.id,
-          id: line.id,
-          denier: line.denier,
-          colorId: line.colorId,
-          kg: line.targetKg?.toString() ?? "",
-          cones: line.targetCones?.toString() ?? "",
-          notes: line.notes ?? "",
-          status: line.status,
-        }))
-      : [newLine()],
-  );
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (order) {
+      return order.lines.map((line) => ({
+        key: line.id,
+        id: line.id,
+        denier: line.denier,
+        colorId: line.colorId,
+        kg: line.targetKg?.toString() ?? "",
+        cones: line.targetCones?.toString() ?? "",
+        notes: line.notes ?? "",
+        status: line.status,
+      }));
+    }
+    // A new order starts with no item on a phone, where every item is added
+    // through the row sheet, and with one ready line on wide. Read the
+    // breakpoint directly so the first paint already matches the layout.
+    const narrow =
+      typeof window !== "undefined" &&
+      window.matchMedia("(width < 768px)").matches;
+    return narrow ? [] : [newLine()];
+  });
   const phone = useFormFactor();
   const [lineSheet, setLineSheet] = useState<LineSheet | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -416,8 +410,8 @@ export function OrderForm({
   const locked = busy || blocked;
   usePendingSaveGuard(locked);
   const snapshot = useMemo(
-    () => [party, date, due, location, type, reference, notes, lines],
-    [party, date, due, location, type, reference, notes, lines],
+    () => [party, date, due, location, notes, lines],
+    [party, date, due, location, notes, lines],
   );
   const [baseline, setBaseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
@@ -482,9 +476,6 @@ export function OrderForm({
   const locations =
     selectedParty?.kind === "party" ? selectedParty.locations : [];
   const selectedLocation = locations.find((item) => item.id === location);
-  // The optional order details stay folded until one of them holds something.
-  const orderDetailsFilled = Boolean(type || reference.trim() || notes.trim());
-  const orderDetailsInvalid = Boolean(errors.partyReference || errors.notes);
   const partyOptions = useMemo<PickerOption[]>(
     () =>
       [...parties]
@@ -593,15 +584,28 @@ export function OrderForm({
         ? [...current, draft]
         : current.map((line) => (line.key === key ? draft : line)),
     );
-    // The row is valid now; drop the page errors it carried.
+    // The row is valid now; drop the page errors it carried. Adding a line
+    // also clears the group error for an empty item list.
     setErrors((current) =>
       Object.fromEntries(
         Object.entries(current).filter(
-          ([field]) => !field.startsWith(`lines.${index}.`),
+          ([field]) =>
+            !field.startsWith(`lines.${index}.`) &&
+            !(key === null && field === "lines"),
         ),
       ),
     );
     return true;
+  };
+  /**
+   * Add & next commits the draft and leaves the island open on a fresh one,
+   * so several items are added without closing and reopening the sheet.
+   */
+  const commitLineAndNext = () => {
+    if (!lineSheet) return;
+    // A rejected draft keeps the island and its errors.
+    if (!commitLineSheet()) return;
+    setLineSheet({ key: null, draft: newLine(), errors: {} });
   };
   const canAddMasters = canWork(user, "masters.manage");
   const addLineQuality = useCallback(
@@ -678,9 +682,7 @@ export function OrderForm({
       date,
       dueDate: due || null,
       partyId: party ?? "",
-      orderType: type || null,
       deliveryLocationId: location,
-      partyReference: reference,
       notes,
       lines: lines.map((line) => ({
         ...(line.id ? { id: line.id } : {}),
@@ -765,8 +767,6 @@ export function OrderForm({
                           setDate(latest.date);
                           setDue(latest.dueDate ?? "");
                           setLocation(latest.deliveryLocationId);
-                          setType(latest.orderType ?? "");
-                          setReference(latest.partyReference ?? "");
                           setNotes(latest.notes ?? "");
                           const reloadedLines = latest.lines.map((line) => ({
                             key: line.id,
@@ -784,8 +784,6 @@ export function OrderForm({
                             latest.date,
                             latest.dueDate ?? "",
                             latest.deliveryLocationId,
-                            latest.orderType ?? "",
-                            latest.partyReference ?? "",
                             latest.notes ?? "",
                             reloadedLines,
                           ]);
@@ -905,30 +903,6 @@ export function OrderForm({
               <h2 className="job-detail-title">Items</h2>
               {phone
                 ? lines.map((line, index) => {
-                    // Every order needs an item, so item 1 stays inline and the
-                    // rest are summary cards that open the phone island.
-                    if (index === 0) {
-                      return (
-                        <OrderLineFields
-                          key={line.key}
-                          line={line}
-                          index={index}
-                          canRemove={lines.length > 1}
-                          qualityOptions={qualityOptions}
-                          colorOptions={colorOptions}
-                          onAddQuality={
-                            canAddMasters ? addLineQuality : undefined
-                          }
-                          onAddColor={canAddMasters ? addLineColor : undefined}
-                          patch={patch}
-                          remove={removeLine}
-                          denierError={errors[`lines.${index}.denier`]}
-                          kgError={errors[`lines.${index}.targetKg`]}
-                          conesError={errors[`lines.${index}.targetCones`]}
-                          notesError={errors[`lines.${index}.notes`]}
-                        />
-                      );
-                    }
                     const lineError = Object.values(
                       lineErrors(errors, `lines.${index}.`),
                     ).find(Boolean);
@@ -958,7 +932,9 @@ export function OrderForm({
                                   : "Undyed / Raw",
                                 line.cones.trim() &&
                                   `${line.cones.trim()} cones`,
-                                line.notes.trim(),
+                                line.notes.trim()
+                                  ? `Note: ${line.notes.trim()}`
+                                  : "",
                               ]
                         }
                         emptyText="Not filled in yet"
@@ -972,11 +948,9 @@ export function OrderForm({
                           })
                         }
                         removeLabel={`Remove item ${index + 1}`}
-                        onRemove={
-                          lines.length > 1
-                            ? () => removeLine(line.key)
-                            : undefined
-                        }
+                        // On a phone even the last item can be removed, back
+                        // to the empty Add item state.
+                        onRemove={() => removeLine(line.key)}
                       />
                     );
                   })
@@ -998,17 +972,25 @@ export function OrderForm({
                       notesError={errors[`lines.${index}.notes`]}
                     />
                   ))}
+              {errors["lines"] && (
+                <FieldError id={linesErrorId}>{errors["lines"]}</FieldError>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="self-start"
                 disabled={lines.length >= MAX_ORDER_LINES}
-                onClick={() =>
-                  phone
-                    ? setLineSheet({ key: null, draft: newLine(), errors: {} })
-                    : setLines((current) => [...current, newLine()])
-                }
+                aria-invalid={errors["lines"] ? true : undefined}
+                aria-describedby={errors["lines"] ? linesErrorId : undefined}
+                onClick={() => {
+                  if (phone) {
+                    setLineSheet({ key: null, draft: newLine(), errors: {} });
+                  } else {
+                    setLines((current) => [...current, newLine()]);
+                    clearError("lines");
+                  }
+                }}
               >
                 <Plus aria-hidden />
                 Add item
@@ -1041,73 +1023,33 @@ export function OrderForm({
                     onAddColor={canAddMasters ? addLineColor : undefined}
                   />
                 )}
+                {lineSheet?.key === null && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={commitLineAndNext}
+                  >
+                    <Plus aria-hidden />
+                    Add &amp; next
+                  </Button>
+                )}
               </RowSheetDialog>
             )}
-            <DisclosureGroup>
-              <DisclosureRow
-                summary="Order details"
-                defaultOpen={orderDetailsFilled}
-                openWhen={orderDetailsFilled || orderDetailsInvalid}
-              >
-                <div className="job-field-grid">
-                  <Field>
-                    <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>
-                    <Select
-                      items={ORDER_TYPE_ITEMS}
-                      value={type || "unspecified"}
-                      onValueChange={(value) => {
-                        if (value === "unspecified") setType("");
-                        else if (value === "own_yarn" || value === "party_yarn")
-                          setType(value);
-                      }}
-                      sheetTitle="Order type"
-                    >
-                      <SelectTrigger
-                        aria-labelledby={orderTypeLabelId}
-                        layout="field"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ORDER_TYPE_ITEMS.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <OrderTextField
-                    label="Party reference / PO"
-                    value={reference}
-                    onChange={setReference}
-                    error={errors.partyReference}
-                    maxLength={60}
-                  />
-                  <Field
-                    className="md:col-span-2"
-                    data-invalid={errors.notes ? true : undefined}
-                  >
-                    <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
-                    <Textarea
-                      id={notesId}
-                      value={notes}
-                      maxLength={1000}
-                      aria-invalid={errors.notes ? true : undefined}
-                      aria-describedby={
-                        errors.notes ? `${notesId}-error` : undefined
-                      }
-                      onChange={(event) => setNotes(event.target.value)}
-                    />
-                    {errors.notes && (
-                      <FieldError id={`${notesId}-error`}>
-                        {errors.notes}
-                      </FieldError>
-                    )}
-                  </Field>
-                </div>
-              </DisclosureRow>
-            </DisclosureGroup>
+            <Field data-invalid={errors.notes ? true : undefined}>
+              <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
+              <Textarea
+                id={notesId}
+                value={notes}
+                maxLength={1000}
+                aria-invalid={errors.notes ? true : undefined}
+                aria-describedby={errors.notes ? `${notesId}-error` : undefined}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+              {errors.notes && (
+                <FieldError id={`${notesId}-error`}>{errors.notes}</FieldError>
+              )}
+            </Field>
           </div>
         </fieldset>
       </form>

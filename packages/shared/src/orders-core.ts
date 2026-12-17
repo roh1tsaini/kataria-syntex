@@ -9,9 +9,56 @@ export const ORDER_STATUSES = [
   "cancelled",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-export const ORDER_YARN_TYPES = ["own_yarn", "party_yarn"] as const;
-export type OrderYarnType = (typeof ORDER_YARN_TYPES)[number];
 export const MAX_ORDER_LINES = 100;
+
+/** Live quantities an order traces across job work, packing and dispatch. */
+export type OrderProgress = {
+  orderedKg: number;
+  orderedCones: number;
+  sentKg: number;
+  sentCones: number;
+  receivedKg: number;
+  receivedCones: number;
+  packedKg: number;
+  packedCones: number;
+  dispatchedKg: number;
+  dispatchedCones: number;
+};
+
+export function emptyOrderProgress(): OrderProgress {
+  return {
+    orderedKg: 0,
+    orderedCones: 0,
+    sentKg: 0,
+    sentCones: 0,
+    receivedKg: 0,
+    receivedCones: 0,
+    packedKg: 0,
+    packedCones: 0,
+    dispatchedKg: 0,
+    dispatchedCones: 0,
+  };
+}
+
+export const ORDER_LINKED_RECORD_KINDS = [
+  "packing",
+  "job_work_send",
+  "job_work_receive",
+  "challan",
+] as const;
+export type OrderLinkedRecordKind = (typeof ORDER_LINKED_RECORD_KINDS)[number];
+
+/** One downstream document linked to an order, shown on its detail page. */
+export type OrderLinkedRecord = {
+  kind: OrderLinkedRecordKind;
+  id: string;
+  number: string;
+  date: string;
+  partyName: string;
+  netKg: number;
+  cones: number | null;
+  status: string | null;
+};
 export function deriveOrderStatus(
   lines: readonly { status: OrderStatus }[],
 ): OrderStatus {

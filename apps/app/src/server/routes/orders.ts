@@ -133,10 +133,11 @@ ordersRoute.get("/operations/:id", async (c) => {
 });
 ordersRoute.get("/:id", async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
-  const company = idSchema.optional().safeParse(c.req.query("company"));
-  if (!id.success || !company.success)
-    return apiError(c, "invalid_request", 400);
-  return c.json({ order: await getOrder(getDb(c.env), id.data, company.data) });
+  // The detail read always scopes to one company, like the register list;
+  // an unscoped id read would reach across firms.
+  const query = object({ company: idSchema }).safeParse(c.req.query());
+  if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
+  return c.json(await getOrder(getDb(c.env), id.data, query.data.company));
 });
 ordersRoute.post("/", async (c) => {
   const operation = readStockOperationReference(c.req.raw.headers);

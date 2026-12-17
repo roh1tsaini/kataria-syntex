@@ -6,7 +6,11 @@ import type {
 } from "./delivery-challan-html";
 import { colorDisplayName } from "./master-normalize";
 import type { MasterRecord } from "./masters";
-import type { ChallanRecord } from "./packing-challan";
+import type {
+  ChallanFields,
+  ChallanRecord,
+  JobWorkSendRecord,
+} from "./packing-challan";
 import { challanRowWeights } from "./packing-challan-core";
 import { financialYearLabel, printBoxNo } from "./print-format";
 
@@ -77,6 +81,29 @@ export function colorMap(
     if (record.kind === "color") map.set(record.id, record);
   }
   return map;
+}
+
+/** Printed table rows shared by sales challans and job-work slips. */
+function challanViewRows(
+  rows: readonly ChallanFields["rows"][number][],
+  colors: ReadonlyMap<string, ColorMaster>,
+): DeliveryChallanView["rows"] {
+  return rows.map((row) => {
+    const weights = challanRowWeights(row);
+    const bags = row.bags ? Number(row.bags) : null;
+    const cones = row.cones ? Number(row.cones) : null;
+    return {
+      boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
+      bags,
+      cheese: cones,
+      grossKg: weights.grossKg,
+      lessKg: weights.lessKg,
+      netKg: weights.netKg,
+      denier: row.denier,
+      color: shadeText(row.colorId, row.colorLabel, colors),
+      lotNo: row.lotNo,
+    };
+  });
 }
 
 /** Masthead title by challan type; a custom challan prints its own heading. */
@@ -173,22 +200,55 @@ export function deliveryChallanView(
     invoiceNo: record.invoiceNo,
     hsnCode: record.hsnCode,
     remarks: record.remarks,
-    rows: record.rows.map((row) => {
-      const weights = challanRowWeights(row);
-      const bags = row.bags ? Number(row.bags) : null;
-      const cones = row.cones ? Number(row.cones) : null;
-      return {
-        boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
-        bags,
-        cheese: cones,
-        grossKg: weights.grossKg,
-        lessKg: weights.lessKg,
-        netKg: weights.netKg,
-        denier: row.denier,
-        color: shadeText(row.colorId, row.colorLabel, sources.colors),
-        lotNo: row.lotNo,
-      };
-    }),
+    rows: challanViewRows(record.rows, sources.colors),
+    copies,
+    qrSvg: options.qrSvg ?? null,
+  };
+}
+
+export type JobWorkSendPrintSources = {
+  company: MasterRecord | null | undefined;
+  companyName: string;
+  jobWorker: MasterRecord | null | undefined;
+  colors: ReadonlyMap<string, ColorMaster>;
+};
+
+/**
+ * A job-work send as the same view model a sales challan prints through, so
+ * the A5 two-up slip layout (`deliveryChallanHtml`) is shared, not copied. The
+ * job worker prints as the party and the optional order number as the buyer's
+ * order reference.
+ */
+export function jobWorkSendView(
+  record: JobWorkSendRecord,
+  sources: JobWorkSendPrintSources,
+  options: { triplicate?: boolean; qrSvg?: string | null } = {},
+): DeliveryChallanView {
+  const jobWorker =
+    sources.jobWorker?.kind === "party" ? sources.jobWorker : null;
+  const copies: ChallanCopy[] = options.triplicate
+    ? ["Original", "Duplicate", "Triplicate"]
+    : ["Original", "Duplicate"];
+  return {
+    title: "Job Work Challan",
+    number: record.sendNo,
+    date: record.date,
+    financialYear: record.financialYear || financialYearLabel(record.date),
+    firm: firmFromMaster(sources.company, sources.companyName),
+    party: partyFromMaster(jobWorker, record.jobWorkerName),
+    deliveryAt: null,
+    through: "",
+    ppRrMrNo: "",
+    lrNo: "",
+    vehicleNo: record.vehicleNo,
+    driver: "",
+    ewayBillNo: "",
+    broker: "",
+    buyersOrderNo: record.orderNo,
+    invoiceNo: "",
+    hsnCode: "",
+    remarks: record.remarks,
+    rows: challanViewRows(record.rows, sources.colors),
     copies,
     qrSvg: options.qrSvg ?? null,
   };

@@ -124,7 +124,7 @@ describe("package export maps", () => {
     expect([...gaps, ...stale]).toEqual([]);
   });
 
-  test("every subpath is imported from outside its own package", () => {
+  test("every subpath has an outside importer", () => {
     const sources = [
       ...codeFiles(join(REPO_ROOT, "apps")),
       ...codeFiles(join(REPO_ROOT, "packages")),

@@ -16,9 +16,9 @@ test("ordinary navigation replaces the active tab in its original position", () 
   const first = open("/raw-material");
   const second = open("/masters");
   state().select(first);
-  visit("/devices", "/devices?view=active#current");
+  visit("/orders", "/orders?view=board#current");
   expect(state().tabs).toEqual([
-    { id: first, path: "/devices", href: "/devices?view=active#current" },
+    { id: first, path: "/orders", href: "/orders?view=board#current" },
     { id: second, path: "/masters", href: "/masters" },
   ]);
   expect(state().activeId).toBe(first);

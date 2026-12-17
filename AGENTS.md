@@ -160,7 +160,9 @@
 **2.4 Verification protocol**
 
 - Run checks appropriate to the change's scope and risk; typecheck and lint affected workspaces.
-- Verify changed UI behavior in relevant viewports, themes and interaction states.
+- Every agent that makes a change must verify the real result itself against the user request and the owning specification before reporting done. Do not rely on assumptions, earlier reports or static checks alone.
+- For UI, layout, spacing, navigation or visual fixes, render the changed screen in a real browser at both phone and wide widths, in both light and dark themes. Inspect the actual rendered output and screenshots, including spacing above and below, overflow, clipping and interactive states. Confirm the symptom is genuinely gone on every affected screen app-wide.
+- If self-verification finds any mismatch, partial fix or regression, fix it immediately and re-verify before reporting done.
 - For business changes, verify shared logic and behavior in affected shells.
 - Review `git diff` against the owning spec and fix issues found.
 - Run full root gates (`bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`) for releases or broad changes.
@@ -232,7 +234,7 @@
 
 | Rule | Requirement                                                                                                                                                                                      |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Code is done when Section 2.4 gates pass and the feature works when run.                                                                                                                         |
+| 1    | Code is done only when Section 2.4 gates pass, the feature works when run, and the agent verifies the real result itself, corrects any defect and re-verifies before reporting done.             |
 | 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                                                                              |
 | 3    | Business content and domain types live in `packages/shared` or content directories.                                                                                                              |
 | 4    | Prefer maintained stable dependency versions compatible with the project. Upgrade deliberately; avoid unrelated upgrades and verify breaking changes.                                            |

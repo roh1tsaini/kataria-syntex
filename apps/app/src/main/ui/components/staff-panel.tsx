@@ -133,7 +133,11 @@ export function StaffSections({
   const people = staffPages.flatMap((page) => page.staff);
   return (
     <>
-      <section className="settings-section" aria-labelledby="staff-heading">
+      <section
+        id="setting-staff"
+        className="settings-section"
+        aria-labelledby="staff-heading"
+      >
         <div className="settings-section-header items-start">
           <div className="settings-section-heading">
             <h2 id="staff-heading" className="settings-section-title">
@@ -201,6 +205,7 @@ export function StaffSections({
         )}
       </section>
       <section
+        id="setting-work-roles"
         className="settings-section"
         aria-labelledby="work-roles-heading"
       >

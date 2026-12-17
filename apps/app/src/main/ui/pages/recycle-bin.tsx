@@ -80,6 +80,8 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   packing: "Packing",
   challan: "Challan",
   color_recipe: "Color recipe",
+  job_work_send: "Job work send",
+  job_work_receive: "Job work receive",
 };
 function restorePermission(entity: RecycleItem["entity"]) {
   if (entity === "order") return "orders.manage";
@@ -460,7 +462,12 @@ export function RecycleBinPage() {
             appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
           ]).catch(() => undefined);
         }
-        if (item.entity === "packing" || item.entity === "challan") {
+        if (
+          item.entity === "packing" ||
+          item.entity === "challan" ||
+          item.entity === "job_work_send" ||
+          item.entity === "job_work_receive"
+        ) {
           void invalidateOperations().catch(() => undefined);
         }
         if (item.entity === "order") {

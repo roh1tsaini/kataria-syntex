@@ -53,12 +53,16 @@ function setupEnvironment(options: {
   coarsePointer?: boolean;
   reducedMotion?: boolean;
   hasVibrate?: boolean;
+  /** Value for navigator.userActivation.hasBeenActive; omit to leave
+   *  userActivation absent from the navigator stub entirely. */
+  hasBeenActive?: boolean;
 }) {
   const {
     host,
     coarsePointer = false,
     reducedMotion = false,
     hasVibrate = true,
+    hasBeenActive,
   } = options;
 
   const windowStub: Record<string, unknown> = {
@@ -80,20 +84,23 @@ function setupEnvironment(options: {
     };
   }
 
+  const navigatorStub: Record<string, unknown> = {};
+  if (hasVibrate) {
+    navigatorStub.vibrate = (pattern: number | number[]) => {
+      if (vibrateError) throw vibrateError;
+      vibrateCalls.push(pattern);
+      return true;
+    };
+  }
+  if (hasBeenActive !== undefined) {
+    navigatorStub.userActivation = {
+      hasBeenActive,
+      isActive: hasBeenActive,
+    };
+  }
+
   Reflect.set(globalThis, "window", windowStub);
-  Reflect.set(
-    globalThis,
-    "navigator",
-    hasVibrate
-      ? {
-          vibrate: (pattern: number | number[]) => {
-            if (vibrateError) throw vibrateError;
-            vibrateCalls.push(pattern);
-            return true;
-          },
-        }
-      : {},
-  );
+  Reflect.set(globalThis, "navigator", navigatorStub);
   Reflect.set(globalThis, "localStorage", {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => stored.set(key, String(value)),
@@ -105,6 +112,16 @@ async function flushMicrotasks() {
   await Promise.resolve();
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+const ALL_PATTERNS = [10, 18, [12, 40, 12], [16, 40, 16], [20, 45, 20, 45, 20]];
+
+function fireAll() {
+  haptics.hapticTap();
+  haptics.hapticImpact();
+  haptics.hapticSuccess();
+  haptics.hapticWarning();
+  haptics.hapticError();
 }
 
 beforeEach(() => {
@@ -144,17 +161,23 @@ describe("haptics preference", () => {
     expect(events).toEqual([false, true]);
     unsubscribe();
   });
+
+  test("vibrates by default when the preference was never stored", () => {
+    // beforeEach leaves the stored key absent, which is the factory default.
+    expect(stored.has(APPEARANCE_KEYS.haptics)).toBe(false);
+    setupEnvironment({ host: "web" });
+
+    haptics.hapticTap();
+
+    expect(vibrateCalls).toEqual([10]);
+  });
 });
 
 describe("platform haptics", () => {
   test("Android host routes semantic haptics to Capacitor Haptics plugin", async () => {
     setupEnvironment({ host: "android" });
 
-    haptics.hapticTap();
-    haptics.hapticImpact();
-    haptics.hapticSuccess();
-    haptics.hapticWarning();
-    haptics.hapticError();
+    fireAll();
     await flushMicrotasks();
 
     expect(impactCalls).toEqual([{ style: "LIGHT" }, { style: "MEDIUM" }]);
@@ -169,50 +192,72 @@ describe("platform haptics", () => {
   test("mobile web with coarse pointer uses navigator.vibrate patterns", () => {
     setupEnvironment({ host: "web", coarsePointer: true });
 
-    haptics.hapticTap();
-    haptics.hapticImpact();
-    haptics.hapticSuccess();
-    haptics.hapticWarning();
-    haptics.hapticError();
+    fireAll();
 
-    expect(vibrateCalls).toEqual([
-      10,
-      18,
-      [12, 40, 12],
-      [16, 40, 16],
-      [20, 45, 20, 45, 20],
-    ]);
+    expect(vibrateCalls).toEqual(ALL_PATTERNS);
     expect(impactCalls).toEqual([]);
     expect(notificationCalls).toEqual([]);
   });
 
-  test("desktop fine-pointer web is a no-op", () => {
+  test("fine-pointer web with navigator.vibrate also vibrates", () => {
     setupEnvironment({ host: "web", coarsePointer: false });
 
-    haptics.hapticTap();
-    haptics.hapticImpact();
-    haptics.hapticSuccess();
-    haptics.hapticWarning();
-    haptics.hapticError();
+    fireAll();
 
-    expect(vibrateCalls).toEqual([]);
+    expect(vibrateCalls).toEqual(ALL_PATTERNS);
     expect(impactCalls).toEqual([]);
     expect(notificationCalls).toEqual([]);
   });
 
-  test("Electron host is a no-op even if coarse pointer or vibrate exists", async () => {
-    setupEnvironment({ host: "electron", coarsePointer: true });
+  test("Electron host with navigator.vibrate vibrates", async () => {
+    setupEnvironment({ host: "electron", coarsePointer: false });
 
-    haptics.hapticTap();
-    haptics.hapticImpact();
-    haptics.hapticSuccess();
-    haptics.hapticWarning();
-    haptics.hapticError();
+    fireAll();
+    await flushMicrotasks();
+
+    expect(vibrateCalls).toEqual(ALL_PATTERNS);
+    expect(impactCalls).toEqual([]);
+    expect(notificationCalls).toEqual([]);
+  });
+
+  test("hosts without navigator.vibrate safely no-op without throwing", async () => {
+    setupEnvironment({ host: "web", hasVibrate: false });
+    expect(() => fireAll()).not.toThrow();
+
+    setupEnvironment({ host: "electron", hasVibrate: false });
+    expect(() => fireAll()).not.toThrow();
     await flushMicrotasks();
 
     expect(vibrateCalls).toEqual([]);
     expect(impactCalls).toEqual([]);
     expect(notificationCalls).toEqual([]);
+  });
+
+  describe("user activation guard", () => {
+    test("skips vibration safely before any user activation", () => {
+      setupEnvironment({ host: "web", hasBeenActive: false });
+
+      expect(() => fireAll()).not.toThrow();
+
+      expect(vibrateCalls).toEqual([]);
+    });
+
+    test("vibrates once the user has been active", () => {
+      setupEnvironment({ host: "web", hasBeenActive: true });
+
+      fireAll();
+
+      expect(vibrateCalls).toEqual(ALL_PATTERNS);
+    });
+
+    test("vibrates when navigator has no userActivation at all", () => {
+      // The default stub exposes vibrate but no userActivation property.
+      setupEnvironment({ host: "web" });
+
+      fireAll();
+
+      expect(vibrateCalls).toEqual(ALL_PATTERNS);
+    });
   });
 
   test("Settings toggle off suppresses all haptics on Android and web", async () => {
@@ -241,11 +286,7 @@ describe("platform haptics", () => {
       reducedMotion: true,
     });
 
-    haptics.hapticTap();
-    haptics.hapticImpact();
-    haptics.hapticSuccess();
-    haptics.hapticWarning();
-    haptics.hapticError();
+    fireAll();
 
     expect(vibrateCalls).toEqual([
       [12, 40, 12],
@@ -268,5 +309,31 @@ describe("platform haptics", () => {
 
     expect(() => haptics.hapticTap()).not.toThrow();
     expect(() => haptics.hapticSuccess()).not.toThrow();
+  });
+});
+
+describe("supportsHaptics", () => {
+  test("returns true on Android with or without navigator.vibrate", () => {
+    setupEnvironment({ host: "android" });
+    expect(haptics.supportsHaptics()).toBe(true);
+
+    setupEnvironment({ host: "android", hasVibrate: false });
+    expect(haptics.supportsHaptics()).toBe(true);
+  });
+
+  test("returns true on web only when navigator.vibrate exists", () => {
+    setupEnvironment({ host: "web", coarsePointer: false });
+    expect(haptics.supportsHaptics()).toBe(true);
+
+    setupEnvironment({ host: "web", hasVibrate: false });
+    expect(haptics.supportsHaptics()).toBe(false);
+  });
+
+  test("returns true on Electron only when navigator.vibrate exists", () => {
+    setupEnvironment({ host: "electron" });
+    expect(haptics.supportsHaptics()).toBe(true);
+
+    setupEnvironment({ host: "electron", hasVibrate: false });
+    expect(haptics.supportsHaptics()).toBe(false);
   });
 });

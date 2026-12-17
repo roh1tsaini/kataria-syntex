@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash } from "lucide-react";
 import {
@@ -49,7 +49,11 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import {
+  focusFirstInvalid,
+  RowSheetDialog,
+  RowSummaryCard,
+} from "@/ui/components/ui/row-sheet";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -418,7 +422,14 @@ export function ColorRecipeForm({
         dose: doseTextFromGramsPerKg(item.gramsPerKg, unit),
       }));
     }
-    return [createIngredient()];
+    // A new recipe starts with no ingredient on a phone, where every
+    // ingredient is added through the row sheet, and with one ready row on
+    // wide. Read the breakpoint directly so the first paint matches the
+    // layout.
+    const narrow =
+      typeof window !== "undefined" &&
+      window.matchMedia("(width < 768px)").matches;
+    return narrow ? [] : [createIngredient()];
   });
 
   const [headerErrors, setHeaderErrors] = useState<{
@@ -431,6 +442,7 @@ export function ColorRecipeForm({
   const [itemErrors, setItemErrors] = useState<
     Record<string, IngredientErrors>
   >({});
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [itemSheet, setItemSheet] = useState<IngredientSheetState | null>(null);
 
   const snapshot = useMemo(
@@ -480,6 +492,7 @@ export function ColorRecipeForm({
   );
 
   const phone = useFormFactor();
+  const formRef = useRef<HTMLFormElement>(null);
   const shadeNameId = useId();
   const shadeCodeId = useId();
   const labDipId = useId();
@@ -490,6 +503,7 @@ export function ColorRecipeForm({
   const phId = useId();
   const batchId = useId();
   const stepsId = useId();
+  const itemsErrorId = useId();
 
   const parsedBatchKg = parseNumberField(targetBatchKg);
   const validBatchKg =
@@ -569,6 +583,8 @@ export function ColorRecipeForm({
         ? [...current, draft]
         : current.map((row) => (row.key === key ? draft : row)),
     );
+    // A committed ingredient means the list is no longer empty.
+    setItemsError(null);
     if (key !== null) {
       setItemErrors((current) => {
         if (!current[key]) return current;
@@ -578,6 +594,17 @@ export function ColorRecipeForm({
       });
     }
     return true;
+  };
+
+  /**
+   * Add & next commits the draft and leaves the island open on a fresh one,
+   * so several ingredients are added without closing and reopening the sheet.
+   */
+  const commitItemAndNext = () => {
+    if (!itemSheet) return;
+    // A rejected draft keeps the island and its errors.
+    if (!commitItemSheet()) return;
+    setItemSheet({ key: null, draft: createIngredient(), errors: {} });
   };
 
   const switchUnit = (next: DoseUnit) => {
@@ -639,9 +666,19 @@ export function ColorRecipeForm({
       const issues = validateIngredient(row, unit);
       if (Object.values(issues).some(Boolean)) nextItems[row.key] = issues;
     }
+    const nextItemsError =
+      items.length === 0 ? "Add at least one dye or chemical." : null;
     setHeaderErrors(nextHeader);
     setItemErrors(nextItems);
-    if (Object.keys(nextHeader).length || Object.keys(nextItems).length) return;
+    setItemsError(nextItemsError);
+    if (
+      Object.keys(nextHeader).length ||
+      Object.keys(nextItems).length ||
+      nextItemsError
+    ) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
 
     const parsed = colorRecipeSaveSchema.safeParse({
       colorId,
@@ -669,6 +706,13 @@ export function ColorRecipeForm({
       },
     });
     if (!parsed.success) {
+      // A group-level item problem (such as an empty list) belongs beside the
+      // Add ingredient button, not only in a toast.
+      const groupIssue = parsed.error.issues.find(
+        (issue) => issue.path.join(".") === "recipe.items",
+      );
+      if (groupIssue) setItemsError(groupIssue.message);
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       toast.error("Check the recipe fields and ingredient quantities");
       return;
     }
@@ -740,6 +784,7 @@ export function ColorRecipeForm({
       {dialog}
       {deleteDialog}
       <form
+        ref={formRef}
         id="color-recipe-form-fields"
         className="work-page-form"
         noValidate
@@ -1119,9 +1164,9 @@ export function ColorRecipeForm({
                       })
                     }
                     removeLabel={`Remove ingredient ${index + 1}`}
-                    onRemove={
-                      items.length > 1 ? () => removeItem(item.key) : undefined
-                    }
+                    // On a phone even the last ingredient can be removed,
+                    // back to the empty Add ingredient state.
+                    onRemove={() => removeItem(item.key)}
                   />
                 );
               })
@@ -1139,17 +1184,23 @@ export function ColorRecipeForm({
                 />
               ))}
 
+          {itemsError && (
+            <FieldError id={itemsErrorId}>{itemsError}</FieldError>
+          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="self-start"
+            aria-invalid={itemsError ? true : undefined}
+            aria-describedby={itemsError ? itemsErrorId : undefined}
             onClick={() => {
               const next = createIngredient();
               if (phone) {
                 setItemSheet({ key: null, draft: next, errors: {} });
               } else {
                 setItems((current) => [...current, next]);
+                setItemsError(null);
               }
             }}
           >
@@ -1198,6 +1249,17 @@ export function ColorRecipeForm({
                 errors={itemSheet.errors}
                 onChange={patchSheetDraft}
               />
+            )}
+            {itemSheet?.key === null && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={commitItemAndNext}
+              >
+                <Plus aria-hidden />
+                Add &amp; next
+              </Button>
             )}
           </RowSheetDialog>
         )}

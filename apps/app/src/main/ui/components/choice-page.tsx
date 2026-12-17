@@ -16,11 +16,14 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  ArrowLeftRight,
   ArrowRight,
+  BarChart3,
   Search,
   X,
   ClipboardList,
   PackageCheck,
+  Repeat,
   FileSpreadsheet,
   FlaskConical,
   BookOpen,
@@ -40,7 +43,10 @@ import {
   type SearchResponse,
   type ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
+import {
+  canWork,
+  WORK_ROLE_PERMISSION_CATALOG,
+} from "@kataria-syntex/shared/work-role-core";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -447,19 +453,25 @@ function formatSearchBadge(badge: string): string {
   return SEARCH_STATUS_LABELS[foldSearch(badge.trim())] ?? badge;
 }
 
-const groups: {
-  category: SearchCategory;
-  label: string;
-  icon: typeof Search;
-}[] = [
-  { category: "orders", label: "Orders", icon: ClipboardList },
-  { category: "packing", label: "Packing", icon: PackageCheck },
-  { category: "challans", label: "Challans", icon: FileSpreadsheet },
-  { category: "color_recipes", label: "Color recipes", icon: FlaskConical },
-  { category: "masters", label: "Masters", icon: BookOpen },
-  { category: "settings", label: "Settings", icon: Settings },
-  { category: "actions", label: "Quick actions", icon: Plus },
-];
+/** The heading and icon of every search category; the record type makes a
+    new category in SEARCH_CATEGORIES a build error until it has both. */
+const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
+  {
+    orders: { label: "Orders", icon: ClipboardList },
+    packing: { label: "Packing", icon: PackageCheck },
+    job_work: { label: "Job work", icon: Repeat },
+    challans: { label: "Challans", icon: FileSpreadsheet },
+    analysis: { label: "Match & Analysis", icon: BarChart3 },
+    color_recipes: { label: "Color recipes", icon: FlaskConical },
+    masters: { label: "Masters", icon: BookOpen },
+    settings: { label: "Settings", icon: Settings },
+    actions: { label: "Quick actions", icon: Plus },
+  };
+
+const groups = SEARCH_CATEGORIES.map((category) => ({
+  category,
+  ...GROUP_META[category],
+}));
 
 /** Quick actions name the area they open with the same icon the sidebar gives
     that area, so a list of actions never repeats one bare plus. Actions
@@ -467,6 +479,8 @@ const groups: {
 const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-order": ClipboardList,
   "new-packing": PackageCheck,
+  "new-job-work-send": Repeat,
+  "receive-job-work": ArrowLeftRight,
   "new-challan": FileSpreadsheet,
   "new-color-recipe": FlaskConical,
   "new-staff": Users,
@@ -474,7 +488,9 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "open-home": House,
   "open-orders": ClipboardList,
   "open-packing": PackageCheck,
+  "open-job-work": Repeat,
   "open-challans": FileSpreadsheet,
+  "open-analysis": BarChart3,
   "open-color-recipes": FlaskConical,
   "open-masters": BookOpen,
 };
@@ -486,7 +502,9 @@ export type SearchFilterId =
   | "all"
   | "orders"
   | "packing"
+  | "job-work"
   | "challans"
+  | "analysis"
   | "color-recipes"
   | "masters"
   | "settings";
@@ -523,10 +541,22 @@ const SEARCH_FILTERS: readonly SearchFilter[] = [
     actions: [],
   },
   {
+    id: "job-work",
+    label: "Job work",
+    categories: ["job_work"],
+    actions: ["new-job-work-send", "receive-job-work"],
+  },
+  {
     id: "challans",
     label: "Challans",
     categories: ["challans"],
     actions: [],
+  },
+  {
+    id: "analysis",
+    label: "Match & Analysis",
+    categories: ["analysis"],
+    actions: ["open-analysis"],
   },
   {
     id: "color-recipes",
@@ -814,8 +844,16 @@ function RouteSearchList({
       ...(canWork(user, "stock.view") || canWork(user, "packing.manage")
         ? ["packing" as const]
         : []),
+      ...(canWork(user, "stock.view") || canWork(user, "job_work.manage")
+        ? ["job_work" as const]
+        : []),
       ...(canWork(user, "stock.view") || canWork(user, "challans.manage")
         ? ["challans" as const]
+        : []),
+      ...(WORK_ROLE_PERMISSION_CATALOG.some((permission) =>
+        canWork(user, permission),
+      )
+        ? ["analysis" as const]
         : []),
       ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
         ? ["color_recipes" as const, "masters" as const]
@@ -848,6 +886,9 @@ function RouteSearchList({
     isServerCategory(onlyCategory)
       ? onlyCategory
       : undefined;
+  // Settings and Match & Analysis are answered on this device, so their chips
+  // never ask the server for records it does not return.
+  const asksServer = filter.categories.some(isServerCategory);
   const queryKey = useMemo(
     () => [
       "workspace-search",
@@ -861,11 +902,8 @@ function RouteSearchList({
   // Read warm query cache directly in one render pass instead of triggering a
   // second synchronous render via `useLayoutEffect` + `setState` on every keystroke.
   const fresh = useMemo(
-    () =>
-      trimmed && filter.id !== "settings"
-        ? readFreshSearchCache(queryKey)
-        : undefined,
-    [trimmed, filter.id, queryKey],
+    () => (trimmed && asksServer ? readFreshSearchCache(queryKey) : undefined),
+    [trimmed, asksServer, queryKey],
   );
   useEffect(() => {
     if (!phone || closing) return;
@@ -908,10 +946,10 @@ function RouteSearchList({
   const searchKey = `${trimmed}|${filter.id}|${companyId ?? ""}|${retry}`;
   const [settledKey, setSettledKey] = useState("");
   const pending = Boolean(
-    trimmed && filter.id !== "settings" && !fresh && settledKey !== searchKey,
+    trimmed && asksServer && !fresh && settledKey !== searchKey,
   );
   useEffect(() => {
-    if (!trimmed || filter.id === "settings") return;
+    if (!trimmed || !asksServer) return;
     if (fresh) {
       setLoading(false);
       setError(false);
@@ -962,6 +1000,7 @@ function RouteSearchList({
   }, [
     trimmed,
     filter.id,
+    asksServer,
     companyId,
     retry,
     searchKey,
@@ -986,7 +1025,7 @@ function RouteSearchList({
   const groupedHits = useMemo(() => {
     const candidates = [
       ...local,
-      ...(trimmed && filter.id !== "settings"
+      ...(trimmed && asksServer
         ? (fresh ? Object.values(fresh).flat() : hits).filter(
             (hit) =>
               allowed.includes(hit.category) &&
@@ -998,7 +1037,7 @@ function RouteSearchList({
       ...group,
       hits: candidates.filter((hit) => hit.category === group.category),
     }));
-  }, [local, trimmed, filter, hits, allowed, fresh]);
+  }, [local, trimmed, filter, asksServer, hits, allowed, fresh]);
   const rows = useMemo(
     () => groupedHits.flatMap((group) => group.hits),
     [groupedHits],
@@ -1200,8 +1239,7 @@ function RouteSearchList({
   // a blank area.
   const prompt =
     !trimmed &&
-    (rows.length === 0 ||
-      (filter.id === "all" ? phone : filter.id !== "settings"));
+    (rows.length === 0 || (filter.id === "all" ? phone : asksServer));
   const statuses = (
     <>
       {prompt && (

@@ -6,6 +6,7 @@ export const WORK_ROLE_PERMISSION_CATALOG = [
   "packing.manage",
   "challans.manage",
   "history.restore",
+  "job_work.manage",
 ] as const;
 
 export type WorkPermission = (typeof WORK_ROLE_PERMISSION_CATALOG)[number];

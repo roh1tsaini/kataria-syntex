@@ -24,6 +24,7 @@ import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
   operationPermissions,
+  type BoxAllocationStatus,
   type PackingSortKey,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -171,6 +172,17 @@ function packingTitle(row: PackingDraft): string {
   return row.lotNo || "Packing entry";
 }
 
+/** The register adds each box's pool status beside the saved record. */
+type PackingRegisterRow = PackingDraft & {
+  boxStatuses?: BoxAllocationStatus[];
+};
+
+/** Available boxes and their net for a register row, when the server sent it. */
+function availableText(row: PackingDraft): string | null {
+  if (row.availableBoxes === undefined) return null;
+  return `${row.availableBoxes} available · ${fmtKg(row.availableNetKg ?? 0)} kg`;
+}
+
 /** Owns the phone card virtualizer so scrolling never re-renders PackingPage chrome. */
 const PackingCardList = memo(function PackingCardList({
   records,
@@ -245,6 +257,7 @@ const PackingCardList = memo(function PackingCardList({
                   row.colorLabel || "Undyed / Raw",
                   row.denier || null,
                   `${row.totalCones} cones`,
+                  availableText(row),
                 ]}
               />
               <RegisterCardActions
@@ -398,6 +411,11 @@ const PackingTableList = memo(function PackingTableList({
                         </Badge>
                       </div>
                     )}
+                    {availableText(row) && (
+                      <div className="table-secondary">
+                        {availableText(row)}
+                      </div>
+                    )}
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
                     {fmtKg(row.totalNetKg)}
@@ -435,6 +453,12 @@ export function PackingPage() {
   );
   const canSave = useAuth((state) =>
     canWork(state.user, operationPermissions.packing),
+  );
+  const canSendToJobWork = useAuth((state) =>
+    canWork(state.user, "job_work.manage"),
+  );
+  const canMakeChallan = useAuth((state) =>
+    canWork(state.user, operationPermissions.challan),
   );
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<PackingFilters>(EMPTY_FILTERS);
@@ -474,6 +498,42 @@ export function PackingPage() {
   const { appendLayer, closeLayers } = useWorkLayers(packingLayers, setParams);
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
+
+  // A deep `?record` link opens the record's page as the top work layer.
+  useEffect(() => {
+    const record = params.get("record");
+    if (!record || !isWorkLayerId(record)) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("record");
+        const stack = packingLayers.parse(next.get(WORK_LAYER_PARAM));
+        if (stack.some((layer) => layer.kind !== "new" && layer.id === record))
+          return next;
+        return packingLayers.withLayers(next, [
+          ...stack,
+          { kind: "view", id: record },
+        ]);
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
+
+  // The new-entry form captures its link prefill on mount; drop it from the
+  // address afterwards so a later New packing starts clean.
+  useEffect(() => {
+    if (!params.has("orderId") && !params.has("receiveId")) return;
+    if (!layers.some((layer) => layer.kind === "new")) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("orderId");
+        next.delete("receiveId");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [layers, params, setParams]);
 
   const resetCompanyRef = useRef(companyId);
   useEffect(() => {
@@ -552,6 +612,24 @@ export function PackingPage() {
     (row: PackingDraft) => appendLayer({ kind: "view", id: row.id }),
     [appendLayer],
   );
+  // The detail read carries each box's pool status, and a register row does
+  // too; either way the page maps them by batch id for the box badges, so a
+  // deep link to a record outside the loaded rows still names its documents.
+  const boxStatusesFor = (record: PackingDraft) => {
+    const detail = record as PackingRegisterRow;
+    const row =
+      detail.boxStatuses !== undefined
+        ? detail
+        : (records.find((item) => item.id === record.id) as
+            PackingRegisterRow | undefined);
+    if (!row?.boxStatuses) return undefined;
+    const statuses = new Map<string, BoxAllocationStatus>();
+    record.boxes.forEach((box, index) => {
+      const status = row.boxStatuses?.[index];
+      if (status) statuses.set(box.batchId, status);
+    });
+    return statuses;
+  };
 
   const [stickerRecord, setStickerRecord] = useState<PackingDraft | null>(null);
 
@@ -905,7 +983,10 @@ export function PackingPage() {
                   <PackingDetailsPage
                     record={record}
                     lockedBoxIds={lockedBoxIds}
+                    boxStatusesByBatchId={boxStatusesFor(record)}
                     canManage={canSave}
+                    canSendToJobWork={canSendToJobWork}
+                    canMakeChallan={canMakeChallan}
                     onBack={back}
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onStickers={() => setStickerRecord(record)}
@@ -938,6 +1019,8 @@ export function PackingPage() {
               <PackingForm
                 companyId={companyId}
                 initialDraft={null}
+                prefillOrderId={params.get("orderId")}
+                prefillReceiveId={params.get("receiveId")}
                 onBack={back}
                 onSaved={(saved) => closeSavedForm(index, saved)}
               />

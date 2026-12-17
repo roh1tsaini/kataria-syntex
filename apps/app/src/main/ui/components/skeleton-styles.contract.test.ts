@@ -464,7 +464,6 @@ const INERT_MARKER_CLASSES: readonly string[] = [
   // hook for the loading tests, with no rule of its own in any stylesheet.
   "process-toolbar",
   "register-loading-column",
-  "devices-register",
   "master-register",
   "sr-only",
   "work-page-back",
@@ -2782,6 +2781,43 @@ test("phone board column tabs keep their gap above the board card", () => {
   expect(
     ruleBlock(phoneBoard ?? "", ".section-chips.register-board-tabs"),
     "the tabs restore the surface-padding rhythm minus the focus room",
+  ).toContain(
+    "margin-block-end: calc(var(--surface-padding) - var(--focus-room))",
+  );
+});
+
+test("phone register section chips keep their gap above the first card", () => {
+  const screens = readSource("..", "styles", "screens.css");
+
+  // The register section chips render only on phone, as the first child of
+  // the register card, so no rule outside the phone block may carry their
+  // margin and silently fight the phone one.
+  expect(
+    anchoredRuleBlock(screens, /^[ \t]*\.register-section-chips\s*\{/m),
+    "no bare register-section-chips rule can lose to the phone shorthand",
+  ).toBe("");
+
+  const phoneChips = mediaBlocks(screens, "@media (width < 768px)").find(
+    (block) => block.includes(".section-chips.register-section-chips"),
+  );
+  expect(
+    phoneChips,
+    "the phone block styles the register section chips",
+  ).toBeDefined();
+
+  // The same phone block sets the `margin-block` shorthand on the bare
+  // `.section-chips`, which collapses the gap below the strip to 0px and lets
+  // the first card touch the chips at equal specificity. The second class
+  // lifts this rule to (0,2,0), so the row's own 6px focus-room padding plus
+  // this 6px margin keep the 12px surface rhythm above the first card, at any
+  // rule order inside the block.
+  expect(
+    phoneChips,
+    "the chips rule is qualified by the shared section-chips class",
+  ).toMatch(/^[ \t]*\.section-chips\.register-section-chips\s*\{/m);
+  expect(
+    ruleBlock(phoneChips ?? "", ".section-chips.register-section-chips"),
+    "the chips restore the surface-padding rhythm minus the focus room",
   ).toContain(
     "margin-block-end: calc(var(--surface-padding) - var(--focus-room))",
   );

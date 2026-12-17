@@ -99,9 +99,10 @@ test("a workspace route opens the Search page on its own category", () => {
 });
 
 test("every other route starts on All", () => {
-  // Home, the device panel and the bin hold no records of one
-  // category, so narrowing the page there would only hide matches.
-  for (const pathname of ["/", "/devices", "/recycle-bin", "/whatsapp", ""])
+  // Home and the bin hold no records of one category, so narrowing the
+  // page there would only hide matches. `/devices` forwards to Settings,
+  // whose own route seeds the settings chip.
+  for (const pathname of ["/", "/recycle-bin", "/whatsapp", ""])
     expect(routeSearchFilter(pathname)).toBe("all");
   // A trailing slash still names the same page.
   expect(routeSearchFilter("/orders/")).toBe("orders");

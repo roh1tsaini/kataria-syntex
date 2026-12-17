@@ -3,15 +3,29 @@ import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import type { SearchHit } from "@kataria-syntex/shared/search-core";
 import {
   canWork,
+  WORK_ROLE_PERMISSION_CATALOG,
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
 
+/** One permission, or the permissions any one of which opens the entry. */
+type CatalogPermission = WorkPermission | readonly WorkPermission[];
+
 type CatalogEntry = SearchHit & {
   keywords: string;
-  permission?: WorkPermission;
+  permission?: CatalogPermission;
   owner?: boolean;
   company?: boolean;
 };
+
+function canUse(
+  user: AuthUser | null,
+  permission: CatalogPermission | undefined,
+): boolean {
+  if (permission === undefined) return true;
+  return typeof permission === "string"
+    ? canWork(user, permission)
+    : permission.some((item) => canWork(user, item));
+}
 
 const entries: CatalogEntry[] = [
   {
@@ -51,7 +65,7 @@ const entries: CatalogEntry[] = [
     category: "settings",
     title: "Contrast",
     subtitle: "Make text and edges clearer",
-    href: "/settings?section=appearance",
+    href: "/settings?section=contrast",
     keywords: "contrast high maximum readability legibility darker text",
   },
   {
@@ -59,7 +73,7 @@ const entries: CatalogEntry[] = [
     category: "settings",
     title: "Border contrast",
     subtitle: "Softer or stronger lines",
-    href: "/settings?section=appearance",
+    href: "/settings?section=contrast",
     keywords: "border borders lines outline edges dividers bold strong subtle",
   },
   {
@@ -67,7 +81,7 @@ const entries: CatalogEntry[] = [
     category: "settings",
     title: "Contrast color",
     subtitle: "Color of edges and focus ring",
-    href: "/settings?section=appearance",
+    href: "/settings?section=contrast",
     keywords: "contrast color edge border focus ring blue green amber rose",
   },
   {
@@ -75,7 +89,7 @@ const entries: CatalogEntry[] = [
     category: "settings",
     title: "Solid surfaces",
     subtitle: "Turn off see-through glass",
-    href: "/settings?section=appearance",
+    href: "/settings?section=contrast",
     keywords: "solid transparency transparent glass blur frosted see-through",
   },
   {
@@ -99,7 +113,7 @@ const entries: CatalogEntry[] = [
     category: "settings",
     title: "Connected devices",
     subtitle: "Review signed-in devices",
-    href: "/devices",
+    href: "/settings?section=devices",
     keywords: "devices sessions",
   },
   {
@@ -144,6 +158,24 @@ const entries: CatalogEntry[] = [
     company: true,
   },
   {
+    id: "new-job-work-send",
+    category: "actions",
+    title: "New job work send",
+    href: "/job-work?tab=sent&task=new",
+    keywords: "send outward job worker slip",
+    permission: "job_work.manage",
+    company: true,
+  },
+  {
+    id: "receive-job-work",
+    category: "actions",
+    title: "Receive from job worker",
+    href: "/job-work?tab=received&task=new",
+    keywords: "receive inward return job worker",
+    permission: "job_work.manage",
+    company: true,
+  },
+  {
     id: "new-challan",
     category: "actions",
     title: "New challan",
@@ -151,6 +183,14 @@ const entries: CatalogEntry[] = [
     keywords: "challan delivery return custom dispatch",
     permission: "challans.manage",
     company: true,
+  },
+  {
+    id: "open-analysis",
+    category: "actions",
+    title: "Open Match & Analysis",
+    href: "/analysis",
+    keywords: "analysis match balance order flow packing godown",
+    permission: WORK_ROLE_PERMISSION_CATALOG,
   },
 ];
 
@@ -264,6 +304,14 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
     keywords: "packing cartons boxes",
     permission: (user) =>
       canWork(user, "stock.view") ? "stock.view" : "packing.manage",
+  },
+  {
+    id: "open-job-work",
+    title: "Open Job work",
+    href: "/job-work",
+    keywords: "job work sends receives",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "job_work.manage",
   },
   {
     id: "open-challans",
@@ -396,7 +444,7 @@ export function workspaceSearchCatalog(
     (entry) =>
       (!entry.owner || user?.role === "super_admin") &&
       (!entry.company || Boolean(companyId)) &&
-      (!entry.permission || canWork(user, entry.permission)) &&
+      canUse(user, entry.permission) &&
       words.every((word) => entry.haystack.includes(word)),
   );
 }

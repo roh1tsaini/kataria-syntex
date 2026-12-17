@@ -101,7 +101,7 @@ function HistoryTimestamp({ at }: { at: string }) {
 }
 
 /**
- * Shared version card for raw-material and master change history:
+ * Shared version card for record change history (orders, job work, masters):
  * version title, kind/current badges, relative timestamp with exact hover &
  * long-press, animated expand/collapse (newest open by default), inline diff,
  * and one Restore action for older versions.

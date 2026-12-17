@@ -507,6 +507,11 @@ export async function saveMaster(
         input = historyMasterInput(input.kind, version.data);
       } else {
         input = normalizedMasterInput(input);
+        if (current?.kind === "color" && input.kind === "color") {
+          // Recipes are managed by /color-recipes; master edits preserve the
+          // locked database recipes so concurrent recipe edits are never lost.
+          input = { ...input, recipes: current.recipes };
+        }
         if (current && masterInputsEqual(input, current)) {
           return current;
         }

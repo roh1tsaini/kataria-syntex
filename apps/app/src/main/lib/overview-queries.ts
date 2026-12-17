@@ -48,28 +48,42 @@ export function toOverviewLaneSeed(
   lane: OverviewLane,
   data: OverviewResponse,
 ): OverviewLanePage | null {
-  if (lane === "orders") {
-    if (!data.orders || data.summary.ordersCount === null) return null;
-    return {
-      lane: "orders",
-      count: data.summary.ordersCount,
-      orders: data.orders,
-    };
+  switch (lane) {
+    case "orders":
+      if (!data.orders || data.summary.ordersCount === null) return null;
+      return { lane, count: data.summary.ordersCount, orders: data.orders };
+    case "job_work":
+      if (!data.job_work || data.summary.jobWorkCount === null) return null;
+      return {
+        lane,
+        count: data.summary.jobWorkCount,
+        job_work: data.job_work,
+      };
+    case "packing":
+      if (!data.packing || data.summary.packingCount === null) return null;
+      return { lane, count: data.summary.packingCount, packing: data.packing };
+    case "challans":
+      if (!data.challans || data.summary.challansCount === null) return null;
+      return {
+        lane,
+        count: data.summary.challansCount,
+        challans: data.challans,
+      };
   }
-  if (lane === "packing") {
-    if (!data.packing || data.summary.packingCount === null) return null;
-    return {
-      lane: "packing",
-      count: data.summary.packingCount,
-      packing: data.packing,
-    };
+}
+
+/** The page slice that carries a lane's cursor. */
+function overviewLaneSlice(page: OverviewLanePage) {
+  switch (page.lane) {
+    case "orders":
+      return page.orders;
+    case "job_work":
+      return page.job_work;
+    case "packing":
+      return page.packing;
+    case "challans":
+      return page.challans;
   }
-  if (!data.challans || data.summary.challansCount === null) return null;
-  return {
-    lane: "challans",
-    count: data.summary.challansCount,
-    challans: data.challans,
-  };
 }
 
 export function overviewInitialQuery(
@@ -81,7 +95,12 @@ export function overviewInitialQuery(
     queryKey: overviewKeys.initial(account, companyId, q),
     queryFn: async ({ signal }) => {
       const data = await fetchOverview(companyId ?? "", q || undefined, signal);
-      for (const lane of ["orders", "packing", "challans"] as const) {
+      for (const lane of [
+        "orders",
+        "job_work",
+        "packing",
+        "challans",
+      ] as const) {
         const seed = toOverviewLaneSeed(lane, data);
         if (!seed) continue;
         const laneKey = overviewKeys.lane(account, companyId, lane, q);
@@ -116,24 +135,10 @@ export function overviewLaneInfiniteQuery(
         signal,
       }),
     initialPageParam: undefined as OverviewCursor | undefined,
-    getNextPageParam: (lastPage: OverviewLanePage) => {
-      const slice =
-        lastPage.lane === "orders"
-          ? lastPage.orders
-          : lastPage.lane === "packing"
-            ? lastPage.packing
-            : lastPage.challans;
-      return slice?.nextCursor ?? undefined;
-    },
-    getPreviousPageParam: (firstPage: OverviewLanePage) => {
-      const slice =
-        firstPage.lane === "orders"
-          ? firstPage.orders
-          : firstPage.lane === "packing"
-            ? firstPage.packing
-            : firstPage.challans;
-      return slice?.prevCursor ?? undefined;
-    },
+    getNextPageParam: (lastPage: OverviewLanePage) =>
+      overviewLaneSlice(lastPage)?.nextCursor ?? undefined,
+    getPreviousPageParam: (firstPage: OverviewLanePage) =>
+      overviewLaneSlice(firstPage)?.prevCursor ?? undefined,
     maxPages: 5,
   });
 }

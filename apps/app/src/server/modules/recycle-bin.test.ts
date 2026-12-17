@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
-import { packingRecordSchema } from "@kataria-syntex/shared/packing-challan";
+import {
+  jobWorkSendRecordSchema,
+  packingRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -211,5 +214,85 @@ describe("listRecycleBinPage", () => {
     );
     expect(back.items).toHaveLength(50);
     expect(back.prevCursor?.edge).toBe("prev");
+  });
+});
+
+describe("job work recycle items", () => {
+  test("lists binned job work sends with the operation records query", async () => {
+    const scope = "s".repeat(43);
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const send = jobWorkSendRecordSchema.parse({
+      companyId: "company-1",
+      date: "2026-11-20",
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Shree Dyers",
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "B-1",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+      id: "send-1",
+      revision: 1,
+      updatedAt: "2026-11-20T10:00:00.000Z",
+      sendNo: "JW1-1",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 10,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+    });
+    const { db, queries } = makeMockDb((query) => {
+      if (query.includes("from `orders`") && query.includes("count(*)"))
+        return [{ total: 0, count: 0 }];
+      if (query.includes("from `orders`")) return [];
+      if (
+        query.includes("from `operation_records`") &&
+        query.includes("count(*)")
+      )
+        return [{ total: 1, count: 1 }];
+      if (query.includes("from `operation_records`"))
+        return [
+          {
+            id: "send-1",
+            kind: "job_work_send",
+            companyName: "Kataria Syntex",
+            data: JSON.stringify(send),
+            deletedAt: "2026-11-25T08:00:00.000Z",
+          },
+        ];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const page = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({}),
+      scope,
+      undefined,
+      now,
+    );
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      entity: "job_work_send",
+      id: "send-1",
+      title: "JW1-1 · Shree Dyers",
+    });
+    const opQuery = queries.find(
+      (query) =>
+        query.includes("from `operation_records`") &&
+        !query.includes("count(*)"),
+    );
+    expect(opQuery).toContain("'job_work_send'");
+    expect(opQuery).toContain("'job_work_receive'");
   });
 });

@@ -9,7 +9,7 @@ import type {
 } from "@kataria-syntex/shared/masters";
 import { fetchMasterHistory, restoreMasterVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { WorkPage } from "@/ui/components/work-page";
+import { CloseButton } from "@/ui/components/icon-button";
 import { masterFields } from "./history-diff";
 import { HistoryEmpty } from "./history-empty";
 import { HistoryVersionCard } from "./history-version-card";
@@ -17,7 +17,14 @@ import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/masters.css";
 
 export function MasterHistoryPage({
   record,
@@ -125,77 +132,94 @@ export function MasterHistoryPage({
     onBack();
   };
   return (
-    <WorkPage
-      id="master-history"
-      width="form"
-      title="Change history"
-      description={versions?.[0]?.data.name ?? record.name}
-      onBack={requestBack}
-      backDisabled={saving}
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) requestBack();
+      }}
     >
-      <div className="history-page-body">
-        <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
-          Saved changes are kept for 30 days.
-        </p>
-        {error && (
-          <ScreenNotice
-            tone="error"
-            action={
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={saving}
-                onClick={() => setReload((value) => value + 1)}
-              >
-                Try again
-              </Button>
+      <DialogContent
+        presentation="form"
+        className="master-dialog master-history-dialog"
+        showCloseButton={false}
+        data-work-page="master-history"
+        aria-describedby={undefined}
+      >
+        {dialog}
+        <div className="master-dialog-header">
+          <DialogTitle>Change history</DialogTitle>
+          <DialogClose
+            render={
+              <CloseButton className="master-dialog-close" disabled={saving} />
             }
-          >
-            {error}
-          </ScreenNotice>
-        )}
-        {versions === null && !error ? (
-          <div
-            role="status"
-            aria-label="Loading history…"
-            className="flex flex-col gap-3"
-          >
-            {Array.from({ length: 2 }, (_, index) => (
-              <div key={index} aria-hidden className="history-version">
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                  <Skeleton className="ml-auto h-3 w-16" />
-                </div>
-                <Skeleton className="mt-2 h-3 w-28" />
-                <Skeleton className="mt-3 h-12 w-full" />
+          />
+        </div>
+        <div className="master-dialog-body">
+          <div className="history-page-body">
+            <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
+              {versions?.[0]?.data.name ?? record.name} · Saved changes are kept
+              for 30 days.
+            </p>
+            {error && (
+              <ScreenNotice
+                tone="error"
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => setReload((value) => value + 1)}
+                  >
+                    Try again
+                  </Button>
+                }
+              >
+                {error}
+              </ScreenNotice>
+            )}
+            {versions === null && !error ? (
+              <div
+                role="status"
+                aria-label="Loading history…"
+                className="flex flex-col gap-3"
+              >
+                {Array.from({ length: 2 }, (_, index) => (
+                  <div key={index} aria-hidden className="history-version">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-5 w-16 rounded-full" />
+                      <Skeleton className="ml-auto h-3 w-16" />
+                    </div>
+                    <Skeleton className="mt-2 h-3 w-28" />
+                    <Skeleton className="mt-3 h-12 w-full" />
+                  </div>
+                ))}
               </div>
-            ))}
+            ) : versions?.length === 0 ? (
+              <HistoryEmpty />
+            ) : (
+              <ol className="flex flex-col gap-3">
+                {cards.map((card) => (
+                  <HistoryVersionCard
+                    key={card.version}
+                    version={card.version}
+                    kind={card.kind}
+                    at={card.at}
+                    byName={card.byName}
+                    isCurrent={card.isCurrent}
+                    before={card.before}
+                    after={card.after}
+                    canRestore={canRestore}
+                    restoring={restoringVersion === card.version}
+                    mutationPending={saving}
+                    onRestore={restore}
+                  />
+                ))}
+              </ol>
+            )}
           </div>
-        ) : versions?.length === 0 ? (
-          <HistoryEmpty />
-        ) : (
-          <ol className="flex flex-col gap-3">
-            {cards.map((card) => (
-              <HistoryVersionCard
-                key={card.version}
-                version={card.version}
-                kind={card.kind}
-                at={card.at}
-                byName={card.byName}
-                isCurrent={card.isCurrent}
-                before={card.before}
-                after={card.after}
-                canRestore={canRestore}
-                restoring={restoringVersion === card.version}
-                mutationPending={saving}
-                onRestore={restore}
-              />
-            ))}
-          </ol>
-        )}
-      </div>
-      {dialog}
-    </WorkPage>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

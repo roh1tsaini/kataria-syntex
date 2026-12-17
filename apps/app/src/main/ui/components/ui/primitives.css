@@ -1821,8 +1821,9 @@
 /* A committed row on a phone work form. */
 .row-summary {
   display: grid;
-  gap: var(--space-unit);
-  overflow-wrap: anywhere;
+  gap: var(--space-inline);
+  padding: var(--space-3) var(--space-grid);
+  overflow-wrap: break-word;
 }
 
 .row-summary[data-invalid] {
@@ -1834,7 +1835,7 @@
   min-width: 0;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-inline);
+  gap: var(--space-3);
 }
 
 .row-summary-title {
@@ -1852,6 +1853,7 @@
   font-size: var(--text-body);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .row-summary-unit {
@@ -1862,7 +1864,8 @@
 
 .row-summary-facts {
   color: var(--muted-foreground);
-  font-size: var(--text-body);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1885,7 +1888,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-inline);
-  padding-top: var(--space-inline);
+  margin-top: var(--space-unit);
+  border-top: var(--border-w) solid var(--border);
+  padding-top: var(--space-2);
 }
 
 .ui-select-search {

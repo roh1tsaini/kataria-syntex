@@ -12,7 +12,7 @@ const MODAL_CONTENT_SELECTOR = [
   '[data-slot="drawer-content"]',
 ].join(", ");
 
-const ROW_PRIMARY_SELECTOR = ".record-link, .receipt-title, .device-open";
+const ROW_PRIMARY_SELECTOR = ".record-link, .receipt-title, [data-device-open]";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -78,7 +78,7 @@ function findRowElement(
   }
 
   const listItems = container.querySelectorAll<HTMLElement>(
-    "tbody > tr, ul.receipt-cards > li, ul.device-list > li",
+    "tbody > tr, ul.receipt-cards > li, ul.settings-list > li",
   );
   return listItems[index] ?? null;
 }
@@ -109,7 +109,7 @@ function focusRegion(container: HTMLElement | null) {
   if (!container) return;
   const region =
     container.querySelector<HTMLElement>(
-      ".register-table-scroll, ul.receipt-cards, ul.device-list, .register-board-scroll, .ui-register",
+      ".register-table-scroll, ul.receipt-cards, ul.settings-list, .register-board-scroll, .ui-register",
     ) ?? container;
   if (!region.hasAttribute("tabindex")) {
     region.setAttribute("tabindex", "-1");
@@ -134,7 +134,12 @@ export function useRowFocusRecovery<T extends { id: string }>(
   const prevRowsRef = useRef<readonly T[] | null>(null);
   if (prevRowsRef.current !== rows) {
     prevIndexMapRef.current = indexMapRef.current;
-    indexMapRef.current = new Map(rows.map((row, index) => [row.id, index]));
+    // Rows arrive from the network, so skip a missing row instead of throwing.
+    indexMapRef.current = new Map(
+      rows.flatMap((row, index): [string, number][] =>
+        row ? [[row.id, index]] : [],
+      ),
+    );
     prevRowsRef.current = rows;
   }
 

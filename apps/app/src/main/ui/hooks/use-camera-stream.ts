@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isCameraScanSupported } from "@/lib/platform";
 import { cameraScanRegion, type CameraRegion } from "@/ui/lib/camera-frame";
 
 type CameraState =
@@ -150,6 +151,17 @@ export function useCameraStream({
     document.addEventListener("visibilitychange", pause);
 
     async function start() {
+      // Camera scanning is phone-only: never call getUserMedia on Electron
+      // or a wide web viewport, regardless of camera hardware.
+      if (!isCameraScanSupported()) {
+        fail({
+          status: "error",
+          kind: "unavailable",
+          title: "Camera unavailable",
+          description: `Camera scanning works on the phone app only, or ${alternativeRef.current}.`,
+        });
+        return;
+      }
       if (!navigator.mediaDevices?.getUserMedia) {
         fail({
           status: "error",

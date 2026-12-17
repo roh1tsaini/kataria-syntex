@@ -346,7 +346,7 @@ for (const assigned of [true, false]) {
       page.getByRole("heading", { name: "Security", exact: true }),
     ).toBeVisible();
     await expect(page.locator('[data-work-page="staff-form"]')).toHaveCount(0);
-    await page.goto("/devices");
+    await page.goto("/settings?section=devices");
     await expect(
       page.getByRole("button", { name: "Sign in device" }),
     ).toHaveCount(0);

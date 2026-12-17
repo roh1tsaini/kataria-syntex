@@ -61,12 +61,12 @@ test("settings index links keep keyboard access at every width", async ({
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL(/\/settings$/);
   }
-  // The phone index is a single grouped card of section rows; the rows keep
-  // plain links inside it.
+  // The phone index groups its section rows into one card per category; the
+  // rows keep plain links inside them. The wide rail stays a single list.
   const index = page
     .locator(
       isMobile
-        ? ".settings-page-navigation .settings-nav-list"
+        ? ".settings-page-navigation"
         : ".settings-dialog-navigation .settings-nav-list",
     )
     .first();

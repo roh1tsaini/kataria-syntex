@@ -96,6 +96,27 @@ test("master links use the selected kind and color recipe text is excluded", asy
   }
 });
 
+test("finds job work sends and receives by number, worker and box", async () => {
+  const api = createDemoApi();
+  const search = async (q: string) =>
+    (
+      await api.request(
+        `/api/search?company=demo-company&q=${encodeURIComponent(q)}&category=job_work`,
+      )
+    ).json();
+  expect((await search("JW1-1")).job_work).toContainEqual(
+    expect.objectContaining({
+      title: "JW1-1",
+      href: expect.stringContaining("/job-work?task=view:"),
+    }),
+  );
+  expect((await search("JWR-1")).job_work).toContainEqual(
+    expect.objectContaining({ title: "JWR-1", badge: "Received" }),
+  );
+  expect((await search("Surat Dye Works")).job_work.length).toBeGreaterThan(0);
+  expect((await search("BOX-102")).job_work.length).toBeGreaterThan(0);
+});
+
 test("finds a packed box, a challan number with its series and a colour recipe", async () => {
   const api = createDemoApi();
   const data = createDemoRecords();

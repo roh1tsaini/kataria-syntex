@@ -57,10 +57,14 @@ export function TextSizeControl() {
     moved: boolean;
   } | null>(null);
   return (
-    <section className="appearance-section" aria-labelledby={titleId}>
-      <h2 id={titleId} className="appearance-legend">
+    <section
+      id="setting-text-size"
+      className="appearance-section"
+      aria-labelledby={titleId}
+    >
+      <h3 id={titleId} className="appearance-legend">
         Text size
-      </h2>
+      </h3>
       <p id={hintId} className="appearance-hint">
         Drag the slider or tap a quick size.
       </p>
@@ -266,10 +270,14 @@ export function TextSizeControl() {
 export function AppearancePreview() {
   const titleId = useId();
   return (
-    <section className="appearance-section" aria-labelledby={titleId}>
-      <h2 id={titleId} className="appearance-legend">
+    <section
+      id="setting-preview"
+      className="appearance-section"
+      aria-labelledby={titleId}
+    >
+      <h3 id={titleId} className="appearance-legend">
         Preview
-      </h2>
+      </h3>
       <p className="appearance-hint">
         Changes with text size, theme and contrast.
       </p>
@@ -403,7 +411,6 @@ export function ContrastSettings() {
     setSolidSurfaces,
     resetContrast,
   } = useTheme();
-  const hapticsEnabled = useHapticsEnabled();
   const id = useId();
   const changed =
     contrast !== DEFAULT_CONTRAST ||
@@ -416,11 +423,15 @@ export function ContrastSettings() {
     (option) => option.value === contrastColor,
   );
   return (
-    <section className="appearance-section" aria-labelledby={`${id}-title`}>
+    <section
+      id="setting-contrast"
+      className="appearance-section"
+      aria-labelledby={`${id}-title`}
+    >
       <div className="appearance-section-head">
-        <h2 id={`${id}-title`} className="appearance-legend">
+        <h3 id={`${id}-title`} className="appearance-legend">
           Contrast
-        </h2>
+        </h3>
         <Button
           type="button"
           variant="ghost"
@@ -517,22 +528,42 @@ export function ContrastSettings() {
             <span className="appearance-switch-thumb" aria-hidden="true" />
           </button>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** Haptic feedback: light vibration on taps, scans and alerts when this
+ *  device supports it. One heading, one card: the switch row states the
+ *  current value so the heading never repeats inside the card. */
+export function HapticSettings() {
+  const hapticsEnabled = useHapticsEnabled();
+  const id = useId();
+  return (
+    <section
+      id="setting-haptics"
+      className="appearance-section"
+      aria-labelledby={`${id}-title`}
+    >
+      <h3 id={`${id}-title`} className="appearance-legend">
+        Haptic feedback
+      </h3>
+      <p className="appearance-hint">
+        Light vibration on taps, scans, and alerts when supported by this
+        device.
+      </p>
+      <div className="contrast-panel">
         <div className="contrast-group contrast-switch-row">
-          <div className="min-w-0 flex-1">
-            <p id={`${id}-haptics`} className="contrast-group-title">
-              Haptic feedback
-            </p>
-            <p id={`${id}-haptics-hint`} className="contrast-group-hint">
-              Light vibration on phone taps, scans and alerts.
-            </p>
-          </div>
+          <p id={`${id}-state`} className="contrast-group-title min-w-0 flex-1">
+            {hapticsEnabled ? "On" : "Off"}
+          </p>
           <button
             type="button"
             role="switch"
             className="appearance-switch"
             aria-checked={hapticsEnabled}
-            aria-labelledby={`${id}-haptics`}
-            aria-describedby={`${id}-haptics-hint`}
+            aria-labelledby={`${id}-title`}
+            aria-describedby={`${id}-state`}
             onClick={() => {
               const next = !hapticsEnabled;
               setHapticsEnabled(next);

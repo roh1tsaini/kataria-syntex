@@ -130,6 +130,13 @@ describe("overview HTTP route", () => {
       if (q.includes("from `orders`")) {
         throw new Error(`Orders should not be queried: ${q}`);
       }
+      if (
+        q.includes("from `operation_records`") &&
+        q.includes("inner join `packing_box_links`") &&
+        q.includes("count(*)")
+      ) {
+        return tidbResponse(["boxes", "kg"], [[4, 30.5]]);
+      }
       if (q.includes("from `operation_records`") && q.includes("count(*)")) {
         return tidbResponse(
           ["count", "boxesCount", "netKg"],
@@ -151,18 +158,25 @@ describe("overview HTTP route", () => {
     const parsed = overviewResponseSchema.parse(await res.json());
     expect(parsed.allowed).toEqual({
       orders: false,
+      job_work: false,
       packing: true,
       challans: true,
     });
     expect(parsed.summary).toEqual({
       ordersCount: null,
+      jobWorkCount: null,
+      jobWorkPendingKg: null,
+      jobWorkOverdueCount: null,
       packingCount: 2,
       packingBoxesCount: 5,
       packingNetKg: 42.5,
+      packingAvailableBoxesCount: 4,
+      packingAvailableNetKg: 30.5,
       challansCount: 1,
       challansNetKg: 18.25,
     });
     expect(parsed.orders).toBeNull();
+    expect(parsed.job_work).toBeNull();
     expect(parsed.packing?.records).toEqual([]);
     expect(parsed.challans?.records).toEqual([]);
     expect(queries.some((q) => q.includes("from `orders`"))).toBe(false);

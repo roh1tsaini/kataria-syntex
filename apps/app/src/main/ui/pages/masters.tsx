@@ -50,8 +50,6 @@ const MasterHistoryPage = lazy(() =>
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
-import { WorkPage } from "@/ui/components/work-page";
 import {
   RegisterServerEnd,
   RegisterServerStart,
@@ -60,7 +58,6 @@ import {
   WORK_LAYER_PARAM,
   createWorkLayers,
   isWorkLayerId,
-  useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
@@ -86,6 +83,14 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import { CloseButton } from "@/ui/components/icon-button";
+import { Skeleton } from "@/ui/components/motion";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import {
   Empty,
   EmptyDescription,
@@ -167,7 +172,9 @@ function details(
     case "company":
       return facts(
         [
-          record.phones.length ? record.phones.join(", ") : record.mobile,
+          (record.phones ?? []).length
+            ? record.phones.join(", ")
+            : record.mobile,
           record.email,
           record.gstin,
           record.address,
@@ -463,29 +470,94 @@ const MasterTableList = memo(function MasterTableList({
   );
 });
 
-function MasterLoadingLayer({
-  width,
-  hasDescription,
+/** A popup skeleton shown while a layer's record loads, with a working Close. */
+function MasterLoadingDialog({
   title,
-  actionLabel,
   onBack,
 }: {
-  width: "form" | "standard";
-  hasDescription: boolean;
-  /** Real static heading of the layer being opened, when known upfront. */
-  title?: string;
-  /** Real static primary action of the layer being opened, when known upfront. */
-  actionLabel?: string;
+  title: string;
   onBack: () => void;
 }) {
   return (
-    <WorkLayerSkeleton
-      width={width}
-      hasDescription={hasDescription}
-      title={title}
-      actionLabel={actionLabel}
-      onBack={onBack}
-    />
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onBack();
+      }}
+    >
+      <DialogContent
+        presentation="form"
+        className="master-dialog"
+        showCloseButton={false}
+      >
+        <div className="master-dialog-header">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogClose
+            render={<CloseButton className="master-dialog-close" />}
+          />
+        </div>
+        <div className="master-dialog-body" role="status" aria-label="Loading…">
+          <div className="work-loading-fields" aria-hidden>
+            {[0, 1, 2, 3].map((field) => (
+              <Skeleton
+                key={field}
+                className="h-(--control-h) w-full rounded-(--radius-control)"
+              />
+            ))}
+          </div>
+          <Skeleton
+            className="h-24 w-full rounded-(--radius-control)"
+            aria-hidden
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A popup error shown when a layer's record fails to load. */
+function MasterErrorDialog({
+  message,
+  onBack,
+  onRetry,
+}: {
+  message: string;
+  onBack: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onBack();
+      }}
+    >
+      <DialogContent
+        presentation="form"
+        className="master-dialog"
+        showCloseButton={false}
+        data-work-page="master-error"
+      >
+        <div className="master-dialog-header">
+          <DialogTitle>Master record</DialogTitle>
+          <DialogClose
+            render={<CloseButton className="master-dialog-close" />}
+          />
+        </div>
+        <div className="master-dialog-body">
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button variant="outline" size="sm" onClick={onRetry}>
+                Try again
+              </Button>
+            }
+          >
+            {message}
+          </ScreenNotice>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -542,7 +614,6 @@ export function MastersPage() {
   const parties = useMasters((s) => s.parties);
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
-  const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
   // open pages, and a reload restores them.
@@ -570,7 +641,6 @@ export function MastersPage() {
     masterLayers,
     setLayerParams,
   );
-  useWorkLayerMemory(rootRef, layers.length);
   const detailIds = [
     ...new Set(layers.flatMap((layer) => (layer.id ? [layer.id] : []))),
   ];
@@ -639,11 +709,10 @@ export function MastersPage() {
     [kind, searchQuery, sort],
   );
   const phone = useFormFactor();
-  const listVisible = layers.length === 0;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const revealStart = (
     <RegisterServerStart
-      active={query.hasPreviousPage && !query.isPlaceholderData && listVisible}
+      active={query.hasPreviousPage && !query.isPlaceholderData}
       loading={query.isFetchingPreviousPage}
       error={query.isFetchPreviousPageError ? query.error : null}
       load={query.fetchPreviousPage}
@@ -653,7 +722,7 @@ export function MastersPage() {
   const revealEnd = (
     <RegisterServerEnd
       sentinelRef={sentinelRef}
-      active={query.hasNextPage && !query.isPlaceholderData && listVisible}
+      active={query.hasNextPage && !query.isPlaceholderData}
       loading={query.isFetchingNextPage}
       error={query.isFetchNextPageError ? query.error : null}
       load={query.fetchNextPage}
@@ -702,13 +771,9 @@ export function MastersPage() {
     [appendLayer],
   );
   const renderLayer = (layer: MasterLayer, index: number) => {
-    const top = index === layers.length - 1;
-    const layerProps = {
-      hidden: !top,
-      inert: !top,
-      "data-work-layer": index,
-      className: "work-page-layer",
-    };
+    // Only the top layer renders; each layer is a popup Dialog over the
+    // register, which stays mounted and visible underneath.
+    if (index !== layers.length - 1) return null;
     const detail = layer.id ? detailById.get(layer.id) : undefined;
     const detailRecord = detail?.data?.record;
     const record = detailRecord?.kind === kind ? detailRecord : undefined;
@@ -717,113 +782,75 @@ export function MastersPage() {
       !(detail.error instanceof ApiError && detail.error.status === 404)
     )
       return (
-        <div key={`${layer.kind}:${index}`} {...layerProps}>
-          <WorkPage
-            id="master-load-error"
-            title="Master record"
-            onBack={() => closeLayers(index)}
-          >
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void detail.refetch()}
-                >
-                  Try again
-                </Button>
-              }
-            >
-              {friendlyError(detail.error)}
-            </ScreenNotice>
-          </WorkPage>
-        </div>
+        <MasterErrorDialog
+          key={`${layer.kind}:${index}`}
+          message={friendlyError(detail.error)}
+          onBack={() => closeLayers(index)}
+          onRetry={() => void detail.refetch()}
+        />
       );
     if ((layer.id && !record) || changingList) {
-      // The heading and save action of the layer being opened are static
-      // per list and mode, so the loading layer already shows them.
+      // The heading of the layer being opened is static per list and mode,
+      // so the loading popup already shows it.
       const loadingTitle =
         layer.kind === "history"
           ? "Change history"
           : `${canManage ? (layer.id ? "Edit" : "Add") : "View"} ${list.singular}`;
-      const loadingAction =
-        layer.kind === "form" && canManage
-          ? layer.id
-            ? "Save changes"
-            : `Add ${list.singular}`
-          : undefined;
       return (
-        <div key={`${layer.kind}:${index}`} {...layerProps}>
-          <MasterLoadingLayer
-            width="form"
-            hasDescription={layer.kind === "history"}
-            title={loadingTitle}
-            actionLabel={loadingAction}
-            onBack={() => closeLayers(index)}
-          />
-        </div>
+        <MasterLoadingDialog
+          key={`${layer.kind}:${index}`}
+          title={loadingTitle}
+          onBack={() => closeLayers(index)}
+        />
       );
     }
     if (layer.kind === "form") {
       if (layer.id === null) {
         return (
-          <div key={`form:new:${index}`} {...layerProps}>
-            <MasterFormPage
-              key={`${kind}:form:new`}
-              kind={kind}
-              editing={null}
-              onBack={() => closeLayers(index)}
-              onSaved={(savedRecord) => formSaved(savedRecord, false)}
-            />
-          </div>
+          <MasterFormPage
+            key={`${kind}:form:new`}
+            kind={kind}
+            editing={null}
+            onBack={() => closeLayers(index)}
+            onSaved={(savedRecord) => formSaved(savedRecord, false)}
+          />
         );
       }
       if (!record) return null;
       return (
-        <div key={`form:${record.id}:${index}`} {...layerProps}>
-          <MasterFormPage
-            key={`${kind}:form:${record.id}`}
-            kind={kind}
-            editing={record}
-            onBack={() => closeLayers(index)}
-            onSaved={(savedRecord) => formSaved(savedRecord, true)}
-          />
-        </div>
+        <MasterFormPage
+          key={`${kind}:form:${record.id}`}
+          kind={kind}
+          editing={record}
+          onBack={() => closeLayers(index)}
+          onSaved={(savedRecord) => formSaved(savedRecord, true)}
+        />
       );
     }
     if (!record) return null;
     return (
-      <div key={`history:${record.id}:${index}`} {...layerProps}>
-        <Suspense
-          fallback={
-            <WorkLayerSkeleton
-              width="form"
-              hasDescription
-              title="Change history"
-              onBack={() => closeLayers(index)}
-            />
-          }
-        >
-          <MasterHistoryPage
-            key={record.id}
-            record={record}
+      <Suspense
+        key={`history:${record.id}:${index}`}
+        fallback={
+          <MasterLoadingDialog
+            title="Change history"
             onBack={() => closeLayers(index)}
-            onRestored={saved}
           />
-        </Suspense>
-      </div>
+        }
+      >
+        <MasterHistoryPage
+          key={record.id}
+          record={record}
+          onBack={() => closeLayers(index)}
+          onRestored={saved}
+        />
+      </Suspense>
     );
   };
   const addLabel = `Add ${list.singular}`;
   return (
     <>
-      <div
-        ref={rootRef}
-        hidden={layers.length > 0}
-        inert={layers.length > 0}
-        className="work-page-host"
-      >
+      <div className="work-page-host">
         <PageLayout>
           <PageHeader
             title="Masters"

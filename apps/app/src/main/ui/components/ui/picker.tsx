@@ -480,6 +480,10 @@ export function PickerField({
   required,
   clearLabel = "None",
   error,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+  onSearchChange,
 }: {
   label: string;
   /** Names the field for assistive tech when rows repeat the same label. */
@@ -500,6 +504,15 @@ export function PickerField({
   required?: boolean;
   clearLabel?: string;
   error?: string;
+  /** More rows wait on the server; shows a Load more footer button. */
+  hasMore?: boolean;
+  /** True while the next page is on its way. */
+  loadingMore?: boolean;
+  /** Fetches the next page of options. */
+  onLoadMore?: () => void;
+  /** Lifts every typed query so the parent can search the server; the local
+   *  foldSearch filter keeps narrowing the loaded rows on top. */
+  onSearchChange?: (query: string) => void;
 }) {
   // Inside a phone island the options take over that island, so the list is
   // never a cramped popup floating over the sheet.
@@ -671,6 +684,25 @@ export function PickerField({
     </ComboboxList>
   );
 
+  const loadMoreFooter =
+    hasMore && onLoadMore ? (
+      <div className="flex justify-center px-3 pt-1 pb-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={loadingMore}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onLoadMore();
+          }}
+        >
+          {loadingMore ? "Loading…" : "Load more"}
+        </Button>
+      </div>
+    ) : null;
+
   const highlight = virtualized
     ? (
         id: string | undefined,
@@ -766,6 +798,7 @@ export function PickerField({
                 return;
               setQuery(text);
               setCreateError(null);
+              onSearchChange?.(text);
             }}
             onValueChange={(next) => {
               if (next === CREATE_ID) {
@@ -805,6 +838,7 @@ export function PickerField({
                 No matches.
               </ComboboxEmpty>
               {list}
+              {loadMoreFooter}
             </div>
           </Combobox>
         </FieldActionSheet>
@@ -848,6 +882,7 @@ export function PickerField({
             return;
           setQuery(text);
           setCreateError(null);
+          onSearchChange?.(text);
         }}
         itemToStringLabel={itemToStringLabel}
         onValueChange={(next, details) => {
@@ -908,6 +943,7 @@ export function PickerField({
         <ComboboxContent anchor={anchorRef} className="picker-dropdown">
           <ComboboxEmpty>No matches.</ComboboxEmpty>
           {list}
+          {loadMoreFooter}
         </ComboboxContent>
       </Combobox>
       {description && (

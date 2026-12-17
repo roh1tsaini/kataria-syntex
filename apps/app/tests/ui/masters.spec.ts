@@ -85,6 +85,32 @@ async function chooseUnit(page: Page, unit: "kg" | "g") {
     .click();
 }
 
+async function pickQuality(
+  page: Page,
+  form: ReturnType<Page["locator"]>,
+  qualityName: string,
+  isMobile: boolean,
+) {
+  const combobox = form.getByRole("combobox", {
+    name: "Denier / quality",
+    exact: true,
+  });
+  await combobox.click();
+  const input = isMobile
+    ? page.getByRole("combobox", {
+        name: "Search denier / quality",
+        exact: true,
+      })
+    : combobox;
+  if (await input.count()) {
+    await input.fill(qualityName);
+  }
+  const option = page.getByRole("option", { name: qualityName, exact: true });
+  await expect(option).toBeVisible();
+  if (isMobile) await option.tap();
+  else await option.click();
+}
+
 test("recipe dye suggestions show shades and allow typing an unlisted chemical", async ({
   page,
   isMobile,
@@ -97,88 +123,171 @@ test("recipe dye suggestions show shades and allow typing an unlisted chemical",
   await form
     .getByLabel("Name", { exact: true })
     .fill("Recipe suggestions test");
-  // Phone recipes open in a bottom island; their dye lists morph inside it.
-  const recipe = isMobile
-    ? await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add recipe" }),
-        "Add recipe",
-      )
-    : form;
-  if (!isMobile) await form.getByRole("button", { name: "Add recipe" }).click();
-  await recipe
-    .getByLabel("Denier / quality", { exact: true })
-    .fill("Polyester yarn");
-  const dye = recipe.getByRole("combobox", { name: "Dye / chemical 1" });
-  if (isMobile) await dye.click();
-  const dyeSearch = isMobile
-    ? page.getByRole("combobox", { name: "Search dye / chemical 1" })
-    : dye;
-  await dyeSearch.fill("coralite bl");
-  const option = page.getByRole("option", {
-    name: /Coralite Blue R-HL.*#658eb4/,
-  });
-  await expect(option).toBeVisible();
-  if (testInfo.project.name === "wide") {
-    await dye.press("ArrowDown");
-    await dye.press("Enter");
-  } else {
-    await option.tap();
-  }
-  if (isMobile) await expect(dye).toHaveText("Coralite Blue R-HL");
-  else await expect(dye).toHaveValue("Coralite Blue R-HL");
-  await recipe.getByLabel("Dose (% on weight)").fill("5");
-
-  await recipe.getByRole("button", { name: "Add chemical" }).click();
-  const chemical = recipe.getByRole("combobox", { name: "Dye / chemical 2" });
-  if (isMobile) await chemical.click();
-  await (
-    isMobile
-      ? page.getByRole("combobox", { name: "Search dye / chemical 2" })
-      : chemical
-  ).fill("Salt");
-  await expect(page.getByText("No matching dyes.")).toBeVisible();
-  await expect(page.getByRole("option")).toHaveCount(0);
-  if (isMobile) {
-    await page.getByRole("button", { name: "Use “Salt”" }).click();
-    await expect(chemical).toHaveText("Salt");
-  }
-  await recipe.getByLabel("Dose (% on weight)").nth(1).fill("12");
-  if (isMobile) {
-    await saveRowSheet(recipe, "Add recipe");
-    await expect(
-      form.getByRole("region", { name: "Recipe 1", exact: true }),
-    ).toContainText("Polyester yarn · 2 dyes and chemicals");
-  }
+  await expect(
+    form.getByText(
+      "Save this color first to add or edit its recipes in Color recipes.",
+      { exact: true },
+    ),
+  ).toBeVisible();
   await fits(page);
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).toBeHidden();
+
   await page
-    .getByRole("button", { name: "Edit Recipe suggestions test" })
+    .getByRole("button", { name: "Edit Recipe suggestions test", exact: true })
     .click();
+  await form.getByRole("button", { name: "Add recipe", exact: true }).click();
+
+  const recipeForm = page.locator('[data-work-page="color-recipe-form"]');
+  await expect(recipeForm).toBeVisible();
+  await expect(page).toHaveURL(/\/color-recipes\?task=color:/);
+  await expect(
+    recipeForm.getByLabel("Shade name", { exact: true }),
+  ).toHaveValue("Recipe suggestions test");
+  await pickQuality(page, recipeForm, "300 LICHI", isMobile);
+
   if (isMobile) {
-    const saved = await openRowSheet(
+    // A new phone recipe starts with no ingredient card; the first one is
+    // added through the row sheet like every later one.
+    await expect(
+      recipeForm.getByRole("region", { name: "Ingredient 1", exact: true }),
+    ).toHaveCount(0);
+    const first = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Edit recipe 1" }),
-      "Edit recipe 1",
+      recipeForm.getByRole("button", { name: "Add ingredient", exact: true }),
+      "Add ingredient",
     );
-    await expect(saved.getByLabel("Dye / chemical 1")).toHaveText(
-      "Coralite Blue R-HL",
+    const dye = first.getByRole("combobox", {
+      name: "Dye / chemical",
+      exact: true,
+    });
+    await dye.click();
+    await page
+      .getByRole("combobox", { name: "Search dye / chemical", exact: true })
+      .fill("coralite bl");
+    const option = page.getByRole("option", {
+      name: /Coralite Blue R-HL.*#658eb4/,
+    });
+    await expect(option).toBeVisible();
+    await option.tap();
+    await expect(dye).toHaveText("Coralite Blue R-HL");
+    await first.getByLabel("Dose", { exact: true }).fill("5");
+    await saveRowSheet(first, "Add ingredient");
+
+    const second = await openRowSheet(
+      page,
+      recipeForm.getByRole("button", { name: "Add ingredient", exact: true }),
+      "Add ingredient",
     );
-    await expect(saved.getByLabel("Dye / chemical 2")).toHaveText("Salt");
+    const chemical = second.getByRole("combobox", {
+      name: "Dye / chemical",
+      exact: true,
+    });
+    await chemical.click();
+    await page
+      .getByRole("combobox", { name: "Search dye / chemical", exact: true })
+      .fill("Salt");
+    await expect(page.getByText("No matching dyes.")).toBeVisible();
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await page.getByRole("button", { name: "Use “Salt”" }).click();
+    await expect(chemical).toHaveText("Salt");
+    await second.getByLabel("Dose", { exact: true }).fill("12");
+    await saveRowSheet(second, "Add ingredient");
+  } else {
+    const ing1 = recipeForm.getByRole("region", {
+      name: "Ingredient 1",
+      exact: true,
+    });
+    const dye = ing1.getByRole("combobox", {
+      name: "Dye / chemical",
+      exact: true,
+    });
+    await dye.fill("coralite bl");
+    const option = page.getByRole("option", {
+      name: /Coralite Blue R-HL.*#658eb4/,
+    });
+    await expect(option).toBeVisible();
+    await dye.press("ArrowDown");
+    await dye.press("Enter");
+    await expect(dye).toHaveValue("Coralite Blue R-HL");
+    await ing1.getByLabel("Dose", { exact: true }).fill("5");
+
+    await recipeForm
+      .getByRole("button", { name: "Add ingredient", exact: true })
+      .click();
+    const ing2 = recipeForm.getByRole("region", {
+      name: "Ingredient 2",
+      exact: true,
+    });
+    const chemical = ing2.getByRole("combobox", {
+      name: "Dye / chemical",
+      exact: true,
+    });
+    await chemical.fill("Salt");
+    await expect(page.getByText("No matching dyes.")).toBeVisible();
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await ing2.getByLabel("Dose", { exact: true }).fill("12");
+  }
+
+  await recipeForm
+    .getByRole("button", { name: "Save recipe", exact: true })
+    .click();
+  await expect(recipeForm).toBeHidden();
+
+  await page.goto("/masters?list=color");
+  await page
+    .getByRole("button", { name: "Edit Recipe suggestions test", exact: true })
+    .click();
+  const recipeSummary = form.getByRole("region", {
+    name: "Recipe 1",
+    exact: true,
+  });
+  await expect(recipeSummary).toContainText(
+    "Recipe 1 · Version 1 · 300 LICHI · Recipe suggestions test · 2 ingredients",
+  );
+  await fits(page);
+  await form
+    .getByRole("button", { name: "Open recipe 1", exact: true })
+    .click();
+  await expect(recipeForm).toBeVisible();
+  await expect(page).toHaveURL(/\/color-recipes\?task=color:[^:]+:[^:]+$/);
+  if (isMobile) {
+    // A saved recipe reopens as compact cards with their own Edit actions.
+    const ing1 = recipeForm.getByRole("region", {
+      name: "Ingredient 1",
+      exact: true,
+    });
+    await expect(ing1).toContainText("Coralite Blue R-HL");
+    await expect(
+      ing1.getByRole("button", { name: "Edit ingredient 1", exact: true }),
+    ).toBeVisible();
+    const ing2 = recipeForm.getByRole("region", {
+      name: "Ingredient 2",
+      exact: true,
+    });
+    await expect(ing2).toContainText("Salt");
+    await expect(
+      ing2.getByRole("button", { name: "Edit ingredient 2", exact: true }),
+    ).toBeVisible();
     return;
   }
-  await expect(form.getByLabel("Dye / chemical 1")).toHaveValue(
-    "Coralite Blue R-HL",
-  );
-  await expect(form.getByLabel("Dye / chemical 2")).toHaveValue("Salt");
+  await expect(
+    recipeForm
+      .getByRole("region", { name: "Ingredient 1", exact: true })
+      .getByRole("combobox", { name: "Dye / chemical", exact: true }),
+  ).toHaveValue("Coralite Blue R-HL");
+  await expect(
+    recipeForm
+      .getByRole("region", { name: "Ingredient 2", exact: true })
+      .getByRole("combobox", { name: "Dye / chemical", exact: true }),
+  ).toHaveValue("Salt");
 });
 
 async function fits(page: Page) {
   const overflow = await page
     .locator(
       // The list switcher scrolls sideways on phone by design.
-      ".master-field-grid, .master-subsection, .master-ingredient, .master-section-heading, .master-table td, .receipt-card, .work-page-form",
+      ".master-field-grid, .master-subsection, .master-section-heading, .master-table td, .receipt-card, .work-page-form",
     )
     .evaluateAll((elements) =>
       elements
@@ -302,7 +411,7 @@ test("company details validate, survive a failed save, update the switcher and r
   await expect(form.getByLabel("Website", { exact: true })).toHaveValue(
     "https://katariasyntex.com",
   );
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await form.getByRole("button", { name: "Close", exact: true }).click();
   await expect(form).not.toBeVisible();
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
   await page
@@ -332,7 +441,7 @@ test("company details validate, survive a failed save, update the switcher and r
   });
   await expect(version3).toContainText("Restored");
   await expect(version3).toContainText("Current");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await history.getByRole("button", { name: "Close", exact: true }).click();
   await expect(history).toBeHidden();
   await expectCompanySwitcher(page, "Kataria Syntex");
 });
@@ -458,44 +567,10 @@ test("color recipes retain revisions and party shades can share a name", async (
   await form.getByLabel("Name", { exact: true }).fill("Maroon");
   await form.getByLabel("Color code", { exact: true }).fill("NEW-8016");
   await form.getByLabel("Dark color", { exact: true }).check();
-  const recipe = isMobile
-    ? await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add recipe", exact: true }),
-        "Add recipe",
-      )
-    : form;
-  if (!isMobile)
-    await form.getByRole("button", { name: "Add recipe", exact: true }).click();
-  await recipe
-    .getByLabel("Denier / quality", { exact: true })
-    .fill("150/48 polyester");
-  await recipe.getByLabel("Yarn type", { exact: true }).fill("Polyester");
-  await recipe.getByRole("spinbutton", { name: "Time (minutes)" }).fill("45");
-  await recipe
-    .getByRole("spinbutton", { name: "Temperature (°C)" })
-    .fill("130");
-  const dye = recipe.getByRole("combobox", { name: "Dye / chemical 1" });
-  if (isMobile) {
-    await dye.click();
-    await page
-      .getByRole("combobox", { name: "Search dye / chemical 1" })
-      .fill("Red dye");
-    await page.getByRole("button", { name: "Use “Red dye”" }).click();
-  } else {
-    await dye.fill("Red dye");
-    await dye.press("Tab");
-  }
-  await recipe.getByLabel("Dose (% on weight)").fill("15");
-  if (isMobile) {
-    await saveRowSheet(recipe, "Add recipe");
-    await expect(
-      form.getByRole("region", { name: "Recipe 1", exact: true }),
-    ).toContainText("150/48 polyester · Polyester · 45 min · 130 °C");
-  }
   await fits(page);
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).not.toBeVisible();
+
   await searchAndSettle(
     page,
     page.getByRole("searchbox"),
@@ -509,24 +584,117 @@ test("color recipes retain revisions and party shades can share a name", async (
     .getByRole("button", { name: "Edit Maroon", exact: true })
     .click();
   const edit = page.locator('[data-work-page="master-form"]');
-  const saved = isMobile
-    ? await openRowSheet(
-        page,
-        edit.getByRole("button", { name: "Edit recipe 1", exact: true }),
-        "Edit recipe 1",
-      )
-    : edit;
-  await saved.getByLabel("Dose (% on weight)").fill("20");
-  if (isMobile) await saveRowSheet(saved, "Save changes");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Add recipe", exact: true }).click();
+
+  const recipeForm = page.locator('[data-work-page="color-recipe-form"]');
+  await expect(recipeForm).toBeVisible();
+  await pickQuality(page, recipeForm, "150/48", isMobile);
+  await recipeForm.getByLabel("Yarn type", { exact: true }).fill("Polyester");
+  await recipeForm.getByLabel("Time", { exact: true }).fill("45");
+  await recipeForm.getByLabel("Temperature", { exact: true }).fill("130");
+  if (isMobile) {
+    // A new phone recipe starts with no ingredient card; the first one is
+    // added through the row sheet like every later one.
+    const ing = await openRowSheet(
+      page,
+      recipeForm.getByRole("button", { name: "Add ingredient", exact: true }),
+      "Add ingredient",
+    );
+    await ing
+      .getByRole("combobox", { name: "Dye / chemical", exact: true })
+      .click();
+    await page
+      .getByRole("combobox", { name: "Search dye / chemical", exact: true })
+      .fill("Red dye");
+    await page.getByRole("button", { name: "Use “Red dye”" }).click();
+    await ing.getByLabel("Dose", { exact: true }).fill("15");
+    await saveRowSheet(ing, "Add ingredient");
+  } else {
+    await recipeForm
+      .getByRole("combobox", { name: "Dye / chemical", exact: true })
+      .fill("Red dye");
+    await recipeForm.getByLabel("Dose", { exact: true }).fill("15");
+  }
+  await recipeForm
+    .getByRole("button", { name: "Save recipe", exact: true })
+    .click();
+  await expect(recipeForm).not.toBeVisible();
+
+  await page.goto("/masters?list=color");
+  await searchAndSettle(
+    page,
+    page.getByRole("searchbox"),
+    registerRows(page),
+    "NEW-8016",
+  );
+  await record
+    .getByRole("button", { name: "Edit Maroon", exact: true })
+    .click();
+  await expect(
+    edit.getByRole("region", { name: "Recipe 1", exact: true }),
+  ).toContainText(
+    "Recipe 1 · Version 1 · 150/48 · NEW-8016 Maroon · 1 ingredient",
+  );
+  await fits(page);
+  await edit
+    .getByRole("button", { name: "Open recipe 1", exact: true })
+    .click();
+  await expect(recipeForm).toBeVisible();
+  if (isMobile) {
+    const saved = await openRowSheet(
+      page,
+      recipeForm.getByRole("button", {
+        name: "Edit ingredient 1",
+        exact: true,
+      }),
+      "Edit ingredient 1",
+    );
+    await saved.getByLabel("Dose", { exact: true }).fill("20");
+    await saveRowSheet(saved, "Save changes");
+  } else {
+    await recipeForm.getByLabel("Dose", { exact: true }).fill("20");
+  }
+  await recipeForm
+    .getByRole("button", { name: "Save recipe", exact: true })
+    .click();
+  await expect(recipeForm).not.toBeVisible();
+
+  await page.goto("/masters?list=color");
+  await searchAndSettle(
+    page,
+    page.getByRole("searchbox"),
+    registerRows(page),
+    "NEW-8016",
+  );
+  await record
+    .getByRole("button", { name: "Edit Maroon", exact: true })
+    .click();
+  await expect(
+    edit.getByRole("region", { name: "Recipe 1", exact: true }),
+  ).toContainText("Version 2");
+  await edit.getByRole("button", { name: "Close", exact: true }).click();
   await expect(edit).not.toBeVisible();
+
   await record
     .getByRole("button", { name: "Change history for Maroon", exact: true })
     .click();
   const history = page.locator('[data-work-page="master-history"]');
+  const version3 = history.getByRole("listitem").filter({
+    has: page.getByText("Version 3", { exact: true }),
+  });
+  await expect(
+    version3.getByRole("button", { name: "Hide details" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  const quantity3 = version3
+    .getByRole("term")
+    .filter({ hasText: "Ingredient 1 (% on weight)" })
+    .locator("..");
+  await expect(quantity3.locator(".history-diff-before")).toHaveText("15.000");
+  await expect(quantity3.locator(".history-diff-after")).toHaveText("20.000");
   const version2 = history.getByRole("listitem").filter({
     has: page.getByText("Version 2", { exact: true }),
   });
+  await version2.getByRole("button", { name: "Show details" }).click();
   await expect(
     version2.getByRole("button", { name: "Hide details" }),
   ).toHaveAttribute("aria-expanded", "true");
@@ -534,20 +702,7 @@ test("color recipes retain revisions and party shades can share a name", async (
     .getByRole("term")
     .filter({ hasText: "Ingredient 1 (% on weight)" })
     .locator("..");
-  await expect(quantity2.locator(".history-diff-before")).toHaveText("15.000");
-  await expect(quantity2.locator(".history-diff-after")).toHaveText("20.000");
-  const version1 = history.getByRole("listitem").filter({
-    has: page.getByText("Version 1", { exact: true }),
-  });
-  await version1.getByRole("button", { name: "Show details" }).click();
-  await expect(
-    version1.getByRole("button", { name: "Hide details" }),
-  ).toHaveAttribute("aria-expanded", "true");
-  const quantity1 = version1
-    .getByRole("term")
-    .filter({ hasText: "Ingredient 1 (% on weight)" })
-    .locator("..");
-  await expect(quantity1.locator(".history-diff-after")).toHaveText("15.000");
+  await expect(quantity2.locator(".history-diff-after")).toHaveText("15.000");
 });
 
 test("tare average converts kg and grams without changing saved weight", async ({
@@ -762,7 +917,7 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
   expect(colorLayout.historyHeight).toBeGreaterThanOrEqual(44);
   expect(colorLayout.overlaps).toBe(false);
 
-  // Scroll the main view down, open Edit Maroon, then press Back: main scroll stays restored and Color book stays visible.
+  // Scroll the main view down, open Edit Maroon, then close it: main scroll stays restored and Color book stays visible.
   const scrolledBefore = await page.evaluate(() => {
     const scroller =
       document.querySelector<HTMLElement>(".app-main") ??
@@ -773,7 +928,10 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
   });
   await page.getByRole("button", { name: "Edit Maroon", exact: true }).click();
   await expect(page.locator('[data-work-page="master-form"]')).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page
+    .locator('[data-work-page="master-form"]')
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(page.locator('[data-work-page="master-form"]')).toBeHidden();
   await expectActiveMasterTabVisible(page, "Color book");
   const scrolledAfter = await page.evaluate(() => {

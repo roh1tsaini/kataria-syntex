@@ -1159,10 +1159,43 @@
   min-height: var(--control-h-lg);
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-grid);
+  gap: var(--space-2);
   padding: var(--space-grid) var(--overlay-padding);
   border-bottom: var(--border-w) solid var(--border);
+}
+/* The dialog keeps its plain "Settings" name for assistive tech; the
+   breadcrumb mutes that word so the active section reads as the current
+   page beside the separator. */
+.settings-dialog-title {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.settings-dialog-separator {
+  flex: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: var(--leading-heading);
+}
+.settings-dialog-section-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  /* A settings pane names its section, so it takes the section rung. */
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+  outline: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-dialog-close {
+  flex: none;
+  margin-inline-start: auto;
 }
 /* The rail sizes to its longest label, so a two-word row never wraps, and
    stops growing before the pane gets cramped. */
@@ -1187,20 +1220,225 @@
    size controls have to fit the panel and not the window. */
 .settings-dialog-pane {
   container: settings-pane / inline-size;
+  /* The right column stacks only the pane, so the pane takes its full height
+     and scrolls on its own under the fixed header bar. */
+  flex: 1 1 auto;
   /* The pane's own end padding keeps the last row (the quick text-size buttons)
      clear of the dialog's edge at 768 by 1024, where the pane is shortest. */
   padding-bottom: calc(var(--overlay-padding) + var(--space-8));
+}
+/* The right column beside the rail: one flex column so the scrolling pane
+   fills everything under the header bar. */
+.settings-dialog-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
 }
 .settings-dialog-navigation {
   /* The rail spans the whole dialog, from the header's divider straight down
      to the bottom edge, on every section and however short its pane is: a rail
      sized to its own rows left a white void beside it on Updates. */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   align-self: stretch;
   block-size: auto;
   min-block-size: 100%;
   padding: var(--space-4);
-  border-right: var(--border-w) solid var(--border);
+  border-inline-end: var(--border-w) solid var(--border);
   background: var(--sidebar);
+}
+/* Rail search: one quiet field whose query swaps the categorized links for
+   matching setting parts. Every fill comes from tokens, so skins and the
+   contrast settings restyle it live. */
+.settings-search {
+  display: flex;
+  min-width: 0;
+  min-height: var(--control-h);
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2-5);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+.settings-search:focus-within {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+.settings-search-icon {
+  flex: none;
+}
+.settings-search-input {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  appearance: none;
+}
+.settings-search-input::placeholder {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+/* The native clear button would double the rail's own one. */
+.settings-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+.settings-search-hint {
+  flex: none;
+  padding: var(--space-0-5) var(--space-1-5);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--shape-sm);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.settings-search-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: var(--space-0-5);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .settings-search-clear:hover {
+    background: var(--sidebar-hover);
+    color: var(--foreground);
+  }
+}
+.settings-search-clear:active {
+  background: var(--sidebar-pressed);
+  color: var(--foreground);
+}
+.settings-search-clear:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+/* Category labels sit a step behind the links under them, like the shell
+   sidebar's own section labels. */
+.settings-nav-group {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-unit);
+}
+.settings-nav-group + .settings-nav-group {
+  margin-top: var(--space-3);
+}
+.settings-nav-category {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+/* Search hits carry the setting title with its section beneath, and borrow
+   the rail row's own fills so hover and press feel like the links above. */
+.settings-search-results {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-unit);
+}
+.settings-search-hit {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-0-5);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--secondary-foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .settings-search-hit:hover {
+    background: var(--sidebar-hover);
+    color: var(--foreground);
+  }
+}
+.settings-search-hit:active {
+  background: var(--sidebar-pressed);
+  color: var(--foreground);
+}
+.settings-search-hit:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+.settings-search-hit-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-search-hit-category {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
+}
+.settings-search-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.5;
+}
+/* A search hit scrolls its part to the pane's top edge and flashes it once;
+   the tint mixes from tokens, so skins and contrast settings restyle it. */
+.settings-dialog-pane [id^="setting-"] {
+  scroll-margin-top: var(--space-3);
+}
+.settings-anchor-flash {
+  animation: settings-anchor-flash 1.6s var(--ease-out) 1;
+}
+@keyframes settings-anchor-flash {
+  from {
+    background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-anchor-flash {
+    animation: none;
+    outline: var(--focus-outline-w) solid var(--ring);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+@media (forced-colors: active) {
+  .settings-anchor-flash {
+    animation: none;
+    outline: var(--border-w) solid Highlight;
+    outline-offset: var(--focus-outline-offset);
+  }
 }
 /* The wide rail is the main sidebar seen inside Settings, so it borrows the
    sidebar row's own fills: the generic muted tone is too close to the sidebar
@@ -1253,17 +1491,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.settings-dialog-pane-heading {
-  margin-bottom: var(--space-grid);
-}
-.settings-dialog-pane-heading h1 {
-  font-family: var(--font-heading);
-  font-size: var(--text-title);
-  font-weight: 600;
-  /* A settings pane names its section, so it takes the section rung. */
-  letter-spacing: var(--tracking-section);
-  outline: none;
 }
 .settings-page-heading,
 .work-page-heading {
@@ -1334,29 +1561,28 @@
   font-weight: 400;
   line-height: 1.5;
 }
-/* A quiet current value before the chevron, such as the active theme and text
-   size, so a row states where it stands without being opened. It gives way to
-   the row's own label and truncates rather than crowding it. */
-.settings-nav-value {
-  min-width: 0;
-  max-width: 40%;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .appearance-section {
   min-width: 0;
 }
-.appearance-section + .appearance-section {
-  margin-top: var(--space-section);
+/* The Appearance pane stacks divided parts, each a settings section like the
+   ones Updates and Security use. */
+.settings-appearance {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-section);
 }
-.settings-dialog-pane .appearance-section + .appearance-section {
-  margin-top: var(--space-group);
+.settings-dialog-pane .settings-appearance {
+  gap: var(--space-group);
+}
+/* Two parts inside one section divide on a hairline that follows the border
+   contrast setting, the same mix the record dividers use; the section's flex
+   gap plus this margin centers the line in the rhythm. */
+.settings-appearance .appearance-section + .appearance-section {
+  margin-top: var(--space-1);
+  padding-top: var(--space-4);
+  border-top: var(--border-w) solid
+    color-mix(in srgb, var(--border) var(--divider-mix), transparent);
 }
 .appearance-legend {
   margin: 0;
@@ -2652,11 +2878,88 @@
   .shell-nav-drawer .shell-nav-link-active {
     font-weight: 600;
   }
+  /* The phone drawer footer holds the Settings floating circle, not a full
+     row. `margin-top: auto` pins it to the bottom of `.shell-drawer-content`
+     (which carries `min-height: 100%`), the start padding lands the circle on
+     the same `max(var(--gutter), var(--safe-area-inset-left))` rail as the
+     Menu and Search circles, and the block-end padding matches the Search
+     circle's `calc(var(--space-group) + var(--safe-area-inset-bottom))`
+     baseline. No `border-top`: a hairline above one floating circle would
+     read as a stray divider, so the circle floats clean like the Search
+     circle does. */
   .shell-nav-drawer .shell-sidebar-footer {
     gap: var(--space-1);
+    margin-top: auto;
     padding: var(--space-3) var(--gutter)
-      calc(var(--space-3) + var(--safe-area-inset-bottom))
+      calc(var(--space-group) + var(--safe-area-inset-bottom))
       max(var(--gutter), var(--safe-area-inset-left));
+    border-top: 0;
+  }
+  /* The drawer footer's Settings circle: the same `--control-h` frosted
+     circle as the Menu toggle, the drawer Close and the bottom-left Search
+     circle, worn by an anchor rather than a `data-slot="button"` Button, so
+     the family's glass recipe is restated here without that attribute gate.
+     It shows only the Settings glyph with an `aria-label`, no text pill. */
+  .shell-nav-drawer .mobile-drawer-settings {
+    display: inline-flex;
+    width: var(--control-h);
+    height: var(--control-h);
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: var(--border-w) solid var(--navigation-control-border);
+    border-radius: var(--radius-full);
+    background: var(--card);
+    background-clip: padding-box;
+    color: var(--foreground);
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  .shell-nav-drawer .mobile-drawer-settings svg {
+    width: var(--icon-size);
+    height: var(--icon-size);
+  }
+  @media (hover: hover) {
+    .shell-nav-drawer .mobile-drawer-settings:hover {
+      border-color: var(--control-border-hover);
+      background: var(--surface-hover);
+    }
+  }
+  .shell-nav-drawer .mobile-drawer-settings:active {
+    border-color: var(--control-border-hover);
+    background: var(--surface-active);
+    color: var(--foreground);
+  }
+  .shell-nav-drawer .mobile-drawer-settings:focus-visible {
+    outline: var(--focus-outline-w) solid var(--ring);
+    outline-offset: var(--focus-outline-offset);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .shell-nav-drawer .mobile-drawer-settings {
+      background: var(--navigation-control-surface);
+      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+      backdrop-filter: var(--navigation-control-backdrop-filter);
+    }
+    @media (hover: hover) {
+      .shell-nav-drawer .mobile-drawer-settings:hover {
+        background: var(--navigation-control-hover);
+      }
+    }
+    .shell-nav-drawer .mobile-drawer-settings:active {
+      background: var(--navigation-control-hover);
+    }
+  }
+  /* The current page marks the circle with the primary accent, the same way
+     the wide sidebar's active row tints its icon. */
+  .shell-nav-drawer .mobile-drawer-settings-active {
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .shell-nav-drawer .mobile-drawer-settings-active svg {
+    color: var(--primary);
   }
   .mode-options {
     gap: var(--space-inline);
@@ -2787,6 +3090,19 @@
     border-radius: var(--radius-full);
     background: var(--primary);
   }
+  /* Phone Settings groups its rows into one rounded card per category, the
+     way iPhone Settings files each table under a quiet heading. The page nav's
+     own flex gap spaces the groups; the wide rail's sibling margin is zeroed
+     so the two never add up. */
+  .settings-page-navigation .settings-nav-group {
+    gap: var(--space-2);
+  }
+  .settings-page-navigation .settings-nav-group + .settings-nav-group {
+    margin-top: 0;
+  }
+  .settings-page-navigation .settings-nav-category {
+    padding: 0 var(--space-1);
+  }
   .settings-page-navigation .settings-nav-list {
     gap: 0;
     border: var(--border-w) solid var(--border);
@@ -2796,17 +3112,18 @@
   .settings-page-navigation .settings-nav-item {
     display: grid;
     min-height: var(--touch-min);
-    grid-template-columns: var(--icon-size) minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--icon-size) minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
     align-items: center;
     column-gap: var(--surface-padding);
     row-gap: var(--space-unit);
+    padding: var(--space-2) var(--space-grid);
     border: 0;
     border-radius: var(--radius-none);
     background: transparent;
   }
-  /* Keep icon, title, current value and chevron centered on the first row while
-     allowing the description to use the full width across the trailing edge. */
+  /* Keep icon, title and chevron centered on the first row while allowing the
+     description to use the full width across the trailing edge. */
   .settings-page-navigation .settings-nav-item > svg:first-child {
     grid-column: 1;
     grid-row: 1;
@@ -2829,15 +3146,9 @@
     margin-top: 0;
   }
   .settings-page-navigation .settings-nav-item > svg:last-child {
-    grid-column: 4;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .settings-page-navigation .settings-nav-item > [data-setting-value] {
     grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
-    max-width: none;
+    grid-row: 1 / -1;
+    align-self: center;
     margin-top: 0;
   }
   .settings-page-navigation .settings-nav-item + .settings-nav-item {

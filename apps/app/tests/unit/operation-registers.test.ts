@@ -200,7 +200,7 @@ describe("operation register domain helpers", () => {
     blankCones.boxes[0]!.cones = "";
     expect(packingFieldsSchema.safeParse(blankCones).success).toBe(false);
 
-    for (const reserved of ["DC1", "JWS1", "RT1", "JW1"]) {
+    for (const reserved of ["DC1", "RT1", "JW1", "JWR"]) {
       const badCustom = {
         ...baseChallanSave().fields,
         challanType: "custom" as const,

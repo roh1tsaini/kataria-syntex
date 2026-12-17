@@ -107,6 +107,15 @@ async function openAppearance(page: Page, mode: (typeof MODES)[number]) {
   else await expect(root(page)).not.toHaveClass(/\bdark\b/);
 }
 
+/** The contrast controls moved to their own section in the Settings split. */
+async function openContrast(page: Page, mode: (typeof MODES)[number]) {
+  await page.emulateMedia({ colorScheme: mode });
+  await page.goto("/settings?section=contrast");
+  await expect(group(page, "App contrast")).toBeVisible();
+  if (mode === "dark") await expect(root(page)).toHaveClass(/\bdark\b/);
+  else await expect(root(page)).not.toHaveClass(/\bdark\b/);
+}
+
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (!process.env.KC_UI_SCREENSHOTS) return;
   for (const [part, selector] of [
@@ -114,9 +123,12 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
     ["preview", ".appearance-preview"],
     ["contrast", "section:has(> .contrast-panel)"],
   ] as const) {
-    await page
-      .locator(selector)
-      .screenshot({ path: testInfo.outputPath(`${name}-${part}.png`) });
+    // Each part lives in its own section now; skip what this page lacks.
+    const target = page.locator(selector);
+    if ((await target.count()) === 0) continue;
+    await target.screenshot({
+      path: testInfo.outputPath(`${name}-${part}.png`),
+    });
   }
 }
 
@@ -240,7 +252,7 @@ for (const mode of MODES) {
   test(`${mode}: App contrast strengthens text, surfaces and edges`, async ({
     page,
   }) => {
-    await openAppearance(page, mode);
+    await openContrast(page, mode);
     const standard = await contrastReport(page);
     const solid = page.getByRole("switch", { name: "Solid surfaces" });
     await expect(solid).toHaveAttribute("aria-checked", "false");
@@ -282,7 +294,7 @@ for (const mode of MODES) {
   test(`${mode}: Border contrast steps from Subtle to Bold`, async ({
     page,
   }) => {
-    await openAppearance(page, mode);
+    await openContrast(page, mode);
     const levels: Record<string, number> = {};
     levels.standard = (await contrastReport(page)).border;
     for (const [label, value] of [
@@ -314,7 +326,7 @@ for (const mode of MODES) {
   test(`${mode}: control hairlines step up with the contrast settings`, async ({
     page,
   }) => {
-    await openAppearance(page, mode);
+    await openContrast(page, mode);
     const edges = () =>
       colors(page, [
         "--control-border",
@@ -436,7 +448,7 @@ for (const mode of MODES) {
   test(`${mode}: Contrast color tints edges and the focus ring`, async ({
     page,
   }) => {
-    await openAppearance(page, mode);
+    await openContrast(page, mode);
     const standard = await contrastReport(page);
     const swatches = await colors(page, [
       "--contrast-swatch-blue",
@@ -470,14 +482,19 @@ for (const mode of MODES) {
     expect(themed.tokens["--ring"]).toEqual(themed.tokens["--primary"]);
 
     // Live skin previews draw their own palette with the same edge rules.
+    // The skin tiles live in the Appearance section, so the preview is read
+    // there while the color itself is set back in the Contrast section.
+    await page.goto("/settings?section=appearance");
     const previewBorder = await page
       .locator('.skin-preview[data-skin="matcha"]')
       .evaluate((element) =>
         getComputedStyle(element).getPropertyValue("--border").trim(),
       );
+    await page.goto("/settings?section=contrast");
     await choose(page, "Contrast color", "Default");
     await expect(root(page)).not.toHaveAttribute("data-contrast-color", /.*/);
     expect(await stored(page, KEYS.contrastColor)).toBeNull();
+    await page.goto("/settings?section=appearance");
     expect(
       await page
         .locator('.skin-preview[data-skin="matcha"]')
@@ -489,7 +506,7 @@ for (const mode of MODES) {
 }
 
 test("Solid surfaces turns off frosted glass on its own", async ({ page }) => {
-  await page.goto("/settings?section=appearance");
+  await page.goto("/settings?section=contrast");
   const solid = page.getByRole("switch", { name: "Solid surfaces" });
   const frosted = await rootToken(page, "--navigation-control-backdrop-filter");
   expect(frosted).not.toBe("none");
@@ -544,25 +561,37 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
   );
   const glassFill = await barFill();
 
+  // The fallback controls live in the Contrast section while the sample bar
+  // lives in Appearance, so each fallback is set there and read back here.
+  const solid = page.getByRole("switch", { name: "Solid surfaces" });
+
   // Solid surfaces drops that stage with the rest of the glass and closes the
   // bar's fill, on the same tokens the floating chrome reads.
-  const solid = page.getByRole("switch", { name: "Solid surfaces" });
+  await page.goto("/settings?section=contrast");
   await solid.click();
   await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
+  await page.goto("/settings?section=appearance");
   expect(await barFilter()).toBe("none");
   expect(await rootToken(page, "--navigation-control-saturation-filter")).toBe(
     "none",
   );
   expect(await barFill()).not.toBe(glassFill);
+  await page.goto("/settings?section=contrast");
   await solid.click();
+  await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
+  await page.goto("/settings?section=appearance");
   expect(await barFilter()).toBe("saturate(1.5)");
 
   // App contrast reaches the same fallback on its own.
   for (const level of ["High", "Maximum"] as const) {
+    await page.goto("/settings?section=contrast");
     await choose(page, "App contrast", level);
+    await page.goto("/settings?section=appearance");
     expect(await barFilter(), level).toBe("none");
   }
+  await page.goto("/settings?section=contrast");
   await choose(page, "App contrast", "Standard");
+  await page.goto("/settings?section=appearance");
   expect(await barFilter()).toBe("saturate(1.5)");
 
   // The OS level contrast and reduced transparency settings reach it too.
@@ -588,18 +617,22 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root(page)).toHaveClass(/\bdark\b/);
   expect(await barFilter()).toBe("saturate(1.5)");
+  await page.goto("/settings?section=contrast");
   await solid.click();
   await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
+  await page.goto("/settings?section=appearance");
   expect(await barFilter()).toBe("none");
+  await page.goto("/settings?section=contrast");
   await solid.click();
   await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
+  await page.goto("/settings?section=appearance");
   expect(await barFilter()).toBe("saturate(1.5)");
 });
 
 test("contrast choices survive reload and Reset contrast clears them", async ({
   page,
 }) => {
-  await page.goto("/settings?section=appearance");
+  await page.goto("/settings?section=contrast");
   const reset = page.getByRole("button", { name: "Reset contrast" });
   await expect(reset).toBeDisabled();
   await page.getByRole("switch", { name: "Solid surfaces" }).click();
@@ -770,6 +803,8 @@ test("OS high contrast keeps full foreground edges across dark skins and app con
     expect(skinColors["--input"], skin).toEqual(skinColors["--foreground"]);
   }
 
+  // The contrast choices live in the Contrast section.
+  await page.goto("/settings?section=contrast");
   await choose(page, "App contrast", "High");
   await choose(page, "Border contrast", "Subtle");
   await choose(page, "Contrast color", "Blue");
@@ -782,9 +817,9 @@ test("contrast changes sync in both directions between tabs", async ({
   page,
   context,
 }) => {
-  await page.goto("/settings?section=appearance");
+  await page.goto("/settings?section=contrast");
   const other = await context.newPage();
-  await other.goto("/settings?section=appearance");
+  await other.goto("/settings?section=contrast");
   await choose(page, "App contrast", "High");
   await choose(page, "Border contrast", "Strong");
   await choose(page, "Contrast color", "Green");
@@ -809,7 +844,7 @@ test("contrast clicks keep the wide Settings dialog anchored", async ({
 }) => {
   const width = page.viewportSize()?.width ?? 1440;
   test.skip(width < 768, "The wide Settings dialog only exists on desktop");
-  await openAppearance(page, "dark");
+  await openContrast(page, "dark");
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
   // Header bottom must sit flush against the body wrapper (no 20px dialog-body flex gap).
@@ -901,14 +936,18 @@ test.describe("mode motion", () => {
   test("Light and Dark still interpolate with a contrast combination", async ({
     page,
   }) => {
-    await openAppearance(page, "light");
+    // The contrast combination is set in the Contrast section...
+    await openContrast(page, "light");
+    await choose(page, "App contrast", "High");
+    await choose(page, "Border contrast", "Bold");
+    await choose(page, "Contrast color", "Blue");
+
+    // ...while the mode tiles it interpolates between live in Appearance.
+    await page.goto("/settings?section=appearance");
     const modes = page.locator(
       '.mode-options:has(input[name="appearance-mode"])',
     );
     await modes.locator('label:has(input[value="light"])').click();
-    await choose(page, "App contrast", "High");
-    await choose(page, "Border contrast", "Bold");
-    await choose(page, "Contrast color", "Blue");
 
     const sampleTransition = async (targetMode: "light" | "dark") =>
       modes.evaluate((group, nextMode) => {
@@ -979,7 +1018,9 @@ test.describe("mode motion", () => {
 
     // Maximum contrast switching dark -> light also lands on the true
     // destination --muted-foreground with no snap after cleanup.
+    await page.goto("/settings?section=contrast");
     await choose(page, "App contrast", "Maximum");
+    await page.goto("/settings?section=appearance");
     const maxToLight = await sampleTransition("light");
     expect(maxToLight.active).toBe(true);
     await expect(root(page)).not.toHaveAttribute("data-mode-transition", "");
@@ -999,8 +1040,12 @@ test("Preview floating bar never overlaps content at 320px with 150% text and Ma
     .getByRole("group", { name: "Quick text sizes" })
     .getByRole("button", { name: "150 percent" })
     .click();
+  // The contrast choices live in the Contrast section...
+  await page.goto("/settings?section=contrast");
   await choose(page, "App contrast", "Maximum");
   await choose(page, "Border contrast", "Bold");
+  // ...and the preview card they style lives in Appearance.
+  await page.goto("/settings?section=appearance");
 
   const layout = await page.evaluate(() => {
     const preview = document.querySelector<HTMLElement>(".appearance-preview");
@@ -1041,23 +1086,22 @@ for (const mode of MODES) {
         },
         { key: KEYS.textSize, value: size },
       );
-      await page.reload();
+      await page.goto("/settings?section=appearance");
       await expect(slider(page)).toHaveValue(String(size));
+      await shot(page, testInfo, `${mode}-${size}-default`);
+
+      // The strong combination is set in the Contrast section.
+      await page.goto("/settings?section=contrast");
       await shot(page, testInfo, `${mode}-${size}-default`);
       await choose(page, "App contrast", "Maximum");
       await choose(page, "Border contrast", "Strong");
       await choose(page, "Contrast color", "Amber");
 
-      const overflow = await page.evaluate(() => {
+      // The Contrast pane must fit the combination...
+      const contrastOverflow = await page.evaluate(() => {
         const html = document.documentElement;
         const selectors = [
           ".appearance-section",
-          ".text-size-control",
-          ".text-size-control-heading",
-          ".text-size-stepper",
-          ".text-size-presets",
-          ".appearance-preview",
-          ".appearance-preview-card",
           ".contrast-panel",
           ".contrast-choices",
           ".contrast-colors",
@@ -1070,7 +1114,7 @@ for (const mode of MODES) {
         const panelBox = panel?.getBoundingClientRect();
         const outside = [
           ...document.querySelectorAll<HTMLElement>(
-            ".contrast-choice, .contrast-color-option, .text-size-preset, .appearance-switch",
+            ".contrast-choice, .contrast-color-option, .appearance-switch",
           ),
         ].filter((element) => {
           const box = element.getBoundingClientRect();
@@ -1088,14 +1132,16 @@ for (const mode of MODES) {
           outside: outside.map((element) => element.className),
         };
       });
-      expect(overflow.page, `${mode} ${size}%`).toBeLessThanOrEqual(0);
-      expect(overflow.clipped, `${mode} ${size}%`).toEqual([]);
-      expect(overflow.outside, `${mode} ${size}%`).toEqual([]);
+      expect(
+        contrastOverflow.page,
+        `${mode} ${size}% contrast`,
+      ).toBeLessThanOrEqual(0);
+      expect(contrastOverflow.clipped, `${mode} ${size}% contrast`).toEqual([]);
+      expect(contrastOverflow.outside, `${mode} ${size}% contrast`).toEqual([]);
 
       const width = page.viewportSize()?.width ?? 1280;
       if (width < 768) {
         for (const target of [
-          page.getByRole("button", { name: "130 percent" }),
           page.getByRole("switch", { name: "Solid surfaces" }),
           page.locator(".contrast-color-option").first(),
           page.locator(".contrast-choice").first(),
@@ -1105,6 +1151,46 @@ for (const mode of MODES) {
         }
       }
       await shot(page, testInfo, `${mode}-${size}-strong`);
+
+      // ...and the Appearance pane must fit it at the same text size.
+      await page.goto("/settings?section=appearance");
+      const appearanceOverflow = await page.evaluate(() => {
+        const html = document.documentElement;
+        const selectors = [
+          ".appearance-section",
+          ".text-size-control",
+          ".text-size-control-heading",
+          ".text-size-stepper",
+          ".text-size-presets",
+          ".appearance-preview",
+          ".appearance-preview-card",
+        ];
+        const elements = selectors.flatMap((selector) => [
+          ...document.querySelectorAll<HTMLElement>(selector),
+        ]);
+        return {
+          page: html.scrollWidth - html.clientWidth,
+          clipped: elements
+            .filter((element) => element.scrollWidth > element.clientWidth + 1)
+            .map((element) => element.className),
+        };
+      });
+      expect(
+        appearanceOverflow.page,
+        `${mode} ${size}% appearance`,
+      ).toBeLessThanOrEqual(0);
+      expect(appearanceOverflow.clipped, `${mode} ${size}% appearance`).toEqual(
+        [],
+      );
+      if (width < 768) {
+        const box = await page
+          .getByRole("button", { name: "130 percent" })
+          .boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+      await shot(page, testInfo, `${mode}-${size}-strong`);
+
+      await page.goto("/settings?section=contrast");
       await page.getByRole("button", { name: "Reset contrast" }).click();
     }
   });

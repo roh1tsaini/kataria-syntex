@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -21,10 +22,15 @@ import {
 import {
   Check,
   ChevronRight,
+  Contrast,
   KeyRound,
-  SunMoon,
+  MonitorSmartphone,
   RefreshCw,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
+  SunMoon,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { updateAction } from "@/lib/platform";
@@ -67,6 +73,7 @@ import {
 import {
   AppearancePreview,
   ContrastSettings,
+  HapticSettings,
   TextSizeControl,
 } from "@/ui/components/appearance-settings";
 import { cn } from "@/ui/lib/cn";
@@ -93,14 +100,41 @@ const SecurityPanel = lazy(() =>
     default: m.SecurityPanel,
   })),
 );
+const DevicesPanel = lazy(() =>
+  import("@/ui/components/devices-panel").then((m) => ({
+    default: m.DevicesPanel,
+  })),
+);
+const QrApproveDialog = lazy(() =>
+  import("@/ui/components/qr-approve-dialog").then((m) => ({
+    default: m.QrApproveDialog,
+  })),
+);
 
-type SectionId = "appearance" | "updates" | "permissions" | "security";
+type SectionId =
+  | "appearance"
+  | "contrast"
+  | "controls"
+  | "updates"
+  | "permissions"
+  | "devices"
+  | "security";
 
-const SECTION_ORDER: SectionId[] = ["appearance", "updates", "security"];
+const SECTION_ORDER: SectionId[] = [
+  "appearance",
+  "contrast",
+  "controls",
+  "updates",
+  "devices",
+  "security",
+];
 const ANDROID_SECTION_ORDER: SectionId[] = [
   "appearance",
+  "contrast",
+  "controls",
   "updates",
   "permissions",
+  "devices",
   "security",
 ];
 
@@ -120,7 +154,18 @@ const SECTION_META: Record<
   appearance: {
     label: "Appearance",
     icon: SunMoon,
-    description: "Color mode, themes, text size and contrast",
+    description: "Color mode, theme, text size and preview",
+  },
+  contrast: {
+    label: "Contrast",
+    icon: Contrast,
+    description: "App contrast, borders, colors and solid surfaces",
+  },
+  controls: {
+    label: "Controls",
+    icon: SlidersHorizontal,
+    description:
+      "Vibration feedback on taps and alerts, and keyboard shortcuts.",
   },
   updates: {
     label: "Updates",
@@ -132,6 +177,11 @@ const SECTION_META: Record<
     icon: ShieldCheck,
     description: "Camera and app update access on this phone",
   },
+  devices: {
+    label: "Connected devices",
+    icon: MonitorSmartphone,
+    description: "Signed-in sessions and linking another device.",
+  },
   security: {
     label: "Security",
     icon: KeyRound,
@@ -140,12 +190,14 @@ const SECTION_META: Record<
 };
 
 function Row({
+  id,
   label,
   hint,
   tone,
   wide = false,
   children,
 }: {
+  id?: string;
   label: string;
   hint?: string;
   tone?: "default" | "error";
@@ -153,7 +205,7 @@ function Row({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("settings-row", wide && "settings-row-wide")}>
+    <div id={id} className={cn("settings-row", wide && "settings-row-wide")}>
       <div className="min-w-0 flex-1">
         <p className="settings-row-title">{label}</p>
         {hint && (
@@ -217,8 +269,8 @@ function ModePreview({ mode, skin }: { mode: ThemePreference; skin: Skin }) {
 function AppearancePane() {
   const { preference, setTheme, skin, setSkin } = useTheme();
   return (
-    <div>
-      <fieldset className="appearance-section">
+    <div className="settings-appearance">
+      <fieldset id="setting-color-mode" className="appearance-section">
         <legend className="appearance-legend">Color mode</legend>
         <p className="appearance-hint">
           Follows this device, or stays light or dark.
@@ -250,7 +302,7 @@ function AppearancePane() {
           ))}
         </div>
       </fieldset>
-      <fieldset className="appearance-section">
+      <fieldset id="setting-theme" className="appearance-section">
         <legend className="appearance-legend">Theme</legend>
         <p className="appearance-hint">
           Every theme includes light and dark colors.
@@ -310,7 +362,22 @@ function AppearancePane() {
       </fieldset>
       <TextSizeControl />
       <AppearancePreview />
+    </div>
+  );
+}
+
+function ContrastPane() {
+  return (
+    <div className="settings-appearance">
       <ContrastSettings />
+    </div>
+  );
+}
+
+function ControlsPane() {
+  return (
+    <div className="settings-appearance">
+      <HapticSettings />
       <KeyboardShortcuts />
     </div>
   );
@@ -330,12 +397,13 @@ function KeyboardShortcuts() {
   const titleId = useId();
   return (
     <section
+      id="setting-shortcuts"
       className="appearance-section appearance-shortcuts"
       aria-labelledby={titleId}
     >
-      <h2 id={titleId} className="appearance-legend">
+      <h3 id={titleId} className="appearance-legend">
         Keyboard shortcuts
-      </h2>
+      </h3>
       <p className="appearance-hint">
         Ctrl is Cmd on an Apple keyboard. N opens the New action of the page you
         are on.
@@ -355,7 +423,7 @@ function KeyboardShortcuts() {
 function UpdatesPane() {
   return (
     <div className="settings-list">
-      <Row label="Installed version">
+      <Row id="setting-version" label="Installed version">
         <span className="text-(length:--text-body) tabular-nums text-muted-foreground">
           v{__APP_VERSION__}
         </span>
@@ -432,6 +500,7 @@ function UpdateRow() {
   return (
     <>
       <Row
+        id="setting-updates"
         wide
         label="Update status"
         tone={failure && !staleInstallBlock ? "error" : undefined}
@@ -540,10 +609,52 @@ function SecurityPane({
   );
 }
 
+/**
+ * The Connected devices pane. The panel lists the sessions; the owner's Sign
+ * in device action opens the QR approval dialog here, over the Settings
+ * window, so the dialog never replaces the pane underneath it.
+ */
+function DevicesPane() {
+  const isOwner = useAuth((state) => state.user?.role === "super_admin");
+  const [qrApproveOpen, setQrApproveOpen] = useState(false);
+  return (
+    <>
+      <Suspense
+        fallback={
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton
+              rows={3}
+              action
+              twoLine
+              label="Loading devices…"
+            />
+          </DelayedSkeleton>
+        }
+      >
+        <DevicesPanel
+          onSignInDevice={isOwner ? () => setQrApproveOpen(true) : undefined}
+        />
+      </Suspense>
+      {isOwner && (
+        <Suspense fallback={null}>
+          <QrApproveDialog
+            open={qrApproveOpen}
+            onOpenChange={setQrApproveOpen}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 function PaneBody({ id }: { id: SectionId }) {
   switch (id) {
     case "appearance":
       return <AppearancePane />;
+    case "contrast":
+      return <ContrastPane />;
+    case "controls":
+      return <ControlsPane />;
     case "updates":
       return <UpdatesPane />;
     case "permissions":
@@ -564,12 +675,170 @@ function PaneBody({ id }: { id: SectionId }) {
       );
     case "security":
       return <SecurityPane />;
+    case "devices":
+      return <DevicesPane />;
   }
 }
 
 export function SettingsRoute() {
   const phone = useFormFactor();
   return phone ? <SettingsPage /> : <SettingsWindow />;
+}
+
+/** One real setting part the rail search can jump to. */
+type SettingEntry = {
+  /** Anchor id inside the section pane. */
+  id: string;
+  title: string;
+  section: SectionId;
+  /** Extra words a search still matches. */
+  keywords?: string;
+  /** Owner-only parts never appear for staff. */
+  ownerOnly?: boolean;
+};
+
+const SETTING_CATALOG: SettingEntry[] = [
+  {
+    id: "setting-color-mode",
+    title: "Color mode",
+    section: "appearance",
+    keywords: "light dark system follow device",
+  },
+  {
+    id: "setting-theme",
+    title: "Theme",
+    section: "appearance",
+    keywords: "skin palette colors",
+  },
+  {
+    id: "setting-text-size",
+    title: "Text size",
+    section: "appearance",
+    keywords: "font scale zoom larger smaller",
+  },
+  {
+    id: "setting-preview",
+    title: "Preview",
+    section: "appearance",
+    keywords: "sample card",
+  },
+  {
+    id: "setting-contrast",
+    title: "Contrast",
+    section: "contrast",
+    keywords: "border color solid surfaces display",
+  },
+  {
+    id: "setting-haptics",
+    title: "Haptic feedback",
+    section: "controls",
+    keywords: "vibration taps scans alerts",
+  },
+  {
+    id: "setting-shortcuts",
+    title: "Keyboard shortcuts",
+    section: "controls",
+    keywords: "keys ctrl cmd",
+  },
+  { id: "setting-version", title: "Installed version", section: "updates" },
+  {
+    id: "setting-updates",
+    title: "Update status",
+    section: "updates",
+    keywords: "check download install retry",
+  },
+  {
+    id: "setting-permissions",
+    title: "Access on this device",
+    section: "permissions",
+    keywords: "camera install android allow",
+  },
+  {
+    id: "setting-devices",
+    title: "Signed-in devices",
+    section: "devices",
+    keywords: "connected devices sessions sign out revoke browser phone",
+  },
+  {
+    id: "setting-sign-in-device",
+    title: "Sign in device",
+    section: "devices",
+    keywords: "qr approve link pair new device code",
+    ownerOnly: true,
+  },
+  {
+    id: "setting-account",
+    title: "Account",
+    section: "security",
+    keywords: "access role authenticator",
+  },
+  {
+    id: "setting-sign-out",
+    title: "Sign out",
+    section: "security",
+    keywords: "log out session",
+  },
+  {
+    id: "setting-staff-codes",
+    title: "Staff sign-in codes",
+    section: "security",
+    ownerOnly: true,
+  },
+  {
+    id: "setting-staff",
+    title: "Staff",
+    section: "security",
+    ownerOnly: true,
+    keywords: "accounts people",
+  },
+  {
+    id: "setting-work-roles",
+    title: "Work roles",
+    section: "security",
+    ownerOnly: true,
+    keywords: "permissions",
+  },
+  {
+    id: "setting-telegram",
+    title: "Telegram administrators",
+    section: "security",
+    ownerOnly: true,
+    keywords: "bot admins",
+  },
+  {
+    id: "setting-management-history",
+    title: "Management history",
+    section: "security",
+    ownerOnly: true,
+    keywords: "logs events audit",
+  },
+];
+
+/** The quiet category headings the rail groups its section links under. */
+const SECTION_CATEGORIES: { label: string; sections: SectionId[] }[] = [
+  { label: "General", sections: ["appearance", "contrast"] },
+  { label: "App & Device", sections: ["controls", "updates", "permissions"] },
+  { label: "Access & Safety", sections: ["devices", "security"] },
+];
+
+/** True when a key press is meant as text, so a "/" shortcut must not steal it. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag !== "INPUT") return false;
+  const type = (target as HTMLInputElement).type;
+  return ![
+    "button",
+    "checkbox",
+    "color",
+    "file",
+    "radio",
+    "range",
+    "reset",
+    "submit",
+  ].includes(type);
 }
 
 function SettingsWindow() {
@@ -586,9 +855,12 @@ function SettingsWindow() {
     isOwner &&
     parseSecurityTasks(params.get(TASK_PARAM)).length > 0;
   const [closing, setClosing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
   const [securityHost, setSecurityHost] = useState<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef(
     document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -600,9 +872,73 @@ function SettingsWindow() {
     [securityHost],
   );
 
+  // The search index only ever lists parts that exist for this signer and
+  // this device: no Permissions off Android, no owner parts for staff.
+  const hits = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    return SETTING_CATALOG.filter((entry) => {
+      if (!sections.includes(entry.section)) return false;
+      if (entry.ownerOnly && !isOwner) return false;
+      const haystack =
+        `${entry.title} ${entry.keywords ?? ""} ${SECTION_META[entry.section].label}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [query, sections, isOwner]);
+
   useEffect(() => {
     paneRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [selected]);
+
+  // A search hit scrolls its part into view once the section pane has
+  // rendered it, then flashes the anchor so the eye finds it. Lazy panes
+  // (Permissions, Security) render their anchors a moment later, so the
+  // lookup retries briefly instead of giving up on the first frame.
+  useEffect(() => {
+    if (!pendingAnchor) return;
+    let cancelled = false;
+    let timer = 0;
+    const started = performance.now();
+    const reveal = () => {
+      if (cancelled) return;
+      const anchor = document.getElementById(pendingAnchor);
+      if (anchor) {
+        const reduced = window.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        ).matches;
+        anchor.scrollIntoView({
+          behavior: reduced ? "instant" : "smooth",
+          block: "start",
+        });
+        anchor.classList.add("settings-anchor-flash");
+        window.setTimeout(
+          () => anchor.classList.remove("settings-anchor-flash"),
+          1600,
+        );
+        setPendingAnchor(null);
+        return;
+      }
+      if (performance.now() - started < 2000) {
+        timer = window.setTimeout(reveal, 50);
+      } else {
+        setPendingAnchor(null);
+      }
+    };
+    timer = window.setTimeout(reveal, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pendingAnchor, selected]);
+
+  const goToHit = (entry: SettingEntry) => {
+    setPendingAnchor(entry.id);
+    if (entry.section !== selected) {
+      navigate(`/settings?section=${entry.section}`, {
+        state: location.state,
+      });
+    }
+  };
 
   function restoreFocus() {
     if (childTaskOpen) return false;
@@ -643,51 +979,162 @@ function SettingsWindow() {
           initialFocus={titleRef}
           finalFocus={restoreFocus}
           aria-describedby={undefined}
+          onKeyDownCapture={(event) => {
+            // Keys from a nested portaled dialog (a confirm sheet) belong to
+            // that dialog, not to this one.
+            const target = event.target;
+            if (
+              !(target instanceof Node) ||
+              !event.currentTarget.contains(target)
+            )
+              return;
+            if (event.key === "Escape" && query !== "") {
+              // Escape clears a live search first; a second press closes.
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery("");
+              return;
+            }
+            if (event.key === "/" && !isTypingTarget(target)) {
+              event.preventDefault();
+              searchRef.current?.focus();
+            }
+          }}
         >
           <header className="settings-dialog-header">
-            <DialogTitle>Settings</DialogTitle>
-            <DialogClose render={<CloseButton label="Close settings" />} />
+            <DialogTitle className="settings-dialog-title">
+              Settings
+            </DialogTitle>
+            <span className="settings-dialog-separator" aria-hidden="true">
+              /
+            </span>
+            <h1
+              id="settings-section-title"
+              ref={titleRef}
+              tabIndex={-1}
+              className="settings-dialog-section-title"
+            >
+              {SECTION_META[selected].label}
+            </h1>
+            <DialogClose
+              render={
+                <CloseButton
+                  label="Close settings"
+                  className="settings-dialog-close"
+                />
+              }
+            />
           </header>
           <div className="settings-dialog-body">
             <nav
               className="settings-dialog-navigation"
               aria-label="Settings sections"
             >
-              <div className="settings-nav-list">
-                {sections.map((id) => {
-                  const Icon = SECTION_META[id].icon;
-                  return (
-                    <Link
-                      key={id}
-                      id={`settings-nav-${id}`}
-                      to={`/settings?section=${id}`}
-                      state={location.state}
-                      aria-current={selected === id ? "page" : undefined}
-                      className="settings-nav-item"
-                    >
-                      <Icon aria-hidden />
-                      <span>{SECTION_META[id].label}</span>
-                    </Link>
-                  );
-                })}
+              <div className="settings-search">
+                <Search
+                  aria-hidden
+                  className="settings-search-icon size-(--icon-size-sm) shrink-0"
+                />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  aria-label="Search settings"
+                  placeholder="Search"
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="settings-search-input"
+                />
+                {query === "" ? (
+                  <kbd className="settings-search-hint" aria-hidden="true">
+                    /
+                  </kbd>
+                ) : (
+                  <button
+                    type="button"
+                    className="settings-search-clear"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setQuery("");
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    <X aria-hidden className="size-(--icon-size-sm)" />
+                  </button>
+                )}
               </div>
-            </nav>
-            <section
-              ref={paneRef}
-              className="settings-dialog-pane"
-              aria-labelledby="settings-section-title"
-            >
-              <div className="settings-dialog-pane-heading">
-                <h1 id="settings-section-title" ref={titleRef} tabIndex={-1}>
-                  {SECTION_META[selected].label}
-                </h1>
-              </div>
-              {selected === "security" ? (
-                <div ref={setSecurityHost} />
+              {query.trim() === "" ? (
+                <div className="settings-nav-list">
+                  {SECTION_CATEGORIES.map((category) => {
+                    const ids = category.sections.filter((id) =>
+                      sections.includes(id),
+                    );
+                    if (ids.length === 0) return null;
+                    return (
+                      <div key={category.label} className="settings-nav-group">
+                        <p className="settings-nav-category">
+                          {category.label}
+                        </p>
+                        {ids.map((id) => {
+                          const Icon = SECTION_META[id].icon;
+                          return (
+                            <Link
+                              key={id}
+                              id={`settings-nav-${id}`}
+                              to={`/settings?section=${id}`}
+                              state={location.state}
+                              aria-current={
+                                selected === id ? "page" : undefined
+                              }
+                              className="settings-nav-item"
+                            >
+                              <Icon aria-hidden />
+                              <span>{SECTION_META[id].label}</span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
               ) : (
-                <PaneBody key={selected} id={selected} />
+                <div className="settings-search-results">
+                  {hits.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="settings-search-hit"
+                      onClick={() => goToHit(entry)}
+                    >
+                      <span className="settings-search-hit-title">
+                        {entry.title}
+                      </span>
+                      <span className="settings-search-hit-category">
+                        {SECTION_META[entry.section].label}
+                      </span>
+                    </button>
+                  ))}
+                  {hits.length === 0 && (
+                    <p className="settings-search-empty">
+                      No settings match your search.
+                    </p>
+                  )}
+                </div>
               )}
-            </section>
+            </nav>
+            <div className="settings-dialog-main">
+              <section
+                ref={paneRef}
+                className="settings-dialog-pane"
+                aria-labelledby="settings-section-title"
+              >
+                {selected === "security" ? (
+                  <div ref={setSecurityHost} />
+                ) : (
+                  <PaneBody key={selected} id={selected} />
+                )}
+              </section>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -700,25 +1147,11 @@ function SettingsWindow() {
 
 function SettingsPage() {
   const [params] = useSearchParams();
-  const { skin, textSize } = useTheme();
-  const updateStatus = useUpdates((state) => state.status);
-  const updateVersion = useUpdates((state) => state.latestVersion);
   const isOwner = useAuth((state) => state.user?.role === "super_admin");
   const location = useLocation();
   const navigate = useNavigate();
   const sections = useSectionOrder();
   const active = sections.find((id) => id === params.get("section")) ?? null;
-  const skinLabel =
-    SKINS.find((option) => option.value === skin)?.label ?? skin;
-  // Current values already held in client state, so an index row says where it
-  // stands before it is opened.
-  const sectionValue: Partial<Record<SectionId, string>> = {
-    appearance: `${skinLabel} · ${textSize}%`,
-    updates:
-      updateVersion !== null && updateStatus === "ready"
-        ? "Update ready"
-        : `v${__APP_VERSION__}`,
-  };
   const childTaskOpen =
     active === "security" &&
     isOwner &&
@@ -800,40 +1233,55 @@ function SettingsPage() {
           aria-label="Settings sections"
           className="settings-page-navigation"
         >
-          <div className="settings-nav-list">
-            {sections.map((id) => {
-              const Icon = SECTION_META[id].icon;
-              return (
-                <Link
-                  key={id}
-                  id={`settings-nav-${id}`}
-                  to={`/settings?section=${id}`}
-                  state={{ settingsIndex: true }}
-                  className="settings-nav-item"
+          {SECTION_CATEGORIES.map((category, index) => {
+            const ids = category.sections.filter((id) => sections.includes(id));
+            if (ids.length === 0) return null;
+            return (
+              <section
+                key={category.label}
+                className="settings-nav-group"
+                aria-labelledby={`settings-group-${index}`}
+              >
+                <h2
+                  id={`settings-group-${index}`}
+                  className="settings-nav-category"
                 >
-                  <Icon aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block">{SECTION_META[id].label}</span>
-                    <span
-                      data-setting-description
-                      className="block text-muted-foreground"
-                    >
-                      {SECTION_META[id].description}
-                    </span>
-                  </span>
-                  {sectionValue[id] && (
-                    <span data-setting-value className="settings-nav-value">
-                      {sectionValue[id]}
-                    </span>
-                  )}
-                  <ChevronRight
-                    className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                </Link>
-              );
-            })}
-          </div>
+                  {category.label}
+                </h2>
+                <div className="settings-nav-list">
+                  {ids.map((id) => {
+                    const Icon = SECTION_META[id].icon;
+                    return (
+                      <Link
+                        key={id}
+                        id={`settings-nav-${id}`}
+                        to={`/settings?section=${id}`}
+                        state={{ settingsIndex: true }}
+                        className="settings-nav-item"
+                      >
+                        <Icon aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block">
+                            {SECTION_META[id].label}
+                          </span>
+                          <span
+                            data-setting-description
+                            className="block text-muted-foreground"
+                          >
+                            {SECTION_META[id].description}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </nav>
       )}
     </PageLayout>

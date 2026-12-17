@@ -4,6 +4,8 @@ import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRecordSchema,
+  jobWorkReceiveRecordSchema,
+  jobWorkSendRecordSchema,
   packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import {
@@ -14,6 +16,10 @@ import {
 import type {
   ChallanRecord,
   ChallanSave,
+  JobWorkReceiveRecord,
+  JobWorkReceiveSave,
+  JobWorkSendRecord,
+  JobWorkSendSave,
   PackingRecord,
   PackingSave,
 } from "@kataria-syntex/shared/packing-challan";
@@ -32,20 +38,26 @@ export class RegisterError extends Error {
   }
 }
 
-type OperationRecord = PackingRecord | ChallanRecord;
+export type OperationRecord =
+  PackingRecord | ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
 
+/**
+ * Which locked batches one document consumes. Packing boxes are outputs, not
+ * allocations, so only challan rows and job-work send rows count here. Every
+ * challan type may import a packed box, not only delivery.
+ */
 export function stockNeeds(record: OperationRecord | null) {
   const needs = new Map<string, number>();
-  if (record && "challanType" in record && record.challanType === "delivery") {
-    for (const row of record.rows) {
-      if (!row.sourceBatchId) continue;
-      needs.set(
-        row.sourceBatchId,
-        roundKg3(
-          (needs.get(row.sourceBatchId) ?? 0) + challanRowWeights(row).netKg,
-        ),
-      );
-    }
+  if (!record) return needs;
+  const rows = "challanType" in record || "sendNo" in record ? record.rows : [];
+  for (const row of rows) {
+    if (!row.sourceBatchId) continue;
+    needs.set(
+      row.sourceBatchId,
+      roundKg3(
+        (needs.get(row.sourceBatchId) ?? 0) + challanRowWeights(row).netKg,
+      ),
+    );
   }
   return needs;
 }
@@ -159,6 +171,114 @@ export function buildChallanRecord(
   };
 }
 
+export function buildJobWorkSendRecord(
+  input: JobWorkSendSave,
+  previous: JobWorkSendRecord | null,
+  id: string,
+  now: string,
+  number: string,
+): JobWorkSendRecord {
+  const fields = input.fields;
+  const weights = fields.rows.map(challanRowWeights);
+  return jobWorkSendRecordSchema.parse({
+    ...fields,
+    // Closing has its own action; an ordinary edit keeps the closed state.
+    closedManually: previous?.closedManually ?? fields.closedManually,
+    financialYear: previous?.financialYear || financialYearLabel(fields.date),
+    id,
+    updatedAt: now,
+    revision: (previous?.revision ?? 0) + 1,
+    reason: input.reason.trim(),
+    sendNo: number,
+    totalRows: fields.rows.length,
+    totalBags: fields.rows.reduce((total, row) => total + Number(row.bags), 0),
+    totalCones: fields.rows.reduce(
+      (total, row) => total + Number(row.cones),
+      0,
+    ),
+    totalGrossKg: roundKg3(
+      weights.reduce((total, row) => total + row.grossKg, 0),
+    ),
+    totalLessKg: roundKg3(
+      weights.reduce((total, row) => total + row.lessKg, 0),
+    ),
+    totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
+  });
+}
+
+export async function buildJobWorkReceiveRecord(
+  input: JobWorkReceiveSave,
+  previous: JobWorkReceiveRecord | null,
+  id: string,
+  now: string,
+  number: string,
+  nextBoxNo: (count: number) => Promise<number>,
+): Promise<JobWorkReceiveRecord> {
+  const fields = input.fields;
+  const previousRows = new Map(previous?.rows.map((row) => [row.key, row]));
+  const missingBoxNo = fields.rows.filter(
+    (row) =>
+      fields.alreadyPacked && !row.boxNo && !previousRows.get(row.key)?.boxNo,
+  ).length;
+  let sequence = missingBoxNo ? await nextBoxNo(missingBoxNo) : 0;
+  const rows = fields.rows.map((row) => {
+    const old = previousRows.get(row.key);
+    return {
+      ...row,
+      boxNo:
+        row.boxNo ||
+        old?.boxNo ||
+        (fields.alreadyPacked ? `BOX-${sequence++}` : ""),
+      batchId: fields.alreadyPacked
+        ? (old?.batchId ?? crypto.randomUUID())
+        : null,
+    };
+  });
+  const weights = rows.map((row) =>
+    packingBoxWeights(row, fields.tubeGrams, fields.boxGrams),
+  );
+  if (fields.alreadyPacked) {
+    const boxNos = rows.flatMap((row) => (row.boxNo ? [row.boxNo] : []));
+    if (new Set(boxNos).size !== boxNos.length) {
+      throw new RegisterError("invalid_request", 400);
+    }
+  }
+  return jobWorkReceiveRecordSchema.parse({
+    ...fields,
+    rows,
+    financialYear: previous?.financialYear || financialYearLabel(fields.date),
+    id,
+    updatedAt: now,
+    revision: (previous?.revision ?? 0) + 1,
+    reason: input.reason.trim(),
+    receiveNo: number,
+    totalRows: rows.length,
+    totalBags: rows.reduce((total, row) => total + Number(row.bags), 0),
+    totalCones: weights.reduce((total, row) => total + row.cones, 0),
+    totalGoodKg: roundKg3(
+      weights.reduce(
+        (total, row, index) =>
+          rows[index]?.isReject ? total : total + row.netKg,
+        0,
+      ),
+    ),
+    totalRejectKg: roundKg3(
+      weights.reduce(
+        (total, row, index) =>
+          rows[index]?.isReject ? total + row.netKg : total,
+        0,
+      ),
+    ),
+    totalGrossKg: roundKg3(
+      weights.reduce((total, row) => total + row.grossKg, 0),
+    ),
+    totalLessKg: roundKg3(
+      weights.reduce((total, row) => total + row.lessKg, 0),
+    ),
+    totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
+  });
+}
+
 export function restoreOperationSnapshot(
   kind: OperationKind,
   live: OperationRecord,
@@ -195,6 +315,35 @@ export function restoreOperationSnapshot(
       challanNo: live.challanNo,
       seriesCode: live.seriesCode,
       challanType: live.challanType,
+      financialYear: live.financialYear || financialYearLabel(live.date),
+      revision: live.revision + 1,
+      updatedAt: now,
+      reason: `Restored version ${version}`,
+    };
+  }
+  if (kind === "job_work_send" && "sendNo" in live) {
+    const parsed = jobWorkSendRecordSchema.safeParse(parsedSnapshot);
+    if (!parsed.success) throw new RegisterError("invalid_request", 400);
+    return {
+      ...parsed.data,
+      id: live.id,
+      companyId: live.companyId,
+      sendNo: live.sendNo,
+      closedManually: live.closedManually,
+      financialYear: live.financialYear || financialYearLabel(live.date),
+      revision: live.revision + 1,
+      updatedAt: now,
+      reason: `Restored version ${version}`,
+    };
+  }
+  if (kind === "job_work_receive" && "receiveNo" in live) {
+    const parsed = jobWorkReceiveRecordSchema.safeParse(parsedSnapshot);
+    if (!parsed.success) throw new RegisterError("invalid_request", 400);
+    return {
+      ...parsed.data,
+      id: live.id,
+      companyId: live.companyId,
+      receiveNo: live.receiveNo,
       financialYear: live.financialYear || financialYearLabel(live.date),
       revision: live.revision + 1,
       updatedAt: now,

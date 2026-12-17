@@ -347,6 +347,82 @@ describe("saveMaster no-change guard", () => {
     done();
   });
 
+  test("editing an existing color master preserves locked database recipes", async () => {
+    const storedRecipes = [
+      {
+        id: "rec-1",
+        version: 4,
+        yarnName: "150/48",
+        yarnType: "Polyester",
+        timeMinutes: 45,
+        temperatureC: 130,
+        steps: "",
+        items: [{ name: "Coralite Red R-HL", gramsPerKg: 12 }],
+      },
+    ];
+    const colorRow = {
+      id: "color-1",
+      name: "Maroon",
+      code: "8016",
+      party_id: null,
+      notes: "",
+      is_dark: 1,
+      shade_system: "customer_name",
+      depth: null,
+      default_quality_id: null,
+      aliases: "[]",
+      recipes: JSON.stringify(storedRecipes),
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      deleted_at: null,
+    };
+    const { db, queries } = recordingDatabase((query) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (/^select .*`colors`.*for update$/.test(query))
+        return rowStep(/./, { id: "color-1" });
+      if (/^select .*`colors`/.test(query)) return rowStep(/./, colorRow);
+      if (
+        /^select `key`, `last_version` from `history_version_counters`/i.test(
+          query,
+        )
+      )
+        return rowStep(/./, {
+          key: "color_recipe:7:color-1rec-1",
+          last_version: 4,
+        });
+      if (/^select .*history_version_counters.*for update$/.test(query))
+        return rowStep(/./, { last_version: 2, legacy_max: 0 });
+      return undefined;
+    });
+    const submitted = masterInputSchema.parse({
+      kind: "color",
+      name: "Maroon",
+      code: "8016",
+      partyId: null,
+      notes: "Updated note",
+      isDark: true,
+      recipes: [],
+    });
+    const result = await saveMaster(db, submitted, businessAuth, "color-1");
+    expect(result.kind).toBe("color");
+    if (result.kind === "color") {
+      expect(result.notes).toBe("Updated note");
+      expect(result.recipes).toHaveLength(1);
+      expect(result.recipes[0]).toMatchObject({
+        id: "rec-1",
+        version: 4,
+        yarnName: "150/48",
+      });
+    }
+    const update = queries.find((query) => query.startsWith("update `colors`"));
+    expect(update).toContain("Coralite Red R-HL");
+    const historyInsert = queries.find((query) =>
+      query.startsWith("insert into `history`"),
+    );
+    expect(historyInsert).toContain("Coralite Red R-HL");
+  });
+
   test("commits a real company edit and appends a new history version", async () => {
     const companyRow = {
       id: "comp-1",

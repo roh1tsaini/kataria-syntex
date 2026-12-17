@@ -30,11 +30,9 @@ export const orders = mysqlTable(
     partyId: varchar("party_id", { length: 36 })
       .notNull()
       .references(() => parties.id),
-    orderType: varchar("order_type", { length: 16 }),
     deliveryLocationId: varchar("delivery_location_id", { length: 36 }),
     deliveryLocationName: varchar("delivery_location_name", { length: 120 }),
     deliveryLocationAddress: text("delivery_location_address"),
-    partyReference: varchar("party_reference", { length: 60 }),
     notes: varchar("notes", { length: 1000 }),
     status: varchar("status", { length: 16 }).notNull(),
     statusReason: varchar("status_reason", { length: 1000 }),

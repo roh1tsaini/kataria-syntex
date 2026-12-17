@@ -1,5 +1,4 @@
 import { expect, test } from "./fixtures/app";
-import { openOrderDetails } from "./fixtures/order-form";
 
 test("order form closes cleanly when unchanged and confirms discard after edits", async ({
   page,
@@ -20,7 +19,6 @@ test("order form closes cleanly when unchanged and confirms discard after edits"
   // Reopen, edit Notes, and verify keep-editing vs discard choices.
   await page.getByRole("button", { name: "New order", exact: true }).click();
   await expect(form).toBeVisible();
-  await openOrderDetails(form);
   const notes = form.getByLabel("Notes", { exact: true });
   await notes.fill("Urgent dispatch");
   await page.getByRole("button", { name: "Back", exact: true }).click();

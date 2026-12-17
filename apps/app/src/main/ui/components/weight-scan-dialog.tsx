@@ -12,6 +12,7 @@ import {
 import { hapticSuccess, hapticWarning } from "@/lib/platform";
 import { loadScaleReader, type ScaleReader } from "@/lib/scale-reading";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
+import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import {
   CameraAccessPanel,
   CameraSettingsButton,
@@ -97,8 +98,9 @@ export function WeightScanDialog({
   dismissFocus?: RefObject<HTMLElement | null>;
 }) {
   const phone = useFormFactor();
+  const scanSupported = useCameraScanSupported();
   const helpTitleId = useId();
-  const { engine, retry: retryEngine } = useScaleReader(open);
+  const { engine, retry: retryEngine } = useScaleReader(open && scanSupported);
   const engineRef = useRef(engine);
   engineRef.current = engine;
   const unitRef = useRef(unit);
@@ -130,7 +132,7 @@ export function WeightScanDialog({
 
   const access = useCameraAccess();
   const camera = useCameraStream({
-    active: open && access.ready,
+    active: open && access.ready && scanSupported,
     alternative: "type the weight",
     intervalMs: SCAN_INTERVAL_MS,
     async onFrame(video, region, signal) {
@@ -247,6 +249,55 @@ export function WeightScanDialog({
       : live
         ? "Hold steady while the weight settles"
         : "Fit the scale display in the box";
+
+  // Camera scanning is phone-only. On PC and Electron the scan buttons never
+  // render, so this is a defensive fallback: no camera or reader starts, and
+  // the dialog shows plain manual guidance instead.
+  if (!scanSupported) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          presentation={phone ? "fullscreen" : "dialog"}
+          className="camera-scanner weight-scan"
+          showCloseButton={!phone}
+          finalFocus={() =>
+            (continueInField.current ? null : dismissFocus?.current) ??
+            returnFocus.current ??
+            true
+          }
+        >
+          <header className="camera-scanner-header">
+            {phone && (
+              <BackButton
+                label="Back from scanner"
+                onClick={() => close(false)}
+              />
+            )}
+            <div className="weight-scan-heading">
+              <DialogTitle>Scan weight</DialogTitle>
+              <DialogDescription>For {fieldLabel}</DialogDescription>
+            </div>
+            {phone && <span aria-hidden="true" />}
+          </header>
+          <div className="camera-scanner-stage" data-camera-state="error">
+            <div className="camera-scanner-state" role="alert">
+              <Keyboard className="size-7" aria-hidden />
+              <h2>Type the weight instead</h2>
+              <p>Camera scanning is only available on the phone app.</p>
+            </div>
+          </div>
+          <footer className="camera-scanner-footer weight-scan-footer">
+            <div className="weight-scan-actions">
+              <Button variant="outline" size="lg" onClick={() => close(true)}>
+                <Keyboard aria-hidden />
+                Type instead
+              </Button>
+            </div>
+          </footer>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -103,26 +103,32 @@ for (const colorScheme of ["light", "dark"] as const) {
       // Only the phone island offers the typed name as its own row; the wide
       // dye list keeps the suggestions alone.
       test.skip(!isMobile, "The dye picker's add row exists only on phone.");
-      await page.goto("/masters?list=color");
+      await page.goto("/color-recipes");
       await page
-        .getByRole("button", { name: "Add color", exact: true })
+        .getByRole("button", { name: "New recipe", exact: true })
         .click();
-      const form = page.locator('[data-work-page="master-form"]');
-      await form.getByLabel("Name", { exact: true }).fill("Dye add row");
-      await form.getByRole("button", { name: "Add recipe" }).click();
-      const recipe = page.getByRole("dialog", {
-        name: "Add recipe",
+      const form = page.locator('[data-work-page="color-recipe-form"]');
+      // A new recipe on phone starts with no ingredient cards: the first
+      // ingredient comes from the Add button's row sheet.
+      await form
+        .getByRole("button", { name: "Add ingredient", exact: true })
+        .click();
+      const ingredient = page.getByRole("dialog", {
+        name: "Add ingredient",
         exact: true,
       });
-      await expect(recipe).toBeVisible();
-      await recipe.getByRole("combobox", { name: "Dye / chemical 1" }).click();
+      await expect(ingredient).toBeVisible();
+      await ingredient
+        .getByRole("combobox", { name: "Dye / chemical", exact: true })
+        .click();
       const sheet = page.getByRole("dialog", {
-        name: "Dye / chemical 1",
+        name: "Dye / chemical",
         exact: true,
       });
       await expect(sheet).toBeVisible();
       const search = page.getByRole("combobox", {
-        name: "Search dye / chemical 1",
+        name: "Search dye / chemical",
+        exact: true,
       });
       await search.fill("coralite bl");
 

@@ -28,7 +28,6 @@ export type RegisterKind =
   | "overview"
   | "masters"
   | "colorRecipes"
-  | "devices"
   | "recycle"
   | "packing"
   | "challan";
@@ -43,7 +42,6 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   masters: ["Name", "Details", "Actions"],
   colorRecipes: ["Color / shade", "Party", "Saved recipes", "Actions"],
-  devices: ["Device", "Last active", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
   packing: ["Lot / Shade", "Date", "Boxes / Cones", "Net kg", "Actions"],
   challan: [
@@ -176,7 +174,6 @@ const ROW_ACTIONS: Record<RegisterKind, readonly RowActionPreview[]> = {
     { label: "Add recipe", icon: Plus },
     { label: "History", icon: RotateCcwClock },
   ],
-  devices: [{ label: "Revoke" }],
   recycle: [{ label: "Restore", icon: RotateCcw }],
   packing: [
     { label: "Stickers", icon: Printer },

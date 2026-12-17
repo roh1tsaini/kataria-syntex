@@ -10,6 +10,7 @@ The main conversation agent is the coordinator: the guiding model Rohit talks wi
 - **Startup:** Before the first delegation, the coordinator checks live model capabilities (required by Guardrails below) and follows this file (required by [AGENTS.md](AGENTS.md) Section 1.3).
 - **One voice:** Only the coordinator talks with Rohit. Sub-agents report back to the coordinator.
 - **Full accountability:** The coordinator owns every sub-agent result. It reviews sub-agent findings and check reports, sends real defects back to sub-agents to fix and re-verify, and never blames a sub-agent or passes along unverified work.
+- **Self-verification before review:** Every implementation sub-agent must complete the Work flow step 2 self-check and [AGENTS.md](AGENTS.md) Section 2.4 before hand-back. Any independent audit or final-check pass runs only after that self-check, never as a substitute for it.
 - **Talking with Rohit:** Owned by [AGENTS.md](AGENTS.md) Section 1.2, including the silence while the work runs.
 
 ## Model roster
@@ -23,7 +24,7 @@ Sub-agents use Mistral 5 Flash for all work. Any other model, provider or accoun
 ## Work flow
 
 1. **The coordinator plans, decides and briefs.** The coordinator uses sub-agent discovery reports (when repo context is needed) to make decisions, advise Rohit, divide the work into small independent tasks, and write self-contained briefs for parallel sub-agents.
-2. **Sub-agents execute in parallel.** Multiple roster sub-agents handle all hands-on work in parallel: finding and reading files, solving problems, editing code, docs and tests, applying fixes, inspecting UI, running builds, tests, checks and scripts, and doing git operations.
+2. **Sub-agents execute and self-verify in parallel.** Multiple roster sub-agents handle all hands-on work in parallel: finding and reading files, solving problems, editing code, docs and tests, applying fixes, inspecting UI, running builds, tests, checks and scripts, and doing git operations. Before handing back, every implementation sub-agent verifies its own finished work end-to-end against the brief under [AGENTS.md](AGENTS.md) Section 2.4, including rendered screenshots for UI changes, and corrects and re-verifies any defect it finds. Only after this self-check do the independent audit and any required final-check pass run.
 3. **Separate auditing sub-agents check it.** Fresh roster sub-agents that did not write the change inspect the diff, code, tests and behavior for bugs, edge cases, regressions and drift from the spec or brief. The coordinator reviews the audit reports and sends real defects back to implementation sub-agents to fix.
 4. **A separate final-check sub-agent signs it off** when the next section says so. A fresh roster sub-agent that neither wrote nor audited the change checks the finished code, UI, screenshots and interaction states. The coordinator reviews the report and sends real issues back to implementation sub-agents to fix.
 
@@ -64,7 +65,7 @@ When a sub-agent hits a transient error, resume its thread up to three times if 
 
 ## Vision
 
-Sub-agents inspect screenshots, mockups and rendered UI states and report concrete findings to the coordinator. For UI verification, an independent roster sub-agent that did not write the change checks screenshots and rendered UI states against [apps/app/design.md](apps/app/design.md) and reports its verdict to the coordinator. If a visual check cannot be made, report it as not done rather than guessing.
+Sub-agents inspect screenshots, mockups and rendered UI states and report concrete findings to the coordinator. For UI changes, every implementation sub-agent first inspects its own rendered screenshots and UI states under [AGENTS.md](AGENTS.md) Section 2.4 and Work flow step 2, then corrects and re-verifies any defect before hand-back. After that self-check, an independent roster sub-agent that did not write the change checks screenshots and rendered UI states against [apps/app/design.md](apps/app/design.md) and reports its verdict to the coordinator. If a visual check cannot be made, report it as not done rather than guessing.
 
 ## Concurrency
 

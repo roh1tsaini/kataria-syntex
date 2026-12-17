@@ -2,9 +2,10 @@ import {
   House,
   ClipboardList,
   BookOpen,
-  MonitorSmartphone,
   PackageCheck,
+  Repeat,
   FileSpreadsheet,
+  BarChart3,
   FlaskConical,
   Settings,
   Trash,
@@ -13,6 +14,7 @@ import {
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
   canWork,
+  WORK_ROLE_PERMISSION_CATALOG,
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
 
@@ -59,11 +61,27 @@ export const SECTIONS: NavSection[] = [
         permissions: ["stock.view", "packing.manage"],
       },
       {
+        to: "/job-work",
+        label: "Job work",
+        icon: Repeat,
+        description: "Send yarn out and receive it back from job workers",
+        permissions: ["job_work.manage", "stock.view"],
+      },
+      {
         to: "/challans",
         label: "Challans",
         icon: FileSpreadsheet,
         description: "Prepare delivery, return and custom challans",
         permissions: ["stock.view", "challans.manage"],
+      },
+      {
+        to: "/analysis",
+        label: "Match & Analysis",
+        icon: BarChart3,
+        description: "Sent, received, packed and dispatched balances",
+        // Matching reads every stock workflow, so any business work
+        // permission opens it; the page itself narrows what it shows.
+        permissions: [...WORK_ROLE_PERMISSION_CATALOG],
       },
       {
         to: "/color-recipes",
@@ -83,12 +101,6 @@ export const SECTIONS: NavSection[] = [
         icon: BookOpen,
         description: "Companies, parties, colors, denier and tare details",
         permissions: ["stock.view", "masters.manage"],
-      },
-      {
-        to: "/devices",
-        label: "Connected devices",
-        icon: MonitorSmartphone,
-        description: "Review your signed-in devices",
       },
       {
         to: "/recycle-bin",

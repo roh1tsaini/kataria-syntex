@@ -4,11 +4,9 @@
  * masters). Each stack lives in the `task` search parameter of its route,
  * oldest layer first; the top layer is the page the user sees.
  *
- * The URL is the single source of truth, same model as
- * `work-task-stack.ts`, which stays raw-material specific. Browser/Android
- * Back and Forward walk the open layers naturally; opening a layer pushes a
- * history entry and closing replaces the top one, so a closed layer never
- * traps Back.
+ * The URL is the single source of truth. Browser/Android Back and Forward
+ * walk the open layers naturally; opening a layer pushes a history entry and
+ * closing replaces the top one, so a closed layer never traps Back.
  */
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";

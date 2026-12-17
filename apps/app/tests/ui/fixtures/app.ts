@@ -110,7 +110,8 @@ export function orderFormPage(page: Page) {
 
 /**
  * Opens a fresh order form, picks the party every save needs, and returns the
- * form. A note fills Order details so a caller can watch a draft value survive.
+ * form. A note fills Notes at the bottom of the form so a caller can watch a
+ * draft value survive.
  */
 export async function newOrder(page: Page, note?: string) {
   await page.goto("/orders");
@@ -125,9 +126,6 @@ export async function newOrder(page: Page, note?: string) {
     .click();
   await page.getByRole("option", { name: "150/48", exact: true }).click();
   if (note) {
-    await form
-      .getByRole("button", { name: "Order details", exact: true })
-      .click();
     await form.getByLabel("Notes", { exact: true }).fill(note);
   }
   return form;

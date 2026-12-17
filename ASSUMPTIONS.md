@@ -25,9 +25,9 @@ Keep one short plain-English entry per decision under the right heading, newest 
 
 ## Navigation and screens
 
-- **Decision:** Settings links open the full Connected devices and Recycle bin pages. See [Settings](apps/app/design.md#settings).
-  - **Why:** each page keeps enough room for its list and actions.
-  - **Undo:** put both lists inside Settings.
+- **Decision:** Connected devices lives inside Settings under Access & Safety (`/settings?section=devices`), and the Recycle bin keeps its own page in the sidebar's Manage group. See [Settings](apps/app/design.md#settings).
+  - **Why:** signed-in sessions sit beside the other account and safety controls, while the bin keeps a full work page with room for its list and restore actions.
+  - **Undo:** give Connected devices its own page again and link it from Settings.
 - **Decision:** save the List or Board choice separately for each focused register on the current device; a link can override it for that visit.
   - **Why:** each register opens the way staff last used it.
   - **Undo:** always open the default view unless the link specifies one.
@@ -142,7 +142,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** page titles stop jumping sideways between registers and forms, Orders stays consistent across views, and wide rows open as easily as phone cards.
   - **Undo:** re-center `.page-layout[data-width="form"]` in `apps/app/src/main/ui/components/shell.css`, move `ORD-N` back to the Orders title, or remove row click handling in `apps/app/src/main/ui/components/register-card.tsx`.
 
-- **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a locked weight scan, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, mobile web uses `navigator.vibrate` on a coarse pointer, and desktop stays silent. See [Haptic feedback](apps/app/spec.md#haptic-feedback).
+- **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a locked weight scan, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, and web and desktop fire `navigator.vibrate` on any host that exposes it, whatever the pointer type; hosts without vibration hardware stay silent. See [Haptic feedback](apps/app/spec.md#haptic-feedback).
   - **Why:** short vibration helps staff confirm a scan or save without looking at the screen, while a single switch keeps it quiet wherever it is not wanted.
   - **Undo:** remove the switch and the `triggerHaptic` calls, or narrow the trigger list.
 

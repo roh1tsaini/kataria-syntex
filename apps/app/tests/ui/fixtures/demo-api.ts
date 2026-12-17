@@ -11,9 +11,13 @@ type DemoApi = ReturnType<typeof createDemoApi>;
 export async function serveDemoApi(page: Page, api: DemoApi) {
   await page.route("**/api/**", async (route) => {
     const request = route.request();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...request.headers(),
+    };
     const result = await api.request(request.url(), {
       method: request.method(),
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: request.postData() ?? undefined,
     });
     await route.fulfill({

@@ -108,11 +108,9 @@ async function validateInput(tx: Transaction, input: Input, userId: string) {
     date: input.date,
     dueDate: input.dueDate,
     partyId: input.partyId,
-    orderType: input.orderType,
     deliveryLocationId: input.deliveryLocationId,
     deliveryLocationName,
     deliveryLocationAddress,
-    partyReference: input.partyReference,
     notes: input.notes,
   };
 }
@@ -562,11 +560,9 @@ export async function restoreOrderVersion(
           date: snapshot.date,
           dueDate: snapshot.dueDate,
           partyId: snapshot.partyId,
-          orderType: snapshot.orderType,
           deliveryLocationId: location?.id ?? null,
           deliveryLocationName: snapshot.deliveryLocationName,
           deliveryLocationAddress: snapshot.deliveryLocationAddress,
-          partyReference: snapshot.partyReference,
           notes: snapshot.notes,
           status: deriveOrderStatus(snapshot.lines),
           statusReason: snapshot.statusReason,

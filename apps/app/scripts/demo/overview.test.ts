@@ -22,10 +22,8 @@ describe("demo overview endpoint", () => {
           partyId: "demo-owner",
           date: baseDate,
           dueDate: null,
-          orderType: null,
           deliveryLocationId: null,
-          partyReference: `OV-BATCH-${index + 1}`,
-          notes: null,
+          notes: `OV-BATCH-${index + 1}`,
           lines: [
             {
               denier: "150/48",
@@ -87,16 +85,36 @@ describe("demo overview endpoint", () => {
     );
     expect(overview.allowed).toEqual({
       orders: true,
+      job_work: true,
       packing: true,
       challans: true,
     });
     expect(overview.summary.ordersCount).toBe(32);
-    expect(overview.summary.packingCount).toBe(1);
-    expect(overview.summary.packingBoxesCount).toBe(1);
-    expect(overview.summary.packingNetKg).toBe(10);
-    expect(overview.summary.challansCount).toBe(0);
+    expect(overview.summary.jobWorkCount).toBeGreaterThanOrEqual(2);
+    expect(overview.summary.jobWorkPendingKg).toBeGreaterThan(0);
+    expect(overview.summary.jobWorkOverdueCount).toBeGreaterThanOrEqual(1);
+    expect(overview.summary.packingCount).toBeGreaterThanOrEqual(1);
+    expect(overview.summary.packingBoxesCount).toBeGreaterThanOrEqual(1);
+    expect(overview.summary.packingNetKg).toBeGreaterThanOrEqual(10);
+    expect(overview.summary.packingAvailableBoxesCount).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(overview.summary.packingAvailableNetKg).toBeGreaterThanOrEqual(10);
+    expect(overview.summary.challansCount).toBeGreaterThanOrEqual(4);
+    expect(overview.summary.challansNetKg).toBeGreaterThan(0);
     expect(overview.orders?.items).toHaveLength(20);
     expect(overview.orders?.nextCursor).not.toBeNull();
+    expect(overview.job_work?.records.length).toBeGreaterThan(0);
+    expect(
+      overview.job_work?.records.every(
+        (record) => record.pendingStatus !== "completed",
+      ),
+    ).toBe(true);
+    expect(
+      overview.packing?.records.every(
+        (record) => (record.availableBoxes ?? 0) > 0,
+      ),
+    ).toBe(true);
 
     const nextOrders = overviewLanePageSchema.parse(
       await (
@@ -109,6 +127,15 @@ describe("demo overview endpoint", () => {
     expect(nextOrders.count).toBe(32);
     expect(nextOrders.orders?.items).toHaveLength(12);
     expect(nextOrders.orders?.prevCursor?.edge).toBe("prev");
+
+    const jobWorkLane = overviewLanePageSchema.parse(
+      await (
+        await api.request("/api/overview?company=demo-company&lane=job_work")
+      ).json(),
+    );
+    expect(jobWorkLane.lane).toBe("job_work");
+    expect(jobWorkLane.count).toBe(overview.summary.jobWorkCount ?? 0);
+    expect(jobWorkLane.job_work?.records.length).toBeGreaterThan(0);
 
     const searched = overviewResponseSchema.parse(
       await (

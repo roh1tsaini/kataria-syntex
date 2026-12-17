@@ -296,7 +296,7 @@ export function RowSummaryCard({
         </h3>
         {quantity && (
           <span className="row-summary-quantity">
-            {quantity.value}{" "}
+            {`${quantity.value} `}
             <span className="row-summary-unit">{quantity.unit}</span>
           </span>
         )}

@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -20,9 +21,16 @@ import {
   MasterFields,
   masterIssueMessage,
 } from "@/ui/components/master-fields";
-import { WorkPage } from "@/ui/components/work-page";
+import { CloseButton } from "@/ui/components/icon-button";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { Button } from "@/ui/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -68,8 +76,13 @@ export function MasterFormPage({
   const pending = useRef(false);
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
+  const navigate = useNavigate();
   const [baseline] = useState(draft);
-  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+  const {
+    requestBack: confirmBack,
+    confirmLeave,
+    dialog,
+  } = useDiscardGuard(
     canManage &&
       isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
     onBack,
@@ -79,11 +92,19 @@ export function MasterFormPage({
     if (pending.current) return;
     confirmBack();
   };
+  const openRecipe = (recipeId?: string) => {
+    if (pending.current || !editing) return;
+    const target = recipeId
+      ? `/color-recipes?task=color:${editing.id}:${recipeId}`
+      : `/color-recipes?task=color:${editing.id}`;
+    confirmLeave(() => navigate(target));
+  };
   const formRef = useRef<HTMLFormElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
+  const title = `${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`;
 
   async function submit() {
     if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
@@ -116,7 +137,7 @@ export function MasterFormPage({
         requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       } else {
         setError(friendlyError(cause));
-        // Save sits in the pinned bar, so bring the problem into view.
+        // Save sits in the pinned footer, so bring the problem into view.
         requestAnimationFrame(() =>
           noticeRef.current?.scrollIntoView({
             block: "nearest",
@@ -131,42 +152,72 @@ export function MasterFormPage({
   }
 
   return (
-    <WorkPage
-      id="master-form"
-      width="form"
-      title={`${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`}
-      onBack={requestBack}
-      backDisabled={saving}
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) requestBack();
+      }}
     >
-      {dialog}
-      <div className="master-form-column">
-        <form
-          ref={formRef}
-          id={formId}
-          noValidate
-          className="work-page-form"
-          onSubmit={(event) => {
-            if (event.target !== event.currentTarget) return;
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <fieldset disabled={saving || !canManage} className="work-page-form">
-            {error && (
-              <div ref={noticeRef}>
-                <ScreenNotice tone="error">{error}</ScreenNotice>
-              </div>
-            )}
-            <MasterFields
-              value={draft}
-              onChange={setDraft}
-              errors={errors}
-              recordId={editing?.id}
-            />
-          </fieldset>
-        </form>
-        {canManage && (
-          <div className="work-page-actions">
+      <DialogContent
+        presentation="form"
+        className="master-dialog"
+        showCloseButton={false}
+        data-work-page="master-form"
+        aria-describedby={undefined}
+      >
+        {dialog}
+        <div className="master-dialog-header">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogClose
+            render={
+              <CloseButton className="master-dialog-close" disabled={saving} />
+            }
+          />
+        </div>
+        <div className="master-dialog-body">
+          <form
+            ref={formRef}
+            id={formId}
+            noValidate
+            className="work-page-form"
+            onSubmit={(event) => {
+              if (event.target !== event.currentTarget) return;
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <fieldset
+              disabled={saving || !canManage}
+              className="work-page-form"
+            >
+              {error && (
+                <div ref={noticeRef}>
+                  <ScreenNotice tone="error">{error}</ScreenNotice>
+                </div>
+              )}
+              <MasterFields
+                value={
+                  editing?.kind === "color" && draft.kind === "color"
+                    ? { ...draft, recipes: editing.recipes }
+                    : draft
+                }
+                onChange={setDraft}
+                errors={errors}
+                recordId={editing?.id}
+                onOpenRecipe={openRecipe}
+              />
+            </fieldset>
+          </form>
+        </div>
+        <div className="master-dialog-footer">
+          <DialogClose
+            render={
+              <Button variant="outline" disabled={saving}>
+                {canManage ? "Cancel" : "Close"}
+              </Button>
+            }
+          />
+          {canManage && (
             <LoadingButton
               type="submit"
               form={formId}
@@ -175,9 +226,9 @@ export function MasterFormPage({
             >
               {editing ? "Save changes" : `Add ${label}`}
             </LoadingButton>
-          </div>
-        )}
-      </div>
-    </WorkPage>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

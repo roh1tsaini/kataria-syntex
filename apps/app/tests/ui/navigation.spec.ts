@@ -309,6 +309,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     for (const [name, path] of [
       ["Masters", "/masters"],
       ["Packing", "/packing"],
+      ["Job work", "/job-work"],
+      ["Match & Analysis", "/analysis"],
       ["Home", "/"],
       ["Orders", "/orders"],
     ]) {
@@ -391,6 +393,57 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     }
   });
 }
+
+/** Every Workspace row, in navigation order, with the route it opens. */
+const WORKSPACE_NAV = [
+  ["Home", "/"],
+  ["Orders", "/orders"],
+  ["Packing", "/packing"],
+  ["Job work", "/job-work"],
+  ["Challans", "/challans"],
+  ["Match & Analysis", "/analysis"],
+  ["Color recipes", "/color-recipes"],
+] as const;
+
+/** Asserts one navigation surface lists the whole Workspace group. */
+async function expectWorkspaceNav(scope: Locator) {
+  for (const [name, path] of WORKSPACE_NAV) {
+    const link = scope.getByRole("link", { name, exact: true });
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute("href", path);
+  }
+}
+
+test("Workspace navigation lists every work area in the wide sidebar, collapsed rail and phone drawer", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) {
+    const drawer = page.getByRole("dialog", { name: "Main navigation" });
+    await page.getByRole("button", menuName).filter({ visible: true }).click();
+    await expect(drawer).toBeVisible();
+    await expectWorkspaceNav(drawer);
+    return;
+  }
+  const sidebar = page.locator(".shell-sidebar");
+  await expectWorkspaceNav(sidebar);
+  // The collapsed rail hides the words but keeps every row reachable under
+  // its label, so the same list is read there too.
+  await page
+    .getByRole("button", { name: "Close sidebar", exact: true })
+    .click();
+  await expect(page.locator(".app-shell-root")).toHaveAttribute(
+    "data-sidebar",
+    "closed",
+  );
+  await expectWorkspaceNav(sidebar);
+  await expect(
+    sidebar.getByRole("link", { name: "Job work", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sidebar.getByRole("link", { name: "Match & Analysis", exact: true }),
+  ).toBeVisible();
+});
 
 test("page navigation runs a sequenced fade without overlapping text", async ({
   page,
@@ -2069,7 +2122,8 @@ test("the Settings shortcut card lists the shortcuts the shell answers and stays
   page,
   isMobile,
 }) => {
-  await page.goto("/settings?section=appearance");
+  // The shortcut card moved with Haptic feedback into the Controls section.
+  await page.goto("/settings?section=controls");
   const card = page.locator(".appearance-shortcuts");
   // A phone has no keyboard, so the card is hidden there.
   if (isMobile) {
@@ -2249,6 +2303,13 @@ for (const viewport of [
       expect(calculator.height).toBeCloseTo(closed.height, 0);
       expect(calculator.right).toBeCloseTo(viewport.width - PHONE_GUTTER, 0);
 
+      // The bottom-left Search circle's resting box, measured before the
+      // drawer opens and dims it, so the drawer footer's Settings circle can
+      // be compared against its exact pixels.
+      const searchClosed = await floatBox(
+        page.locator(".mobile-search-circle"),
+      );
+
       await menu.click();
       const drawer = page.getByRole("dialog", { name: "Main navigation" });
       await expect(drawer).toBeVisible();
@@ -2344,6 +2405,42 @@ for (const viewport of [
         .getByRole("link", { name: "Settings", exact: true });
       await settings.scrollIntoViewIfNeeded();
       await expect(settings).toBeInViewport();
+
+      // The drawer footer's Settings link is a circular icon button, not a
+      // full-width row: the same 44px box as the Menu and Search circles,
+      // with a full-round radius and only the Settings glyph inside.
+      const settingsBox = await floatBox(settings);
+      expect(settingsBox.width).toBeCloseTo(FLOATING_CONTROL, 0);
+      expect(settingsBox.height).toBeCloseTo(FLOATING_CONTROL, 0);
+      const settingsRadius = await settings.evaluate((element) =>
+        parseFloat(getComputedStyle(element).borderTopLeftRadius),
+      );
+      expect(settingsRadius).toBeGreaterThanOrEqual(settingsBox.height / 2);
+      await expect(settings.locator("span")).toHaveCount(0);
+
+      // Scroll the drawer body to its very bottom so the footer's
+      // `margin-top: auto` and `padding-block-end` place the circle on its
+      // final resting pixels against the drawer's bottom edge.
+      const body = drawer.locator(".shell-drawer-scroll");
+      await body.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      const settingsAtBottom = await floatBox(settings);
+
+      // Horizontal: the Settings circle shares the Menu circle's and the
+      // Search circle's left rail at
+      // `max(var(--gutter), var(--safe-area-inset-left))` (18px).
+      expect(Math.abs(settingsAtBottom.x - closed.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(settingsAtBottom.x - searchClosed.x)).toBeLessThanOrEqual(
+        1,
+      );
+
+      // Bottom: the Settings circle's bottom edge lands on the Search
+      // circle's exact bottom baseline at
+      // `calc(var(--space-group) + var(--safe-area-inset-bottom))` (20px).
+      expect(
+        Math.abs(settingsAtBottom.bottom - searchClosed.bottom),
+      ).toBeLessThanOrEqual(1);
     });
 
     test("the bottom floating controls never drift while the drawer slides", async ({

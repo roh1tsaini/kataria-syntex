@@ -10,6 +10,7 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
@@ -21,11 +22,15 @@ import type { StockOperationReference } from "@kataria-syntex/shared/stock-opera
 import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
+  JOB_WORK_SERIES,
   operationPermissions,
+  roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   challanRecordSchema,
   challanSeriesSchema,
+  jobWorkReceiveRecordSchema,
+  jobWorkSendRecordSchema,
   operationRequestResultSchema,
   packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
@@ -33,6 +38,10 @@ import type {
   ChallanRecord,
   ChallanSave,
   ChallanSeriesSettingsSave,
+  JobWorkReceiveRecord,
+  JobWorkReceiveSave,
+  JobWorkSendRecord,
+  JobWorkSendSave,
   OperationRecords,
   PackingRecord,
   PackingSave,
@@ -41,8 +50,11 @@ import type {
   ChallanRegisterCriteria,
   ChallanSeriesSetting,
   ChallanType,
+  JobWorkReceiveRegisterCriteria,
+  JobWorkSendRegisterCriteria,
   OperationCursor,
   OperationKind,
+  OperationSummary,
   PackingRegisterCriteria,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { businessTransaction } from "../auth/permissions";
@@ -54,6 +66,7 @@ import {
   operationRecords,
   operationSequences,
   operationSeriesSettings,
+  packingBoxLinks,
   parties,
   sharedDocumentLinks,
 } from "../db/schema";
@@ -71,31 +84,74 @@ import {
   registerOrder,
   registerWords,
 } from "../lib/register-read";
-import { executeStockOperation } from "../lib/stock-operation";
+import { executeStockOperation, OperationError } from "../lib/stock-operation";
+import {
+  assertPackingFitsReceive,
+  assertSendEditSafe,
+  assertSendLinksClear,
+  closeSends,
+  hydrateJobWorkReceives,
+  hydrateJobWorkSends,
+  validateJobWorker,
+  validateOrderReference,
+  validateSendLinks,
+} from "./job-work";
 import { tagPartiesByUse, tagPartyByUse } from "./masters";
-import { applyOperationStock, lockedPackingBoxes } from "./operation-stock";
+import {
+  applyOperationStock,
+  lockedBatchIds,
+  lockedPackingBoxes,
+  packingAvailability,
+  packingBoxStatuses,
+} from "./operation-stock";
+import type { PackingRecordWithStatus } from "./operation-stock";
 import {
   buildChallanRecord,
+  buildJobWorkReceiveRecord,
+  buildJobWorkSendRecord,
   buildPackingRecord,
   RegisterError,
   restoreOperationSnapshot,
 } from "./operation-register-rules";
+import type { OperationRecord } from "./operation-register-rules";
 
 const BOX_SEQUENCE_SCOPE = "packing";
 
 type Row = typeof operationRecords.$inferSelect;
-type OperationRecord = PackingRecord | ChallanRecord;
+
+const recordSchemas = {
+  packing: packingRecordSchema,
+  challan: challanRecordSchema,
+  job_work_send: jobWorkSendRecordSchema,
+  job_work_receive: jobWorkReceiveRecordSchema,
+} as const;
 
 function decode<K extends OperationKind>(
   kind: K,
   row: Pick<Row, "data">,
 ): OperationRecords[K];
 function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
-  const schema = kind === "packing" ? packingRecordSchema : challanRecordSchema;
-  return schema.parse(JSON.parse(row.data));
+  const schema = recordSchemas[kind];
+  try {
+    return schema.parse(JSON.parse(row.data)) as OperationRecord;
+  } catch {
+    // Stored record JSON is written only from validated records, so a row
+    // that no longer parses is corruption, not a client error.
+    throw new OperationError("operation_corrupt", 500);
+  }
 }
 
 export const decodeOperationRecord = decode;
+
+/** A stored receive read for a Packing link; corrupt JSON reads as absent. */
+function parseStoredReceive(data: string): JobWorkReceiveRecord | null {
+  try {
+    const parsed = jobWorkReceiveRecordSchema.safeParse(JSON.parse(data));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 export function operationSearchWord(kind: OperationKind, word: string) {
   if (kind === "packing") {
@@ -111,25 +167,57 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`cast(json_extract(${operationRecords.data}, '$.boxes[*].boxNo') as char)`,
     );
   }
+  if (kind === "challan") {
+    return containsWord(
+      word,
+      operationRecords.date,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.consigneeName'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.consigneeAddress'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.through'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.ppRrMrNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.lrNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.vehicleNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.driver'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.ewayBillNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.broker'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.buyersOrderNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.invoiceNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].denier') as char)`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].colorLabel') as char)`,
+    );
+  }
+  if (kind === "job_work_send") {
+    return containsWord(
+      word,
+      operationRecords.date,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.vehicleNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].denier') as char)`,
+      sql`cast(json_extract(${operationRecords.data}, '$.rows[*].colorLabel') as char)`,
+    );
+  }
   return containsWord(
     word,
     operationRecords.date,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.consigneeName'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.consigneeAddress'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.through'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.ppRrMrNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.lrNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.vehicleNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.driver'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.ewayBillNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.broker'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.buyersOrderNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.invoiceNo'))`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.workerChallanNo'))`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
@@ -138,12 +226,59 @@ export function operationSearchWord(kind: OperationKind, word: string) {
   );
 }
 
+/**
+ * Sends that still count as pending: not closed by hand and not finished by
+ * the shared receive-credit math. The register filters on these ids so the
+ * page, its summary and its cursor all read the same set.
+ */
+async function pendingJobWorkSendIds(
+  db: Database,
+  criteria: JobWorkSendRegisterCriteria,
+): Promise<string[]> {
+  const words = registerWords(criteria.q);
+  const rows = await db
+    .select({ id: operationRecords.id, data: operationRecords.data })
+    .from(operationRecords)
+    .where(
+      and(
+        eq(operationRecords.kind, "job_work_send"),
+        eq(operationRecords.companyId, criteria.company),
+        isNull(operationRecords.deletedAt),
+        criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
+        criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
+        criteria.jobWorker
+          ? eq(
+              sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerId'))`,
+              criteria.jobWorker,
+            )
+          : undefined,
+        ...words.map((word) => operationSearchWord("job_work_send", word)),
+      ),
+    );
+  const sends = rows.flatMap((row) => {
+    try {
+      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
+      return parsed.success ? [parsed.data] : [];
+    } catch {
+      return [];
+    }
+  });
+  const hydrated = await hydrateJobWorkSends(db, sends);
+  return hydrated
+    .filter(
+      (send) => !send.closedManually && send.pendingStatus !== "completed",
+    )
+    .map((send) => send.id);
+}
+
 export async function listOperationRecords<K extends OperationKind>(
   db: Database,
   kind: K,
-  criteria: K extends "packing"
-    ? PackingRegisterCriteria
-    : ChallanRegisterCriteria,
+  criteria:
+    | PackingRegisterCriteria
+    | ChallanRegisterCriteria
+    | JobWorkSendRegisterCriteria
+    | JobWorkReceiveRegisterCriteria,
   scope: string,
   cursor?: OperationCursor,
 ) {
@@ -156,6 +291,17 @@ export async function listOperationRecords<K extends OperationKind>(
     kind === "packing" ? (criteria as PackingRegisterCriteria) : null;
   const challanCriteria =
     kind === "challan" ? (criteria as ChallanRegisterCriteria) : null;
+  const jobWorkerCriteria =
+    kind === "job_work_send"
+      ? (criteria as JobWorkSendRegisterCriteria)
+      : kind === "job_work_receive"
+        ? (criteria as JobWorkReceiveRegisterCriteria)
+        : null;
+  const pendingIds =
+    kind === "job_work_send" &&
+    (criteria as JobWorkSendRegisterCriteria).pendingOnly
+      ? await pendingJobWorkSendIds(db, criteria as JobWorkSendRegisterCriteria)
+      : undefined;
   const matching = and(
     base,
     criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
@@ -165,6 +311,12 @@ export async function listOperationRecords<K extends OperationKind>(
       : undefined,
     challanCriteria?.challanType
       ? sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) = ${challanCriteria.challanType}`
+      : undefined,
+    jobWorkerCriteria?.jobWorker
+      ? sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerId')) = ${jobWorkerCriteria.jobWorker}`
+      : undefined,
+    pendingIds !== undefined
+      ? inArray(operationRecords.id, pendingIds)
       : undefined,
     ...registerWords(criteria.q).map((word) => operationSearchWord(kind, word)),
   );
@@ -184,7 +336,19 @@ export async function listOperationRecords<K extends OperationKind>(
             ? sql<
                 string | null
               >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.partyName'))), '')`
-            : operationRecords.date;
+            : criteria.sort === "sendNo"
+              ? sql<
+                  string | null
+                >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))), '')`
+              : criteria.sort === "receiveNo"
+                ? sql<
+                    string | null
+                  >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))), '')`
+                : criteria.sort === "jobWorkerName"
+                  ? sql<
+                      string | null
+                    >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))), '')`
+                  : operationRecords.date;
   const nullable = criteria.sort !== "date" && criteria.sort !== "netKg";
   const sameDateTie = sql`${operationRecords.id} < ${cursor?.id ?? ""}`;
   const otherDateTie = or(
@@ -241,32 +405,111 @@ export async function listOperationRecords<K extends OperationKind>(
           })
           .from(operationRecords)
           .where(matching)
-      : db
-          .select({
-            count: count(),
-            totalRows:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            totalNetKg:
-              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
-                Number,
-              ),
-          })
-          .from(operationRecords)
-          .where(matching),
+      : kind === "challan"
+        ? db
+            .select({
+              count: count(),
+              totalRows:
+                sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
+                  Number,
+                ),
+              totalNetKg:
+                sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
+                  Number,
+                ),
+            })
+            .from(operationRecords)
+            .where(matching)
+        : kind === "job_work_send"
+          ? db
+              .select({
+                count: count(),
+                totalRows:
+                  sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
+                    Number,
+                  ),
+                totalNetKg:
+                  sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
+                    Number,
+                  ),
+              })
+              .from(operationRecords)
+              .where(matching)
+          : db
+              .select({
+                count: count(),
+                totalRows:
+                  sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
+                    Number,
+                  ),
+                totalNetKg:
+                  sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
+                    Number,
+                  ),
+                totalGoodKg:
+                  sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalGoodKg'), 0) as double)), 0), 3)`.mapWith(
+                    Number,
+                  ),
+                totalRejectKg:
+                  sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRejectKg'), 0) as double)), 0), 3)`.mapWith(
+                    Number,
+                  ),
+              })
+              .from(operationRecords)
+              .where(matching),
   ]);
 
   const page = rows.slice(0, REGISTER_BATCH);
   const last = page.at(-1);
-  const summary =
-    totals[0] && matched[0]
-      ? { total: totals[0].total, ...matched[0] }
-      : kind === "packing"
+  let summary: OperationSummary[K];
+  if (totals[0] && matched[0]) {
+    summary = (
+      kind === "job_work_send"
+        ? {
+            total: totals[0].total,
+            ...matched[0],
+            pendingKg: await pendingSendKg(db, matching),
+          }
+        : { total: totals[0].total, ...matched[0] }
+    ) as OperationSummary[K];
+  } else {
+    summary = (
+      kind === "packing"
         ? { total: 0, count: 0, totalBoxes: 0, rejectBoxes: 0, totalNetKg: 0 }
-        : { total: 0, count: 0, totalRows: 0, totalNetKg: 0 };
+        : kind === "challan"
+          ? { total: 0, count: 0, totalRows: 0, totalNetKg: 0 }
+          : kind === "job_work_send"
+            ? {
+                total: 0,
+                count: 0,
+                totalRows: 0,
+                totalNetKg: 0,
+                pendingKg: 0,
+              }
+            : {
+                total: 0,
+                count: 0,
+                totalRows: 0,
+                totalNetKg: 0,
+                totalGoodKg: 0,
+                totalRejectKg: 0,
+              }
+    ) as OperationSummary[K];
+  }
+
+  let records: OperationRecord[] = page.map((item) => decode(kind, item.row));
+  if (records.length && kind === "packing") {
+    records = await withPackingStatus(db, records as PackingRecord[]);
+  } else if (records.length && kind === "job_work_send") {
+    records = await hydrateJobWorkSends(db, records as JobWorkSendRecord[]);
+  } else if (records.length && kind === "job_work_receive") {
+    records = await hydrateJobWorkReceives(
+      db,
+      records as JobWorkReceiveRecord[],
+    );
+  }
   return {
-    records: page.map((item) => decode(kind, item.row)),
+    records: records as OperationRecords[K][],
     summary,
     next:
       last && rows.length > REGISTER_BATCH
@@ -278,6 +521,41 @@ export async function listOperationRecords<K extends OperationKind>(
           }
         : null,
   };
+}
+
+/** Pending good kilograms across every matching send, from live receives. */
+async function pendingSendKg(
+  db: Database,
+  matching: SQL | undefined,
+): Promise<number> {
+  const rows = await db
+    .select({ data: operationRecords.data })
+    .from(operationRecords)
+    .where(and(matching, eq(operationRecords.kind, "job_work_send")));
+  const sends = rows.flatMap((row) => {
+    try {
+      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
+      return parsed.success ? [parsed.data] : [];
+    } catch {
+      return [];
+    }
+  });
+  const hydrated = await hydrateJobWorkSends(db, sends);
+  return roundKg3(
+    hydrated.reduce(
+      (total, send) =>
+        send.pendingStatus === "completed"
+          ? total
+          : total +
+            Math.max(
+              0,
+              send.totalNetKg -
+                (send.receivedGoodKg ?? 0) -
+                (send.receivedRejectKg ?? 0),
+            ),
+      0,
+    ),
+  );
 }
 
 async function getOperationRecord<K extends OperationKind>(
@@ -302,18 +580,64 @@ async function getOperationRecord<K extends OperationKind>(
   return decode(kind, row);
 }
 
+/**
+ * Attaches each carton's pool status and the available totals to packing
+ * records. Register rows and the detail page share it, so a box badge names
+ * and links the same document in both.
+ */
+async function withPackingStatus(
+  db: Db,
+  records: PackingRecord[],
+): Promise<OperationRecord[]> {
+  const statuses = await packingBoxStatuses(db, records);
+  return records.map((packing) => {
+    const boxes = statuses.get(packing.id);
+    const withStatus: PackingRecordWithStatus = {
+      ...packing,
+      boxStatuses: packing.boxes.map(
+        (box) =>
+          boxes?.get(box.batchId) ?? {
+            status: box.isReject ? "reject" : "available",
+            refId: null,
+            refNo: null,
+            refKind: null,
+          },
+      ),
+    };
+    return { ...withStatus, ...packingAvailability(withStatus) };
+  });
+}
+
 export async function getOperationRecordDetail<K extends OperationKind>(
   db: Database,
   kind: K,
   company: string,
   id: string,
 ) {
-  const record = await getOperationRecord(db, kind, company, id);
-  const lockedBoxIds =
-    kind === "packing"
-      ? await lockedPackingBoxes(db, record as PackingRecord)
-      : undefined;
-  return { record, ...(lockedBoxIds !== undefined ? { lockedBoxIds } : {}) };
+  let record: OperationRecord = await getOperationRecord(db, kind, company, id);
+  let lockedBoxIds: string[] | undefined;
+  if (kind === "packing") {
+    const packing = record as PackingRecord;
+    lockedBoxIds = await lockedPackingBoxes(db, packing);
+    // The detail page shows the same box badges as the register, so a deep
+    // link to one record hydrates the pool status itself.
+    record = (await withPackingStatus(db, [packing]))[0] ?? packing;
+  } else if (kind === "job_work_receive") {
+    const receive = record as JobWorkReceiveRecord;
+    lockedBoxIds = await lockedBatchIds(
+      db,
+      receive.rows.flatMap((row) => (row.batchId ? [row.batchId] : [])),
+    );
+    record = (await hydrateJobWorkReceives(db, [receive]))[0] ?? receive;
+  } else if (kind === "job_work_send") {
+    record =
+      (await hydrateJobWorkSends(db, [record as JobWorkSendRecord]))[0] ??
+      record;
+  }
+  return {
+    record: record as OperationRecords[K],
+    ...(lockedBoxIds !== undefined ? { lockedBoxIds } : {}),
+  };
 }
 
 export async function operationHistory(
@@ -323,19 +647,31 @@ export async function operationHistory(
   id: string,
 ) {
   await getOperationRecord(db, kind, company, id);
-  return (await listVersions(db, kind, id)).map((row) => ({
-    version: row.version,
-    kind: row.kind,
-    at: row.at,
-    byName: row.byName ?? "System",
-    before:
-      row.beforeData === null
-        ? undefined
-        : row.beforeData === "null"
-          ? null
-          : (JSON.parse(row.beforeData) as unknown),
-    data: JSON.parse(row.data) as unknown,
-  }));
+  return (await listVersions(db, kind, id)).map((row) => {
+    let before: unknown;
+    let data: unknown;
+    try {
+      before =
+        row.beforeData === null
+          ? undefined
+          : row.beforeData === "null"
+            ? null
+            : JSON.parse(row.beforeData);
+      data = JSON.parse(row.data);
+    } catch {
+      // History rows are written from validated records; unreadable JSON
+      // means corruption, not a client error.
+      throw new OperationError("operation_corrupt", 500);
+    }
+    return {
+      version: row.version,
+      kind: row.kind,
+      at: row.at,
+      byName: row.byName ?? "System",
+      before,
+      data,
+    };
+  });
 }
 
 function todayIstIso(): string {
@@ -348,14 +684,45 @@ function financialYearDateBounds(iso: string): { first: string; last: string } {
   return { first: `${start}-04-01`, last: `${start + 1}-03-31` };
 }
 
+type StoredSeriesNumber = {
+  series: string;
+  number: number;
+  financialYear: string;
+  date: string;
+};
+
 /**
- * Reads one stored challan for number recovery. A corrupt legacy row is
- * skipped instead of failing every later save or series read.
+ * Reads one stored document's series and running number for recovery. A
+ * corrupt legacy row is skipped instead of failing every later save or read.
  */
-function readStoredChallan(data: string): ChallanRecord | null {
+function readStoredSeriesNumber(data: string): StoredSeriesNumber | null {
   try {
-    const parsed = challanRecordSchema.safeParse(JSON.parse(data));
-    return parsed.success ? parsed.data : null;
+    const value = JSON.parse(data) as Record<string, unknown>;
+    const challanNo =
+      typeof value.challanNo === "string" ? value.challanNo : "";
+    const sendNo = typeof value.sendNo === "string" ? value.sendNo : "";
+    const receiveNo =
+      typeof value.receiveNo === "string" ? value.receiveNo : "";
+    const series =
+      typeof value.seriesCode === "string" && value.seriesCode
+        ? value.seriesCode
+        : sendNo
+          ? JOB_WORK_SERIES.send
+          : receiveNo
+            ? JOB_WORK_SERIES.receive
+            : "";
+    const documentNo = challanNo || sendNo || receiveNo;
+    const prefix = `${series}-`;
+    if (!series || !documentNo.startsWith(prefix)) return null;
+    const number = Number(documentNo.slice(prefix.length));
+    if (!Number.isSafeInteger(number) || number <= 0) return null;
+    return {
+      series,
+      number,
+      financialYear:
+        typeof value.financialYear === "string" ? value.financialYear : "",
+      date: typeof value.date === "string" ? value.date : "",
+    };
   } catch {
     return null;
   }
@@ -424,23 +791,57 @@ async function nextSequenceForSeries(
     .from(operationRecords)
     .where(
       and(
-        eq(operationRecords.kind, "challan"),
+        series === JOB_WORK_SERIES.send
+          ? eq(operationRecords.kind, "job_work_send")
+          : series === JOB_WORK_SERIES.receive
+            ? eq(operationRecords.kind, "job_work_receive")
+            : eq(operationRecords.kind, "challan"),
         eq(operationRecords.companyId, company),
         resetOnFinancialYear ? yearCondition : undefined,
-        sql`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode')) = ${series}`,
+        series === JOB_WORK_SERIES.send || series === JOB_WORK_SERIES.receive
+          ? undefined
+          : sql`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode')) = ${series}`,
       ),
     );
   const existing = await (lock ? issued.for("update") : issued);
   let maxSeq = 0;
-  const prefix = `${series}-`;
   for (const item of existing) {
-    const parsed = readStoredChallan(item.data);
-    if (!parsed) continue;
-    if (parsed.seriesCode !== series || !parsed.challanNo.startsWith(prefix)) {
-      continue;
-    }
-    const n = Number(parsed.challanNo.slice(prefix.length));
-    if (Number.isSafeInteger(n) && n > maxSeq) maxSeq = n;
+    const parsed = readStoredSeriesNumber(item.data);
+    if (!parsed || parsed.series !== series) continue;
+    if (parsed.number > maxSeq) maxSeq = parsed.number;
+  }
+  return maxSeq + 1;
+}
+
+/**
+ * BOX numbers draw on one counter, but legacy cartons may exist without a
+ * counter row. Like nextSequenceForSeries, a missing row seeds from the
+ * highest BOX-<n> already linked instead of restarting at 1, so a live box
+ * number is never reissued.
+ */
+async function nextBoxSequence(tx: Transaction, lock = false): Promise<number> {
+  const counter = tx
+    .select({ next: operationSequences.nextNumber })
+    .from(operationSequences)
+    .where(
+      and(
+        eq(operationSequences.scope, BOX_SEQUENCE_SCOPE),
+        eq(operationSequences.series, "BOX"),
+        eq(operationSequences.financialYear, ""),
+      ),
+    )
+    .limit(1);
+  const [row] = await (lock ? counter.for("update") : counter);
+  if (row) return row.next;
+  const issued = tx
+    .select({ boxNo: packingBoxLinks.boxNo })
+    .from(packingBoxLinks);
+  const existing = await (lock ? issued.for("update") : issued);
+  let maxSeq = 0;
+  for (const item of existing) {
+    const match = /^BOX-(\d+)$/.exec(item.boxNo);
+    const number = match ? Number(match[1]) : 0;
+    if (Number.isSafeInteger(number) && number > maxSeq) maxSeq = number;
   }
   return maxSeq + 1;
 }
@@ -451,6 +852,18 @@ export async function nextOperationNumber(
   series: string,
   date = todayIstIso(),
 ) {
+  const reset = await seriesResetEnabled(db, company, series);
+  const next = await nextSequenceForSeries(db, company, series, reset, date);
+  return `${series}-${next}`;
+}
+
+/** Preview the next Job Work Send number (`JW1-<n>`) for a date. */
+export async function previewNextJobWorkSendNumber(
+  db: Db,
+  company: string,
+  date = todayIstIso(),
+) {
+  const series = JOB_WORK_SERIES.send;
   const reset = await seriesResetEnabled(db, company, series);
   const next = await nextSequenceForSeries(db, company, series, reset, date);
   return `${series}-${next}`;
@@ -509,6 +922,11 @@ export async function listChallanSeriesSettings(
       CHALLAN_SERIES.custom,
       { challanType: "custom", label: CHALLAN_SERIES_LABELS.custom },
     ],
+    [JOB_WORK_SERIES.send, { challanType: "custom", label: "Job work send" }],
+    [
+      JOB_WORK_SERIES.receive,
+      { challanType: "custom", label: "Job work receive" },
+    ],
   ]);
 
   for (const row of issuedSeriesRows) {
@@ -538,7 +956,6 @@ export async function listChallanSeriesSettings(
   }
   for (const row of sequenceRows) {
     if (
-      row.series !== "JW1" &&
       row.series !== "BOX" &&
       !meta.has(row.series) &&
       challanSeriesSchema.safeParse(row.series).success
@@ -563,7 +980,29 @@ export async function listChallanSeriesSettings(
     (series) => nextBySeries.get(series) === undefined,
   );
   const maxIssued = new Map<string, number>();
-  if (scannedSeries.length) {
+  const readIssued = (rows: { data: string }[]) => {
+    for (const item of rows) {
+      const parsed = readStoredSeriesNumber(item.data);
+      if (!parsed || !scannedSeries.includes(parsed.series)) continue;
+      if (
+        (resets.get(parsed.series) ?? false) &&
+        (parsed.financialYear || financialYearLabel(parsed.date)) !==
+          financialYear
+      )
+        continue;
+      if (parsed.number > (maxIssued.get(parsed.series) ?? 0))
+        maxIssued.set(parsed.series, parsed.number);
+    }
+  };
+  const scannedChallans = scannedSeries.filter(
+    (series) =>
+      series !== JOB_WORK_SERIES.send && series !== JOB_WORK_SERIES.receive,
+  );
+  const scannedJobWork = scannedSeries.filter(
+    (series) =>
+      series === JOB_WORK_SERIES.send || series === JOB_WORK_SERIES.receive,
+  );
+  if (scannedChallans.length) {
     const issued = await db
       .select({ data: operationRecords.data })
       .from(operationRecords)
@@ -571,27 +1010,29 @@ export async function listChallanSeriesSettings(
         and(
           eq(operationRecords.kind, "challan"),
           eq(operationRecords.companyId, company),
-          inArray(seriesCodeExpr, scannedSeries),
+          inArray(seriesCodeExpr, scannedChallans),
         ),
       );
-    for (const item of issued) {
-      const parsed = readStoredChallan(item.data);
-      if (!parsed || !scannedSeries.includes(parsed.seriesCode)) continue;
-      if (
-        (resets.get(parsed.seriesCode) ?? false) &&
-        (parsed.financialYear || financialYearLabel(parsed.date)) !==
-          financialYear
-      )
-        continue;
-      const prefix = `${parsed.seriesCode}-`;
-      if (!parsed.challanNo.startsWith(prefix)) continue;
-      const number = Number(parsed.challanNo.slice(prefix.length));
-      if (
-        Number.isSafeInteger(number) &&
-        number > (maxIssued.get(parsed.seriesCode) ?? 0)
-      )
-        maxIssued.set(parsed.seriesCode, number);
-    }
+    readIssued(issued);
+  }
+  if (scannedJobWork.length) {
+    const issued = await db
+      .select({ data: operationRecords.data })
+      .from(operationRecords)
+      .where(
+        and(
+          inArray(
+            operationRecords.kind,
+            scannedJobWork.map((series) =>
+              series === JOB_WORK_SERIES.send
+                ? "job_work_send"
+                : "job_work_receive",
+            ),
+          ),
+          eq(operationRecords.companyId, company),
+        ),
+      );
+    readIssued(issued);
   }
   const results: ChallanSeriesSetting[] = [];
   for (const [series, info] of meta) {
@@ -846,7 +1287,9 @@ async function validateChallanReferences(
 
 type Save =
   | { kind: "packing"; input: PackingSave }
-  | { kind: "challan"; input: ChallanSave };
+  | { kind: "challan"; input: ChallanSave }
+  | { kind: "job_work_send"; input: JobWorkSendSave }
+  | { kind: "job_work_receive"; input: JobWorkReceiveSave };
 
 async function lockOperationCompany(tx: Transaction, company: string) {
   const [knownCompany] = await tx
@@ -856,6 +1299,31 @@ async function lockOperationCompany(tx: Transaction, company: string) {
     .limit(1)
     .for("update");
   if (!knownCompany) throw new RegisterError("not_found", 404);
+}
+
+/**
+ * Restoring job work can collide with a box or send taken meanwhile. That is a
+ * job-work conflict, not a generic stock shortage.
+ */
+async function applyRestoredOperationStock(
+  tx: Transaction,
+  kind: OperationKind,
+  before: OperationRecord | null,
+  after: OperationRecord | null,
+  now: string,
+) {
+  try {
+    await applyOperationStock(tx, before, after, now);
+  } catch (error) {
+    if (
+      (kind === "job_work_send" || kind === "job_work_receive") &&
+      error instanceof RegisterError &&
+      error.code === "operation_stock_unavailable"
+    ) {
+      throw new RegisterError("operation_job_work_unavailable");
+    }
+    throw error;
+  }
 }
 
 export function saveOperationRecord(
@@ -898,20 +1366,79 @@ export function saveOperationRecord(
             auth.userId,
             true,
           );
-          record = await buildPackingRecord(
+          const orderNo = save.input.fields.orderId
+            ? await validateOrderReference(
+                tx,
+                company,
+                save.input.fields.orderId,
+              )
+            : "";
+          let sourceReceiveNo = "";
+          let sourceReceive: JobWorkReceiveRecord | null = null;
+          if (save.input.fields.sourceReceiveId) {
+            const [receiveRow] = await tx
+              .select({ data: operationRecords.data })
+              .from(operationRecords)
+              .where(
+                and(
+                  eq(operationRecords.id, save.input.fields.sourceReceiveId),
+                  eq(operationRecords.kind, "job_work_receive"),
+                  eq(operationRecords.companyId, company),
+                  isNull(operationRecords.deletedAt),
+                ),
+              )
+              .limit(1)
+              .for("update");
+            // A corrupt stored receive reads as a bad reference, never as a
+            // raw JSON crash.
+            const receive = receiveRow
+              ? parseStoredReceive(receiveRow.data)
+              : null;
+            if (!receive) {
+              throw new RegisterError("invalid_request", 400);
+            }
+            if (receive.alreadyPacked) {
+              // Already-packed cartons go straight to a Sales Challan, never
+              // back through Packing, or their boxes would count twice.
+              throw new RegisterError("invalid_request", 400);
+            }
+            sourceReceive = receive;
+            sourceReceiveNo = receive.receiveNo;
+          }
+          const packed = await buildPackingRecord(
             {
               ...save.input,
               fields: {
                 ...save.input.fields,
                 customerName,
+                orderNo,
+                sourceReceiveNo,
               },
             },
             previous && "boxes" in previous ? previous : null,
             recordId,
             now,
-            (boxCount) => allocate(tx, BOX_SEQUENCE_SCOPE, "BOX", boxCount),
+            async (boxCount) =>
+              allocate(
+                tx,
+                BOX_SEQUENCE_SCOPE,
+                "BOX",
+                boxCount,
+                "",
+                await nextBoxSequence(tx, true),
+              ),
           );
-        } else {
+          record = packed;
+          if (sourceReceive) {
+            await assertPackingFitsReceive(
+              tx,
+              company,
+              sourceReceive,
+              packed,
+              id,
+            );
+          }
+        } else if (save.kind === "challan") {
           const old = previous && "challanNo" in previous ? previous : null;
           const fields = save.input.fields;
           const resolved = await validateChallanReferences(
@@ -920,6 +1447,9 @@ export function saveOperationRecord(
             auth.userId,
             true,
           );
+          const orderNo = fields.orderId
+            ? await validateOrderReference(tx, company, fields.orderId)
+            : "";
           let number = old?.challanNo;
           if (!number) {
             const reset = await seriesResetEnabled(
@@ -961,6 +1491,7 @@ export function saveOperationRecord(
               fields: {
                 ...fields,
                 ...resolved,
+                orderNo,
               },
             },
             old,
@@ -968,6 +1499,149 @@ export function saveOperationRecord(
             now,
             number,
           );
+        } else if (save.kind === "job_work_send") {
+          const fields = save.input.fields;
+          const jobWorkerName = await validateJobWorker(
+            tx,
+            fields.jobWorkerId,
+            auth.userId,
+            true,
+          );
+          const orderNo = fields.orderId
+            ? await validateOrderReference(tx, company, fields.orderId)
+            : "";
+          const old = previous && "sendNo" in previous ? previous : null;
+          let number = old?.sendNo;
+          if (!number) {
+            const series = JOB_WORK_SERIES.send;
+            const reset = await seriesResetEnabled(tx, company, series, true);
+            const year = financialYearKey(fields.date);
+            const fyBucket = reset ? year : "";
+            const initialNext = await nextSequenceForSeries(
+              tx,
+              company,
+              series,
+              reset,
+              fields.date,
+              true,
+            );
+            const assigned = await allocate(
+              tx,
+              company,
+              series,
+              1,
+              fyBucket,
+              initialNext,
+            );
+            await rememberChallanNumber(
+              tx,
+              company,
+              series,
+              reset ? "" : year,
+              assigned,
+            );
+            number = `${series}-${assigned}`;
+          }
+          record = buildJobWorkSendRecord(
+            {
+              ...save.input,
+              fields: { ...fields, jobWorkerName, orderNo },
+            },
+            old,
+            recordId,
+            now,
+            number,
+          );
+          if (old) {
+            await assertSendEditSafe(
+              tx,
+              company,
+              old,
+              record as JobWorkSendRecord,
+            );
+          }
+        } else {
+          const fields = save.input.fields;
+          const old = previous && "receiveNo" in previous ? previous : null;
+          // Lock the linked send rows before party rows so a send save that
+          // holds its own record and waits for the party cannot deadlock us.
+          const linkedSends = await validateSendLinks(
+            tx,
+            company,
+            fields.jobWorkerId,
+            fields.sendLinks,
+            old?.sendLinks ?? [],
+          );
+          const jobWorkerName = await validateJobWorker(
+            tx,
+            fields.jobWorkerId,
+            auth.userId,
+            true,
+          );
+          const orderNo = fields.orderId
+            ? await validateOrderReference(tx, company, fields.orderId)
+            : "";
+          let number = old?.receiveNo;
+          if (!number) {
+            const series = JOB_WORK_SERIES.receive;
+            const reset = await seriesResetEnabled(tx, company, series, true);
+            const year = financialYearKey(fields.date);
+            const fyBucket = reset ? year : "";
+            const initialNext = await nextSequenceForSeries(
+              tx,
+              company,
+              series,
+              reset,
+              fields.date,
+              true,
+            );
+            const assigned = await allocate(
+              tx,
+              company,
+              series,
+              1,
+              fyBucket,
+              initialNext,
+            );
+            await rememberChallanNumber(
+              tx,
+              company,
+              series,
+              reset ? "" : year,
+              assigned,
+            );
+            number = `${series}-${assigned}`;
+          }
+          record = await buildJobWorkReceiveRecord(
+            {
+              ...save.input,
+              fields: {
+                ...fields,
+                jobWorkerName,
+                orderNo,
+                sendLinks: linkedSends.map((send) => ({
+                  sendId: send.id,
+                  sendNo: send.sendNo,
+                })),
+              },
+            },
+            old,
+            recordId,
+            now,
+            number,
+            async (boxCount) =>
+              allocate(
+                tx,
+                BOX_SEQUENCE_SCOPE,
+                "BOX",
+                boxCount,
+                "",
+                await nextBoxSequence(tx, true),
+              ),
+          );
+          if (fields.closeLinkedSends) {
+            await closeSends(tx, auth.userId, linkedSends, now);
+          }
         }
         await applyOperationStock(tx, previous, record, now);
         const values = {
@@ -1062,6 +1736,9 @@ export function changeOperationDeletion(
         throw new RegisterError("operation_revision_changed");
       }
       const now = new Date().toISOString();
+      if (edit && kind === "job_work_send") {
+        await assertSendLinksClear(tx, company, id);
+      }
       let record: OperationRecord;
       if (edit) {
         record = {
@@ -1084,7 +1761,7 @@ export function changeOperationDeletion(
           revision: previous.revision + 1,
           updatedAt: now,
         };
-      } else {
+      } else if ("challanNo" in previous) {
         const resolved = await validateChallanReferences(
           tx,
           previous,
@@ -1097,9 +1774,56 @@ export function changeOperationDeletion(
           revision: previous.revision + 1,
           updatedAt: now,
         };
+      } else if ("sendNo" in previous) {
+        const jobWorkerName = await validateJobWorker(
+          tx,
+          previous.jobWorkerId,
+          auth.userId,
+          false,
+        );
+        const orderNo = previous.orderId
+          ? await validateOrderReference(tx, company, previous.orderId)
+          : "";
+        record = {
+          ...previous,
+          jobWorkerName,
+          orderNo,
+          revision: previous.revision + 1,
+          updatedAt: now,
+        };
+      } else {
+        // Restoring keeps the links the binned receive already had.
+        const sends = await validateSendLinks(
+          tx,
+          company,
+          previous.jobWorkerId,
+          previous.sendLinks,
+          previous.sendLinks,
+        );
+        const jobWorkerName = await validateJobWorker(
+          tx,
+          previous.jobWorkerId,
+          auth.userId,
+          false,
+        );
+        const orderNo = previous.orderId
+          ? await validateOrderReference(tx, company, previous.orderId)
+          : "";
+        record = {
+          ...previous,
+          jobWorkerName,
+          orderNo,
+          sendLinks: sends.map((send) => ({
+            sendId: send.id,
+            sendNo: send.sendNo,
+          })),
+          revision: previous.revision + 1,
+          updatedAt: now,
+        };
       }
-      await applyOperationStock(
+      await applyRestoredOperationStock(
         tx,
+        kind,
         edit ? previous : null,
         edit ? null : record,
         now,
@@ -1176,7 +1900,7 @@ export function restoreOperationVersion(
           ...restored,
           customerName,
         };
-      } else {
+      } else if ("challanNo" in restored) {
         const resolved = await validateChallanReferences(
           tx,
           restored,
@@ -1187,8 +1911,51 @@ export function restoreOperationVersion(
           ...restored,
           ...resolved,
         };
+      } else if ("sendNo" in restored) {
+        const jobWorkerName = await validateJobWorker(
+          tx,
+          restored.jobWorkerId,
+          auth.userId,
+          false,
+        );
+        const orderNo = restored.orderId
+          ? await validateOrderReference(tx, company, restored.orderId)
+          : "";
+        restored = { ...restored, jobWorkerName, orderNo };
+        await assertSendEditSafe(
+          tx,
+          company,
+          previous as JobWorkSendRecord,
+          restored,
+        );
+      } else {
+        const sends = await validateSendLinks(
+          tx,
+          company,
+          restored.jobWorkerId,
+          restored.sendLinks,
+          "receiveNo" in previous ? previous.sendLinks : [],
+        );
+        const jobWorkerName = await validateJobWorker(
+          tx,
+          restored.jobWorkerId,
+          auth.userId,
+          false,
+        );
+        const orderNo = restored.orderId
+          ? await validateOrderReference(tx, company, restored.orderId)
+          : "";
+        restored = {
+          ...restored,
+          jobWorkerName,
+          orderNo,
+          sendLinks: sends.map((send) => ({
+            sendId: send.id,
+            sendNo: send.sendNo,
+          })),
+        };
       }
-      await applyOperationStock(tx, previous, restored, now);
+      await applyRestoredOperationStock(tx, kind, previous, restored, now);
       await tx
         .update(operationRecords)
         .set({
@@ -1215,10 +1982,18 @@ export function operationBinItem(
     companyName: string | null;
   },
 ): RecycleItem | null {
+  // The recycle bin reads job-work rows through its own jobWorkBinItem, so
+  // only Packing and challan rows reach this helper.
   if (!row.deletedAt || (row.kind !== "packing" && row.kind !== "challan")) {
     return null;
   }
-  const record = decode(row.kind, row);
+  let record: OperationRecord;
+  try {
+    record = decode(row.kind, row);
+  } catch {
+    // A corrupt legacy row never blocks the recycle bin list.
+    return null;
+  }
   return {
     entity: row.kind,
     id: row.id,

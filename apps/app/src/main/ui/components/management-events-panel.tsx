@@ -50,6 +50,7 @@ export function ManagementEventsPanel({
 
   return (
     <section
+      id="setting-management-history"
       className="settings-section"
       aria-labelledby="management-events-heading"
     >

@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   deriveOrderStatus,
+  emptyOrderProgress,
   findDuplicateOrderMatches,
   formatOrderNumber,
   orderInputSchema,
   orderCreateInputSchema,
   orderUpdateInputSchema,
   orderLineInputSchema,
+  orderLinkedRecordSchema,
+  orderProgressSchema,
   type OrderStatus,
 } from "./orders";
 const line = {
@@ -20,9 +23,7 @@ const order = {
   date: "2026-01-02",
   dueDate: null,
   partyId: "party",
-  orderType: null,
   deliveryLocationId: null,
-  partyReference: null,
   notes: null,
   lines: [line],
 };
@@ -107,6 +108,36 @@ describe("orders", () => {
         companyId: "company",
         dueDate: "2026-01-01",
       }).success,
+    ).toBe(false);
+  });
+  test("starts an empty progress trace at zero and validates every quantity", () => {
+    const empty = emptyOrderProgress();
+    expect(orderProgressSchema.parse(empty)).toEqual(empty);
+    expect(Object.values(empty).every((value) => value === 0)).toBe(true);
+    expect(
+      orderProgressSchema.safeParse({ ...empty, sentKg: -1 }).success,
+    ).toBe(false);
+    expect(
+      orderProgressSchema.safeParse({ ...empty, packedCones: 1.5 }).success,
+    ).toBe(false);
+  });
+  test("validates one linked downstream record", () => {
+    const linked = {
+      kind: "job_work_send" as const,
+      id: "send-1",
+      number: "JW1-12",
+      date: "2026-01-02",
+      partyName: "Shree Dyers",
+      netKg: 24.5,
+      cones: 10,
+      status: "partial",
+    };
+    expect(orderLinkedRecordSchema.parse(linked)).toEqual(linked);
+    expect(
+      orderLinkedRecordSchema.safeParse({ ...linked, cones: null }).success,
+    ).toBe(true);
+    expect(
+      orderLinkedRecordSchema.safeParse({ ...linked, kind: "invoice" }).success,
     ).toBe(false);
   });
   test("matches normalized denier and undyed color among active orders", () => {

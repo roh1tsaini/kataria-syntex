@@ -490,6 +490,48 @@ export function ChallansPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
 
+  // A deep `?record` link opens the record's page as the top work layer.
+  useEffect(() => {
+    const record = params.get("record");
+    if (!record || !isWorkLayerId(record)) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("record");
+        const stack = challanLayers.parse(next.get(WORK_LAYER_PARAM));
+        if (stack.some((layer) => layer.kind !== "new" && layer.id === record))
+          return next;
+        return challanLayers.withLayers(next, [
+          ...stack,
+          { kind: "view", id: record },
+        ]);
+      },
+      { replace: true },
+    );
+  }, [params, setParams]);
+
+  // The new-entry form captures its link prefill on mount; drop it from the
+  // address afterwards so a later New challan starts clean.
+  useEffect(() => {
+    if (
+      !params.has("orderId") &&
+      !params.has("packingId") &&
+      !params.has("receiveId")
+    )
+      return;
+    if (!layers.some((layer) => layer.kind === "new")) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("orderId");
+        next.delete("packingId");
+        next.delete("receiveId");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [layers, params, setParams]);
+
   const resetCompanyRef = useRef(companyId);
   useEffect(() => {
     const previous = resetCompanyRef.current;
@@ -1061,6 +1103,9 @@ export function ChallansPage() {
               <ChallanForm
                 companyId={companyId}
                 initialDraft={null}
+                prefillOrderId={params.get("orderId")}
+                prefillPackingId={params.get("packingId")}
+                prefillReceiveId={params.get("receiveId")}
                 onBack={back}
                 onSaved={() => closeLayers(index)}
                 onPrintSaved={printSavedChallan}

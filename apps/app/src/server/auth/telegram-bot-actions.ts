@@ -54,6 +54,7 @@ const permissionAliases: Record<string, WorkPermission> = {
   masters: "masters.manage",
   packing: "packing.manage",
   challans: "challans.manage",
+  job_work: "job_work.manage",
   restore: "history.restore",
 };
 function permissions(value: string) {

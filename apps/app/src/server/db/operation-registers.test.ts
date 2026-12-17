@@ -373,6 +373,13 @@ describe("TiDB operation register transactions", () => {
         query: /^select `id` from `companies`.*for update$/,
         row: { id: companyId },
       },
+      // The BOX counter read misses, so the reseed scans linked box numbers.
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+      },
+      {
+        query: /^select `box_no` from `packing_box_links`.*for update$/,
+      },
       { query: /^insert into `operation_sequences`/ },
       {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
@@ -384,6 +391,11 @@ describe("TiDB operation register transactions", () => {
         row: rawBatchRow,
       },
       { query: /^insert into `batches`/ },
+      // Box numbers are checked globally against every live record.
+      {
+        query:
+          /^select .* from `packing_box_links` inner join `operation_records`/,
+      },
       { query: /^delete from `packing_box_links`/ },
       { query: /^insert into `packing_box_links`/ },
       { query: /^insert into `operation_records`/ },
@@ -404,6 +416,112 @@ describe("TiDB operation register transactions", () => {
     done();
   });
 
+  test("a missing BOX counter reseeds from the highest linked box number", async () => {
+    const { db, done } = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      ...stockOpPending("packing.save", opRef.id),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      // No counter row, so the reseed scans the linked box numbers.
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+      },
+      {
+        query: /^select `box_no` from `packing_box_links`.*for update$/,
+        rows: [{ box_no: "BOX-7" }, { box_no: "BOX-3" }, { box_no: "ABC-9" }],
+      },
+      { query: /^insert into `operation_sequences`/ },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        row: { next_number: 8 },
+      },
+      { query: /^update `operation_sequences`/ },
+      {
+        query: /^select .* from `batches`.*for update$/,
+        row: rawBatchRow,
+      },
+      { query: /^insert into `batches`/ },
+      {
+        query:
+          /^select .* from `packing_box_links` inner join `operation_records`/,
+      },
+      { query: /^delete from `packing_box_links`/ },
+      {
+        query: /^insert into `packing_box_links`/,
+        inspect: (q) => {
+          expect(q).toContain("BOX-8");
+          expect(q).toContain("BOX-9");
+        },
+      },
+      {
+        query: /^insert into `operation_records`/,
+        inspect: (q) => expect(q).toContain("BOX-8"),
+      },
+      ...historySteps(0),
+      { query: /^update `stock_operations`/ },
+      commit,
+    ]);
+
+    const result = await saveOperationRecord(
+      db,
+      auth,
+      { kind: "packing", input: packingInput },
+      null,
+      opRef,
+    );
+    expect(typeof result.id).toBe("string");
+    done();
+  });
+
+  test("a box number held by another live record conflicts on a packing save", async () => {
+    const { db, done } = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      ...stockOpPending("packing.save", opRef.id),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+      },
+      {
+        query: /^select `box_no` from `packing_box_links`.*for update$/,
+      },
+      { query: /^insert into `operation_sequences`/ },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+        row: { next_number: 1 },
+      },
+      { query: /^update `operation_sequences`/ },
+      {
+        query: /^select .* from `batches`.*for update$/,
+        row: rawBatchRow,
+      },
+      { query: /^insert into `batches`/ },
+      {
+        query:
+          /^select .* from `packing_box_links` inner join `operation_records`/,
+        row: { id: "pack-9" },
+      },
+      rollback,
+    ]);
+
+    await expect(
+      saveOperationRecord(
+        db,
+        auth,
+        { kind: "packing", input: packingInput },
+        null,
+        opRef,
+      ),
+    ).rejects.toMatchObject({ code: "operation_conflict", status: 409 });
+    done();
+  });
+
   test("packing create rolls back cleanly if writing history fails", async () => {
     const { db, done } = database([
       begin,
@@ -413,6 +531,12 @@ describe("TiDB operation register transactions", () => {
         query: /^select `id` from `companies`.*for update$/,
         row: { id: companyId },
       },
+      {
+        query: /^select `next_number` from `operation_sequences`.*for update$/,
+      },
+      {
+        query: /^select `box_no` from `packing_box_links`.*for update$/,
+      },
       { query: /^insert into `operation_sequences`/ },
       {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
@@ -421,6 +545,10 @@ describe("TiDB operation register transactions", () => {
       { query: /^update `operation_sequences`/ },
       { query: /^select .* from `batches`.*for update$/, row: rawBatchRow },
       { query: /^insert into `batches`/ },
+      {
+        query:
+          /^select .* from `packing_box_links` inner join `operation_records`/,
+      },
       { query: /^delete from `packing_box_links`/ },
       { query: /^insert into `packing_box_links`/ },
       { query: /^insert into `operation_records`/ },
@@ -481,6 +609,17 @@ describe("TiDB operation register transactions", () => {
         query: /^select `batch_id` from `operation_batch_allocations`/,
         row: { batch_id: "pbox-1" },
       },
+      { query: /^select `id` from `batches`/ },
+      {
+        query:
+          /from `operation_batch_allocations` inner join `operation_records`/,
+        row: {
+          batch_id: "pbox-1",
+          record_id: "challan-9",
+          kind: "challan",
+          data: JSON.stringify({ challanNo: "DC-9" }),
+        },
+      },
     ]);
 
     const detail = await getOperationRecordDetail(
@@ -490,6 +629,16 @@ describe("TiDB operation register transactions", () => {
       "pack-1",
     );
     expect(detail.lockedBoxIds).toEqual(["pbox-1"]);
+    const record = detail.record as typeof detail.record & {
+      boxStatuses?: { status: string; refNo: string | null }[];
+      availableBoxes?: number;
+    };
+    expect(record.boxStatuses?.map((box) => box.status)).toEqual([
+      "on_challan",
+      "available",
+    ]);
+    expect(record.boxStatuses?.[0]?.refNo).toBe("DC-9");
+    expect(record.availableBoxes).toBe(1);
     expect(
       await lockedPackingBoxes(
         database([
@@ -620,6 +769,10 @@ describe("TiDB operation register transactions", () => {
           expect(q).toContain("pbox-2");
           expect(q).not.toContain("pbox-1");
         },
+      },
+      {
+        query:
+          /^select .* from `packing_box_links` inner join `operation_records`/,
       },
       { query: /^delete from `packing_box_links`/ },
       { query: /^insert into `packing_box_links`/ },

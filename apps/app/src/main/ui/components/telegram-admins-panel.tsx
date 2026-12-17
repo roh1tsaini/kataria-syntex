@@ -94,6 +94,7 @@ export function TelegramAdminsPanel({
 
   return (
     <section
+      id="setting-telegram"
       className="settings-section"
       aria-labelledby="telegram-admins-heading"
     >

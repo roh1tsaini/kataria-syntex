@@ -377,10 +377,10 @@
   white-space: nowrap;
 }
 
-/* A cancelled status and a passive metadata tag (`secondary`: Party's yarn,
- * Opening stock, Balance unknown) read in the muted ink, so neither competes
- * with a live status beside it or with the secondary action pill on the same
- * row. The hairline edge mixes that quieter ink, so it steps back with it. */
+/* A cancelled status and a passive metadata tag (`secondary`: Opening stock,
+ * Balance unknown) read in the muted ink, so neither competes with a live
+ * status beside it or with the secondary action pill on the same row. The
+ * hairline edge mixes that quieter ink, so it steps back with it. */
 .status-badge:is([data-status="cancelled"], [data-variant="secondary"]),
 .register-badges [data-slot="badge"][data-variant="secondary"],
 .receipt-status [data-slot="badge"][data-variant="secondary"] {
@@ -2336,154 +2336,6 @@ button.receipt-title {
   }
 }
 
-.device-identity {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.device-identity-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.device-name-line,
-.device-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-unit) var(--space-inline);
-}
-
-.device-name {
-  overflow-wrap: anywhere;
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-
-.device-meta {
-  margin-top: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-}
-
-.device-open {
-  display: flex;
-  width: calc(100% + var(--space-inline) * 2);
-  min-height: var(--control-h-lg);
-  align-items: center;
-  gap: var(--space-3);
-  margin: calc(-1 * var(--space-inline));
-  padding: var(--space-inline);
-  border-radius: var(--radius-control);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
-}
-
-.device-open:focus-visible {
-  background: var(--surface-hover);
-}
-
-@media (hover: hover) {
-  .device-open:hover {
-    background: var(--surface-hover);
-  }
-}
-
-.device-open:active {
-  background: var(--surface-active);
-}
-
-.device-open-chevron {
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-}
-
-/* The identity button is the row's link, so its chevron closes the row: the
-   copy takes the room it needs, and the arrow sits at the column's trailing
-   edge in every row of the table, at the same x whatever the device name's
-   length, the way a phone row puts it at the row's own end. An arrow trailing
-   each name's text instead floated at a different x per row, in the middle of
-   a wide cell, and read as a stray glyph. */
-.device-activity-column {
-  width: 10rem;
-}
-
-.device-action-column {
-  width: 8rem;
-}
-
-.device-table td:first-child {
-  min-width: 14rem;
-}
-
-.device-table .device-action-column,
-.device-action-cell {
-  text-align: right;
-}
-
-.device-activity-cell {
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  font-variant-numeric: tabular-nums;
-}
-
-.device-revoke {
-  min-inline-size: max-content;
-  color: var(--destructive);
-  white-space: nowrap;
-}
-
-.device-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.device-session {
-  padding: var(--space-grid);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.device-session:last-child {
-  border-bottom: 0;
-}
-
-.device-session .device-name {
-  font-weight: 600;
-}
-
-.device-last-active {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-unit) var(--space-inline);
-  margin-top: var(--space-unit);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-.device-last-active > span {
-  color: var(--muted-foreground);
-}
-
-.device-session-skeleton {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem 5rem;
-  align-items: center;
-  gap: var(--space-grid);
-  padding: var(--space-grid) var(--table-cell-padding);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.device-session-skeleton:last-child {
-  border-bottom: 0;
-}
-
 .history-version {
   overflow: clip;
   padding: var(--surface-padding);
@@ -2632,25 +2484,37 @@ button.receipt-title {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
-    margin-block: calc(-1 * var(--focus-room));
+    /* A page-level strip keeps one surface padding of air around its chips:
+       this start margin plus the row's own focus-room padding lifts the first
+       chip off the page header, and the end margin cancels the page stack's
+       section gap so the last chip keeps the same air above the content
+       below. The chip boxes, not the row's focus room, sit on the rhythm. */
+    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
+    margin-block-end: calc(
+      var(--surface-padding) - var(--focus-room) - var(--space-section)
+    );
     margin-inline: calc(-1 * var(--gutter));
     padding-block: var(--focus-room);
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
   }
-  /* Inside a register the first chip lines up with the search field and the
-     cards under it: only the start edge is pulled out by the focus room, which
-     the row's own padding gives back around that chip's ring. The end edge
-     stays put, so the register gains no sideways overflow. */
-  .ui-register .section-chips {
-    margin-inline: calc(-1 * var(--focus-room)) 0;
-    padding-inline: var(--focus-room);
-    scroll-padding-inline: var(--gutter);
+  /* Inside a register card the strip stays within the card: the first chip
+     lines up with the card content below it, one surface padding in from the
+     card edge, and the row keeps that same air above and below its chips, so
+     a focused chip's ring is never clipped by the card. A board draws no card
+     box, so its column tabs keep the page-level full-bleed geometry. */
+  .ui-register:not([data-layout="board"]) .section-chips {
+    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
+    margin-block-end: calc(var(--surface-padding) - var(--focus-room));
+    margin-inline: 0;
+    padding-inline: var(--surface-padding);
+    scroll-padding-inline: var(--surface-padding);
   }
   /* The phone register's section chips sit at the top of the card, so they
-     keep the gap below themselves that a board's tab row keeps: the row's own
-     focus-room padding plus this margin restore the surface padding. */
+     keep the surface padding above the first chip and below the last one:
+     the row's own focus-room padding plus these margins restore it. */
   .section-chips.register-section-chips {
+    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
     margin-block-end: calc(var(--surface-padding) - var(--focus-room));
   }
   .section-chips::-webkit-scrollbar {
@@ -2885,28 +2749,6 @@ button.receipt-title {
   .receipt-reference-grid,
   .receipt-weight-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .device-session-skeleton {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "identity identity"
-      "activity action";
-    gap: var(--space-inline);
-    padding: var(--space-grid);
-    /* The real row is a 16px session cell around an 8px button: matching
-       both paddings holds the loaded row's height, so the placeholder list
-       never shrinks when the real sessions swap in. */
-    padding-block: calc(var(--space-grid) + var(--space-inline));
-  }
-  .device-session-skeleton .device-identity {
-    grid-area: identity;
-  }
-  .device-session-skeleton .device-skeleton-activity {
-    grid-area: activity;
-  }
-  .device-session-skeleton > :last-child {
-    grid-area: action;
-    justify-self: end;
   }
 }
 

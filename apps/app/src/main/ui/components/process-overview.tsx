@@ -12,16 +12,22 @@ import { Link } from "react-router-dom";
 import {
   ArrowRightLeft,
   CircleCheck,
+  FileText,
   Info,
   LockKeyhole,
+  PackagePlus,
   Search,
+  Send,
+  Undo2,
   X,
 } from "lucide-react";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OverviewLane } from "@kataria-syntex/shared/overview";
 import type {
   ChallanRecord,
+  JobWorkSendRecord,
   PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import { CHALLAN_SERIES_LABELS } from "@kataria-syntex/shared/packing-challan-core";
@@ -85,19 +91,33 @@ import { foldSearch } from "@kataria-syntex/shared/format";
 
 type RecordRow =
   | { id: string; kind: "order"; order: OrderRecord }
+  | { id: string; kind: "job_work"; record: JobWorkSendRecord }
   | { id: string; kind: "packing"; record: PackingRecord }
   | { id: string; kind: "challan"; record: ChallanRecord };
 
-const COLUMNS = [
+type LaneColumn = {
+  id: OverviewLane;
+  label: string;
+  seeAllTo: string;
+  seeAllLabel: string;
+};
+
+const COLUMNS: readonly LaneColumn[] = [
   {
     id: "orders",
-    label: "Orders",
+    label: "Active orders",
     seeAllTo: "/orders",
     seeAllLabel: "See all orders",
   },
   {
+    id: "job_work",
+    label: "With job workers",
+    seeAllTo: "/job-work",
+    seeAllLabel: "See all job work sends",
+  },
+  {
     id: "packing",
-    label: "Packing",
+    label: "Available packed stock",
     seeAllTo: "/packing",
     seeAllLabel: "See all packing",
   },
@@ -107,16 +127,23 @@ const COLUMNS = [
     seeAllTo: "/challans",
     seeAllLabel: "See all challans",
   },
-] as const;
+];
 
-const COLUMN_LABELS = new Map(COLUMNS.map(({ id, label }) => [id, label]));
+const COLUMN_LABELS = new Map<OverviewLane, string>(
+  COLUMNS.map(({ id, label }) => [id, label]),
+);
 
-function column(row: RecordRow) {
-  return row.kind === "order"
-    ? "orders"
-    : row.kind === "packing"
-      ? "packing"
-      : "challans";
+function column(row: RecordRow): OverviewLane {
+  switch (row.kind) {
+    case "order":
+      return "orders";
+    case "job_work":
+      return "job_work";
+    case "packing":
+      return "packing";
+    case "challan":
+      return "challans";
+  }
 }
 
 type BadgeTone =
@@ -142,6 +169,23 @@ function facts(row: RecordRow, today: string) {
   return { ...item, status: item.chips.map((chip) => chip.label).join(" · ") };
 }
 
+/** ISO date `days` before `iso`, read in UTC so a local offset never moves it. */
+function isoDaysBefore(iso: string, days: number) {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * A send is overdue once its own due date has passed, or once it has waited a
+ * week without one. The lane record carries no job worker alert days, so the
+ * fallback week matches the server's default for its overdue count.
+ */
+function sendOverdue(record: JobWorkSendRecord, today: string) {
+  if (record.dueDate) return record.dueDate < today;
+  return record.date < isoDaysBefore(today, 7);
+}
+
 function recordFacts(row: RecordRow, today: string): RecordFacts {
   if (row.kind === "order") {
     const order = row.order;
@@ -163,16 +207,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       sourceId: formatOrderNumber(order.number),
       source: `${formatOrderNumber(order.number)} · ${fmtDay(order.date)}${order.dueDate ? ` · Due ${fmtDay(order.dueDate)}` : " · No due date"}`,
       quantity: orderLineSummary(order),
-      detail: [
-        order.orderType === "own_yarn"
-          ? "Our yarn"
-          : order.orderType === "party_yarn"
-            ? "Party's yarn"
-            : null,
-        order.partyReference,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      detail: "",
       chips: [
         {
           label: statuses[order.status],
@@ -194,7 +229,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       link: `/orders?task=detail:${encodeURIComponent(order.id)}`,
       extra: [
         formatOrderNumber(order.number),
-        order.partyReference,
         order.notes,
         ...order.lines.flatMap((item) => [
           item.denier,
@@ -205,26 +239,93 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       ],
     };
   }
+  if (row.kind === "job_work") {
+    const record = row.record;
+    // Good kilograms received so far reduce the send; rejects stay out, as
+    // on the server's pending figure.
+    const pendingKg = Math.max(
+      record.totalNetKg - (record.receivedGoodKg ?? 0),
+      0,
+    );
+    const pendingCones = Math.max(
+      record.totalCones - (record.receivedCones ?? 0),
+      0,
+    );
+    const overdue = sendOverdue(record, today);
+    return {
+      name: record.jobWorkerName,
+      sourceId: record.sendNo,
+      source: `${record.sendNo} · ${fmtDay(record.date)}`,
+      quantity: `${fmtKg(pendingKg)} kg`,
+      quantityKg: `${fmtKg(pendingKg)} kg`,
+      quantitySub: "Pending",
+      detail: [
+        `${fmtInt(pendingCones)} ${pendingCones === 1 ? "cone" : "cones"} pending`,
+        record.orderNo ? `Order ${record.orderNo}` : null,
+        record.dueDate ? `Due ${fmtDay(record.dueDate)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      chips: [
+        ...(record.pendingStatus === "partial"
+          ? [{ label: "Partly received", tone: "warning" as const }]
+          : []),
+        ...(overdue
+          ? [{ label: "Overdue", tone: "destructive" as const }]
+          : []),
+        ...(record.pendingStatus !== "partial" && !overdue
+          ? [{ label: "Pending", tone: "secondary" as const }]
+          : []),
+      ],
+      link: `/job-work?tab=sent&task=view:${encodeURIComponent(record.id)}`,
+      extra: [
+        record.sendNo,
+        record.jobWorkerName,
+        record.orderNo,
+        record.vehicleNo,
+        record.remarks,
+        ...record.rows.flatMap((item) => [
+          item.lotNo,
+          item.boxNo,
+          item.denier,
+          item.colorLabel,
+        ]),
+      ],
+    };
+  }
   if (row.kind === "packing") {
     const record = row.record;
+    // The lane holds only entries with a free box, and the server fills the
+    // available figures when it reads them; an older payload without them
+    // falls back to the entry's own totals under a plain Packed chip.
+    const available =
+      record.availableBoxes !== undefined &&
+      record.availableNetKg !== undefined;
+    const boxes = record.availableBoxes ?? record.totalBoxes;
+    const netKg = record.availableNetKg ?? record.totalNetKg;
     return {
       name: record.lotNo
         ? `Lot ${record.lotNo}`
         : record.colorLabel || "Packing entry",
       sourceId: record.financialYear,
       source: `Packing · ${fmtDay(record.date)}${record.financialYear ? ` · ${record.financialYear}` : ""}`,
-      quantity: `${fmtKg(record.totalNetKg)} kg`,
-      quantityKg: `${fmtKg(record.totalNetKg)} kg`,
-      quantitySub: "Net",
+      quantity: `${fmtKg(netKg)} kg`,
+      quantityKg: `${fmtKg(netKg)} kg`,
+      quantitySub: available ? "Available" : "Net",
       detail: [
-        `${record.totalBoxes} ${record.totalBoxes === 1 ? "box" : "boxes"}`,
+        available
+          ? `${fmtInt(boxes)} of ${fmtInt(record.totalBoxes)} ${record.totalBoxes === 1 ? "box" : "boxes"} available`
+          : `${fmtInt(boxes)} ${boxes === 1 ? "box" : "boxes"}`,
         record.denier,
         record.colorLabel,
       ]
         .filter(Boolean)
         .join(" · "),
       chips: [
-        { label: "Packed", tone: "default" as const },
+        {
+          label: available ? "Available" : "Packed",
+          tone: "default" as const,
+        },
         ...(record.rejectBoxes > 0
           ? [
               {
@@ -234,7 +335,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
             ]
           : []),
       ],
-      link: `/packing?task=detail:${encodeURIComponent(record.id)}`,
+      link: `/packing?task=view:${encodeURIComponent(record.id)}`,
       extra: [
         record.remarks,
         record.customerName,
@@ -260,7 +361,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       .filter(Boolean)
       .join(" · "),
     chips: [{ label: typeLabel, tone: "secondary" as const }],
-    link: `/challans?task=detail:${encodeURIComponent(record.id)}`,
+    link: `/challans?task=view:${encodeURIComponent(record.id)}`,
     extra: [
       record.vehicleNo,
       record.remarks,
@@ -551,15 +652,19 @@ const ProcessOverviewTableList = memo(function ProcessOverviewTableList({
 
 export function ProcessOverview({
   orders,
+  jobWork,
   packing,
   challans,
   ordersAllowed,
+  jobWorkAllowed,
   packingAllowed,
   challansAllowed,
   ordersReady,
+  jobWorkReady,
   packingReady,
   challansReady,
   ordersLoading = false,
+  jobWorkLoading = false,
   packingLoading = false,
   challansLoading = false,
   canManageOrders,
@@ -571,6 +676,7 @@ export function ProcessOverview({
   view,
   onView,
   onOrderStatus,
+  onOpenTask,
   moreActive,
   sentinelRef,
   revealStart,
@@ -578,19 +684,23 @@ export function ProcessOverview({
   loading = false,
 }: {
   orders: OrderRecord[];
+  jobWork: JobWorkSendRecord[];
   packing: PackingRecord[];
   challans: ChallanRecord[];
   ordersAllowed: boolean;
+  jobWorkAllowed: boolean;
   packingAllowed: boolean;
   challansAllowed: boolean;
   ordersReady: boolean;
+  jobWorkReady: boolean;
   packingReady: boolean;
   challansReady: boolean;
   ordersLoading?: boolean;
+  jobWorkLoading?: boolean;
   packingLoading?: boolean;
   challansLoading?: boolean;
   canManageOrders: boolean;
-  counts?: Partial<Record<"orders" | "packing" | "challans", number>>;
+  counts?: Partial<Record<OverviewLane, number>>;
   totalCount?: number;
   search: string;
   criteriaKey?: string;
@@ -599,6 +709,8 @@ export function ProcessOverview({
   onView: (value: "list" | "board") => void;
   /** Order status changes stay in a floating sheet over the board or list. */
   onOrderStatus: (order: OrderRecord) => void;
+  /** Opens a prefilled form for a card's next step. */
+  onOpenTask: (to: string) => void;
   moreActive: boolean;
   sentinelRef: RefObject<HTMLDivElement | null>;
   revealStart?: ReactNode;
@@ -624,6 +736,11 @@ export function ProcessOverview({
           kind: "order" as const,
           order,
         })),
+      ...jobWork.map((record) => ({
+        id: `job_work:${record.id}`,
+        kind: "job_work" as const,
+        record,
+      })),
       ...packing.map((record) => ({
         id: `packing:${record.id}`,
         kind: "packing" as const,
@@ -635,7 +752,7 @@ export function ProcessOverview({
         record,
       })),
     ],
-    [orders, packing, challans],
+    [orders, jobWork, packing, challans],
   );
 
   const today = todayIso();
@@ -663,35 +780,50 @@ export function ProcessOverview({
 
   // Draw every permitted column from the first frame while loading or ready,
   // hiding a source whose load errored so it never displays a false zero.
-  const columns = useMemo<BoardColumnDef[]>(
-    () =>
-      COLUMNS.filter((item) =>
-        item.id === "orders"
-          ? ordersAllowed && (ordersReady || ordersLoading)
-          : item.id === "packing"
-            ? packingAllowed && (packingReady || packingLoading)
-            : challansAllowed && (challansReady || challansLoading),
-      ).map((item) => ({
-        ...item,
-        loading:
-          item.id === "orders"
-            ? ordersLoading
-            : item.id === "packing"
-              ? packingLoading
-              : challansLoading,
-      })),
-    [
-      ordersAllowed,
-      ordersReady,
-      ordersLoading,
-      packingAllowed,
-      packingReady,
-      packingLoading,
-      challansAllowed,
-      challansReady,
-      challansLoading,
-    ],
-  );
+  const columns = useMemo<BoardColumnDef[]>(() => {
+    const reading: Record<
+      OverviewLane,
+      { allowed: boolean; ready: boolean; loading: boolean }
+    > = {
+      orders: {
+        allowed: ordersAllowed,
+        ready: ordersReady,
+        loading: ordersLoading,
+      },
+      job_work: {
+        allowed: jobWorkAllowed,
+        ready: jobWorkReady,
+        loading: jobWorkLoading,
+      },
+      packing: {
+        allowed: packingAllowed,
+        ready: packingReady,
+        loading: packingLoading,
+      },
+      challans: {
+        allowed: challansAllowed,
+        ready: challansReady,
+        loading: challansLoading,
+      },
+    };
+    return COLUMNS.filter(({ id }) => {
+      const source = reading[id];
+      return source.allowed && (source.ready || source.loading);
+    }).map((item) => ({ ...item, loading: reading[item.id].loading }));
+  }, [
+    ordersAllowed,
+    ordersReady,
+    ordersLoading,
+    jobWorkAllowed,
+    jobWorkReady,
+    jobWorkLoading,
+    packingAllowed,
+    packingReady,
+    packingLoading,
+    challansAllowed,
+    challansReady,
+    challansLoading,
+  ]);
 
   const recordName = useCallback(
     (row: RecordRow) => {
@@ -714,18 +846,82 @@ export function ProcessOverview({
   const actionsFor = useCallback(
     (row: RecordRow): RegisterAction[] => {
       const name = recordName(row);
-      if (row.kind === "order" && canManageOrders)
+      if (row.kind === "order")
         return [
           {
-            label: "Change status",
-            name: `Change status for ${name}`,
-            icon: ArrowRightLeft,
-            onSelect: () => onOrderStatus(row.order),
+            label: "Pack",
+            name: `Pack for ${name}`,
+            icon: PackagePlus,
+            onSelect: () =>
+              onOpenTask(
+                `/packing?task=new&orderId=${encodeURIComponent(row.order.id)}`,
+              ),
+          },
+          {
+            label: "Send to job worker",
+            name: `Send ${name} to a job worker`,
+            icon: Send,
+            onSelect: () =>
+              onOpenTask(
+                `/job-work?tab=sent&task=new&orderId=${encodeURIComponent(row.order.id)}`,
+              ),
+          },
+          {
+            label: "Make challan",
+            name: `Make a challan for ${name}`,
+            icon: FileText,
+            onSelect: () =>
+              onOpenTask(
+                `/challans?task=new&orderId=${encodeURIComponent(row.order.id)}`,
+              ),
+          },
+          ...(canManageOrders
+            ? [
+                {
+                  label: "Change status",
+                  name: `Change status for ${name}`,
+                  icon: ArrowRightLeft,
+                  onSelect: () => onOrderStatus(row.order),
+                },
+              ]
+            : []),
+        ];
+      if (row.kind === "job_work")
+        return [
+          {
+            label: "Receive back",
+            name: `Receive back ${name}`,
+            icon: Undo2,
+            onSelect: () =>
+              onOpenTask(
+                `/job-work?tab=received&task=new&sendId=${encodeURIComponent(row.record.id)}`,
+              ),
+          },
+        ];
+      if (row.kind === "packing")
+        return [
+          {
+            label: "Send to job worker",
+            name: `Send ${name} to a job worker`,
+            icon: Send,
+            onSelect: () =>
+              onOpenTask(
+                `/job-work?tab=sent&task=new&packingId=${encodeURIComponent(row.record.id)}`,
+              ),
+          },
+          {
+            label: "Make challan",
+            name: `Make a challan for ${name}`,
+            icon: FileText,
+            onSelect: () =>
+              onOpenTask(
+                `/challans?task=new&packingId=${encodeURIComponent(row.record.id)}`,
+              ),
           },
         ];
       return [];
     },
-    [recordName, canManageOrders, onOrderStatus],
+    [recordName, canManageOrders, onOrderStatus, onOpenTask],
   );
 
   const dragMoves = useCallback((_row: RecordRow): RegisterMove[] => [], []);
@@ -753,12 +949,14 @@ export function ProcessOverview({
   const scrollFooter = revealEnd ?? <div ref={sentinelRef} aria-hidden />;
 
   const listLoading = loading && rows.length === 0;
-  const anyReady = ordersReady || packingReady || challansReady || !loading;
+  const anyReady =
+    ordersReady || jobWorkReady || packingReady || challansReady || !loading;
   const emptyTotal =
     totalCount === undefined ? rows.length === 0 : totalCount === 0;
-  // A work role can cover none of the three sources, so Home says so once
+  // A work role can cover none of the four sources, so Home says so once
   // instead of showing an empty border with nothing to search or read.
-  const noneAllowed = !ordersAllowed && !packingAllowed && !challansAllowed;
+  const noneAllowed =
+    !ordersAllowed && !jobWorkAllowed && !packingAllowed && !challansAllowed;
   // A search that matches nothing replaces the board or list, so the person
   // never reads an empty column grid beside a second message saying so.
   const noMatches = searching && filtered.length === 0;
@@ -780,7 +978,7 @@ export function ProcessOverview({
           // the overview loads, so the heading never jumps when it resolves.
           loading={loading}
         />
-        {/* A role that reads none of the three sources gets no search box and
+        {/* A role that reads none of the four sources gets no search box and
          * no scope note, so Home never offers a control that cannot find anything. */}
         {!noneAllowed && !phone && (
           <div className="register-toolbar process-toolbar">
@@ -839,9 +1037,9 @@ export function ProcessOverview({
               >
                 <PopoverTitle>What appears here</PopoverTitle>
                 <p>
-                  Open and in-progress orders, and every saved packing entry and
-                  challan. Finished records stay in their registers under See
-                  all.
+                  Open and in-progress orders, sends still out with a job
+                  worker, packing with a free box, and recent challans. Finished
+                  records stay in their registers under See all.
                 </p>
                 <p className="mt-2" role="status">
                   Counts include all matching active records
@@ -863,8 +1061,8 @@ export function ProcessOverview({
                 </EmptyMedia>
                 <EmptyTitle>Nothing to show with your access</EmptyTitle>
                 <EmptyDescription>
-                  Orders, packing and challans are not part of your work role.
-                  Ask the owner for access.
+                  Orders, job work, packing and challans are not part of your
+                  work role. Ask the owner for access.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -913,7 +1111,8 @@ export function ProcessOverview({
                       </EmptyMedia>
                       <EmptyTitle>All caught up</EmptyTitle>
                       <EmptyDescription>
-                        No open orders, packing entries or challans right now.
+                        No pending orders, job work, packing or challans right
+                        now.
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>

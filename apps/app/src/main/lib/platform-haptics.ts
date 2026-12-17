@@ -1,7 +1,8 @@
 /**
- * Tactile feedback across Android (@capacitor/haptics) and coarse-pointer web
- * (navigator.vibrate). Desktop Electron and fine-pointer browsers stay silent.
- * Host detection stays in `platform.ts`; this module imports it.
+ * Tactile feedback across Android (@capacitor/haptics) and every web or
+ * Electron shell exposing navigator.vibrate, whatever its pointer type. Hosts
+ * without vibration hardware stay silent. Host detection stays in
+ * `platform.ts`; this module imports it.
  */
 import { isHapticsEnabled } from "@/ui/lib/appearance";
 import { detectHost, loadOnce } from "./platform";
@@ -54,19 +55,11 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function isCoarsePointer(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(pointer: coarse)")?.matches === true
-  );
-}
-
 function triggerHaptic(descriptor: HapticDescriptor): void {
   try {
     if (!isHapticsEnabled()) return;
     if (descriptor.routine && prefersReducedMotion()) return;
     const host = detectHost();
-    if (host === "electron") return;
     if (host === "android") {
       void capacitorHaptics()
         .then((mod) => descriptor.runAndroid(mod))
@@ -76,16 +69,33 @@ function triggerHaptic(descriptor: HapticDescriptor): void {
       return;
     }
     if (
-      host === "web" &&
-      isCoarsePointer() &&
-      typeof navigator !== "undefined" &&
-      typeof navigator.vibrate === "function"
+      typeof navigator === "undefined" ||
+      typeof navigator.vibrate !== "function"
     ) {
-      navigator.vibrate(descriptor.webPattern);
+      return;
     }
+    // Chromium logs a console intervention when vibrate() runs before any user
+    // gesture; stay silent until the first interaction, and keep working on
+    // shells whose navigator has no userActivation at all.
+    if (
+      navigator.userActivation &&
+      navigator.userActivation.hasBeenActive === false
+    ) {
+      return;
+    }
+    navigator.vibrate(descriptor.webPattern);
   } catch {
     // Fire-and-forget: never throw from haptic feedback.
   }
+}
+
+/** Whether this shell can vibrate at all: Android always can, web and
+ *  Electron only when the browser exposes navigator.vibrate. */
+export function supportsHaptics(): boolean {
+  if (detectHost() === "android") return true;
+  return (
+    typeof navigator !== "undefined" && typeof navigator.vibrate === "function"
+  );
 }
 
 /** Light tactile tick for keypad taps and routine controls. */

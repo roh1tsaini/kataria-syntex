@@ -13,19 +13,20 @@ import {
   enum as zEnum,
   null as zNull,
 } from "zod";
-import type { RefinementCtx, output as ZodOutput } from "zod";
+import type { RefinementCtx, ZodType, output as ZodOutput } from "zod";
 import { positiveRawMeasurementKg } from "./raw-measurements";
 
 import {
   ORDER_CREATE_OPERATION_SCOPE,
+  ORDER_LINKED_RECORD_KINDS,
   ORDER_STATUSES,
-  ORDER_YARN_TYPES,
   MAX_ORDER_LINES,
+  type OrderLinkedRecord,
+  type OrderProgress,
 } from "./orders-core";
 export * from "./orders-core";
 
 export const orderStatusSchema = zEnum(ORDER_STATUSES);
-export const orderYarnTypeSchema = zEnum(ORDER_YARN_TYPES);
 const id = string().trim().min(1).max(36);
 const optionalId = id.nullish().transform((value) => value ?? null);
 const note = (max: number) =>
@@ -53,9 +54,7 @@ export const orderInputFieldsSchema = strictObject({
     .nullish()
     .transform((value) => value ?? null),
   partyId: id,
-  orderType: orderYarnTypeSchema.nullable().default(null),
   deliveryLocationId: optionalId,
-  partyReference: note(60),
   notes: note(1000),
   lines: array(orderLineInputSchema).min(1).max(MAX_ORDER_LINES),
 });
@@ -132,6 +131,28 @@ export const orderLineRecordSchema = strictObject({
   statusReason: nullableString,
   statusChangedAt: nullableString,
 });
+export const orderProgressSchema = strictObject({
+  orderedKg: number().nonnegative(),
+  orderedCones: number().int().nonnegative(),
+  sentKg: number().nonnegative(),
+  sentCones: number().int().nonnegative(),
+  receivedKg: number().nonnegative(),
+  receivedCones: number().int().nonnegative(),
+  packedKg: number().nonnegative(),
+  packedCones: number().int().nonnegative(),
+  dispatchedKg: number().nonnegative(),
+  dispatchedCones: number().int().nonnegative(),
+}) satisfies ZodType<OrderProgress>;
+export const orderLinkedRecordSchema = strictObject({
+  kind: zEnum(ORDER_LINKED_RECORD_KINDS),
+  id,
+  number: string().min(1),
+  date: iso.date(),
+  partyName: string(),
+  netKg: number().nonnegative(),
+  cones: number().int().nonnegative().nullable(),
+  status: string().nullable(),
+}) satisfies ZodType<OrderLinkedRecord>;
 export const orderRecordSchema = strictObject({
   id,
   companyId: id,
@@ -140,17 +161,16 @@ export const orderRecordSchema = strictObject({
   dueDate: iso.date().nullable(),
   partyId: id,
   partyName: string(),
-  orderType: orderYarnTypeSchema.nullable(),
   deliveryLocationId: nullableString,
   deliveryLocationName: nullableString,
   deliveryLocationAddress: nullableString,
-  partyReference: nullableString,
   notes: nullableString,
   status: orderStatusSchema,
   statusReason: nullableString,
   statusChangedAt: nullableString,
   revision: positiveInt,
   lines: array(orderLineRecordSchema).max(MAX_ORDER_LINES),
+  progress: orderProgressSchema.optional(),
   createdAt: string(),
   updatedAt: string(),
 });
@@ -231,9 +251,13 @@ export const orderPageSchema = strictObject({
   summary: orderSummarySchema,
 });
 export type OrderPage = ZodOutput<typeof orderPageSchema>;
-export const orderEnvelopeSchema = strictObject({ order: orderRecordSchema });
+export const orderEnvelopeSchema = strictObject({
+  order: orderRecordSchema,
+  linkedRecords: array(orderLinkedRecordSchema).max(500).optional(),
+});
+export type OrderEnvelope = ZodOutput<typeof orderEnvelopeSchema>;
 export const orderSaveResultSchema = orderEnvelopeSchema;
-export type OrderSaveResult = ZodOutput<typeof orderSaveResultSchema>;
+export type OrderSaveResult = OrderEnvelope;
 export const orderCreateOperationLookupSchema = discriminatedUnion("status", [
   strictObject({ status: literal("unknown") }),
   strictObject({

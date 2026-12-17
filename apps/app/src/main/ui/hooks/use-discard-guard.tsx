@@ -57,16 +57,23 @@ export function useDiscardGuard(
     });
   }, [confirm]);
 
+  const confirmLeave = useCallback(
+    (leave: () => void) => {
+      if (!dirty) {
+        leave();
+        return;
+      }
+      void confirmDiscard().then((discard) => {
+        if (discard) leave();
+      });
+    },
+    [confirmDiscard, dirty],
+  );
+
   const requestBack = useCallback(() => {
     if (stepBackRef.current?.()) return;
-    if (!dirty) {
-      onBackRef.current();
-      return;
-    }
-    void confirmDiscard().then((discard) => {
-      if (discard) onBackRef.current();
-    });
-  }, [confirmDiscard, dirty]);
+    confirmLeave(() => onBackRef.current());
+  }, [confirmLeave]);
 
   useEffect(() => {
     if (!dirty || !askOnBrowserBack) return;
@@ -84,6 +91,7 @@ export function useDiscardGuard(
 
   return {
     requestBack,
+    confirmLeave,
     dialog: (
       <>
         <span

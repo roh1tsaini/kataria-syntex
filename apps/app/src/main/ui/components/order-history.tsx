@@ -24,8 +24,8 @@ type OrderHistoryPageProps = {
   onRestored: (order: OrderRecord) => void;
 };
 /**
- * Order change history: the same shared version cards as raw material and
- * masters, newest first, with one Restore action on older versions.
+ * Order change history: the shared version cards, newest first, with one
+ * Restore action on older versions.
  */
 export function OrderHistoryPage({
   order,

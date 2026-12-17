@@ -54,8 +54,10 @@
   stroke-width: 3;
 }
 
-/* A keyboard shortcut card only helps where a keyboard is likely. */
-.appearance-shortcuts {
+/* A keyboard shortcut card only helps where a keyboard is likely. The
+   two-class selector outranks the .appearance-section flex the card now
+   shares, wherever the two stylesheets land in the bundle. */
+.appearance-section.appearance-shortcuts {
   display: none;
 }
 .appearance-shortcut-list {
@@ -998,7 +1000,7 @@ legend.contrast-group-title + * {
 }
 
 @media (width >= 768px) {
-  .appearance-shortcuts {
+  .appearance-section.appearance-shortcuts {
     display: flex;
   }
 }

@@ -6,6 +6,10 @@ import {
   saveChallanSeriesSettings,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import {
+  JOB_WORK_SERIES,
+  type ChallanSeriesSetting,
+} from "@kataria-syntex/shared/packing-challan-core";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
 import { LoadingButton } from "./loading-button";
@@ -26,6 +30,16 @@ import {
 import { SheetTopBar } from "./ui/sheet-top-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+
+/** The job-work series offered beside the challan series even before the
+ *  server has issued them, so their annual reset is configurable too. */
+const JOB_WORK_SERIES_ROWS = [
+  { series: JOB_WORK_SERIES.send, label: "Job work send" },
+  { series: JOB_WORK_SERIES.receive, label: "Job work receive" },
+] as const;
+const JOB_WORK_SERIES_CODES: readonly string[] = JOB_WORK_SERIES_ROWS.map(
+  (row) => row.series,
+);
 
 /**
  * Per-company challan series settings: allows enabling 1 April financial-year
@@ -59,7 +73,25 @@ export function ChallanSeriesDialog({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const rows = settingsQuery.data?.settings ?? [];
+  const rows = useMemo<ChallanSeriesSetting[]>(() => {
+    const settings = [...(settingsQuery.data?.settings ?? [])];
+    // Job work keeps its own JW1 and JWR series; offer them here even when
+    // the server has not issued them yet, so their annual reset is
+    // configurable beside the challan series.
+    for (const jobWork of JOB_WORK_SERIES_ROWS) {
+      if (!settings.some((row) => row.series === jobWork.series)) {
+        settings.push({
+          series: jobWork.series,
+          challanType: "custom",
+          label: jobWork.label,
+          resetOnFinancialYear: false,
+          financialYear: settings[0]?.financialYear ?? "",
+          nextNumber: `${jobWork.series}-1`,
+        });
+      }
+    }
+    return settings;
+  }, [settingsQuery.data]);
   const resetValue = (series: string, current: boolean) =>
     series in overrides ? overrides[series] : current;
 
@@ -192,12 +224,20 @@ export function ChallanSeriesDialog({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
-                        {row.series}
-                      </span>
-                      <span className="text-(length:--text-body) text-foreground">
-                        {row.label}
-                      </span>
+                      {JOB_WORK_SERIES_CODES.includes(row.series) ? (
+                        <span className="text-(length:--text-body) font-semibold text-foreground">
+                          {row.label} ({row.series})
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
+                            {row.series}
+                          </span>
+                          <span className="text-(length:--text-body) text-foreground">
+                            {row.label}
+                          </span>
+                        </>
+                      )}
                     </div>
                     <p className="mt-0.5 text-(length:--text-meta) text-muted-foreground">
                       {checked

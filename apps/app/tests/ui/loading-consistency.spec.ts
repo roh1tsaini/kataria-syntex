@@ -223,14 +223,16 @@ test("packing validation returns to the first invalid field and keeps the draft"
   await lot.fill("K".repeat(41));
   const phone = (page.viewportSize()?.width ?? 1440) < 768;
   if (phone) {
+    // A new packing on phone starts with no box cards: the first box comes
+    // from the Add button's row sheet.
     const box = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Edit box 1", exact: true }),
-      "Edit box 1",
+      form.getByRole("button", { name: "Add box", exact: true }),
+      "Add box",
     );
     await box.getByLabel("Gross weight", { exact: true }).fill("10");
     await box.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box, "Save changes");
+    await saveRowSheet(box, "Add box");
   } else {
     const card = form.locator("section.job-batch").first();
     await card.getByLabel("Gross weight", { exact: true }).fill("10");
@@ -472,7 +474,7 @@ for (const { path, request } of [
     if (!loaded) return;
 
     // Leave the register, then let its cached rows expire while it is gone.
-    await page.locator('a[href="/devices"]').first().click();
+    await page.locator('a[href="/recycle-bin"]').first().click();
     await expect(page.locator(".ui-register table thead")).toBeVisible();
     await page.clock.fastForward(6 * 60 * 1000);
 

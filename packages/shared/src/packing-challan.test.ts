@@ -1,0 +1,336 @@
+import { describe, expect, test } from "bun:test";
+import {
+  challanFieldsSchema,
+  challanSeriesSettingInputSchema,
+  jobWorkReceiveFieldsSchema,
+  jobWorkReceiveRowSchema,
+  jobWorkReceiveRecordSchema,
+  jobWorkSendCloseSchema,
+  jobWorkSendFieldsSchema,
+  jobWorkSendRecordSchema,
+  packingFieldsSchema,
+} from "./packing-challan";
+
+const box = {
+  key: "box1",
+  boxNo: "BOX-1",
+  unit: "kg" as const,
+  gross: "10",
+  cones: "5",
+  manualLess: false,
+  less: "",
+  isReject: false,
+  rejectNote: "",
+};
+
+const packing = {
+  companyId: "company",
+  date: "2026-01-02",
+  lotNo: "L1",
+  colorId: null,
+  colorLabel: "",
+  denier: "30",
+  tubeTareId: null,
+  tubeTareLabel: "",
+  tubeGrams: 0,
+  boxTareId: null,
+  boxTareLabel: "",
+  boxGrams: 0,
+  remarks: "",
+  boxes: [box],
+};
+
+const challanRow = {
+  key: "row1",
+  sourceBatchId: "batch1",
+  boxNo: "BOX-1",
+  lotNo: "",
+  denier: "30",
+  colorId: null,
+  colorLabel: "",
+  bags: "1",
+  cones: "5",
+  grossKg: "10",
+  lessKg: "0.5",
+};
+
+const challan = {
+  companyId: "company",
+  challanType: "return" as const,
+  seriesCode: "RT1",
+  customHeading: "",
+  date: "2026-01-02",
+  partyId: "party",
+  partyName: "Party",
+  deliveryLocationId: null,
+  deliveryLocationLabel: "",
+  vehicleNo: "",
+  driver: "",
+  ewayBillNo: "",
+  hsnCode: "",
+  remarks: "",
+  rows: [challanRow],
+};
+
+const sendRow = { ...challanRow };
+
+const send = {
+  companyId: "company",
+  date: "2026-01-02",
+  jobWorkerId: "worker",
+  jobWorkerName: "Worker",
+  rows: [sendRow],
+};
+
+const receiveRow = {
+  key: "row1",
+  unit: "kg" as const,
+  boxNo: "BOX-1",
+  lotNo: "L1",
+  denier: "30",
+  colorId: null,
+  colorLabel: "",
+  bags: "1",
+  cones: "5",
+  gross: "10",
+  manualLess: false,
+  less: "",
+  isReject: false,
+  rejectNote: "",
+};
+
+const receive = {
+  companyId: "company",
+  date: "2026-01-02",
+  jobWorkerId: "worker",
+  jobWorkerName: "Worker",
+  rows: [receiveRow],
+};
+
+describe("packing and challan links", () => {
+  test("packing defaults its optional order and receive links", () => {
+    const parsed = packingFieldsSchema.parse(packing);
+    expect(parsed.orderId).toBeNull();
+    expect(parsed.orderNo).toBe("");
+    expect(parsed.sourceReceiveId).toBeNull();
+    expect(parsed.sourceReceiveNo).toBe("");
+    expect(
+      packingFieldsSchema.safeParse({
+        ...packing,
+        orderId: "order-1",
+        orderNo: "ORD-7",
+        sourceReceiveId: "receive-1",
+        sourceReceiveNo: "JWR-3",
+      }).success,
+    ).toBe(true);
+  });
+
+  test("return and custom challans may import packed boxes", () => {
+    expect(challanFieldsSchema.safeParse(challan).success).toBe(true);
+    expect(
+      challanFieldsSchema.safeParse({
+        ...challan,
+        challanType: "custom",
+        seriesCode: "CH1",
+        customHeading: "Job work finish",
+      }).success,
+    ).toBe(true);
+    expect(
+      challanFieldsSchema.safeParse({
+        ...challan,
+        challanType: "delivery",
+        seriesCode: "DC1",
+      }).success,
+    ).toBe(true);
+  });
+
+  test("a custom challan never takes a job-work series", () => {
+    for (const seriesCode of ["JW1", "JWR"]) {
+      expect(
+        challanFieldsSchema.safeParse({
+          ...challan,
+          challanType: "custom",
+          customHeading: "Custom",
+          seriesCode,
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  test("series settings allow JW1 but never BOX", () => {
+    expect(
+      challanSeriesSettingInputSchema.parse({
+        series: "jw1",
+        resetOnFinancialYear: true,
+      }),
+    ).toEqual({ series: "JW1", resetOnFinancialYear: true });
+    expect(
+      challanSeriesSettingInputSchema.safeParse({
+        series: "BOX",
+        resetOnFinancialYear: true,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("job work send", () => {
+  test("defaults its optional links and header fields", () => {
+    const parsed = jobWorkSendFieldsSchema.parse(send);
+    expect(parsed.dueDate).toBeNull();
+    expect(parsed.orderId).toBeNull();
+    expect(parsed.orderNo).toBe("");
+    expect(parsed.vehicleNo).toBe("");
+    expect(parsed.closedManually).toBe(false);
+  });
+
+  test("a loose row needs a lot or box number and a denier", () => {
+    expect(
+      jobWorkSendFieldsSchema.safeParse({
+        ...send,
+        rows: [{ ...sendRow, sourceBatchId: null, lotNo: "", boxNo: "" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobWorkSendFieldsSchema.safeParse({
+        ...send,
+        rows: [{ ...sendRow, sourceBatchId: null, lotNo: "L1" }],
+      }).success,
+    ).toBe(true);
+  });
+
+  test("rejects duplicate keys and zero net weight", () => {
+    expect(
+      jobWorkSendFieldsSchema.safeParse({
+        ...send,
+        rows: [sendRow, sendRow],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobWorkSendFieldsSchema.safeParse({
+        ...send,
+        rows: [{ ...sendRow, grossKg: "0.5", lessKg: "0.5" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("closing a send asks for a revision and a flag", () => {
+    expect(jobWorkSendCloseSchema.parse({ revision: 2, closed: true })).toEqual(
+      {
+        revision: 2,
+        closed: true,
+      },
+    );
+  });
+
+  test("reads a saved send with its totals and derived pending state", () => {
+    const parsed = jobWorkSendRecordSchema.parse({
+      ...send,
+      dueDate: null,
+      orderId: null,
+      orderNo: "",
+      vehicleNo: "",
+      remarks: "",
+      closedManually: false,
+      id: "send-1",
+      revision: 1,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 0.5,
+      totalNetKg: 9.5,
+      sendNo: "JW1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+      receivedGoodKg: 9,
+      pendingStatus: "partial",
+    });
+    expect(parsed.pendingStatus).toBe("partial");
+    expect(parsed.totalNetKg).toBe(9.5);
+  });
+});
+
+describe("job work receive", () => {
+  test("defaults tares, links and switches", () => {
+    const parsed = jobWorkReceiveFieldsSchema.parse(receive);
+    expect(parsed.sendLinks).toEqual([]);
+    expect(parsed.closeLinkedSends).toBe(false);
+    expect(parsed.alreadyPacked).toBe(false);
+    expect(parsed.tubeGrams).toBe(0);
+    expect(parsed.boxGrams).toBe(0);
+  });
+
+  test("already packed cartons need a cone count", () => {
+    expect(
+      jobWorkReceiveFieldsSchema.safeParse({
+        ...receive,
+        alreadyPacked: true,
+        rows: [{ ...receiveRow, cones: "" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("a manual tare needs a weight", () => {
+    expect(
+      jobWorkReceiveRowSchema.safeParse({
+        ...receiveRow,
+        manualLess: true,
+        less: "",
+      }).success,
+    ).toBe(false);
+  });
+
+  test("the computed net weight must be more than zero", () => {
+    expect(
+      jobWorkReceiveFieldsSchema.safeParse({
+        ...receive,
+        rows: [{ ...receiveRow, gross: "0" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("reads grams as kilograms and takes box tare from the header", () => {
+    expect(
+      jobWorkReceiveFieldsSchema.safeParse({
+        ...receive,
+        boxGrams: 300,
+        rows: [{ ...receiveRow, unit: "g", gross: "10000" }],
+      }).success,
+    ).toBe(true);
+  });
+
+  test("links each pending send once", () => {
+    expect(
+      jobWorkReceiveFieldsSchema.safeParse({
+        ...receive,
+        sendLinks: [{ sendId: "send-1" }, { sendId: "send-1" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("reads a saved receive with box batch ids and packing progress", () => {
+    const parsed = jobWorkReceiveRecordSchema.parse({
+      ...receive,
+      id: "receive-1",
+      revision: 1,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+      receiveNo: "JWR-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      rows: [{ ...receiveRow, batchId: "batch-1" }],
+      totalRows: 1,
+      totalBags: 1,
+      totalGoodKg: 10,
+      totalRejectKg: 0,
+      packedKg: 4,
+      remainingToPackKg: 6,
+    });
+    expect(parsed.rows[0]?.batchId).toBe("batch-1");
+    expect(parsed.remainingToPackKg).toBe(6);
+  });
+});

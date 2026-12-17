@@ -2,14 +2,16 @@ import { useSearchParams } from "react-router-dom";
 import {
   Building2,
   ChevronRight,
+  Contrast,
   Ellipsis,
   Info,
   KeyRound,
+  MonitorSmartphone,
   Plus,
   RefreshCw,
-  ScanLine,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   SunMoon,
   type LucideIcon,
 } from "lucide-react";
@@ -21,7 +23,6 @@ import {
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
-import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
@@ -40,7 +41,6 @@ import {
 } from "@/ui/components/ui/sliding-choice";
 import {
   CountPillSkeleton,
-  RegisterBar,
   RegisterCard,
   RegisterCardActions,
   RegisterCardHeader,
@@ -87,8 +87,11 @@ export {
  *  permission bridges. */
 const SETTINGS_SECTION_IDS = [
   "appearance",
+  "contrast",
+  "controls",
   "updates",
   "permissions",
+  "devices",
   "security",
 ] as const;
 
@@ -167,8 +170,19 @@ const SETTINGS_SECTION_META: Record<
 > = {
   appearance: {
     label: "Appearance",
-    description: "Color mode, themes, text size and contrast",
+    description: "Color mode, theme, text size and preview",
     icon: SunMoon,
+  },
+  contrast: {
+    label: "Contrast",
+    description: "App contrast, borders, colors and solid surfaces",
+    icon: Contrast,
+  },
+  controls: {
+    label: "Controls",
+    description:
+      "Vibration feedback on taps and alerts, and keyboard shortcuts.",
+    icon: SlidersHorizontal,
   },
   updates: {
     label: "Updates",
@@ -180,12 +194,28 @@ const SETTINGS_SECTION_META: Record<
     description: "Camera and app update access on this phone",
     icon: ShieldCheck,
   },
+  devices: {
+    label: "Connected devices",
+    description: "Signed-in sessions and linking another device.",
+    icon: MonitorSmartphone,
+  },
   security: {
     label: "Security",
     description: "Staff access, sign-in approval and account security",
     icon: KeyRound,
   },
 };
+
+/** The quiet category headings the phone index groups its section rows under,
+ *  mirroring the loaded page's SECTION_CATEGORIES. */
+const SETTINGS_CATEGORIES: {
+  label: string;
+  sections: SettingsSectionId[];
+}[] = [
+  { label: "General", sections: ["appearance", "contrast"] },
+  { label: "App & Device", sections: ["controls", "updates", "permissions"] },
+  { label: "Access & Safety", sections: ["devices", "security"] },
+];
 
 /** Masters' per-list search copy, mirroring the loaded page's own map. */
 const MASTER_SEARCH: Record<MasterKind, string> = {
@@ -322,80 +352,10 @@ function HomeSkeleton() {
 }
 
 /**
- * One phone device row. Wide layouts load the real devices table skeleton
- * (`RegisterRowsSkeleton kind="devices"`), so this mirrors the phone list's
- * identity block: the platform tile, name, platform and last-active lines.
- * The loaded phone row carries no revoke button, so the grid's action cell
- * stays empty.
- */
-export function DeviceRowSkeleton() {
-  return (
-    <div className="device-session-skeleton" aria-hidden>
-      <div className="device-identity">
-        <Skeleton shape="circle" className="size-8 shrink-0" />
-        <div className="device-identity-copy space-y-2">
-          <Skeleton className="h-6 w-36 max-w-full" />
-          <Skeleton className="h-4 w-28 max-w-full" />
-          <Skeleton className="h-4 w-32 max-w-full" />
-        </div>
-      </div>
-      <span />
-    </div>
-  );
-}
-
-function DevicesSkeleton() {
-  const phone = useFormFactor();
-  const user = useAuth((state) => state.user);
-  // Only the owner can sign a device in, so only the owner's skeleton shows
-  // the header action; the resolving boot keeps the optimistic owner shape.
-  const isOwner = user ? user.role === "super_admin" : true;
-  return (
-    <PageLayout role="status" aria-label="Loading devices…">
-      <StaticPageHeader
-        title="Devices"
-        action={
-          isOwner ? { icon: ScanLine, label: "Sign in device" } : undefined
-        }
-      />
-      <section className="register-section" aria-hidden>
-        {/* The loaded panel's own RegisterBar: real heading copy, and the
-         * count pill's slot while the session list hydrates. */}
-        <RegisterBar
-          title={
-            <>
-              <h2 tabIndex={-1} data-devices-heading>
-                Signed-in sessions
-              </h2>
-              <CountPillSkeleton />
-            </>
-          }
-        />
-        <RegisterCard className="devices-register">
-          {phone ? (
-            <div>
-              {Array.from({ length: 3 }).map((_, i) => (
-                <DeviceRowSkeleton key={i} />
-              ))}
-            </div>
-          ) : (
-            <RegisterRowsSkeleton
-              kind="devices"
-              rows={3}
-              label="Loading devices…"
-            />
-          )}
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-/**
  * One Settings section's list while its pane loads, mirroring the loaded
- * pane's own placeholder: Security and Permissions still load a chunk with
- * two-line rows, while the panes that paint at once keep the modest list
- * that holds the page's height.
+ * pane's own placeholder: Security, Permissions and Devices still load a
+ * chunk with two-line rows, while the panes that paint at once keep the
+ * modest list that holds the page's height.
  */
 function SettingsSectionRowsSkeleton({
   section,
@@ -408,6 +368,13 @@ function SettingsSectionRowsSkeleton({
         <SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />
       ) : section === "permissions" ? (
         <SettingsRowsSkeleton rows={4} twoLine label="Loading permissions…" />
+      ) : section === "devices" ? (
+        <SettingsRowsSkeleton
+          rows={3}
+          action
+          twoLine
+          label="Loading devices…"
+        />
       ) : (
         <SettingsRowsSkeleton rows={3} label="Loading settings…" />
       )}
@@ -417,8 +384,9 @@ function SettingsSectionRowsSkeleton({
 
 /**
  * Wide Settings opens the centered SettingsWindow dialog, not a page: the
- * scrim, the window's header (title plus Close circle), the section rail
- * and the selected section's pane, all wearing the loaded dialog's own
+ * scrim, the window's header (the muted "Settings" breadcrumb word, the
+ * separator, the active section's title and the Close circle), the section
+ * rail and the selected section's pane, all wearing the loaded dialog's own
  * classes so the dialog that replaces this placeholder lands in the same
  * box at the same place.
  */
@@ -443,11 +411,24 @@ function SettingsWindowSkeleton({
         <header className="settings-dialog-header">
           <h2
             data-slot="dialog-title"
-            className="font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-section)"
+            className="settings-dialog-title font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-section)"
           >
             Settings
           </h2>
-          <CloseButton label="Close settings" disabled />
+          <span className="settings-dialog-separator" aria-hidden="true">
+            /
+          </span>
+          <h1
+            id="settings-section-title"
+            className="settings-dialog-section-title"
+          >
+            {SETTINGS_SECTION_META[selected].label}
+          </h1>
+          <CloseButton
+            label="Close settings"
+            className="settings-dialog-close"
+            disabled
+          />
         </header>
         <div className="settings-dialog-body">
           <nav
@@ -470,17 +451,14 @@ function SettingsWindowSkeleton({
               })}
             </div>
           </nav>
-          <section
-            className="settings-dialog-pane"
-            aria-labelledby="settings-section-title"
-          >
-            <div className="settings-dialog-pane-heading">
-              <h1 id="settings-section-title">
-                {SETTINGS_SECTION_META[selected].label}
-              </h1>
-            </div>
-            <SettingsSectionRowsSkeleton section={selected} />
-          </section>
+          <div className="settings-dialog-main">
+            <section
+              className="settings-dialog-pane"
+              aria-labelledby="settings-section-title"
+            >
+              <SettingsSectionRowsSkeleton section={selected} />
+            </section>
+          </div>
         </div>
       </div>
     </>
@@ -556,33 +534,51 @@ function SettingsSkeleton() {
         <PageHeader title="Settings" />
       </div>
       <nav className="settings-page-navigation" aria-label="Settings sections">
-        <div className="settings-nav-list">
-          {sections.map((id) => {
-            const {
-              icon: Icon,
-              label,
-              description,
-            } = SETTINGS_SECTION_META[id];
-            return (
-              <div key={id} className="settings-nav-item">
-                <Icon aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block">{label}</span>
-                  <span
-                    data-setting-description
-                    className="block text-muted-foreground"
-                  >
-                    {description}
-                  </span>
-                </span>
-                <ChevronRight
-                  className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
+        {SETTINGS_CATEGORIES.map((category, index) => {
+          const ids = category.sections.filter((id) => sections.includes(id));
+          if (ids.length === 0) return null;
+          return (
+            <section
+              key={category.label}
+              className="settings-nav-group"
+              aria-labelledby={`settings-group-${index}`}
+            >
+              <h2
+                id={`settings-group-${index}`}
+                className="settings-nav-category"
+              >
+                {category.label}
+              </h2>
+              <div className="settings-nav-list">
+                {ids.map((id) => {
+                  const {
+                    icon: Icon,
+                    label,
+                    description,
+                  } = SETTINGS_SECTION_META[id];
+                  return (
+                    <div key={id} className="settings-nav-item">
+                      <Icon aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block">{label}</span>
+                        <span
+                          data-setting-description
+                          className="block text-muted-foreground"
+                        >
+                          {description}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </section>
+          );
+        })}
       </nav>
     </PageLayout>
   );
@@ -636,10 +632,11 @@ function RecycleBinSkeleton() {
  */
 export const SHELL_ROUTES = [
   "/",
-  "/devices",
   "/orders",
   "/packing",
+  "/job-work",
   "/challans",
+  "/analysis",
   "/color-recipes",
   "/recycle-bin",
   "/settings",
@@ -650,10 +647,11 @@ export type ShellRoute = (typeof SHELL_ROUTES)[number];
 
 export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/": <HomeSkeleton />,
-  "/devices": <DevicesSkeleton />,
   "/orders": <OrdersSkeleton />,
   "/packing": <PackingSkeleton />,
+  "/job-work": <JobWorkSkeleton />,
   "/challans": <ChallansSkeleton />,
+  "/analysis": <AnalysisSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/settings": <SettingsSkeleton />,
@@ -740,6 +738,50 @@ function PackingSkeleton() {
   );
 }
 
+function JobWorkSkeleton() {
+  const canSave = useActionAllowed("job_work.manage");
+  return (
+    <PageLayout role="status" aria-label="Loading job work…">
+      <StaticPageHeader
+        title="Job work"
+        action={
+          canSave ? { icon: Plus, label: "Send to job worker" } : undefined
+        }
+      />
+      {/* The two section chips are the loaded page's own tabs, disabled: the
+       * register below is the sent one, the tab the route opens on. */}
+      <div className="section-chips" aria-hidden>
+        <span className="section-chip">Sent</span>
+        <span className="section-chip">Received</span>
+      </div>
+      <MetricStrip
+        className="register-summary"
+        label="Send summary"
+        metrics={[
+          { label: "Total net", value: undefined, unit: "kg" },
+          { label: "Pending", value: undefined, unit: "kg" },
+          { label: "Saved sends", singular: "Saved send", value: undefined },
+        ]}
+      />
+      <section className="register-section" aria-hidden>
+        <PendingRegisterToolbar
+          title="Sent to job workers"
+          searchLabel="Search job work sends"
+          placeholder="Search send no, worker, lot or box"
+          sortLabel="Sent: Date: newest first"
+        />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind="challan"
+            rows={3}
+            label="Loading job work sends…"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
 function ChallansSkeleton() {
   const canSave = useActionAllowed("challans.manage");
   return (
@@ -775,6 +817,47 @@ function ChallansSkeleton() {
             kind="challan"
             rows={3}
             label="Loading challan rows…"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
+function AnalysisSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading analysis…">
+      <StaticPageHeader title="Match & Analysis" />
+      <MetricStrip
+        className="register-summary"
+        label="Analysis summary"
+        reserveNotes
+        metrics={[
+          { label: "Pending at job workers", value: undefined, unit: "kg" },
+          { label: "Overdue sends", value: undefined },
+          { label: "Packed stock", value: undefined, unit: "kg" },
+          { label: "Unmatched alerts", value: undefined },
+        ]}
+      />
+      <section className="register-section" aria-hidden>
+        <PendingRegisterToolbar
+          title="Job worker balances"
+          searchLabel="Search match and analysis"
+          placeholder="Search worker, lot, order or shade"
+          sortLabel="Pending: high to low"
+        />
+        <RegisterCard>
+          {/* The loaded register's own tab chips, disabled: the worker balance
+           * tab is the one the route opens on. */}
+          <div className="section-chips register-section-chips">
+            <span className="section-chip">Job Worker Balance</span>
+            <span className="section-chip">Order Flow Trace</span>
+            <span className="section-chip">Packing & Godown Match</span>
+          </div>
+          <RegisterRowsSkeleton
+            kind="packing"
+            rows={4}
+            label="Loading analysis rows…"
           />
         </RegisterCard>
       </section>
@@ -868,7 +951,7 @@ function MastersSkeleton() {
   );
 }
 
-/** `/devices/` resolves to the same screen as `/devices`; `/` stays `/`. */
+/** Trailing slashes resolve to the same screen; `/` stays `/`. */
 function normalizePathname(pathname: string): string {
   const stripped = pathname.replace(/\/+$/, "");
   return stripped === "" ? "/" : stripped;

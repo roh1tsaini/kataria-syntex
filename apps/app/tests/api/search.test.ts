@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { SearchResponse } from "@kataria-syntex/shared";
+import {
+  jobWorkReceiveRecordSchema,
+  jobWorkSendRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -136,6 +140,80 @@ const recipeData = JSON.stringify([
 
 /** Serves one packing, challan and color recipe row to the search queries. */
 function mockRegisterRows(permissions: string[] = ["stock.view"]) {
+  const timestamp = "2026-11-26T00:00:00.000Z";
+  const send = jobWorkSendRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-26",
+    jobWorkerId: "worker-1",
+    jobWorkerName: "Shree Dyers",
+    orderId: "order-1",
+    orderNo: "ORD-4",
+    rows: [
+      {
+        key: "row-1",
+        sourceBatchId: null,
+        boxNo: "B-1",
+        lotNo: "L1",
+        denier: "150D/48",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "10",
+        grossKg: "20",
+        lessKg: "0",
+      },
+    ],
+    id: "jw-1",
+    revision: 1,
+    updatedAt: timestamp,
+    sendNo: "JW1-3",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 10,
+    totalGrossKg: 20,
+    totalLessKg: 0,
+    totalNetKg: 20,
+  });
+  // A receive covering half the send keeps the badge at Partial.
+  const receive = jobWorkReceiveRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-26",
+    jobWorkerId: "worker-1",
+    jobWorkerName: "Shree Dyers",
+    sendLinks: [{ sendId: "jw-1" }],
+    rows: [
+      {
+        key: "row-1",
+        unit: "kg",
+        boxNo: "B-2",
+        lotNo: "L1",
+        denier: "150D/48",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        gross: "10",
+        manualLess: false,
+        less: "",
+        isReject: false,
+        rejectNote: "",
+      },
+    ],
+    id: "jwr-1",
+    revision: 1,
+    updatedAt: timestamp,
+    receiveNo: "JWR-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGoodKg: 10,
+    totalRejectKg: 0,
+    totalGrossKg: 10,
+    totalLessKg: 0,
+    totalNetKg: 10,
+  });
   spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(session("staff", true, JSON.stringify(permissions)))
     .mockImplementation((async (
@@ -147,6 +225,16 @@ function mockRegisterRows(permissions: string[] = ["stock.view"]) {
       ).query;
       if (!query || !/^select/i.test(query)) return databaseReply();
       if (query.includes("from `operation_records`")) {
+        // Send hydration reads the receives naming the matched sends.
+        if (
+          query.includes("'job_work_receive'") &&
+          query.includes("json_contains") &&
+          query.startsWith("select `id`, `data`")
+        )
+          return rowReply(query, {
+            id: "jwr-1",
+            data: JSON.stringify(receive),
+          });
         if (query.includes("$.boxes[*].boxNo"))
           return rowReply(query, {
             id: "pack-1",
@@ -157,6 +245,17 @@ function mockRegisterRows(permissions: string[] = ["stock.view"]) {
             "$.rejectBoxes": 0,
             "$.totalBoxes": 2,
             "$.boxes[*].boxNo": JSON.stringify(["KS-BOX-1", "KS-BOX-2"]),
+          });
+        if (query.includes("$.sendNo"))
+          return rowReply(query, {
+            id: "jw-1",
+            kind: "job_work_send",
+            date: "2026-11-26",
+            data: JSON.stringify(send),
+            "$.sendNo": "JW1-3",
+            "$.receiveNo": null,
+            "$.jobWorkerName": "Shree Dyers",
+            "$.orderNo": "ORD-4",
           });
         if (query.includes("$.challanNo"))
           return rowReply(query, {
@@ -215,6 +314,7 @@ describe("workspace search", () => {
     expect(await response.json()).toEqual({
       orders: [],
       packing: [],
+      job_work: [],
       challans: [],
       color_recipes: [],
       masters: [],
@@ -226,7 +326,7 @@ describe("workspace search", () => {
     { permissions: ["challans.manage"], registers: 1, recipes: 0 },
     { permissions: ["packing.manage"], registers: 1, recipes: 0 },
     { permissions: ["masters.manage"], registers: 0, recipes: 1 },
-    { permissions: ["stock.view"], registers: 2, recipes: 1 },
+    { permissions: ["stock.view"], registers: 3, recipes: 1 },
   ])(
     "reads only the records $permissions may open",
     async ({ permissions, registers, recipes }) => {
@@ -276,6 +376,16 @@ describe("workspace search", () => {
       }),
     ]);
     expect(body.packing[0]?.subtitle).toContain("KS-BOX-1");
+    expect(body.job_work).toEqual([
+      expect.objectContaining({
+        id: "jw-1",
+        category: "job_work",
+        title: "JW1-3",
+        href: "/job-work?tab=sent&record=jw-1",
+        badge: "Partial",
+      }),
+    ]);
+    expect(body.job_work[0]?.subtitle).toContain("Shree Dyers");
     expect(body.challans).toEqual([
       expect.objectContaining({
         id: "ch-1",
@@ -306,6 +416,7 @@ describe("workspace search", () => {
       )
     ).json()) as SearchResponse;
     expect(body.packing).toHaveLength(1);
+    expect(body.job_work).toEqual([]);
     expect(body.challans).toEqual([]);
     expect(body.color_recipes).toEqual([]);
   });

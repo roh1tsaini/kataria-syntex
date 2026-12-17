@@ -651,7 +651,7 @@ The store holds local workspace only: no business data and no drafts. `reconcile
 
 ### Haptics preference
 
-[appearance.ts](src/main/ui/lib/appearance.ts) keeps one device preference, `kataria-haptics.v1`, defaulting to on when the key is absent (only `"false"` turns it off). [platform-haptics.ts](src/main/lib/platform-haptics.ts) reads it before every pulse.
+[appearance.ts](src/main/ui/lib/appearance.ts) keeps one device preference, `kataria-haptics.v1`, defaulting to on when the key is absent (only `"false"` turns it off). [platform-haptics.ts](src/main/lib/platform-haptics.ts) reads it before every pulse and fires on Android through `@capacitor/haptics` and on any web or Electron host exposing `navigator.vibrate`, whatever the pointer type. A host without vibration hardware stays silent, and a browser that blocks vibration before the first user interaction stays silent until then.
 
 | From     | To       | Trigger                                  | Guard                            |
 | -------- | -------- | ---------------------------------------- | -------------------------------- |

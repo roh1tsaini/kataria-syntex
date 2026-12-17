@@ -12,7 +12,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ScanLine } from "lucide-react";
-import { useCameraAvailability } from "@/ui/hooks/use-camera-available";
+import {
+  useCameraAvailability,
+  useCameraScanSupported,
+} from "@/ui/hooks/use-camera-available";
 import { useCameraPermissionStatus } from "@/lib/device-permissions";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
@@ -218,6 +221,7 @@ export function WeightInput({
   const scanForId = useId();
   const cameraAvailability = useCameraAvailability();
   const cameraAvailable = cameraAvailability === true;
+  const scanSupported = useCameraScanSupported();
   const [scanner, setScanner] = useState<{ Dialog: ScanDialog } | null>(null);
   const [open, setOpen] = useState(false);
   // True only while the scanner's code is still arriving, so a slow first
@@ -236,7 +240,7 @@ export function WeightInput({
   const [promptOpen, setPromptOpen] = useState(false);
   const activeNote = note && note.value === value ? note.problem : null;
   const editable = !readOnly && !disabled;
-  const canScan = cameraAvailable && editable;
+  const canScan = scanSupported && cameraAvailable && editable;
   // The phone sheet hosting this field, with the strip its card docks the
   // shared Scan button in; null on full pages and on hosts without the strip.
   const [scanSheet, setScanSheet] = useState<{
@@ -313,7 +317,14 @@ export function WeightInput({
   useLayoutEffect(() => {
     const sheet = scanSheet;
     const input = inputRef.current;
-    if (!phone || !cameraAvailable || !editable || !sheet?.slot || !input) {
+    if (
+      !phone ||
+      !scanSupported ||
+      !cameraAvailable ||
+      !editable ||
+      !sheet?.slot ||
+      !input
+    ) {
       return;
     }
     const registry = ensureSheetRegistry(sheet.sheet);
@@ -342,7 +353,7 @@ export function WeightInput({
       notifySheetScan(registry);
       setScanEntry(null);
     };
-  }, [phone, cameraAvailable, editable, scanSheet]);
+  }, [phone, scanSupported, cameraAvailable, editable, scanSheet]);
 
   // Keep this field's registry entry live; the sheet's shared button reads
   // it before painting, so its label and state never lag a frame behind.
@@ -470,33 +481,36 @@ export function WeightInput({
             {unit}
           </InputGroupAddon>
         )}
-        {editable && !phone && cameraAvailability !== false && (
-          <span className="weight-scan-slot order-last">
-            {canScan && (
-              <InputGroupButton
-                ref={scanRef}
-                size="icon-sm"
-                className="weight-scan-trigger"
-                aria-label="Scan from scale"
-                aria-describedby={scanForId}
-                aria-busy={opening || undefined}
-                title="Scan from scale (Alt+S)"
-                onPointerEnter={() => void loadScanDialog().catch(() => {})}
-                onFocus={() => void loadScanDialog().catch(() => {})}
-                onClick={needsCameraAccess ? askForCamera : startScan}
-              >
-                {opening ? (
-                  <Spinner className="weight-scan-icon" aria-hidden />
-                ) : (
-                  <ScanLine className="weight-scan-icon" aria-hidden />
-                )}
-                <span id={scanForId} hidden>
-                  For {label}
-                </span>
-              </InputGroupButton>
-            )}
-          </span>
-        )}
+        {editable &&
+          !phone &&
+          scanSupported &&
+          cameraAvailability !== false && (
+            <span className="weight-scan-slot order-last">
+              {canScan && (
+                <InputGroupButton
+                  ref={scanRef}
+                  size="icon-sm"
+                  className="weight-scan-trigger"
+                  aria-label="Scan from scale"
+                  aria-describedby={scanForId}
+                  aria-busy={opening || undefined}
+                  title="Scan from scale (Alt+S)"
+                  onPointerEnter={() => void loadScanDialog().catch(() => {})}
+                  onFocus={() => void loadScanDialog().catch(() => {})}
+                  onClick={needsCameraAccess ? askForCamera : startScan}
+                >
+                  {opening ? (
+                    <Spinner className="weight-scan-icon" aria-hidden />
+                  ) : (
+                    <ScanLine className="weight-scan-icon" aria-hidden />
+                  )}
+                  <span id={scanForId} hidden>
+                    For {label}
+                  </span>
+                </InputGroupButton>
+              )}
+            </span>
+          )}
       </InputGroup>
       {scanRegistry &&
         scanRegistry.entries[0] === scanEntry &&

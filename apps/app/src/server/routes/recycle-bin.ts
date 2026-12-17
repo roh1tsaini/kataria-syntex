@@ -62,7 +62,9 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
     (entity !== "order" &&
       entity !== "packing" &&
       entity !== "challan" &&
-      entity !== "color_recipe") ||
+      entity !== "color_recipe" &&
+      entity !== "job_work_send" &&
+      entity !== "job_work_receive") ||
     id.length === 0 ||
     id.length > 36
   ) {
@@ -73,7 +75,12 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
   if (!canWork(c.get("profile"), permission))
     return apiError(c, "forbidden", 403);
   const db = getDb(c.env);
-  if (entity === "packing" || entity === "challan") {
+  if (
+    entity === "packing" ||
+    entity === "challan" ||
+    entity === "job_work_send" ||
+    entity === "job_work_receive"
+  ) {
     await changeOperationDeletion(db, c.get("auth"), entity, id, null);
     return c.json({ status: "restored" });
   }

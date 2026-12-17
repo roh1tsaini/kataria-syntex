@@ -7,6 +7,7 @@ import {
   Trash,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
@@ -55,6 +56,21 @@ export function ChallanDetailsPage({
   const phone = useFormFactor();
   const financialYear = record.financialYear || financialYearLabel(record.date);
   const facts: { label: string; value: ReactNode }[] = [
+    ...(record.orderId
+      ? [
+          {
+            label: "Order",
+            value: (
+              <Link
+                className="record-link"
+                to={`/orders?task=detail:${encodeURIComponent(record.orderId)}`}
+              >
+                {record.orderNo || "Open order"}
+              </Link>
+            ),
+          },
+        ]
+      : []),
     ...(record.deliveryLocationLabel
       ? [{ label: "Delivery location", value: record.deliveryLocationLabel }]
       : []),

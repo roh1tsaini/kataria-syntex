@@ -1,27 +1,39 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Ban,
   Check,
   FileQuestionMark,
+  FileSpreadsheet,
+  PackageCheck,
   RotateCcwClock,
   PencilLine,
   RotateCcw,
+  Send,
   Trash,
+  type LucideIcon,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
+  emptyOrderProgress,
   formatOrderNumber,
+  type OrderLinkedRecord,
+  type OrderLinkedRecordKind,
   type OrderStatus,
-  type OrderYarnType,
 } from "@kataria-syntex/shared/orders-core";
-import type {
-  OrderRecord,
-  OrderStatusAction,
+import {
+  type OrderRecord,
+  type OrderStatusAction,
 } from "@kataria-syntex/shared/orders";
 import { changeOrderStatus, deleteOrder, fetchOrder } from "@/lib/business-api";
+import { orderEnvelopeQuery } from "@/lib/orders-queries";
+import { registerAccountKey } from "@/lib/query";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -201,8 +213,33 @@ export function orderStatusLabel(status: OrderStatus): string {
     cancelled: "Cancelled",
   }[status];
 }
-export function orderTypeLabel(type: OrderYarnType): string {
-  return type === "own_yarn" ? "Our yarn" : "Party's yarn";
+const linkedRecordLabels: Record<OrderLinkedRecordKind, string> = {
+  packing: "Packing",
+  job_work_send: "Job work sent",
+  job_work_receive: "Job work received",
+  challan: "Challan",
+};
+/**
+ * The page a linked movement opens. Packing and challans stack their record
+ * pages in `task`; job work opens the record on its own register tab.
+ */
+function orderLinkedRecordHref(record: OrderLinkedRecord): string {
+  const id = encodeURIComponent(record.id);
+  switch (record.kind) {
+    case "packing":
+      return `/packing?task=view:${id}`;
+    case "job_work_send":
+      return `/job-work?tab=sent&record=${id}`;
+    case "job_work_receive":
+      return `/job-work?tab=received&record=${id}`;
+    case "challan":
+      return `/challans?task=view:${id}`;
+  }
+}
+/** A stored status token reads as a label: `pending_status` -> `Pending status`. */
+function linkedRecordStatusLabel(status: string): string {
+  const text = status.replace(/[_-]+/g, " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : status;
 }
 /** A load failure that can never succeed on retry is not an error state. */
 export type OrderLoadFailure =
@@ -314,6 +351,17 @@ export function OrderDetailsPage({
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [reason, setReason] = useState("");
   const { confirm, dialog } = useConfirm();
+  const user = useAuth((state) => state.user);
+  // The envelope's linked movements refresh with the order's revision, so a
+  // status change or reload re-reads them instead of keeping a stale list.
+  const linkedQuery = useQuery(
+    orderEnvelopeQuery(
+      registerAccountKey(user),
+      order.companyId,
+      order.id,
+      order.revision,
+    ),
+  );
   usePendingSaveGuard(busy);
   useEffect(() => {
     mountedRef.current = true;
@@ -597,6 +645,47 @@ export function OrderDetailsPage({
     order.dueDate < today &&
     (order.status === "open" || order.status === "in_progress");
   const disabled = busy || conflict;
+  const progress = order.progress ?? emptyOrderProgress();
+  // The flow reads in the order the work moves, and a stage that has not
+  // started yet still holds its place so the strip never reshuffles.
+  const progressStages = [
+    { label: "Ordered", kg: progress.orderedKg, cones: progress.orderedCones },
+    { label: "Sent", kg: progress.sentKg, cones: progress.sentCones },
+    {
+      label: "Received",
+      kg: progress.receivedKg,
+      cones: progress.receivedCones,
+    },
+    { label: "Packed", kg: progress.packedKg, cones: progress.packedCones },
+    {
+      label: "Dispatched",
+      kg: progress.dispatchedKg,
+      cones: progress.dispatchedCones,
+    },
+  ];
+  // 1-tap handoffs open the next document's own form, gated by the permission
+  // that form needs, so the order's primary action keeps its place alone.
+  const handoffs: { label: string; to: string; icon: LucideIcon }[] = [];
+  const orderParam = encodeURIComponent(order.id);
+  if (canWork(user, "packing.manage"))
+    handoffs.push({
+      label: "Pack",
+      to: `/packing?task=new&orderId=${orderParam}`,
+      icon: PackageCheck,
+    });
+  if (canWork(user, "job_work.manage"))
+    handoffs.push({
+      label: "Send to job worker",
+      to: `/job-work?tab=sent&task=new&orderId=${orderParam}`,
+      icon: Send,
+    });
+  if (canWork(user, "challans.manage"))
+    handoffs.push({
+      label: "Make challan",
+      to: `/challans?task=new&orderId=${orderParam}`,
+      icon: FileSpreadsheet,
+    });
+  const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
   const multiLine = lines.length > 1;
   const hasCancellable = lines.some((line) => line.status !== "cancelled");
   const primary = canManage ? (
@@ -827,12 +916,6 @@ export function OrderDetailsPage({
               {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
             </dd>
           </div>
-          {order.orderType && (
-            <div>
-              <dt>Order type</dt>
-              <dd>{orderTypeLabel(order.orderType)}</dd>
-            </div>
-          )}
           {(order.deliveryLocationName || order.deliveryLocationAddress) && (
             <div>
               <dt>Delivery location</dt>
@@ -841,12 +924,6 @@ export function OrderDetailsPage({
                   .filter(Boolean)
                   .join(" · ")}
               </dd>
-            </div>
-          )}
-          {order.partyReference && (
-            <div>
-              <dt>Party reference / PO</dt>
-              <dd>{order.partyReference}</dd>
             </div>
           )}
         </dl>
@@ -865,6 +942,111 @@ export function OrderDetailsPage({
               </div>
             )}
           </div>
+        )}
+      </section>
+      <section
+        className="ui-surface job-detail-section"
+        aria-label="Order progress"
+      >
+        <h2 className="job-detail-title">Order progress</h2>
+        <dl className="job-facts">
+          {progressStages.map((stage) => (
+            <div key={stage.label}>
+              <dt>{stage.label}</dt>
+              <dd
+                className={
+                  stage.kg === 0 && stage.cones === 0
+                    ? "text-muted-foreground"
+                    : undefined
+                }
+              >
+                {fmtKg(stage.kg)}{" "}
+                <span className="receipt-weight-unit">
+                  kg
+                  {stage.cones > 0 ? ` · ${fmtInt(stage.cones)} cones` : ""}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {handoffs.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {handoffs.map(({ label, to, icon: Icon }) => (
+              <Button
+                key={label}
+                variant="outline"
+                nativeButton={false}
+                render={<Link to={to} />}
+              >
+                <Icon aria-hidden="true" />
+                {label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </section>
+      <section
+        className="ui-surface job-detail-section"
+        aria-label="Linked movements"
+      >
+        <h2 className="job-detail-title">Linked movements</h2>
+        {linkedQuery.isPending ? (
+          <p className="job-detail-empty">Loading linked movements…</p>
+        ) : linkedQuery.isError ? (
+          <div className="grid justify-items-start gap-2">
+            <p className="job-detail-empty">Linked movements could not load.</p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void linkedQuery.refetch()}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : linkedRecords.length === 0 ? (
+          <p className="job-detail-empty">
+            No linked packing, job work, or challans yet.
+          </p>
+        ) : (
+          <ul className="job-list">
+            {linkedRecords.map((item) => (
+              <li key={`${item.kind}-${item.id}`}>
+                <div className="grid min-w-0 gap-1">
+                  <span className="register-badges">
+                    <Link
+                      className="record-link"
+                      to={orderLinkedRecordHref(item)}
+                      aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
+                    >
+                      {item.number}
+                    </Link>
+                    <Badge variant="outline">
+                      {linkedRecordLabels[item.kind]}
+                    </Badge>
+                    {item.status && (
+                      <Badge variant="secondary">
+                        {linkedRecordStatusLabel(item.status)}
+                      </Badge>
+                    )}
+                  </span>
+                  <span className="job-fact-note">
+                    {[fmtDay(item.date), item.partyName]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+                <span className="job-list-value">
+                  {fmtKg(item.netKg)}{" "}
+                  <span className="receipt-weight-unit">kg</span>
+                  {item.cones !== null && item.cones > 0 && (
+                    <span className="receipt-weight-unit">
+                      · {fmtInt(item.cones)} cones
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
       {pending && canManage && (

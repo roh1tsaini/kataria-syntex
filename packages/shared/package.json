@@ -8,6 +8,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./analysis": "./src/analysis.ts",
+    "./analysis-core": "./src/analysis-core.ts",
     "./auth": "./src/auth.ts",
     "./auth-core": "./src/auth-core.ts",
     "./business": "./src/business.ts",

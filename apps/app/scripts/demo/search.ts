@@ -55,6 +55,7 @@ export function demoSearchApi({
     const result: SearchResponse = {
       orders: [],
       packing: [],
+      job_work: [],
       challans: [],
       color_recipes: [],
       masters: [],
@@ -71,7 +72,6 @@ export function demoSearchApi({
             orderNumberMatch(o.number) ||
             match(
               o.partyName,
-              o.partyReference,
               o.notes,
               ...o.lines.flatMap((line) => [line.denier, line.colorName]),
             ),
@@ -202,6 +202,90 @@ export function demoSearchApi({
               : CHALLAN_TYPE_LABELS[r.challanType],
           href: `/challans?task=view:${r.id}`,
         }));
+    }
+    if (
+      company &&
+      allowed("job_work") &&
+      canWork(data.user, "job_work.manage")
+    ) {
+      const sends = operations
+        .listActiveRecords("job_work_send", company)
+        .filter(
+          (r) =>
+            numberMatch(r.sendNo) ||
+            match(
+              r.sendNo,
+              r.financialYear,
+              r.jobWorkerName,
+              r.orderNo,
+              r.vehicleNo,
+              r.remarks,
+              r.dueDate,
+            ) ||
+            r.rows.some(
+              (row) =>
+                numberMatch(row.boxNo) ||
+                match(row.boxNo, row.lotNo, row.denier, row.colorLabel),
+            ),
+        )
+        .map((r) => ({
+          id: r.id,
+          date: r.date,
+          hit: {
+            id: r.id,
+            category: "job_work" as const,
+            title: r.sendNo,
+            subtitle:
+              [r.jobWorkerName, r.date].filter(Boolean).join(" · ") ||
+              undefined,
+            badge:
+              r.pendingStatus === "completed"
+                ? "Received"
+                : r.pendingStatus === "partial"
+                  ? "Partial"
+                  : "Pending",
+            href: `/job-work?task=view:${r.id}`,
+          },
+        }));
+      const receives = operations
+        .listActiveRecords("job_work_receive", company)
+        .filter(
+          (r) =>
+            numberMatch(r.receiveNo) ||
+            match(
+              r.receiveNo,
+              r.financialYear,
+              r.jobWorkerName,
+              r.workerChallanNo,
+              r.orderNo,
+              r.remarks,
+            ) ||
+            r.rows.some(
+              (row) =>
+                numberMatch(row.boxNo) ||
+                match(row.boxNo, row.lotNo, row.denier, row.colorLabel),
+            ),
+        )
+        .map((r) => ({
+          id: r.id,
+          date: r.date,
+          hit: {
+            id: r.id,
+            category: "job_work" as const,
+            title: r.receiveNo,
+            subtitle:
+              [r.jobWorkerName, r.date].filter(Boolean).join(" · ") ||
+              undefined,
+            badge: r.alreadyPacked ? "Already packed" : "Received",
+            href: `/job-work?task=view:${r.id}`,
+          },
+        }));
+      result.job_work = [...sends, ...receives]
+        .sort(
+          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+        )
+        .slice(0, 6)
+        .map((row) => row.hit);
     }
     const masterAccess =
       canWork(data.user, "stock.view") || canWork(data.user, "masters.manage");

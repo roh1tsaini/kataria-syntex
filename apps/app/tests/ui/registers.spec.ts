@@ -958,6 +958,19 @@ test("an empty register state sits centred inside its card", async ({
     isPhoneViewport(page),
     "Phone draws the same card with other insets",
   );
+  // The demo seeds challans, so the empty state is staged by answering the
+  // register read with no records; sub-resources still reach the demo API.
+  await page.route("**/api/challans**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== "/api/challans") return route.fallback();
+    await route.fulfill({
+      json: {
+        records: [],
+        summary: { total: 0, count: 0, totalRows: 0, totalNetKg: 0 },
+        next: null,
+      },
+    });
+  });
   for (const [width, height] of [
     [1024, 768],
     [1440, 900],
@@ -1155,4 +1168,190 @@ test("the phone card's stretched focus ring follows the frame's corner", async (
     Math.max(measured.first.top, measured.last.bottom),
     "no ring corner is wider than the frame's own corner",
   ).toBeLessThanOrEqual(measured.frame);
+});
+
+test("phone section chip strips keep balanced air above and below everywhere", async ({
+  page,
+}) => {
+  test.skip(!isPhoneViewport(page), "Phone chip strip spacing");
+  // Every phone screen that leads with a chip strip: the register cards on
+  // Orders, Analysis and Home, and the page-level strips on Job Work and
+  // Masters. Each strip must keep one surface padding of air above its first
+  // chip and below its last one, from the card border or the page header
+  // above to the first card below, and a focused chip's ring must never be
+  // clipped by the card or the scrolling row.
+  const screens = [
+    { path: "/orders", name: "Orders", role: "group", label: "Order sections" },
+    {
+      path: "/analysis",
+      name: "Analysis",
+      role: "group",
+      label: "Analysis views",
+    },
+    { path: "/", name: "Home", role: "group", label: "Overview sections" },
+    {
+      path: "/job-work",
+      name: "Job Work",
+      role: "group",
+      label: "Job work section",
+    },
+    {
+      path: "/masters",
+      name: "Masters",
+      role: "navigation",
+      label: "Master lists",
+    },
+  ] as const;
+  for (const { path, name, role, label } of screens) {
+    await page.goto(path);
+    await expect(
+      page.getByRole(role, { name: label, exact: true }),
+    ).toBeVisible();
+    // Measure only the loaded screen, never its loading skeleton.
+    await expect(
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
+    ).toBeVisible();
+    const measured = await page
+      .locator(".section-chips")
+      .first()
+      .evaluate((row) => {
+        const firstChip = row.querySelector(".section-chip");
+        const chips = row.querySelectorAll(".section-chip");
+        const lastChip = chips[chips.length - 1];
+        if (!firstChip || !lastChip) return null;
+        const firstRect = firstChip.getBoundingClientRect();
+        const lastRect = lastChip.getBoundingClientRect();
+
+        // The box above the strip: inside a register card, the card's own
+        // content edge; on a page, the nearest preceding sibling box (the
+        // page header) or the page column's top edge.
+        const card = row.closest(".ui-register");
+        let above: number;
+        let inset: number | null = null;
+        if (card && card.getAttribute("data-layout") !== "board") {
+          const cardRect = card.getBoundingClientRect();
+          const cardStyle = getComputedStyle(card);
+          const contentTop =
+            cardRect.top +
+            parseFloat(cardStyle.borderTopWidth) +
+            parseFloat(cardStyle.paddingTop);
+          const contentLeft =
+            cardRect.left +
+            parseFloat(cardStyle.borderLeftWidth) +
+            parseFloat(cardStyle.paddingLeft);
+          above = firstRect.top - contentTop;
+          inset = firstRect.left - contentLeft;
+        } else {
+          let reference: number | null = null;
+          let node: Element | null = row;
+          while (node && reference === null) {
+            let sibling = node.previousElementSibling;
+            while (sibling) {
+              const rect = sibling.getBoundingClientRect();
+              if (rect.height > 0 && rect.width > 0) {
+                reference = rect.bottom;
+                break;
+              }
+              sibling = sibling.previousElementSibling;
+            }
+            node = node.parentElement;
+          }
+          const layout = row.closest(".page-layout");
+          if (reference === null && layout) {
+            reference = layout.getBoundingClientRect().top;
+          }
+          above = firstRect.top - (reference ?? firstRect.top);
+        }
+
+        // The first box below the strip, walking up the same way.
+        let below: number | null = null;
+        let node: Element | null = row;
+        while (node && below === null) {
+          let sibling = node.nextElementSibling;
+          while (sibling) {
+            const rect = sibling.getBoundingClientRect();
+            if (rect.height > 0 && rect.width > 0) {
+              below = rect.top - lastRect.bottom;
+              break;
+            }
+            sibling = sibling.nextElementSibling;
+          }
+          node = node.parentElement;
+        }
+
+        // A focused chip's ring extends outline-width + outline-offset past
+        // its border box; every clipping ancestor must contain it whole.
+        const chipStyle = getComputedStyle(firstChip);
+        const ring = {
+          top:
+            firstRect.top -
+            (parseFloat(chipStyle.getPropertyValue("--focus-outline-w")) || 0) -
+            (parseFloat(chipStyle.getPropertyValue("--focus-outline-offset")) ||
+              0),
+          left:
+            firstRect.left -
+            (parseFloat(chipStyle.getPropertyValue("--focus-outline-w")) || 0) -
+            (parseFloat(chipStyle.getPropertyValue("--focus-outline-offset")) ||
+              0),
+        };
+        const clippers: { name: string; top: number; left: number }[] = [];
+        let ancestor = row.parentElement;
+        while (ancestor) {
+          const style = getComputedStyle(ancestor);
+          if (style.overflow !== "visible") {
+            const rect = ancestor.getBoundingClientRect();
+            clippers.push({
+              name:
+                typeof ancestor.className === "string"
+                  ? ancestor.className
+                  : ancestor.tagName,
+              top: rect.top + parseFloat(style.borderTopWidth),
+              left: rect.left + parseFloat(style.borderLeftWidth),
+            });
+          }
+          ancestor = ancestor.parentElement;
+        }
+        // The row itself scrolls, so it clips too.
+        const rowStyle = getComputedStyle(row);
+        const rowRect = row.getBoundingClientRect();
+        clippers.push({
+          name: "row",
+          top: rowRect.top + parseFloat(rowStyle.borderTopWidth),
+          left: rowRect.left + parseFloat(rowStyle.borderLeftWidth),
+        });
+
+        return { above, below, inset, ring, clippers };
+      });
+    expect(measured, `${name}: the strip measures`).not.toBeNull();
+    if (!measured) continue;
+    expect(
+      measured.above,
+      `${name}: air above the first chip`,
+    ).toBeGreaterThanOrEqual(10);
+    expect(measured.below, `${name}: air below the last chip`).not.toBeNull();
+    expect(
+      measured.below as number,
+      `${name}: air below the last chip`,
+    ).toBeGreaterThanOrEqual(10);
+    expect(
+      Math.abs(measured.above - (measured.below as number)),
+      `${name}: the air above and below is balanced`,
+    ).toBeLessThanOrEqual(2);
+    if (measured.inset !== null) {
+      expect(
+        measured.inset,
+        `${name}: the first chip lines up with the card content, off the border`,
+      ).toBeGreaterThanOrEqual(10);
+    }
+    for (const clipper of measured.clippers) {
+      expect(
+        measured.ring.top,
+        `${name}: the focus ring clears the top of ${clipper.name}`,
+      ).toBeGreaterThanOrEqual(clipper.top);
+      expect(
+        measured.ring.left,
+        `${name}: the focus ring clears the left of ${clipper.name}`,
+      ).toBeGreaterThanOrEqual(clipper.left);
+    }
+  }
 });

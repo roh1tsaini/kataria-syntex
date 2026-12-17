@@ -7,16 +7,23 @@ import {
   useRef,
   useState,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtKg } from "@kataria-syntex/shared/format";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
+import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { packingFieldsSchema } from "@kataria-syntex/shared/packing-challan";
+import type { ReceiveStockChoice } from "@kataria-syntex/shared/packing-challan-core";
 import { randomId } from "@kataria-syntex/app-core/id";
-import { saveOperationEntry } from "@kataria-syntex/app-core/operation-registers";
+import {
+  readOperationRecord,
+  saveOperationEntry,
+} from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { invalidateOperations } from "@/lib/operation-queries";
+import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
+import { invalidateOperations, useReceiveStock } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { partyOptionsForRole } from "@/lib/party-options";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -70,6 +77,7 @@ import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
@@ -124,6 +132,18 @@ function createBox(unit: WeightUnit, cones = ""): PackingBoxDraft {
     isReject: false,
     rejectNote: "",
   };
+}
+
+/**
+ * Phone at mount, read once for the starting rows: a new entry on phone opens
+ * with no placeholder card, only its Add button. Wide keeps one inline row so
+ * the first weights land without an extra tap.
+ */
+function phoneAtMount(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(width < 768px)").matches
+  );
 }
 
 /** A typed weight in kg, rounded to whole grams; null when blank or invalid. */
@@ -461,7 +481,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
           <h3 className="form-section-title">{title}</h3>
           {locked && (
             <Badge variant="secondary" className="status-badge">
-              Used in challan
+              Sent or used
             </Badge>
           )}
           {box.isReject && (
@@ -561,12 +581,18 @@ export function PackingForm({
   companyId,
   initialDraft,
   lockedBoxIds = [],
+  prefillOrderId = null,
+  prefillReceiveId = null,
   onBack,
   onSaved,
 }: {
   companyId: string;
   initialDraft: PackingDraft | null;
   lockedBoxIds?: readonly string[];
+  /** Order a link opened this new entry with (`?orderId=`). */
+  prefillOrderId?: string | null;
+  /** Received job-work lot a link opened this new entry with (`?receiveId=`). */
+  prefillReceiveId?: string | null;
   onBack: () => void;
   /**
    * Called once the save is confirmed. `printStickers` says staff asked for
@@ -666,6 +692,22 @@ export function PackingForm({
   const [denier, setDenier] = useState<string | null>(
     initialDraft?.denier ? initialDraft.denier : null,
   );
+  // Capture a link's prefill once per form: the page clears it from the
+  // address after mount so the next New packing starts clean.
+  const [prefill] = useState(() => ({
+    orderId: prefillOrderId,
+    receiveId: prefillReceiveId,
+  }));
+  const [orderId, setOrderId] = useState<string | null>(
+    initialDraft?.orderId ?? prefill.orderId,
+  );
+  const [orderNo, setOrderNo] = useState(initialDraft?.orderNo ?? "");
+  const [receiveId, setReceiveId] = useState<string | null>(
+    initialDraft?.sourceReceiveId ?? prefill.receiveId,
+  );
+  const [receiveNo, setReceiveNo] = useState(
+    initialDraft?.sourceReceiveNo ?? "",
+  );
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   // One unit for the whole Boxes section: every box's typed weights follow it.
   const [unit, setUnit] = useState<WeightUnit>(
@@ -678,7 +720,9 @@ export function PackingForm({
           ...box,
           ...convertBoxUnit(box, unit),
         }))
-      : [createBox(unit)],
+      : phoneAtMount()
+        ? []
+        : [createBox(unit)],
   );
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
@@ -690,6 +734,65 @@ export function PackingForm({
   const [boxSheet, setBoxSheet] = useState<BoxSheetState | null>(null);
   // The box whose gross weight takes the cursor after Add box or Add & next.
   const [grossFocusKey, setGrossFocusKey] = useState<string | null>(null);
+
+  // The optional Order and Job Work Receive links read the same registers the
+  // order and job-work pages do, so a link stays current with their records.
+  const [orderSearch, setOrderSearch] = useState("");
+  const orderSearchDebounced = useDebouncedValue(orderSearch);
+  const ordersQuery = useInfiniteQuery({
+    ...ordersPageQuery(account, {
+      companyId,
+      q: orderSearchDebounced.trim() || undefined,
+      sort: "date",
+      direction: "desc",
+    }),
+    enabled: Boolean(account && companyId),
+  });
+  const orderRecords = useMemo(
+    () => ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [],
+    [ordersQuery.data?.pages],
+  );
+  const selectedOrderQuery = useQuery({
+    ...orderDetailQuery(account, companyId, orderId ?? ""),
+    enabled: Boolean(account && companyId && orderId),
+  });
+  const [receiveSearch, setReceiveSearch] = useState("");
+  const receiveSearchDebounced = useDebouncedValue(receiveSearch);
+  const receiveStockQuery = useReceiveStock(companyId, receiveSearchDebounced);
+  const receiveChoices = receiveStockQuery.data;
+  // A deep-linked receive past the first stock page reads back by id, so its
+  // lot, denier and shade still prefill.
+  const receiveInChoices = Boolean(
+    prefill.receiveId &&
+    receiveChoices?.some((item) => item.id === prefill.receiveId),
+  );
+  const receiveByIdQuery = useQuery({
+    queryKey: [
+      "operations",
+      account,
+      companyId,
+      "job_work_receive",
+      prefill.receiveId ?? "",
+    ],
+    queryFn: ({ signal }) =>
+      readOperationRecord(
+        "job_work_receive",
+        companyId,
+        prefill.receiveId ?? "",
+        signal,
+      ),
+    enabled: Boolean(
+      account && companyId && prefill.receiveId && !receiveInChoices,
+    ),
+  });
+
+  // A link can open this form already pointed at an order or received lot.
+  // Its fills land before the discard baseline, so following the link never
+  // reads as unsaved typing.
+  const prefillPending = Boolean(
+    !initialDraft && (prefill.orderId || prefill.receiveId),
+  );
+  const [prefillDone, setPrefillDone] = useState(!prefillPending);
 
   const lockedSet = useMemo(() => new Set(lockedBoxIds), [lockedBoxIds]);
   const isBoxLocked = useCallback(
@@ -710,14 +813,9 @@ export function PackingForm({
     () => boxes.some((box) => isBoxLocked(box) && !box.manualLess),
     [boxes, isBoxLocked],
   );
-  const [detailsOpen, setDetailsOpen] = useState(() =>
-    Boolean(
-      initialDraft &&
-      (!initialDraft.lotNo.trim() ||
-        !initialDraft.colorId ||
-        !initialDraft.denier),
-    ),
-  );
+  // Lot, shade and denier stay open at the top: they name the stock the
+  // boxes carry, so they are read before the weights.
+  const [detailsOpen, setDetailsOpen] = useState(true);
 
   const snapshot = useMemo(
     () => [
@@ -726,6 +824,8 @@ export function PackingForm({
       customerId,
       colorId,
       denier,
+      orderId,
+      receiveId,
       tube.id,
       boxTare.id,
       remarks,
@@ -737,15 +837,24 @@ export function PackingForm({
       customerId,
       colorId,
       denier,
+      orderId,
+      receiveId,
       tube.id,
       boxTare.id,
       remarks,
       boxes,
     ],
   );
-  const [baseline] = useState(snapshot);
+  // While a link's prefill is still arriving the baseline waits, so the
+  // filled fields count as the opened state, not as typing.
+  const [baseline, setBaseline] = useState<unknown[] | null>(
+    prefillPending ? null : snapshot,
+  );
+  useEffect(() => {
+    if (prefillDone && baseline === null) setBaseline(snapshot);
+  }, [prefillDone, baseline, snapshot]);
   const { requestBack, dialog } = useDiscardGuard(
-    isSnapshotDirty(baseline, snapshot),
+    baseline !== null && isSnapshotDirty(baseline, snapshot),
     onBack,
   );
 
@@ -995,6 +1104,10 @@ export function PackingForm({
       colorId,
       colorLabel,
       denier: denier ?? "",
+      orderId,
+      orderNo: orderId ? orderNo : "",
+      sourceReceiveId: receiveId,
+      sourceReceiveNo: receiveId ? receiveNo : "",
       tubeTareId: tube.id === NONE_TARE ? null : tube.id,
       tubeTareLabel: tube.choice.label,
       tubeGrams,
@@ -1115,10 +1228,174 @@ export function PackingForm({
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
   const canCreateParty = canWork(user, "masters.manage");
-  const customerOptions = useMemo<PickerOption[]>(
-    () => partyOptionsForRole(parties, "customer"),
-    [parties],
+  const customerOptions = useMemo<PickerOption[]>(() => {
+    const options = partyOptionsForRole(parties, "customer");
+    // An order's party may not carry the customer tag yet; keep it visible in
+    // the picker instead of showing an empty field for a real selection.
+    if (customerId && !options.some((option) => option.id === customerId)) {
+      const party = parties.find((item) => item.id === customerId);
+      if (party) options.unshift({ id: party.id, name: party.name });
+    }
+    return options;
+  }, [parties, customerId]);
+  const orderOptions = useMemo<PickerOption[]>(() => {
+    const options = orderRecords.map((order) => ({
+      id: order.id,
+      name: `${formatOrderNumber(order.number)} · ${order.partyName}`,
+    }));
+    const selected = selectedOrderQuery.data;
+    if (selected && !options.some((option) => option.id === selected.id)) {
+      options.unshift({
+        id: selected.id,
+        name: `${formatOrderNumber(selected.number)} · ${selected.partyName}`,
+      });
+    }
+    if (orderId && !options.some((option) => option.id === orderId)) {
+      options.unshift({ id: orderId, name: orderNo || "Linked order" });
+    }
+    return options;
+  }, [orderRecords, selectedOrderQuery.data, orderId, orderNo]);
+  const receiveOptions = useMemo<PickerOption[]>(() => {
+    const options = (receiveChoices ?? []).map((item) => ({
+      id: item.id,
+      name: [
+        item.receiveNo,
+        item.lotNo || "No lot",
+        item.denier,
+        item.jobWorkerName,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    }));
+    if (receiveId && !options.some((option) => option.id === receiveId)) {
+      options.unshift({ id: receiveId, name: receiveNo || "Linked receive" });
+    }
+    return options;
+  }, [receiveChoices, receiveId, receiveNo]);
+
+  // A picked link fills only what is still blank, so it never overwrites a
+  // value staff typed first.
+  const applyOrderFields = useCallback((order: OrderRecord) => {
+    const firstLine = order.lines[0];
+    setCustomerId((current) => current ?? order.partyId);
+    setDenier((current) => current ?? firstLine?.denier ?? null);
+    setColorId((current) => current ?? firstLine?.colorId ?? null);
+  }, []);
+  const applyReceiveFields = useCallback(
+    (item: ReceiveStockChoice | undefined) => {
+      if (!item) return;
+      setReceiveNo(item.receiveNo);
+      setLotNo((current) => (current.trim() ? current : item.lotNo));
+      setDenier((current) => current ?? (item.denier || null));
+      setColorId((current) => current ?? item.colorId);
+      setOrderId((current) => current ?? item.orderId);
+      setOrderNo((current) => current || item.orderNo);
+    },
+    [],
   );
+  const pickOrder = (id: string | null) => {
+    setOrderId(id);
+    if (!id) {
+      setOrderNo("");
+      return;
+    }
+    const order =
+      orderRecords.find((item) => item.id === id) ??
+      (selectedOrderQuery.data?.id === id
+        ? selectedOrderQuery.data
+        : undefined);
+    if (!order) {
+      setOrderNo("");
+      return;
+    }
+    setOrderNo(formatOrderNumber(order.number));
+    applyOrderFields(order);
+  };
+  const pickReceive = (id: string | null) => {
+    setReceiveId(id);
+    if (!id) {
+      setReceiveNo("");
+      return;
+    }
+    applyReceiveFields(receiveChoices?.find((item) => item.id === id));
+  };
+
+  useEffect(() => {
+    if (prefillDone) return;
+    const linkedOrderId = prefill.orderId;
+    const linkedReceiveId = prefill.receiveId;
+    const orderSettled =
+      !linkedOrderId ||
+      selectedOrderQuery.isSuccess ||
+      selectedOrderQuery.isError;
+    // A receive past the first stock page settles through its by-id read.
+    const receiveSettled = !linkedReceiveId
+      ? true
+      : receiveInChoices
+        ? receiveStockQuery.isSuccess || receiveStockQuery.isError
+        : receiveByIdQuery.isSuccess || receiveByIdQuery.isError;
+    if (!orderSettled || !receiveSettled) return;
+    if (linkedOrderId && selectedOrderQuery.data) {
+      const order = selectedOrderQuery.data;
+      setOrderNo(formatOrderNumber(order.number));
+      applyOrderFields(order);
+    }
+    if (linkedReceiveId) {
+      const listed = receiveChoices?.find(
+        (item) => item.id === linkedReceiveId,
+      );
+      if (listed) {
+        applyReceiveFields(listed);
+      } else {
+        const record = receiveByIdQuery.data?.record;
+        if (record) {
+          const first = record.rows[0];
+          applyReceiveFields({
+            id: record.id,
+            receiveNo: record.receiveNo,
+            date: record.date,
+            jobWorkerId: record.jobWorkerId,
+            jobWorkerName: record.jobWorkerName,
+            orderId: record.orderId,
+            orderNo: record.orderNo,
+            lotNo: first?.lotNo ?? "",
+            denier: first?.denier ?? "",
+            colorId: first?.colorId ?? null,
+            colorLabel: first?.colorLabel ?? "",
+            goodKg: record.totalGoodKg,
+            packedKg: record.packedKg ?? 0,
+            remainingKg: record.remainingToPackKg ?? record.totalGoodKg,
+            cones: record.totalCones,
+          });
+        }
+      }
+    }
+    setPrefillDone(true);
+  }, [
+    prefillDone,
+    prefill,
+    selectedOrderQuery.isSuccess,
+    selectedOrderQuery.isError,
+    selectedOrderQuery.data,
+    receiveStockQuery.isSuccess,
+    receiveStockQuery.isError,
+    receiveChoices,
+    receiveInChoices,
+    receiveByIdQuery.isSuccess,
+    receiveByIdQuery.isError,
+    receiveByIdQuery.data,
+    applyOrderFields,
+    applyReceiveFields,
+  ]);
+
+  // A saved or deep-linked order keeps its number even when the order list has
+  // not loaded it yet.
+  useEffect(() => {
+    const order = selectedOrderQuery.data;
+    if (!order || order.id !== orderId || orderNo) return;
+    setOrderNo(formatOrderNumber(order.number));
+  }, [selectedOrderQuery.data, orderId, orderNo]);
+
   const packingFy = initialDraft?.financialYear || financialYearLabel(date);
   useEnterToNext(formRef);
 
@@ -1225,8 +1502,8 @@ export function PackingForm({
       >
         {hasLockedBoxes && (
           <ScreenNotice tone="info">
-            One or more boxes from this packing entry are already used in a
-            delivery challan or movement. Header details and used boxes stay
+            One or more boxes from this packing entry are already sent to a job
+            worker or used on a challan. Header details and those boxes stay
             locked; unused boxes can still be edited or added.
           </ScreenNotice>
         )}
@@ -1258,6 +1535,31 @@ export function PackingForm({
                 : undefined
             }
             onChange={setCustomerId}
+          />
+          <PickerField
+            label="Order"
+            value={orderId}
+            options={orderOptions}
+            placeholder="Choose order"
+            description="Fills blank customer, denier and shade from the order."
+            optional
+            clearLabel="None"
+            onChange={pickOrder}
+            hasMore={Boolean(ordersQuery.hasNextPage)}
+            loadingMore={ordersQuery.isFetchingNextPage}
+            onLoadMore={() => void ordersQuery.fetchNextPage()}
+            onSearchChange={setOrderSearch}
+          />
+          <PickerField
+            label="Job work receive"
+            value={receiveId}
+            options={receiveOptions}
+            placeholder="Choose received lot"
+            description="Fills blank lot, denier and shade from the receive."
+            optional
+            clearLabel="None"
+            onChange={pickReceive}
+            onSearchChange={setReceiveSearch}
           />
           <DisclosureGroup className="md:col-span-2">
             <DisclosureRow
@@ -1418,7 +1720,7 @@ export function PackingForm({
                     <span className="register-badges">
                       {locked && (
                         <Badge variant="secondary" className="status-badge">
-                          Used in challan
+                          Sent or used
                         </Badge>
                       )}
                       {box.isReject && (
@@ -1448,7 +1750,9 @@ export function PackingForm({
                             metrics.lessKg !== null &&
                               `Tare ${fmtKg(metrics.lessKg)} kg`,
                             metrics.cones !== null && `${metrics.cones} cones`,
-                            box.isReject && box.rejectNote.trim(),
+                            box.isReject &&
+                              box.rejectNote.trim() &&
+                              `Note: ${box.rejectNote.trim()}`,
                           ]
                     }
                     emptyText="Weight and cones not entered yet"
@@ -1464,11 +1768,7 @@ export function PackingForm({
                       })
                     }
                     removeLabel={`Remove box ${index + 1}`}
-                    onRemove={
-                      boxes.length > 1 && !locked
-                        ? () => removeBox(box.key)
-                        : undefined
-                    }
+                    onRemove={locked ? undefined : () => removeBox(box.key)}
                   />
                 );
               })

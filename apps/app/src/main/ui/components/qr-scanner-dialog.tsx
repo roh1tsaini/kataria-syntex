@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { CameraOff, Keyboard, RefreshCw, ScanLine } from "lucide-react";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
+import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import {
   CameraAccessPanel,
   CameraSettingsButton,
@@ -32,9 +33,10 @@ export function QrScannerDialog({
   finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
   const access = useCameraAccess();
+  const scanSupported = useCameraScanSupported();
   const { videoRef, guideRef, state, unrecognized, retry } = useCameraScanner(
     onScan,
-    open && access.ready,
+    open && access.ready && scanSupported,
   );
   const blocked = state.status === "error" && state.kind === "blocked";
   useRetryWhenCameraAllowed(access, blocked, retry);

@@ -1,0 +1,339 @@
+import {
+  FileSpreadsheet,
+  PackageCheck,
+  PencilLine,
+  RotateCcwClock,
+  Trash,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
+import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
+import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/packing-challan";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { KgValue, MutedValue } from "./detail-values";
+import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { WorkPage } from "./work-page";
+import "@/ui/styles/job-work.css";
+
+export function JobWorkReceiveDetails({
+  record,
+  lockedBoxIds,
+  canManage,
+  onBack,
+  onEdit,
+  onHistory,
+  onDelete,
+}: {
+  record: JobWorkReceiveRecord;
+  lockedBoxIds: readonly string[];
+  canManage: boolean;
+  onBack: () => void;
+  onEdit: () => void;
+  onHistory: () => void;
+  onDelete: (record: JobWorkReceiveRecord) => void;
+}) {
+  const phone = useFormFactor();
+  const financialYear = record.financialYear || financialYearLabel(record.date);
+  const packedKg = record.packedKg ?? 0;
+  const remainingKg = record.remainingToPackKg ?? record.totalGoodKg;
+  const locked = new Set(lockedBoxIds);
+
+  const moreItems: MoreMenuItem[] = [
+    {
+      id: "change-history",
+      label: "Change history",
+      icon: RotateCcwClock,
+      onSelect: onHistory,
+    },
+  ];
+  const packAction = record.alreadyPacked ? (
+    <Button
+      nativeButton={false}
+      render={
+        <Link
+          to={`/challans?task=new&receiveId=${encodeURIComponent(record.id)}`}
+        />
+      }
+    >
+      <FileSpreadsheet aria-hidden="true" />
+      Make challan
+    </Button>
+  ) : remainingKg > 0 ? (
+    <Button
+      nativeButton={false}
+      render={<Link to={`/packing?task=new&receiveId=${record.id}`} />}
+    >
+      <PackageCheck aria-hidden="true" />
+      Pack
+    </Button>
+  ) : null;
+  const primary = canManage ? (
+    <Button variant="outline" onClick={onEdit}>
+      <PencilLine aria-hidden="true" />
+      Edit receive
+    </Button>
+  ) : null;
+  const actions = (
+    <>
+      {packAction}
+      <MoreMenu items={moreItems} label="More receive actions" />
+      {primary}
+    </>
+  );
+
+  return (
+    <WorkPage
+      id="job-work-receive-detail"
+      width="compact"
+      title={`${record.receiveNo} · ${record.jobWorkerName}`}
+      description={`Received ${fmtDay(record.date)} · ${financialYear}`}
+      onBack={onBack}
+    >
+      <section className="ui-surface job-summary" aria-label="Receive summary">
+        <div className="job-summary-head">
+          <div className="job-summary-lead">
+            <span className="job-summary-label">Good received</span>
+            <div className="job-summary-figure">
+              <span className="job-summary-value">
+                {fmtKg(record.totalGoodKg)}{" "}
+                <span className="receipt-weight-unit">kg</span>
+              </span>
+              <span className="job-summary-tail">
+                · {fmtInt(record.totalRows)}{" "}
+                {record.totalRows === 1 ? "row" : "rows"}
+              </span>
+              {record.alreadyPacked && (
+                <Badge variant="success">Already packed</Badge>
+              )}
+            </div>
+            <p className="text-(length:--text-meta) text-muted-foreground">
+              Reject <KgValue kg={record.totalRejectKg} /> · Net{" "}
+              <KgValue kg={record.totalNetKg} /> · {fmtInt(record.totalCones)}{" "}
+              cones
+            </p>
+          </div>
+          {!phone && <div className="job-summary-actions">{actions}</div>}
+        </div>
+        <dl className="job-facts">
+          <div>
+            <dt>Packed</dt>
+            <dd>
+              {packedKg > 0 ? (
+                <KgValue kg={packedKg} />
+              ) : (
+                <MutedValue>Nothing yet</MutedValue>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Remaining to pack</dt>
+            <dd>
+              {remainingKg > 0 ? (
+                <KgValue kg={remainingKg} />
+              ) : (
+                <MutedValue>All packed</MutedValue>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Worker challan no</dt>
+            <dd>
+              {record.workerChallanNo ? (
+                record.workerChallanNo
+              ) : (
+                <MutedValue>Not recorded</MutedValue>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Order</dt>
+            <dd>
+              {record.orderId ? (
+                <Link to={`/orders?task=detail:${record.orderId}`}>
+                  {record.orderNo || "Open order"}
+                </Link>
+              ) : record.orderNo ? (
+                record.orderNo
+              ) : (
+                <MutedValue>No order</MutedValue>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Linked sends</dt>
+            <dd>
+              {record.sendLinks.length === 0 ? (
+                <MutedValue>No linked send</MutedValue>
+              ) : (
+                <span className="flex flex-wrap gap-x-(--space-inline) gap-y-(--space-unit)">
+                  {record.sendLinks.map((link) => (
+                    <Link
+                      key={link.sendId}
+                      to={`/job-work?tab=sent&record=${link.sendId}`}
+                    >
+                      {link.sendNo || "Send"}
+                    </Link>
+                  ))}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Tube tare</dt>
+            <dd>
+              {record.tubeTareLabel ? (
+                record.tubeTareLabel
+              ) : (
+                <MutedValue>None</MutedValue>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Box tare</dt>
+            <dd>
+              {record.boxTareLabel ? (
+                record.boxTareLabel
+              ) : (
+                <MutedValue>None</MutedValue>
+              )}
+            </dd>
+          </div>
+        </dl>
+        {record.remarks && (
+          <div className="job-remarks">
+            <h3 className="job-fact-label">Remarks</h3>
+            <p>{record.remarks}</p>
+          </div>
+        )}
+      </section>
+
+      <section className="job-section" aria-label="Received rows">
+        <h2 className="job-detail-title">Rows</h2>
+        {record.rows.map((row, index) => {
+          const weights = packingBoxWeights(
+            row,
+            record.tubeGrams,
+            record.boxGrams,
+          );
+          const used = row.batchId ? locked.has(row.batchId) : false;
+          return (
+            <section
+              className="job-batch"
+              key={row.key}
+              aria-label={row.boxNo ? `Box ${row.boxNo}` : `Row ${index + 1}`}
+            >
+              <div className="draft-row-head">
+                <div className="draft-row-title">
+                  <h3 className="form-section-title">
+                    {row.boxNo || `Row ${index + 1}`}
+                  </h3>
+                  {row.isReject && (
+                    <Badge variant="warning" className="status-badge">
+                      Reject
+                    </Badge>
+                  )}
+                  {used && (
+                    <Badge variant="secondary" className="status-badge">
+                      Used on a challan
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <dl className="job-facts">
+                <div>
+                  <dt>Lot no</dt>
+                  <dd>
+                    {row.lotNo ? row.lotNo : <MutedValue>No lot</MutedValue>}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Denier / quality</dt>
+                  <dd>
+                    {row.denier ? (
+                      row.denier
+                    ) : (
+                      <MutedValue>Not recorded</MutedValue>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Color</dt>
+                  <dd>
+                    {row.colorLabel ? (
+                      row.colorLabel
+                    ) : (
+                      <MutedValue>Undyed / Raw</MutedValue>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bags</dt>
+                  <dd>{row.bags ? row.bags : <MutedValue>None</MutedValue>}</dd>
+                </div>
+                <div>
+                  <dt>Cones</dt>
+                  <dd>
+                    {row.cones ? row.cones : <MutedValue>None</MutedValue>}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Gross weight</dt>
+                  <dd>
+                    <KgValue kg={weights.grossKg} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tare weight</dt>
+                  <dd>
+                    <KgValue kg={weights.lessKg} />
+                    {row.manualLess && (
+                      <span className="job-fact-note"> entered by hand</span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Net weight</dt>
+                  <dd>
+                    <KgValue kg={weights.netKg} />
+                  </dd>
+                </div>
+                {row.isReject && (
+                  <div>
+                    <dt>Reject note</dt>
+                    <dd>
+                      {row.rejectNote ? (
+                        row.rejectNote
+                      ) : (
+                        <MutedValue>No note</MutedValue>
+                      )}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          );
+        })}
+      </section>
+
+      {canManage && (
+        <div className="job-detail-danger">
+          <Button
+            variant="destructive-outline"
+            onClick={() => onDelete(record)}
+          >
+            <Trash aria-hidden="true" />
+            Delete receive
+          </Button>
+        </div>
+      )}
+      {phone && (packAction || primary || moreItems.length > 0) && (
+        <div className="work-page-actions job-detail-footer">{actions}</div>
+      )}
+    </WorkPage>
+  );
+}
+
+export default JobWorkReceiveDetails;

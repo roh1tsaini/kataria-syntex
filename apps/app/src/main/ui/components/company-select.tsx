@@ -29,6 +29,7 @@ export function CompanySelect({
   companyItems,
   activeId,
   onPick,
+  onNavigate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +42,9 @@ export function CompanySelect({
   companyItems: readonly { value: string; label: string }[];
   activeId: string | null;
   onPick: (id: string) => void;
+  /** Runs after a pick or the add row moves on, so the phone drawer closes
+   *  before the next screen takes over. */
+  onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
   return (
@@ -57,7 +61,10 @@ export function CompanySelect({
         // open work page keeps the current company and its draft.
         if (blockWorkNavigation()) return;
         onOpenChange(false);
-        if (next) onPick(next);
+        if (next) {
+          onPick(next);
+          onNavigate?.();
+        }
       }}
     >
       <SelectPrimitive.Trigger render={trigger} />
@@ -76,12 +83,11 @@ export function CompanySelect({
                 // unfinished work from losing its context with this switch.
                 if (blockWorkNavigation()) return;
                 onOpenChange(false);
-                if (drawer) {
-                  triggerRef?.current
-                    ?.closest(".shell-nav-drawer")
-                    ?.querySelector<HTMLButtonElement>(".shell-drawer-close")
-                    ?.click();
-                }
+                // The phone drawer closes on its own here: the shell only
+                // closes it on a pathname change, and this navigation can
+                // keep the pathname, which used to leave the drawer open
+                // over the form.
+                onNavigate?.();
                 navigate("/masters?list=company&task=form&select=1");
               }}
             >

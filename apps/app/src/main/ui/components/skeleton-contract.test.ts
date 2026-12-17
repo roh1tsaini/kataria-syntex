@@ -278,7 +278,6 @@ test("the register loading skeleton knows the board statically and every column 
   expect(columnsStart).toBeGreaterThanOrEqual(0);
   const columns = source.slice(columnsStart, columnsEnd);
   expect(columns).toContain("packing:");
-  expect(columns).toContain("devices:");
 });
 
 test("mounted register pages never swap in a toolbar skeleton", () => {
@@ -698,8 +697,9 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
       `the ${shape} settings frame is still there`,
     ).toBeGreaterThan(0);
     // Both shapes draw the real rail: the section labels alone, and no
-    // skeleton bar standing in for any of them. The pages that leave Settings
-    // live in the sidebar's Manage group, so no frame lists them here.
+    // skeleton bar standing in for any of them. The recycle bin lives in the
+    // sidebar's Manage group, so no frame links to it here; Connected devices
+    // is a Settings section of its own.
     expect(
       region,
       `the ${shape} settings frame paints no skeleton bar`,
@@ -709,22 +709,25 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
       `the ${shape} settings frame lists the real section labels`,
     ).toContain("SETTINGS_SECTION_META[id]");
     expect(
-      countOf(region, "settings-nav-list"),
-      `the ${shape} settings frame keeps one card of section rows`,
-    ).toBe(1);
-    expect(
       region,
-      `the ${shape} settings frame leaves devices and the bin to the sidebar`,
-    ).not.toMatch(/"\/(?:devices|recycle-bin)"/);
+      `the ${shape} settings frame leaves the bin to the sidebar`,
+    ).not.toMatch(/"\/recycle-bin"/);
   }
-  // Wide opens the dialog's own title and its selected-row marker.
+  // Wide opens the dialog's own title and its selected-row marker, with the
+  // section rows in one flat list.
   expect(wide, "the wide frame keeps the dialog's real title").toMatch(
     /data-slot="dialog-title"[\s\S]*?>\s*Settings\s*<\/h2>/,
   );
   expect(wide, "the selected section row is really current").toContain(
     "aria-current={id === selected",
   );
-  // Phone keeps its real heading and every section's real description.
+  expect(
+    countOf(wide, "settings-nav-list"),
+    "the wide frame keeps one flat list of section rows",
+  ).toBe(1);
+  // Phone keeps its real heading and every section's real description, grouped
+  // under the same category headings the loaded page renders, with no
+  // right-side summary value on any row.
   expect(phone, "the phone frame keeps the real Settings heading").toContain(
     '<PageHeader title="Settings" />',
   );
@@ -732,6 +735,28 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
   expect(phone, "the phone frame describes every section").toContain(
     "{description}",
   );
+  expect(
+    phone,
+    "the phone frame groups rows under the loaded page's categories",
+  ).toContain("SETTINGS_CATEGORIES.map(");
+  expect(
+    countOf(phone, "settings-nav-group"),
+    "the phone frame renders a group per category",
+  ).toBe(1);
+  expect(
+    countOf(phone, "settings-nav-category"),
+    "the phone frame renders a category heading per group",
+  ).toBe(1);
+  expect(
+    countOf(phone, "settings-nav-list"),
+    "the phone frame renders one card list per group",
+  ).toBe(1);
+  for (const gone of ["settings-nav-value", "data-setting-value"]) {
+    expect(
+      phone,
+      `the phone frame carries no right-side summary (${gone})`,
+    ).not.toContain(gone);
+  }
 });
 
 test("the pending register toolbar keeps every static control real", () => {
@@ -1146,10 +1171,12 @@ test("the work layer placeholder requires Back and paints no topline bar", () =>
     }
   };
   walk(join(here, ".."));
+  // Nine call sites remain after Masters moved to popup dialogs; the guard
+  // fails if a page drops the placeholder without the test noticing.
   expect(
     callSites,
     "the renderer still mounts the placeholder",
-  ).toBeGreaterThan(10);
+  ).toBeGreaterThan(8);
   expect(
     missing.join(", "),
     "every WorkLayerSkeleton call site passes onBack=",

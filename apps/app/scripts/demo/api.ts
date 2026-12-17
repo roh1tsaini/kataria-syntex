@@ -3,6 +3,7 @@ import { demoOverviewApi } from "./overview.ts";
 import { demoOperationRegisters } from "./operation-registers.ts";
 import { demoMastersApi } from "./masters.ts";
 import { demoOrdersApi } from "./orders.ts";
+import { demoAnalysisApi } from "./analysis.ts";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
@@ -16,6 +17,7 @@ import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
   telegramAdministratorSchema,
+  formatOrderNumber,
   type RecycleBinCriteria,
   type RecycleBinCursor,
   type ManagementEvent,
@@ -60,9 +62,22 @@ export function createDemoApi() {
     deleteCookie(c, "demo-signed-out", { path: "/api" });
     return c.json({ ok: true });
   });
-  const orders = demoOrdersApi(data);
   const masters = demoMastersApi(data);
-  const operations = demoOperationRegisters(data, masters.save);
+  let findOrder:
+    ((id: string) => { companyId: string; orderNo: string } | null) | null =
+    null;
+  const operations = demoOperationRegisters(
+    data,
+    masters.save,
+    (id) => findOrder?.(id) ?? null,
+  );
+  const orders = demoOrdersApi(data, operations);
+  findOrder = (id) => {
+    const order = orders.findOrder(id);
+    return order
+      ? { companyId: order.companyId, orderNo: formatOrderNumber(order.number) }
+      : null;
+  };
   app.route("/api/overview", demoOverviewApi({ data, orders, operations }));
   app.route("/api/orders", orders.app);
 
@@ -446,6 +461,7 @@ export function createDemoApi() {
   });
 
   app.route("/api/search", demoSearchApi({ data, orders, operations }));
+  app.route("/api/analysis", demoAnalysisApi({ data, operations, orders }));
   app.route("/api", masters.app);
   app.route("/api", operations.app);
   app.get("/api/recycle-bin", async (c) => {

@@ -8,6 +8,9 @@ export const CHALLAN_SERIES = {
 } as const;
 export type ChallanType = keyof typeof CHALLAN_SERIES;
 
+/** Series owned by the Job Work screen, never by a sales challan. */
+export const JOB_WORK_SERIES = { send: "JW1", receive: "JWR" } as const;
+
 export const CHALLAN_SERIES_LABELS: Record<ChallanType, string> = {
   delivery: "Delivery challan",
   return: "Return challan",
@@ -25,6 +28,26 @@ export type ChallanSeriesSetting = {
 
 export type PackingSortKey = "date" | "lotNo" | "netKg";
 export type ChallanSortKey = "date" | "challanNo" | "partyName" | "netKg";
+export const JOB_WORK_SEND_SORT_KEYS = [
+  "date",
+  "sendNo",
+  "jobWorkerName",
+  "netKg",
+] as const;
+export type JobWorkSendSortKey = (typeof JOB_WORK_SEND_SORT_KEYS)[number];
+export const JOB_WORK_RECEIVE_SORT_KEYS = [
+  "date",
+  "receiveNo",
+  "jobWorkerName",
+  "netKg",
+] as const;
+export type JobWorkReceiveSortKey = (typeof JOB_WORK_RECEIVE_SORT_KEYS)[number];
+export const JOB_WORK_PENDING_STATUSES = [
+  "open",
+  "partial",
+  "completed",
+] as const;
+export type JobWorkPendingStatus = (typeof JOB_WORK_PENDING_STATUSES)[number];
 
 export type OperationCursor = {
   scope: string;
@@ -48,6 +71,31 @@ export type ChallanSummary = {
   totalNetKg: number;
 };
 
+export type JobWorkSendSummary = {
+  total: number;
+  count: number;
+  totalRows: number;
+  totalNetKg: number;
+  pendingKg: number;
+};
+
+export type JobWorkReceiveSummary = {
+  total: number;
+  count: number;
+  totalRows: number;
+  totalNetKg: number;
+  totalGoodKg: number;
+  totalRejectKg: number;
+};
+
+/** The register summary each operation kind returns with its page. */
+export type OperationSummary = {
+  packing: PackingSummary;
+  challan: ChallanSummary;
+  job_work_send: JobWorkSendSummary;
+  job_work_receive: JobWorkReceiveSummary;
+};
+
 export type PackingRegisterCriteria = {
   company: string;
   q?: string;
@@ -65,6 +113,27 @@ export type ChallanRegisterCriteria = {
   last?: string;
   challanType?: ChallanType;
   sort: ChallanSortKey;
+  direction: "asc" | "desc";
+};
+
+export type JobWorkSendRegisterCriteria = {
+  company: string;
+  q?: string;
+  first?: string;
+  last?: string;
+  jobWorker?: string;
+  pendingOnly?: boolean;
+  sort: JobWorkSendSortKey;
+  direction: "asc" | "desc";
+};
+
+export type JobWorkReceiveRegisterCriteria = {
+  company: string;
+  q?: string;
+  first?: string;
+  last?: string;
+  jobWorker?: string;
+  sort: JobWorkReceiveSortKey;
   direction: "asc" | "desc";
 };
 
@@ -94,7 +163,24 @@ export function challanRowWeights(row: ChallanFields["rows"][number]) {
   return { grossKg, lessKg, netKg: roundKg3(grossKg - lessKg) };
 }
 
-export type OperationKind = "packing" | "challan";
+export const OPERATION_KINDS = [
+  "packing",
+  "challan",
+  "job_work_send",
+  "job_work_receive",
+] as const;
+export type OperationKind = (typeof OPERATION_KINDS)[number];
+
+/**
+ * What a packed box is doing now: free in the pool, out with a job worker, on
+ * a sales challan, or a reject. `ref*` names the document holding it.
+ */
+export type BoxAllocationStatus = {
+  status: "available" | "sent_to_jw" | "on_challan" | "reject";
+  refId: string | null;
+  refNo: string | null;
+  refKind: "job_work_send" | "challan" | null;
+};
 
 export type StockChoice = {
   id: string;
@@ -103,10 +189,36 @@ export type StockChoice = {
   colorId: string | null;
   availableKg: number;
   box: { boxNo: string; grossKg: number; lessKg: number; cones: number } | null;
+  orderId?: string | null;
+  orderNo?: string | null;
+  customerId?: string | null;
+  sourceKind?: "packing" | "job_work_receive";
+  sourceRecordId?: string;
+};
+
+/** A received job-work lot Packing can pull back in through its Receive link. */
+export type ReceiveStockChoice = {
+  id: string;
+  receiveNo: string;
+  date: string;
+  jobWorkerId: string;
+  jobWorkerName: string;
+  orderId: string | null;
+  orderNo: string;
+  lotNo: string;
+  denier: string;
+  colorId: string | null;
+  colorLabel: string;
+  goodKg: number;
+  packedKg: number;
+  remainingKg: number;
+  cones: number;
 };
 
 export const operationPermissions = {
   packing: "packing.manage",
   challan: "challans.manage",
+  job_work_send: "job_work.manage",
+  job_work_receive: "job_work.manage",
   color_recipe: "masters.manage",
 } as const;
