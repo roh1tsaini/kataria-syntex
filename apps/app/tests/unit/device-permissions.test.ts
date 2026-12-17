@@ -16,7 +16,9 @@ import {
 } from "../../src/main/lib/device-permissions";
 import {
   devicePermissions,
+  isCameraScanSupported,
   watchCameraAvailability,
+  watchCameraScanSupported,
   type DevicePermissionsBridge,
   type DevicePermissionsMap,
   type DevicePermissionStatus,
@@ -418,5 +420,220 @@ describe("device permissions adapter preview", () => {
     window.dispatchEvent(new Event("focus"));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ── Camera scan support gate (phone only) ──────────────────────────────────
+
+/** A matchMedia stub for the 768px wide query. `setWide` flips the viewport
+ *  and fires change listeners, mimicking a browser window resize. */
+function matchMediaStub(initialWide: boolean) {
+  const state = { wide: initialWide };
+  const listeners = new Set<() => void>();
+  const list = {
+    get matches() {
+      return state.wide;
+    },
+    media: "(min-width: 768px)",
+    addEventListener: (_event: string, listener: () => void) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_event: string, listener: () => void) => {
+      listeners.delete(listener);
+    },
+  };
+  return {
+    matchMedia: (_query: string) => list,
+    setWide: (next: boolean) => {
+      state.wide = next;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+describe("isCameraScanSupported", () => {
+  test("Electron never supports camera scanning", () => {
+    configureWindow("", memoryStorage(), {});
+    expect(isCameraScanSupported()).toBe(false);
+  });
+
+  test("Android always supports camera scanning", () => {
+    const { window } = configureWindow("");
+    Object.assign(window, {
+      Capacitor: {
+        isNativePlatform: () => true,
+        getPlatform: () => "android",
+      },
+    });
+    expect(isCameraScanSupported()).toBe(true);
+  });
+
+  test("web wide viewport (768px and above) does not support scanning", () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(true);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    expect(isCameraScanSupported()).toBe(false);
+  });
+
+  test("web phone viewport (below 768px) supports scanning", () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(false);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    expect(isCameraScanSupported()).toBe(true);
+  });
+
+  test("web without matchMedia does not support scanning", () => {
+    configureWindow("");
+    expect(isCameraScanSupported()).toBe(false);
+  });
+});
+
+describe("watchCameraScanSupported", () => {
+  test("emits immediately and on viewport resize", () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(false);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    const emissions: boolean[] = [];
+    const stop = watchCameraScanSupported((supported) => {
+      emissions.push(supported);
+    });
+    expect(emissions).toEqual([true]);
+    stub.setWide(true);
+    expect(emissions).toEqual([true, false]);
+    stub.setWide(false);
+    expect(emissions).toEqual([true, false, true]);
+    stop();
+    stub.setWide(true);
+    expect(emissions).toEqual([true, false, true]);
+  });
+
+  test("Electron emits false once and never changes", () => {
+    configureWindow("", memoryStorage(), {});
+    const emissions: boolean[] = [];
+    const stop = watchCameraScanSupported((supported) => {
+      emissions.push(supported);
+    });
+    expect(emissions).toEqual([false]);
+    stop();
+  });
+});
+
+describe("watchCameraAvailability camera gate", () => {
+  test("Electron emits false without probing enumerateDevices", async () => {
+    configureWindow("", memoryStorage(), {});
+    const enumerateDevices = mock(() => Promise.resolve([]));
+    setGlobal("navigator", {
+      mediaDevices: { getUserMedia: () => {}, enumerateDevices },
+    });
+    const result = Promise.withResolvers<boolean>();
+    const stop = watchCameraAvailability(result.resolve);
+    try {
+      expect(await result.promise).toBe(false);
+      expect(enumerateDevices).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  test("web wide viewport emits false without probing enumerateDevices", async () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(true);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    const enumerateDevices = mock(() =>
+      Promise.resolve([{ kind: "videoinput" }]),
+    );
+    setGlobal("navigator", {
+      mediaDevices: { getUserMedia: () => {}, enumerateDevices },
+    });
+    const result = Promise.withResolvers<boolean>();
+    const stop = watchCameraAvailability(result.resolve);
+    try {
+      expect(await result.promise).toBe(false);
+      expect(enumerateDevices).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  test("web phone viewport probes enumerateDevices", async () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(false);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    const enumerateDevices = mock(() =>
+      Promise.resolve([{ kind: "videoinput" }]),
+    );
+    setGlobal("navigator", {
+      mediaDevices: { getUserMedia: () => {}, enumerateDevices },
+    });
+    const result = Promise.withResolvers<boolean>();
+    const stop = watchCameraAvailability(result.resolve);
+    try {
+      expect(await result.promise).toBe(true);
+      expect(enumerateDevices).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+    }
+  });
+
+  test("web resize from phone to wide stops probing and emits false", async () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(false);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    const enumerateDevices = mock(() =>
+      Promise.resolve([{ kind: "videoinput" }]),
+    );
+    setGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: () => {},
+        enumerateDevices,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    const emissions: boolean[] = [];
+    const stop = watchCameraAvailability((available) => {
+      emissions.push(available);
+    });
+    try {
+      await Promise.resolve();
+      expect(emissions).toEqual([true]);
+      stub.setWide(true);
+      expect(emissions).toEqual([true, false]);
+      expect(enumerateDevices).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+    }
+  });
+
+  test("web resize from wide to phone starts probing", async () => {
+    const { window } = configureWindow("");
+    const stub = matchMediaStub(true);
+    Object.assign(window, { matchMedia: stub.matchMedia });
+    const enumerateDevices = mock(() =>
+      Promise.resolve([{ kind: "videoinput" }]),
+    );
+    setGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: () => {},
+        enumerateDevices,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    const emissions: boolean[] = [];
+    const stop = watchCameraAvailability((available) => {
+      emissions.push(available);
+    });
+    try {
+      expect(emissions).toEqual([false]);
+      expect(enumerateDevices).not.toHaveBeenCalled();
+      stub.setWide(false);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(enumerateDevices).toHaveBeenCalledTimes(1);
+      expect(emissions).toEqual([false, true]);
+    } finally {
+      stop();
+    }
   });
 });
