@@ -457,13 +457,13 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 ### Home
 
-- Uses the Board and list views recipe for the active company.
+- Uses the Board and list views recipe and `MetricStrip` / phone section chip layout for the active company (rules in [spec.md](spec.md#kanban-lists-and-orders)).
 - The overview heading carries one count pill of every matching item above the toolbar, so the day's workload reads before any column does.
 - Wide pairs search with the list-or-board switch; a phone keeps search in the shell's bottom circle and starts the list with its section chip row.
 - A search that matches nothing replaces the board with the shared no-match state, so Home never shows an empty grid beside a second message saying the same thing.
-- A role covering none of the three sources reads one quiet empty state naming them, with no search box above it. A load failure arrives as one error notice with one **Try again**.
+- **Current code:** covers three columns (Orders, Packing, Challans); a role covering none of the three sources reads one quiet empty state naming them with no search box above it, and the summary strip reports active orders, packing entries with their boxes and net kg, and challans with their net kg. A load failure arrives as one error notice with one **Try again**.
+- **Planned target:** displays the four Home columns/chips (`Active orders`, `With job workers`, `Available packed stock`, and `Challans`) with 1-tap next-step handoffs, reusing the same Board and list views, `MetricStrip` summary, and phone section chip row recipe (column eligibility and handoff rules in [spec.md](spec.md#kanban-lists-and-orders) and [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 - Phone cards follow the register card hierarchy, and a summary line such as an order's targets reads as the card's second level so the name stays the only full-strength line.
-- The summary strip reports active orders, packing entries with their boxes and net kg, and challans with their net kg.
 - Never sum quantities across different stages. Each record states its location, progress and pending reason.
 
 ### Orders and order form
@@ -555,17 +555,23 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Editing a deleted entry opens the shared not-found state, which names the recycle bin instead of a purge date and offers the way back rather than a retry.
 - Each form shows a live totals bar once a row holds a value, as one compact value-first line on a phone rather than a grid of zero cells, stating a below-zero net in words.
 - **Packing** groups date, optional customer, lot, shade, denier, tube and box tare above the rows, and remembers the last tube and box tare per company.
-- Lot, shade and denier sit in one summary row from the start, and it opens itself when a value is empty on an edit or invalid.
+- **Current code:** Lot, shade and denier sit in one collapsed summary row from the start, opening when a value is empty on an edit or invalid. **Planned target:** keep `Lot, shade and denier` visible and open at the top by default on new and edited entries rather than collapsed, display each box's status badge, and offer 1-tap export handoffs to **Job Work Send** or **Challans** (status logic and handoff rules in [spec.md](spec.md#packing-challans-and-color-recipes) and [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 - Box cards carry no box number, because numbers are assigned on save. The boxes head holds the one unit switch, and a new box starts on the previous box's cones. **Add & next** commits the box and leaves the island open on an empty one.
 - **Save & print stickers** sits beside **Save packing**, shown once a non-reject box holds a weight. It saves, closes the form and opens the sticker dialog, so a popup always appears and stickers never print on their own.
 - **Challans** put date, type and party in the shared three-column header, and the type's description names the next number, such as **Next: DC1-1 · FY 2026-27**, instead of a read-only field.
 - Delivery location sits above the items, with a collapsed transport and references row after it. An item reads its box number, lot, denier and colour from its stock source, and those rows appear only once a source is picked.
-- **Pick packed boxes** sits beside add item while unused boxes remain, opening one checklist of a checkbox, the box number and one muted line of lot, denier, cones, gross weight and shade. The action counts its ticks and appends one whole-box row per tick.
+- **Pick packed boxes** sits beside add item while unused boxes remain, opening one checklist of a checkbox, the box number and one muted line of lot, denier, cones, gross weight and shade. The action counts its ticks and appends one whole-box row per tick alongside direct weight rows (eligible challan types and box-sorting rules in [spec.md](spec.md#packing-challans-and-color-recipes) and [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 - **Save & print** sits beside **Save challan**, and the saved notice carries print and copy link once the server returns the record id.
 - **Color recipes** lists saved shades with direct buttons per recipe, and the search placeholder reads **Search shades**. A dark shade carries one **Dark** badge on the quiet info pair, and a shade with no recipe reads **No recipe yet**.
 - The recipe form groups quality and shade first, then bath settings (time in minutes, temperature in degrees, liquor ratio, bath pH, two up on a phone), then dyes and chemicals with one shared unit switch and three-decimal percent doses.
+- **Planned target:** merge and remove the simplified duplicate recipe form from `Masters > Color` so one unified recipe editor handles all recipe edits.
 
 [draft-forms.css](src/main/ui/styles/draft-forms.css) and [screens.css](src/main/ui/styles/screens.css).
+
+### Job Work and Match & Analysis (Planned)
+
+- **Job Work (`/job-work`):** Reuses the standard register, `WorkPage`, and `RowSheetDialog` pattern with two section tabs (`Sent` and `Received`), a box-import checklist or direct weight rows on Send, and Send-vs-Receive comparison and matching plus an `Already packed` switch on Receive (rules in [spec.md](spec.md#flexible-processing-job-work-and-matching)).
+- **Match & Analysis:** Reuses the standard register, `MetricStrip`, and filterable table/card pattern with three section tabs (`Job Worker Balance`, `Order Flow Trace`, `Packing & Godown Match`) and clickable unmatched exception rows (rules in [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 
 ### Devices and approval
 

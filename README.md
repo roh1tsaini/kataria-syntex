@@ -39,7 +39,7 @@
 
 - [Complete brand studio](design-compare/brand-identity-compare.html): offline logo, font, colour, card and website comparisons.
 - [Website design studies](apps/web/design-compare/README.md): scratch website and yarn previews.
-- Quick links for business-app discussion: [topic guide](apps/app/spec.md#reading-guide), [OTP rules and map](apps/app/spec.md#authentication---staff-otps), [flexible processing map](apps/app/spec.md#flexible-stock-and-processing) and [open questions](apps/app/backlog.md#rebuild-requirements-discussion-active).
+- Quick links for business-app discussion: [topic guide](apps/app/spec.md#reading-guide), [OTP rules and map](apps/app/spec.md#authentication---staff-otps), [flexible processing map](apps/app/spec.md#flexible-processing-job-work-and-matching) and [open questions](apps/app/backlog.md#rebuild-requirements-discussion-active).
 - One fact, one owner: [AGENTS.md](AGENTS.md) Section 5. Scratch folders are never product references: [AGENTS.md](AGENTS.md) Section 2.
 
 ## Business-app documentation

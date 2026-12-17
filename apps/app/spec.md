@@ -13,7 +13,7 @@
 - **Confirmed:** agreed requirement. **Open:** unresolved decision or detail. **Deferred:** revisit later. **Current code:** verified implementation, which may differ from approved intent.
 - Each topic pairs its rules and limits with a Mermaid map; update both together when a rule changes.
 - Maps cover decisions agreed so far; screen names, exact stock math, and the full flow are still under discussion. A map does not mean a feature is implemented.
-- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
+- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [packing, challans and color recipes](#packing-challans-and-color-recipes), [flexible processing, job work and matching](#flexible-processing-job-work-and-matching), [workspace search](#workspace-search), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
 - Open questions and gaps: [backlog](backlog.md#rebuild-requirements-discussion-active). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
 
 ### App structure and hosting
@@ -163,17 +163,18 @@ flowchart TB
 
 ### Business scope and firms
 
-- **Confirmed scope:** orders, packing, delivery challans and masters. **Deferred:** prices, invoicing, payments, and accounting (revisit only if requested later).
+- **Confirmed scope:** orders, unified packing, job work (send and receive), delivery/return/custom challans, inward/outward match and analysis, color recipes, and masters, with **no raw material screen or raw-yarn purchase stock**. **Current code:** orders, packing, delivery/return/custom challans, color recipes, and masters are implemented locally; job work and inward/outward match and analysis are approved target workflows not yet built. **Deferred:** prices, job-work rates, invoicing, tax calculations, payments, and accounting (revisit only if requested later; optional Tally invoice back-references on challans remain allowed).
 - **Own firms:** start with one own firm and offer **Add firm** later; never require multi-firm setup. All firms share the one TiDB database. Auto-select the sole firm without prompting; the company control shows the active firm and switches when multiple exist. **Open:** per-firm boundaries and shared information.
 - **Concurrent own firms and real books (Assumption):** two own legal firms (such as `KATARIA SYNTEX` and a sister silk-mills firm) may stay active and bill concurrently from the same premises, each with its own registration details (GSTIN, PAN, address, phone numbers) and separate document series (for example `G-` GST sales and `S-` out-of-state sales, plus delivery, return and custom series). Return and custom books are document types inside a legal firm, never separate companies.
-- **Invoice links without pricing (Assumption):** keep rates, tax calculations, and billing out of scope (**Deferred**), while allowing challans to store optional Tally invoice back-references (`G-`, `S-`).
+- **Invoice links without pricing (Assumption):** keep rates, job-work rates, tax calculations, and billing out of scope (**Deferred**), while allowing challans to store optional Tally invoice back-references (`G-`, `S-`).
 
 ```mermaid
 flowchart TB
-  Scope["Current app: orders, packing, delivery challans and masters"] --> Firm["Start with one own firm; select it automatically"]
+  Scope["Confirmed scope: orders, unified packing, job work (send and receive), challans (delivery, return, custom), match and analysis, color recipes, masters"] --> NoRaw["No raw material screen or raw-yarn purchase stock"]
+  Scope --> Firm["Start with one own firm; select it automatically"]
   Firm --> Add["Add another own firm when needed (or run two active firms from the same premises)"]
   Add --> Books["Return and custom documents stay series inside each legal firm, not separate firms"]
-  Scope -.-> Money["Deferred: money features, only if later requested (optional invoice number links only)"]
+  Scope -.-> Money["Deferred: prices, job-work rates, invoicing, tax and accounting (optional Tally invoice links only)"]
   Add -.-> Boundaries["Open: firm boundaries and shared information"]
 ```
 
@@ -249,35 +250,35 @@ Short vibration confirms actions on phones. It supplements the visible feedback 
 
 ### Kanban, lists and orders
 
-- **Whole-app overview:** Home provides one company-wide process overview with matching Kanban Board and List views covering orders, packing and challans. Both views share the same authoritative records, permissions, and filters. Focused registers provide detailed work and full history without replacing the overview.
-- **Home lanes:** both Home Board and List views apply the same rules, and each Home column (`Orders`, `Packing`, `Challans`) has a **See all** link to its owning register:
-  - **Orders** (`/orders`): include orders whose `status` is `open` or `in_progress` (which includes overdue orders: `open` or `in_progress` orders whose `dueDate` is before today). Exclude `completed` and `cancelled` orders.
-  - **Packing** (`/packing`): include every saved packing entry that is not deleted.
-  - **Challans** (`/challans`): include every saved challan that is not deleted.
-- **Phone view:** below 768px Home shows one list with a section chip row (`All` first, then each Home column with its count) instead of the Board/List switch; a chip narrows the list to that column and `All` clears it. Wide keeps Board and List.
-- **Summary:** the Home summary reports the active order count, the packing entry count with its boxes and net kg, and the challan count with its net kg. Overview loads one bounded permission-checked batch per active lane alongside full-dataset totals, server search, and **See all** links. Never claim a partially loaded list is complete.
-- **Supported actions and context:** each card opens its record's own page or register. Drag targets expose only supported actions, and partial or review saves refresh actual state rather than forcing a column move.
-- **Drag, Move, save, and partial moves:** dragging a card (or using the accessible **Move** action on phone and keyboard across all shells) opens the relevant prefilled form when details are needed (never mutate stock via a status label alone). Orders board drag-and-drop status changes follow [Orders](#orders). Saving commits through normal server rules; cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue.
-- **Deferred:** combined card identity across lanes, linked boards, production columns, stock reservation, and dispatch rules.
+- **Approved target (pending work only):** Home provides one company-wide pending-work overview with matching Kanban Board and List views across active work stages, sharing authoritative records, permissions, and filters, while full registers keep complete history:
+  - **Orders:** `open` or `in_progress` orders (including overdue orders whose `dueDate` is before today), excluding `completed` and `cancelled` orders.
+  - **Job work:** pending sends not yet fully received back from the job worker.
+  - **Packing:** unsold/available packed boxes not yet sent to job work or placed on a challan.
+  - **Challans:** recent or today's challans.
+- **One-tap next-step actions (`Approved target`):** Home cards expose direct next-step actions (`Pack`, `Send to job worker`, `Receive back`, `Make challan`) without forcing a fixed order across stages, opening the relevant prefilled form with no status-only stock mutations.
+- **Current code:** `src/main/ui/pages/home.tsx` and `src/server/modules/overview.ts` currently show three lanes (`Orders`, `Packing`, `Challans`) with open/in-progress orders plus every non-deleted packing and challan record, without a `Job work` lane, pending-box filtering, recent/today challan filtering, or one-tap `Send to job worker` / `Receive back` actions yet.
+- **Phone view:** below 768px Home shows one list with a section chip row (`All` first, then each active Home column with its count) instead of the Board/List switch; a chip narrows the list to that column and `All` clears it. Wide keeps Board and List.
+- **Summary:** the Home summary reports bounded permission-checked batches alongside full-dataset totals, server search, and **See all** links to each owning register (currently active orders, packing boxes and net kg, and challan count and net kg). Never claim a partially loaded list is complete.
+- **Drag, Move, save, and partial moves:** each card opens its record's own page or register. Dragging a card (or using **Move** on phone and keyboard across all shells) opens the relevant prefilled form when details are needed; partial or review saves refresh actual state rather than forcing a column move. Orders board drag-and-drop status changes follow [Orders](#orders). Cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue.
+- **Deferred:** combined card identity across lanes, linked boards, production columns, and stock reservation.
 
 ```mermaid
 flowchart TB
-  Scope["Home: company-wide overview"] --> Lanes["Three lanes share Board and List"]
+  Scope["Approved target Home: pending work only (Board and List)"] --> Lanes["Active lanes share permissions and search"]
   Lanes --> OrdersCol["Orders: open or in progress, including overdue"]
-  Lanes --> PackingCol["Packing: every saved entry"]
-  Lanes --> ChallanCol["Challans: every saved challan"]
-  OrdersCol --> SeeAll["Each Home column links via See all to its owning register"]
+  Lanes --> JobWorkCol["Job work: pending sends not fully received back"]
+  Lanes --> PackingCol["Packing: unsold/available boxes not sent to job work or challan"]
+  Lanes --> ChallanCol["Challans: recent or today's challans"]
+  OrdersCol --> SeeAll["Each column links via See all to its owning register"]
+  JobWorkCol --> SeeAll
   PackingCol --> SeeAll
   ChallanCol --> SeeAll
-  Lanes --> Summary["Summary: active orders; packing boxes and net kg; challan net kg"]
-  Lanes --> Views["Board and List share the same records, permissions and search"]
-  Views --> Drag["Drag a card or use Move to start a supported action"]
-  Drag --> Form["Open prefilled form when details are required"]
-  Form -->|Cancel| Same["No record change"]
-  Form -->|Save| Check["Normal server validation, permissions and stock rules"]
+  Lanes --> NextStep["One-tap next steps (without forced order): Pack, Send to job worker, Receive back, Make challan"]
+  NextStep --> Form["Open prefilled form; cancel makes no change"]
+  Form --> Check["Normal server validation, permissions and stock rules"]
   Check -->|Saved| Refresh["Both views refresh from authoritative records"]
   Check -->|Uncertain| Resolve["Keep pending result; reconcile without duplicate writes"]
-  Coverage["Reservation and dispatch remain unavailable; combined cards and production columns deferred"] -.-> Scope
+  Current["Current code: Orders, all non-deleted Packing, and all non-deleted Challans (no Job work lane or pending-only box/challan filter yet)"] -.-> Scope
 ```
 
 ### Orders
@@ -288,8 +289,8 @@ flowchart TB
 - **Optional context:** Order type (`Our yarn` or `Party's yarn`, starts blank), Delivery location (from party's Masters locations; defaults to party's default on new orders, clearable or changeable), Party reference or PO (at most 60 characters), Notes (at most 1,000 characters).
 - **Pickers:** searchable Party, Color, and Denier pickers with inline **+ Add** for users with **Manage masters**. Color order: selected party's colors first, general (no-party) colors next, other parties' colors last (labelled with party name). Inline color creation links to the selected party. Saving adds the `customer` tag to the party if missing.
 - **Numbering and duplicate warning:** atomic company sequence assigns `ORD-1`, `ORD-2`, … (never reused on cancel or delete). Warn without blocking when another active non-deleted `open` or `in_progress` order in the same company, party, and order date matches a line's denier and color (including two blank colors), naming that order.
-- **Stock boundary:** no stock reservation or deduction yet; stock matching, reservations, and dispatch remain **Open**.
-- **Line lifecycle and overall status:** lines move between `Open`, `In progress`, `Completed`, and `Cancelled` with a status timestamp and optional reason (at most 1,000 characters, for example short or overweight closure like 97 kg versus a 100 kg target). Individual lines and whole orders support **Mark in progress**, **Complete**, **Cancel**, and **Reopen**; when some lines are already completed, distinguish cancelling remaining lines from cancelling the whole order. Overall status: `Cancelled` if all lines cancelled; `Completed` if none open or in progress and at least 1 completed; `In progress` if any in-progress or open and closed mixed; `Open` if all open.
+- **Optional downstream links and live progress (`Approved target`):** an Order is always optional across Packing, Job Work, and Challans and never blocks direct or stock work. Linking an Order (directly on a form, or via imported boxes or receives) tracks live progress across `Ordered`, `Sent to job worker`, `Received`, `Packed`, and `Dispatched` (see [Order Flow Trace](#flexible-processing-job-work-and-matching)). **Current code:** orders have no downstream links to Packing, Job Work, or Challans yet, and stock reservation remains **Open** in [backlog.md](backlog.md).
+- **Line lifecycle and overall status:** lines move between `Open`, `In progress`, `Completed`, and `Cancelled` with a status timestamp and optional reason (at most 1,000 characters, for example short or overweight closure like 97 kg versus a 100 kg target). Individual lines and whole orders support manual **Mark in progress**, **Complete**, **Cancel**, and **Reopen**; when some lines are already completed, distinguish cancelling remaining lines from cancelling the whole order. Overall status: `Cancelled` if all lines cancelled; `Completed` if none open or in progress and at least 1 completed; `In progress` if any in-progress or open and closed mixed; `Open` if all open. **Open:** the automatic `Done` (`Completed`) completion trigger remains deferred for later discussion in [backlog.md](backlog.md), while manual status actions stay active.
 - **Phone sections:** below 768px the Orders register shows one section chip row instead of the List/Board switch: `All` first, then `Open`, `In progress`, `Completed` and `Cancelled` with their counts. A chip applies the same status filter the Filter sheet applies on wide, so its rows and counts stay true server figures; `All` clears it. The Status field leaves the phone Filter sheet because the chip row owns it.
 - **Orders board drag-and-drop status changes:** on the Orders board (`Open`, `In progress`, `Completed`, `Cancelled`), dropping an order card on another status column changes the order's status using the existing order-level status change (`changeOrderStatus` with `target: "order"` in `src/server/modules/orders-actions.ts`), requiring `orders.manage` and the order's current `revision`:
   - **Confirmation versus direct moves:** moving to `Cancelled` asks for a short confirmation first; cancelling the confirmation leaves the order unchanged. Moving to `Completed` (from Orders row or card actions, the Orders board, **Change status**, or **Complete order** on the order detail page) and other allowed moves apply directly without confirmation or a reason gate; completing shows a toast with **Undo** (reopening to the previous status) and **Add reason** (opening reason editing).
@@ -312,8 +313,9 @@ flowchart TB
   Pickers --> Customer["Save adds customer tag"]
   Lines --> Warning["Warn on matching active order; saving remains allowed"]
   Warning --> Save["Atomic company ORD number; immutable save reference"]
-  Save --> Register["Order Register + Home overview; no stock reservation or deduction"]
-  Register --> Lifecycle["Line and whole-order actions: progress, complete, cancel, reopen"]
+  Save --> Register["Order Register + Home overview; optional downstream links (never blocks direct work)"]
+  Register --> Progress["Approved target live trace (direct or via imported boxes/receives): Ordered, Sent to job worker, Received, Packed, Dispatched"]
+  Register --> Lifecycle["Manual line and order actions: Mark in progress, Complete, Cancel, Reopen"]
   Lifecycle --> Status["All open: Open; any in progress or mixed open and closed: In progress"]
   Status --> Closed["All cancelled: Cancelled; no open or in-progress and some completed: Completed"]
   Register --> BoardDrop["Orders board: drop card on another status column"]
@@ -328,7 +330,7 @@ flowchart TB
   Lifecycle --> Reason["Optional completion or cancellation reason and line status timestamp"]
   Lifecycle --> Revision["Revision checks; 30-day history and recycle bin"]
   Revision --> Restore["Authorized restore retains company and order number"]
-  Register -.-> Future["Future: stock matching and reservation, dispatch"]
+  Closed -.-> AutoDone["Open: automatic Done completion trigger (backlog.md)"]
   Access["Owner or granted order permissions; manage includes view"] --> Register
 ```
 
@@ -351,12 +353,13 @@ flowchart TB
 
 ### Packing, challans and color recipes
 
-- **Packing:** record the date (with derived financial year `FY YYYY-YY`), optional customer (`customerId`), lot, shade, denier, tare choices and weights, remarks, and boxes with gross weight, cone count and any manual tare or reject note. Save packs boxes directly: it creates one traceable packed or reject stock batch per box under the active company, with no source batch to pick or draw down. The server assigns each box a permanent number from a single continuous sequence across firms. Picking a customer tags that party `customer` and sets the default party in the Stickers popup.
+- **Unified Packing pool (`Approved target`):** Packing is one shared screen and one pool of numbered boxes/bori (`Box No.`, never separate job-work versus sales packing screens). Packed boxes can be imported into either **Job Work Send** or **Delivery / Return / Custom Challans** and show clear status (`Available`, `Sent to job worker`, or `On challan`). Packing may optionally link to an **Order** or a **Job Work Receive** (or save standalone). Keep `Lot, shade and denier` open at the top of the Packing form by default (rather than collapsed).
+- **Packing fields and current behavior:** record the date (with derived financial year `FY YYYY-YY`), optional customer (`customerId`), lot, shade, denier, tare choices and weights, remarks, and boxes with gross weight, cone count and any manual tare or reject note. The server assigns each box a permanent number from a single continuous sequence across firms. Picking a customer tags that party `customer` and sets the default party in the Stickers popup. **Current code:** `src/main/ui/components/packing-form.tsx` currently creates one traceable packed or reject stock batch per box with no Order or Job Work Receive link, does not show `Available` / `Sent to job worker` / `On challan` pool status yet, and opens `Lot, shade and denier` collapsed by default on new entries.
 - **Packing words, tare formula, optional lot and Grade (Assumptions):** use standard weighing labels (**`Cones`**, **`Tare`** / **`Tare Wt.`**, **`Net`** / **`Net Wt.`**) alongside the trade terms **`Carton No.`** / **`Box No.`** and packing units **`Box` / `Carton` / `Bori` / `Bag`** (covering both cartons and 200–504 cone `bori` bales). Default per-box tare uses **`tare = (cones × per-cone weight) + cover weight`** (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.8` to `1.9` kg), keeping manual tare entry (**Enter tare manually**) per box and optional `Net`-only entry when gross and tare are unmeasured. Keep `Lot No.` optional free text (never auto-numbered or used as a stock key; mixed-shade boxes may select `MULTI COLOUR` or a combined shade). Add an optional **`Grade`** (`A`, `B`, `C`, `PDI`, blank by default) on each packed box. Print no standalone "Packing list"; packing outputs the six-up A4 carton stickers and feeds the dispatch report.
 - **Packing repeats the batch (owner rule):** a new box starts with the cone count of the box before it, because one lot is packed the same way box after box; staff change the count only when it differs. The device also remembers the last **Tube tare** and **Box tare** picked and starts the next packing entry on them, so the same tube and cover are never re-picked for every batch; both remembered tares clear on account reset. **Save & print stickers** saves the entry and then always opens the **Print stickers** popup for the saved entry, because the owner decided printing waits for the party choice and never runs on its own.
 - **Carton stickers (six-up A4, Assumption):** print six plain ruled heavy-frame labels per A4 sheet containing: firm name and financial year, customer/party name (honoring the party's `print name on document` flag), `Carton No.` (with year context), `Lot No.`, `Gross Wt.`, `Tare Wt.`, and `Net Wt.` (in that order), `Denier` (fused denier plus quality name), `Sh.` (shade `code + name` pair), `Cones`, and the exact notice `Please do not mix this lot no. with any other lot no.`.
-- **Challans:** record the date (and stored `financialYear`), type, party, delivery location when supplied, and collapsible **Transport and references** fields (`Through` transporter party picker, `P/P / R.R / M.R. No.`, `L.R. No.`, vehicle, driver, e-way bill, `Broker` party picker, `Consignee / deliver at` second party picker and address, `Buyer's order number`, `Invoice number`, `HSN code`), remarks and measured item rows. Transporter and broker pickers filter Parties by `transporter` or `broker` role when any exist (otherwise falling back to all parties), selecting them tags the party accordingly, and choosing a Bill-to party with a `defaultBrokerId` pre-fills Broker when empty. Delivery rows select company-owned factory stock. A packed box goes out whole. Other measured stock may go out by weight. Return and custom documents record details.
-- **Picking packed boxes (owner rule):** a delivery challan offers **Pick packed boxes** beside **Add item**. One checklist lists every unused packed box in stock, leaving out boxes other challans already send and boxes this challan already holds. Confirmed ticks become one whole-box row each, in the same order as the checklist, and the challan's untouched starting row makes way for them. **Add item** stays for loose stock sent by weight.
+- **Challans (`Delivery`, `Return`, `Custom`):** record the date (and stored `financialYear`), type, party, delivery location when supplied, and collapsible **Transport and references** fields (`Through` transporter party picker, `P/P / R.R / M.R. No.`, `L.R. No.`, vehicle, driver, e-way bill, `Broker` party picker, `Consignee / deliver at` second party picker and address, `Buyer's order number`, `Invoice number`, `HSN code`), remarks and measured item rows. Transporter and broker pickers filter Parties by `transporter` or `broker` role when any exist (otherwise falling back to all parties), selecting them tags the party accordingly, and choosing a Bill-to party with a `defaultBrokerId` pre-fills Broker when empty. **Approved target:** allow **Pick packed boxes** / stock import on **Return** (`RT1`) and **Custom** (`CH1`) challans as well as **Delivery** (`DC1`), including ready packed boxes received from a job worker, while still permitting loose/direct weight rows. **Current code:** `src/main/ui/components/challan-form.tsx` currently limits **Pick packed boxes** and `sourceBatchId` links to `delivery` (`DC1`) challans only, while `return` (`RT1`) and `custom` (`CH1`) save unlinked rows.
+- **Picking packed boxes (owner rule):** a challan offers **Pick packed boxes** beside **Add item**. One checklist lists every available packed box in stock (plus ready packed boxes received from a job worker under the approved target), leaving out boxes already sent on another challan or to job work and boxes this challan already holds. Confirmed ticks become one whole-box row each, in the same order as the checklist, and the challan's untouched starting row makes way for them. **Add item** stays for loose/direct weight rows.
 - **Saving and printing a challan (owner rule):** **Save & print** beside **Save challan** saves the challan and then prints the saved record with its issued number, Original and Duplicate, exactly as **Print** does from the register. The **Challan saved** notice also offers **Print** and **Copy link** for that saved challan, so neither needs a trip back to the register.
 - **Real challan layout and dispatch record (Assumptions):** print challans in the **C5 "Reference classic"** layout (two copies side-by-side on A5 landscape for `Original` and `Duplicate`, plus optional `Triplicate`) with exact line columns **`Sr.` | `Box No.` | `Cones` | `Gross Wt.` | `Tare Wt.` | `Net Wt.` | `Denier` | `Color` | `Lot No.`** and totals stack **`Total Box` | `Total Cones` | `Total Gross Wt.` | `Total Tare Wt.` | `Total Net Wt.`**, terms (`1. Please do not mix different lots.`, `2. Subject to Surat jurisdiction.`), firm `GSTIN` and `PAN No.`, repeated document identity on continuation pages, and the **QR code** of the challan's shared link (`shared_document_links`). Respect the per-party **`print name on document`** flag (`NAME JAYGA / NAME NAHI JAYGA`, default enabled) on printed challans and stickers (both Bill-to `party` and second `Consignee / Delivery At` parties). Use the **`Date- and party-wise sales challan report`** (grouped register layout showing `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, and `Grand Total`) as the primary internal dispatch record rather than a separate "Dispatch list".
 - **Numbering:** delivery, return and custom documents use their own series (`DC1`, `RT1`, `CH1`). Each firm and series uses continuous numbering by default; **Series settings** on `/challans` (`operation_series_settings`) lets `challans.manage` users opt any series into an annual **1 April financial-year reset** (`resetOnFinancialYear`). Continuous saves also advance that year's floor in `operation_sequences`, and opening an annual bucket skips already issued numbers in that financial year across active and soft-deleted challans so numbers never collide. The preview (`GET /api/challans/next-number` with `date`) updates for the selected date and series. Save assigns the final number. Each challan keeps its issued number and financial year (`FY YYYY-YY`) through edits, deletion and restoration.
@@ -365,24 +368,26 @@ flowchart TB
   - **Long challan text:** Long addresses, terms and remarks carry over to numbered continuation pages for each printed copy.
   - **Sales report:** **Sales report** on the Challans page prints every delivery challan matching the current search and date filter, oldest first, one block per challan with its box rows and a block total, then `Grand Total`. A long block can continue on the next page. The party line names the party when only one appears, otherwise `All parties`. The report is internal, so it always shows party names.
   - **Carton stickers:** **Stickers** on a Packing entry opens a popup whose **Party on stickers** field defaults to the entry's saved customer (falling back to the last picked party for that company in the session); then one sticker prints per packed box, rejects excluded, six to an A4 sheet in box order. Leaving the party empty, or choosing a party whose name must not go on documents, prints a blank party line.
-- **Color recipes:** save directly to the shared Color book. Each recipe holds its quality, shade, lab-dip reference, yarn type, bath settings, mixing steps and named ingredients with roles and doses. The batch calculator scales those doses. A new shade creates a Color book entry. If the shared shade changes while a recipe form is open, saving the recipe keeps the newer shade details. If the form also changes the shade, ask the operator to reopen it before saving. Recipes have no stock effect.
+- **Color recipes (`Approved target`):** merge the separate simplified recipe editor inside `Masters > Color` into the one unified Color recipes workflow (`src/main/ui/pages/color-recipes.tsx`). **Current code:** `Masters > Color` (`src/main/ui/components/master-fields.tsx`) still holds its own simplified recipe editor beside the dedicated Color recipes page. Save recipes directly to the shared Color book. Each recipe holds its quality, shade, lab-dip reference, yarn type, bath settings, mixing steps and named ingredients with roles and doses. The batch calculator scales those doses. A new shade creates a Color book entry. If the shared shade changes while a recipe form is open, saving the recipe keeps the newer shade details. If the form also changes the shade, ask the operator to reopen it before saving. Recipes have no stock effect.
 - **Recipe header (Assumptions):** a recipe starts with **Denier / quality**, picked from the quality list (with **+ Add**) and saved by its name in `yarnName`, then the **Shade** (Color book pick, shade name and code), then an optional **Lab-dip reference** (free text such as `115/10`) and yarn type. A recipe saved before the quality list keeps its free-text yarn name as a choice. Picking a Color book shade fills an empty quality from the shade's default quality, else from the quality of its last recipe.
-- **Doses in percent on weight (Assumptions):** each dye or chemical dose is stored as grams per kg of yarn (`gramsPerKg`). Entry and display default to **% on weight** with three decimals, so `0.500%` is `5 g/kg`. Typing the dye-house card form `0.000.500` reads as `0.500`. A **% on weight / g per kg** switch over the dye list converts every typed dose by moving the decimal point, so nothing is rounded, and the device remembers the last choice. The Color book form in Masters always shows % on weight. Change history shows doses as % on weight.
+- **Doses in percent on weight (Assumptions):** each dye or chemical dose is stored as grams per kg of yarn (`gramsPerKg`). Entry and display default to **% on weight** with three decimals, so `0.500%` is `5 g/kg`. Typing the dye-house card form `0.000.500` reads as `0.500`. A **% on weight / g per kg** switch over the dye list converts every typed dose by moving the decimal point, so nothing is rounded, and the device remembers the last choice. In current code, the separate recipe editor in `Masters > Color` always shows % on weight until merged into the unified Color recipes workflow. Change history shows doses as % on weight.
 - **Changes and recovery:** packing and challans keep before-and-after change history. Editing an issued challan requires a reason. Color book history keeps recipe versions. Deletion goes through the Recycle bin. Packing and delivery changes, deletion and restoration adjust stock in the same transaction as the record. Linked movements can block an action that would duplicate stock, run short or lose its source.
 - **Unconfirmed saves:** packing, challan and recipe forms follow [save safety](#page-workflows-and-small-popups). **Check save status** reads the signed-in user's matching save receipt. **Retry original save** resends the original fields with the same reference. A confirmed save refreshes the affected registers. If the server confirms the original save did not go through, the draft becomes editable again.
 - **Access:** Manage packing and Manage challans grant writes for their workflows. View stock grants reads. Recipe changes require Manage masters.
 
 ```mermaid
 flowchart TD
-  Pack["Pack boxes directly (optional Grade and Lot No.; tare = (cones × cone) + cover)"]
-  Pack --> Good["Packed stock + six-up A4 Carton stickers (with FY and do-not-mix line)"]
+  Pack["Unified Packing pool (Box No. status: Available, Sent to job worker, On challan; Lot, shade and denier open by default)"]
+  OrderOpt["Optional Order or Job Work Receive link (or standalone)"] -.-> Pack
+  Pack --> Good["Available packed stock + six-up A4 Carton stickers"]
   Pack --> Reject["Reject stock"]
-  Good --> Dispatch["C5 two-up A5 Delivery challan (broker, Through, P/P, LR, vehicle, e-way, PO, Consignee, QR, FY)"]
-  Source --> DispatchKg["Delivery challan issues measured kilograms"]
-  Dispatch --> Report["Date- and party-wise sales challan report (dispatch record)"]
-  Other["Outbound return or custom document"] --> Record["Record details"]
-  Quality["Denier / quality, then shade and lab-dip reference"] --> Recipe["Versioned Color book recipe"]
-  Doses["Doses typed in % on weight or g per kg"] -->|"Stored as g per kg"| Recipe
+  Good -->|"Import boxes"| JobSend["Job Work Send (Sent tab)"]
+  Good -->|"Pick packed boxes"| Challan["Challans: Delivery (DC1), Return (RT1), Custom (CH1)"]
+  ReadyJW["Job Work Receive (Already packed cartons)"] -.->|"Direct box import"| Challan
+  Loose["Loose or direct weight rows"] --> Challan
+  Challan --> Report["Date- and party-wise sales challan report (dispatch record)"]
+  Quality["Denier / quality, then shade and lab-dip reference"] --> UnifiedRecipe["One unified Color recipes workflow (merge Masters > Color editor into Color recipes)"]
+  Doses["Doses typed in % on weight or g per kg"] -->|"Stored as g per kg"| UnifiedRecipe
   Edit["Edit, delete or restore"] --> Verify["Check stock and related records"]
   Verify --> History["Commit record, stock and history together"]
   Verify -->|Reply missing| Check["Keep the draft locked. Check status or retry the original save"]
@@ -404,11 +409,46 @@ flowchart LR
   Report --> Dialog
 ```
 
+### Flexible processing, job work and matching
+
+- **No raw material and no hardcoded flow:** the typical flow is `Order -> Packing (optional) -> Send to job worker -> Receive from job worker -> Packing -> Sales challan -> Done order`, yet **every link is optional**. Any stage can start standalone: ready stock can go straight to Packing or Sales, a job-work send can start without an order, loose/direct weights can enter Job Work Send or a Challan without Packing first, or job work can be skipped completely.
+- **Job Work screen (`Approved target`, not yet in current code):** one dedicated screen with two tabs: **Sent** and **Received**.
+  - **Sent (outward):** pick a job worker (including `In-house`), optional Order(s), and either import packed boxes from the unified Packing pool or enter loose/direct bags, cones, and kg; prints a Job Work Slip.
+  - **Received (inward):** pick a job worker to view and match against one or more pending Sends (supporting partial returns, splitting one send into multiple shades, and recording rejects/shortage); normally flows onward to Packing, with an optional **Already packed** switch on Receive when the job worker returns finished cartons ready to import directly into a Sales Challan.
+- **Match & Analysis screen (`Approved target`, not yet in current code; quantities only, no money or rates):** dedicated inward/outward matching view with three sub-views:
+  1. **Job Worker Balance:** Sent versus Received by Job Worker, Lot No., Denier, Color, Cones, and Net kg (showing pending cones/kg at each worker, days pending, process loss/gain in kg and %, cone differences, and rejects).
+  2. **Order Flow Trace:** `Ordered -> Sent to job worker -> Received -> Packed -> Dispatched -> Pending Balance`.
+  3. **Packing & Godown Match:** Received versus Final Packed versus Sales Challan Dispatched (showing unsold ready packed boxes on the floor plus unmatched/unlinked exception alerts).
+
+```mermaid
+flowchart TD
+  Order["Order (always optional)"] -.->|"Optional link"| Pack["Unified Packing pool (Box No.)"]
+  Order -.->|"Optional link"| Send["Job Work: Sent tab (worker or In-house, boxes or loose)"]
+  Order -.->|"Optional link"| Challan["Challans: Delivery, Return, Custom"]
+  Standalone["Standalone start (ready stock, no order, or skip job work)"] --> Pack
+  Standalone --> Send
+  Standalone --> Challan
+  Pack -->|"Import boxes"| Send
+  Pack -->|"Pick packed boxes"| Challan
+  Send -->|"Print Job Work Slip; partial/multi-shade match"| Receive["Job Work: Received tab (match pending Sends, rejects, shortage)"]
+  Receive -->|"Normal flow"| Pack
+  Receive -->|"Already packed switch"| Challan
+  Pack --> Match["Match & Analysis (quantities only, no money/rates)"]
+  Send --> Match
+  Receive --> Match
+  Challan --> Match
+  Order -.-> Match
+  Match --> Sub1["1. Job Worker Balance (Sent vs Received, pending kg/cones, days, loss/gain %, rejects)"]
+  Match --> Sub2["2. Order Flow Trace (Ordered -> Sent -> Received -> Packed -> Dispatched -> Pending)"]
+  Match --> Sub3["3. Packing & Godown Match (Received vs Packed vs Dispatched, floor boxes, alerts)"]
+```
+
 ### Workspace search
 
 Search is one field over every workspace, with the same words and results on phone and wide layouts. Every result opens the record's own page, and a chip narrows the same words to one workspace.
 
-- **Searched:** orders, packing entries, challans, color recipes, masters and this device's settings; quick actions are offered before anything is typed.
+- **Current code (`SEARCH_CATEGORIES` in `packages/shared/src/search-core.ts`):** searches `orders`, `packing`, `challans`, `color_recipes`, `masters`, and this device's `settings`, with quick actions (`actions`) offered before anything is typed.
+- **Approved target chips and domains:** adds **Job work** and **Match & Analysis** as planned search chips and searchable domains alongside Orders, Packing, Challans, Color recipes, Masters, and Settings.
 - **Words matched, in any order and any case:** an order's number (with or without `ORD-` and its spacing), party, party reference, notes, and line denier or shade; a packing entry's lot, customer, financial year, shade, denier, remarks and box number; a challan's number, series (with or without its dashes) and financial year, party, delivery location, second consignee, through transporter, P/P / R.R / M.R. no., L.R. no., broker, buyer's order no., invoice no., custom heading, vehicle, driver, e-way bill, HSN, remarks, and row box number, lot, denier and shade; a color recipe's shade name, shade code, party, quality, yarn type, lab-dip reference, bath settings, steps and dye or chemical names; a master's name and a color's code; a setting's name and section.
 - **Each result line:** the record's name, one muted line of key facts including the date, and a badge where it helps (a status, a box count or an ingredient count). A packing entry or challan opens that entry's page, a color recipe opens its shade with the recipe, a master opens its form, and an order opens its detail.
 - **Work permissions decide what can appear:** orders need View orders or Manage orders; packing needs View stock or Manage packing; challans need View stock or Manage challans; masters and color recipes need View stock or Manage masters. A workspace without a permitted record is not offered.
@@ -421,10 +461,14 @@ flowchart TD
   Gate -->|"View stock or Manage packing"| Packing["Packing entries"]
   Gate -->|"View stock or Manage challans"| Challans["Challans"]
   Gate -->|"View stock or Manage masters"| Masters["Masters and color recipes"]
+  Gate -.->|"Approved target"| JobWork["Job work (planned)"]
+  Gate -.->|"Approved target"| Match["Match & Analysis (planned)"]
   Orders --> Page["Opens on its own page"]
   Packing --> Page
   Challans --> Page
   Masters --> Page
+  JobWork -.-> Page
+  Match -.-> Page
 ```
 
 ### Staff accounts and work permissions
@@ -791,9 +835,9 @@ flowchart LR
 
 ### Discussion coverage
 
-- **Confirmed so far:** topics and maps above, including numerical OTP limits and the bounded current-code inventory.
-- **Open:** screen inventory, stock identities and units, packing, dispatch, masters, reports, and printing, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
-- **Deferred:** email and SMS delivery, shared-document details, monetary features (unless later requested), and parked processing exceptions. Business progress never finalizes unresolved owner-security decisions.
+- **Confirmed so far:** topics and maps above, including numerical OTP limits, the bounded current-code inventory, and the confirmed process and UX rules: no raw-material screen or hardcoded flow, pending-only Home overview with one-tap next steps, optional Order links with live progress trace, unified Packing pool with `Lot, shade and denier` open by default, packed-box import on Delivery/Return/Custom challans, unified Color recipes workflow, and the planned Job Work (`Sent` and `Received`) and quantity-only Match & Analysis (`Job Worker Balance`, `Order Flow Trace`, `Packing & Godown Match`) screens.
+- **Open:** Order automatic `Done` completion trigger, stock reservation, statutory challan details and copy counts, remaining reports and printing details, screen and permission inventory, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
+- **Deferred:** email and SMS delivery, shared-document details, monetary features (prices, job-work rates, invoicing, tax, and accounting unless later requested), and parked processing exceptions. Business progress never finalizes unresolved owner-security decisions.
 
 ## Unreviewed implementation inventory
 

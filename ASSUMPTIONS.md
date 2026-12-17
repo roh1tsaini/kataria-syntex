@@ -31,9 +31,9 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** save the List or Board choice separately for each focused register on the current device; a link can override it for that visit.
   - **Why:** each register opens the way staff last used it.
   - **Undo:** always open the default view unless the link specifies one.
-- **Decision:** Search filter chips match the workspace names in navigation, giving **Packing**, **Challans** and **Color recipes** their own chips alongside Orders, Masters and Settings. See [Search launcher](apps/app/design.md#20-two-presentations).
-  - **Why:** those three registers could not be searched before, and clear workspace names fit cleanly without cutting off on phones.
-  - **Undo:** remove the extra chips in `apps/app/src/main/ui/components/choice-page.tsx` and restore the old Challans chip.
+- **Decision:** Search filter chips match the workspace names in navigation, giving **Packing**, **Challans**, **Job work**, **Match & Analysis** and **Color recipes** their own chips alongside Orders, Masters and Settings. See [Workspace search](apps/app/spec.md#workspace-search) and [Search launcher](apps/app/design.md#30-shared-components).
+  - **Why:** every workspace register can be searched directly, and clear workspace names fit cleanly without cutting off on phones.
+  - **Undo:** adjust the workspace chips in `apps/app/src/main/ui/components/choice-page.tsx`.
 
 ## Forms and workflows
 
@@ -54,12 +54,9 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** calculate default tare from `(cones × per-cone weight) + cover weight` (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.85 kg`), keeping manual tare entry and per-box variation without fixed carton sizes. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** the shop calculates package tare line by line with this formula, and real cover weight varies with carton fill.
   - **Undo:** use only flat tare items without the per-cone plus cover formula.
-- **Decision:** packing moves measured net weight from one factory stock source into numbered boxes and keeps rejects separate, with an optional `Grade` (`A`, `B`, `C`, `PDI`, blank by default) and optional free-text `Lot No.` (blank by default, never auto-numbered, never a stock key). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
-  - **Why:** each box keeps its real owner and source without inventing weight differences, while matching real grade labels and optional lot numbers.
-  - **Undo:** support multiple sources per packing entry, drop Grade, or require lot numbers.
-- **Decision:** delivery challans move linked stock while the other challan types act as supporting documents.
-  - **Why:** a delivery is the document that physically sends packed boxes or measured stock out.
-  - **Undo:** link supporting challan types to their own stock movements when agreed.
+- **Decision:** packing records measured net weight into numbered boxes in the unified Packing pool (with optional links to orders or job-work receives) and keeps rejects separate, with an optional `Grade` (`A`, `B`, `C`, `PDI`, blank by default) and optional free-text `Lot No.` (blank by default, never auto-numbered, never a stock key). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes) and [Flexible processing, job work and matching](apps/app/spec.md#flexible-processing-job-work-and-matching).
+  - **Why:** packing can run directly or link to upstream work without blocking entry, while matching real grade labels and optional lot numbers.
+  - **Undo:** require a single factory stock source per packing entry, drop Grade, or require lot numbers.
 - **Decision:** adopt the C5 "Reference classic" two-up A5 landscape challan (`Original`/`Duplicate`, plus optional `Triplicate`) with real transport and reference fields (`Broker`, `Through`, `P/P / R.R / M.R. No.`, `L.R. No.`, `Vehicle`, `Driver`, `E-way bill`, `Consignee / Delivery At`, `Buyer's Order No.`, optional Tally `Invoice No.`, QR code), the S6 plain heavy-frame six-up A4 carton sticker with the exact `Please do not mix this lot no. with any other lot no.` line, the R3 `Date- and party-wise sales challan report` as the primary dispatch record (no separate packing-list or dispatch-list documents), and a per-party `printNameOnDocument` flag (`NAME JAYGA / NAME NAHI JAYGA`, default on). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** C5, S6 and R3 match the shop's physical paperwork, transport pads and internal dispatch register without inventing unfamiliar forms.
   - **Undo:** choose a different print layout or add separate packing-list and dispatch-list documents.
@@ -93,7 +90,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** save recipes and bath settings directly in the shared Color book, starting with **Denier / quality** picked from the quality list (saved by name in `yarnName`, keeping older free-text names selectable; picking a Color book shade fills its default quality or last recipe's quality), then **Shade**. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** Masters and Color recipes share one recipe book, and real dye cards are headed by quality first.
   - **Undo:** store quality IDs instead of names or separate recipe fields from the Color book.
-- **Decision:** keep canonical storage in `gramsPerKg` while opening recipe doses in **% on weight** with three decimals (`0.500%`), offering a remembered **% on weight / g per kg** switch per device, reading card input `0.000.500` as `0.500%`, and keeping the Color book form in Masters on **% on weight**. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
+- **Decision:** keep canonical storage in `gramsPerKg` while opening recipe doses in **% on weight** with three decimals (`0.500%`), offering a remembered **% on weight / g per kg** switch per device, and reading card input `0.000.500` as `0.500%`, with the separate `Masters > Color` recipe editor planned to merge into **Color recipes**. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** physical dye cards write three-decimal percent on weight, while a remembered switch helps staff who think in grams per kg.
   - **Undo:** default to `g per kg` or remove the unit switch.
 - **Decision:** keep **Lab-dip reference** on a recipe as optional free text (such as `115/10`).
@@ -162,7 +159,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Undo:** drop the `SystemBars` `insetsHandling` setting and remove `KeyboardInsetsPlugin.kt`, so Capacitor's SystemBars pads the window and the WebView resizes for the keyboard again (the web `visualViewport` path stays).
 - **Decision:** Home loads the process overview in one permission-checked server request with full lane counts, net-kg totals and up to 20 active records per permitted lane, then loads 50-record pages on demand (`maxPages: 5`).
   - **Why:** one request fills Board and List right away without over-fetching full registers or hiding summary totals.
-  - **Undo:** fetch each overview lane separately on mount or flatten all three lanes into one date-sorted feed.
+  - **Undo:** fetch each overview lane separately on mount or flatten the overview lanes into one date-sorted feed.
 - **Decision:** register search also matches the displayed status and date words (`in progress`, `overdue`, `5 Jan`) in Orders, matching Home.
   - **Why:** searching the same words in Home and in the register it opens should find the same records.
   - **Undo:** remove status and date terms from `apps/app/src/server/modules/orders.ts` and its demo routes.
