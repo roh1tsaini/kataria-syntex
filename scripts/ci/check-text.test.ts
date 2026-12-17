@@ -11,7 +11,7 @@ import {
   runCheck,
 } from "./check-text";
 
-const BASE = "/tmp/opencode/guard-text";
+const BASE = "/tmp/guard-text";
 
 /** A throwaway git repository holding the given tracked files. */
 function createRepo(files: Record<string, string | Uint8Array>): string {
