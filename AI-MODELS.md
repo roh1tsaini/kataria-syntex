@@ -66,11 +66,11 @@ When a sub-agent hits a transient error, resume its thread up to three times if 
 
 Sub-agents inspect screenshots, mockups and rendered UI states and report concrete findings to the coordinator. For UI verification, an independent roster sub-agent that did not write the change checks screenshots and rendered UI states against [apps/app/design.md](apps/app/design.md) and reports its verdict to the coordinator. If a visual check cannot be made, report it as not done rather than guessing.
 
-## Concurrency and machine load
+## Concurrency
 
-- Run up to **30** sub-agents at one time. Divide work into small, tightly scoped, independent tasks (each owning a small set of non-overlapping files and targeted line ranges) and fan out across as many parallel sub-agents as the work cleanly supports (up to **30** at once) to find, solve, edit, test and audit fast without hurting quality, causing edit collisions, or hitting context compaction.
+- Run many sub-agents at one time, with no fixed cap. Divide work into small, tightly scoped, independent tasks (each owning a small set of non-overlapping files and targeted line ranges) and fan out across all of them in parallel to find, solve, edit, test and audit fast.
 - Protect quality under parallelism: give each sub-agent a clear, self-contained brief with explicit file ownership and acceptance criteria, never assign two sub-agents to edit the same file at the same time, and always run independent audit passes.
-- Split large Playwright or test suites by file group across small independent sub-agent runs, while bounding heavy local CPU or disk commands (builds, installs, Playwright browsers) so the small agent VM does not thrash.
+- Split large Playwright or test suites by file group across small independent sub-agent runs.
 - When Rohit sends a new request while an older test or audit run is still running, cancel the stale verification run immediately (after confirming its file edits are saved) and start the new independent tasks in parallel instead of waiting.
 - Builds, Playwright suites, repo-wide typecheck, lint, tests and installs run locally whenever the work needs them, alongside sub-agents. Never defer them to CI, and never wait for other sub-agents to finish first.
 
