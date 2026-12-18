@@ -69,10 +69,10 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 1      | Session validity              | implicit | `sessions`, `devices`, `users`                                                                                     | valid, expired, revoked, disabled                                                 |
 | 1      | Device registration           | explicit | `devices.revoked_at`                                                                                               | live, revoked                                                                     |
 | 1      | Session lifetime              | implicit | `sessions.expires_at`                                                                                              | rolling owner, persistent staff, expired                                          |
-| 1      | Staff login OTP               | explicit | `staff_logins`                                                                                                     | issued, consumed, expired, exhausted                                              |
-| 1      | Owner enrollment              | explicit | `owner_authenticators`                                                                                             | absent, pending secret, active                                                    |
-| 1      | Owner QR login                | explicit | `qr_logins.status`, `claimed_at`                                                                                   | pending, proof-ready, approved, claimed, expired                                  |
-| 1      | Owner TOTP freshness          | implicit | `sessions.totp_verified_at`                                                                                        | fresh, stale                                                                      |
+| 1      | Sign-in OTP                   | explicit | `staff_logins` (reused for owner and staff codes)                                                                  | issued, consumed, expired, exhausted                                              |
+| 1      | Owner enrollment (legacy)     | explicit | `owner_authenticators`                                                                                             | absent, pending secret, active                                                    |
+| 1      | QR sign-in                    | explicit | `qr_logins.status`, `claimed_at`                                                                                   | pending, approved, claimed, expired                                               |
+| 1      | Owner step-up proof           | implicit | `sessions.totp_verified_at` (reused)                                                                               | fresh, stale                                                                      |
 | 1      | Work role                     | explicit | `work_roles.version`                                                                                               | current, superseded                                                               |
 | 1      | Telegram admin allowlist      | explicit | `telegram_admins`                                                                                                  | present, absent                                                                   |
 | 1      | Telegram pending confirmation | explicit | `telegram_pending_actions.status`                                                                                  | pending, consumed, cancelled, expired                                             |
@@ -167,7 +167,7 @@ States: live and revoked, stored on `devices.revoked_at`, with `last_seen_at` pr
 | live    | revoked | device revoke, account disable, session teardown | row locked under `devices`          |
 | revoked | live    | a new sign-in from the same installation         | new device row and new session      |
 
-There is no staff device approval step: approval is the owner creating an `active` account. That rule is owned by [spec.md](spec.md#staying-signed-in-and-staff-access), not by this file.
+Code sign-in needs no device approval step. QR sign-in approves a new device through the signed-in user's own approval (`self`) or the configured owner's approval of a named staff request. Those rules are owned by [spec.md](spec.md#staying-signed-in-and-staff-access), not by this file.
 
 ### Session lifecycle
 
@@ -176,13 +176,13 @@ Two lifetimes share one table.
 - Owner: `sessions.expires_at` sits `SESSION_TTL_MS` (30 days) ahead and is renewed on presence. The cookie max-age is also 30 days (2 592 000 seconds) in `sessionCookieMaxAgeSeconds` in [session.ts](src/server/auth/session.ts), not the persistent staff cookie max-age.
 - Staff: `sessions.expires_at` is null and the cookie is persistent. Validity comes from the account, device and revocation checks, so a staff session survives a restart until it is revoked.
 
-### Staff login OTP challenge
+### Sign-in OTP challenge
 
-States: issued, consumed, expired, exhausted, stored on `staff_logins` with `expires_at`, `consumed_at` and `attempts`.
+States: issued, consumed, expired, exhausted, stored on `staff_logins` with `expires_at`, `consumed_at` and `attempts`. One machine serves owner and staff codes alike; the unified rollout reuses this existing storage.
 
 | From                         | To        | Trigger                                          | Guard                                                           |
 | ---------------------------- | --------- | ------------------------------------------------ | --------------------------------------------------------------- |
-| none                         | issued    | `POST /api/auth/staff-login/start`               | configuration present, 5 starts per 15 minutes per budget key   |
+| none                         | issued    | sign-in start request                            | configuration present, 5 starts per 15 minutes per budget key   |
 | issued                       | issued    | repeat start with the same request id and secret | same claim secret, identifier and installation                  |
 | issued                       | consumed  | correct code within 5 minutes                    | compare-and-set on `consumed_at IS NULL` and `attempts` below 5 |
 | issued                       | issued    | wrong code                                       | `attempts` incremented under the row lock                       |
@@ -190,7 +190,7 @@ States: issued, consumed, expired, exhausted, stored on `staff_logins` with `exp
 | issued                       | expired   | `expires_at` passes                              | `STAFF_CODE_TTL_MS` is 5 minutes                                |
 | consumed, expired, exhausted | terminal  | repeat start                                     | rejected as `invalid_code`                                      |
 
-Ineligible identifiers get an indistinguishable expiring challenge with no code and no delivery, so probing an unknown phone costs the same as probing a real one.
+Unknown, disabled and ineligible identifiers get an indistinguishable expiring challenge with no code and no delivery, so probing any identifier costs the same.
 
 `staff_logins.permission_version` is stamped at issue and compared at claim, and [staff.ts](src/server/auth/staff.ts) moves `users.permission_version` only when `status`, `phone`, `email`, `username` or `workRoleId` changes, so a name edit leaves a delivered code claimable.
 
@@ -208,37 +208,28 @@ stateDiagram-v2
   Terminal --> [*]
 ```
 
-### Owner enrollment grant and authenticator
+### Legacy owner authenticator storage
 
-States: absent, pending secret, active, stored on `owner_authenticators` with `pending_secret`, `pending_request_id`, `pending_expires_at`, `encrypted_secret` and `last_counter`.
+The confirmed sign-in model uses no authenticator app: owner sign-in and owner step-up proofs are personal Telegram codes delivered only to the primary owner's private chat ([spec.md](spec.md#owner-access-and-recovery)). The `owner_authenticators` table (absent, pending secret, active) and the `totp_verified_at` columns remain in the schema, untouched by the behavioral rollout; their physical cleanup is deferred until a destructive migration is authorized (open item in [backlog.md](backlog.md#open-decisions)).
 
-| From           | To             | Trigger                                    | Guard                                                  |
-| -------------- | -------------- | ------------------------------------------ | ------------------------------------------------------ |
-| absent         | pending secret | `beginOwnerEnrollment`                     | owner authenticated, encryption key present            |
-| pending secret | active         | `confirmOwnerEnrollment` with a valid code | pending row matches the request id and has not expired |
-| active         | active         | `consumeOwnerTotp`                         | compare-and-set on `(encrypted_secret, last_counter)`  |
+### QR sign-in
 
-### Owner QR login
+States: `pending` and `approved` in `qr_logins.status`; claimed is `claimed_at`. `QR_TTL_SECONDS` is 10 minutes. One machine serves owner and staff QR sign-in alike.
 
-States: `pending` and `approved` in `qr_logins.status`; claimed is `claimed_at`; proof-ready is derived. `QR_TTL_SECONDS` is 10 minutes.
-
-| From              | To                    | Trigger                                        | Guard                                                          |
-| ----------------- | --------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
-| none              | pending               | `startQrLogin`                                 | purpose `owner`, fresh code                                    |
-| pending           | pending               | approve screen reads details                   | not claimed, not expired                                       |
-| pending           | proof-ready (derived) | `recentTotp(row.totpVerifiedAt)` on the QR row | within 5 minutes                                               |
-| pending           | approved              | approve with a fresh TOTP                      | compare-and-set on `status = pending` and `claimed_at IS NULL` |
-| approved          | claimed               | claim returns a session                        | claimed under the same lock                                    |
-| pending, approved | expired               | `expires_at` passes                            | both read and approve refuse                                   |
+| From              | To       | Trigger                      | Guard                                                                                                                                                                                                                                                                            |
+| ----------------- | -------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none              | pending  | `startQrLogin`               | fresh code                                                                                                                                                                                                                                                                       |
+| pending           | pending  | approve screen reads details | not claimed, not expired                                                                                                                                                                                                                                                         |
+| pending           | approved | approve                      | `canApproveQrLogin` in [authority.ts](src/server/auth/authority.ts): the approver is the same account (`self`, any active user) or the configured owner for a named staff target; the 4-character suffix matches; compare-and-set on `status = pending` and `claimed_at IS NULL` |
+| approved          | claimed  | claim returns a session      | claimed under the same lock                                                                                                                                                                                                                                                      |
+| pending, approved | expired  | `expires_at` passes          | both read and approve refuse                                                                                                                                                                                                                                                     |
 
 ```mermaid
 stateDiagram-v2
   direction LR
   [*] --> Pending : start issues a 10 minute code
   Pending --> Pending : approve screen reads details
-  Pending --> ProofReady : owner TOTP verified within 5 minutes
-  ProofReady --> Approved : approve compare-and-set
-  Pending --> Approved : approve compare-and-set
+  Pending --> Approved : approve compare-and-set (self, or configured owner for a named staff request; 4-character suffix matched)
   Approved --> Claimed : claim hands over a session
   Pending --> Expired : expiry passes
   Approved --> Expired : expiry passes
@@ -246,13 +237,12 @@ stateDiagram-v2
   Expired --> [*]
 ```
 
-`proof-ready` is a read-side hint, not a stored status: it is the `ownerProofReady` field in [qr-login.ts](src/server/auth/qr-login.ts).
+### Owner step-up proof freshness
 
-### Owner management TOTP freshness
-
-- `recentTotp` in [authority.ts](src/server/auth/authority.ts) accepts a verification at most 5 minutes old, `RECENT_TOTP_MS`.
-- Freshness gates owner-only management actions; it is not the login check.
-- The TOTP counter compare-and-set in [owner-totp.ts](src/server/auth/owner-totp.ts) is what stops a code being reused: the update matches `last_counter` and reports success only when exactly one row changed.
+- Sensitive owner actions inside the app require a personal Telegram code step-up proof; no authenticator-app code is involved ([spec.md](spec.md#owner-access-and-recovery)). The client runs `POST /api/auth/owner/proof/start`, then `/verify`, then retries the action.
+- `recentOwnerProof` in [session.ts](src/server/auth/session.ts) accepts a proof verified at most `OWNER_PROOF_RECENCY_MS` (5 minutes) ago. It reads the existing `sessions.totp_verified_at` column, which the zero-migration rollout reuses to stamp the owner's last proof code verification; `markOwnerProofVerified` stamps the live session row under the session lock.
+- `requireRecentOwnerProof` in [authority.ts](src/server/auth/authority.ts) throws `owner_proof_required` (403) when the proof is stale. Freshness gates owner-only management actions; it is not the login check.
+- The proof code is delivered only to the primary owner's private chat (`TELEGRAM_ADMIN_ID`); it never goes to the group or other admins.
 
 ### Work-role optimistic CAS
 
@@ -268,7 +258,7 @@ The version also travels inside `AuthContext` as `workRoleVersion`, so a demotio
 
 ### Telegram admin allowlist and pending confirmations
 
-- Allowlist: `telegram_admins` rows keyed by Telegram user id, read by `telegramAdminTargetId` and `authorizeTelegramAdmin` in [telegram-authority.ts](src/server/auth/telegram-authority.ts).
+- Allowlist: `telegram_admins` rows keyed by Telegram user id, read by `telegramAdminTargetId` and `authorizeTelegramAdmin` in [telegram-authority.ts](src/server/auth/telegram-authority.ts). Only the owner's personal Telegram ID, plus enabled allowlisted admin IDs for their permitted admin actions, can register users or run admin actions in private chat; owner codes and step-up proofs go only to the primary owner's private chat.
 - Pending confirmations: `telegram_pending_actions.status` is `pending`, `consumed` or `cancelled`; expiry is a timestamp, not a stored status.
 
 | From     | To                | Trigger                                   | Guard                                               |
@@ -771,8 +761,8 @@ Failure codes are stable strings (`CODE_*`), never exception text. A failed or c
 
 ### Auth, QR, update and weight-scan UI flows
 
-- Auth page: form, then QR polling, then approved, then claimed. A 401 from a login flow means the attempt failed, not that the session died.
-- QR approve panel: reads the derived `ownerProofReady` and offers approve only while the request is pending and unexpired.
+- Auth page: one identifier and code form for owner and staff, with QR sign-in beside it on wide or behind **Log in via QR** on phone; then QR polling, approved, claimed. A 401 from a login flow means the attempt failed, not that the session died.
+- QR approve panel: offers approve only while the request is pending and unexpired, and shows the 4-character suffix to match.
 - Update dialog: shown when `requiredMinVersion` is above the running build. Copy comes from `UPDATE_ACTION_COPY`, one line per host.
 - Weight scan dialog: scanning, then locked, then applied. It uses the shared reading lock and never writes a weight it did not lock.
 
@@ -1069,7 +1059,7 @@ These properties were read and confirmed in the code. They are the reason most o
 | Operation reference writes are serialized per user      | `executeStockOperation` inside `businessTransaction`                                                       | the caller holds the `users` row lock for the whole transaction                               |
 | Firm stock writes are serialized per firm               | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                |
 | Order edits serialize on the order                      | `lockedOrder`                                                                                              | revision compare-and-set under `for("update")`                                                |
-| TOTP replay is blocked                                  | `consumeOwnerTotp`                                                                                         | compare-and-set on `(encrypted_secret, last_counter)`                                         |
+| Sign-in code replay is blocked                          | sign-in code claim path                                                                                    | atomic compare-and-set on consumption, so an accepted code cannot be reused                   |
 | QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                  |
 | Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                  |
 | Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                      |

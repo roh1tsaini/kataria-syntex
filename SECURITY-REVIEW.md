@@ -4,7 +4,7 @@ Review date: 29 October 2026. Status: approved local implementation in progress;
 
 ## Read first
 
-- Business routes enforce reusable work-role permissions and recheck write authority inside transactions. Controlled Super Admin setup, staff management, reusable work roles and automatic staff OTP routes are implemented locally; full owner primary-login confirmation, migration and live runtime acceptance remain open.
+- Business routes enforce reusable work-role permissions and recheck write authority inside transactions. Controlled Super Admin setup, staff management, reusable work roles and automatic staff OTP routes are implemented locally; the owner primary login is confirmed as a personal Telegram code, and migration and live runtime acceptance remain open.
 - The website and internal app share the account's Worker request allowance. Application authentication cannot reserve that allowance for staff.
 - The owner reports that R2 is already in use. Internet egress is free; the relevant budget checks are storage and operation allowances, other account usage and upload/retention safeguards. Retaining the existing service is the recommendation; a free allowance is not a provider-enforced spending cap.
 - The owner approved local implementation and verification on 29 October 2026. Current scope and progress are in [backlog.md](apps/app/backlog.md#security-review-approved-implementation). Findings remain open until verified fixed; no live deployment, migration/purge or release is authorized.
@@ -65,7 +65,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - [Session authority](apps/app/src/server/auth/session.ts) reads current user status, role, work role, permission version, device and session together. Every business route checks explicit work permissions (`stock.view`, `orders.view`, `orders.manage`, `masters.manage`, `packing.manage`, `challans.manage`, `history.restore`); business writes lock and recheck authority before changing stock.
 - [Staff management](apps/app/src/server/auth/staff.ts) restricts account creation, activation, role changes, disabling and administrative device revocation to the configured owner (and explicitly allowed Telegram administrators under [spec.md](apps/app/spec.md#telegram)). Role changes preserve sessions and immediately change server permissions.
 - [Owner setup](apps/app/src/server/auth/owner-login.ts) requires the configured private Telegram authority to select the original mobile account explicitly. An empty database may receive a pending owner account; public requests and row order never select Super Admin.
-- Remaining: complete live TiDB migration and runtime acceptance, finalize owner primary login, and verify packaged-shell cache isolation. The wider company model stays open in [backlog.md](apps/app/backlog.md).
+- Remaining: complete live TiDB migration and runtime acceptance for the unified sign-in, and verify packaged-shell cache isolation. The wider company model stays open in [backlog.md](apps/app/backlog.md).
 
 ### S02 - Locally addressed: public registration retired
 
@@ -81,7 +81,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S04 - Locally addressed: password-hashing CPU exposure removed
 
 - The Argon2 request path, hashing helper and unused dependency are removed with password authentication.
-- TOTP, authenticated encryption, admission proofs and database calls still need actual Workers Free CPU measurements. Local Web Crypto tests do not establish deployed CPU headroom.
+- Authenticated encryption, admission proofs and database calls still need actual Workers Free CPU measurements. Local Web Crypto tests do not establish deployed CPU headroom.
 
 ### S05 - Locally addressed: public account lookup removed
 
@@ -91,20 +91,20 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S06 - Reduced: anonymous delivery and victim lockout
 
 - Staff SMS issuance requires an already approved account/device request, its private claim proof and current Super Admin authority. A supplied mobile number cannot independently trigger delivery.
-- Owner Telegram login codes require valid TOTP first; setup/recovery grants originate only from the configured private Telegram command. All delivery codes are short-lived and single-use.
+- Owner login codes and step-up proofs originate only from the configured private Telegram chat; setup grants originate only from the primary owner's private `/setup` command on an empty database. All delivery codes are short-lived and single-use.
 - Short send/guess limits remain. Owner-wide guess limits necessarily affect new owner sign-in during a sustained attack; existing authorized sessions are separate. Factory/shared-IP thresholds require measurement. Application limits cannot reserve the Worker account quota.
 
 ### S07 - Locally implemented: independent Telegram delivery and deferred SMS
 
-- [Staff login](apps/app/src/server/auth/staff-login.ts) generates single-use OTPs for active owner-created staff accounts and exposes the identical code in the owner's protected central view and private Telegram group. A Telegram delivery failure keeps the central code valid until its original expiry and never rolls back or resends an uncertain message.
+- [Staff login](apps/app/src/server/auth/staff-login.ts) generates single-use OTPs for active owner-created accounts, delivers staff codes to the configured private Telegram group (with the owner's protected central view as fallback), and sends owner codes only to the primary owner's private chat. A Telegram delivery failure keeps the central code valid until its original expiry and never rolls back or resends an uncertain message.
 - Email and SMS senders are deferred ([spec.md](apps/app/spec.md#deferred-email-and-sms)); no SMS or email provider is wired in the current server. If optional SMS is enabled later, keep one removable adapter with no fixed daily/monthly app quota and no paid fallback, after verifying India eligibility, remaining credit and zero-billing setup.
 
-### S08 - Locally implemented: session continuity, revocation and owner recovery
+### S08 - Locally implemented: session continuity, revocation and owner access
 
-- Sessions expire after 30 days of inactivity and renew with coalesced activity writes. Disabled users, revoked devices/sessions and expired credentials fail the authoritative join.
+- Staff sessions do not expire until revoked or disabled; owner sessions slide 30 days and renew with coalesced activity writes. Disabled users, revoked devices/sessions and expired credentials fail the authoritative join.
 - Role changes advance permission versions without signing out staff. Device revocation advances the target version so an earlier pending approval cannot revive after re-approval.
-- Owner recovery stages a replacement encrypted authenticator after private Telegram proof. Confirmation consumes the grant, activates the credential, advances permissions, revokes old owner tokens and creates the new session in one transaction. Existing credentials remain usable until confirmation.
-- Local tests cover replay and failed-claim/session-insert rollback. Live TiDB locking, returning inactive clients and shell storage behavior remain acceptance gaps. Telegram loss remains the accepted recovery dependency; no offline recovery codes are added.
+- Owner sign-in uses a personal Telegram code delivered only to the primary owner's private chat; sensitive owner actions use a personal Telegram code step-up proof. Setup runs through `/setup` in the private chat on an empty database.
+- Local tests cover replay and failed-claim/session-insert rollback. Live TiDB locking, returning inactive clients and shell storage behavior remain acceptance gaps.
 
 ### S09 - Locally addressed: installation identity
 
@@ -122,7 +122,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 - QR/manual codes bind the request, target, requesting installation and independent claim secret. Approval records the authorizing owner device/session plus both permission versions.
 - Claim rechecks current identities, owner pointer, device/session revocation, versions, expiry and immutable metadata under locks, then consumes the grant and creates the target session in one transaction.
-- Owner setup, recovery and login have distinct purposes. TOTP counters use encrypted-credential-aware compare-and-set; an accepted counter cannot be reused.
+- Owner setup and login have distinct purposes. Code consumption uses atomic compare-and-set; an accepted code cannot be reused.
 - Scripted driver tests cover lost claims, rollback, changed permissions, disabled/revoked actors, wrong devices, expired proofs and OTP attempts. Actual TiDB concurrency remains unverified.
 
 ## Findings: abuse, hosting and database consumption
@@ -279,17 +279,16 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ### S31 - Locally implemented: explicit staff identity in approval
 
-- Approval separates the configured Super Admin authorizer from the explicitly selected active Admin/Packer target. Staff cannot approve another session or inherit Super Admin credentials.
+- Approval separates the configured owner authorizer from the explicitly selected active staff target. Staff cannot approve another session or inherit owner credentials.
 - Private request details name the waiting device and requested account. Named requests must match the stored mobile; new public requests still require private account creation/activation.
-- Manual codes and QR claims use the same target/device/purpose boundary. Owner device approval additionally requires the waiting owner's recent TOTP proof.
+- Manual codes and QR claims use the same target/device/purpose boundary. QR approval is self-approval by the signed-in user for their own new device, or the configured owner's approval of a staff member's named request, with a 4-character suffix match.
 - Local server contracts cover target separation and stale/revoked authority. Shared approval UI and physical camera acceptance are being completed.
 
-### S32 - Locally implemented: scoped Super Admin TOTP
+### S32 - Accepted risk: owner sign-in rests on a single personal Telegram code factor (Decision 2C)
 
-- [Crypto](apps/app/src/server/auth/totp.ts), [credential storage](apps/app/src/server/auth/owner-totp.ts) and [owner flows](apps/app/src/server/auth/owner-login.ts) implement random standard secrets, AES-GCM envelopes bound to the owner, bounded clock drift and atomic replay counters.
-- Only verified owner setup/recovery can stage an authenticator; confirmation activates it. Ordinary owner login requires TOTP plus Telegram or an already signed-in owner device. Sensitive changes require recent session proof.
-- A key held outside TiDB protects stored seeds. HKDF derives a separate admission-signing key; changing the binding replaces the isolate's cached signing key. Active seeds are never re-displayed.
-- Local RFC/Web Crypto and driver integration tests cover encryption, replay, replacement, recovery, lost compare-and-set and transaction rollback. TOTP is not phishing-resistant; live CPU, key handling, delivery and native acceptance remain required. [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
+- The confirmed sign-in model uses no authenticator app: owner sign-in uses a personal Telegram code only, and sensitive owner actions use a personal Telegram code step-up proof, both delivered only to the primary owner's private chat (`TELEGRAM_ADMIN_ID`), never to the group or other admins.
+- **Accepted risk tradeoff (Decision 2C):** owner sign-in rests on one factor, the personal Telegram code in the owner's private chat. There is no second authenticator factor and no offline recovery codes. Anyone who controls the owner's Telegram account can sign in as the owner, and loss of that account locks the owner out until access is regained outside the app. The owner accepted this tradeoff for a simpler sign-in; owner codes and proofs never reach the group or delegated admins, which limits the blast radius to the owner's own Telegram account.
+- Legacy `owner_authenticators` rows and `totp_verified_at` columns remain in the schema, untouched by the behavioral rollout; their physical cleanup is deferred until a destructive migration is authorized (open item in [backlog.md](apps/app/backlog.md#open-decisions)). Live CPU, key handling, delivery and native acceptance for the replacement code path remain required.
 
 ### S33 - Architecture clarification: a separate API hostname does not make it private
 
@@ -315,7 +314,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 - Preserve one shared business bundle, existing providers and no email requirement for staff. Do not add Cloudflare Access.
 - Prioritize authorization and staff-specific onboarding, then cheap anonymous admission and static public delivery. Keep normal authenticated work generous while guarding stolen/buggy sessions.
-- Plan password removal, Super Admin-to-staff approval and TOTP verification; validate free-budget safeguards for the existing R2 distribution and the selected Telegram recovery path before promising production readiness.
+- Plan password removal, Super Admin-to-staff approval and the unified personal Telegram code sign-in; validate free-budget safeguards for the existing R2 distribution and the selected Telegram delivery path before promising production readiness.
 - Turnstile scope is now selected in `spec.md` Section 8: web login and website inquiry protection only, with no Electron/Android Turnstile or challenge browser handoff. Native-capable API flows still need scoped Super Admin-approved login proofs, cheap anonymous handling and bounded abuse controls. Scripts can call those public entry points too; neither platform headers nor CORS prove an installed client. Do not describe web-only Turnstile as complete API admission or quota protection. [Server validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 - The approved implementation scope and verification work are tracked in [backlog.md](apps/app/backlog.md#security-review-approved-implementation). Owner approval covers local implementation, not live operations.
 
@@ -324,7 +323,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - **Covered by local automated suites (no live providers):**
   - Route-level access classification across all registered business and auth endpoints (`apps/app/tests/api/route-permissions.test.ts`), including Packing, Challans, Color recipes, Search and Overview.
   - Auth, session, CSRF origin checks, bounded JSON limits, wrong-attempt compare-and-set, timing-safe ticket claims, non-secret `management_events` audit entries, device burst protection, raw-create save receipts, expired-intent `not_saved` lookup, Android CORS preflight and stored job-history evidence (scripted HTTP/SQL driver contracts).
-  - Browser integration suites against local demo fixtures covering wide, phone and narrow-phone viewports, light/dark modes, staff creation, owner setup/recovery flows, uncertain/rate-limited stock saves, context/permission changes and `apps/status` / `apps/web` / `apps/docs` static outputs.
+  - Browser integration suites against local demo fixtures covering wide, phone and narrow-phone viewports, light/dark modes, staff creation, owner setup flows, uncertain/rate-limited stock saves, context/permission changes and `apps/status` / `apps/web` / `apps/docs` static outputs.
   - SQLite-backed Drizzle query contracts for `apps/status` observations, rollups, caps and sanitization, and `apps/web` atomic inquiry admission.
 - **Unverified until authorized live setup and real devices:**
   - Live TiDB concurrency, locking, interactive transactions, query plans, request-unit usage and provider-managed backup restoration (migrations are prepared, not applied).

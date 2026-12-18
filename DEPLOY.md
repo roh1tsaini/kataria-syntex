@@ -47,23 +47,23 @@
 1. Create the Telegram bot with BotFather.
 2. Add these GitHub settings privately under **Settings > Secrets and variables > Actions**:
 
-| GitHub setting            | Kind     | Value                                                                                     |
-| ------------------------- | -------- | ----------------------------------------------------------------------------------------- |
-| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                           |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash       |
-| `TELEGRAM_ADMIN_ID`       | Variable | Primary owner's permanent numeric Telegram user ID                                        |
-| `TELEGRAM_GROUP_ID`       | Variable | Optional. Private group's negative numeric chat ID; group commands are ignored without it |
-| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes                                   |
+| GitHub setting            | Kind     | Value                                                                                                                          |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                                                                |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash                                            |
+| `TELEGRAM_ADMIN_ID`       | Variable | Primary owner's permanent numeric Telegram user ID; owner codes, step-up proofs and setup go only to this private chat         |
+| `TELEGRAM_GROUP_ID`       | Variable | Optional. Private group's negative numeric chat ID; group commands and staff code delivery to the group are skipped without it |
+| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes                                                                        |
 
 3. Send `/start` privately to the bot so it can reply to the owner.
 
 - CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID` when set, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
 - Deploy writes the secrets to the Worker and registers `<APP_URL>/api/telegram/webhook`. Any setup or registration error fails the deploy.
-- Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it without a rotation procedure makes existing encrypted authenticator seeds and pending staff codes unreadable.
+- Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it without a rotation procedure makes existing encrypted sign-in codes and any remaining legacy owner authenticator rows unreadable.
 - Store local Worker credentials in `apps/app/.dev.vars`, outside version control.
-- Staff OTP behavior and Telegram authority: [staff sign-in](apps/app/spec.md#authentication---staff-otps) and [Telegram](apps/app/spec.md#telegram). Staff delivery uses the owner screen and configured private group; email/SMS integrations are deferred and no Pingram sender is wired.
+- Staff OTP behavior and Telegram authority: [staff sign-in](apps/app/spec.md#authentication---staff-otps) and [Telegram](apps/app/spec.md#telegram). Staff codes go to the configured private group (with the owner's protected code view as fallback); owner codes and owner step-up proofs go only to the primary owner's private chat. Email/SMS integrations are deferred and no Pingram sender is wired.
 - Never copy OTP codes into deployment or diagnostic logs.
-- Pre-rollout checks: verify private-group delivery, central fallback, command allowlist, automatic request/claim, independent device-request codes, identical central/group codes, original expiry after delivery failure, atomic claims, revoked/disabled-account rejection and persistent staff sessions.
+- Pre-rollout checks: verify group delivery for staff codes, private-chat delivery for owner codes and step-up proofs, command allowlist, automatic request/claim, independent device-request codes, identical central/group staff codes, original expiry after delivery failure, atomic claims, revoked/disabled-account rejection, persistent staff sessions and sliding owner sessions.
 
 ## 4. Pipeline
 
@@ -143,7 +143,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 5. For local API work, set `DATABASE_URL` in `apps/app/.dev.vars`. For local migration commands, set the development URL privately in your shell's `DATABASE_URL` environment variable (`migrate-db.ts` does not read `.dev.vars`).
 
 - Connection transport: the Worker uses TiDB's HTTPS SQL gateway; `migrate-db.ts` uses MySQL over TLS with certificate verification. Ensure the owner's machine and CI runner have network access to the instance.
-- Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup binds the primary owner explicitly; open owner-access items live in [backlog.md](apps/app/backlog.md#rebuild-requirements-discussion-active).
+- Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup runs through the primary owner's private Telegram `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#owner-access-and-recovery)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements-discussion-active).
 - Local migration files are prepared but unapplied. The rebuild's auth/profile and Electron IPC changes require an appropriate `minAppVersion` floor at an authorized release ([AGENTS.md](AGENTS.md) Section 4.0.1).
 - History maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) with `HISTORY_PURGE_ENABLED=false` by default in `apps/app/wrangler.jsonc`. Complete migration snapshot validation and the checkpointed backfill before enabling `HISTORY_PURGE_ENABLED` during an authorized rollout; app requests never run physical purge.
 - The dye catalog refresh uses the daily trigger in `apps/app/wrangler.jsonc`. Check Worker logs for `dye_catalog_refresh_failed` and the Worker's CPU-limit errors if suggestions stop receiving updates. See [Dye suggestions for recipes](apps/app/spec.md#dye-suggestions-for-recipes).
@@ -154,7 +154,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
   - Every `/api` path, including the bare prefix and `/api/*`, invokes the status Worker; static files bypass it. A Cloudflare-hosted status page is not independent monitoring. Telegram alerts and root deployment/lockfile integration remain unfinished.
 - Pre-production live verification (after authorized setup):
   - TiDB HTTP interactive transactions are marked experimental; local contract tests do not prove live database correctness.
-  - Verify owner bootstrap/recovery, staff roles and permissions ([spec.md](apps/app/spec.md#staff-accounts-and-work-permissions)), automatic OTP request/claim and concurrent single-use claims, reset/revocation, strict budgets, stock transactions and history rollback.
+  - Verify owner setup through the private Telegram chat, staff roles and permissions ([spec.md](apps/app/spec.md#staff-accounts-and-work-permissions)), automatic code request/claim and concurrent single-use claims, reset/revocation, strict budgets, stock transactions and history rollback.
   - Verify bounded history expiry cleanup, read/restore cutoff, durable version numbering/save deduplication, retained evidence and scoped cursor lists across all shells ([spec.md](apps/app/spec.md) Part 1 and Sections 7/13).
   - Verify diagnostics Super Admin-only access, redaction, expiry, row/byte/write caps, inquiry headroom and failure isolation (stock saves must succeed and never replay if D1 or Telegram fails).
 

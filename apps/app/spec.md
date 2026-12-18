@@ -13,7 +13,7 @@
 - **Confirmed:** agreed requirement. **Open:** unresolved decision or detail. **Deferred:** revisit later. **Current code:** verified implementation, which may differ from approved intent.
 - Each topic pairs its rules and limits with a Mermaid map; update both together when a rule changes.
 - Maps cover decisions agreed so far; screen names, exact stock math, and the full flow are still under discussion. A map does not mean a feature is implemented.
-- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [packing, challans and color recipes](#packing-challans-and-color-recipes), [flexible processing, job work and matching](#flexible-processing-job-work-and-matching), [workspace search](#workspace-search), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
+- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [packing, challans and color recipes](#packing-challans-and-color-recipes), [flexible processing, job work and matching](#flexible-processing-job-work-and-matching), [workspace search](#workspace-search), [staff accounts](#staff-accounts-and-work-permissions), [sign-in and codes](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
 - Open questions and gaps: [backlog](backlog.md#rebuild-requirements-discussion-active). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
 
 ### App structure and hosting
@@ -484,17 +484,17 @@ flowchart TD
 
 ### Staff accounts and work permissions
 
-- **Owner-managed:** no public signup or profile-completion flow. The owner creates staff, manages accounts, roles, and security, disables access, and resets sign-in. Explicitly allowed Telegram administrators share staff administration under [Telegram](#telegram); ordinary work roles cannot. Staff never receive database credentials.
+- **Owner-managed:** no public signup or profile-completion flow. Staff registration happens only in Telegram through `/add_staff Name | username | mobile | email or - | role` (email optional, confirmation required); there is no in-app Add staff form. Edit, disable, reactivate, reset, revoke, roles, allowlist and history stay with the owner and explicitly allowed Telegram administrators under [Telegram](#telegram); ordinary work roles cannot. Staff never receive database credentials.
 - **Fields:** name, mobile number, and username (email optional). Mobile, username, and supplied email are each unique to one account. Normalize identifiers before checks and lookup; prevent cross-field ambiguity.
 - **Role selection:** one reusable work role per staff member; pick an existing role, create and configure one, or select **All work permissions**.
 - **Authority boundary:** **All work permissions** grants business work only; account and security administration stays owner-only. The old Admin and Packer model is unreviewed and does not define rebuild roles.
 - **Current work-permission catalog:** `View stock`, `View orders`, `Manage orders` (**Add and edit orders**), `Manage masters`, `Manage packing`, `Manage challans`, `Send and receive job work` (`job_work.manage`), `Restore history`. Managing a workflow includes viewing it. Assigned roles can read reference choices needed by their forms; an empty or missing role grants no business access. Restoring a record also requires manage permission for its owning workflow. **All work permissions** selects every current work permission and never account and security administration.
 - **Live enforcement:** role assignments and edits apply immediately on the server without signing staff out. Writes recheck current account, session, role version, and required actions inside their transaction. Clients refresh changed access and clear affected caches; stale UI cannot authorize writes. Viewers see details read-only; inline reference creation requires **Manage masters**.
-- **Open:** final role names and screen and action permissions with remaining workflows, changed or reassigned identifiers, and initial owner enrollment.
+- **Open:** final role names and screen and action permissions with remaining workflows, and changed or reassigned identifiers.
 
 ```mermaid
 flowchart TB
-  Owner["Owner creates staff; no public signup"] --> Fields["Name + unique mobile + unique username; optional unique email"]
+  Owner["Owner or permitted Telegram admin runs /add_staff in Telegram; no public signup and no in-app Add staff"] --> Fields["Name + unique mobile + unique username; optional unique email; confirmation required"]
   Fields --> Choice{"Choose one work role"}
   Choice --> Existing["Choose existing role"]
   Choice --> New["Add role and configure permissions"]
@@ -512,123 +512,151 @@ flowchart TB
 
 ### Authentication - staff OTPs
 
-- **Automatic flow:** staff submit username, mobile, or email. For an eligible active owner-created account, the app generates the code automatically, with no separate Generate click or device approval.
-- **Delivery and fallback:** the same code appears in owner-only central management and the Telegram group; the owner relays it to staff. If Telegram fails, the central code stays valid until its original expiry and sign-in is unaffected. Staff responses never reveal whether an account exists or whether Telegram delivered. Email, SMS, and other alternatives are **Deferred**.
-- **Single-use auth:** requesting a code grants no access; sign-in consumes the valid code atomically once. Diagnostic logs exclude OTPs and credentials.
-- **Staff simplicity:** no staff passwords, passkeys, authenticator apps, biometrics or Windows Hello, permanent device allowlists, or per-device approval.
-- **Separate requests:** each device request gets its own code labelled with staff and device. Repeating that request reuses its valid code without extending expiry or resetting guesses; a new request on another device does not cancel earlier ones. Signed request proof binds to the requesting installation without introducing device approval.
-- **Protected code view:** only the owner can view active codes in the app (allowed Telegram admins follow [Telegram](#telegram)). Codes are encrypted at rest with a purpose-separated key derived from the private encryption binding, excluded from diagnostic logs and durable client caches, and removed on use, exhaustion, reset, disable, or expiry. Non-empty code views record a non-secret `staff.codes.reveal` event in management history. The app auto-loads 50-record pages and refreshes every 15 seconds while open.
+One sign-in flow serves owner and staff alike on a single login screen.
+
+- **One login screen for everyone:** owner and staff use the same screen with no Owner versus Staff split. One box accepts a username, email or phone number, then one code step. Layout: [design.md](design.md#sign-in-and-downloads).
+- **Unified code:** every sign-in uses one 8-digit code, valid 5 minutes, with 5 guesses per request. The app generates the code automatically, with no separate Generate click. Requesting a code grants no access; sign-in consumes the valid code atomically once. Diagnostic logs exclude OTPs and credentials.
+- **Identical answers:** staff, owner, unknown and disabled accounts all receive the same generic response, so sign-in never reveals whether an account exists or whether a code was delivered. Ineligible identifiers get an indistinguishable expiring challenge with no code and no delivery.
+- **Neutral prompt copy:** user-facing sign-in, code and proof prompts say **Enter code** and **Code**. They never name Telegram or any delivery service; the delivery routing below is a server rule, not screen copy.
+- **Delivery routing:** staff codes go to the configured Telegram group and stay visible in the owner's protected in-app code view, which keeps working with the original expiry when group delivery fails. Owner codes and owner step-up proofs go only to the primary owner's private chat with the bot (`TELEGRAM_ADMIN_ID`), never to the group and never to other admins. Email, SMS, and other alternatives are **Deferred**.
+- **Owner sign-in factor:** the owner signs in with a personal Telegram code only. No password and no authenticator-app code exists for any account.
+- **Staff simplicity:** no staff passwords, passkeys, authenticator apps, biometrics or Windows Hello, permanent device allowlists, or owner per-device approval.
+- **Separate requests:** each device request gets its own code labelled with the account and device. Repeating that request reuses its valid code without extending expiry or resetting guesses; a new request on another device does not cancel earlier ones. Signed request proof binds to the requesting installation without introducing device approval.
+- **Protected code view:** only the owner can view active staff codes in the app (allowed Telegram admins follow [Telegram](#telegram)). Codes are encrypted at rest with a purpose-separated key derived from the private encryption binding, excluded from diagnostic logs and durable client caches, and removed on use, exhaustion, reset, disable, or expiry. Non-empty code views record a non-secret `staff.codes.reveal` event in management history. The app auto-loads 50-record pages and refreshes every 15 seconds while open.
+- **Zero migration:** this rollout reuses the existing tables and columns (`staff_logins`, `qr_logins` and the rest) and changes behavior only. Physical cleanup of the legacy `owner_authenticators` table and `totp_verified_at` columns is deferred until a destructive migration is authorized (open item in [backlog.md](backlog.md#open-decisions)).
 
 | Decision or limit                  | Agreed behavior                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Sign-in screen                     | One screen for owner and staff; one box for username, email or phone                                         |
+| Code and guess safeguards          | 8 random digits; 5 minutes validity; 5 guesses per request                                                   |
+| Account answers                    | Identical generic response for staff, owner, unknown and disabled accounts                                   |
+| Prompt copy                        | **Enter code** / **Code**; never names Telegram or a delivery service on user-facing prompts                 |
+| Staff code delivery                | Configured Telegram group + owner protected code view; original expiry survives delivery failure             |
+| Owner code delivery                | Primary owner's private chat only (`TELEGRAM_ADMIN_ID`); never the group, never other admins                 |
+| Owner sign-in factor               | Personal Telegram code only; no password, no authenticator app                                               |
 | OTP validity                       | 5 minutes from generation                                                                                    |
 | Repeating the same pending request | Reuse existing valid code; no expiry extension or guess reset                                                |
 | Successful use                     | Single-use; consumed atomically                                                                              |
 | Expired or invalidated code        | Cannot sign in                                                                                               |
 | Generate click or device approval  | None                                                                                                         |
-| Delivery now and later             | Owner central view + Telegram; email and SMS **Deferred**                                                    |
-| Separate requests and devices      | Independent codes labelled by staff and device                                                               |
-| Telegram unavailable               | Use identical central code with original expiry                                                              |
-| Code and guess safeguards          | 8 random digits; 5 guesses per request                                                                       |
+| Delivery now and later             | Telegram group (staff) and owner private chat (owner); email and SMS **Deferred**                            |
+| Separate requests and devices      | Independent codes labelled by account and device                                                             |
 | Request budgets (implementation)   | 5 new requests per account per 15 minutes; 30 starts and 60 claims per IP per 15 minutes (review pre-launch) |
 
 ```mermaid
 flowchart TB
-  Start["Staff submits username, mobile or email"] --> Eligible{"Active owner-created staff account?"}
-  Eligible -->|No| Stop["No staff session or OTP for an ineligible account"]
+  Start["One login screen: username, email or phone in one box"] --> Eligible{"Active account?"}
+  Eligible -->|"No: unknown or disabled, same generic answer"| Stop["No code and no delivery; probing costs the same as a real account"]
   Eligible -->|Yes| Pending{"Same pending request has a valid code?"}
   Pending -->|Yes| Reuse["Reuse code; keep its original expiry"]
-  Pending -->|No| Generate["Generate code automatically; valid for 5 minutes"]
-  Reuse --> Available["Same code available to owner: central management + Telegram"]
-  Available --> Central["Protected active-code list: 50 per page; automatic loading; 15-second refresh"]
-  Generate --> Available
-  Available --> Relay["Owner gives code to intended staff"]
+  Pending -->|No| Generate["Generate 8-digit code automatically; valid 5 minutes; 5 guesses"]
+  Reuse --> Route{"Staff or owner account?"}
+  Generate --> Route
+  Route -->|Staff| Group["Code to the configured Telegram group + owner protected code view"]
+  Route -->|Owner| Private["Code only to the primary owner's private chat (TELEGRAM_ADMIN_ID)"]
+  Group --> Relay["Owner relays the code to the intended staff member"]
+  Private --> Enter["Owner reads the code in the private chat"]
   Relay --> Check{"Correct, unexpired and unused?"}
-  Check -->|Yes| Consume["Consume once and create staff session atomically"]
+  Enter --> Check
+  Check -->|Yes| Consume["Consume once and create the session atomically"]
   Check -->|No| Retry["Remain signed out; five guesses per request"]
-  Consume --> Session["Stay signed in until sign-out or owner revocation"]
-  Independent["Separate devices: independent labelled codes"] -.-> Generate
-  Failure["Telegram failed? Central copy keeps same code and expiry"] -.-> Available
+  Consume --> Session["Staff: signed in until revocation. Owner: sliding 30-day session"]
+  Copy["Prompts say Enter code and Code; they never name Telegram or a delivery service"] -.-> Start
 ```
 
 #### Auth implementation inventory - verification in progress
 
 **Current code**: verified source facts, not deployment proof or approval of unfinished behavior. Remaining integration and checks live in [backlog.md](backlog.md).
 
-| Area           | Source state                                                                                                                                                                           |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Staff identity | Owner-created username, mobile, and optional email, normalized uniqueness and lookup: [staff management](src/server/auth/staff.ts), [identifier parsing](src/server/lib/identifier.ts) |
-| Staff OTP      | Independent automatic request and claim path, encrypted active-code view and reset: [staff login](src/server/auth/staff-login.ts), [routes](src/server/routes/auth-staff-login.ts)     |
-| Staff screen   | Identifier then code; owner code view in Security: [sign-in form](src/main/ui/components/staff-sign-in.tsx), [owner code view](src/main/ui/components/staff-login-codes.tsx)           |
-| Staff sessions | Non-expiring server credentials with live account, role, and revocation checks: [sessions](src/server/auth/session.ts)                                                                 |
-| Roles          | Reusable work roles, assignment, and live transactional checks replace Admin and Packer across shared navigation and forms; verification in progress                                   |
-| Owner          | Existing authenticator + Telegram or device proof stays inventory; preferred password + authenticator direction and recovery remain **Open**                                           |
-| Telegram       | Group commands and buttons call shared staff, role, and access services with transactional confirmations and actor audit; live provider, database, and shell verification pending      |
-| Excluded paths | Public staff signup and staff SMS are not part of the current auth flow; owner-only QR proof stays separate from staff OTP sign-in                                                     |
+| Area           | Source state                                                                                                                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staff identity | Owner-created username, mobile, and optional email, normalized uniqueness and lookup: [staff management](src/server/auth/staff.ts), [identifier parsing](src/server/lib/identifier.ts)                                                         |
+| Staff OTP      | Independent automatic request and claim path, encrypted active-code view and reset: [staff login](src/server/auth/staff-login.ts), [routes](src/server/routes/auth-staff-login.ts)                                                             |
+| Staff screen   | One login screen for owner and staff: [login form](src/main/ui/components/login-form.tsx), [QR panel](src/main/ui/components/qr-login-panel.tsx); owner code view in Security: [owner code view](src/main/ui/components/staff-login-codes.tsx) |
+| Staff sessions | Non-expiring server credentials with live account, role, and revocation checks: [sessions](src/server/auth/session.ts)                                                                                                                         |
+| Roles          | Reusable work roles, assignment, and live transactional checks replace Admin and Packer across shared navigation and forms; verification in progress                                                                                           |
+| Owner          | Unified sign-in reuses the existing login tables; owner codes go only to the primary owner's private chat. Legacy `owner_authenticators` storage stays untouched until an authorized destructive migration                                     |
+| Telegram       | Group commands and buttons call shared staff, role, and access services with transactional confirmations and actor audit; live provider, database, and shell verification pending                                                              |
+| Excluded paths | Public staff signup, staff SMS and in-app staff registration are not part of the current auth flow; QR sign-in serves owner and staff alike                                                                                                    |
 
 ### Staying signed in and staff access
 
-- **One simple rule:** signed in to a staff account or signed out. Any supported phone or PC works, with no shared or personal modes, Windows-profile requirements, or device-use selector.
-- **Persistent sign-in:** keep staff signed in across inactivity, app restarts, and device restarts while stored credentials remain valid and authorized. No idle, daily, weekly, or scheduled sign-out or OTP prompts. Credential rotation must be transparent and keep server-side permission and revocation checks.
+- **One simple rule:** signed in to an account or signed out. Any supported phone or PC works, with no shared or personal modes, Windows-profile requirements, or device-use selector.
+- **Persistent sign-in:** staff sessions do not expire until revoked or disabled; owner sessions slide 30 days and renew on activity. Keep everyone signed in across inactivity, app restarts, and device restarts while stored credentials remain valid and authorized. No idle, daily, weekly, or scheduled sign-out or OTP prompts. Disabling an account or revoking a device or session takes effect immediately on the next request. Credential rotation must be transparent and keep server-side permission and revocation checks.
 - **Server-ended session:** a definite 401 on a live session, or on the cached profile read at start, signs the person out and the sign-in page shows the ended-session status notice ([design.md](design.md#sign-in-and-downloads)). A first visit with no stored profile that gets a 401, a sign-out by the person, and a fresh successful sign-in all show no notice.
-- **New sign-in:** notify the owner after successful sign-in on a new device; never require device approval.
-- **Reset access:** signs the staff member out everywhere and invalidates all pending OTPs while keeping the account active for fresh normal OTP sign-in. Old codes and sessions must not revive. **Open:** exact owner verification for reset.
+- **New sign-in:** notify the owner after a successful sign-in on a new device. Code sign-in never requires owner device approval.
+- **QR sign-in:** QR login works for owner and staff alike. The waiting device shows a QR code; an already-signed-in device scans it (phone camera) or enters the typed code. Each signed-in user approves only their own new device (`self`), and the configured owner can additionally approve a staff member's named QR request. The approver matches the 4-character suffix the waiting device shows before approving. Presentation: [design.md](design.md#devices-and-approval).
+- **Reset access:** signs the staff member out everywhere and invalidates all pending codes while keeping the account active for fresh normal sign-in. Old codes and sessions must not revive.
 - **Leaving staff:** disable the account to block access while retaining the person's name on past records and history; never delete or anonymize past work.
-- **Separate lifetimes:** the 5-minute OTP limit applies to completing sign-in, not to the signed-in session.
+- **Separate lifetimes:** the 5-minute code limit applies to completing sign-in, not to the signed-in session.
 
 ```mermaid
 flowchart TB
-  Login["Valid staff OTP consumed"] --> Signed["Signed in"]
-  Signed -->|Idle, reopen or restart; credentials available| Signed
-  Signed -->|Staff signs out| Out["Signed out"]
-  Signed -->|Owner resets access| Reset["All sessions and pending OTPs revoked; account active"]
+  Login["Valid code consumed, or QR claim approved"] --> Signed["Signed in"]
+  Signed -->|"Idle, reopen or restart; credentials available"| Signed
+  Signed -->|"Staff signs out"| Out["Signed out"]
+  Signed -->|"Owner resets access"| Reset["All sessions and pending codes revoked; account active"]
   Reset --> Out
-  Out -->|Normal fresh OTP sign-in| Signed
-  Signed -->|Owner disables account| Disabled["Access blocked; account disabled"]
-  Disabled --> History["Past work keeps staff name and attribution"]
-  Signed --> Notice["New-device success: notify owner, no approval"]
+  Out -->|"Normal fresh sign-in"| Signed
+  Signed -->|"Owner disables account or revokes a device"| Disabled["Access blocked immediately on the next request"]
+  Disabled --> History["Past work keeps the staff name and attribution"]
+  Signed --> Notice["New-device success: notify owner"]
+  Qr["QR sign-in on a new device"] --> Approve{"Who approves?"}
+  Approve -->|"Same account (self)"| Own["Signed-in user approves their own new device"]
+  Approve -->|"Configured owner, named staff request"| StaffReq["Owner approves the staff member's request"]
+  Own --> Match["Match the 4-character suffix, then approve"]
+  StaffReq --> Match
+  Match --> Login
 ```
 
 ### Owner access and recovery
 
-- **Preferred primary direction:** owner password plus authenticator-app code, **Open** on verifying that secure password hashing fits the free runtime budget. Never silently weaken hashing or extend passwords or authenticators to staff.
-- **Other conveniences:** **Open**.
-- **Recovery direction:** spare enrolled method plus securely held offline recovery codes. **Open:** exact enrollment, proofs, revocation, and relationship to Telegram backup. Avoid circular owner login depending on a code visible only after owner login.
-- **No extra backup chain:** Telegram is the only backup delivery and control channel; add no other backup service.
+- **Owner sign-in:** the owner signs in with a personal Telegram code only. No password and no authenticator-app code exists. Owner codes go only to the primary owner's private chat with the bot (`TELEGRAM_ADMIN_ID`), never to the group and never to other admins.
+- **Initial setup:** on an empty database, the primary owner runs `/setup MOBILE` in their private chat with the bot. It creates a pending owner account bound to that mobile and sends a personal Telegram code; no authenticator is enrolled. The command answers only the primary owner's configured Telegram ID and only while the database has no owner account.
+- **Sensitive actions:** sensitive owner actions inside the app require a personal Telegram code step-up proof, delivered only to the primary owner's private chat. No authenticator-app code is involved.
+- **Sessions:** owner sessions slide 30 days and renew on activity; disabling or revoking takes effect immediately. Shared rule: [Staying signed in and staff access](#staying-signed-in-and-staff-access).
+- **No separate recovery flow:** the primary owner's private Telegram chat is the only owner channel. Setup runs only on an empty database; there is no recovery command, no spare method and no offline recovery codes. Owner codes, proofs and setup material never appear in the group or in delegated admin chats.
+- **No extra backup chain:** Telegram is the only delivery and control channel; add no other backup service.
 
 ```mermaid
 flowchart TB
-  Owner["Owner"] -.-> Primary["Preferred: password + authenticator code"]
-  Primary -.-> Budget["Open: secure hashing within free runtime budget"]
-  Owner -.-> Recovery["Recovery direction: spare method + offline codes"]
-  Recovery -.-> Proof["Open: enrollment, proofs, revocation and Telegram relationship"]
-  Owner --> Authority["Only owner controls accounts, permissions and security"]
+  Empty["Empty database"] --> Setup["Primary owner runs /setup MOBILE in the private bot chat"]
+  Setup --> Pending["Pending owner account bound to that mobile"]
+  Pending --> Code["Personal Telegram code to the private chat only"]
+  Code --> Active["Owner signs in with the code; no authenticator enrolled"]
+  SignIn["Owner sign-in later"] --> Code2["Personal Telegram code to the private chat only"]
+  Code2 --> Session["Sliding 30-day owner session"]
+  Sensitive["Sensitive owner action in the app"] --> Proof["Personal Telegram code step-up proof, private chat only"]
+  Proof --> Session
+  Guard["Owner codes and proofs never go to the group or other admins"] -.-> Code
+  Guard -.-> Code2
+  Guard -.-> Proof
 ```
 
 ### Telegram
 
-- **Readers:** private group with the owner and bot initially; a trusted code reader may be added later. Reading messages grants no command authority.
-- **Allowed administrators:** explicit numeric Telegram user ID allowlist controlled by the primary owner (never match by changeable username). Allowed admins share staff-account, work-role, code, and log administration through the bot. Ordinary staff roles and group membership grant no bot admin authority.
-- **Confirmation and atomic commits:** sensitive Telegram actions require a confirmation button from the same allowed actor in the configured chat (no fresh TOTP required). Each confirmation binds to the exact proposed action, lasts 5 minutes, and is single-use. Consumption, domain change, and audit log commit in one transaction, so duplicate confirmations never repeat a change, and cancellation, expiry, or removed admin access grants no authority. Failure to deliver or edit the completion message never rolls back or replays a committed change; check the app or management history before retrying.
-- **Owner recovery boundary:** only the primary owner's configured Telegram ID can start owner enrollment, replace the owner authenticator, or recover owner login, and only in their private chat. Never expose owner credentials, passwords, authenticator secrets or codes, passkey secrets, or offline recovery material to the group or delegated admins.
-- **Staff codes:** staff OTPs copy to the private group with identical expiry and single-use rules as central management.
+- **Group scope:** the private group (owner and bot initially; a trusted code reader may be added later) carries staff codes and operational alerts only. Reading messages grants no command authority.
+- **Allowed administrators:** explicit numeric Telegram user ID allowlist controlled by the primary owner (never match by changeable username). Allowed admins share staff-account, work-role, code, and log administration through the bot. Only the owner's personal Telegram ID, plus enabled allowlisted admin IDs for their permitted admin actions, can register users or run admin actions in private chat. Ordinary staff roles and group membership grant no bot admin authority.
+- **Confirmation and atomic commits:** sensitive Telegram actions require a confirmation button from the same allowed actor in the configured chat. Each confirmation binds to the exact proposed action, lasts 5 minutes, and is single-use. Consumption, domain change, and audit log commit in one transaction, so duplicate confirmations never repeat a change, and cancellation, expiry, or removed admin access grants no authority. Failure to deliver or edit the completion message never rolls back or replays a committed change; check the app or management history before retrying.
+- **Owner private boundary:** only the primary owner's configured Telegram ID (`TELEGRAM_ADMIN_ID`) receives owner codes, owner step-up proofs and owner setup, and only in their private chat. Never expose owner codes, proofs or setup material to the group or delegated admins.
+- **Staff codes:** staff codes go to the private group with identical expiry and single-use rules as the owner's protected code view.
 - **Scope and stock boundary:** full staff, role, access, OTP, and diagnostics administration via slash commands and interactive buttons, calling the same authorized server operations as the app. Stock creation, editing, and cancellation stay in the app; no Telegram stock writes. Telegram is not assumed immune to compromise and cannot restore offline Cloudflare or TiDB services.
-- **Management audit:** record action, target, time, and actual app or Telegram actor in the same transaction as every staff, role, reset, device-revocation, bot-allowlist, owner OTP or enrollment issue, or non-empty staff code reveal action. Never fabricate an owner session or authenticator proof for bot actions. Audit and diagnostic logs exclude OTPs, passwords, secrets, and confirmation payloads; alerts never block stock operations.
+- **Management audit:** record action, target, time, and actual app or Telegram actor in the same transaction as every staff, role, reset, device-revocation, bot-allowlist, owner code or setup issue, or non-empty staff code reveal action. Never fabricate an owner session or owner proof for bot actions. Audit and diagnostic logs exclude OTPs, passwords, secrets, and confirmation payloads; alerts never block stock operations.
 - **Temporary confirmations:** store transient proposal bodies separately from retained audit records. Cleanup deletes at most 100 expired bodies per run after expiry + 15 minutes; delayed webhooks cannot revive expired confirmations. Creating a proposal or removing an admin locks admin authority, and removing an admin cancels their pending confirmations so re-adding them never revives old approvals.
-- **Webhook and resource limits:** check a cryptographically random 32–256-character secret (`[A-Za-z0-9_-]`) before parsing JSON. Require the configured group and safe numeric actor IDs. Messages and callback originals must be at most 5 minutes old (expired buttons ask for `/help`; this never signs staff out). Bounds: command arguments at most 4,096 characters and at most 12 `|` fields; confirmation payload at most 8 KiB; callback data at most 64 UTF-8 bytes; best-effort per-actor shield of 60 requests per minute (not a cross-isolate quota or auth boundary); bot pages show 10 records with **More** (owner app auto-loads 50); provider requests time out after 5 seconds without blind retries.
+- **Webhook and resource limits:** check a cryptographically random 32–256-character secret (`[A-Za-z0-9_-]`) before parsing JSON. Require an authorized chat (the configured group or the primary owner's private chat) and safe numeric actor IDs. Messages and callback originals must be at most 5 minutes old (expired buttons ask for `/help`; this never signs staff out). Bounds: command arguments at most 4,096 characters and at most 12 `|` fields; confirmation payload at most 8 KiB; callback data at most 64 UTF-8 bytes; best-effort per-actor shield of 60 requests per minute (not a cross-isolate quota or auth boundary); bot pages show 10 records with **More** (owner app auto-loads 50); provider requests time out after 5 seconds without blind retries.
 
 ```mermaid
 flowchart TB
-  OTP["Staff delivery OTP"] --> Group["Private group: owner + bot initially"]
+  StaffOTP["Staff sign-in code"] --> Group["Private group: owner + bot initially; staff codes and operational alerts only"]
   Alerts["Operational alerts and sanitized diagnostics"] --> Group
-  Group --> Reader["Owner relays same valid code; trusted reader possible later"]
+  Group --> Reader["Owner relays the same valid code; trusted reader possible later"]
+  OwnerOTP["Owner codes and owner step-up proofs"] --> Private["Primary owner's private chat only (TELEGRAM_ADMIN_ID); never the group, never other admins"]
   Owner["Primary owner + explicitly allowed Telegram administrator IDs"] --> Commands["Slash commands + interactive controls"]
   Commands --> Admin["Create and manage staff, roles, reset or revoke access and diagnostics"]
   Admin --> Core["Same authorized server operations as the app"]
   Group -.-> Guard["Group reader is not automatically a commander"]
   Commands --> Confirm["Sensitive changes: same actor and chat; exact action; five-minute, single-use confirmation"]
-  Primary["Primary owner's Telegram ID only"] --> Recovery["Owner enrollment, authenticator replacement, and owner recovery"]
-  Recovery --> Private["Owner credentials stay in primary owner's private chat"]
+  Private --> Setup["Owner setup (/setup on an empty database) and step-up proofs stay in the private chat"]
   Confirm --> Core
   Confirm --> Commit["Recheck current administrator access; consume and change atomically"]
   Commit --> Audit["Commit action, target, and time with actual app or Telegram actor; no credentials"]
@@ -640,20 +668,20 @@ flowchart TB
 
 Send any slash command alone for its field guide. `USER` accepts username, mobile, email, or account ID; roles accept name or ID. Separate fields with `|` (escape literal pipe as `\|`). Normalization matches the app; `-` omits or removes optional email.
 
-| Job                                                   | Command format                                                                                                   |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Menu, availability, and identity                      | `/help`, `/start`, `/status`, `/whoami`                                                                          |
-| Find staff                                            | `/staff` or `/staff USER`                                                                                        |
-| Create staff                                          | `/add_staff Name \| username \| mobile \| email or - \| role`                                                    |
-| Edit staff                                            | `/edit_staff USER \| name=Name \| username=Username \| mobile=Mobile \| email=- \| role=Role` (changes only)     |
-| Assign a role                                         | `/assign_role USER \| Role`                                                                                      |
-| Disable, reactivate, or reset                         | `/disable_staff USER`, `/enable_staff USER`, `/reset_staff USER` (reset keeps account status)                    |
-| Devices                                               | `/devices USER`, `/revoke_device USER \| Device ID` (interactive selection also available)                       |
-| Reusable roles                                        | `/roles`, `/add_role Name \| all`, `/edit_role Role \| name=New name \| permissions=view,orders` (changes only)  |
-| Staff codes                                           | `/codes`, `/code USER` (request and device and original expiry; never owner credentials)                         |
-| Diagnostics and audit                                 | `/logs` (sanitized failures); `/events` (successful management changes)                                          |
-| Bot administrators (primary owner only)               | `/admins`, `/allow NUMERIC_ID`, `/remove_admin NUMERIC_ID` (replying `/allow` to a group message picks their ID) |
-| Owner setup and recovery (private primary-owner chat) | `/setup MOBILE`, `/recover`, `/status` (**Current code** inventory; does not settle open owner primary login)    |
+| Job                                                              | Command format                                                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Menu, availability, and identity                                 | `/help`, `/start`, `/status`, `/whoami`                                                                          |
+| Find staff                                                       | `/staff` or `/staff USER`                                                                                        |
+| Create staff (Telegram-only registration; confirmation required) | `/add_staff Name \| username \| mobile \| email or - \| role`                                                    |
+| Edit staff                                                       | `/edit_staff USER \| name=Name \| username=Username \| mobile=Mobile \| email=- \| role=Role` (changes only)     |
+| Assign a role                                                    | `/assign_role USER \| Role`                                                                                      |
+| Disable, reactivate, or reset                                    | `/disable_staff USER`, `/enable_staff USER`, `/reset_staff USER` (reset keeps account status)                    |
+| Devices                                                          | `/devices USER`, `/revoke_device USER \| Device ID` (interactive selection also available)                       |
+| Reusable roles                                                   | `/roles`, `/add_role Name \| all`, `/edit_role Role \| name=New name \| permissions=view,orders` (changes only)  |
+| Staff codes                                                      | `/codes`, `/code USER` (staff codes; request and device and original expiry)                                     |
+| Diagnostics and audit                                            | `/logs` (sanitized failures); `/events` (successful management changes)                                          |
+| Bot administrators (primary owner only)                          | `/admins`, `/allow NUMERIC_ID`, `/remove_admin NUMERIC_ID` (replying `/allow` to a group message picks their ID) |
+| Owner setup (private primary-owner chat, empty database only)    | `/setup MOBILE` (creates a pending owner and sends a personal Telegram code; no authenticator)                   |
 
 Role permission aliases: `view` (stock viewing), `orders_view` (order viewing), `orders` (order management), `masters` (masters management), `packing` (packing management), `challans` (challan management), `restore` (history restore). `all` selects every work permission; `none` grants none; neither grants account and security administration. Role edits affect every assigned staff member. Inline buttons cover navigation, selection, activation, reset, revocation, permission edits, confirm or cancel, refresh, and paging; text commands handle field entry with no extra bot framework.
 
@@ -802,7 +830,7 @@ flowchart TB
 
 ### Deferred email and SMS
 
-- **Deferred:** email, SMS, and other delivery options remain deferred; staff OTPs currently use owner central management and Telegram. Do not provision or wire providers yet.
+- **Deferred:** email, SMS, and other delivery options remain deferred; staff codes go to the configured Telegram group and owner codes to the primary owner's private chat. Do not provision or wire providers yet.
 - **Selected candidates:** Brevo and Mailjet (managed API email) and Pingram (optional SMS). All other researched email, SMS, and WhatsApp candidates are rejected; sign-in codes are never delivered through WhatsApp. Sharing documents from the desktop app is a separate feature: [Desktop: WhatsApp sharing](#desktop-whatsapp-sharing).
 - **No domain ($0):** Gmail or Outlook mailbox OAuth and SMTP sending is rejected. Verified Gmail From identity is distinct from Gmail delivery, but no-domain sender eligibility and priority and failover remain **Open** (neither Brevo nor Mailjet is verified to offer a permanent provider-owned visible sender address). Keep owner-relayed codes available as fallback.
 - **Provider eligibility:** established (more than 2 years old) with recurring free allowances and no card, billing setup, trials, paid fallback, or overages (free terms are never permanent guarantees; evidence lives in [backlog.md](backlog.md)).
@@ -812,7 +840,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  Current["Now: central owner area + Telegram"]
+  Current["Now: Telegram group for staff codes; primary owner private chat for owner codes"]
   Future["Deferred: managed delivery for active owner-created accounts"] -.-> Email["Stored email first: Brevo or Mailjet; eligibility open"]
   Future -.-> SMS["Otherwise stored mobile: Pingram; actual free credit only"]
   Email -.-> Failure["Open: fallback on email failure, delay, or uncertain response"]
@@ -848,7 +876,7 @@ flowchart LR
 
 - **Confirmed so far:** topics and maps above, including numerical OTP limits, the bounded current-code inventory, and the confirmed process and UX rules: no separate purchase-stock screen or hardcoded flow, pending-only Home overview with one-tap next steps, optional Order links with live progress trace, unified Packing pool with `Lot, shade and denier` open by default, packed-box import on Delivery/Return/Custom challans, one Color recipes workflow, and the Job Work (`Sent` and `Received`) and quantity-only Match & Analysis (`Job Worker Balance`, `Order Flow Trace`, `Packing & Godown Match`) screens.
 - **Open:** Order automatic `Done` completion trigger, stock reservation, statutory challan details and copy counts, remaining reports and printing details, screen and permission inventory, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
-- **Deferred:** email and SMS delivery, shared-document details, monetary features (prices, job-work rates, invoicing, tax, and accounting unless later requested), and parked processing exceptions. Business progress never finalizes unresolved owner-security decisions.
+- **Deferred:** email and SMS delivery, shared-document details, monetary features (prices, job-work rates, invoicing, tax, and accounting unless later requested), and parked processing exceptions.
 
 ## Unreviewed implementation inventory
 
@@ -1142,7 +1170,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 ##### Tables
 
-- `users` (mobile, username, and optional email, role, status, permission version; passwords removed), `work_roles`, `devices`, `sessions`, `staff_logins` (staff OTPs; [Authentication - staff OTPs](#authentication---staff-otps)), `qr_logins` (owner QR claims; Section 8), `owner_authenticators`, `telegram_admins`, `telegram_pending_actions`, `management_events`, `rate_limits`, `app_settings` (public-registration table).
+- `users` (mobile, username, and optional email, role, status, permission version; passwords removed), `work_roles`, `devices`, `sessions`, `staff_logins` (sign-in codes; [Authentication - staff OTPs](#authentication---staff-otps)), `qr_logins` (QR sign-in claims for owner and staff), `owner_authenticators` (legacy storage, untouched until an authorized destructive migration), `telegram_admins`, `telegram_pending_actions`, `management_events`, `rate_limits`, `app_settings` (public-registration table).
 - `companies`, `parties` (`tags` JSON array), `qualities`, `locations`, `job_workers` (built-in `In-house` seeded by migration), `colors` (current recipes as JSON; snapshots keep recipes present at that change), `dye_catalog`, `tare_items` (grams + active flag).
 - `batches` (stock: lot, owner, holder, stage, denier, cones, nullable kg, allocated kg, revision, quantity-review state), `stock_operations`.
 - `orders`, `order_lines`, `order_sequences` ([Orders](#orders); migration acceptance pending).
@@ -1172,15 +1200,15 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 #### 8. Auth & security
 
-Staff accounts, OTPs, and persistent sessions follow [Authentication - staff OTPs](#authentication---staff-otps) and [Staying signed in and staff access](#staying-signed-in-and-staff-access). Public signup, staff SMS, and staff device approval are not part of the current auth flow ([deferred email and SMS](#deferred-email-and-sms); [auth inventory](#auth-implementation-inventory---verification-in-progress)).
+Staff accounts, codes, and persistent sessions follow [Authentication - staff OTPs](#authentication---staff-otps) and [Staying signed in and staff access](#staying-signed-in-and-staff-access). Public signup, staff SMS, and owner per-device approval are not part of the current auth flow; QR sign-in uses self-approval or configured-owner approval of a named staff request ([deferred email and SMS](#deferred-email-and-sms); [auth inventory](#auth-implementation-inventory---verification-in-progress)).
 
 ##### Owner authentication and session implementation
 
-- **Current code:** owner login uses an authenticator plus Telegram or approval by an authorized Super Admin device. Enrollment and recovery start in the primary owner's private Telegram chat; activating a replacement authenticator revokes superseded sessions and grants. Future primary owner login remains **Open** ([Owner access and recovery](#owner-access-and-recovery)).
-- Owner QR (`auth-qr.ts`, purpose `owner`): QR carries request ID; waiting device holds claim secret while the database stores its hash; server verifies the signed 10-minute ticket, single-use claim, active account, and proof (scan and manual code share one path).
+- **Confirmed model:** owner sign-in uses a personal Telegram code only, delivered to the primary owner's private chat; sensitive owner actions use a personal Telegram code step-up proof. Setup runs through `/setup MOBILE` in the private chat on an empty database. The behavioral rollout reuses the existing tables and columns; legacy `owner_authenticators` and `totp_verified_at` storage stays untouched until an authorized destructive migration ([Owner access and recovery](#owner-access-and-recovery)).
+- **QR sign-in** (`auth-qr.ts`): the QR carries the request ID; the waiting device holds the claim secret while the database stores its hash; the server verifies the signed 10-minute ticket, single-use claim, active account, and approval (scan and manual code share one path). Each signed-in user approves only their own new device, and the configured owner can approve a staff member's named request; the approver matches the 4-character suffix the waiting device shows.
 - Browser sign-in supports Turnstile (`GET /api/auth/config` serves site key); Electron and Android use native transport. Platform metadata never replaces server verification.
 - Opaque session tokens use HttpOnly cookies on web and Bearer tokens on native shells (Section 5); sign-out on Desktop clears keychain and cached session snapshot. The Connected devices section of Settings (Access & Safety, `/settings?section=devices`) lists active sessions with per-device revocation.
-- Budgets: 30 owner QR starts per IP per 15 minutes; 60 owner approvals per account per 15 minutes; 90 owner QR polls per request per IP per minute (isolate); 10 sensitive TOTP confirmations per account per 15 minutes. Scheduled maintenance prunes expired auth rows and stale buckets in indexed batches. Telegram webhook verifies its secret header before dispatch; diagnostics exclude OTPs and credentials; anti-framing headers apply to sign-in and owner proof.
+- Budgets: 30 QR starts per IP per 15 minutes; 60 approvals per account per 15 minutes; 90 QR polls per request per IP per minute (isolate); 10 sensitive owner proof confirmations per account per 15 minutes. Scheduled maintenance prunes expired auth rows and stale buckets in indexed batches. Telegram webhook verifies its secret header before dispatch; diagnostics exclude OTPs and credentials; anti-framing headers apply to sign-in and owner proof.
 
 #### 9. Connectivity
 
@@ -1216,7 +1244,7 @@ Staff accounts, OTPs, and persistent sessions follow [Authentication - staff OTP
 - `DATABASE_URL`: TiDB MySQL URL (Worker secret)
 - `ASSETS`: Worker static assets
 - `RELEASES`: R2 release bucket (`/releases/*`)
-- `TOTP_ENCRYPTION_KEY`: canonical base64url 32-byte Worker secret (encrypts owner seeds; HKDF derives login-ticket and active-code keys)
+- `TOTP_ENCRYPTION_KEY`: canonical base64url 32-byte Worker secret (encrypts active sign-in codes and legacy owner rows; HKDF derives login-ticket and active-code keys)
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID`: Telegram bot credentials and configured owner/group IDs
 - `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`: browser-only sign-in challenge configuration
 - `DIAGNOSTICS_DB`: optional separate capped Cloudflare D1 binding for diagnostics
@@ -1272,4 +1300,4 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 
 - Browser tests run against secret-free local demo mode with isolated sample API instances per journey, rejecting external requests and uncaught errors (synthetic OTPs, no real messages). Playwright serves the suite from the demo bundle that `apps/app/scripts/demo/serve-ui-test.ts` builds into `apps/app/dist-demo/`, and sets enlarged-text size before boot. `KC_UI_TEST=1` allows that build, which leaves the production `dist/` untouched.
 - CI forbids focused tests, allows 1 diagnostic retry (flaky passes still fail), and saves screenshots, traces, and HTML and JUnit reports ([DEPLOY.md](../../DEPLOY.md) Section 4). Bun coverage reflects loaded modules only, never a substitute for business assertions.
-- Live TiDB and native acceptance live in [backlog.md](backlog.md); physical Android layout, camera, install, motion, and printing remain `user-verified pending`. Local `workerd` checks `/api/health`, SPA serving, JSON 404s, and migrations. Auth tests follow Section 8 limits (no app daily or monthly SMS quota). Owner QR login requires a second signed-in device entering the waiting screen's last 4 code characters. Development logs (`api*.log`) are gitignored.
+- Live TiDB and native acceptance live in [backlog.md](backlog.md); physical Android layout, camera, install, motion, and printing remain `user-verified pending`. Local `workerd` checks `/api/health`, SPA serving, JSON 404s, and migrations. Auth tests follow Section 8 limits (no app daily or monthly SMS quota). QR sign-in requires a second signed-in device entering the waiting screen's last 4 code characters. Development logs (`api*.log`) are gitignored.
