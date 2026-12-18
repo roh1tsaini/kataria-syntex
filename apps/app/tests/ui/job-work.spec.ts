@@ -55,6 +55,102 @@ async function openSendDetail(page: Page, sendNo: string): Promise<Locator> {
   return detail;
 }
 
+/** A local Date for an ISO `YYYY-MM-DD` day, the way the app parses it. */
+function isoDate(iso: string): Date {
+  return new Date(
+    Number(iso.slice(0, 4)),
+    Number(iso.slice(5, 7)) - 1,
+    Number(iso.slice(8, 10)),
+  );
+}
+
+/** The day text the date field shows for a stored ISO day, mirroring fmtDay. */
+const DAY_TEXT_FORMAT = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+function dayText(iso: string): string {
+  return DAY_TEXT_FORMAT.format(isoDate(iso));
+}
+
+const MONTH_NAMES: readonly string[] = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Signed month distance from a "Month YYYY" calendar heading to a date. */
+function monthStep(openedLabel: string, target: Date): number {
+  const match = /^([A-Za-z]+) (\d{4})$/.exec(openedLabel);
+  const openedMonth = match ? MONTH_NAMES.indexOf(match[1]) : -1;
+  const openedYear = match ? Number(match[2]) : Number.NaN;
+  if (openedMonth < 0 || !Number.isInteger(openedYear)) {
+    throw new Error(`Unreadable calendar month heading: "${openedLabel}".`);
+  }
+  return (
+    (target.getFullYear() - openedYear) * 12 + target.getMonth() - openedMonth
+  );
+}
+
+/**
+ * Sets the Due date field. Wide types the ISO day; phone picks it from the
+ * calendar sheet, where the input stays read-only.
+ */
+async function setDueDate(
+  page: Page,
+  form: Locator,
+  iso: string,
+  mobile: boolean,
+) {
+  if (!mobile) {
+    await form.getByLabel("Due date", { exact: true }).fill(iso);
+    return;
+  }
+  await form.getByRole("button", { name: /^Choose due date,/ }).click();
+  const sheet = page.getByRole("dialog", {
+    name: "Choose due date",
+    exact: true,
+  });
+  await expect(sheet).toBeVisible();
+  const target = isoDate(iso);
+  // Walk the grid from the month it opens on to the target month.
+  const heading = sheet.locator(".calendar-heading .sr-only");
+  const opened = ((await heading.textContent()) ?? "").trim();
+  const step = monthStep(opened, target);
+  for (let index = 0; index < Math.abs(step); index += 1) {
+    await sheet
+      .getByRole("button", {
+        name: step < 0 ? "Previous month" : "Next month",
+        exact: true,
+      })
+      .click();
+  }
+  await expect(heading).toHaveText(
+    new Intl.DateTimeFormat("en-IN", {
+      month: "long",
+      year: "numeric",
+    }).format(target),
+  );
+  const dayLabel = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(target);
+  await sheet.getByRole("button", { name: dayLabel, exact: true }).click();
+}
+
 /**
  * The seeded packing entry's id, read from the sample API, so a test opens it
  * by deep link instead of hunting for its row in a virtualized register.
@@ -424,13 +520,33 @@ for (const theme of THEMES) {
       .click();
     const challanForm = page.locator('[data-work-page="challan-form"]');
     await expect(challanForm).toBeVisible();
+
+    // Make challan prefills the receive's good packed box as a challan row
+    // and skips the reject box, so the form holds BOX-601 and never BOX-602.
+    if (isMobile) {
+      const rowCard = challanForm.locator("section.row-summary").first();
+      await expect(rowCard).toContainText("Box BOX-601");
+      await expect(challanForm.locator("section.row-summary")).toHaveCount(1);
+    } else {
+      const row1 = challanForm.locator("section.job-batch").first();
+      await expect(row1.getByLabel("Box number", { exact: true })).toHaveText(
+        "BOX-601",
+      );
+      await expect(challanForm.locator("section.job-batch")).toHaveCount(1);
+    }
+    await expect(challanForm.getByText("BOX-602", { exact: true })).toHaveCount(
+      0,
+    );
+
+    // The picker offers only boxes this challan does not already hold, so
+    // neither the prefilled good box nor the reject box is listed.
     await challanForm
       .getByRole("button", { name: "Pick packed boxes", exact: true })
       .click();
     const checklist = packedChecklist(page, isMobile);
     await expect(
       checklist.locator(".draft-pick-row").filter({ hasText: "BOX-601" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       checklist.locator(".draft-pick-row").filter({ hasText: "BOX-602" }),
     ).toHaveCount(0);
@@ -511,45 +627,47 @@ for (const theme of THEMES) {
   }) => {
     await page.emulateMedia({ colorScheme: theme });
 
-    // JW1-3 starts with no due date. Set one in the past so it reads overdue.
+    // JW1-2 is pending at Surat Dye Works and carries a live linked receive
+    // (JWR-1). Set its due date past the worker's alert days so it reads
+    // overdue. A fresh page load reads the saved record back, so each readback
+    // below starts from the persisted state, not a cached one.
     await page.goto("/job-work");
-    const detail = await openSendDetail(page, "JW1-3");
+    const detail = await openSendDetail(page, "JW1-2");
     await detail
       .getByRole("button", { name: "Edit send", exact: true })
       .click();
     const form = page.locator('[data-work-page="job-work-send-form"]');
     await expect(form).toBeVisible();
-    const pastDate = new Date(Date.now() - 3 * 86_400_000)
+    const pastDate = new Date(Date.now() - 5 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    await form.getByLabel("Due date", { exact: true }).fill(pastDate);
+    await setDueDate(page, form, pastDate, isMobile);
     await page
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(form).toBeHidden();
 
     // The due date persisted: reopen the edit form and read it back.
-    const reopened = await openSendDetail(page, "JW1-3");
+    await page.goto("/job-work");
+    const reopened = await openSendDetail(page, "JW1-2");
     await reopened
       .getByRole("button", { name: "Edit send", exact: true })
       .click();
     await expect(form).toBeVisible();
     await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
-      pastDate,
+      dayText(pastDate),
     );
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(form).toBeHidden();
 
     // The past due date raises an overdue alert on Match & Analysis.
     await page.goto("/analysis");
     const overdueAlert = page
       .locator("a.analysis-alert")
       .filter({ hasText: "Overdue send" })
-      .filter({ hasText: "JW1-3" });
+      .filter({ hasText: "JW1-2" });
     await expect(overdueAlert).toBeVisible();
 
-    // JW1-2 has a live linked receive (JWR-1). Editing only its due date is a
-    // metadata change, so the save stays allowed.
+    // Editing only the due date is a metadata change, so the save stays
+    // allowed even with the linked receive.
     await page.goto("/job-work");
     const linkedDetail = await openSendDetail(page, "JW1-2");
     await linkedDetail
@@ -559,20 +677,21 @@ for (const theme of THEMES) {
     const futureDate = new Date(Date.now() + 5 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    await form.getByLabel("Due date", { exact: true }).fill(futureDate);
+    await setDueDate(page, form, futureDate, isMobile);
     await page
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(form).toBeHidden();
 
     // The new due date persisted on the send with linked receives.
+    await page.goto("/job-work");
     const verifyDetail = await openSendDetail(page, "JW1-2");
     await verifyDetail
       .getByRole("button", { name: "Edit send", exact: true })
       .click();
     await expect(form).toBeVisible();
     await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
-      futureDate,
+      dayText(futureDate),
     );
   });
 

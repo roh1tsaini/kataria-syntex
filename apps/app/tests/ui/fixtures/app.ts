@@ -5,6 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { createDemoApi } from "../../../scripts/demo/api";
+import { openRowSheet, saveRowSheet } from "./row-sheet";
 
 export const test = base.extend<{
   demoApi: ReturnType<typeof createDemoApi>;
@@ -109,9 +110,11 @@ export function orderFormPage(page: Page) {
 }
 
 /**
- * Opens a fresh order form, picks the party every save needs, and returns the
- * form. A note fills Notes at the bottom of the form so a caller can watch a
- * draft value survive.
+ * Opens a fresh order form, picks the party every save needs, adds one item
+ * (Denier / quality 150/48) and returns the form. A phone new order starts
+ * with no item rows, so phone adds the item through the Add item row sheet
+ * while wide picks it in the inline Item 1 combobox. A note fills Notes at
+ * the bottom of the form so a caller can watch a draft value survive.
  */
 export async function newOrder(page: Page, note?: string) {
   await page.goto("/orders");
@@ -120,11 +123,24 @@ export async function newOrder(page: Page, note?: string) {
   const form = orderFormPage(page);
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  await form
-    .getByRole("combobox", { name: "Denier / quality", exact: true })
-    .first()
-    .click();
-  await page.getByRole("option", { name: "150/48", exact: true }).click();
+  if (phoneLayout(page)) {
+    const sheet = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add item", exact: true }),
+      "Add item",
+    );
+    await sheet
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+    await saveRowSheet(sheet, "Add item");
+  } else {
+    await form
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .first()
+      .click();
+    await page.getByRole("option", { name: "150/48", exact: true }).click();
+  }
   if (note) {
     await form.getByLabel("Notes", { exact: true }).fill(note);
   }

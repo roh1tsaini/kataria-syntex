@@ -257,7 +257,7 @@ test("a stock.view-only user can open Match & Analysis", async ({
   ).toBeVisible();
 });
 
-test("a user with no work permissions sees the denied state on Match & Analysis", async ({
+test("a user with no work permissions sees the account access screen", async ({
   page,
   demoApi,
 }) => {
@@ -276,9 +276,12 @@ test("a user with no work permissions sees the denied state on Match & Analysis"
     }),
   );
   await page.goto("/analysis");
+  // No work permission at all: the shell gates every work page behind the
+  // Account access screen, so the analysis page never mounts.
   await expect(
-    page.getByText(/You don't have permission to view match and analysis/),
+    page.getByRole("heading", { name: "Account access", level: 1 }),
   ).toBeVisible();
+  await expect(page.getByText(/No work access is assigned/)).toBeVisible();
   await expect(
     page.getByLabel("Analysis summary", { exact: true }),
   ).toHaveCount(0);
@@ -332,14 +335,24 @@ test("date filters narrow the Job Worker Balance tab", async ({
   await expect(surface).toBeVisible();
 
   // A From date of today excludes every seeded send and receive.
-  const today = new Date().toISOString().slice(0, 10);
-  await surface.getByLabel("From date", { exact: true }).fill(today);
+  const fromDate = surface.getByLabel("From date", { exact: true });
+  if (isMobile) {
+    // The phone date field is readonly: it opens the calendar dialog, where
+    // the Today shortcut picks the date.
+    await fromDate.click();
+    await page
+      .getByRole("dialog", { name: "Choose from date" })
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
+  } else {
+    await fromDate.fill(new Date().toISOString().slice(0, 10));
+  }
   await closeFilterSheet(page);
   await expect(surface).toHaveCount(0);
 
   // Every seeded record predates today, so the tab now shows the no-match state.
   await expect(
-    page.getByText("No records match your filters", { exact: false }),
+    page.getByText("No matching records", { exact: false }),
   ).toBeVisible();
   expect(await rows.count()).toBeLessThan(beforeCount);
 });

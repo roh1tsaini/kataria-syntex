@@ -1046,6 +1046,10 @@ test("Preview floating bar never overlaps content at 320px with 150% text and Ma
   await choose(page, "Border contrast", "Bold");
   // ...and the preview card they style lives in Appearance.
   await page.goto("/settings?section=appearance");
+  // The Settings route mounts lazily after load, so wait for the preview
+  // before measuring it instead of racing the bootstrap.
+  await expect(page.locator(".appearance-preview")).toBeVisible();
+  await expect(page.locator(".appearance-preview-bar")).toBeVisible();
 
   const layout = await page.evaluate(() => {
     const preview = document.querySelector<HTMLElement>(".appearance-preview");
@@ -1154,6 +1158,8 @@ for (const mode of MODES) {
 
       // ...and the Appearance pane must fit it at the same text size.
       await page.goto("/settings?section=appearance");
+      // Wait out the lazy Settings mount before measuring the pane.
+      await expect(page.locator(".appearance-preview")).toBeVisible();
       const appearanceOverflow = await page.evaluate(() => {
         const html = document.documentElement;
         const selectors = [

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import {
+  isCameraScanSupported,
   watchCameraAvailability,
   watchCameraScanSupported,
 } from "@/lib/platform";
@@ -34,10 +35,17 @@ export function useCameraAvailability(): boolean | null {
   );
 }
 
-// One shared scan-support check; null until known.
+// One shared scan-support check. The first snapshot read answers
+// synchronously from the platform so the initial render already knows the
+// result; the watcher then keeps it current on viewport changes.
 let scanSupported: boolean | null = null;
 const scanListeners = new Set<() => void>();
 let stopWatchingScan: (() => void) | null = null;
+
+function getScanSupported(): boolean {
+  scanSupported ??= isCameraScanSupported();
+  return scanSupported;
+}
 
 function subscribeScan(onChange: () => void) {
   scanListeners.add(onChange);
@@ -58,9 +66,5 @@ function subscribeScan(onChange: () => void) {
 /** True when this host and viewport support camera scanning (phone only).
  *  False on Electron and wide web viewports at any camera hardware state. */
 export function useCameraScanSupported(): boolean {
-  return useSyncExternalStore(
-    subscribeScan,
-    () => scanSupported ?? false,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeScan, getScanSupported, () => false);
 }

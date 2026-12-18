@@ -374,7 +374,6 @@ function ChallanRowInputs({
                 ? "Packed box locked to this challan item"
                 : undefined
           }
-          error={errors.lotNo}
           onChange={(id) => {
             const item = stock.find((entry) => entry.id === id);
             if (!item) return;

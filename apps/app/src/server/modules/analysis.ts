@@ -38,6 +38,7 @@ import type {
   OrderFlowRow,
   PackingGodownRow,
 } from "@kataria-syntex/shared/analysis-core";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
@@ -367,7 +368,7 @@ async function orderFlows(
   const visible = records.filter((record) =>
     matchesQuery(
       haystack([
-        record.number,
+        formatOrderNumber(record.number),
         record.partyName,
         record.status,
         ...record.lines.map((line) => line.denier),

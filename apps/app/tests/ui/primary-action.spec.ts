@@ -341,6 +341,36 @@ async function scrollSteps(page: Page, from: number, to: number, step: number) {
   }
 }
 
+/** Empty first page of a register list, in the shape the client reads. */
+const emptyPackingPage = {
+  records: [],
+  next: null,
+  summary: { total: 0, count: 0, totalBoxes: 0, rejectBoxes: 0, totalNetKg: 0 },
+};
+
+const emptyChallanPage = {
+  records: [],
+  next: null,
+  summary: { total: 0, count: 0, totalRows: 0, totalNetKg: 0 },
+};
+
+/**
+ * Stages one operation register as empty. The demo seeds packing and challan
+ * records, so the list read is answered with no records; sub-resources such
+ * as stock and series settings still reach the demo API.
+ */
+async function mockEmptyRegister(
+  page: Page,
+  pathname: "/api/packing" | "/api/challans",
+) {
+  const json =
+    pathname === "/api/packing" ? emptyPackingPage : emptyChallanPage;
+  await page.route(
+    (url) => url.pathname === pathname,
+    (route) => route.fulfill({ json }),
+  );
+}
+
 test("empty registers keep their one create action outside the empty state", async ({
   page,
 }) => {
@@ -359,6 +389,8 @@ test("empty registers keep their one create action outside the empty state", asy
     (url) => url.pathname === "/api/orders",
     (route) => route.fulfill({ json: emptyOrders }),
   );
+  await mockEmptyRegister(page, "/api/packing");
+  await mockEmptyRegister(page, "/api/challans");
   const registers = [
     { path: "/packing", title: "Packing", empty: "No packing entries yet" },
     { path: "/challans", title: "Challans", empty: "No challans yet" },
@@ -391,6 +423,10 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
+    // Orders keeps its demo rows; the two destination registers are staged
+    // empty because the demo seeds packing and challan records.
+    await mockEmptyRegister(page, "/api/packing");
+    await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
@@ -567,6 +603,9 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
+    // Orders keeps its demo rows; Packing is staged empty because the demo
+    // seeds packing records and this test needs a register with no rows.
+    await mockEmptyRegister(page, "/api/packing");
     await page.goto("/orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
@@ -706,6 +745,8 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
+    // Packing is staged empty because the demo seeds packing records.
+    await mockEmptyRegister(page, "/api/packing");
     await page.goto("/packing");
     await expect(
       page.getByText("No packing entries yet", { exact: true }),

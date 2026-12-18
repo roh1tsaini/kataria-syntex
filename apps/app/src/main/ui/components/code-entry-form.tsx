@@ -80,6 +80,10 @@ export function CodeEntryForm({
   const [method, setMethod] = useState<"choose" | "code" | "scanned">(
     scanSupported ? "choose" : "code",
   );
+  // Set once the user picks a method, types a code or scans, so a viewport
+  // resize before any interaction can still switch the opening step while a
+  // resize afterwards leaves their choice alone.
+  const interactedRef = useRef(false);
   const [code, setCode] = useState("");
   const [scannedId, setScannedId] = useState<string | null>(null);
   const [suffix, setSuffix] = useState("");
@@ -99,10 +103,19 @@ export function CodeEntryForm({
   useEffect(() => {
     if (method === "code" && !scannerOpen) codeRef.current?.focus();
   }, [method, scannerOpen]);
-  // When scanning is unsupported the form opens on code entry, so the parent
-  // learns about the sub-step right away instead of on a choice tap.
+  // Before any interaction the opening step follows scan support in both
+  // directions: unsupported sits on code entry and tells the parent about the
+  // sub-step right away; supported shows the method chooser and clears it.
+  // Once the user has interacted, a resize leaves their choice alone.
   useEffect(() => {
-    if (!scanSupported) onSubStepChange(true);
+    if (interactedRef.current) return;
+    if (scanSupported) {
+      setMethod("choose");
+      onSubStepChange(false);
+    } else {
+      setMethod("code");
+      onSubStepChange(true);
+    }
   }, [scanSupported, onSubStepChange]);
   useEffect(() => {
     if (approved) successRef.current?.focus();
@@ -131,6 +144,7 @@ export function CodeEntryForm({
   }, [scannedId, code, method, owner, infoAttempt]);
 
   function chooseCode() {
+    interactedRef.current = true;
     setScannerOpen(false);
     setMethod("code");
     onSubStepChange(true);
@@ -140,6 +154,7 @@ export function CodeEntryForm({
   }
   function startScan() {
     if (!scanSupported) return;
+    interactedRef.current = true;
     setError(null);
     setScannerOpen(true);
   }
@@ -380,6 +395,7 @@ export function CodeEntryForm({
                 onChange={(event) => {
                   const next = canonicalCode(event.target.value);
                   if (next !== code) {
+                    interactedRef.current = true;
                     setInfo(null);
                   }
                   setCode(next);
@@ -391,6 +407,7 @@ export function CodeEntryForm({
                     event.clipboardData.getData("text"),
                   );
                   if (next !== code) {
+                    interactedRef.current = true;
                     setInfo(null);
                   }
                   setCode(next);
@@ -512,6 +529,7 @@ export function CodeEntryForm({
             onOpenChange={setScannerOpen}
             onUseCode={chooseCode}
             onScan={(requestId) => {
+              interactedRef.current = true;
               setScannedId(requestId);
               setSuffix("");
               setInfo(null);

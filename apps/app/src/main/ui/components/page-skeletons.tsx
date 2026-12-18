@@ -208,15 +208,21 @@ type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
  */
 function useOverviewAccess(): number {
   const user = useAuth((state) => state.user);
-  if (!user) return 3;
+  if (!user) return 4;
   const ordersAllowed =
     canWork(user, "orders.view") || canWork(user, "orders.manage");
+  const jobWorkAllowed =
+    canWork(user, "job_work.manage") || canWork(user, "stock.view");
   const packingAllowed =
     canWork(user, "stock.view") || canWork(user, "packing.manage");
   const challansAllowed =
     canWork(user, "stock.view") || canWork(user, "challans.manage");
-  return [ordersAllowed, packingAllowed, challansAllowed].filter(Boolean)
-    .length;
+  return [
+    ordersAllowed,
+    jobWorkAllowed,
+    packingAllowed,
+    challansAllowed,
+  ].filter(Boolean).length;
 }
 
 function HomeSkeleton() {
@@ -241,7 +247,7 @@ function HomeSkeleton() {
             <h2>Needs action</h2>
             <CountPillSkeleton />
           </div>
-          {/* A work role that reads none of the three sources gets no search
+          {/* A work role that reads none of the four sources gets no search
            * or note on the loaded screen; here the controls are the real
            * thing, disabled while the records resolve. Phone draws neither:
            * its section chips replace the switch. */}

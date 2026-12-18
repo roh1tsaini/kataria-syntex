@@ -374,7 +374,7 @@ test("page picker, keyboard selection, reordering and closing tabs", async ({
   test.skip(isMobile, "Wide work tabs only");
   await page.goto("/orders");
   await expect(
-    page.getByRole("heading", { name: "Orders", exact: true }),
+    page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
   ).toBeVisible();
   await page.getByRole("button", { name: "New work tab", exact: true }).click();
   const picker = page.getByRole("menu", { name: "New work tab pages" });

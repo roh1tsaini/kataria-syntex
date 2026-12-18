@@ -78,7 +78,7 @@ for (const { path, request, label, summary, boardColumns } of [
     request: "**/api/overview?*",
     label: "Loading process records…",
     summary: true,
-    boardColumns: 3,
+    boardColumns: 4,
   },
 ]) {
   for (const view of ["list", "board"] as const) {
@@ -289,12 +289,21 @@ test("the phone primary action holds its place while a register loads", async ({
     // the rows land.
     await expect(action).toHaveCount(1);
     await expect(action).toHaveAttribute("aria-label", "New order");
+    // The capsule is disabled until the company arrives, and the account scope
+    // that settles with sign-in remounts the shell first, so the enabled state
+    // is the cue that the node a box is read from has settled.
+    await expect(action).toBeEnabled();
     await expect(action).toBeVisible();
-    loadingBox = await action.boundingBox();
-    expect(
-      loadingBox,
-      "the action paints while the skeleton stands",
-    ).not.toBeNull();
+    // A scope settle can still detach the node between two reads, so the box
+    // is polled until one read comes back from a node still attached.
+    await expect
+      .poll(async () => {
+        loadingBox = await action.boundingBox();
+        return loadingBox !== null;
+      }, "the action paints while the skeleton stands")
+      .toBe(true);
+    // The skeleton must still stand over the box just captured.
+    await expect(register).toBeVisible();
   } finally {
     release();
   }
@@ -474,8 +483,17 @@ for (const { path, request } of [
     if (!loaded) return;
 
     // Leave the register, then let its cached rows expire while it is gone.
+    // The bin starts empty in the demo seed, so its loaded state paints the
+    // empty notice rather than a table: wait for the navigation and for the
+    // page to finish loading, past the skeleton and the reserve that stands
+    // during the skeleton delay.
     await page.locator('a[href="/recycle-bin"]').first().click();
-    await expect(page.locator(".ui-register table thead")).toBeVisible();
+    await expect(page).toHaveURL(/\/recycle-bin/);
+    await expect(
+      page.getByRole("heading", { name: "Recycle bin", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".register-loading")).toHaveCount(0);
+    await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
     await page.clock.fastForward(6 * 60 * 1000);
 
     const release = await requestGate(page, request);

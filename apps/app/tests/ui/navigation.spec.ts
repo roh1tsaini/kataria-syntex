@@ -1585,6 +1585,7 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   const heading = page.getByRole("heading", {
     name: "Orders",
     exact: true,
+    level: 1,
   });
   await expect(heading).toHaveCount(1);
   const headingBox = await heading.evaluate((element) => {

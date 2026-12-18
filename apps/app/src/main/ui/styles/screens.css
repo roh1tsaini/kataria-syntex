@@ -2293,7 +2293,11 @@ button.receipt-title {
     display: none;
   }
   /* Notes gather the facts the tiles keep quiet, on one quiet footer strip
-     inside the card, so they read as a caption of the whole grid. */
+     inside the card, so they read as a caption of the whole grid. The strip
+     keeps one line at every phone width: a longer note scrolls sideways
+     rather than wrapping, so the reserved empty placeholder matches the
+     loaded height and the toolbar under the strip never shifts. No note is
+     cut with an ellipsis; the full text stays reachable by scrolling. */
   .register-summary .metric-strip-notes {
     display: block;
     margin-top: 0;
@@ -2303,6 +2307,10 @@ button.receipt-title {
     color: var(--muted-foreground);
     font-size: var(--text-meta);
     line-height: var(--leading-body);
+    white-space: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
   }
   /* A summary whose figures carry no note still reserves the same strip, so
      the toolbar under it starts at one fixed height whether notes arrive

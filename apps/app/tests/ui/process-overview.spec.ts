@@ -346,9 +346,10 @@ test("overview search runs server-side across all company items and List view bo
   await search.fill("OV-NOTE-260");
   await expect(end).toHaveAttribute("data-shown", "1");
   await expect(end).toHaveAttribute("data-total", "1");
+  // Overview rows stay compact and omit notes; the row shows the order number.
   await expect(
     page.getByRole("region", { name: "Company process list" }),
-  ).toContainText("OV-NOTE-260");
+  ).toContainText("ORD-641");
   await search.fill("");
   await expect(end).toHaveAttribute("data-shown", "20");
 

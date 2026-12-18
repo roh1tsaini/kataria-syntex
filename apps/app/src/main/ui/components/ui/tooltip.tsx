@@ -309,6 +309,7 @@ export function useTooltip(
 ): {
   onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerLeave: () => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerDown: () => void;
   onPointerUp: () => void;
   onPointerCancel: () => void;
@@ -322,6 +323,13 @@ export function useTooltip(
   const placementRef = useRef<PreferredPlacement>(options?.placement ?? "auto");
   /** The label node this control currently owns, so a rename retitles it. */
   const shownNodeRef = useRef<HTMLDivElement | null>(null);
+  // True when the hover timer rejected a layout-induced enter. A layout
+  // shift can put a control under a stationary pointer, and the browser
+  // fires pointerenter without any real movement. The timer correctly
+  // refuses that enter, but Chromium then fires only pointermove (never a
+  // second pointerenter) when the person finally moves inside the same
+  // control, so this flag lets that first real move re-arm the hover.
+  const suppressedEnterRef = useRef(false);
   // The timer and the focus handlers read this ref, so it follows the prop on
   // the commit that changed it, never during render. A visible label is kept in
   // sync in the same commit: a toggle that renames itself must never leave the
@@ -359,48 +367,74 @@ export function useTooltip(
       hideTooltip(true, shownNodeRef.current);
       anchorRef.current = null;
       shownNodeRef.current = null;
+      suppressedEnterRef.current = false;
     },
     [],
   );
+
+  // Arms the hover timer for one control. The arm time is captured so the
+  // expiry check judges pointer activity against when the hover started, not
+  // against when a loaded CPU eventually fires the timer: a setTimeout lag
+  // must never reject a genuine stationary hover.
+  const scheduleShow = useCallback((anchor: HTMLElement) => {
+    const armedAt = performance.now();
+    anchorRef.current = anchor;
+    clearShowTimer();
+    showTimer = window.setTimeout(() => {
+      showTimer = 0;
+      pendingTimerOwner = null;
+      const liveText = labelRef.current;
+      if (!anchor.isConnected || !liveText) return;
+      // An overlay opening under a stationary pointer moves a fresh control
+      // under it, and the browser enters that control on its own. Only a
+      // genuine move near the arm time may open a label; an enter that still
+      // sits on the press or key that opened the overlay must not.
+      if (lastPointerActivity !== "move" || lastPointerMoveAt < armedAt - 250) {
+        // No label will follow this enter: drop the anchor so a later leave
+        // does not try to dismiss one this control never showed, and remember
+        // the suppression so a real move inside the control can re-arm it.
+        anchorRef.current = null;
+        suppressedEnterRef.current = true;
+        return;
+      }
+      shownNodeRef.current = showTooltip(
+        anchor,
+        liveText,
+        placementRef.current,
+      );
+    }, TOOLTIP_DELAY);
+    pendingTimerOwner = anchor;
+  }, []);
 
   const onPointerEnter = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
+      suppressedEnterRef.current = false;
       const text = labelRef.current;
       if (!text || event.pointerType === "touch" || !canHover()) return;
-      const anchor = event.currentTarget;
-      anchorRef.current = anchor;
-      clearShowTimer();
-      showTimer = window.setTimeout(() => {
-        showTimer = 0;
-        pendingTimerOwner = null;
-        const liveText = labelRef.current;
-        if (!anchor.isConnected || !liveText) return;
-        // An overlay opening under a stationary pointer moves a fresh control
-        // under it, and the browser enters that control on its own. Chromium
-        // fires that enter before the move of a genuine hover, so the activity
-        // is judged when the delay ends: a real hover has moved by then, while
-        // a layout-induced enter still sits on the press or key that opened it.
-        if (
-          lastPointerActivity !== "move" ||
-          performance.now() - lastPointerMoveAt > TOOLTIP_DELAY + 250
-        ) {
-          // No label will follow this enter: drop the anchor so a later leave
-          // does not try to dismiss one this control never showed.
-          anchorRef.current = null;
-          return;
-        }
-        shownNodeRef.current = showTooltip(
-          anchor,
-          liveText,
-          placementRef.current,
-        );
-      }, TOOLTIP_DELAY);
-      pendingTimerOwner = anchor;
+      scheduleShow(event.currentTarget);
     },
-    [],
+    [scheduleShow],
+  );
+
+  const onPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      // Only a suppressed layout-induced enter re-arms on a move. A normal
+      // hover already has its timer running, and a label the user dismissed
+      // with Escape while still hovered stays dismissed: both return here
+      // without touching any timer.
+      if (!suppressedEnterRef.current) return;
+      const text = labelRef.current;
+      if (!text) return;
+      if (event.pointerType === "touch" || !canHover()) return;
+      if (lastPointerActivity !== "move") return;
+      suppressedEnterRef.current = false;
+      scheduleShow(event.currentTarget);
+    },
+    [scheduleShow],
   );
 
   const onPointerLeave = useCallback(() => {
+    suppressedEnterRef.current = false;
     clearShowTimer(anchorRef.current);
     const owner = shownNodeRef.current;
     anchorRef.current = null;
@@ -414,6 +448,7 @@ export function useTooltip(
   // or lifted outside the control still leaves the next keyboard focus free to
   // open a label.
   const onPointerDown = useCallback(() => {
+    suppressedEnterRef.current = false;
     pointerFocus.current = true;
   }, []);
 
@@ -440,6 +475,7 @@ export function useTooltip(
   }, []);
 
   const onBlur = useCallback(() => {
+    suppressedEnterRef.current = false;
     pointerFocus.current = false;
     clearShowTimer(anchorRef.current);
     const owner = shownNodeRef.current;
@@ -450,6 +486,7 @@ export function useTooltip(
 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape") return;
+    suppressedEnterRef.current = false;
     clearShowTimer(anchorRef.current);
     const owner = shownNodeRef.current;
     shownNodeRef.current = null;
@@ -459,6 +496,7 @@ export function useTooltip(
   return {
     onPointerEnter,
     onPointerLeave,
+    onPointerMove,
     onPointerDown,
     onPointerUp,
     onPointerCancel,

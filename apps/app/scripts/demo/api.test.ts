@@ -847,6 +847,14 @@ describe("demo job work and linked operations", () => {
       true,
     );
 
+    // The formatted order number (ORD-1) narrows the flow to that one order.
+    const searched = (await (
+      await api.request(
+        "/api/analysis?company=demo-company&tab=order_flow&q=ORD-1",
+      )
+    ).json()) as { orderFlowRows: Array<{ orderNumber: number }> };
+    expect(searched.orderFlowRows.map((row) => row.orderNumber)).toEqual([1]);
+
     const packing = await read("packing_godown");
     expect(packing.packingRows.length).toBeGreaterThan(0);
     expect(packing.totals.packedKg).toBeGreaterThan(0);

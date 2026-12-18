@@ -11,7 +11,7 @@ import "./register-board.css";
  */
 const BOARD_COLUMN_COUNT: Partial<Record<RegisterKind, number>> = {
   orders: 4,
-  overview: 3,
+  overview: 4,
 };
 
 const DEFAULT_BOARD_COLUMNS = 3;

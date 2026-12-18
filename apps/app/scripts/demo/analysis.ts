@@ -14,6 +14,7 @@ import {
   packingBoxWeights,
   roundKg3,
 } from "@kataria-syntex/shared";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import { registerWords } from "../../src/server/lib/register-read.ts";
 import type { createDemoRecords } from "./content/records.ts";
 import {
@@ -288,7 +289,7 @@ export function demoAnalysisApi({
         if (
           !wordsMatch(
             [
-              String(order.number),
+              formatOrderNumber(order.number),
               order.partyName,
               order.status,
               ...order.lines.map((line) => line.denier),
