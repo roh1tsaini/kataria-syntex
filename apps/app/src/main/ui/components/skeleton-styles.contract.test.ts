@@ -467,6 +467,10 @@ const INERT_MARKER_CLASSES: readonly string[] = [
   "master-register",
   "sr-only",
   "work-page-back",
+  // The hidden anchor that ties the phone Filter / Sort circle to the page
+  // that owns it (`useAnchorVisible` in phone-bottom-search.tsx): a scoping
+  // hook for the visibility guard, with no rule of its own in any stylesheet.
+  "mobile-filter-action-anchor",
 ];
 
 /** Tailwind's named group/peer markers compile to no rule of their own. */
@@ -660,9 +664,22 @@ test("the phone bottom search sits level with the primary action and rides the k
     "transform: translate3d(0, var(--space-3), 0) scale(0.96)",
   );
 
-  // The dead page-filter bar and its marked circle leave nothing behind.
+  // The dead page-filter bar leaves nothing behind. The one marked circle
+  // that remains is the register's Filter / Sort circle beside Search.
   expect(shell).not.toContain("phone-page-search-bar");
-  expect(shell).not.toContain('[data-active="true"]');
+  const markedRules = cssRules(shell).filter((rule) =>
+    rule.selector.includes('[data-active="true"]'),
+  );
+  expect(
+    markedRules.length,
+    "the Filter / Sort circle keeps its marked active state",
+  ).toBeGreaterThan(0);
+  for (const rule of markedRules) {
+    expect(
+      rule.selector,
+      "only the Filter / Sort circle wears a marked active state",
+    ).toContain(".mobile-filter-circle");
+  }
 
   // The capsule stops short of the circle at every width and text size.
   const fab = ruleBlock(screens, "--fab-max-w: calc(");
@@ -855,8 +872,8 @@ test("the phone register toolbar keeps its controls in one row", () => {
   expect(toolbar).toContain("align-items: center");
   expect(toolbar).toContain("gap: var(--space-inline)");
 
-  // Phone starts the row with the switch and ends it with the compact Filter
-  // or Sort button, clamped to the row's width at 320px and 150% text scale.
+  // Phone keeps no inline Filter or Sort button in the row at all: its
+  // Filter / Sort control is the floating circle beside the Search circle.
   const phoneRules = mediaBlocks(screens, "@media (width < 768px)").join("\n");
   expect(phoneRules.length, "the phone block is still there").toBeGreaterThan(
     0,
@@ -864,15 +881,17 @@ test("the phone register toolbar keeps its controls in one row", () => {
   expect(phoneRules, "the toolbar takes the row's free width").toContain(
     ".register-toolbar {\n    flex: 1 1 auto;",
   );
+  // Phone's Filter / Sort control left the heading row and the toolbar for
+  // the frosted circle beside the bottom-left Search circle, so no inline
+  // phone filter-button rule may remain in the phone block.
   expect(
     phoneRules,
-    "a register without a switch keeps the button on the heading row",
-  ).toContain(
-    ".register-heading > .register-filter-button {\n    margin-inline-start: auto;",
-  );
-  expect(phoneRules, "the button never outgrows the row").toContain(
-    ".register-toolbar > .register-filter-button {\n    flex: 0 0 auto;",
-  );
+    "no inline phone filter button rule remains on the heading row",
+  ).not.toContain(".register-heading > .register-filter-button");
+  expect(
+    phoneRules,
+    "no inline phone filter button rule remains in the toolbar",
+  ).not.toContain(".register-toolbar > .register-filter-button");
 
   // The View row the phone sheet used to hold left with its classes.
   expect(screens).not.toContain(".register-sheet-view");
@@ -899,19 +918,32 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     "the shell owns the one top inset both phone headers read",
   ).toContain(`--shell-header-padding-top: ${topInset}`);
 
-  // The drawer header leads with the Close circle and puts the company pill to
-  // its right, so no second `panel-left` circle can appear beside it.
+  // The drawer header leads with the Close circle and puts the brand wordmark
+  // to its right; the company pill sits parallel to the Settings circle in the
+  // footer.
   const header = source.slice(
     source.indexOf('className="shell-drawer-header"'),
+    source.indexOf('className="shell-drawer-scroll"'),
   );
   const closeAt = header.indexOf("shell-drawer-close");
-  const companyAt = header.indexOf('className="shell-company-control"');
+  const brandAt = header.indexOf('className="shell-drawer-brand"');
   expect(closeAt, "the drawer header holds the Close circle").toBeGreaterThan(
     -1,
   );
-  expect(companyAt, "the drawer header holds the company pill").toBeGreaterThan(
+  expect(brandAt, "the drawer header holds the brand wordmark").toBeGreaterThan(
     closeAt,
   );
+  const drawerFooter = source.slice(
+    source.indexOf(
+      'className="shell-sidebar-footer"',
+      source.indexOf('className="shell-drawer-scroll"'),
+    ),
+    source.indexOf("</Drawer.Popup>"),
+  );
+  expect(
+    drawerFooter.indexOf('className="shell-company-control"'),
+    "the drawer footer holds the company pill beside Settings",
+  ).toBeGreaterThan(drawerFooter.indexOf("routes={settingsLinks}"));
   expect(header).toContain('aria-label="Close navigation"');
   // The Close circle takes the shell's styled label, so it carries no native
   // `title` beside it and no second tooltip style can appear at that corner.
@@ -1272,12 +1304,11 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     "border: var(--border-w) solid var(--sidebar-border)",
   );
 
-  // The pill centres on the circle's axis without ever moving it: their shared
-  // row is exactly the pill's height (one circle, or the taller pill at
-  // enlarged text), so the sticky header and the drawer's scroll padding both
-  // measure the same box the pill paints in.
+  // The pill centres on the Settings circle's axis in the footer without
+  // shifting it: their shared row is exactly the pill's height (one circle, or
+  // the taller pill at enlarged text).
   const pillRow = flat(
-    ruleBlock(shell, ".shell-drawer-header .shell-company-control {"),
+    ruleBlock(shell, ".shell-nav-drawer .shell-company-control {"),
   );
   expect(pillRow).toContain(
     "height: max(var(--control-h), var(--company-pill-h))",
@@ -2786,9 +2817,9 @@ test("phone board column tabs keep their gap above the board card", () => {
 test("phone register section chips keep their gap above the first card", () => {
   const screens = readSource("..", "styles", "screens.css");
 
-  // The register section chips render only on phone, as the first child of
-  // the register card, so no rule outside the phone block may carry their
-  // margin and silently fight the phone one.
+  // The register section chips render only on phone, above the register card
+  // at page level, so no rule outside the phone block may carry their margin
+  // and silently fight the phone one.
   expect(
     anchoredRuleBlock(screens, /^[ \t]*\.register-section-chips\s*\{/m),
     "no bare register-section-chips rule can lose to the phone shorthand",
@@ -2802,21 +2833,33 @@ test("phone register section chips keep their gap above the first card", () => {
     "the phone block styles the register section chips",
   ).toBeDefined();
 
-  // The same phone block sets the `margin-block` shorthand on the bare
-  // `.section-chips`, which collapses the gap below the strip to 0px and lets
-  // the first card touch the chips at equal specificity. The second class
-  // lifts this rule to (0,2,0), so the row's own 6px focus-room padding plus
-  // this 6px margin keep the 12px surface rhythm above the first card, at any
-  // rule order inside the block.
+  // The same phone block sets page-stack margins on the bare `.section-chips`
+  // that would fight the register section's own gap. The second class lifts
+  // this rule to (0,2,0): the row keeps the page's full-bleed inline geometry
+  // and its chip boxes sit on the parent stack's gap rhythm, so the row's own
+  // focus-room padding neither adds visible air nor gets overlapped by the
+  // card below, at any rule order inside the block.
   expect(
     phoneChips,
     "the chips rule is qualified by the shared section-chips class",
   ).toMatch(/^[ \t]*\.section-chips\.register-section-chips\s*\{/m);
+  const chipsRule = ruleBlock(
+    phoneChips ?? "",
+    ".section-chips.register-section-chips",
+  );
   expect(
-    ruleBlock(phoneChips ?? "", ".section-chips.register-section-chips"),
-    "the chips restore the surface-padding rhythm minus the focus room",
-  ).toContain(
-    "margin-block-end: calc(var(--surface-padding) - var(--focus-room))",
+    chipsRule,
+    "the chips keep the page's full-bleed inline geometry",
+  ).toContain("margin-inline: calc(-1 * var(--gutter))");
+  expect(chipsRule).toContain("padding-inline: var(--gutter)");
+  expect(
+    chipsRule,
+    "the chip boxes sit on the parent stack's own gap rhythm",
+  ).toContain("margin-block: calc(-1 * var(--focus-room))");
+
+  // No inside-card override may remain: every chip row lives above the card.
+  expect(screens, "no inside-card chips override remains").not.toContain(
+    '.ui-register:not([data-layout="board"]) .section-chips',
   );
 });
 

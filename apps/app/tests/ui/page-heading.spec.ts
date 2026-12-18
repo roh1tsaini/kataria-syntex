@@ -538,6 +538,10 @@ test("long phone titles truncate cleanly and Search hides the scroll backdrop", 
     await expect(control).toHaveCSS("opacity", "0");
   }
   await expect(circle).toHaveCSS("opacity", "0");
+  // The register's Filter / Sort circle hands over its slot the same way.
+  await expect(
+    page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+  ).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Exit search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
   await expect(backdrop).toHaveCSS("opacity", "1");

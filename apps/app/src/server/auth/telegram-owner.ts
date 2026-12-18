@@ -35,7 +35,7 @@ export async function handleTelegramPrivateUpdate(
   }
   if (command.name !== "setup" && command.name !== "recover") {
     await reply(
-      "Kataria Syntex owner access\n\n/setup MOBILE: Set up the original owner\n/recover: Replace a lost owner authenticator\n/status: Check the bot\n\nUse staff and role management commands in the configured private group. Owner recovery credentials are never shared there.",
+      "Threads owner access\n\n/setup MOBILE: Set up the original owner\n/recover: Replace a lost owner authenticator\n/status: Check the bot\n\nUse staff and role management commands in the configured private group. Owner recovery credentials are never shared there.",
     );
     return;
   }
@@ -65,7 +65,7 @@ export async function handleTelegramPrivateUpdate(
     );
     if (!grant) return;
     await reply(
-      `Kataria Syntex owner ${grant.recovery ? "recovery" : "setup"}\nCode: ${grant.code}\nExpires in 5 minutes. Open owner setup in the app and enter this code with your mobile number. Never give this code to staff or another Telegram administrator. Your existing authenticator remains usable until replacement is confirmed.`,
+      `Threads owner ${grant.recovery ? "recovery" : "setup"}\nCode: ${grant.code}\nExpires in 5 minutes. Open owner setup in the app and enter this code with your mobile number. Never give this code to staff or another Telegram administrator. Your existing authenticator remains usable until replacement is confirmed.`,
     );
   } catch (error) {
     if (error instanceof AuthFlowError)

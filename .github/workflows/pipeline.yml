@@ -754,12 +754,16 @@ jobs:
             exit 1
           fi
           echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
-          cat > apps/android/android/keystore.properties <<EOF
-          storeFile=$RUNNER_TEMP/keystore.p12
-          storePassword=$ANDROID_KEY_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
-          keyPassword=$ANDROID_KEY_PASSWORD
-          EOF
+          # printf '%s' writes each value verbatim as a plain argument. An
+          # unquoted heredoc puts its text through shell expansion, where $,
+          # backticks and backslashes are special, so the properties file would
+          # depend on expansion order instead of being written as data.
+          {
+            printf '%s\n' "storeFile=$RUNNER_TEMP/keystore.p12"
+            printf '%s\n' "storePassword=$ANDROID_KEY_PASSWORD"
+            printf '%s\n' "keyAlias=$ANDROID_KEY_ALIAS"
+            printf '%s\n' "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > apps/android/android/keystore.properties
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -820,21 +824,27 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
-          # APP_URL may carry a scheme (https://host): the manifest's
-          # android:host placeholder and BuildConfig.APP_HOST (the origin the
-          # installer plugin will accept) both need the bare FQDN, so
-          # normalize once here. A scheme-carrying APP_HOST made every APK
-          # download fail the plugin's host check, locking stale clients
-          # behind the 426 dialog forever.
+          # APP_URL may carry a scheme, a port or a path (https://host:8443/x):
+          # the manifest's android:host placeholder and BuildConfig.APP_HOST
+          # (the origin the installer plugin will accept) both need the bare
+          # FQDN, so strip all three here. build.gradle rejects any APP_HOST
+          # containing a colon, slash or whitespace, and a scheme-carrying
+          # APP_HOST made every APK download fail the plugin's host check,
+          # locking stale clients behind the 426 dialog forever.
           APP_HOST="${APP_URL#*://}"
-          APP_HOST="${APP_HOST%/}"
+          APP_HOST="${APP_HOST%%:*}"
+          APP_HOST="${APP_HOST%%/*}"
           ./gradlew assembleRelease -PAPP_HOST="$APP_HOST"
 
       - name: Verify the release APK is signed
         working-directory: apps/android/android
         run: |
           set -euo pipefail
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          # find -print -quit stops at the first match, so no pipe closes early
+          # on a producer and kills the step with SIGPIPE (exit 141) under
+          # pipefail. The empty check fails loudly when no APK was built.
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$APK" || { echo "::error::No release APK found under app/build/outputs/apk/release" >&2; exit 1; }
           # Without keystore.properties assembleRelease emits an unsigned APK
           # that installs nowhere. Fail here, before publish-releases can
           # advertise it, instead of shipping a file every phone rejects.

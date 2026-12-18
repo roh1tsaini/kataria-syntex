@@ -197,7 +197,7 @@ function PermissionBadge({
 
 function PermissionReasons({ entry }: { entry: PermissionEntry }) {
   return (
-    <ul className="perm-reasons" aria-label="Why Kataria Syntex asks">
+    <ul className="perm-reasons" aria-label="Why Threads asks">
       {entry.reasons.map((reason) => (
         <li key={reason}>
           <span className="perm-reasons-dot" aria-hidden />
@@ -421,7 +421,7 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
               </h1>
               <p className="perm-setup-summary">
                 {allowed
-                  ? "Kataria Syntex has everything it needs on this device."
+                  ? "Threads has everything it needs on this device."
                   : "Allow anything you skipped later in Settings, or when a feature needs it."}
               </p>
               <ul className="perm-summary" aria-label="Permissions">
@@ -583,8 +583,8 @@ export function PermissionsPane() {
       <p className="perm-later-note">
         <Info aria-hidden />
         <span>
-          <strong>Later when needed.</strong> Kataria Syntex asks right when you
-          use a feature that needs it, such as scanning a scale or installing an
+          <strong>Later when needed.</strong> Threads asks right when you use a
+          feature that needs it, such as scanning a scale or installing an
           update.
         </span>
       </p>

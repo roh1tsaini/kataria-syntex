@@ -1359,29 +1359,31 @@ export function AnalysisPage() {
               />
               <DateField label="To date" value={to} onChange={setTo} optional />
             </RegisterToolbar>
+            {/* The view tabs sit above the register card on every screen,
+                never inside the card itself. */}
+            <div
+              className="section-chips register-section-chips analysis-tabs"
+              role="group"
+              aria-label="Analysis views"
+            >
+              {ANALYSIS_TABS.map((id) => {
+                const meta = TAB_META[id];
+                const Icon = meta.icon;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="section-chip"
+                    aria-pressed={tab === id}
+                    onClick={() => selectTab(id)}
+                  >
+                    <Icon aria-hidden />
+                    <span>{meta.label}</span>
+                  </button>
+                );
+              })}
+            </div>
             <RegisterCard>
-              <div
-                className="section-chips register-section-chips analysis-tabs"
-                role="group"
-                aria-label="Analysis views"
-              >
-                {ANALYSIS_TABS.map((id) => {
-                  const meta = TAB_META[id];
-                  const Icon = meta.icon;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      className="section-chip"
-                      aria-pressed={tab === id}
-                      onClick={() => selectTab(id)}
-                    >
-                      <Icon aria-hidden />
-                      <span>{meta.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
               {tab === "packing_godown" && data && (
                 <p className="analysis-ledger">
                   <span>

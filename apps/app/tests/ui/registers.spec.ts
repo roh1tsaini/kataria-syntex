@@ -1134,12 +1134,12 @@ test("phone section chip strips keep balanced air above and below everywhere", a
   page,
 }) => {
   test.skip(!isPhoneViewport(page), "Phone chip strip spacing");
-  // Every phone screen that leads with a chip strip: the register cards on
-  // Orders, Analysis and Home, and the page-level strips on Job Work and
-  // Masters. Each strip must keep one surface padding of air above its first
-  // chip and below its last one, from the card border or the page header
-  // above to the first card below, and a focused chip's ring must never be
-  // clipped by the card or the scrolling row.
+  // Every phone screen that leads with a chip strip: Orders, Analysis, Home,
+  // Job Work and Masters. On all of them the strip sits above the register
+  // card, never inside .ui-register, and keeps balanced air above its first
+  // chip and below its last one, from the box above (the page header, the
+  // register toolbar or note) to the first card below; a focused chip's ring
+  // must never be clipped by an ancestor or the scrolling row.
   const screens = [
     { path: "/orders", name: "Orders", role: "group", label: "Order sections" },
     {
@@ -1182,50 +1182,32 @@ test("phone section chip strips keep balanced air above and below everywhere", a
         const firstRect = firstChip.getBoundingClientRect();
         const lastRect = lastChip.getBoundingClientRect();
 
-        // The box above the strip: inside a register card, the card's own
-        // content edge; on a page, the nearest preceding sibling box (the
-        // page header) or the page column's top edge.
-        const card = row.closest(".ui-register");
-        let above: number;
-        let inset: number | null = null;
-        if (card && card.getAttribute("data-layout") !== "board") {
-          const cardRect = card.getBoundingClientRect();
-          const cardStyle = getComputedStyle(card);
-          const contentTop =
-            cardRect.top +
-            parseFloat(cardStyle.borderTopWidth) +
-            parseFloat(cardStyle.paddingTop);
-          const contentLeft =
-            cardRect.left +
-            parseFloat(cardStyle.borderLeftWidth) +
-            parseFloat(cardStyle.paddingLeft);
-          above = firstRect.top - contentTop;
-          inset = firstRect.left - contentLeft;
-        } else {
-          let reference: number | null = null;
-          let node: Element | null = row;
-          while (node && reference === null) {
-            let sibling = node.previousElementSibling;
-            while (sibling) {
-              const rect = sibling.getBoundingClientRect();
-              if (rect.height > 0 && rect.width > 0) {
-                reference = rect.bottom;
-                break;
-              }
-              sibling = sibling.previousElementSibling;
+        // The strip sits above the register card on every screen, so the box
+        // above it is the nearest preceding sibling box (the page header, the
+        // register toolbar or note) or the page column's top edge.
+        let reference: number | null = null;
+        let node: Element | null = row;
+        while (node && reference === null) {
+          let sibling = node.previousElementSibling;
+          while (sibling) {
+            const rect = sibling.getBoundingClientRect();
+            if (rect.height > 0 && rect.width > 0) {
+              reference = rect.bottom;
+              break;
             }
-            node = node.parentElement;
+            sibling = sibling.previousElementSibling;
           }
-          const layout = row.closest(".page-layout");
-          if (reference === null && layout) {
-            reference = layout.getBoundingClientRect().top;
-          }
-          above = firstRect.top - (reference ?? firstRect.top);
+          node = node.parentElement;
         }
+        const layout = row.closest(".page-layout");
+        if (reference === null && layout) {
+          reference = layout.getBoundingClientRect().top;
+        }
+        const above = firstRect.top - (reference ?? firstRect.top);
 
         // The first box below the strip, walking up the same way.
         let below: number | null = null;
-        let node: Element | null = row;
+        node = row;
         while (node && below === null) {
           let sibling = node.nextElementSibling;
           while (sibling) {
@@ -1280,10 +1262,20 @@ test("phone section chip strips keep balanced air above and below everywhere", a
           left: rowRect.left + parseFloat(rowStyle.borderLeftWidth),
         });
 
-        return { above, below, inset, ring, clippers };
+        return {
+          insideCard: row.closest(".ui-register") !== null,
+          above,
+          below,
+          ring,
+          clippers,
+        };
       });
     expect(measured, `${name}: the strip measures`).not.toBeNull();
     if (!measured) continue;
+    expect(
+      measured.insideCard,
+      `${name}: the strip sits above the card, not inside .ui-register`,
+    ).toBe(false);
     expect(
       measured.above,
       `${name}: air above the first chip`,
@@ -1297,12 +1289,6 @@ test("phone section chip strips keep balanced air above and below everywhere", a
       Math.abs(measured.above - (measured.below as number)),
       `${name}: the air above and below is balanced`,
     ).toBeLessThanOrEqual(2);
-    if (measured.inset !== null) {
-      expect(
-        measured.inset,
-        `${name}: the first chip lines up with the card content, off the border`,
-      ).toBeGreaterThanOrEqual(10);
-    }
     for (const clipper of measured.clippers) {
       expect(
         measured.ring.top,

@@ -11,10 +11,11 @@ import {
 
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
+import { ThreadsWordmark } from "@/ui/components/brand";
 import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
 import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
-import { dragStyle } from "@/ui/components/title-bar";
+import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { SidebarIcon } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
@@ -124,36 +125,50 @@ export function ShellBootSkeleton() {
            * phone DOM holds no desktop bars. */}
           {!phone && (
             <div className="shell-sidebar-panel">
-              <div className="shell-brand-row" style={dragStyle}>
-                <div className="shell-company-control">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    shape="control"
-                    title={`Company: ${COMPANY_DETAILS.name}`}
-                    aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                    className="company-switcher company-switcher-sidebar"
-                    disabled
+              {/* Mirrors the loaded shell's top block exactly: the wordmark
+               * row, the company row beneath it and the one toggle, so the
+               * handoff never shifts Search or the navigation rows. */}
+              <div className="shell-sidebar-top">
+                <div className="shell-brand-row" style={dragStyle}>
+                  <div
+                    className="shell-brand-wordmark"
+                    aria-hidden={!sidebarOpen || undefined}
                   >
-                    <span className="company-switcher-mark" aria-hidden>
-                      <Building2 />
-                    </span>
-                    <span className="company-switcher-text">
-                      <span className="company-switcher-label">
-                        {COMPANY_DETAILS.name}
+                    <ThreadsWordmark collapsed={!sidebarOpen} />
+                  </div>
+                </div>
+                <div className="shell-company-row">
+                  <div className="shell-company-control" style={noDragStyle}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      shape="control"
+                      title={`Company: ${COMPANY_DETAILS.name}`}
+                      aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                      className="company-switcher company-switcher-sidebar"
+                      disabled
+                    >
+                      <span className="company-switcher-mark" aria-hidden>
+                        <Building2 />
                       </span>
-                    </span>
-                    <ChevronDown
-                      className="company-switcher-chevron"
-                      aria-hidden
-                    />
-                  </Button>
+                      <span className="company-switcher-text">
+                        <span className="company-switcher-label">
+                          {COMPANY_DETAILS.name}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className="company-switcher-chevron"
+                        aria-hidden
+                      />
+                    </Button>
+                  </div>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon"
                   shape="control"
                   className="shell-sidebar-toggle"
+                  style={noDragStyle}
                   aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
                   title={
                     sidebarOpen

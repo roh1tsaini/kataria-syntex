@@ -200,15 +200,59 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     expect(after.width).toBeCloseTo(circle.height, 0);
     expect(after.height).toBeCloseTo(before.height, 0);
     // Phone has no register search in its toolbar and no List/Board switch:
-    // the compact Filter or Sort button takes the heading's own line, and the
-    // register's sections ride one chip row at the top of the card.
+    // the Filter / Sort control floats as the circle beside the bottom-left
+    // Search circle, and the register's sections ride one chip row above the
+    // card.
     await expect(page.locator(".register-search")).toHaveCount(0);
     await expect(page.locator(".register-view-control")).toHaveCount(0);
-    await expect(
-      page.locator(".register-heading > .register-filter-button"),
-    ).toHaveCount(1);
+    await expect(page.locator(".register-filter-button")).toHaveCount(0);
+    const filterCircle = page.locator(
+      ".mobile-filter-action-host .mobile-filter-circle",
+    );
+    await expect(filterCircle).toHaveCount(1);
+    await expect(filterCircle).toBeVisible();
+    await expect(filterCircle).toHaveAttribute("aria-label", "Filter and sort");
+    // One bottom line for the whole cluster: the Filter / Sort circle sits one
+    // circle width plus the shared gap right of the Search circle on the same
+    // baseline, and neither left circle overlaps the floating action.
+    const filterBox = await filterCircle.boundingBox();
+    const actionBox = await create.boundingBox();
+    if (!filterBox || !actionBox)
+      throw new Error("Expected the bottom floating controls to be visible");
+    expect(filterBox.height).toBeCloseTo(circle.height, 0);
+    expect(
+      Math.abs(filterBox.y + filterBox.height - (circle.y + circle.height)),
+    ).toBeLessThanOrEqual(1);
+    const clusterGap = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden";
+      probe.style.width = "var(--space-2-5)";
+      document.body.append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+    });
+    expect(
+      Math.abs(filterBox.x - (circle.x + circle.width) - clusterGap),
+    ).toBeLessThanOrEqual(1);
+    expect(circle.x + circle.width).toBeLessThanOrEqual(filterBox.x);
+    expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(actionBox.x);
     const sectionChips = page.locator(".register-section-chips");
     await expect(sectionChips).toBeVisible();
+    // The strip sits above the register card at page level, never inside it.
+    expect(
+      await sectionChips.evaluate(
+        (element) => element.closest(".ui-register") === null,
+      ),
+    ).toBe(true);
+    const stripBox = await sectionChips.boundingBox();
+    const cardBox = await page
+      .locator(".ui-register:visible")
+      .first()
+      .boundingBox();
+    if (!stripBox || !cardBox)
+      throw new Error("Expected the chip strip and the register card");
+    expect(stripBox.y + stripBox.height).toBeLessThanOrEqual(cardBox.y + 1);
     const chips = sectionChips.locator(".section-chip");
     expect(await chips.count()).toBeGreaterThan(1);
     await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
@@ -228,8 +272,8 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       name: "Filter and sort",
       exact: true,
     });
-    // The view switch lives on the page now, so the sheet holds sort and the
-    // filter fields only.
+    // Phone's view control is the section chip row above the card, so the
+    // sheet holds sort and the filter fields only.
     await expect(
       filterSheet.getByRole("group", { name: "List or board", exact: true }),
     ).toHaveCount(0);
@@ -631,7 +675,8 @@ test("sort pickers open as in-context lists that keep the register and draft vis
     includeHidden: true,
   });
   if (!phone) await search.fill("sort-draft-query");
-  // On phone the sort list sits inside the Filter and sort sheet.
+  // On phone the floating Filter / Sort circle beside the Search circle opens
+  // the sheet whose sort list sits inside it.
   if (phone)
     await page
       .getByRole("button", { name: "Filter and sort", exact: true })

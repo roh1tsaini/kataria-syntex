@@ -33,8 +33,9 @@ async function chromeBoxes(page: Page): Promise<ChromeBoxes> {
       return { header: null, heading: null, toolbar: null, register: null };
     return {
       header: box(main.querySelectorAll(".page-header")),
-      // Phone puts the compact Filter or Sort button on this heading line, so
-      // the row it owns must hold its box across the swap.
+      // Phone floats its Filter / Sort control as the circle beside the
+      // Search circle, so the heading line carries no control; the row still
+      // must hold its box across the swap.
       heading: box(main.querySelectorAll(".register-heading")),
       toolbar: box(
         main.querySelectorAll(
@@ -185,7 +186,8 @@ for (const { path, request, label, summary, boardColumns } of [
         );
         // The toolbar never unmounts, the empty register included, so the
         // swap fills in its count pill without moving a control. Phone
-        // registers keep their controls on the heading line instead.
+        // registers float their Filter / Sort control as the circle beside
+        // the Search circle instead.
         if ((page.viewportSize()?.width ?? 0) >= 768) {
           expectStableBox(
             "the toolbar",
@@ -277,7 +279,12 @@ test("the phone primary action holds its place while a register loads", async ({
   const action = page.locator(
     ".mobile-primary-action-host .page-primary-action",
   );
+  const filterCircle = page.locator(
+    ".mobile-filter-action-host .mobile-filter-circle",
+  );
   let loadingBox: Awaited<ReturnType<typeof action.boundingBox>> = null;
+  let loadingFilterBox: Awaited<ReturnType<typeof filterCircle.boundingBox>> =
+    null;
   try {
     await page.goto("/orders");
     const register = page.locator(".ui-register").filter({
@@ -294,12 +301,18 @@ test("the phone primary action holds its place while a register loads", async ({
     // is the cue that the node a box is read from has settled.
     await expect(action).toBeEnabled();
     await expect(action).toBeVisible();
+    // The register's Filter / Sort circle is already in its floating slot too:
+    // the loading frame wears the loaded circle's own shape, disabled until
+    // the rows land, so the handoff never pops a control in late.
+    await expect(filterCircle).toHaveCount(1);
+    await expect(filterCircle).toBeDisabled();
     // A scope settle can still detach the node between two reads, so the box
     // is polled until one read comes back from a node still attached.
     await expect
       .poll(async () => {
         loadingBox = await action.boundingBox();
-        return loadingBox !== null;
+        loadingFilterBox = await filterCircle.boundingBox();
+        return loadingBox !== null && loadingFilterBox !== null;
       }, "the action paints while the skeleton stands")
       .toBe(true);
     // The skeleton must still stand over the box just captured.
@@ -313,12 +326,23 @@ test("the phone primary action holds its place while a register loads", async ({
     loadedBox,
     "the action stays mounted once the rows land",
   ).not.toBeNull();
-  if (!loadingBox || !loadedBox) return;
+  await expect(filterCircle).toBeEnabled();
+  const loadedFilterBox = await filterCircle.boundingBox();
+  expect(
+    loadedFilterBox,
+    "the Filter / Sort circle stays mounted once the rows land",
+  ).not.toBeNull();
+  if (!loadingBox || !loadedBox || !loadingFilterBox || !loadedFilterBox)
+    return;
   // The capsule settles in the same box, so nothing jumps as the rows arrive.
   for (const key of ["x", "y", "width", "height"] as const) {
     expect(
       Math.abs(loadedBox[key] - loadingBox[key]),
       `the action keeps its ${key} across the loading swap`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(loadedFilterBox[key] - loadingFilterBox[key]),
+      `the Filter / Sort circle keeps its ${key} across the loading swap`,
     ).toBeLessThanOrEqual(1);
   }
 });

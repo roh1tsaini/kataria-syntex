@@ -37,7 +37,7 @@ function pendingSetup(expiresAt = new Date(Date.now() + 60_000).toISOString()) {
   return {
     requestId: setupId,
     secret: setupKey,
-    uri: `otpauth://totp/Kataria%20Syntex:Super%20Admin?secret=${setupKey}&issuer=Kataria%20Syntex`,
+    uri: `otpauth://totp/Threads:Super%20Admin?secret=${setupKey}&issuer=Threads`,
     expiresAt,
     ticket: "private-enrollment-ticket",
   };

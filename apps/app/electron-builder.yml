@@ -1,8 +1,8 @@
 appId: com.katariasyntex.bizapp
-productName: Kataria Syntex Biz App
+productName: Threads
 # Derived binaries must be path-safe: the scoped package name
 # (@kataria-syntex/biz-app) breaks the AppImage target.
-executableName: kataria-syntex-biz-app
+executableName: threads
 copyright: Kataria Syntex
 
 directories:
@@ -48,7 +48,7 @@ win:
   # the two files distinct (the updater picks by process.arch in the name).
   # KC_RELEASE_VERSION is the two-part release version set by
   # scripts/package-electron.ts; ${version} would carry the internal `.0`.
-  artifactName: Kataria-Syntex-Biz-App-Setup-${env.KC_RELEASE_VERSION}-${arch}.${ext}
+  artifactName: Threads-Setup-${env.KC_RELEASE_VERSION}-${arch}.${ext}
   icon: resources/icon.png
 
 # One-click (per-user, silent): the updated installer runs without any UI, so
@@ -65,7 +65,7 @@ mac:
     - target: dmg
       arch: [arm64]
   # Same dash-named pattern as win/linux: one naming scheme everywhere.
-  artifactName: Kataria-Syntex-Biz-App-${env.KC_RELEASE_VERSION}-${arch}.${ext}
+  artifactName: Threads-${env.KC_RELEASE_VERSION}-${arch}.${ext}
   category: public.app-category.business
   icon: resources/icon.png
   # QR-code scan/approve uses the camera, and macOS blocks capture without a
@@ -79,6 +79,6 @@ linux:
   # (getArtifactArchName), so CI globs and publish discovery match that.
   target:
     - target: AppImage
-  artifactName: Kataria-Syntex-Biz-App-${env.KC_RELEASE_VERSION}-${arch}.${ext}
+  artifactName: Threads-${env.KC_RELEASE_VERSION}-${arch}.${ext}
   category: Office
   icon: resources/icon.png

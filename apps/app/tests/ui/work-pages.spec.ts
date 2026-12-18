@@ -108,8 +108,10 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
       page.getByRole("button", { name: "Open navigation" }),
     ).toHaveCount(0);
     // The form's own save bar owns the bottom edge, so the search circle steps
-    // out instead of painting over Cancel and Save.
+    // out instead of painting over Cancel and Save. The register behind the
+    // form gives up its Filter / Sort circle entirely.
     await expect(page.locator(".mobile-search-circle")).toBeHidden();
+    await expect(page.locator(".mobile-filter-circle")).toHaveCount(0);
   }
   expect(
     await page.evaluate(
@@ -127,12 +129,16 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
   if (isMobile) {
     // Search comes back as the shell's bottom-left circle; the register's own
     // inline field only exists on wide layouts. It returns as soon as the
-    // form's save bar leaves the screen.
+    // form's save bar leaves the screen, and the register's Filter / Sort
+    // circle returns beside it.
     await expect(page.locator(".mobile-search-circle")).toBeVisible();
     await expect(page.locator(".mobile-search-circle")).toHaveAttribute(
       "aria-label",
       "Search",
     );
+    await expect(
+      page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+    ).toBeVisible();
   } else {
     await expect(
       page.getByRole("searchbox", { name: "Search orders" }),
@@ -828,8 +834,8 @@ test("phone bottom controls follow the page in keyboard order", async ({
   await expect(registerRows(page).first()).toBeVisible();
 
   // The page column's own last stop, wherever the register scrolls to: the
-  // walk starts there so the two floating controls that follow are read as the
-  // next stops instead of being assumed.
+  // walk starts there so the three floating controls that follow are read as
+  // the next stops instead of being assumed.
   const lastPageStop = await page.evaluate(() => {
     const focusable = [
       ...document.querySelectorAll<HTMLElement>(
@@ -859,12 +865,17 @@ test("phone bottom controls follow the page in keyboard order", async ({
     "the walk starts inside the page column",
   ).toBe(true);
 
-  // Section 2.0: both hosts are siblings that follow the page column, so Tab
-  // reaches the bottom Search circle and then the floating action at the
-  // corner, matching the top-to-bottom layout of the screen.
+  // Section 2.0: the three hosts are siblings that follow the page column, so
+  // Tab reaches the bottom Search circle, then the register's Filter / Sort
+  // circle, then the floating action at the corner, matching the top-to-bottom
+  // layout of the screen.
   await page.keyboard.press("Tab");
   await expect(
     page.locator(".mobile-search-host .mobile-search-circle"),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.locator(".mobile-filter-action-host .mobile-filter-circle"),
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(

@@ -46,7 +46,7 @@ authStaffRoute.post("/staff", async (c) => {
   queueNotice(
     c,
     c.env,
-    "Kataria Syntex: Super Admin created a staff account. Review Staff in the app if this was unexpected.",
+    "Threads: Super Admin created a staff account. Review Staff in the app if this was unexpected.",
   );
   return c.json(result, 201);
 });
@@ -57,7 +57,7 @@ authStaffRoute.patch("/staff/:id", async (c) => {
   queueNotice(
     c,
     c.env,
-    "Kataria Syntex: Super Admin changed staff access. New permissions take effect immediately. Review Staff in the app if this was unexpected.",
+    "Threads: Super Admin changed staff access. New permissions take effect immediately. Review Staff in the app if this was unexpected.",
   );
   return c.json(result);
 });
@@ -80,7 +80,7 @@ authStaffRoute.delete("/staff/:id/devices/:deviceId", async (c) => {
   queueNotice(
     c,
     c.env,
-    "Kataria Syntex: Super Admin revoked a signed-in device. Earlier pending approvals for that account are invalid.",
+    "Threads: Super Admin revoked a signed-in device. Earlier pending approvals for that account are invalid.",
   );
   return c.json(result);
 });

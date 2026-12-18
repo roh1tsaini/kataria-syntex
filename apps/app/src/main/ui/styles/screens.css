@@ -2343,24 +2343,17 @@ button.receipt-title {
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
   }
-  /* Inside a register card the strip stays within the card: the first chip
-     lines up with the card content below it, one surface padding in from the
-     card edge, and the row keeps that same air above and below its chips, so
-     a focused chip's ring is never clipped by the card. A board draws no card
-     box, so its column tabs keep the page-level full-bleed geometry. */
-  .ui-register:not([data-layout="board"]) .section-chips {
-    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
-    margin-block-end: calc(var(--surface-padding) - var(--focus-room));
-    margin-inline: 0;
-    padding-inline: var(--surface-padding);
-    scroll-padding-inline: var(--surface-padding);
-  }
-  /* The phone register's section chips sit at the top of the card, so they
-     keep the surface padding above the first chip and below the last one:
-     the row's own focus-room padding plus these margins restore it. */
+  /* Every section chip row now sits ABOVE the register card at page level,
+     like the Job work and Masters strips, never inside `.ui-register`: the
+     row keeps the page's full-bleed inline geometry, and its chip boxes sit
+     on the parent stack's own gap rhythm, so the focus-room padding neither
+     adds visible air nor gets overlapped by the card below. The second class
+     lifts this rule above the bare row at any stylesheet order. */
   .section-chips.register-section-chips {
-    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
-    margin-block-end: calc(var(--surface-padding) - var(--focus-room));
+    margin-block: calc(-1 * var(--focus-room));
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    scroll-padding-inline: var(--gutter);
   }
   .section-chips::-webkit-scrollbar {
     display: none;
@@ -2374,20 +2367,6 @@ button.receipt-title {
   }
   .register-toolbar {
     flex: 1 1 auto;
-  }
-  /* Phone search left the toolbar for the shell's bottom bar, so the heading
-   * line carries the compact Filter or Sort button at its end when the
-   * register has no view switch. The button keeps the heading's own rhythm and
-   * wraps whole below the title only when enlarged text leaves no room beside
-   * it. */
-  .register-heading > .register-filter-button {
-    margin-inline-start: auto;
-  }
-  /* The Filter or Sort button keeps its own width on the heading line down to
-   * 320px. */
-  .register-toolbar > .register-filter-button {
-    flex: 0 0 auto;
-    padding-inline: var(--space-3);
   }
   .register-filter-footer {
     flex-wrap: wrap;
@@ -2486,6 +2465,19 @@ button.receipt-title {
     padding-block: 0;
     padding-inline: var(--space-grid);
     border-radius: var(--radius-full);
+  }
+  /* A register's Filter / Sort circle takes the slot right beside the Search
+     circle, so the capsule's widest state stops short of BOTH left circles
+     plus their shared gap. The shell states the circle's presence as
+     `data-filter-action` on the root (`PhoneFilterActionSync` watches the
+     host's child list); screens with no register, Home included, never mount
+     a circle and keep the one-circle formula above. */
+  .app-shell-root[data-filter-action="true"] .page-primary-action {
+    --fab-max-w: calc(
+      100vw - max(var(--gutter), var(--safe-area-inset-left)) -
+        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
+        2 - var(--space-2-5) - var(--space-inline)
+    );
   }
   .page-primary-action[data-fab-measured="true"] {
     width: min(

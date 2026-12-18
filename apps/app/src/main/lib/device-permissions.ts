@@ -37,14 +37,14 @@ const permissionDetails = {
   install_packages: {
     title: "Install app updates",
     stepHeading: "Allow app updates",
-    summary: "Install Kataria Syntex updates directly on this device.",
+    summary: "Install Threads updates directly on this device.",
     reasons: [
-      "Download and install new Kataria Syntex releases without leaving the app.",
+      "Download and install new Threads releases without leaving the app.",
       "Prevent delays when a required app update arrives.",
     ],
     allowLabel: "Open update settings",
     settingsHint:
-      "Turn on “Allow from this source” for Kataria Syntex, then come back to continue.",
+      "Turn on “Allow from this source” for Threads, then come back to continue.",
     requiredForSetup: true,
     kind: "system-settings",
   },

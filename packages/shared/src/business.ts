@@ -24,6 +24,18 @@ export const COMPANY_DETAILS: FirmDetails = {
   email: "katariasyntex@gmail.com",
 };
 
+/**
+ * The app's own brand, distinct from the firm above: the lowercase Comfortaa
+ * wordmark the shells paint (`threads.` open, `t.` on the collapsed rail).
+ * A plain constant with no schema, so the shared package stays side-effect
+ * free and every shell reads one spelling.
+ */
+export const APP_BRAND = {
+  name: "Threads",
+  wordmark: "threads.",
+  compactMark: "t.",
+} as const;
+
 export type Company = {
   id: string;
   name: string;

@@ -1,5 +1,5 @@
 /**
- * Electron main process: kataria syntex biz app desktop shell.
+ * Electron main process: Threads desktop shell.
  *
  * Security posture (Electron best practices):
  * - contextIsolation always on, nodeIntegration off, sandboxed preload

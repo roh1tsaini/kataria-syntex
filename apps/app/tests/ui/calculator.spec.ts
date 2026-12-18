@@ -1218,7 +1218,7 @@ test("phone: the drawer keeps its own colors over the Calculator page", async ({
   ).toHaveCount(0);
 });
 
-test("phone: the floating action and the Search circle step out while the page is up", async ({
+test("phone: the floating action and the bottom-left circles step out while the page is up", async ({
   page,
   isMobile,
 }) => {
@@ -1226,10 +1226,14 @@ test("phone: the floating action and the Search circle step out while the page i
   await page.goto("/orders");
   const actionHost = page.locator(".mobile-primary-action-host");
   const searchHost = page.locator(".mobile-search-host");
+  const filterHost = page.locator(".mobile-filter-action-host");
   const action = page.locator(".page-primary-action");
   const search = page.locator(".mobile-search-circle");
+  const filter = page.locator(
+    ".mobile-filter-action-host .mobile-filter-circle",
+  );
   await expect(actionHost).toContainText("New order");
-  for (const control of [action, search]) {
+  for (const control of [action, search, filter]) {
     await expect(control).toHaveCSS("opacity", "1");
     await expect(control).toHaveCSS("pointer-events", "auto");
   }
@@ -1241,9 +1245,13 @@ test("phone: the floating action and the Search circle step out while the page i
     searchHost,
     "the resting Search host is reachable",
   ).not.toHaveAttribute("inert");
+  await expect(
+    filterHost,
+    "the resting Filter / Sort host is reachable",
+  ).not.toHaveAttribute("inert");
 
   await openCalculator(page, true);
-  for (const host of [actionHost, searchHost]) {
+  for (const host of [actionHost, searchHost, filterHost]) {
     await expect(
       host,
       "the page takes the corner controls out of reach",
@@ -1253,6 +1261,7 @@ test("phone: the floating action and the Search circle step out while the page i
   for (const [control, name] of [
     [action, "the floating action"],
     [search, "the Search circle"],
+    [filter, "the Filter / Sort circle"],
   ] as const) {
     await expect(control, `${name} fades out in place`).toHaveCSS(
       "opacity",
@@ -1266,13 +1275,13 @@ test("phone: the floating action and the Search circle step out while the page i
 
   await phoneCircle(page).click();
   await expect(calculatorPage(page)).toHaveCount(0);
-  for (const host of [actionHost, searchHost]) {
+  for (const host of [actionHost, searchHost, filterHost]) {
     await expect(host, "the hosts hand the corner back").not.toHaveAttribute(
       "inert",
     );
     await expect(host).not.toHaveAttribute("aria-hidden", "true");
   }
-  for (const control of [action, search]) {
+  for (const control of [action, search, filter]) {
     await expect(control).toHaveCSS("opacity", "1");
     await expect(control).toHaveCSS("pointer-events", "auto");
   }

@@ -45,7 +45,7 @@ export function burstAlertText(deviceId: string): string {
   const reference =
     deviceId.replace(/[^A-Za-z0-9]/g, "").slice(0, 8) || "unknown";
   return [
-    "Kataria Syntex traffic shield",
+    "Threads traffic shield",
     `Device: ${reference}`,
     `Limit: ${DEVICE_BURST_LIMIT} signed-in requests per minute`,
     `Alert grouping: one per device per ${DEVICE_BURST_ALERT_WINDOW_MS / 60_000} minutes`,

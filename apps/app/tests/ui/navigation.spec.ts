@@ -853,13 +853,18 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   const closeGlass = await circleGlass(close);
   expect(closeGlass.backdropFilter).toBe("none");
   expect(await paintsOpaqueFill(close)).toBe(true);
-  // The Close pairs with the company pill beside it: one opaque fill, one
-  // hairline.
+  // The Close circle, footer Settings circle and company pill share one opaque
+  // fill and one hairline.
   const pillGlass = await circleGlass(
     drawer.locator(".company-switcher-drawer"),
   );
+  const settingsGlass = await circleGlass(
+    drawer.locator(".mobile-drawer-settings"),
+  );
   expect(closeGlass.backgroundColor).toBe(pillGlass.backgroundColor);
   expect(closeGlass.borderTopColor).toBe(pillGlass.borderTopColor);
+  expect(settingsGlass.backgroundColor).toBe(pillGlass.backgroundColor);
+  expect(settingsGlass.borderTopColor).toBe(pillGlass.borderTopColor);
   expect(
     await paintsOpaqueFill(drawer.locator(".shell-drawer-header")),
     "the settled drawer's own opaque header is what sits behind the corner",
@@ -1360,8 +1365,8 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   // Settings footer scroll with it, never with the list inside it, so Settings
   // reaches the viewport instead of being pinned. The drawer's header sits on
   // the popup above that body, so no row ever slides behind the Close circle or
-  // the company pill, and Calculator is not in the drawer at all: it left for
-  // the phone header's own top-right circle.
+  // wordmark. The company pill scrolls with the footer, and Calculator is not
+  // in the drawer at all: it left for the phone header's own top-right circle.
   const body = drawer.locator(".shell-drawer-scroll");
   const footer = drawer.locator(".shell-sidebar-footer");
   const settingsLink = footer.getByRole("link", {
@@ -1384,13 +1389,13 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
 
   // The header holds the drawer's top edge on the popup, scrolled all the way
   // down to Settings, and the body below it is what moves, so the Close circle
-  // and the company pill never sit over a row.
+  // and wordmark never sit over a row. The company pill is in the footer.
   const header = drawer.locator(".shell-drawer-header");
   const close = header.getByRole("button", {
     name: "Close navigation",
     exact: true,
   });
-  const company = header.getByRole("combobox", { name: /^Company: / });
+  const company = footer.getByRole("combobox", { name: /^Company: / });
   await expect(close).toBeInViewport();
   await expect(company).toBeInViewport();
   const geometry = await header.evaluate((element) => {
@@ -1425,8 +1430,10 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   // scroll into view lands against the plain clip.
   expect(geometry.bodyScrollPaddingTop).toBe("auto");
 
-  // Scrolling back up to the list's first row lands at the very top of the
-  // body again: the grouped navigation starts the body's own scroll range.
+  // The wordmark sits pinned in the drawer header beside the Close circle, and
+  // scrolling back up lands on the grouped navigation at the top of the body.
+  const brand = header.locator(".shell-drawer-brand");
+  await expect(brand).toHaveCount(1);
   const top = drawer.locator(".shell-navigation");
   await expect(top).toHaveCount(1);
   await top.evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -1603,6 +1610,26 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(
     brandBox.y + brandBox.height,
   );
+  // The open sidebar wears the full lowercase wordmark on the brand row's
+  // start edge, clear of the toggle parked at the row's right end.
+  const wordmarkOpen = sidebar.getByRole("img", {
+    name: "threads.",
+    exact: true,
+  });
+  await expect(wordmarkOpen).toBeVisible();
+  // The brand wordmark is the one weight above 600 in the app (design.md
+  // Section 2.2): bold 700 everywhere it paints.
+  await expect(wordmarkOpen).toHaveCSS("font-weight", "700");
+  const wordmarkOpenBox = await wordmarkOpen.boundingBox();
+  if (!wordmarkOpenBox) throw new Error("Missing wordmark geometry");
+  expect(
+    Math.abs(wordmarkOpenBox.x - (brandBox.x + 12)),
+    "the wordmark starts on the brand row's own padding edge",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    wordmarkOpenBox.x + wordmarkOpenBox.width,
+    "the wordmark clears the parked toggle",
+  ).toBeLessThanOrEqual(closeBox.x);
   await close.click();
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(sidebar).toBeVisible();
@@ -1624,12 +1651,28 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(collapsedLink).toBeVisible();
   const openBox = await open.boundingBox();
   if (!openBox) throw new Error("Missing open control geometry");
-  expect(openBox.x).toBeLessThan(40);
+  // The same toggle stays on the top brand row, never dropping into the
+  // company slot below it.
+  expect(openBox.y).toBeGreaterThanOrEqual(brandBox.y);
+  expect(openBox.y + openBox.height).toBeLessThanOrEqual(
+    brandBox.y + brandBox.height,
+  );
   expect(
-    Math.abs(
-      openBox.y + openBox.height / 2 - (closeBox.y + closeBox.height / 2),
-    ),
+    Math.abs(openBox.x + openBox.width - (brandBox.x + 60 - 12)),
+    "the closed toggle stays on the rail's 12px end edge",
   ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(openBox.x + openBox.width / 2 - (brandBox.x + 30)),
+    "the closed toggle is centered in the 60px rail",
+  ).toBeLessThanOrEqual(1);
+  // The closed rail paints no wordmark at all: the brand hides completely and
+  // leaves the accessibility tree, so a reader never announces a hidden mark.
+  const wordmarkClosed = sidebar.locator(".shell-brand-wordmark");
+  await expect(wordmarkClosed).toBeHidden();
+  await expect(wordmarkClosed).toHaveCSS("visibility", "hidden");
+  await expect(
+    sidebar.getByRole("img", { name: "t.", exact: true }),
+  ).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("ks-sidebar.v1"))).toBe(
     "closed",
   );
@@ -2337,13 +2380,22 @@ for (const viewport of [
       expect(Math.abs(pill.right - row.right)).toBeLessThanOrEqual(1);
       expect(pill.height).toBeGreaterThanOrEqual(FLOATING_CONTROL);
 
-      // The pill is a full-round capsule parallel to the Close circle: the
-      // same height and vertical baseline, the same opaque fill and hairline,
-      // and a curvature at least as round as the circle beside it.
+      // The pill's own peer on the bottom line is the footer's Settings
+      // circle, not the header's Close circle, so every parallelism check
+      // below reads the Settings circle's box.
+      const settings = drawer
+        .locator(".shell-sidebar-footer")
+        .getByRole("link", { name: "Settings", exact: true });
+      const settingsCircleBox = await floatBox(settings);
+
+      // The pill is a full-round capsule parallel to the Settings circle in
+      // the footer: the same height and vertical baseline, the same opaque
+      // fill and hairline, and a curvature at least as round as the circle
+      // beside it.
       const pillSurface = await circleGlass(
         drawer.locator(".company-switcher-drawer"),
       );
-      const closeSurface = await circleGlass(close);
+      const settingsSurface = await circleGlass(settings);
       const curvature = await drawer.evaluate((element) => {
         const radius = (selector: string) => {
           const node = element.querySelector<HTMLElement>(selector);
@@ -2353,15 +2405,19 @@ for (const viewport of [
         };
         return {
           pill: radius(".company-switcher-drawer"),
-          close: radius(".shell-drawer-close"),
+          settings: radius(".mobile-drawer-settings"),
         };
       });
       expect(curvature.pill).toBeGreaterThanOrEqual(pill.height / 2);
-      expect(curvature.close).toBeGreaterThanOrEqual(opened.height / 2);
-      expect(Math.abs(pill.height - opened.height)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(pill.y - opened.y)).toBeLessThanOrEqual(0.5);
-      expect(pillSurface.backgroundColor).toBe(closeSurface.backgroundColor);
-      expect(pillSurface.borderTopColor).toBe(closeSurface.borderTopColor);
+      expect(curvature.settings).toBeGreaterThanOrEqual(
+        settingsCircleBox.height / 2,
+      );
+      expect(
+        Math.abs(pill.height - settingsCircleBox.height),
+      ).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(pill.y - settingsCircleBox.y)).toBeLessThanOrEqual(0.5);
+      expect(pillSurface.backgroundColor).toBe(settingsSurface.backgroundColor);
+      expect(pillSurface.borderTopColor).toBe(settingsSurface.borderTopColor);
 
       // One vertical rail: the Close circle starts on the nav rows' own start
       // edge, and the Close glyph, every nav icon and every section label share
@@ -2391,6 +2447,20 @@ for (const viewport of [
         ).toBeLessThanOrEqual(1);
       }
 
+      // The drawer opens on the full lowercase wordmark beside the Close
+      // circle in the header: it starts clear of the circle's own box, not on
+      // the Close circle's x rail.
+      const wordmark = drawer.getByRole("img", {
+        name: "threads.",
+        exact: true,
+      });
+      await expect(wordmark).toBeVisible();
+      const wordmarkBox = await floatBox(wordmark);
+      expect(
+        wordmarkBox.x,
+        "the drawer wordmark sits beside the Close circle, not on its rail",
+      ).toBeGreaterThanOrEqual(opened.x + opened.width);
+
       // The peeking page dims flatly while the drawer is open: no blur.
       expect(
         await page
@@ -2401,9 +2471,6 @@ for (const viewport of [
       ).toBe("none");
 
       // Every row and Settings stay reachable at this viewport's height.
-      const settings = drawer
-        .locator(".shell-sidebar-footer")
-        .getByRole("link", { name: "Settings", exact: true });
       await settings.scrollIntoViewIfNeeded();
       await expect(settings).toBeInViewport();
 

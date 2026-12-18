@@ -813,14 +813,15 @@ function AnalysisSkeleton() {
           placeholder="Search worker, lot, order or shade"
           sortLabel="Pending: high to low"
         />
+        {/* The loaded register's own tab chips, disabled: the worker balance
+         * tab is the one the route opens on. They sit above the card, where
+         * the loaded screen renders them. */}
+        <div className="section-chips register-section-chips">
+          <span className="section-chip">Job Worker Balance</span>
+          <span className="section-chip">Order Flow Trace</span>
+          <span className="section-chip">Packing & Godown Match</span>
+        </div>
         <RegisterCard>
-          {/* The loaded register's own tab chips, disabled: the worker balance
-           * tab is the one the route opens on. */}
-          <div className="section-chips register-section-chips">
-            <span className="section-chip">Job Worker Balance</span>
-            <span className="section-chip">Order Flow Trace</span>
-            <span className="section-chip">Packing & Godown Match</span>
-          </div>
           <RegisterRowsSkeleton
             kind="packing"
             rows={4}

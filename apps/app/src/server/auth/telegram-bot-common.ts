@@ -158,7 +158,7 @@ export const BOT_MAIN_KEYBOARD: TelegramInlineButton[][] = [
 
 export function botHelpText(primaryOwner: boolean): string {
   return [
-    "Kataria Syntex management",
+    "Threads management",
     "",
     "Staff: /staff, /add_staff, /edit_staff, /assign_role",
     "Access: /disable_staff, /enable_staff, /reset_staff, /devices, /revoke_device",

@@ -900,12 +900,18 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
       await expect(open).toBeVisible();
       const brandBox = await page.locator(".shell-brand-row").boundingBox();
       const openBox = await open.boundingBox();
-      if (!brandBox || !openBox) throw new Error("Missing rail geometry");
-      expect(openBox.x).toBeLessThan(40);
+      const railBox = await sidebar.boundingBox();
+      if (!brandBox || !openBox || !railBox)
+        throw new Error("Missing rail geometry");
+      // The collapsed toggle stays at the top brand row, parked on the rail's
+      // 12px end padding and centered in the 60px rail; the wordmark hides.
       expect(openBox.y).toBeGreaterThanOrEqual(brandBox.y);
       expect(openBox.y + openBox.height).toBeLessThanOrEqual(
         brandBox.y + brandBox.height,
       );
+      expect(
+        Math.abs(openBox.x + openBox.width - (railBox.x + railBox.width - 12)),
+      ).toBeLessThanOrEqual(1);
     }
     const tabBox = await strip.boundingBox();
     const brandBox = await page.locator(".shell-brand-row").boundingBox();
@@ -976,6 +982,8 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
     expect(firstTabBox.y).toBeGreaterThan(topbarBox.y);
     expect(firstTabBox.height).toBe(36);
     expect(addBox.height).toBe(36);
+    // The brand row stays flush with the topbar: same top edge, same height.
+    expect(Math.abs(brandBox.y - topbarBox.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(brandBox.height - topbarBox.height)).toBeLessThanOrEqual(1);
     expect(panes).toBe(1);
     const active = await page

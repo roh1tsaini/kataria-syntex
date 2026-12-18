@@ -1051,6 +1051,21 @@ export function ProcessOverview({
           </div>
         </div>
       )}
+      {/* On phone the section strip sits above the card, never inside
+       * it, and only where the card would list records. */}
+      {phone &&
+        columns.length > 0 &&
+        !noneAllowed &&
+        !noMatches &&
+        !(emptyTotal && !searching && anyReady) && (
+          <RegisterSectionChips
+            label="Overview sections"
+            sections={sections}
+            value={section}
+            onChange={setSection}
+            allCount={totalCount}
+          />
+        )}
       {(columns.length > 0 || noMatches || noneAllowed) && (
         <RegisterCard>
           {noneAllowed ? (
@@ -1072,83 +1087,72 @@ export function ProcessOverview({
               onClear={() => onSearch("")}
             />
           ) : (
-            <>
-              {phone && !(emptyTotal && !searching && anyReady) && (
-                <RegisterSectionChips
-                  label="Overview sections"
-                  sections={sections}
-                  value={section}
-                  onChange={setSection}
-                  allCount={totalCount}
+            <RegisterViewPanel view={phone ? "list" : view}>
+              {!phone && view === "board" ? (
+                <RegisterBoard
+                  label="Company process board"
+                  columns={columns}
+                  records={filtered}
+                  counts={counts}
+                  columnFor={column}
+                  recordName={recordName}
+                  actionsFor={actionsFor}
+                  dragMovesFor={dragMoves}
+                  renderCard={boardCard}
                 />
-              )}
-              <RegisterViewPanel view={phone ? "list" : view}>
-                {!phone && view === "board" ? (
-                  <RegisterBoard
-                    label="Company process board"
-                    columns={columns}
-                    records={filtered}
-                    counts={counts}
-                    columnFor={column}
-                    recordName={recordName}
-                    actionsFor={actionsFor}
-                    dragMovesFor={dragMoves}
-                    renderCard={boardCard}
+              ) : listLoading ? (
+                <DelayedSkeleton>
+                  <RegisterRowsSkeleton
+                    kind="overview"
+                    view="list"
+                    label="Loading process records…"
                   />
-                ) : listLoading ? (
-                  <DelayedSkeleton>
-                    <RegisterRowsSkeleton
-                      kind="overview"
-                      view="list"
-                      label="Loading process records…"
-                    />
-                  </DelayedSkeleton>
-                ) : emptyTotal && !searching && anyReady ? (
+                </DelayedSkeleton>
+              ) : emptyTotal && !searching && anyReady ? (
+                <Empty className="register-empty">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CircleCheck aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>All caught up</EmptyTitle>
+                    <EmptyDescription>
+                      No pending orders, job work, packing or challans right
+                      now.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : phone ? (
+                sectionRows.length === 0 ? (
                   <Empty className="register-empty">
                     <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <CircleCheck aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>All caught up</EmptyTitle>
+                      <EmptyTitle>Nothing in this section</EmptyTitle>
                       <EmptyDescription>
-                        No pending orders, job work, packing or challans right
-                        now.
+                        Pick All or another section to see more records.
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
-                ) : phone ? (
-                  sectionRows.length === 0 ? (
-                    <Empty className="register-empty">
-                      <EmptyHeader>
-                        <EmptyTitle>Nothing in this section</EmptyTitle>
-                        <EmptyDescription>
-                          Pick All or another section to see more records.
-                        </EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : (
-                    <ProcessOverviewCardList
-                      rows={sectionRows}
-                      windowKey={`${criteriaKey}:${section}`}
-                      revealStart={revealStart}
-                      factsFor={factsFor}
-                      actionsFor={actionsFor}
-                      recordName={recordName}
-                    />
-                  )
                 ) : (
-                  <ProcessOverviewTableList
-                    rows={filtered}
-                    windowKey={criteriaKey}
+                  <ProcessOverviewCardList
+                    rows={sectionRows}
+                    windowKey={`${criteriaKey}:${section}`}
                     revealStart={revealStart}
-                    scrollFooter={scrollFooter}
                     factsFor={factsFor}
                     actionsFor={actionsFor}
                     recordName={recordName}
                   />
-                )}
-              </RegisterViewPanel>
-            </>
+                )
+              ) : (
+                <ProcessOverviewTableList
+                  rows={filtered}
+                  windowKey={criteriaKey}
+                  revealStart={revealStart}
+                  scrollFooter={scrollFooter}
+                  factsFor={factsFor}
+                  actionsFor={actionsFor}
+                  recordName={recordName}
+                />
+              )}
+            </RegisterViewPanel>
           )}
           {columns.length > 0 &&
             !noMatches &&

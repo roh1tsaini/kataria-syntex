@@ -97,23 +97,62 @@
    between the two is painted on one frame every frame. Inside the track, nav
    icons keep a fixed leading inset while labels fade out and rows narrow into
    centered square-rounded rail buttons. */
-.shell-brand-row {
-  display: flex;
-  min-height: var(--app-bar-h);
+/* The sidebar's top block holds the wordmark row and the company row beneath
+   it, with the toggle parked at the top row's end beside the wordmark while
+   open and centered in the closed rail, so the toggle never moves vertically
+   on a toggle. */
+.shell-sidebar-top {
+  position: relative;
   flex: 0 0 auto;
+}
+/* The wordmark row is a three-track grid keeping the wordmark on the start
+   edge while open, with end padding clearing the toggle parked beside it; the
+   row keeps its height when closed so the toggle stays on the top row. */
+.shell-brand-row {
+  display: grid;
+  grid-template-columns: 0fr auto 1fr;
+  min-height: var(--shell-brand-row-h);
   align-items: center;
-  gap: var(--space-1-5);
   padding-inline: var(--space-3);
+  padding-inline-end: calc(
+    var(--space-3) + var(--sidebar-toggle-size) + var(--space-1-5)
+  );
+}
+.shell-brand-wordmark {
+  grid-column: 2;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+/* The company row transitions shut when the sidebar collapses so Search sits
+   cleanly beneath the wordmark row with no empty slot. */
+.shell-company-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  align-items: center;
+  padding-inline: var(--space-3);
+  transition: grid-template-rows var(--duration-navigation) var(--ease-surface);
 }
 .shell-company-control {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
+.shell-company-row > .shell-company-control {
+  min-height: var(--shell-company-row-h);
+  align-items: center;
+  overflow: hidden;
+}
 /* Open/close is a disclosure, but its expanded state is shown by the sidebar
-   itself, not by a filled button. */
+   itself, not by a filled button. One button stays mounted across both states
+   and stays parked at the top row's right end beside `threads.` when open and
+   centered in the closed rail when closed. */
 .shell-sidebar-toggle[data-slot="button"] {
+  position: absolute;
+  top: calc((var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2);
+  inset-inline-end: var(--space-3);
   width: var(--sidebar-toggle-size);
   height: var(--sidebar-toggle-size);
   min-width: var(--sidebar-toggle-size);
@@ -814,6 +853,63 @@
   flex-direction: column;
   min-height: 100%;
 }
+/* The drawer header holds the wordmark beside the Close circle. It weaves in
+   on the drawer's own open beat: the mark fades while its middle letters rise
+   in on a staggered, alternating wave, and reduced motion drops the whole
+   entrance for an instant paint. */
+.shell-drawer-brand {
+  display: flex;
+  min-width: 0;
+  min-height: var(--control-h);
+  align-items: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell-nav-drawer[data-open] .shell-drawer-brand .threads-wordmark {
+    animation: threads-brand-in var(--duration-navigation) var(--ease-surface)
+      both;
+  }
+  .shell-nav-drawer[data-open] .shell-drawer-brand .threads-mark-char {
+    animation: threads-char-in var(--duration-navigation) var(--ease-surface)
+      both;
+    animation-delay: calc(var(--char-i) * 12ms);
+  }
+  .shell-nav-drawer[data-open]
+    .shell-drawer-brand
+    .threads-mark-char:nth-child(even) {
+    animation-name: threads-char-in-even;
+  }
+}
+@keyframes threads-brand-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+@keyframes threads-char-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.22em);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes threads-char-in-even {
+  from {
+    opacity: 0;
+    transform: translateY(-0.22em);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 .shell-nav-drawer[data-ending-style] {
   visibility: hidden;
 }
@@ -824,7 +920,7 @@
   transition: none;
 }
 .shell-drawer-header {
-  /* The header holds the Close circle and the company pill at the drawer's top
+  /* The header holds the Close circle and the wordmark at the drawer's top
      edge, one tap away at any scroll offset, because nothing scrolls under it.
      The drawer paints it on its own `--sidebar` fill, and its padding is the
      page header's own, so the circle never moves off that spot. The insets are
@@ -836,11 +932,11 @@
   display: flex;
   flex-shrink: 0;
   /* The Close circle sits at the header's start edge, level with the page
-     header's own toggle to the pixel. The pill's own row is one circle tall, so
-     a taller pill centres on the circle's axis without moving the circle. */
+     header's own toggle to the pixel. The wordmark row matches the circle's
+     height so enlarged text centers beside it without moving the circle. */
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2-5);
+  justify-content: flex-start;
+  gap: var(--space-3);
   padding: var(
       --shell-header-padding-top,
       calc(
@@ -855,16 +951,29 @@
     );
   border-bottom: var(--border-w) solid var(--sidebar-border);
 }
-.shell-drawer-header .shell-company-control {
-  /* Exactly the pill's height, so enlarged text grows the row the sticky header
-     and the drawer's scroll padding both measure, and the circle keeps its own
-     top edge. */
+.shell-nav-drawer .shell-company-control {
+  /* Exactly the pill's height, so enlarged text grows the row evenly and the
+     Settings circle beside it centers on the pill's axis. */
   height: max(var(--control-h), var(--company-pill-h));
   align-items: center;
 }
 @container phone-drawer (inline-size < 290px) {
   .company-switcher-drawer[data-slot="button"] {
     gap: var(--space-inline);
+  }
+}
+/* A narrow drawer at enlarged text (a 320px phone at 150 percent scales the
+   drawer to 264px) cannot hold the Close circle, the header gap and the full
+   `--text-brand` wordmark on one line, so the header tightens its gap and the
+   wordmark caps its size: `threads.` wraps never and overflows never. */
+@media (width < 768px) {
+  @container phone-drawer (inline-size < 270px) {
+    .shell-drawer-header {
+      gap: var(--space-2-5);
+    }
+    .shell-drawer-brand .threads-wordmark {
+      font-size: min(var(--text-brand), 32px);
+    }
   }
 }
 /* The decorative mark gives its room to the company name once enlarged text
@@ -2161,7 +2270,15 @@
       calc(var(--icon-size) + var(--space-5))
     );
     --sidebar-toggle-size: var(--sidebar-rail-btn);
+    /* One rail button plus the 12px side padding on each side: the wordmark
+       leaves the rail entirely when the sidebar closes, so the toggle parks
+       centered in the rail on the top row at every text scale. */
     --sidebar-collapsed-w: calc(var(--sidebar-rail-btn) + 2 * var(--space-3));
+    /* The top block's two fixed slots: the wordmark row matches the app bar
+       (the tab strip's own height once tabs raise the token), and the company
+       row keeps the large control height while open. */
+    --shell-brand-row-h: var(--app-bar-h);
+    --shell-company-row-h: var(--control-h-lg);
   }
   .app-shell-root {
     background: var(--sidebar);
@@ -2234,8 +2351,34 @@
     overflow: hidden;
     white-space: nowrap;
   }
-  .app-shell-root[data-sidebar="closed"] .shell-brand-row {
-    gap: 0;
+  /* Closed, the whole wordmark leaves the rail: it fades out on the
+     morph-exit beat while its letters weave toward `t.`, and the brand row
+     keeps its height so the toggle stays on the top row, centered in the
+     narrow rail. Opening delays the fade-in until the rail has widened past
+     the toggle, so the two never overlap. The company row collapses away so
+     Search sits cleanly below the header row, and every collapsed icon button
+     keeps its icon x locked while staying crisp. */
+  .shell-brand-wordmark {
+    transition:
+      opacity var(--duration-fast) var(--ease-out) var(--duration-morph-exit),
+      visibility 0s var(--duration-morph-exit);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-brand-wordmark {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+    transition:
+      opacity var(--duration-morph-exit) var(--ease-exit),
+      visibility 0s var(--duration-morph-exit);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-company-row {
+    grid-template-rows: 0fr;
+  }
+  .app-shell-root[data-sidebar="closed"]
+    .shell-company-row
+    > .shell-company-control {
+    min-height: 0;
   }
   .app-shell-root[data-sidebar="closed"] .shell-company-control {
     opacity: 0;
@@ -2243,13 +2386,18 @@
     overflow: hidden;
   }
   .app-shell-root[data-sidebar="closed"] .shell-search-trigger-wrap {
+    padding-top: var(--space-2);
     padding-bottom: var(--space-2);
   }
   .app-shell-root[data-sidebar="closed"] .shell-search-trigger {
+    width: var(--sidebar-rail-btn);
     padding-inline: calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2);
     border-color: transparent;
     background: transparent;
     gap: 0;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-nav-link {
+    width: var(--sidebar-rail-btn);
   }
   @media (hover: hover) {
     .app-shell-root[data-sidebar="closed"] .shell-search-trigger:hover {
@@ -2266,6 +2414,20 @@
   .app-shell-root[data-sidebar="closed"] .shell-nav-link > span {
     opacity: 0;
     pointer-events: none;
+  }
+  /* At enlarged text scales the open sidebar lets nav labels wrap; in the
+     collapsed rail keep them on one clipped line so each row stays a crisp
+     square-rounded icon button. */
+  :root[data-text-large]
+    .app-shell-root[data-sidebar="closed"]
+    .shell-nav-link
+    > span {
+    overflow: hidden;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-nav-link {
+    gap: 0;
   }
   .app-shell-root[data-sidebar="closed"] .shell-navigation {
     gap: var(--space-2);
@@ -2284,7 +2446,8 @@
     .shell-section-label {
     width: 20px;
     height: var(--border-w);
-    margin: var(--space-1) auto var(--space-2);
+    margin: var(--space-1) 0 var(--space-2)
+      calc((var(--sidebar-rail-btn) - 20px) / 2);
     background: var(--sidebar-border);
     color: transparent;
     font-size: 0;
@@ -2298,16 +2461,15 @@
 @media (width >= 768px) and (pointer: coarse) {
   :root {
     --sidebar-rail-btn: var(--touch-min);
+    /* Touch screens raise the wordmark row to the large control height so the
+       row and the toggle parked in it keep the same crisp spacing. */
+    --shell-brand-row-h: max(var(--app-bar-h), var(--control-h-lg));
   }
   .shell-nav-link,
   .shell-search-trigger,
   .company-switcher-sidebar[data-slot="button"],
   .settings-dialog-navigation .settings-nav-item {
     min-height: var(--control-h-lg);
-  }
-
-  .shell-brand-row {
-    min-height: max(var(--app-bar-h), var(--control-h-lg));
   }
 }
 /* The phone drawer's rounded page corners are two scaling caps inside the
@@ -2871,28 +3033,26 @@
   .shell-nav-drawer .shell-nav-link-active {
     font-weight: 600;
   }
-  /* The phone drawer footer holds the Settings floating circle, not a full
-     row. `margin-top: auto` pins it to the bottom of `.shell-drawer-content`
-     (which carries `min-height: 100%`), the start padding lands the circle on
-     the same `max(var(--gutter), var(--safe-area-inset-left))` rail as the
+  /* The phone drawer footer places the Settings circle and the company pill
+     parallel on one baseline at the bottom. `margin-top: auto` pins the row to
+     the bottom of `.shell-drawer-content` (which carries `min-height: 100%`),
+     the start padding lands the Settings circle on the same left rail as the
      Menu and Search circles, and the block-end padding matches the Search
-     circle's `calc(var(--space-group) + var(--safe-area-inset-bottom))`
-     baseline. No `border-top`: a hairline above one floating circle would
-     read as a stray divider, so the circle floats clean like the Search
-     circle does. */
+     circle's baseline. No `border-top`: the pair floats clean on `--sidebar`. */
   .shell-nav-drawer .shell-sidebar-footer {
-    gap: var(--space-1);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2-5);
     margin-top: auto;
     padding: var(--space-3) var(--gutter)
       calc(var(--space-group) + var(--safe-area-inset-bottom))
       max(var(--gutter), var(--safe-area-inset-left));
     border-top: 0;
   }
-  /* The drawer footer's Settings circle: the same `--control-h` frosted
-     circle as the Menu toggle, the drawer Close and the bottom-left Search
-     circle, worn by an anchor rather than a `data-slot="button"` Button, so
-     the family's glass recipe is restated here without that attribute gate.
-     It shows only the Settings glyph with an `aria-label`, no text pill. */
+  /* The drawer footer's Settings circle matches the opaque `--card` fill and
+     `--sidebar-border` hairline of the company pill right beside it (and the
+     drawer Close circle at the top). It shows only the Settings glyph with an
+     `aria-label`, no text pill. */
   .shell-nav-drawer .mobile-drawer-settings {
     display: inline-flex;
     width: var(--control-h);
@@ -2901,7 +3061,7 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: var(--border-w) solid var(--navigation-control-border);
+    border: var(--border-w) solid var(--sidebar-border);
     border-radius: var(--radius-full);
     background: var(--card);
     background-clip: padding-box;
@@ -2917,33 +3077,18 @@
   }
   @media (hover: hover) {
     .shell-nav-drawer .mobile-drawer-settings:hover {
-      border-color: var(--control-border-hover);
+      border-color: var(--sidebar-border);
       background: var(--surface-hover);
     }
   }
   .shell-nav-drawer .mobile-drawer-settings:active {
-    border-color: var(--control-border-hover);
+    border-color: var(--input-hover);
     background: var(--surface-active);
     color: var(--foreground);
   }
   .shell-nav-drawer .mobile-drawer-settings:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
     outline-offset: var(--focus-outline-offset);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .shell-nav-drawer .mobile-drawer-settings {
-      background: var(--navigation-control-surface);
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
-    @media (hover: hover) {
-      .shell-nav-drawer .mobile-drawer-settings:hover {
-        background: var(--navigation-control-hover);
-      }
-    }
-    .shell-nav-drawer .mobile-drawer-settings:active {
-      background: var(--navigation-control-hover);
-    }
   }
   /* The current page marks the circle with the primary accent, the same way
      the wide sidebar's active row tints its icon. */
@@ -3152,6 +3297,9 @@
 @media (prefers-reduced-motion: reduce) {
   .shell-sidebar,
   .app-shell-root[data-sidebar="closed"] .shell-sidebar,
+  .shell-brand-wordmark,
+  .app-shell-root[data-sidebar="closed"] .shell-brand-wordmark,
+  .shell-company-row,
   .shell-company-control,
   .shell-nav-link > span,
   .shell-search-trigger > span,
@@ -3405,7 +3553,14 @@
   .mobile-search-host {
     display: contents;
   }
-  /* Opening the drawer only dims the two bottom floating controls in place. They
+  /* The Filter / Sort circle's slot rides beside the Search circle's: no box
+     of its own, a sibling of the page column, so the drawer slide never
+     carries it and the keyboard Tab order stays Search circle, then Filter /
+     Sort circle, then the primary action. */
+  .mobile-filter-action-host {
+    display: contents;
+  }
+  /* Opening the drawer only dims the bottom floating controls in place. They
      used to live in the page column, which takes a `transform` while the drawer
      slides; a transform makes that column the containing block for a fixed
      child, so the pair was carried sideways onto the dimmed strip and the
@@ -3418,8 +3573,12 @@
       [data-drawer-moving="true"],
       [data-drawer-swiping]
     )
-    :is(.mobile-primary-action-host, .mobile-search-host)
-    > :is(.page-primary-action, .mobile-search-circle) {
+    :is(
+      .mobile-primary-action-host,
+      .mobile-search-host,
+      .mobile-filter-action-host
+    )
+    > :is(.page-primary-action, .mobile-search-circle, .mobile-filter-circle) {
     animation: none;
     opacity: 0;
     scale: 0.96;
@@ -3433,6 +3592,11 @@
      circle steps out so Save and Cancel are never covered. The flag is mirrored
      on the shell root, because the circle is a sibling of the page column. */
   .app-shell-root[data-work-actions="true"] .mobile-search-host {
+    display: none;
+  }
+  /* The Filter / Sort circle shares that corner with the Search circle, so
+     the same visible save bar steps it out too. */
+  .app-shell-root[data-work-actions="true"] .mobile-filter-action-host {
     display: none;
   }
   /* The Calculator page owns the whole screen, so the floating action steps out
@@ -3498,6 +3662,101 @@
     transition-timing-function:
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
       var(--ease-exit), var(--ease-exit);
+  }
+  /* The Filter / Sort circle is the Search circle's neighbour on the same
+     bottom line: the same frosted `--mobile-shell-circle` recipe, the same
+     baseline, one circle width plus the shared 10px gap further along the
+     left rail, so the pair reads as one bottom-left cluster. */
+  .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"] {
+    position: fixed;
+    left: calc(
+      max(var(--gutter), var(--safe-area-inset-left)) + var(--control-h) +
+        var(--space-2-5)
+    );
+    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
+    z-index: var(--z-fab);
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      opacity var(--duration-morph-open) var(--ease-surface),
+      transform var(--duration-morph-open) var(--ease-surface),
+      scale var(--duration-morph-open) var(--ease-surface);
+  }
+  /* A pinned save bar owns the bottom edge under this circle too, so it steps
+     back on the same root flag the Search circle answers to. */
+  .app-shell-root[data-work-actions-pinned="true"]
+    .mobile-filter-action-host
+    > .mobile-filter-circle[data-slot="button"] {
+    opacity: 0;
+    transform: scale(0.96);
+    pointer-events: none;
+  }
+  /* The Search page and the Calculator page own the screen, so the circle
+     hands its slot over on the same exit curve the Search circle uses. */
+  .mobile-filter-action-host[data-occluded="true"]
+    > .mobile-filter-circle[data-slot="button"] {
+    opacity: 0;
+    transform: scale(0.96);
+    pointer-events: none;
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-morph-exit), var(--duration-morph-exit),
+      var(--duration-morph-exit);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
+      var(--ease-exit), var(--ease-exit);
+  }
+  /* An active filter set never states itself by hue alone: the circle keeps a
+     crisp `--primary` edge, a tinted glass fill and a count badge that states
+     the number of active filters, so the state reads as a shape and a figure
+     as well as a colour. */
+  .mobile-filter-action-host
+    > .mobile-filter-circle[data-slot="button"][data-active="true"] {
+    border-color: var(--primary);
+    color: var(--foreground);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .mobile-filter-action-host
+      > .mobile-filter-circle[data-slot="button"][data-active="true"] {
+      background: color-mix(
+        in srgb,
+        var(--accent) 60%,
+        var(--navigation-control-surface)
+      );
+    }
+  }
+  /* The badge rides the circle's top-right corner, outside its edge so the
+     glyph stays centred, and takes no pointer of its own. */
+  .mobile-filter-badge {
+    position: absolute;
+    top: calc(-1 * var(--space-1));
+    inset-inline-end: calc(-1 * var(--space-1));
+    display: inline-flex;
+    min-width: var(--space-4);
+    height: var(--space-4);
+    align-items: center;
+    justify-content: center;
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .mobile-filter-action-host
+      > .mobile-filter-circle[data-slot="button"][data-active="true"] {
+      border-color: Highlight;
+    }
+    .mobile-filter-badge {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
   }
   /* The Search page's bar keeps `bottom: 0` fixed and lifts via `translate`
      through `--phone-keyboard-lift` for both the resting safe-area slot and
@@ -3787,6 +4046,7 @@
     .phone-search-results,
     .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
     .mobile-search-circle[data-slot="button"],
+    .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"],
     .mobile-primary-action-host .page-primary-action,
     .mobile-nav-host .mobile-nav-trigger[data-slot="button"],
     .mobile-nav-host[data-search-open="true"]

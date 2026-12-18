@@ -171,18 +171,11 @@
   }
 }
 
-/* Windows High Contrast: the public page's panel keeps a system edge, the
-   app mark keeps its own two system tones over it, and the waiting dot
-   takes the system highlight so the wait still reads as alive. */
+/* Windows High Contrast: the public page's panel keeps a system edge, and the
+   waiting dot takes the system highlight so the wait still reads as alive. */
 @media (forced-colors: active) {
   .auth-card {
     border-color: CanvasText;
-  }
-
-  .public-page-header .brand-mark {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
   }
 
   .auth-waiting-dot {
@@ -398,20 +391,5 @@
   .download-target > [data-slot="button"] {
     margin-left: 0;
     width: 100%;
-  }
-}
-
-@media (width < 380px) {
-  .approval-page .public-page-header .brand-lockup-name {
-    max-width: 132px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .auth-page .public-page-header .brand-lockup-name,
-  .download-page .public-page-header .brand-lockup-name {
-    max-width: 132px;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }

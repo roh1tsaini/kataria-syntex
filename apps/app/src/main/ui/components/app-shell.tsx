@@ -45,6 +45,7 @@ import {
 } from "@/lib/platform-whatsapp";
 import { useShell } from "@/store/shell";
 import { WHATSAPP_TAB_PATH, useWorkTabs } from "@/store/work-tabs";
+import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
 import {
@@ -52,7 +53,10 @@ import {
   ScrolledPageTitle,
 } from "@/ui/components/page-heading";
 import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
-import { PhoneBottomSearch } from "@/ui/components/phone-bottom-search";
+import {
+  PhoneBottomSearch,
+  PhoneFilterActionHostContext,
+} from "@/ui/components/phone-bottom-search";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
@@ -446,6 +450,11 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // shell, so the slot can be replaced without re-rendering every page.
   const [primaryActionHost, setPrimaryActionHost] =
     useState<HTMLDivElement | null>(null);
+  // The phone Filter / Sort circle portals into its own slot beside the
+  // bottom-left Search circle, for the same transform reason, and its state
+  // lives above the shell for the same replacement reason.
+  const [filterActionHost, setFilterActionHost] =
+    useState<HTMLDivElement | null>(null);
   // The calculator's two presentations swap places when the window crosses
   // 768px, which remounts the shell, so its open state lives above that key: a
   // resize keeps the calculator open instead of dropping it and stranding the
@@ -469,17 +478,22 @@ export function AppShell({ children, renderPage }: AppShellProps) {
           <PhonePrimaryActionHostContext.Provider
             value={phone ? primaryActionHost : null}
           >
-            <Shell
-              key={accountScope}
-              companySwitches={company.switches}
-              workspacePhone={workspacePhone}
-              renderPage={renderPage}
-              primaryActionHostRef={setPrimaryActionHost}
-              calculatorOpen={calculatorOpen}
-              onCalculatorOpenChange={setCalculatorOpen}
+            <PhoneFilterActionHostContext.Provider
+              value={phone ? filterActionHost : null}
             >
-              {children}
-            </Shell>
+              <Shell
+                key={accountScope}
+                companySwitches={company.switches}
+                workspacePhone={workspacePhone}
+                renderPage={renderPage}
+                primaryActionHostRef={setPrimaryActionHost}
+                filterActionHostRef={setFilterActionHost}
+                calculatorOpen={calculatorOpen}
+                onCalculatorOpenChange={setCalculatorOpen}
+              >
+                {children}
+              </Shell>
+            </PhoneFilterActionHostContext.Provider>
           </PhonePrimaryActionHostContext.Provider>
         </ChoiceScope>
       </ShellBackProvider>
@@ -1169,6 +1183,91 @@ function PhonePageActionSync({
   return null;
 }
 
+/**
+ * Mirrors the phone Filter / Sort circle's presence onto the shell root and
+ * the page column, the same way `PhonePageActionSync` mirrors the floating
+ * action.
+ *
+ * The circle portals into `.mobile-filter-action-host`, a slot that follows
+ * the column so the drawer's transform never carries it, which also means no
+ * rule below the column can select the circle and its page together. The shell
+ * states the fact as `data-filter-action` on both the root and the column, and
+ * `screens.css` reads it to reserve room for TWO left circles in the floating
+ * action's `--fab-max-w` instead of one, so the expanded capsule never slides
+ * under the Filter / Sort circle. Screens with no register (Home) never mount
+ * a circle, so they keep the one-circle formula. The slot gains and loses its
+ * child in its own commit, so the attribute follows a child-list observer on
+ * that one node rather than a render dependency.
+ */
+function PhoneFilterActionSync({
+  phone,
+  rootRef,
+  pageRef,
+}: {
+  phone: boolean;
+  rootRef: RefObject<HTMLDivElement | null>;
+  pageRef: RefObject<HTMLDivElement | null>;
+}) {
+  /** The slot, root and column the observer watches, once refs are attached. */
+  const tracked = useRef<{
+    host: HTMLElement;
+    root: HTMLElement;
+    column: HTMLElement;
+    observer: MutationObserver;
+  } | null>(null);
+  const attach = useCallback(() => {
+    const root = rootRef.current;
+    const column = pageRef.current;
+    if (!phone || !root || !column) {
+      // A phone-to-wide resize or a detached ref must not leave the observer
+      // or its attributes behind on the wide shell.
+      const current = tracked.current;
+      if (current) {
+        current.observer.disconnect();
+        tracked.current = null;
+        setBoolAttr(current.root, "data-filter-action", false);
+        setBoolAttr(current.column, "data-filter-action", false);
+      }
+      return;
+    }
+    const host = root.querySelector<HTMLElement>(".mobile-filter-action-host");
+    if (!host) return;
+    const publish = () => {
+      const present = host.childElementCount > 0;
+      setBoolAttr(root, "data-filter-action", present);
+      setBoolAttr(column, "data-filter-action", present);
+    };
+    publish();
+    const current = tracked.current;
+    if (
+      current?.host === host &&
+      current.root === root &&
+      current.column === column
+    ) {
+      return;
+    }
+    current?.observer.disconnect();
+    const observer = new MutationObserver(publish);
+    observer.observe(host, { childList: true });
+    tracked.current = { host, root, column, observer };
+  }, [phone, rootRef, pageRef]);
+  // The layout pass covers a client navigation, where the refs are attached by
+  // the time the shell's effects run. A shell that boots behind an outer
+  // Suspense boundary still has them empty here, so the mount effect below
+  // attaches on the commit that fills them.
+  useLayoutEffect(attach);
+  useEffect(attach, [attach]);
+  // The observer never outlives the shell that attached it.
+  useLayoutEffect(
+    () => () => {
+      tracked.current?.observer.disconnect();
+      tracked.current = null;
+    },
+    [],
+  );
+  return null;
+}
+
 function NavigationSwipeArea({
   modal,
   areaRef,
@@ -1206,6 +1305,7 @@ function Shell({
   children,
   renderPage,
   primaryActionHostRef,
+  filterActionHostRef,
   workspacePhone,
   companySwitches,
   calculatorOpen,
@@ -1213,6 +1313,8 @@ function Shell({
 }: AppShellProps & {
   /** Receives the slot that holds the floating phone primary action. */
   primaryActionHostRef: (node: HTMLDivElement | null) => void;
+  /** Receives the slot that holds the phone Filter / Sort circle. */
+  filterActionHostRef: (node: HTMLDivElement | null) => void;
   workspacePhone: boolean;
   /** How many company switches happened so far; keys the workspace region. */
   companySwitches: number;
@@ -2083,13 +2185,27 @@ function Shell({
                     change. */}
                 {!phone && (
                   <div className="shell-sidebar-panel">
-                    <div className="shell-brand-row" style={dragStyle}>
-                      <div
-                        className="shell-company-control"
-                        style={noDragStyle}
-                        inert={!sidebarOpen}
-                      >
-                        <CompanySwitcher variant="sidebar" />
+                    {/* The top block keeps one height in both sidebar states:
+                        the wordmark row, the company row under it and the one
+                        toggle that glides between them, so Search and every
+                        navigation row below never shift on a toggle. */}
+                    <div className="shell-sidebar-top">
+                      <div className="shell-brand-row" style={dragStyle}>
+                        <div
+                          className="shell-brand-wordmark"
+                          aria-hidden={!sidebarOpen || undefined}
+                        >
+                          <ThreadsWordmark collapsed={!sidebarOpen} />
+                        </div>
+                      </div>
+                      <div className="shell-company-row">
+                        <div
+                          className="shell-company-control"
+                          style={noDragStyle}
+                          inert={!sidebarOpen}
+                        >
+                          <CompanySwitcher variant="sidebar" />
+                        </div>
                       </div>
                       <Button
                         ref={sidebarToggleRef}
@@ -2273,6 +2389,11 @@ function Shell({
                   companySwitches={companySwitches}
                 />
                 <PhonePageActionSync
+                  phone={phone}
+                  rootRef={rootRef}
+                  pageRef={pageRef}
+                />
+                <PhoneFilterActionSync
                   phone={phone}
                   rootRef={rootRef}
                   pageRef={pageRef}
@@ -2508,6 +2629,28 @@ function Shell({
                   phone && (Boolean(choice.current) || calculatorPageOpen)
                 }
               />
+              {/* The Filter / Sort circle sits between the Search circle and
+                  the primary action in that same Tab walk: header circles ->
+                  page -> Search circle -> Filter / Sort circle -> primary
+                  action. It is a sibling of the column for the same
+                  `transform` reason, and hands its slot over to the Search
+                  page and the Calculator page exactly like the Search circle
+                  does. */}
+              <div
+                ref={filterActionHostRef}
+                className="mobile-filter-action-host"
+                data-occluded={
+                  phone && (Boolean(choice.current) || calculatorPageOpen)
+                    ? "true"
+                    : undefined
+                }
+                inert={phone && (Boolean(choice.current) || calculatorPageOpen)}
+                aria-hidden={
+                  phone && (Boolean(choice.current) || calculatorPageOpen)
+                    ? "true"
+                    : undefined
+                }
+              />
               {/* The floating action is the last stop of that walk: it sits at the
                   bottom-right corner, so it comes after the page column and after the
                   bottom Search circle instead of jumping ahead of both. It stays a
@@ -2661,11 +2804,8 @@ function Shell({
                             </Button>
                           }
                         />
-                        <div className="shell-company-control">
-                          <CompanySwitcher
-                            variant="drawer"
-                            onNavigate={closeNavigation}
-                          />
+                        <div className="shell-drawer-brand">
+                          <ThreadsWordmark collapsed={false} />
                         </div>
                       </div>
                       <Drawer.Title className="sr-only">
@@ -2691,6 +2831,12 @@ function Shell({
                               circle
                               onNavigate={closeNavigation}
                             />
+                            <div className="shell-company-control">
+                              <CompanySwitcher
+                                variant="drawer"
+                                onNavigate={closeNavigation}
+                              />
+                            </div>
                           </div>
                         </div>
                       </div>

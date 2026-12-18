@@ -165,7 +165,7 @@ repositories {
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
-            output.outputFileName.set("Kataria-Syntex-Biz-App-${APP_VERSION}.apk")
+            output.outputFileName.set("Threads-${APP_VERSION}.apk")
         }
     }
 }

@@ -239,6 +239,11 @@ test("phone control height follows the text size with the 44px floor", async ({
         controlHeight: control.height,
         nav: box(".mobile-nav-host .mobile-nav-trigger"),
         calculator: box(".mobile-shell-header .mobile-calculator-trigger"),
+        // The bottom-left cluster: the Search circle and, on a register page,
+        // the Filter / Sort circle beside it. The boot skeleton's disabled
+        // Search copy is skipped so the live circle is the one measured.
+        search: box(".mobile-search-host .mobile-search-circle:not(:disabled)"),
+        filter: box(".mobile-filter-action-host .mobile-filter-circle"),
         action: box(".mobile-primary-action-host .page-primary-action"),
         topic: (() => {
           const el = document.querySelector<HTMLElement>(
@@ -278,6 +283,11 @@ test("phone control height follows the text size with the 44px floor", async ({
     );
     await expect(nav).toBeVisible();
     await expect(calculator).toBeVisible();
+    // The register's Filter / Sort circle portals into the shell's host from
+    // the first paint, so the cluster is complete before anything is measured.
+    await expect(
+      page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+    ).toHaveCount(1);
     await expect
       .poll(async () => (await measure()).controlHeight)
       .toBeCloseTo(expected, 1);
@@ -285,6 +295,8 @@ test("phone control height follows the text size with the 44px floor", async ({
     if (
       !measured.nav ||
       !measured.calculator ||
+      !measured.search ||
+      !measured.filter ||
       !measured.action ||
       !measured.topic
     )
@@ -300,6 +312,8 @@ test("phone control height follows the text size with the 44px floor", async ({
     for (const [name, box] of [
       ["navigation", measured.nav],
       ["calculator", measured.calculator],
+      ["search circle", measured.search],
+      ["filter circle", measured.filter],
       ["primary action", measured.action],
     ] as const) {
       expect(box.height, `${size}% sets the ${name} box`).toBeCloseTo(
@@ -310,6 +324,8 @@ test("phone control height follows the text size with the 44px floor", async ({
     for (const [name, box] of [
       ["navigation", measured.nav],
       ["calculator", measured.calculator],
+      ["search circle", measured.search],
+      ["filter circle", measured.filter],
     ] as const) {
       expect(box.width, `${size}% keeps the ${name} box square`).toBeCloseTo(
         expected,

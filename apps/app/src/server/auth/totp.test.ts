@@ -73,8 +73,8 @@ describe("TOTP", () => {
   });
   test("encodes the account in the authenticator URI", () => {
     const uri = new URL(totpUri(secret, "owner+test@example.com"));
-    expect(uri.pathname).toBe("/Kataria%20Syntex:owner%2Btest%40example.com");
-    expect(uri.searchParams.get("issuer")).toBe("Kataria Syntex");
+    expect(uri.pathname).toBe("/Threads:owner%2Btest%40example.com");
+    expect(uri.searchParams.get("issuer")).toBe("Threads");
     expect(uri.searchParams.get("secret")).toBe(secret);
     expect(uri.searchParams.get("period")).toBe("30");
     expect(() => totpUri(secret, " ")).toThrow();

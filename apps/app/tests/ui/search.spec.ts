@@ -492,6 +492,13 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", async (
   await expect(surface).toHaveCSS("backdrop-filter", "none");
   await expect(page.locator(".phone-search-backdrop")).toHaveCount(0);
   await expect(surface).toHaveCSS("opacity", "1");
+  // The Search page owns the screen, so the register's Filter / Sort circle
+  // hands over its slot beside the Search circle exactly like that circle
+  // does: both fade out in place instead of painting under the page.
+  await expect(page.locator(".mobile-search-circle")).toHaveCSS("opacity", "0");
+  await expect(
+    page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+  ).toHaveCSS("opacity", "0");
 
   // The content is the page's own: a Search heading, then the category chips
   // and the results, edge to edge with page padding instead of a floating card.

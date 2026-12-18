@@ -1,11 +1,17 @@
 import {
+  useContext,
   useLayoutEffect,
   useRef,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDownUp, ChevronDown, ListFilter, Search } from "lucide-react";
 import { Skeleton } from "@/ui/components/motion";
+import {
+  PhoneFilterActionHostContext,
+  useAnchorVisible,
+} from "@/ui/components/phone-bottom-search";
 import { Button } from "@/ui/components/ui/button";
 import {
   InputGroup,
@@ -322,9 +328,9 @@ const SORT_TRIGGER_CLASS =
  * view controls disabled exactly as `pending` renders them), so
  * `.register-toolbar` holds the live toolbar's box from the first paint and
  * no static control ever waits as a grey bar. Phone draws the loaded toolbar's
- * own row: the compact Filter or Sort button alone on the heading, since phone
- * never shows the List/Board switch. Wide draws search, Filters, sort and the
- * switch.
+ * own disabled Filter / Sort circle beside the bottom-left Search circle,
+ * since phone never shows the List/Board switch. Wide draws search, Filters,
+ * sort and the switch.
  */
 export function PendingRegisterToolbar({
   showViewControl = false,
@@ -351,24 +357,30 @@ export function PendingRegisterToolbar({
   view?: "list" | "board";
 }) {
   const phone = useFormFactor();
-  // Phone holds the compact Filter or Sort button on the heading's own line,
-  // and never draws the List/Board switch: the loaded register's section chips
-  // above the list are its one view control. Wide keeps the switch at the end
-  // of its toolbar row.
-  const phoneFilter = phone ? (
+  // Phone holds the disabled Filter / Sort circle beside the bottom-left
+  // Search circle from the first frame, portalled into the shell's host, so
+  // the loaded register's own circle takes over in place with zero pop-in.
+  // The hidden anchor keeps the circle tied to the loading page that owns it,
+  // so a hidden skeleton never hijacks the floating circle.
+  const filterHost = useContext(PhoneFilterActionHostContext);
+  const filterAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const filterPortaled = phone && filterHost !== null;
+  const filterVisible = useAnchorVisible(filterAnchorRef, filterPortaled);
+  const phoneFilterCircle = (
     <Button
       type="button"
       variant="outline"
-      className="register-filter-button"
+      size="icon"
+      shape="circle"
+      className="mobile-shell-circle mobile-filter-circle"
       aria-label={showFilters ? "Filter and sort" : "Sort"}
       aria-haspopup="dialog"
       aria-expanded={false}
       disabled
     >
       {showFilters ? <ListFilter aria-hidden /> : <ArrowDownUp aria-hidden />}
-      {showFilters ? "Filter" : "Sort"}
     </Button>
-  ) : null;
+  );
   // The wide toolbar's last control. Phone never draws it.
   const viewControl = showViewControl ? (
     <div className="register-view-control">
@@ -408,11 +420,26 @@ export function PendingRegisterToolbar({
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}
         <CountPillSkeleton />
-        {phoneFilter}
         {description && (
           <p className="register-heading-description">{description}</p>
         )}
       </div>
+      {phone && (
+        <>
+          {/* The hidden anchor ties the disabled circle to this loading page,
+              so the circle only portals while this skeleton is the one on
+              screen. */}
+          <span
+            ref={filterAnchorRef}
+            className="mobile-filter-action-anchor"
+            aria-hidden="true"
+            hidden
+          />
+          {filterHost && filterVisible
+            ? createPortal(phoneFilterCircle, filterHost)
+            : null}
+        </>
+      )}
       {!phone && (
         <div className="register-toolbar" data-loading="" aria-busy="true">
           <InputGroup className="register-search" role="search">

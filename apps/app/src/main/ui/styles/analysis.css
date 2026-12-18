@@ -3,20 +3,14 @@
 
 /* ---- Tabs ------------------------------------------------------------- */
 
-.analysis-tabs {
-  border-bottom: var(--border-w) solid var(--border);
-}
+/* The tab strip renders above the register card, never inside it: the
+   section grid's own gap spaces it from the toolbar above and the card
+   below, so it keeps no card-internal border or padding of its own. */
 
 .analysis-tabs .section-chip > svg {
   width: var(--icon-size);
   height: var(--icon-size);
   flex: 0 0 auto;
-}
-
-@media (width >= 768px) {
-  .analysis-tabs {
-    padding: var(--space-3) var(--space-4);
-  }
 }
 
 /* ---- Unmatched and exception alerts ---------------------------------- */

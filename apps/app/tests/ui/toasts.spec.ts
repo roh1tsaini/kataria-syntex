@@ -540,7 +540,8 @@ test.describe("notification stack", () => {
     if (!box || !viewport) throw new Error("Missing geometry");
     if (isMobile) {
       // A phone keeps the stack at the top middle: strictly centered, below the
-      // floating header circles, and far above the bottom pair.
+      // floating header circles, and far above the bottom cluster of Search,
+      // Filter / Sort and the floating action.
       const geometry = await page.evaluate(() => {
         const rect = (selector: string) => {
           const element = document.querySelector(selector);
@@ -552,6 +553,7 @@ test.describe("notification stack", () => {
           menu: rect(".mobile-nav-host .mobile-nav-trigger"),
           calculator: rect(".mobile-calculator-trigger"),
           search: rect(".mobile-search-circle"),
+          filter: rect(".mobile-filter-action-host .mobile-filter-circle"),
           action: rect(".mobile-primary-action-host .page-primary-action"),
         };
       });
@@ -559,6 +561,7 @@ test.describe("notification stack", () => {
         !geometry.menu ||
         !geometry.calculator ||
         !geometry.search ||
+        !geometry.filter ||
         !geometry.action
       )
         throw new Error("The phone circles must be on screen");
@@ -567,7 +570,7 @@ test.describe("notification stack", () => {
         Math.max(geometry.menu.bottom, geometry.calculator.bottom),
       );
       expect(box.y + box.height).toBeLessThan(
-        Math.min(geometry.search.top, geometry.action.top),
+        Math.min(geometry.search.top, geometry.filter.top, geometry.action.top),
       );
     } else {
       const bar = await page.locator(".shell-topbar").boundingBox();
@@ -954,6 +957,50 @@ test.describe("notification motion", () => {
     });
     expect(during.peak).toBeGreaterThan(20);
     await expect(page.locator(".toast-slot")).toHaveCount(0);
+  });
+
+  test("the loading spinner keeps rotating after its entrance scales in", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.loading("Spinning", { duration: 0 });
+    });
+    const spinner = page.locator(
+      '.toast-card[data-kind="loading"] .toast-badge svg.animate-spin',
+    );
+    await expect(spinner).toHaveCount(1);
+    // Let the toast-icon-in entrance (opacity + scale) finish so only the
+    // infinite spin rotation remains on the transform property.
+    await page.waitForTimeout(400);
+    const samples = await page.evaluate(async () => {
+      const svg = document.querySelector(
+        '.toast-card[data-kind="loading"] .toast-badge svg.animate-spin',
+      );
+      if (!svg) throw new Error("Missing loading spinner");
+      const transforms: string[] = [];
+      const scales: string[] = [];
+      for (let frame = 0; frame < 8; frame += 1) {
+        await new Promise(requestAnimationFrame);
+        const style = getComputedStyle(svg);
+        transforms.push(style.transform);
+        scales.push(style.scale);
+      }
+      return { transforms, scales };
+    });
+    // The entrance is over: scale has settled at 1 and stays there.
+    expect(
+      samples.scales.every((value) => value === "1" || value === "none"),
+    ).toBe(true);
+    // The spin rotation owns `transform` and advances every frame: a frozen
+    // spinner repeats one matrix, a rotating one never repeats within 8 frames.
+    const unique = new Set(samples.transforms);
+    expect(
+      unique.size,
+      `spinner transform must change across frames, got ${[...unique].join(", ")}`,
+    ).toBeGreaterThan(1);
+    expect(samples.transforms[0]).not.toBe("none");
   });
 });
 

@@ -5,10 +5,12 @@ import { expect, test } from "bun:test";
 /**
  * Contracts for the typography system, checked without a DOM.
  *
- * Inter Variable is the only font the app ships and it is bundled from the
- * package, so every shell renders the same text offline in Electron and
- * Capacitor Android. Weights stay on 400, 500 and 600: the three steps the
- * design doc names, so a stray bold cannot smuggle in a fourth.
+ * Inter Variable and Comfortaa Variable are the only fonts the app ships and
+ * both are bundled from their packages, so every shell renders the same text
+ * offline in Electron and Capacitor Android. Weights stay on 400, 500 and
+ * 600: the three steps the design doc names, so a stray bold cannot smuggle
+ * in a fourth. The one exception is the `threads.` brand wordmark at 700,
+ * which the weight contract below confines to its own rule.
  */
 
 const here = import.meta.dirname;
@@ -67,7 +69,7 @@ function ruleBlocks(css: string, selector: string): string[] {
 
 const globals = readSource("globals.css");
 
-test("both entries load the self-hosted Inter optical-size face once", () => {
+test("both entries load the self-hosted font faces once", () => {
   const importLine = 'import "@/ui/fonts.css";';
 
   // Two pages: the app and the separate desktop WhatsApp overlay.
@@ -89,20 +91,59 @@ test("both entries load the self-hosted Inter optical-size face once", () => {
   ).toBe(true);
 
   // We declare the faces ourselves because Fontsource's stylesheets cover every
-  // script, and only latin and latin-ext are ever set. Both keep the
+  // script, and only latin and latin-ext are ever set. The Inter faces keep the
   // optical-size axis, which is why they are the opsz files. The third face
   // downloads nothing: it aliases the system sans under Inter's metrics, so
-  // the swap-in replaces glyphs instead of reflowing the page.
+  // the swap-in replaces glyphs instead of reflowing the page. The last two
+  // are Comfortaa's latin-ext and latin, the brand voice behind --font-brand.
   const ownFaces = readSource("fonts.css");
   const faces = ruleBlocks(ownFaces, "@font-face");
   expect(
     faces.length,
-    "latin, latin-ext and one local metric-matched fallback",
-  ).toBe(3);
+    "two Inter faces, one local metric-matched fallback and two Comfortaa faces",
+  ).toBe(5);
   expect(ownFaces).toContain("inter-latin-opsz-normal.woff2");
   expect(ownFaces).toContain("inter-latin-ext-opsz-normal.woff2");
+  expect(ownFaces).toContain("comfortaa-latin-wght-normal.woff2");
+  expect(ownFaces).toContain("comfortaa-latin-ext-wght-normal.woff2");
   expect(ownFaces, "no other subset is bundled").not.toMatch(
     /cyrillic|greek|vietnamese/,
+  );
+
+  // The Comfortaa faces state the package's own axis and unicode ranges, so a
+  // package update that moved either fails here instead of silently shipping a
+  // different subset. The ranges mirror
+  // @fontsource-variable/comfortaa/wght.css exactly, whitespace aside.
+  const brand = faces.filter((face) => face.includes('"Comfortaa Variable"'));
+  expect(brand.length, "Comfortaa latin-ext and latin faces").toBe(2);
+  for (const face of brand) {
+    expect(face).toContain("font-style: normal;");
+    expect(face).toContain("font-display: swap;");
+    expect(face).toContain("font-weight: 300 700;");
+  }
+  const rangeOf = (face: string | undefined): string => {
+    const value = face
+      ? /unicode-range:\s*([^;]+);/.exec(face)?.[1]
+      : undefined;
+    return (value ?? "").replace(/\s+/g, "");
+  };
+  const brandExt = brand.find((face) =>
+    face.includes("comfortaa-latin-ext-wght-normal.woff2"),
+  );
+  const brandLatin = brand.find((face) =>
+    face.includes("comfortaa-latin-wght-normal.woff2"),
+  );
+  expect(brandExt, "the Comfortaa latin-ext face is declared").toBeDefined();
+  expect(brandLatin, "the Comfortaa latin face is declared").toBeDefined();
+  expect(rangeOf(brandExt), "the latin-ext range is the package's own").toBe(
+    "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304," +
+      "U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB," +
+      "U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
+  );
+  expect(rangeOf(brandLatin), "the latin range is the package's own").toBe(
+    "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304," +
+      "U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215," +
+      "U+FEFF,U+FFFD",
   );
   const fallback = faces.find((face) => face.includes('"Inter Fallback"'));
   expect(
@@ -130,11 +171,12 @@ test("both entries load the self-hosted Inter optical-size face once", () => {
   );
 });
 
-test("the app depends on Inter only and never on Geist", () => {
+test("the app depends on the Inter and Comfortaa packages, never on Geist", () => {
   const pkg = JSON.parse(readSource("..", "..", "..", "package.json")) as {
     dependencies: Record<string, string>;
   };
   expect(pkg.dependencies["@fontsource-variable/inter"]).toBeDefined();
+  expect(pkg.dependencies["@fontsource-variable/comfortaa"]).toBeDefined();
   expect(pkg.dependencies["@fontsource-variable/geist"]).toBeUndefined();
 
   // No manual face left in the stylesheet: the package owns the files and
@@ -203,6 +245,21 @@ test("the type scale keeps body at 15px on both form factors", () => {
   expect(globals).toContain(
     '--font-sans: "Inter Variable", "Inter Fallback", sans-serif;',
   );
+});
+
+test("the brand token leads with Comfortaa over the Inter faces", () => {
+  // Declared in :root so var(--font-brand) resolves everywhere and in
+  // @theme inline so Tailwind generates the utility; both carry one stack.
+  expect(
+    globals.split("--font-brand:").length - 1,
+    "--font-brand is declared exactly twice",
+  ).toBe(2);
+  const brandStack =
+    /--font-brand:\s*"Comfortaa Variable",\s*"Inter Variable",\s*"Inter Fallback",\s*sans-serif;/g;
+  expect(
+    globals.match(brandStack)?.length,
+    "both declarations lead with Comfortaa and fall back to Inter",
+  ).toBe(2);
 });
 
 test("body text states the weight, smoothing and numeral rules", () => {
@@ -331,7 +388,7 @@ test("only a register's reference line falls back to proportional numerals", () 
   expect(offenders.join(", "), "figures stay tabular everywhere else").toBe("");
 });
 
-test("only weights 400, 500 and 600 reach the app", () => {
+test("only weights 400, 500 and 600 reach the app besides the wordmark's 700", () => {
   const allowed = new Set(["400", "500", "600", "inherit", "normal"]);
   const forbiddenUtilities = [
     "font-bold",
@@ -348,17 +405,36 @@ test("only weights 400, 500 and 600 reach the app", () => {
   for (const path of sourceFiles(mainDir, [".css", ".tsx"])) {
     // A variable face states its axis range in `font-weight`, not a chosen
     // step, so faces are out of scope here: the weights that reach the page are
-    // the ones the rules below pick.
-    const source = readFileSync(path, "utf8").replace(
-      /@font-face\s*\{[^}]*\}/g,
-      "",
-    );
+    // the ones the rules below pick. Comments are padded to spaces rather than
+    // deleted, so a declaration's enclosing rule reads at the same index.
+    const source = readFileSync(path, "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, (comment) => " ".repeat(comment.length))
+      .replace(/@font-face\s*\{[^}]*\}/g, "");
     const label = path.slice(appRoot.length + 1);
 
     for (const match of source.matchAll(/font-weight:\s*([^;]+);/g)) {
       const value = match[1].trim();
       if (value.startsWith("var(")) continue;
       if (allowed.has(value)) continue;
+      // The brand wordmark is the one 700 in the app: the declaration must
+      // sit inside the base `.threads-wordmark` rule and nowhere else.
+      if (
+        value === "700" &&
+        path.endsWith(".css") &&
+        match.index !== undefined
+      ) {
+        const open = source.lastIndexOf("{", match.index);
+        const boundary = Math.max(
+          source.lastIndexOf("}", open - 1),
+          source.lastIndexOf("{", open - 1),
+        );
+        if (
+          open > 0 &&
+          source.slice(boundary + 1, open).trim() === ".threads-wordmark"
+        ) {
+          continue;
+        }
+      }
       problems.push(`${label}: font-weight: ${value}`);
     }
 
@@ -382,7 +458,20 @@ test("only weights 400, 500 and 600 reach the app", () => {
     }
   }
 
-  expect(problems.join("\n"), "no weight outside 400/500/600").toBe("");
+  expect(
+    problems.join("\n"),
+    "no weight outside 400/500/600 besides the wordmark",
+  ).toBe("");
+
+  // The exception is load-bearing: the base wordmark rule states the 700, so
+  // the allowance above cannot drift to a selector that never uses it.
+  const wordmark = ruleBlock(
+    readSource("components", "shell-frame.css"),
+    "\n.threads-wordmark {",
+  );
+  expect(wordmark, "the brand wordmark rule states its 700").toContain(
+    "font-weight: 700;",
+  );
 });
 
 test("the tracking ladder gives each heading rank its own token", () => {

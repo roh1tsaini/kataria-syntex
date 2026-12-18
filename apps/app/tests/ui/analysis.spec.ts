@@ -324,7 +324,9 @@ test("date filters narrow the Job Worker Balance tab", async ({
   await expect(rows.first()).toBeVisible();
   const beforeCount = await rows.count();
 
-  // Open the filter surface: a popover on wide, a sheet on phone.
+  // Open the filter surface: the wide Filters popover, or the phone sheet
+  // from the floating Filter / Sort circle beside the bottom-left Search
+  // circle.
   const filterButton = isMobile
     ? page.getByRole("button", { name: /^Filter/ })
     : page.getByRole("button", { name: "Filters", exact: true });
@@ -349,6 +351,23 @@ test("date filters narrow the Job Worker Balance tab", async ({
   }
   await closeFilterSheet(page);
   await expect(surface).toHaveCount(0);
+
+  if (isMobile) {
+    // The floating circle states the active set as a figure, never by colour
+    // alone: a count badge on the circle, a pressed edge and an accessible
+    // name that carries the count.
+    const circle = page.locator(
+      ".mobile-filter-action-host .mobile-filter-circle",
+    );
+    await expect(circle).toHaveAttribute("data-active", "true");
+    await expect(circle).toHaveAttribute(
+      "aria-label",
+      "Filter and sort, 1 active",
+    );
+    await expect(circle.locator(".mobile-filter-badge")).toHaveText("1");
+    // The active filter also rides its chip row above the card.
+    await expect(page.locator(".register-filter-chips")).toBeVisible();
+  }
 
   // Every seeded record predates today, so the tab now shows the no-match state.
   await expect(

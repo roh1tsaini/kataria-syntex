@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentType,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
@@ -13,13 +14,12 @@ import {
   CircleAlert,
   CircleCheck,
   Info,
-  LoaderCircle,
   PencilLine,
   TriangleAlert,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
+import { SpinnerIcon } from "@/ui/components/ui/spinner";
 import {
   getCrossfadeTiming,
   getMotionTiming,
@@ -42,13 +42,17 @@ import "./toast.css";
 
 export { toast };
 
-const ICONS: Record<ToastKind, LucideIcon> = {
+/** A notice icon takes at most a className, so the loading spoke sits beside
+ *  the lucide glyphs without pretending to be one of them. */
+type ToastIconComponent = ComponentType<{ className?: string }>;
+
+const ICONS: Record<ToastKind, ToastIconComponent> = {
   success: CircleCheck,
   error: CircleAlert,
   warning: TriangleAlert,
   info: Info,
   update: PencilLine,
-  loading: LoaderCircle,
+  loading: SpinnerIcon,
 };
 // Read before the title so a screen reader says what kind of notice it is.
 const KIND_LABELS: Record<ToastKind, string> = {

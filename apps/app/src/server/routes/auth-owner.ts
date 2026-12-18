@@ -136,7 +136,7 @@ authOwnerRoute.post("/owner/enrollment/confirm", async (c) => {
   setSessionCookie(c, result.session.token, payload.user.role);
   await sendOwnerMessage(
     c.env,
-    "Kataria Syntex: Super Admin authenticator confirmed. Previous Super Admin sessions and pending approvals have been invalidated. If you did not make this change, use /recover in this private chat.",
+    "Threads: Super Admin authenticator confirmed. Previous Super Admin sessions and pending approvals have been invalidated. If you did not make this change, use /recover in this private chat.",
   );
   return c.json({ status: "ok", token: result.session.token, ...payload });
 });
@@ -169,7 +169,7 @@ authOwnerRoute.post("/owner/prove", async (c) => {
   if (result.otp) {
     const delivered = await sendOwnerMessage(
       c.env,
-      `Kataria Syntex Super Admin sign-in\nCode: ${result.otp}\nExpires in 5 minutes. Use only on the device where you entered your authenticator code.`,
+      `Threads Super Admin sign-in\nCode: ${result.otp}\nExpires in 5 minutes. Use only on the device where you entered your authenticator code.`,
     );
     return c.json({
       status: "approved",

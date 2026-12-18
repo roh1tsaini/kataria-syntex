@@ -219,14 +219,18 @@
     var(--animate-spin);
 }
 
+/* The entrance scales through the independent `scale` property, not
+   `transform`, so it composes with the loading spinner's `spin` rotation
+   (which owns `transform`) instead of fighting it for the same property.
+   A filled `transform` keyframe froze the rotation in Chromium. */
 @keyframes toast-icon-in {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    scale: 0.6;
   }
   to {
     opacity: 1;
-    transform: none;
+    scale: 1;
   }
 }
 

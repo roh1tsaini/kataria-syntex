@@ -1251,16 +1251,18 @@ export function OrdersPage() {
                     onChange={setDenier}
                   />
                 </RegisterToolbar>
+                {/* Phone picks the order status from the chip strip above the
+                    card, never from inside the card itself. */}
+                {phone && firstPage && (rows.length > 0 || status) && (
+                  <RegisterSectionChips
+                    label="Order sections"
+                    sections={sections}
+                    value={status || "all"}
+                    onChange={(next) => setStatus(next === "all" ? "" : next)}
+                    allCount={sectionTotal}
+                  />
+                )}
                 <RegisterCard>
-                  {phone && firstPage && (rows.length > 0 || status) && (
-                    <RegisterSectionChips
-                      label="Order sections"
-                      sections={sections}
-                      value={status || "all"}
-                      onChange={(next) => setStatus(next === "all" ? "" : next)}
-                      allCount={sectionTotal}
-                    />
-                  )}
                   {!firstPage && !error ? (
                     <DelayedSkeleton
                       reserve={

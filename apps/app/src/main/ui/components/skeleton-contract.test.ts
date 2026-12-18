@@ -319,7 +319,11 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
   ).not.toContain("<Skeleton");
   for (const chrome of [
     'className="shell-sidebar"',
+    'className="shell-sidebar-top"',
     'className="shell-brand-row"',
+    'className="shell-brand-wordmark"',
+    "<ThreadsWordmark",
+    'className="shell-company-row"',
     "{COMPANY_DETAILS.name}",
     'className="shell-search-trigger"',
     "<span>Search</span>",
@@ -453,15 +457,74 @@ test("boot and the loaded shell paint the same three-column phone header row", (
   );
 });
 
+test("boot and the loaded shell paint the same sidebar top block", () => {
+  const boot = componentSource(
+    readSource("shell-boot-skeleton.tsx"),
+    "export function ShellBootSkeleton",
+  );
+  const shell = readSource("app-shell.tsx");
+  // The top block runs from its own wrapper to the search trigger that
+  // follows it in both frames.
+  const topBlock = (source: string) => {
+    const start = source.indexOf('className="shell-sidebar-top"');
+    if (start < 0) return "";
+    const end = source.indexOf("shell-search-trigger-wrap", start);
+    return end < 0 ? "" : source.slice(start, end);
+  };
+  for (const [label, block] of [
+    ["boot", topBlock(boot)],
+    ["loaded shell", topBlock(shell)],
+  ] as const) {
+    expect(
+      block.length,
+      `the ${label} sidebar top block is still there`,
+    ).toBeGreaterThan(0);
+    // One order in both frames: the wordmark row, the company row beneath it,
+    // then the single toggle that glides between them.
+    const brandAt = block.indexOf('className="shell-brand-row"');
+    const companyAt = block.indexOf('className="shell-company-row"');
+    const toggleAt = block.indexOf('className="shell-sidebar-toggle"');
+    expect(
+      brandAt,
+      `the ${label} wordmark row leads the top block`,
+    ).toBeGreaterThan(-1);
+    expect(
+      companyAt,
+      `the ${label} company row sits right below it`,
+    ).toBeGreaterThan(brandAt);
+    expect(
+      toggleAt,
+      `the ${label} toggle closes the top block`,
+    ).toBeGreaterThan(companyAt);
+    expect(block, `the ${label} top block paints the real wordmark`).toContain(
+      "<ThreadsWordmark",
+    );
+    expect(
+      block,
+      `the ${label} wordmark collapses on the sidebar state`,
+    ).toContain("collapsed={!sidebarOpen}");
+  }
+});
+
 test("phone registers carry no field of their own and keep the wide inline search", () => {
   const controls = readSource("register-controls.tsx");
   const toolbar = componentSource(controls, "export function RegisterToolbar");
+  // Phone's Filter / Sort control is the frosted circle portalled into the
+  // shell's bottom-left host beside the Search circle, guarded by the hidden
+  // anchor, never an inline button on the heading row or in the toolbar.
   expect(
     toolbar,
-    "the compact Filter or Sort button rides the heading row on phone only when the register has no view switch",
-  ).toMatch(
-    /trailing=\{\s*phone && !phoneViewControl \? filterButton : undefined\s*\}/,
+    "the phone Filter / Sort circle reads the shell's bottom-left host",
+  ).toContain("useContext(PhoneFilterActionHostContext)");
+  expect(toolbar).toContain("mobile-shell-circle mobile-filter-circle");
+  expect(toolbar).toContain("createPortal(filterCircle, filterHost)");
+  expect(toolbar).toContain(
+    "useAnchorVisible(filterAnchorRef, filterPortaled)",
   );
+  expect(
+    toolbar,
+    "the heading row no longer carries an inline phone filter button",
+  ).not.toContain("trailing=");
   // The inline field survives for wide only: the phone branch opens the filter
   // sheet and leaves search to the shell's own Search page.
   const phoneBranch = toolbar.indexOf("{phone ? (");
@@ -476,8 +539,9 @@ test("phone registers carry no field of their own and keep the wide inline searc
   );
   expect(
     pending,
-    "the loading frame holds the same heading-row button",
-  ).toContain("const phoneFilter = phone ?");
+    "the loading frame holds the same disabled bottom-left circle",
+  ).toContain("mobile-shell-circle mobile-filter-circle");
+  expect(pending).toContain("useContext(PhoneFilterActionHostContext)");
   expect(pending.indexOf("{!phone && (")).toBeGreaterThan(0);
   expect(pending.indexOf("<InputGroup")).toBeGreaterThan(
     pending.indexOf("{!phone && ("),
@@ -514,7 +578,7 @@ test("phone registers carry no field of their own and keep the wide inline searc
     expect(source).not.toContain("PhonePageSearchAnchor");
 });
 
-test("phone registers hold the List/Board switch on the page, never in the filter sheet", () => {
+test("registers hold the List/Board switch on wide only, never in the filter sheet", () => {
   const controls = readSource("register-controls.tsx");
   const toolbar = componentSource(controls, "export function RegisterToolbar");
   expect(
@@ -542,8 +606,9 @@ test("phone registers hold the List/Board switch on the page, never in the filte
   );
   expect(controls).not.toContain("register-sheet-label");
 
-  // Phone draws the switch and the compact Filter or Sort button on one page
-  // row directly under the heading, and leaves the heading to its title.
+  // Phone draws no inline switch row and no inline Filter or Sort button:
+  // the switch is wide-only and the Filter / Sort control is the floating
+  // circle beside the bottom-left Search circle, with the sheet beside it.
   const phoneBranch = toolbar.indexOf("{phone ? (");
   expect(phoneBranch).toBeGreaterThan(0);
   const phoneRows = toolbar.slice(
@@ -552,29 +617,31 @@ test("phone registers hold the List/Board switch on the page, never in the filte
   );
   expect(
     phoneRows,
-    "the switch and the button share one page toolbar row",
-  ).toMatch(
-    /className="register-toolbar"[\s\S]*\{viewControl\}[\s\S]*\{filterButton\}/,
-  );
+    "the phone branch portals the Filter / Sort circle",
+  ).toContain("createPortal(filterCircle, filterHost)");
   expect(
     phoneRows,
-    "the switch keeps the sheet for sort and filters on the same branch",
+    "the phone branch keeps the sheet for sort and filters",
   ).toContain("<FieldActionSheet");
+  expect(phoneRows, "the view switch never renders on phone").not.toContain(
+    "{viewControl}",
+  );
+  expect(toolbar, "the wide toolbar keeps the switch at its end").toMatch(
+    /className="register-toolbar"[\s\S]*\{viewControl\}/,
+  );
 
-  // The loading frame draws the same row for the same registers, so loading to
-  // loaded never shifts the switch from the heading to the page row.
+  // The loading frame draws the same disabled circle for the same registers,
+  // so loading to loaded never pops the Filter / Sort control into place.
   const pending = componentSource(
     readSource("register-chrome.tsx"),
     "export function PendingRegisterToolbar",
   );
-  expect(
-    pending,
-    "one switch serves the wide toolbar and the phone row",
-  ).toContain("const viewControl = showViewControl ?");
-  expect(
-    pending,
-    "phone keeps the compact button on the heading row",
-  ).toContain("{phoneFilter}");
+  expect(pending, "one switch serves the wide toolbar only").toContain(
+    "const viewControl = showViewControl ?",
+  );
+  expect(pending, "phone keeps the disabled bottom-left circle").toContain(
+    "mobile-shell-circle mobile-filter-circle",
+  );
   expect(pending, "the wide toolbar keeps the switch at its end").toMatch(
     /\{!phone && \([\s\S]*className="register-toolbar"[\s\S]*\{viewControl\}/,
   );
@@ -1064,11 +1131,12 @@ test("the pending toolbar's phone control follows the register's filters", () =>
   );
   expect(toolbar.length).toBeGreaterThan(0);
 
-  // Phone pairs search with one button that holds sort, view and filters: a
-  // register with filter fields names it "Filter and sort" behind the filter
-  // icon, a sort-only register names it "Sort" behind the arrows. Both
-  // branches must come from `showFilters`, exactly as the loaded toolbar
-  // branches on its own children.
+  // Phone's control is the icon-only frosted circle beside the bottom-left
+  // Search circle, holding sort and the register's filter fields: a register
+  // with filter fields names it "Filter and sort" behind the filter icon, a
+  // sort-only register names it "Sort" behind the arrows. Both branches must
+  // come from `showFilters`, exactly as the loaded toolbar branches on its own
+  // children.
   expect(toolbar).toContain('"Filter and sort"');
   expect(toolbar).toMatch(
     /aria-label=\{showFilters \? "Filter and sort" : "Sort"\}/,
@@ -1076,7 +1144,11 @@ test("the pending toolbar's phone control follows the register's filters", () =>
   expect(toolbar).toMatch(
     /showFilters \?\s*\(?\s*<ListFilter aria-hidden \/>[\s\S]{0,64}?<ArrowDownUp aria-hidden \/>/,
   );
-  expect(toolbar).toMatch(/\{showFilters \? "Filter" : "Sort"\}/);
+  expect(toolbar).toContain("mobile-shell-circle mobile-filter-circle");
+  expect(
+    toolbar,
+    "the circle is icon-only: no text label rides inside it",
+  ).not.toMatch(/\{showFilters \? "Filter" : "Sort"\}/);
   expect(
     toolbar,
     "the wide filter button is the one control a sort-only register drops",

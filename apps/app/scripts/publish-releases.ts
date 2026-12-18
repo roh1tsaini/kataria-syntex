@@ -51,7 +51,7 @@
  *   app/desktop/linux/<*>-x86_64|-arm64.AppImage       + latest-linux.yml
  *                                                      + latest-linux-arm64.yml
  *   app/desktop/mac/<*.dmg>                (no yml: unsigned, no updater)
- *   app/android/Kataria-Syntex-Biz-App-<version>.apk
+ *   app/android/Threads-<version>.apk
  *   app/android/latest.json: release switch, last mandatory write; shared
  *                            release info used by download and app checks
  *
@@ -321,7 +321,7 @@ if (missing.length) {
 if (apk && !basename(apk).includes(VERSION)) {
   fail(
     `APK ${basename(apk)} does not carry v${VERSION}; the release build must ` +
-      `name it Kataria-Syntex-Biz-App-${VERSION}.apk.`,
+      `name it Threads-${VERSION}.apk.`,
   );
 }
 

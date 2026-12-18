@@ -165,6 +165,10 @@
   color-scheme: light;
   --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
   --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
+  /* The brand voice: Comfortaa for identity moments, with the Inter faces
+     behind it so brand text never waits on a second download. */
+  --font-brand:
+    "Comfortaa Variable", "Inter Variable", "Inter Fallback", sans-serif;
   /* System monospace only: login codes and IDs need distinct 0/O and 1/l
      glyphs, and no extra font download. */
   --font-code:
@@ -313,6 +317,7 @@
   --text-body: calc(15px * var(--text-scale));
   --text-section: calc(16px * var(--text-scale));
   --text-title: calc(20px * var(--text-scale));
+  --text-brand: calc(24px * var(--text-scale));
   --text-page: calc(30px * var(--text-scale));
   /* Compact (xs and sm) buttons. Phone compact buttons share the full touch
      height, so they read at body size there. */
@@ -992,6 +997,8 @@
   --breakpoint-xl: 1280px;
   --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
   --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
+  --font-brand:
+    "Comfortaa Variable", "Inter Variable", "Inter Fallback", sans-serif;
   --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;

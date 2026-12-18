@@ -112,8 +112,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
     await expect(page.locator(".register-result-count")).toBeVisible();
     if (isMobile) {
-      // The chip row above the list is phone's status control; the Filter
-      // sheet keeps only the fields it still offers there.
+      // The chip row above the card is phone's status control; the Filter and
+      // sort sheet keeps only the fields it still offers there.
       const sections = page.getByRole("group", {
         name: "Order sections",
         exact: true,
@@ -122,6 +122,12 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         sections.getByRole("button", { name: /^All/ }),
       ).toHaveAttribute("aria-pressed", "true");
+      // The strip sits above the register card at page level, never inside it.
+      expect(
+        await sections.evaluate(
+          (element) => element.closest(".ui-register") === null,
+        ),
+      ).toBe(true);
     } else {
       // Narrowing the list in place is the wide register's own field; phone
       // searches the Search page, so its list never narrows while typing.
@@ -137,6 +143,14 @@ for (const theme of ["light", "dark"] as const) {
       await search.fill("");
     }
     const filterName = isMobile ? "Filter and sort" : "Filters";
+    if (isMobile) {
+      // Phone's trigger is the floating Filter / Sort circle beside the
+      // bottom-left Search circle, not an inline toolbar button.
+      await expect(
+        page.locator(".mobile-filter-action-host .mobile-filter-circle"),
+      ).toHaveAttribute("aria-label", filterName);
+      await expect(page.locator(".register-filter-button")).toHaveCount(0);
+    }
     await page.getByRole("button", { name: filterName, exact: true }).click();
     if (isMobile) {
       const sheet = page.getByRole("dialog", {
@@ -146,7 +160,8 @@ for (const theme of ["light", "dark"] as const) {
       await expect(sheet.getByText("Party", { exact: true })).toBeVisible();
       await expect(sheet.getByText("Denier", { exact: true })).toBeVisible();
       await expect(sheet.getByText("Status", { exact: true })).toHaveCount(0);
-      // The view switch sits on the page beside Filter, never in the sheet.
+      // Phone's view control is the section chip row above the card, never in
+      // the sheet.
       await expect(
         sheet.getByRole("group", { name: "List or board", exact: true }),
       ).toHaveCount(0);

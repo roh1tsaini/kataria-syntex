@@ -1,6 +1,7 @@
 import {
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowDownUp,
   ChevronDown,
@@ -33,6 +35,10 @@ import {
 } from "@tanstack/react-virtual";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 
+import {
+  PhoneFilterActionHostContext,
+  useAnchorVisible,
+} from "@/ui/components/phone-bottom-search";
 import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
@@ -198,7 +204,6 @@ export function RegisterHeading({
   description,
   countLabel = "matching records",
   loading = false,
-  trailing,
 }: {
   /** Set when the section names itself through aria-labelledby. */
   id?: string;
@@ -217,13 +222,6 @@ export function RegisterHeading({
    * figure is known.
    */
   loading?: boolean;
-  /**
-   * A control that belongs on the heading's own line, at its end. Phone puts
-   * the compact Filter or Sort button here: phone has no view switch, so a
-   * lone button under the heading would sit in a half-empty row above the
-   * list. Wide keeps the heading clean and shares one toolbar row instead.
-   */
-  trailing?: ReactNode;
 }) {
   const label = loading ? null : registerCountLabel(count, total);
   return (
@@ -242,7 +240,6 @@ export function RegisterHeading({
       ) : (
         loading && <CountPillSkeleton />
       )}
-      {trailing}
       {description && (
         <p className="register-heading-description">{description}</p>
       )}
@@ -369,16 +366,23 @@ export function RegisterToolbar<Key extends string>({
   onClearAll: () => void;
   /**
    * The List/Board switch, shown on wide only. Phone has no board: the
-   * register's section chips above the list are its one view control, so the
-   * compact Filter or Sort button takes the heading's own line instead.
+   * register's section chips above the list are its one view control, and
+   * its Filter / Sort control floats as the circle beside the Search circle.
    */
   viewControl?: ReactNode;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
-  // Phone never draws the switch, even when a page hands one over: a switch
-  // whose two choices render the same card list is a control that lies.
-  const phoneViewControl = phone ? undefined : viewControl;
+  // Phone's Filter / Sort control is a frosted circle beside the bottom-left
+  // Search circle, portalled into the shell's host outside the animated page
+  // frame. The hidden anchor in this toolbar keeps the circle tied to the
+  // page that owns it, so a background work layer, an inactive layer or a
+  // transition ghost clone never hijacks the floating circle.
+  const filterHost = useContext(PhoneFilterActionHostContext);
+  const filterAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const filterCircleRef = useRef<HTMLButtonElement | null>(null);
+  const filterPortaled = phone && filterHost !== null;
+  const filterVisible = useAnchorVisible(filterAnchorRef, filterPortaled);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
   const pendingFiltersOpen = useRef(false);
@@ -464,8 +468,8 @@ export function RegisterToolbar<Key extends string>({
         </SelectItem>
       ))
     : null;
-  // Phone puts one compact button on the page, which opens sort and any filter
-  // fields. A register that only sorts names it Sort.
+  // One control opens sort and any filter fields. A register that only sorts
+  // names it Sort; wide reads Filters and phone reads Filter and sort.
   const hasFilters = Boolean(children);
   const filterName = phone
     ? hasFilters
@@ -497,6 +501,35 @@ export function RegisterToolbar<Key extends string>({
       )}
       {filterButtonLabel}
       {filters.length > 0 && <CountPill>{filters.length}</CountPill>}
+    </Button>
+  );
+  // Phone's own control: the frosted circle that floats beside the bottom-left
+  // Search circle and opens the same sheet. The badge states the active
+  // filter count as a figure, so the active state never reads by colour alone.
+  const filterCircle = (
+    <Button
+      ref={filterCircleRef}
+      variant="outline"
+      size="icon"
+      shape="circle"
+      className="mobile-shell-circle mobile-filter-circle"
+      disabled={controlsDisabled}
+      data-active={filters.length > 0 ? "true" : undefined}
+      aria-label={
+        filters.length > 0
+          ? `${filterName}, ${filters.length} active`
+          : filterName
+      }
+      aria-haspopup="dialog"
+      aria-expanded={filtersOpen}
+      onClick={openPhoneFilters}
+    >
+      {hasFilters ? <ListFilter aria-hidden /> : <ArrowDownUp aria-hidden />}
+      {filters.length > 0 && (
+        <span className="mobile-filter-badge" aria-hidden="true">
+          {filters.length}
+        </span>
+      )}
     </Button>
   );
   const filterContent = (
@@ -609,27 +642,23 @@ export function RegisterToolbar<Key extends string>({
         total={total}
         description={description}
         loading={pending}
-        /* Phone pairs the compact Filter or Sort button with the heading when
-           the register has no view switch, so no half-empty toolbar row sits
-           above the list. A register with one shares the row below instead. */
-        trailing={phone && !phoneViewControl ? filterButton : undefined}
       />
       <>
         {phone ? (
           <>
-            {/* A register with a view switch gives its first phone control a
-                row of its own under the heading: the switch at the start
-                edge and the Filter or Sort button at the end. */}
-            {phoneViewControl && (
-              <div
-                className="register-toolbar"
-                data-loading={pending || undefined}
-                aria-busy={pending || undefined}
-              >
-                {viewControl}
-                {filterButton}
-              </div>
-            )}
+            {/* The hidden anchor ties the floating Filter / Sort circle to
+                this page: the circle only portals into the shell's host while
+                the page holding the anchor is the one on screen, so a
+                background layer or a transition ghost never hijacks it. */}
+            <span
+              ref={filterAnchorRef}
+              className="mobile-filter-action-anchor"
+              aria-hidden="true"
+              hidden
+            />
+            {filterHost && filterVisible
+              ? createPortal(filterCircle, filterHost)
+              : null}
             {filtersMounted && (
               <FieldActionSheet
                 open={filtersOpen}
@@ -639,6 +668,8 @@ export function RegisterToolbar<Key extends string>({
                     setFiltersMounted(false);
                 }}
                 title={filterName}
+                // Focus returns to the floating circle the sheet opened from.
+                returnFocusRef={filterCircleRef}
               >
                 {filterContent}
               </FieldActionSheet>

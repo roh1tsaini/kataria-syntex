@@ -47,7 +47,7 @@ function ThemeButtonSkeleton() {
   );
 }
 
-/** The public pages' brand row: the app mark, its name, the appearance control. */
+/** The public pages' brand row: the app wordmark and the appearance control. */
 function PublicHeaderSkeleton() {
   return (
     <header className="public-page-header">

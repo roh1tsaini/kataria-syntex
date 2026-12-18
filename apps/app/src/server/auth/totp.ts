@@ -202,6 +202,6 @@ export function totpUri(secret: string, accountName: string): string {
   parseTotpSecret(secret);
   if (!accountName.trim() || accountName.length > 256)
     throw new Error("invalid_totp_account");
-  const issuer = "Kataria Syntex";
+  const issuer = "Threads";
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(accountName)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }

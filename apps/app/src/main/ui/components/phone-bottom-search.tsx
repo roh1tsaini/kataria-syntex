@@ -1,9 +1,26 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  createContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useLocation } from "react-router-dom";
 import { Search } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import type { SearchFilterId } from "./choice-page";
+
+/**
+ * The shell slot a phone register's Filter / Sort circle portals into, beside
+ * the bottom-left Search circle. Mirrors `PhonePrimaryActionHostContext`: the
+ * host lives outside the animated page frame, so a route transform can never
+ * become the containing block of the fixed circle, and a background work
+ * layer's own register never hijacks the floating circle the visible page
+ * owns.
+ */
+export const PhoneFilterActionHostContext =
+  createContext<HTMLDivElement | null>(null);
 
 /**
  * A page is active only while none of its ancestors up to the scroll container
