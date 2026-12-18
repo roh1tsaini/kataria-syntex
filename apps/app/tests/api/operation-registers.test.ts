@@ -53,7 +53,7 @@ function selectedFields(query: string): Field[] {
 const samplePackingRecord = {
   id: "pack-1",
   companyId,
-  sourceBatchId: "raw-1",
+  sourceBatchId: "source-1",
   date: "2026-11-26",
   lotNo: "KS-101",
   colorId: null,
@@ -139,7 +139,7 @@ function mockSql(
     allPermissions?: boolean;
     operationKind?: "packing" | "challan";
     lockedAlloc?: boolean;
-    receiptScope?: string;
+    operationScope?: string;
   } = {},
 ) {
   const workRole =
@@ -204,9 +204,9 @@ function mockSql(
       deleted_at: null,
     },
     batches: {
-      id: "raw-1",
+      id: "source-1",
       company_id: companyId,
-      stage: "raw",
+      stage: "packed",
       owner_id: companyId,
       owner_type: "company",
       holder_id: companyId,
@@ -267,11 +267,11 @@ function mockSql(
     },
     history_version_counters: { key: "k", last_version: 1 },
     operation_batch_allocations: { batch_id: "pbox-1" },
-    ...(options.receiptScope && {
+    ...(options.operationScope && {
       stock_operations: {
         user_id: "staff-1",
         id: operationId,
-        scope: options.receiptScope,
+        scope: options.operationScope,
         created_at: nowIso,
         state: "committed",
         result_version: 1,
@@ -414,7 +414,7 @@ const validPackingBody = {
   reason: "",
   fields: {
     companyId,
-    sourceBatchId: "raw-1",
+    sourceBatchId: "source-1",
     date: "2026-11-26",
     lotNo: "KS-101",
     colorId: null,
@@ -480,8 +480,8 @@ const validChallanBody = {
 };
 
 describe("operation register HTTP routes and permission matrix", () => {
-  test("a matching save receipt confirms the write only for its workflow and timestamp", async () => {
-    mockSql({ receiptScope: "packing.save" });
+  test("a matching save operation confirms the write only for its workflow and timestamp", async () => {
+    mockSql({ operationScope: "packing.save" });
     for (const [path, createdAt, expected] of [
       ["packing", nowIso, { status: "committed", result: { id: "saved-1" } }],
       ["packing", futureIso, { status: "unknown" }],

@@ -128,7 +128,7 @@ describe("history storage contracts through the TiDB driver", () => {
     const { db, done } = database([begin, counter(7, 0), bump(8), commit]);
     expect(
       await db.transaction((tx) =>
-        allocateRecordVersion(tx, "raw_entry", "record-a"),
+        allocateRecordVersion(tx, "color_recipe", "record-a"),
       ),
     ).toBe(8);
     done();
@@ -140,7 +140,7 @@ describe("history storage contracts through the TiDB driver", () => {
     const { db, done } = database([begin, counter(4, 12), bump(13), commit]);
     expect(
       await db.transaction((tx) =>
-        allocateRecordVersion(tx, "raw_entry", "record-a"),
+        allocateRecordVersion(tx, "color_recipe", "record-a"),
       ),
     ).toBe(13);
     done();
@@ -283,7 +283,7 @@ describe("history storage contracts through the TiDB driver", () => {
       await db.transaction((tx) =>
         retainedVersion(
           tx,
-          "raw_entry",
+          "color_recipe",
           "record-a",
           3,
           new Date("2026-10-29T12:00:00.000Z"),
@@ -302,7 +302,7 @@ describe("history storage contracts through the TiDB driver", () => {
       },
     ]);
     expect(
-      await listVersions(db, "raw_entry", "record-a", {
+      await listVersions(db, "color_recipe", "record-a", {
         beforeVersion: 20,
         limit: 10,
         now: new Date("2026-10-29T12:00:00.000Z"),

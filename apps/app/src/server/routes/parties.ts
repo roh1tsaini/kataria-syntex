@@ -15,8 +15,8 @@ import type { AuthEnv } from "./auth-shared";
 
 const createSchema = object({
   name: masterNameSchema,
-  // The form-context tag ("supplier" when added from the raw form's supplier
-  // picker); the system adds more by use. Never set from the owner picker.
+  // The picker context the party was added from ("customer", "job worker",
+  // "broker"); the system adds more tags by use.
   tag: string().trim().min(1).max(24).optional(),
 });
 

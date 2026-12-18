@@ -35,7 +35,6 @@ import {
   packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
-  ChallanRecord,
   ChallanSave,
   ChallanSeriesSettingsSave,
   JobWorkReceiveRecord,
@@ -60,7 +59,6 @@ import type {
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
-  colors,
   companies,
   locations,
   operationRecords,
@@ -85,6 +83,7 @@ import {
   registerWords,
 } from "../lib/register-read";
 import { executeStockOperation, OperationError } from "../lib/stock-operation";
+import { validateColorsExist } from "../lib/validate-colors";
 import {
   assertPackingFitsReceive,
   assertSendEditSafe,
@@ -1131,22 +1130,10 @@ async function rememberChallanNumber(
     });
 }
 
-async function validateColorsExist(
-  tx: Transaction,
-  colorIds: readonly string[],
-) {
-  const unique = [...new Set(colorIds)];
-  if (!unique.length) return;
-  const rows = await tx
-    .select({ id: colors.id })
-    .from(colors)
-    .where(and(inArray(colors.id, unique), isNull(colors.deletedAt)))
-    .orderBy(colors.id)
-    .for("update");
-  if (rows.length !== unique.length) {
-    throw new RegisterError("invalid_request", 400);
-  }
-}
+const colorReferenceLock = {
+  lock: true,
+  missing: () => new RegisterError("invalid_request", 400),
+};
 
 async function validatePackingReferences(
   tx: Transaction,
@@ -1155,7 +1142,7 @@ async function validatePackingReferences(
   tagUse: boolean,
 ) {
   if (fields.colorId) {
-    await validateColorsExist(tx, [fields.colorId]);
+    await validateColorsExist(tx, [fields.colorId], colorReferenceLock);
   }
   let customerName = "";
   if (fields.customerId) {
@@ -1189,7 +1176,7 @@ async function validateChallanReferences(
   const colorIds = fields.rows.flatMap((row) =>
     row.colorId ? [row.colorId] : [],
   );
-  await validateColorsExist(tx, colorIds);
+  await validateColorsExist(tx, colorIds, colorReferenceLock);
 
   const partyIds = [
     ...new Set(

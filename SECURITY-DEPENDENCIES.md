@@ -5,7 +5,7 @@ Review date: 29 October 2026. Status: advisory inventory and triage; targeted se
 ## How to read this report
 
 - Main review: [SECURITY-REVIEW.md](SECURITY-REVIEW.md), finding S25. Proposed work and decisions: [backlog](apps/app/backlog.md#security-review-approved-implementation).
-- Command run from the repository root: `bun --no-env-file audit --json`. It disables Bun's automatic environment-file loading and does not install or update packages. Two read-only invocations were used to inspect and retain the complete structured result.
+- Command run from the repository root: `bun --no-env-file audit --json`. It disables Bun's automatic environment-file loading and does not install or update packages.
 - Result: exit 1; 60 advisory/range records across 13 package names, representing 55 distinct advisory URLs. Duplicate records for different Undici version ranges are combined below. These are registry matches, not 55 proven exploitable application vulnerabilities.
 - Versions below are from the current `bun.lock`, including nested copies, not inferred from manifest ranges. Severity and affected ranges are the audit feed's labels; actual application risk also depends on runtime, caller and attack prerequisites.
 - All reported findings are retained below. Not every advisory's primary patch or every transitive caller was independently investigated. No runtime exploit, native-library scan or production bundle inspection was performed.

@@ -3,7 +3,7 @@ import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { purgeExpiredBin } from "./bin-maintenance";
 
-test("purgeExpiredBin completes cleanly with zero deleted raw entries", async () => {
+test("purgeExpiredBin completes cleanly with zero deleted entries", async () => {
   let called = false;
   const client = connect({
     host: "database.example.invalid",

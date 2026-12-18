@@ -79,14 +79,16 @@ const intent = () => ({
   userId: "owner",
   id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
   createdAt: new Date().toISOString(),
-  scope: "raw.create",
+  scope: "packing.save",
   payload: { a: 1, b: 2 },
 });
 const schema = object({ id: string() });
-async function receipt(i: ReturnType<typeof intent>): Promise<Row> {
+async function operationRow(i: ReturnType<typeof intent>): Promise<Row> {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode('{"payload":{"a":1,"b":2},"scope":"raw.create"}'),
+    new TextEncoder().encode(
+      '{"payload":{"a":1,"b":2},"scope":"packing.save"}',
+    ),
   );
   const requestHash = Array.from(new Uint8Array(bytes), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -130,7 +132,7 @@ describe("stock operation TiDB transaction", () => {
     first.done();
     const second = fixture([
       begin,
-      { ...select, row: await receipt(i) },
+      { ...select, row: await operationRow(i) },
       commit,
     ]);
     expect(
@@ -151,9 +153,9 @@ describe("stock operation TiDB transaction", () => {
   });
   test("changed scope, body or original timestamp conflicts before work", async () => {
     const i = intent();
-    const row = await receipt(i);
+    const row = await operationRow(i);
     for (const modified of [
-      { ...i, scope: "raw.update" },
+      { ...i, scope: "job_work_send.save" },
       { ...i, payload: { a: 2, b: 2 } },
       { ...i, createdAt: new Date(Date.parse(i.createdAt) - 1).toISOString() },
     ]) {
@@ -190,7 +192,7 @@ describe("stock operation TiDB transaction", () => {
   });
   test("lookup returns committed result or unknown and scopes queries to user", async () => {
     const i = intent();
-    const row = await receipt(i);
+    const row = await operationRow(i);
     const f = fixture([
       {
         ...select,
@@ -211,7 +213,7 @@ describe("stock operation TiDB transaction", () => {
     f.done();
   });
   test("rejects stale, oversized and unsupported input before database work", async () => {
-    // A stale intent with no receipt is looked up first, then expires.
+    // A stale intent with no operation record is looked up first, then expires.
     const stale = fixture([begin, select, rollback]);
     await expect(
       stale.db.transaction((tx) =>
@@ -240,13 +242,17 @@ describe("stock operation TiDB transaction", () => {
     }
     f.done();
   });
-  test("a committed receipt replays past 24 hours instead of expiring", async () => {
+  test("a committed operation record replays past 24 hours instead of expiring", async () => {
     const i = {
       ...intent(),
       createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
     };
     let calls = 0;
-    const f = fixture([begin, { ...select, row: await receipt(i) }, commit]);
+    const f = fixture([
+      begin,
+      { ...select, row: await operationRow(i) },
+      commit,
+    ]);
     expect(
       await f.db.transaction((tx) =>
         executeStockOperation(tx, i, schema, async () => {
@@ -312,7 +318,7 @@ describe("stock operation TiDB transaction", () => {
     ).toEqual({ status: "not_saved", createdAt: expiredAt });
     fMissing.done();
 
-    const committed = await receipt({ ...intent(), createdAt: expiredAt });
+    const committed = await operationRow({ ...intent(), createdAt: expiredAt });
     const fPending = fixture([
       begin,
       { ...currentRead, row: { ...committed, state: "pending", result: null } },

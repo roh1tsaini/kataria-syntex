@@ -198,7 +198,6 @@ describe("listRecycleBinPage", () => {
     expect(page1.prevCursor).toBeNull();
     expect(page1.nextCursor).not.toBeNull();
     expect(page1.items[0]?.purgeAt).not.toBeNull();
-    expect(queries.some((q) => q.includes("raw_entries"))).toBe(false);
 
     const orderBatch = queries.find(
       (q) => q.includes("from `orders`") && q.includes("limit 51"),

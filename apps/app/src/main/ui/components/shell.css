@@ -1522,7 +1522,6 @@
 .settings-nav-item {
   display: flex;
   width: 100%;
-  min-height: 76px;
   align-items: center;
   gap: var(--surface-padding);
   padding: var(--surface-padding) var(--space-grid);

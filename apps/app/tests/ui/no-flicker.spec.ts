@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, registerRows, test } from "./fixtures/app";
+import { expect, test } from "./fixtures/app";
 import { hold } from "./fixtures/hold";
 
 type WatchResult = {
@@ -109,12 +109,6 @@ function expectSteadyNavigation(result: WatchResult) {
   expectRetainedContent(result);
   expect(result.blankFrames).toBe(0);
   expect(result.minOpacity).toBeGreaterThanOrEqual(0.98);
-}
-
-async function sidebar(page: Page, name: string) {
-  if ((page.viewportSize()?.width ?? 0) < 768)
-    await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("link", { name, exact: true }).click();
 }
 
 test("Masters swaps lists without replacing the header, toolbar or register", async ({

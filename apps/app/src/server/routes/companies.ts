@@ -2,7 +2,7 @@ import { masterNameSchema, newMaster } from "@kataria-syntex/shared/masters";
 import { MasterError, saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
-import { object, string } from "zod";
+import { object } from "zod";
 
 import { companies } from "../db/schema";
 import { requireAuth } from "../auth/session";

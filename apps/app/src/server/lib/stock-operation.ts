@@ -1,7 +1,7 @@
 import { and, asc, eq, lte, or } from "drizzle-orm";
 import type { z } from "zod";
 import { string, uuid as zodUuid } from "zod";
-import { stockOperations as receipts } from "../db/stock-operations";
+import { stockOperations } from "../db/stock-operations";
 import { changedRows, type Db, type Transaction } from "./db";
 
 const MAX_BYTES = 128 * 1024;
@@ -124,7 +124,7 @@ async function hash(text: string): Promise<string> {
   ).join("");
 }
 
-/** Caller must hold authoritative user, device and session locks from assertBusinessWriteAccess in this transaction. Errors must escape the transaction callback to roll back stock and receipt together. */
+/** Caller must hold authoritative user, device and session locks from assertBusinessWriteAccess in this transaction. Errors must escape the transaction callback to roll back stock and the operation record together. */
 export async function executeStockOperation<T>(
   tx: Transaction,
   intent: StockOperationIntent,
@@ -146,8 +146,13 @@ export async function executeStockOperation<T>(
   );
   const [existing] = await tx
     .select()
-    .from(receipts)
-    .where(and(eq(receipts.userId, intent.userId), eq(receipts.id, intent.id)))
+    .from(stockOperations)
+    .where(
+      and(
+        eq(stockOperations.userId, intent.userId),
+        eq(stockOperations.id, intent.id),
+      ),
+    )
     .limit(1)
     .for("update");
   if (existing) {
@@ -168,7 +173,7 @@ export async function executeStockOperation<T>(
   const now = Date.now();
   if (time < now - DAY || time > now + 60_000)
     throw new OperationError("operation_expired");
-  await tx.insert(receipts).values({
+  await tx.insert(stockOperations).values({
     userId: intent.userId,
     id: intent.id,
     createdAt: intent.createdAt,
@@ -184,14 +189,14 @@ export async function executeStockOperation<T>(
   if (!parsed.success) throw new OperationError("operation_invalid");
   const encoded = canonical(parsed.data);
   const updated = await tx
-    .update(receipts)
+    .update(stockOperations)
     .set({ state: "committed", result: encoded })
     .where(
       and(
-        eq(receipts.userId, intent.userId),
-        eq(receipts.id, intent.id),
-        eq(receipts.state, "pending"),
-        eq(receipts.requestHash, requestHash),
+        eq(stockOperations.userId, intent.userId),
+        eq(stockOperations.id, intent.id),
+        eq(stockOperations.state, "pending"),
+        eq(stockOperations.requestHash, requestHash),
       ),
     );
   if (changedRows(updated) !== 1)
@@ -199,7 +204,7 @@ export async function executeStockOperation<T>(
   return parsed.data;
 }
 
-/** The caller must authorize the current user before looking up their own receipt. */
+/** The caller must authorize the current user before looking up their own operation record. */
 export async function getStockOperation(
   db: Db,
   userId: string,
@@ -211,8 +216,8 @@ export async function getStockOperation(
   metadata(userId, id);
   const [row] = await db
     .select()
-    .from(receipts)
-    .where(and(eq(receipts.userId, userId), eq(receipts.id, id)))
+    .from(stockOperations)
+    .where(and(eq(stockOperations.userId, userId), eq(stockOperations.id, id)))
     .limit(1);
   if (!row || row.state === "pending") return { status: "unknown" };
   if (
@@ -241,7 +246,7 @@ export function isExpiredIntentResolutionWindow(
   return age > EXPIRED_INTENT_MIN_AGE_MS && age < EXPIRED_INTENT_MAX_AGE_MS;
 }
 
-/** Caller must already hold assertBusinessWriteAccess locks in this transaction so any in-flight create settles first. Never writes stock or receipts. */
+/** Caller must already hold assertBusinessWriteAccess locks in this transaction so any in-flight create settles first. Never writes stock or operation records. */
 export async function resolveStockOperationLookup(
   tx: Transaction,
   userId: string,
@@ -259,8 +264,8 @@ export async function resolveStockOperationLookup(
   // TiDB's snapshot can predate a create that committed while we waited for authority locks.
   const [row] = await tx
     .select()
-    .from(receipts)
-    .where(and(eq(receipts.userId, userId), eq(receipts.id, id)))
+    .from(stockOperations)
+    .where(and(eq(stockOperations.userId, userId), eq(stockOperations.id, id)))
     .limit(1)
     .for("update");
   if (!row) return { status: "not_saved", createdAt };
@@ -289,20 +294,27 @@ export async function cleanupStockOperations(
   const limit = Math.max(1, Math.min(100, Math.trunc(requested) || 100));
   const cutoff = now.toISOString();
   const rows = await db
-    .select({ userId: receipts.userId, id: receipts.id })
-    .from(receipts)
-    .where(lte(receipts.expiresAt, cutoff))
-    .orderBy(asc(receipts.expiresAt), asc(receipts.userId), asc(receipts.id))
+    .select({ userId: stockOperations.userId, id: stockOperations.id })
+    .from(stockOperations)
+    .where(lte(stockOperations.expiresAt, cutoff))
+    .orderBy(
+      asc(stockOperations.expiresAt),
+      asc(stockOperations.userId),
+      asc(stockOperations.id),
+    )
     .limit(limit);
   if (!rows.length) return 0;
   const result = await db
-    .delete(receipts)
+    .delete(stockOperations)
     .where(
       and(
-        lte(receipts.expiresAt, cutoff),
+        lte(stockOperations.expiresAt, cutoff),
         or(
           ...rows.map((row) =>
-            and(eq(receipts.userId, row.userId), eq(receipts.id, row.id)),
+            and(
+              eq(stockOperations.userId, row.userId),
+              eq(stockOperations.id, row.id),
+            ),
           ),
         ),
       ),

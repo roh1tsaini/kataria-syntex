@@ -122,7 +122,6 @@ const box = (overrides: Row = {}): Row => ({
   kg: 10,
   allocated_kg: 0,
   cones: 10,
-  weight_supplied: 1,
   quantity_review_required: 0,
   all_material_moved: 0,
   stock_revision: 1,

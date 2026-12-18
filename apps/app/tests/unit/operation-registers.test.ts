@@ -38,7 +38,7 @@ function basePackingSave(): PackingSave {
     reason: "",
     fields: {
       companyId: COMPANY,
-      sourceBatchId: "batch-raw-1",
+      sourceBatchId: "batch-source-1",
       date: "2026-11-26",
       lotNo: "KS-101",
       colorId: null,
@@ -565,7 +565,7 @@ describe("operation register domain helpers", () => {
     const legacyPacking = packingRecordSchema.parse({
       id: UUID_1,
       companyId: COMPANY,
-      sourceBatchId: "raw-1",
+      sourceBatchId: "source-1",
       date: "2026-11-26",
       lotNo: "KS-10",
       colorId: null,

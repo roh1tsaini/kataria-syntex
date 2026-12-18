@@ -15,9 +15,6 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** work runs across parallel build and review workers rather than one person doing everything sequentially.
   - **Why:** Rohit asked for fast parallel progress with independent checks before changes are kept.
   - **Undo:** none needed.
-- **Decision:** the deferred "App simplification options" in `apps/app/backlog.md` are treated as approved, choosing the simpler option each time.
-  - **Why:** Rohit asked to remove extra complexity and make the app easier to use without waiting for answers.
-  - **Undo:** each individual simplification is listed separately below.
 - **Decision:** when one model hits its usage limit, its unfinished work moves to the fallback model at the highest thinking level and is checked by the next review pass instead of pausing.
   - **Current status:** reversed by Rohit. [AI models](AI-MODELS.md) now lists one model, Mistral 5 Flash, with no fallback; if it fails, is unavailable, or hits its usage limit, work pauses and Rohit is asked.
   - **Why:** Rohit asked for uninterrupted progress without stopping to ask about model switches.

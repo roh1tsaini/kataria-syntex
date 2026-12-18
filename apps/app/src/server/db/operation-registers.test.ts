@@ -161,10 +161,10 @@ const rollback: Step = { query: /^ROLLBACK$/ };
 
 const auth = fixtureAuth("staff-1");
 const companyId = "comp-1";
-const rawBatchRow: Row = {
-  id: "raw-batch-1",
+const sourceBatchRow: Row = {
+  id: "batch-source-1",
   company_id: companyId,
-  stage: "raw",
+  stage: "packed",
   owner_id: companyId,
   owner_type: "company",
   holder_id: companyId,
@@ -188,7 +188,7 @@ const packingInput = packingSaveSchema.parse({
   reason: "",
   fields: {
     companyId,
-    sourceBatchId: "raw-batch-1",
+    sourceBatchId: "batch-source-1",
     date: "2026-11-26",
     lotNo: "KS-104",
     colorId: null,
@@ -388,7 +388,7 @@ describe("TiDB operation register transactions", () => {
       { query: /^update `operation_sequences`/ },
       {
         query: /^select .* from `batches`.*for update$/,
-        row: rawBatchRow,
+        row: sourceBatchRow,
       },
       { query: /^insert into `batches`/ },
       // Box numbers are checked globally against every live record.
@@ -441,7 +441,7 @@ describe("TiDB operation register transactions", () => {
       { query: /^update `operation_sequences`/ },
       {
         query: /^select .* from `batches`.*for update$/,
-        row: rawBatchRow,
+        row: sourceBatchRow,
       },
       { query: /^insert into `batches`/ },
       {
@@ -499,7 +499,7 @@ describe("TiDB operation register transactions", () => {
       { query: /^update `operation_sequences`/ },
       {
         query: /^select .* from `batches`.*for update$/,
-        row: rawBatchRow,
+        row: sourceBatchRow,
       },
       { query: /^insert into `batches`/ },
       {
@@ -543,7 +543,7 @@ describe("TiDB operation register transactions", () => {
         row: { next_number: 1 },
       },
       { query: /^update `operation_sequences`/ },
-      { query: /^select .* from `batches`.*for update$/, row: rawBatchRow },
+      { query: /^select .* from `batches`.*for update$/, row: sourceBatchRow },
       { query: /^insert into `batches`/ },
       {
         query:
@@ -669,7 +669,7 @@ describe("TiDB operation register transactions", () => {
       ],
     };
     const pbox1: Row = {
-      ...rawBatchRow,
+      ...sourceBatchRow,
       id: "pbox-1",
       stage: "packed",
       kg: 10,
@@ -678,7 +678,7 @@ describe("TiDB operation register transactions", () => {
       stock_revision: 2,
     };
     const pbox2: Row = {
-      ...rawBatchRow,
+      ...sourceBatchRow,
       id: "pbox-2",
       stage: "packed",
       kg: 5,
@@ -708,7 +708,7 @@ describe("TiDB operation register transactions", () => {
       },
       {
         query: /^select .* from `batches`.*for update$/,
-        rows: [pbox1, pbox2, { ...rawBatchRow, allocated_kg: 20 }],
+        rows: [pbox1, pbox2, { ...sourceBatchRow, allocated_kg: 20 }],
       },
       {
         query: /^select `batch_id` from `operation_batch_allocations`/,
@@ -757,7 +757,7 @@ describe("TiDB operation register transactions", () => {
       },
       {
         query: /^select .* from `batches`.*for update$/,
-        rows: [pbox1, pbox2, { ...rawBatchRow, allocated_kg: 20 }],
+        rows: [pbox1, pbox2, { ...sourceBatchRow, allocated_kg: 20 }],
       },
       {
         query: /^select `batch_id` from `operation_batch_allocations`/,
@@ -956,7 +956,7 @@ describe("TiDB operation register transactions", () => {
       {
         query: /^select .* from `batches`.*for update$/,
         row: {
-          ...rawBatchRow,
+          ...sourceBatchRow,
           id: "pbox-1",
           stage: "packed",
           kg: 10,

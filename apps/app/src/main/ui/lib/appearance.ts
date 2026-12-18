@@ -180,7 +180,7 @@ export const parseContrastColor = (value: string | null): ContrastColor =>
 export const parseSolidSurfaces = (value: string | null): boolean =>
   value === "true";
 
-export const parseHapticsEnabled = (value: string | null): boolean =>
+const parseHapticsEnabled = (value: string | null): boolean =>
   value !== "false";
 
 type AppearanceValues = {
@@ -256,7 +256,7 @@ export function storedSolidSurfaces(on: boolean): string | null {
   return on ? "true" : null;
 }
 
-export function storedHapticsEnabled(enabled: boolean): string | null {
+function storedHapticsEnabled(enabled: boolean): string | null {
   return enabled ? null : "false";
 }
 

@@ -5,6 +5,7 @@
  * `platform.ts`; this module imports it.
  */
 import { isHapticsEnabled } from "@/ui/lib/appearance";
+import { reducedMotionList } from "@/ui/lib/motion";
 import { detectHost, loadOnce } from "./platform";
 
 const capacitorHaptics = loadOnce(() => import("@capacitor/haptics"));
@@ -15,44 +16,46 @@ type HapticDescriptor = {
   routine: boolean;
 };
 
+// Web patterns stay above the roughly 20 ms motor spin-up threshold of
+// Android phone vibrators: a shorter pulse spins the motor up without
+// reaching a perceivable strength, and navigator.vibrate offers no amplitude
+// control. Every pulse is long enough to feel, and the gaps stay short
+// enough to keep each rhythm crisp.
 const HAPTICS = {
   tap: {
     runAndroid: ({ Haptics, ImpactStyle }) =>
       Haptics.impact({ style: ImpactStyle.Light }),
-    webPattern: 10,
+    webPattern: 28,
     routine: true,
   },
   impact: {
     runAndroid: ({ Haptics, ImpactStyle }) =>
       Haptics.impact({ style: ImpactStyle.Medium }),
-    webPattern: 18,
+    webPattern: 45,
     routine: true,
   },
   success: {
     runAndroid: ({ Haptics, NotificationType }) =>
       Haptics.notification({ type: NotificationType.Success }),
-    webPattern: [12, 40, 12],
+    webPattern: [28, 50, 28],
     routine: false,
   },
   warning: {
     runAndroid: ({ Haptics, NotificationType }) =>
       Haptics.notification({ type: NotificationType.Warning }),
-    webPattern: [16, 40, 16],
+    webPattern: [36, 45, 36],
     routine: false,
   },
   error: {
     runAndroid: ({ Haptics, NotificationType }) =>
       Haptics.notification({ type: NotificationType.Error }),
-    webPattern: [20, 45, 20, 45, 20],
+    webPattern: [45, 45, 45, 45, 45],
     routine: false,
   },
 } satisfies Record<string, HapticDescriptor>;
 
 function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true
-  );
+  return reducedMotionList()?.matches ?? false;
 }
 
 function triggerHaptic(descriptor: HapticDescriptor): void {

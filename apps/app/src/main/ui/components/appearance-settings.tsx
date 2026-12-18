@@ -1,7 +1,7 @@
 import { useId, useRef, type CSSProperties } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
-import { hapticTap } from "@/lib/platform";
+import { hapticTap, supportsHaptics } from "@/lib/platform";
 import {
   BORDER_CONTRASTS,
   CONTRAST_COLORS,
@@ -16,6 +16,7 @@ import {
   TEXT_SIZE_STEP,
   setHapticsEnabled,
 } from "@/ui/lib/appearance";
+import { useLiveReducedMotion } from "@/ui/lib/motion";
 import { useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import "./appearance-settings.css";
 
@@ -535,9 +536,13 @@ export function ContrastSettings() {
 
 /** Haptic feedback: light vibration on taps, scans and alerts when this
  *  device supports it. One heading, one card: the switch row states the
- *  current value so the heading never repeats inside the card. */
+ *  current value so the heading never repeats inside the card. A host
+ *  without vibration gets a disabled switch and a plain note, so the
+ *  setting never advertises feedback that cannot fire. */
 export function HapticSettings() {
   const hapticsEnabled = useHapticsEnabled();
+  const reducedMotion = useLiveReducedMotion();
+  const supported = supportsHaptics();
   const id = useId();
   return (
     <section
@@ -549,21 +554,25 @@ export function HapticSettings() {
         Haptic feedback
       </h3>
       <p className="appearance-hint">
-        Light vibration on taps, scans, and alerts when supported by this
-        device.
+        {supported
+          ? reducedMotion
+            ? "Light vibration on taps, scans, and alerts. Light taps pause while the device asks for reduced motion; alerts still vibrate."
+            : "Light vibration on taps, scans, and alerts when supported by this device."
+          : "Not available in this browser or device."}
       </p>
       <div className="contrast-panel">
         <div className="contrast-group contrast-switch-row">
           <p id={`${id}-state`} className="contrast-group-title min-w-0 flex-1">
-            {hapticsEnabled ? "On" : "Off"}
+            {supported ? (hapticsEnabled ? "On" : "Off") : "Unavailable"}
           </p>
           <button
             type="button"
             role="switch"
             className="appearance-switch"
-            aria-checked={hapticsEnabled}
+            aria-checked={supported && hapticsEnabled}
             aria-labelledby={`${id}-title`}
             aria-describedby={`${id}-state`}
+            disabled={!supported}
             onClick={() => {
               const next = !hapticsEnabled;
               setHapticsEnabled(next);

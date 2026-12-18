@@ -2,8 +2,7 @@
 
 Open [the complete brand studio](../brand-identity-compare.html). That single HTML
 embeds every font, image, logo and font licence required for viewing. It can be
-copied elsewhere and opened offline without this directory. The earlier separate
-logo viewer has been consolidated into it.
+copied elsewhere and opened offline without this directory.
 
 This directory keeps editable lettering and original font files; it is not a
 second viewing workflow. The owning brief is [website design](../../apps/web/design.md).
@@ -76,12 +75,5 @@ original colours. They are illustrative repository assets, not colour-accurate
 shade references or evidence of Kataria's facilities. Names use only the cotton,
 polyester and dyed-yarn categories; unconfirmed catalogue specifications are not
 presented. Contact details come from `COMPANY_DETAILS` in
-`packages/shared/src/index.ts`, which remains their owner. The studio's mail links
+`packages/shared/src/business.ts`, which remains their owner. The studio's mail links
 open a draft and send nothing automatically.
-
-## Verification
-
-- Copied the standalone HTML away from its source assets: all 14 embedded OFL fonts (verified `wOF2` binaries and SIL OFL 1.1 notices), images and 14 shared K/S SVG wordmark pairs load with zero external requests or browser errors. Native board summaries also open without JavaScript.
-- Checked 320, 360, 390, 768, 850, 1440 and 1920px in light and dark with all 15 boards open; zero horizontal overflow, zero clipped text and zero overlapping card captions.
-- Verified all 14 shared K/S pairs (`#<key>-K` / `#<key>-S`), unique SVG IDs, resolved glyph references, all 4 categories and category filter buttons, all 15 presets and palettes, 16 font pairings, 14 logo choices, 5 card styles, 5 website layouts, 1-colour print proofs, one-tap "Use in mixer" buttons, phone/wide previews, keyboard focus, copy fallback and SVG/text downloads.
-- Sample text/background pairs across all 15 palettes, 5 layouts, 5 card styles, overview tiles and boards measured at least 5.57:1 in both themes. This is not a full accessibility audit or physical print verification.

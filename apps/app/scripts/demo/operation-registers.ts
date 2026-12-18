@@ -69,7 +69,7 @@ const historyCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
 type Entry =
   PackingRecord | ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
 type BoxStatus = "available" | "sent_to_jw" | "on_challan" | "reject";
-export type DemoStock = StockChoice & {
+type DemoStock = StockChoice & {
   company: string;
   owner: string;
   ownerType: string;
@@ -113,9 +113,9 @@ type Version = {
 };
 
 /** Pending weight below this reads as nothing left to receive. */
-export const PENDING_KG_EPSILON = 0.0005;
+const PENDING_KG_EPSILON = 0.0005;
 
-export type DemoSendCredit = {
+type DemoSendCredit = {
   receivedGoodKg: number;
   receivedRejectKg: number;
   receivedCones: number;
@@ -219,7 +219,7 @@ export function jobWorkSendProgress(
 }
 
 /** Whether two send versions keep the same worker and the same sent rows. */
-export function sameSendRows(
+function sameSendRows(
   before: JobWorkSendRecord,
   after: JobWorkSendRecord,
 ): boolean {
@@ -962,12 +962,6 @@ export function demoOperationRegisters(
     return out;
   }
 
-  function sendById(id: string): JobWorkSendRecord | null {
-    const row = records.get(id);
-    if (!row || row.deletedAt || !isSend(row.record)) return null;
-    return row.record;
-  }
-
   function liveSends(): JobWorkSendRecord[] {
     const out: JobWorkSendRecord[] = [];
     for (const row of records.values()) {
@@ -1433,11 +1427,7 @@ export function demoOperationRegisters(
     return words.every((word) => text.includes(word));
   }
 
-  function sortValue(
-    kind: OperationKind,
-    record: Entry,
-    sort: string,
-  ): string | number | null {
+  function sortValue(record: Entry, sort: string): string | number | null {
     if (sort === "netKg") return record.totalNetKg;
     if (sort === "lotNo" && isPacking(record))
       return record.lotNo.toLowerCase() || null;
@@ -1803,7 +1793,7 @@ export function demoOperationRegisters(
           ),
         )
         .sort((a, b) => {
-          const valOf = (item: Entry) => sortValue(kind, item, criteria.sort);
+          const valOf = (item: Entry) => sortValue(item, criteria.sort);
           return (
             compareField(valOf(a), valOf(b), criteria.direction) ||
             b.date.localeCompare(a.date) ||
@@ -1827,7 +1817,7 @@ export function demoOperationRegisters(
                 scope,
                 id: last.id,
                 date: last.date,
-                value: sortValue(kind, last, criteria.sort),
+                value: sortValue(last, criteria.sort),
               }
             : null,
       });

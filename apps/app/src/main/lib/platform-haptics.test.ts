@@ -114,7 +114,7 @@ async function flushMicrotasks() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-const ALL_PATTERNS = [10, 18, [12, 40, 12], [16, 40, 16], [20, 45, 20, 45, 20]];
+const ALL_PATTERNS = [28, 45, [28, 50, 28], [36, 45, 36], [45, 45, 45, 45, 45]];
 
 function fireAll() {
   haptics.hapticTap();
@@ -169,7 +169,7 @@ describe("haptics preference", () => {
 
     haptics.hapticTap();
 
-    expect(vibrateCalls).toEqual([10]);
+    expect(vibrateCalls).toEqual([28]);
   });
 });
 
@@ -289,9 +289,9 @@ describe("platform haptics", () => {
     fireAll();
 
     expect(vibrateCalls).toEqual([
-      [12, 40, 12],
-      [16, 40, 16],
-      [20, 45, 20, 45, 20],
+      [28, 50, 28],
+      [36, 45, 36],
+      [45, 45, 45, 45, 45],
     ]);
   });
 

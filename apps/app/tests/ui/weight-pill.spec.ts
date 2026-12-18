@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
 import {
-  closeSoftKeyboard,
   keyboardInset,
   openSoftKeyboard,
   sheetKeyboardState,
@@ -90,15 +89,6 @@ const PIXEL_7 = { width: 412, height: 915 };
 
 const liftOf = (page: Page) =>
   sheetKeyboardState(page).then((state) => state.lift);
-
-/** The pill's and the scan button's box against the keyboard's visible bottom. */
-async function visibleBottom(page: Page) {
-  return page.evaluate(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) throw new Error("This browser has no visual viewport.");
-    return viewport.offsetTop + viewport.height;
-  });
-}
 
 test("the island holds still when the top-bar Tick is tapped while the keyboard holds it up", async ({
   page,
@@ -305,7 +295,6 @@ test("the scan strip rides the keyboard inside the card with no gap", async ({
   test.skip(!isMobile, "The in-card Scan button is a phone control.");
   await setUp(page);
   const sheet = await openScanSheet(page);
-  const scan = sheet.locator(".weight-scan-sheet-button");
   await sheet.getByRole("textbox", { name: "Second weight" }).tap();
   await openSoftKeyboard(page, 320);
   await expect.poll(() => keyboardInset(page)).toBe("320px");

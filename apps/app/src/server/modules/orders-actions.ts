@@ -30,11 +30,12 @@ import {
   orderLines,
   orderSequences,
 } from "../db/schema";
-import type { Database, Db, Transaction } from "../lib/db";
+import type { Database, Transaction } from "../lib/db";
 import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { executeStockOperation } from "../lib/stock-operation";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
+import { validateColorsExist } from "../lib/validate-colors";
 import { tagPartyByUse } from "./masters";
 import { getOrder, hydrateOrders, OrderError } from "./orders";
 
@@ -43,18 +44,11 @@ async function validateColors(
   tx: Transaction,
   lines: readonly { colorId: string | null }[],
 ) {
-  const ids = [
-    ...new Set(
-      lines.flatMap((line) => (line.colorId === null ? [] : [line.colorId])),
-    ),
-  ];
-  if (!ids.length) return;
-  const rows = await tx
-    .select({ id: colors.id })
-    .from(colors)
-    .where(and(inArray(colors.id, ids), isNull(colors.deletedAt)));
-  if (rows.length !== ids.length)
-    throw new OrderError("invalid_request", 400, "lines");
+  await validateColorsExist(
+    tx,
+    lines.flatMap((line) => (line.colorId === null ? [] : [line.colorId])),
+    { missing: () => new OrderError("invalid_request", 400, "lines") },
+  );
 }
 async function validateDeniers(
   tx: Transaction,

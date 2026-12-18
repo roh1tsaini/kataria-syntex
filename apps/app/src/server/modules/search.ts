@@ -27,7 +27,6 @@ import { canWork } from "@kataria-syntex/shared/work-role-core";
 import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
 import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/packing-challan";
-import type { JobWorkSendRecord } from "@kataria-syntex/shared/packing-challan";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   colors,

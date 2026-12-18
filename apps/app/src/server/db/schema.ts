@@ -354,9 +354,8 @@ export const batches = mysqlTable(
     quantityReviewRequired: int("quantity_review_required")
       .notNull()
       .default(0),
-    // Explicitly closes an unknown-weight raw source after its final measured send.
+    // Explicitly closes an unknown-weight source batch after its final measured send.
     allMaterialMoved: int("all_material_moved").notNull().default(0),
-    weightSupplied: int("weight_supplied").notNull().default(1),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
@@ -403,7 +402,7 @@ export const history = mysqlTable(
   "history",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    // Business table the version belongs to ("raw_entry", "company", ...).
+    // Business table the version belongs to ("order", "party", "color_recipe", "job_work_send", ...).
     entity: varchar("entity", { length: 24 }).notNull(),
     recordId: varchar("record_id", { length: 36 }).notNull(),
     version: int("version").notNull(),

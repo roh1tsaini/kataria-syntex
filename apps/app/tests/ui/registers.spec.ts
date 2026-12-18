@@ -22,24 +22,6 @@ function isPhoneViewport(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
 }
 
-/**
- * The wide sidebar starts closed below 1024 pixels, so a test that measures a
- * narrow window opens it first, the way a person would.
- */
-async function openWideSidebar(page: Page) {
-  const open = page.getByRole("button", { name: "Open sidebar", exact: true });
-  const close = page.getByRole("button", {
-    name: "Close sidebar",
-    exact: true,
-  });
-  await expect
-    .poll(async () => (await close.isVisible()) || (await open.isVisible()))
-    .toBe(true);
-  if (await close.isVisible()) return;
-  await open.click();
-  await expect(close).toBeVisible();
-}
-
 function filterLabel(page: Page, active = 0, compact = true) {
   const base = compact && isPhoneViewport(page) ? "Filter and sort" : "Filters";
   return active > 0 ? `${base}, ${active} active` : base;
@@ -93,12 +75,6 @@ function filterSurface(page: Page) {
   return isPhoneViewport(page)
     ? page.locator('[data-slot="field-action-sheet-content"]:visible')
     : page.locator('[data-slot="popover-content"]:visible');
-}
-
-function selectSurface(page: Page, label: string) {
-  return isPhoneViewport(page)
-    ? page.getByRole("dialog", { name: label, exact: true })
-    : page.locator('[data-slot="select-content"]:visible');
 }
 
 async function closeFilters(page: Page) {
@@ -530,22 +506,6 @@ test("a register without filter fields names its phone toolbar button Sort", asy
     await expect(sheet).toHaveCount(0);
   }
 });
-
-/** The transition durations the table's cells apply right now. */
-function cellDurations(scroller: Locator) {
-  return scroller.evaluate((element) => {
-    const duration = (selector: string) => {
-      const cell = element.querySelector(selector);
-      return cell ? getComputedStyle(cell).transitionDuration : "";
-    };
-    return {
-      body: duration("tbody td:last-child"),
-      divider: duration("tbody td:first-child"),
-    };
-  });
-}
-
-const FAST_FADE = { body: "0.1s", divider: "0.1s, 0.1s" };
 
 /**
  * The pinned action column, the group it shows and its trailing hairline at one

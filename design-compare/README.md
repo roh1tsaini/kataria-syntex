@@ -6,7 +6,7 @@
 - Never source UI values, layout, business facts or code from these files.
 - Pending decisions live only in [backlog.md](../apps/app/backlog.md).
 - Brand rules belong to [website design](../apps/web/design.md); business print requirements remain separate.
-- Product print requirements: [spec.md](../apps/app/spec.md) Part 1 Printing and Challans.
+- Product print requirements: [spec.md](../apps/app/spec.md#printing) Part 1 Printing and Challans.
 
 **Files**
 

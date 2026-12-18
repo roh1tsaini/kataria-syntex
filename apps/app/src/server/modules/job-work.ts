@@ -70,15 +70,8 @@ export async function validateOrderReference(
   return formatOrderNumber(order.number);
 }
 
-export function receiveRowNetKg(
-  receive: JobWorkReceiveRecord,
-  row: JobWorkReceiveRecord["rows"][number],
-) {
-  return packingBoxWeights(row, receive.tubeGrams, receive.boxGrams).netKg;
-}
-
 /** Pending weight below this reads as nothing left to receive. */
-export const PENDING_KG_EPSILON = 0.0005;
+const PENDING_KG_EPSILON = 0.0005;
 
 export type JobWorkSendCredit = {
   receivedGoodKg: number;
@@ -400,7 +393,7 @@ export async function hydrateJobWorkSends(
  * Receive link. Reject cartons never counted as good receive stock, so they
  * stay out of both the progress read and the over-packing check.
  */
-export function packingGoodKg(record: PackingRecord): number {
+function packingGoodKg(record: PackingRecord): number {
   return record.boxes.reduce(
     (total, box) =>
       box.isReject
