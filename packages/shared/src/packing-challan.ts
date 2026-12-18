@@ -257,7 +257,6 @@ export const jobWorkSendFieldsSchema = jobWorkSend.superRefine((value, ctx) => {
       });
   });
 });
-export type JobWorkSendFields = ZodInfer<typeof jobWorkSend>;
 
 export const jobWorkSendSaveSchema = object({
   ...save,

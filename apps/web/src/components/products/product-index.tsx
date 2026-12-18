@@ -3,7 +3,6 @@
 import { memo } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { products } from "@kataria-syntex/shared/products";
 import { shadeBand } from "@kataria-syntex/shared/shades";
 import {
   activeGroup,

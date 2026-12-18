@@ -2,10 +2,7 @@ import {
   products,
   yarnFamilyLabels,
   YARN_FAMILIES,
-  type YarnFamily,
 } from "@kataria-syntex/shared/products";
-
-export type { YarnFamily };
 
 /** Yarn families in catalogue order, each with its qualities. */
 export const familyGroups = YARN_FAMILIES.map((family) => ({

@@ -13,12 +13,6 @@ export type SharedDeliveryChallan = Omit<
 
 export type SharedChallan = SharedDeliveryChallan;
 
-export function isSharedDeliveryChallan(
-  challan: SharedChallan,
-): challan is SharedDeliveryChallan {
-  return challan.kind === "challan";
-}
-
 /** Link code sits after `#` so it never reaches server logs or referrers. */
 export function sharedChallanUrl(code: string): string {
   return `${SHARED_DOCS_ORIGIN}/#${code}`;

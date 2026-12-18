@@ -60,7 +60,7 @@ export const percent = (scale: number) => `${Math.round(scale * 100)}%`;
 /**
  * The one preference this site keeps: the paper size, in this browser only.
  * Storage can be missing or blocked (private windows, blocked site data), so
- * every read and write is guarded and A5 is the answer when it fails.
+ * every read is guarded and A5 is the answer when it fails.
  */
 const PAPER_KEY = "kataria-docs-paper";
 
@@ -70,13 +70,5 @@ export function readPaperPreference(): PaperSize {
     return value === "a4" ? "a4" : "a5";
   } catch {
     return "a5";
-  }
-}
-
-export function writePaperPreference(paper: PaperSize): void {
-  try {
-    window.localStorage.setItem(PAPER_KEY, paper);
-  } catch {
-    // Not remembered in this browser; the choice still applies to this visit.
   }
 }

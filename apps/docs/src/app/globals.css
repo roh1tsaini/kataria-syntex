@@ -646,9 +646,6 @@
   .docs-enter {
     animation: docs-enter var(--duration-enter) var(--ease-out) both;
   }
-  .docs-fade {
-    animation: docs-fade var(--duration-enter) var(--ease-out) both;
-  }
 
   /* Where the browser has view transitions, the viewer swaps states inside
    * one: the old state fades out while the new one rises in. The header and

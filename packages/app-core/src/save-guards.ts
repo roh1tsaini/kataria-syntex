@@ -29,19 +29,6 @@ export function hasText(value: string, maxLength: number): boolean {
   );
 }
 
-/** True when the object carries exactly these keys and nothing else. */
-export function exactKeys(
-  value: Record<string, unknown>,
-  keys: string[],
-): boolean {
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  return (
-    actual.length === expected.length &&
-    actual.every((key, index) => key === expected[index])
-  );
-}
-
 /**
  * Narrow a stored or passed context to the fields a save stamps on its
  * request. Anything off shape becomes null, so the controller can report

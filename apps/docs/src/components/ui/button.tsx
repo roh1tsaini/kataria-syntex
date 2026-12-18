@@ -32,7 +32,7 @@ const variants: Record<ButtonVariant, string> = {
  * variant's `text-ink` colour as one conflict and drops a class. Callers pass
  * layout classes only, so there is nothing to merge.
  */
-export function buttonClasses({
+function buttonClasses({
   variant = "primary",
   size = "md",
   className,

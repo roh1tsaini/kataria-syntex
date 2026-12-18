@@ -14,7 +14,7 @@ import {
   null as zNull,
 } from "zod";
 import type { RefinementCtx, ZodType, output as ZodOutput } from "zod";
-import { positiveRawMeasurementKg } from "./raw-measurements";
+import { hasAtMostThreeDecimals } from "./grams";
 
 import {
   ORDER_CREATE_OPERATION_SCOPE,
@@ -36,11 +36,18 @@ const note = (max: number) =>
     .nullish()
     .transform((value) => value || null);
 const positiveInt = number().int().safe().positive();
+/** A typed target weight: up to three decimals, above zero. */
+const positiveMeasurementKg = number()
+  .finite()
+  .min(0)
+  .max(100_000_000)
+  .refine(hasAtMostThreeDecimals, "Use no more than three decimal places.")
+  .min(0.001);
 export const orderLineInputSchema = strictObject({
   id: id.optional(),
   denier: string().trim().min(1).max(60),
   colorId: optionalId,
-  targetKg: positiveRawMeasurementKg.nullable(),
+  targetKg: positiveMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
   notes: note(500),
 });
@@ -124,7 +131,7 @@ export const orderLineRecordSchema = strictObject({
   colorCode: nullableString,
   colorPartyId: nullableString,
   colorPartyName: nullableString,
-  targetKg: positiveRawMeasurementKg.nullable(),
+  targetKg: positiveMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
   notes: nullableString,
   status: orderStatusSchema,

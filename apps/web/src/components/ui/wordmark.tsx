@@ -3,9 +3,6 @@
  * opening separates the K's stem from its diagonals. Outlines keep that
  * opening exact from the 15px header mark to a printed visiting card, and the
  * single `currentColor` fill works on paper, reversed on ink and in one ink.
- *
- * Letterforms and their x offsets come from the picked `Open K` direction in
- * design-compare/brand-identity-compare.html; change the logo there first.
  */
 
 const glyphs = {

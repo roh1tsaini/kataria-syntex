@@ -18,14 +18,10 @@ const CLIENT_MESSAGES = {
 } satisfies Record<ClientCode, string>;
 
 const SERVER_MESSAGES = {
-  stock_unavailable:
-    "That quantity is no longer available. Refresh the stock and try again.",
   order_revision_conflict:
     "This order changed. Reload it before saving your changes.",
   invalid_order_transition:
     "This order cannot move to that status. Reload it and check each line's status.",
-  stock_revision_conflict:
-    "This stock changed. Reload it and check the remaining quantity again.",
   history_preparing:
     "Change history is being prepared. Your form is kept; try again shortly.",
   history_version_exhausted:

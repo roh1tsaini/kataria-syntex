@@ -35,7 +35,7 @@ export const A4_COPY_MAX_MM = A4_HALF_MM - 5;
  * copies still share one sheet. Anything longer keeps full size and moves its
  * duplicate to a second sheet rather than printing too small to read.
  */
-export const A4_MIN_SCALE = 0.8;
+const A4_MIN_SCALE = 0.8;
 
 /** A4 scale that fits a copy whose content is `naturalMm` tall at full size. */
 export function a4FitScale(naturalMm: number): number {

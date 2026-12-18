@@ -4,7 +4,6 @@ import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 type ChallanResult =
   { status: "ready"; challan: SharedChallan } | { status: "unavailable" };
 
-const nullableText = string().nullable();
 const printFirmSchema = object({
   name: string(),
   address: string(),

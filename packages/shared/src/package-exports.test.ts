@@ -25,8 +25,6 @@ const INTERNAL_MODULES: Record<string, string> = {
     "save request guards, imported by the save controllers",
   "packages/app-core/src/save-outcome-save.ts":
     "save outcome helpers, imported by the save controllers",
-  "packages/shared/src/raw-measurements.ts":
-    "typed weight schemas, imported by orders",
 };
 
 const PACKAGES = [
