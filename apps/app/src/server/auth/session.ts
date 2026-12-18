@@ -49,6 +49,52 @@ export function sessionCookieMaxAgeSeconds(role: UserRole): number {
     : PERSISTENT_COOKIE_MAX_AGE_SECONDS;
 }
 
+/**
+ * Owner step-up proof recency window: a sensitive owner action needs a proof
+ * code verified within this window (POST /api/auth/owner/proof/verify).
+ */
+export const OWNER_PROOF_RECENCY_MS = 5 * 60_000;
+
+/**
+ * True when an owner step-up proof timestamp is still recent enough to
+ * authorize a sensitive owner action. Reads the existing
+ * `sessions.totpVerifiedAt` column; the legacy column name is kept for a
+ * zero-migration rollout and now stamps the owner's last proof code
+ * verification, not an authenticator check.
+ */
+export function recentOwnerProof(
+  verifiedAt: string | null,
+  now = Date.now(),
+): boolean {
+  if (!verifiedAt) return false;
+  const verified = Date.parse(verifiedAt);
+  return (
+    Number.isFinite(verified) &&
+    verified <= now &&
+    now - verified <= OWNER_PROOF_RECENCY_MS
+  );
+}
+
+/**
+ * Stamps an owner step-up proof on a live session row (the existing
+ * `sessions.totpVerifiedAt` column). Callers must already hold the session
+ * lock and have proven the session belongs to the configured owner
+ * (lockSuperAdmin); this write only guards revocation. Returns true when the
+ * row was stamped.
+ */
+export async function markOwnerProofVerified(
+  d: Db,
+  sessionId: string,
+  verifiedAt: Date | string = new Date(),
+): Promise<boolean> {
+  const at = typeof verifiedAt === "string" ? verifiedAt : toIso(verifiedAt);
+  const stamped = await d
+    .update(sessions)
+    .set({ totpVerifiedAt: at })
+    .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)));
+  return changedRows(stamped) === 1;
+}
+
 export type SessionState = {
   userId: string;
   sessionId: string;
@@ -263,7 +309,13 @@ export async function createSessionForUser(
   d: Db,
   userId: string,
   meta: DeviceMeta,
-  security?: { approvedAt: string; totpVerifiedAt?: string },
+  security?: {
+    approvedAt: string;
+    /** Owner step-up proof timestamp, stored in the legacy `sessions.totpVerifiedAt` column. */
+    ownerProofVerifiedAt?: string;
+    /** @deprecated Use `ownerProofVerifiedAt`; kept while Wave 1 call sites migrate. */
+    totpVerifiedAt?: string;
+  },
   reserved?: ReservedDevice,
 ): Promise<{ token: string }> {
   const now = new Date();
@@ -364,7 +416,10 @@ export async function createSessionForUser(
       role === "super_admin"
         ? toIso(new Date(now.getTime() + SESSION_TTL_MS))
         : null,
-    totpVerifiedAt: security?.totpVerifiedAt ?? null,
+    // Legacy column name, kept for a zero-migration rollout: stamps the
+    // owner's step-up proof verification, not an authenticator check.
+    totpVerifiedAt:
+      security?.ownerProofVerifiedAt ?? security?.totpVerifiedAt ?? null,
   });
   return { token };
 }

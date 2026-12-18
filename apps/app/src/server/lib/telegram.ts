@@ -266,8 +266,15 @@ export async function answerTelegramCallback(
   }
 }
 
-/** Returns a real delivery result; never logs the bot URL, message or credential. */
-export async function sendOwnerMessage(
+/**
+ * Owner sign-in codes and owner step-up proof codes go ONLY to the owner's
+ * personal chat: TELEGRAM_ADMIN_ID must be a private user id (positive
+ * digits), so this function can never target a group. There is no group
+ * fallback and no other recipient, including allowlisted admins. Returns a
+ * real delivery result; never logs the bot URL, message text, codes or
+ * credentials.
+ */
+export async function sendOwnerPrivateMessage(
   env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_BOT_TOKEN">,
   text: string,
 ): Promise<boolean> {
@@ -295,7 +302,20 @@ export async function sendOwnerMessage(
   }
 }
 
-/** Staff codes go only to the explicitly configured private group, never to an inferred recipient. */
+/**
+ * @deprecated Use `sendOwnerPrivateMessage`. Kept while Wave 1 routes
+ * migrate; remove once none remain.
+ */
+export const sendOwnerMessage = sendOwnerPrivateMessage;
+
+/**
+ * Staff sign-in codes and staff notices go only to the explicitly configured
+ * private group (TELEGRAM_GROUP_ID must be a negative group id), never to an
+ * inferred recipient. Owner sign-in codes and owner step-up proof codes must
+ * never be delivered here; they go only through sendOwnerPrivateMessage.
+ * A delivery failure must neither expose the code nor invalidate the
+ * central copy.
+ */
 export async function sendPrivateGroupMessage(
   env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
   text: string,

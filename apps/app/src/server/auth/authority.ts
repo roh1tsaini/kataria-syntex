@@ -1,9 +1,16 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { appSettings, devices, sessions, users } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
-import { AuthorizationError } from "./errors";
+import { AuthorizationError, RecentOwnerProofRequiredError } from "./errors";
 import { OWNER_SETTING_KEY } from "./owner-setting";
-import { authenticatedIdentity, type AuthContext } from "./session";
+import {
+  authenticatedIdentity,
+  recentOwnerProof,
+  type AuthContext,
+} from "./session";
+
+export { recentOwnerProof };
 
 export type LockedUser = Pick<
   typeof users.$inferSelect,
@@ -195,18 +202,75 @@ export async function lockSuperAdmin(
   return { ...authority, users: locked, ownerUserId: auth.userId };
 }
 
-const RECENT_TOTP_MS = 5 * 60_000;
-export function recentTotp(
+/**
+ * @deprecated Use `recentOwnerProof` from "./session". Kept while Wave 1
+ * call sites migrate; remove once none remain.
+ */
+export const recentTotp = recentOwnerProof;
+
+/**
+ * Throws when an owner step-up proof is not recent enough for a sensitive
+ * owner action. Pass the session's proof timestamp (`sessions.totpVerifiedAt`,
+ * read through lockSessionAuthority). The client then runs
+ * POST /api/auth/owner/proof/start, then /verify, then retries the action.
+ */
+export function requireRecentOwnerProof(
   verifiedAt: string | null,
   now = Date.now(),
-): boolean {
-  if (!verifiedAt) return false;
-  const verified = Date.parse(verifiedAt);
-  return (
-    Number.isFinite(verified) &&
-    verified <= now &&
-    now - verified <= RECENT_TOTP_MS
-  );
+): void {
+  if (!recentOwnerProof(verifiedAt, now))
+    throw new RecentOwnerProofRequiredError();
+}
+
+/** A participant in a QR approval decision, read from a locked user row. */
+export type QrApprovalParty = Readonly<{
+  userId: string;
+  role: string;
+  status: string;
+}>;
+
+export type QrApprovalInput = Readonly<{
+  /** The signed-in user asking to approve. */
+  approver: QrApprovalParty;
+  /**
+   * The account the request would sign in, resolved server-side from the
+   * request's identifier, never from client-supplied ids. For an unbound
+   * (self) request this is the approver; for a named request it is the
+   * named user.
+   */
+  target: QrApprovalParty;
+  /** The configured owner's user id, or null when no owner is configured. */
+  configuredOwnerId: string | null;
+}>;
+
+/**
+ * QR approval authorization matrix:
+ * - Self (approver is the target): any active signed-in user approves their
+ *   own new device. This covers unbound (self) requests and named requests
+ *   for the approver's own account, including the configured owner
+ *   approving self.
+ * - Cross-account: only the configured owner, and only for a named staff
+ *   target. A request naming the owner (or any super admin) is self-only.
+ * - Anything else is rejected: staff never approve another account.
+ *   owner_proof requests never reach this check; they verify a code instead.
+ */
+export function canApproveQrLogin(input: QrApprovalInput): boolean {
+  const { approver, target, configuredOwnerId } = input;
+  const approverRole = parseUserRole(approver.role);
+  const targetRole = parseUserRole(target.role);
+  if (!approverRole || !targetRole) return false;
+  if (approver.status !== "active" || target.status !== "active") return false;
+  // Self-approval: grants only the approver's own account, whatever the role.
+  if (approver.userId === target.userId) return true;
+  // Cross-account: the configured owner only, and a staff target only.
+  if (!configuredOwnerId || approver.userId !== configuredOwnerId) return false;
+  if (target.userId === configuredOwnerId) return false;
+  return targetRole !== "super_admin";
+}
+
+/** Throws AuthorizationError unless canApproveQrLogin accepts the decision. */
+export function assertQrApprovalAllowed(input: QrApprovalInput): void {
+  if (!canApproveQrLogin(input)) throw new AuthorizationError();
 }
 
 export async function superAdminTransaction<T>(

@@ -51,6 +51,9 @@ export async function cleanupAuthState(db: Db, now = new Date()) {
         ),
       ),
     );
+  // Purpose-agnostic expiry sweep: covers every QR request kind (owner,
+  // self, staff, owner_proof) and both claim methods (qr, otp), so step-up
+  // proof requests and self-approval rows are collected on the same schedule.
   const requests = await db
     .select({ id: qrLogins.id })
     .from(qrLogins)
