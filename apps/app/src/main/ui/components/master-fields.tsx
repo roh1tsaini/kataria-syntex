@@ -8,7 +8,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Check, FlaskConical, Plus, X } from "lucide-react";
+import { Check, FlaskConical, Plus, Trash, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   masterInputSchema,
@@ -477,11 +477,12 @@ function PhoneListField({
   );
 }
 
-const PRESET_TAGS: ReadonlySet<string> = new Set(PARTY_ROLE_TAGS);
+const ROLE_TAGS: readonly string[] = PARTY_ROLE_TAGS;
+const PRESET_TAGS: ReadonlySet<string> = new Set(ROLE_TAGS);
 
 /**
  * The preset roles as one row of toggle chips. A role that brings its own
- * details (customer, transporter, job worker) reveals them right below.
+ * details (customer, job worker) reveals them right below.
  */
 function PartyRolesField({
   value,
@@ -498,7 +499,7 @@ function PartyRolesField({
     <Field>
       <FieldLabel id={id}>Roles</FieldLabel>
       <div role="group" aria-labelledby={id} className="master-role-chips">
-        {PARTY_ROLE_TAGS.map((tag) => {
+        {ROLE_TAGS.map((tag) => {
           const selected = value.includes(tag);
           return (
             <Button
@@ -1128,14 +1129,6 @@ export function MasterFields({
               error={errors.pan}
             />
           </div>
-          <TextField
-            label="Challan terms"
-            value={value.terms}
-            onChange={fieldHandler("terms")}
-            multiline
-            maxLength={4000}
-            error={errors.terms}
-          />
         </>
       )}
       {value.kind === "party" && (
@@ -1154,12 +1147,6 @@ export function MasterFields({
                 // drops them too; the server stores them only while tagged.
                 jobWorker:
                   tag === "job worker" && dropped ? null : value.jobWorker,
-                bookingStation:
-                  tag === "transporter" && dropped ? "" : value.bookingStation,
-                distanceKm:
-                  tag === "transporter" && dropped ? null : value.distanceKm,
-                godownAddress:
-                  tag === "transporter" && dropped ? "" : value.godownAddress,
               });
             }}
           />
@@ -1180,43 +1167,6 @@ export function MasterFields({
               placeholder="Choose broker"
               error={errors.defaultBrokerId}
             />
-          )}
-          {value.tags.includes("transporter") && (
-            <section
-              className="master-role-section"
-              aria-labelledby={`${sectionId}-transporter`}
-            >
-              <h3
-                id={`${sectionId}-transporter`}
-                className="form-section-title"
-              >
-                Transporter details
-              </h3>
-              <div className="master-field-grid">
-                <TextField
-                  label="Booking station"
-                  value={value.bookingStation}
-                  onChange={fieldHandler("bookingStation")}
-                  maxLength={120}
-                  error={errors.bookingStation}
-                />
-                <NumberField
-                  label="Distance (km)"
-                  value={value.distanceKm}
-                  onChange={fieldHandler("distanceKm")}
-                  min={1}
-                  error={errors.distanceKm}
-                />
-              </div>
-              <TextField
-                label="Godown address"
-                value={value.godownAddress}
-                onChange={fieldHandler("godownAddress")}
-                multiline
-                maxLength={1000}
-                error={errors.godownAddress}
-              />
-            </section>
           )}
           {(inHouse ||
             value.tags.includes("job worker") ||
@@ -1358,69 +1308,175 @@ export function MasterFields({
                   onRemove={() => removeLocation(location.id)}
                 />
               ))}
-            {!phone &&
-              value.locations.map((location, index) => (
-                <div key={location.id} className="master-subsection">
-                  <div className="master-section-heading">
-                    <Toggle
-                      checked={location.isDefault}
-                      onChange={() =>
-                        onChange({
-                          ...value,
-                          locations: value.locations.map((row) => ({
-                            ...row,
-                            isDefault: row.id === location.id,
-                          })),
-                        })
-                      }
-                    >
-                      Default delivery location
-                    </Toggle>
-                    <RemovePartButton
-                      label={`Remove location ${index + 1}`}
-                      onClick={() => removeLocation(location.id)}
-                    />
-                  </div>
-                  <LocationTextFields
-                    location={location}
-                    index={index}
-                    errors={rowErrors}
-                    onChange={(change) =>
+            {!phone && (
+              <>
+                <div className="entry-table-wrap">
+                  <table
+                    className="entry-table"
+                    aria-label="Delivery locations"
+                  >
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th scope="col" className="entry-th-center">
+                          Default
+                        </th>
+                        <th scope="col" className="entry-th-required">
+                          Location name
+                        </th>
+                        <th scope="col" className="entry-th-required">
+                          Address
+                        </th>
+                        <th scope="col" className="entry-th-actions">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {value.locations.map((location, index) => (
+                        <tr
+                          key={location.id}
+                          className="entry-row"
+                          aria-label={`Location ${index + 1}`}
+                        >
+                          <td>
+                            <span className="entry-row-index">{index + 1}</span>
+                          </td>
+                          <td>
+                            <div className="entry-cell-check">
+                              <Checkbox
+                                checked={location.isDefault}
+                                aria-label={`Default delivery location ${index + 1}`}
+                                onChange={() =>
+                                  onChange({
+                                    ...value,
+                                    locations: value.locations.map((row) => ({
+                                      ...row,
+                                      isDefault: row.id === location.id,
+                                    })),
+                                  })
+                                }
+                              />
+                            </div>
+                          </td>
+                          <td className="[&_[data-slot=field-label]]:sr-only">
+                            <TextField
+                              label="Location name"
+                              value={location.name}
+                              onChange={(name) =>
+                                onChange({
+                                  ...value,
+                                  locations: value.locations.map((row) =>
+                                    row.id === location.id
+                                      ? { ...row, name }
+                                      : row,
+                                  ),
+                                })
+                              }
+                              maxLength={120}
+                              placeholder="e.g. Factory"
+                              error={rowErrors[`locations.${index}.name`]}
+                              required
+                            />
+                          </td>
+                          <td className="[&_[data-slot=field-label]]:sr-only">
+                            <TextField
+                              label="Delivery address"
+                              value={location.address}
+                              onChange={(address) =>
+                                onChange({
+                                  ...value,
+                                  locations: value.locations.map((row) =>
+                                    row.id === location.id
+                                      ? { ...row, address }
+                                      : row,
+                                  ),
+                                })
+                              }
+                              multiline
+                              maxLength={1000}
+                              error={rowErrors[`locations.${index}.address`]}
+                              required
+                            />
+                          </td>
+                          <td className="entry-cell-actions">
+                            <button
+                              type="button"
+                              className="entry-row-remove"
+                              aria-label={`Remove location ${index + 1}`}
+                              onClick={async (event) => {
+                                await animateRowRemoval(
+                                  event.currentTarget.closest<HTMLElement>(
+                                    ".entry-row",
+                                  ),
+                                );
+                                removeLocation(location.id);
+                              }}
+                            >
+                              <Trash aria-hidden />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {errors.locations && (
+                  <FieldError>{errors.locations}</FieldError>
+                )}
+                <div className="entry-table-toolbar">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const location = {
+                        id: randomId(),
+                        name: "",
+                        address: "",
+                        isDefault: value.locations.length === 0,
+                      };
                       onChange({
                         ...value,
-                        locations: value.locations.map((row) =>
-                          row.id === location.id ? { ...row, ...change } : row,
-                        ),
-                      })
-                    }
-                  />
+                        locations: [...value.locations, location],
+                      });
+                    }}
+                  >
+                    <Plus aria-hidden />
+                    Add location
+                  </Button>
                 </div>
-              ))}
-            {errors.locations && <FieldError>{errors.locations}</FieldError>}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="self-start"
-              onClick={() => {
-                const location = {
-                  id: randomId(),
-                  name: "",
-                  address: "",
-                  isDefault: value.locations.length === 0,
-                };
-                if (phone)
-                  setLocationSheet({ id: null, draft: location, errors: {} });
-                else
-                  onChange({
-                    ...value,
-                    locations: [...value.locations, location],
-                  });
-              }}
-            >
-              <Plus aria-hidden />
-              Add location
-            </Button>
+              </>
+            )}
+            {phone && (
+              <>
+                {errors.locations && (
+                  <FieldError>{errors.locations}</FieldError>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  onClick={() => {
+                    const location = {
+                      id: randomId(),
+                      name: "",
+                      address: "",
+                      isDefault: value.locations.length === 0,
+                    };
+                    setLocationSheet({
+                      id: null,
+                      draft: location,
+                      errors: {},
+                    });
+                  }}
+                >
+                  <Plus aria-hidden />
+                  Add location
+                </Button>
+              </>
+            )}
             {phone && (
               <RowSheetDialog
                 open={locationSheet !== null}

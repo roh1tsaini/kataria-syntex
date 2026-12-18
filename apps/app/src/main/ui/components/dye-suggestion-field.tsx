@@ -40,12 +40,15 @@ const OPTION_CLASS =
 
 export function DyeSuggestionField({
   label,
+  accessibleLabel,
   value,
   onChange,
   error,
   required,
 }: {
   label: string;
+  /** Row-numbered accessible name for entry-table cells, matching PickerField. */
+  accessibleLabel?: string;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -136,7 +139,7 @@ export function DyeSuggestionField({
           type="button"
           id={id}
           role="combobox"
-          aria-label={label}
+          aria-label={accessibleLabel ?? label}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? `${id}-options` : undefined}
@@ -249,6 +252,7 @@ export function DyeSuggestionField({
           id={id}
           maxLength={120}
           autoComplete="off"
+          aria-label={accessibleLabel ?? label}
           aria-required={required ? "true" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-help` : undefined}

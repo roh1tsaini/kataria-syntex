@@ -24,6 +24,7 @@ import {
   findDuplicateOrderMatches,
   formatOrderNumber,
   MAX_ORDER_LINES,
+  type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
 import {
   orderInputSchema,
@@ -53,8 +54,10 @@ import { Textarea } from "@/ui/components/ui/textarea";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import { Badge } from "@/ui/components/ui/badge";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import {
@@ -66,6 +69,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
@@ -85,7 +89,7 @@ type Line = {
   kg: string;
   cones: string;
   notes: string;
-  status: string;
+  status: OrderStatus;
 };
 const newLine = (): Line => ({
   key: randomId(),
@@ -213,7 +217,7 @@ const lineErrors = (
 const lineTitle = (line: Line, index: number) =>
   `Item ${index + 1}${line.status !== "open" ? ` · ${line.status.replace("_", " ")}` : ""}`;
 
-/** One item's fields; the same set fills a wide card and the phone island. */
+/** One item's fields inside the phone row sheet. */
 function OrderLineInputs({
   line,
   onChange,
@@ -279,7 +283,8 @@ function OrderLineInputs({
   );
 }
 
-const OrderLineFields = memo(function OrderLineFields({
+/** One item as a row of the wide entry table; the phone keeps RowSummaryCard. */
+const OrderLineRow = memo(function OrderLineRow({
   line,
   index,
   canRemove,
@@ -289,7 +294,10 @@ const OrderLineFields = memo(function OrderLineFields({
   kgError,
   conesError,
   notesError,
-  ...options
+  qualityOptions,
+  colorOptions,
+  onAddQuality,
+  onAddColor,
 }: LineOptions & {
   line: Line;
   index: number;
@@ -301,40 +309,112 @@ const OrderLineFields = memo(function OrderLineFields({
   conesError?: string;
   notesError?: string;
 }) {
+  const kgErrorId = useId();
+  const conesErrorId = useId();
+  const notesErrorId = useId();
+  const removeTooltip = useTooltip("Remove");
   return (
-    <section className="job-batch" aria-label={`Item ${index + 1}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="form-section-title">{lineTitle(line, index)}</h3>
+    <tr className="entry-row" aria-label={lineTitle(line, index)}>
+      <td>
+        <div className="entry-row-index">
+          {index + 1}
+          {line.status !== "open" && (
+            <Badge
+              variant={orderStatusBadgeVariant(line.status)}
+              className="status-badge"
+            >
+              {sentenceCase(line.status.replace(/[_-]+/g, " "))}
+            </Badge>
+          )}
+        </div>
+      </td>
+      <td>
+        <PickerField
+          label="Denier / quality"
+          hideLabel
+          value={line.denier || null}
+          options={qualityOptions}
+          placeholder="Choose denier"
+          error={denierError}
+          required
+          onChange={(denier) => patch(line.key, { denier: denier ?? "" })}
+          addLabel="Add quality"
+          onAdd={onAddQuality}
+        />
+      </td>
+      <td>
+        <PickerField
+          label="Color"
+          hideLabel
+          value={line.colorId}
+          options={colorOptions}
+          placeholder="Undyed / Raw"
+          optional
+          clearLabel="Undyed / Raw"
+          onChange={(colorId) => patch(line.key, { colorId })}
+          addLabel="Add color"
+          onAdd={onAddColor}
+        />
+      </td>
+      <td>
+        <UnitSuffixInput
+          suffix="kg"
+          inputMode="decimal"
+          value={line.kg}
+          onChange={(kg) => patch(line.key, { kg })}
+          aria-label="Target weight"
+          aria-invalid={kgError ? true : undefined}
+          aria-describedby={kgError ? kgErrorId : undefined}
+          className="entry-cell-num"
+        />
+        <FieldError id={kgErrorId}>{kgError}</FieldError>
+      </td>
+      <td>
+        <UnitSuffixInput
+          suffix="cones"
+          inputMode="numeric"
+          value={line.cones}
+          onChange={(cones) => patch(line.key, { cones })}
+          aria-label="Target cones"
+          aria-invalid={conesError ? true : undefined}
+          aria-describedby={conesError ? conesErrorId : undefined}
+          className="entry-cell-num"
+        />
+        <FieldError id={conesErrorId}>{conesError}</FieldError>
+      </td>
+      <td>
+        <Input
+          value={line.notes}
+          enterKeyHint="next"
+          maxLength={500}
+          aria-label="Item note"
+          aria-invalid={notesError ? true : undefined}
+          aria-describedby={notesError ? notesErrorId : undefined}
+          onChange={(event) => patch(line.key, { notes: event.target.value })}
+        />
+        <FieldError id={notesErrorId}>{notesError}</FieldError>
+      </td>
+      <td className="entry-cell-actions">
         {canRemove && (
-          <Button
+          <button
             type="button"
-            variant="destructive"
-            size="sm"
+            className="entry-row-remove"
             aria-label={`Remove item ${index + 1}`}
+            {...removeTooltip}
             onClick={async (event) => {
-              await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".job-batch"),
-              );
+              const row =
+                event.currentTarget.closest<HTMLElement>(".entry-row");
+              // The shared table CSS keeps a leaving row inert mid-fade.
+              if (row) row.dataset.removing = "true";
+              await animateRowRemoval(row);
               remove(line.key);
             }}
           >
             <Trash aria-hidden />
-            Remove
-          </Button>
+          </button>
         )}
-      </div>
-      <OrderLineInputs
-        {...options}
-        line={line}
-        errors={{
-          denier: denierError,
-          kg: kgError,
-          cones: conesError,
-          notes: notesError,
-        }}
-        onChange={(change) => patch(line.key, change)}
-      />
-    </section>
+      </td>
+    </tr>
   );
 });
 
@@ -724,10 +804,32 @@ export function OrderForm({
     } else void run((instance) => instance.submit(parsed.data));
   }
   useEnterToNext(formRef);
+  const addItemButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="self-start"
+      disabled={lines.length >= MAX_ORDER_LINES}
+      aria-invalid={errors["lines"] ? true : undefined}
+      aria-describedby={errors["lines"] ? linesErrorId : undefined}
+      onClick={() => {
+        if (phone) {
+          setLineSheet({ key: null, draft: newLine(), errors: {} });
+        } else {
+          setLines((current) => [...current, newLine()]);
+          clearError("lines");
+        }
+      }}
+    >
+      <Plus aria-hidden />
+      Add item
+    </Button>
+  );
   return (
     <WorkPage
       id="order-form"
-      width="form"
+      width="standard"
       title={order ? `Edit ${formatOrderNumber(order.number)}` : "New order"}
       onBack={() => {
         if (!locked) requestBack();
@@ -901,100 +1003,123 @@ export function OrderForm({
             )}
             <div className="job-section">
               <h2 className="job-detail-title">Items</h2>
-              {phone
-                ? lines.map((line, index) => {
-                    const lineError = Object.values(
-                      lineErrors(errors, `lines.${index}.`),
-                    ).find(Boolean);
-                    const blank =
-                      !line.denier &&
-                      !line.colorId &&
-                      !line.kg.trim() &&
-                      !line.cones.trim() &&
-                      !line.notes.trim();
-                    return (
-                      <RowSummaryCard
-                        key={line.key}
-                        title={lineTitle(line, index)}
-                        label={`Item ${index + 1}`}
-                        quantity={
-                          line.kg.trim()
-                            ? { value: line.kg.trim(), unit: "kg" }
-                            : null
-                        }
-                        facts={
-                          blank
-                            ? []
-                            : [
-                                line.denier || "No denier",
-                                line.colorId
-                                  ? (colorNames.get(line.colorId) ?? "Color")
-                                  : "Undyed / Raw",
-                                line.cones.trim() &&
-                                  `${line.cones.trim()} cones`,
-                                line.notes.trim()
-                                  ? `Note: ${line.notes.trim()}`
-                                  : "",
-                              ]
-                        }
-                        emptyText="Not filled in yet"
-                        error={lineError}
-                        editLabel={`Edit item ${index + 1}`}
-                        onEdit={() =>
-                          setLineSheet({
-                            key: line.key,
-                            draft: line,
-                            errors: lineErrors(errors, `lines.${index}.`),
-                          })
-                        }
-                        removeLabel={`Remove item ${index + 1}`}
-                        // On a phone even the last item can be removed, back
-                        // to the empty Add item state.
-                        onRemove={() => removeLine(line.key)}
-                      />
-                    );
-                  })
-                : lines.map((line, index) => (
-                    <OrderLineFields
+              {phone ? (
+                lines.map((line, index) => {
+                  const lineError = Object.values(
+                    lineErrors(errors, `lines.${index}.`),
+                  ).find(Boolean);
+                  const blank =
+                    !line.denier &&
+                    !line.colorId &&
+                    !line.kg.trim() &&
+                    !line.cones.trim() &&
+                    !line.notes.trim();
+                  return (
+                    <RowSummaryCard
                       key={line.key}
-                      line={line}
-                      index={index}
-                      canRemove={lines.length > 1}
-                      qualityOptions={qualityOptions}
-                      colorOptions={colorOptions}
-                      onAddQuality={canAddMasters ? addLineQuality : undefined}
-                      onAddColor={canAddMasters ? addLineColor : undefined}
-                      patch={patch}
-                      remove={removeLine}
-                      denierError={errors[`lines.${index}.denier`]}
-                      kgError={errors[`lines.${index}.targetKg`]}
-                      conesError={errors[`lines.${index}.targetCones`]}
-                      notesError={errors[`lines.${index}.notes`]}
+                      title={lineTitle(line, index)}
+                      label={`Item ${index + 1}`}
+                      quantity={
+                        line.kg.trim()
+                          ? { value: line.kg.trim(), unit: "kg" }
+                          : null
+                      }
+                      facts={
+                        blank
+                          ? []
+                          : [
+                              line.denier || "No denier",
+                              line.colorId
+                                ? (colorNames.get(line.colorId) ?? "Color")
+                                : "Undyed / Raw",
+                              line.cones.trim() && `${line.cones.trim()} cones`,
+                              line.notes.trim()
+                                ? `Note: ${line.notes.trim()}`
+                                : "",
+                            ]
+                      }
+                      emptyText="Not filled in yet"
+                      error={lineError}
+                      editLabel={`Edit item ${index + 1}`}
+                      onEdit={() =>
+                        setLineSheet({
+                          key: line.key,
+                          draft: line,
+                          errors: lineErrors(errors, `lines.${index}.`),
+                        })
+                      }
+                      removeLabel={`Remove item ${index + 1}`}
+                      // On a phone even the last item can be removed, back
+                      // to the empty Add item state.
+                      onRemove={() => removeLine(line.key)}
                     />
-                  ))}
+                  );
+                })
+              ) : (
+                <div className="entry-table-wrap">
+                  <table className="entry-table" aria-label="Items">
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th
+                          scope="col"
+                          className="entry-th-required entry-col-picker"
+                        >
+                          Denier / quality
+                        </th>
+                        <th scope="col" className="entry-col-picker">
+                          Color
+                        </th>
+                        <th scope="col" className="entry-th-num entry-col-num">
+                          Target weight
+                        </th>
+                        <th
+                          scope="col"
+                          className="entry-th-num entry-col-count"
+                        >
+                          Target cones
+                        </th>
+                        <th scope="col" className="entry-col-note">
+                          Item note
+                        </th>
+                        <th scope="col" className="entry-th-actions">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((line, index) => (
+                        <OrderLineRow
+                          key={line.key}
+                          line={line}
+                          index={index}
+                          canRemove={lines.length > 1}
+                          qualityOptions={qualityOptions}
+                          colorOptions={colorOptions}
+                          onAddQuality={
+                            canAddMasters ? addLineQuality : undefined
+                          }
+                          onAddColor={canAddMasters ? addLineColor : undefined}
+                          patch={patch}
+                          remove={removeLine}
+                          denierError={errors[`lines.${index}.denier`]}
+                          kgError={errors[`lines.${index}.targetKg`]}
+                          conesError={errors[`lines.${index}.targetCones`]}
+                          notesError={errors[`lines.${index}.notes`]}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               {errors["lines"] && (
                 <FieldError id={linesErrorId}>{errors["lines"]}</FieldError>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={lines.length >= MAX_ORDER_LINES}
-                aria-invalid={errors["lines"] ? true : undefined}
-                aria-describedby={errors["lines"] ? linesErrorId : undefined}
-                onClick={() => {
-                  if (phone) {
-                    setLineSheet({ key: null, draft: newLine(), errors: {} });
-                  } else {
-                    setLines((current) => [...current, newLine()]);
-                    clearError("lines");
-                  }
-                }}
-              >
-                <Plus aria-hidden />
-                Add item
-              </Button>
+              {phone ? (
+                addItemButton
+              ) : (
+                <div className="entry-table-toolbar">{addItemButton}</div>
+              )}
             </div>
             {phone && (
               <RowSheetDialog

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -79,6 +80,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { cn } from "@/ui/lib/cn";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   convertWeightText,
@@ -224,7 +226,8 @@ function convertBoxUnit(
   };
 }
 
-/** Shared box fields for both wide inline cards and the phone RowSheetDialog. */
+/** The phone row sheet's box fields; the wide entry table renders its own
+    row cells in PackingBoxRow. */
 function PackingBoxInputs({
   box,
   tubeGrams,
@@ -449,7 +452,12 @@ function PackingBoxInputs({
   );
 }
 
-const PackingBoxCard = memo(function PackingBoxCard({
+/**
+ * One box as a row of the wide entry table, with the optional reject note
+ * riding in a sub-row directly beneath it. Phone keeps the summary cards and
+ * the row sheet instead.
+ */
+const PackingBoxRow = memo(function PackingBoxRow({
   box,
   index,
   canRemove,
@@ -472,52 +480,243 @@ const PackingBoxCard = memo(function PackingBoxCard({
   onPatch: (key: string, change: Partial<PackingBoxDraft>) => void;
   onRemove: (key: string) => void;
 }) {
+  const grossId = useId();
+  const conesId = useId();
+  const lessId = useId();
+  const autoLessId = useId();
+  const netId = useId();
+  const netErrorId = useId();
+  const rejectNoteId = useId();
+  const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+  // A net below zero is fixed in the weight staff can edit.
+  const netProblem = Boolean(errors.net);
+  const grossInvalid = Boolean(errors.gross) || (netProblem && !box.manualLess);
+  const lessInvalid = Boolean(errors.less) || (netProblem && box.manualLess);
+  const describe = (...ids: (string | false)[]) =>
+    ids.filter(Boolean).join(" ") || undefined;
   const title = box.boxNo.trim() || `Box ${index + 1}`;
+  const onChange = (change: Partial<PackingBoxDraft>) =>
+    onPatch(box.key, change);
+
+  // A freshly added box starts on its gross weight: it is the first thing the
+  // scale reads. The key in the deps makes Add box focus again per box.
+  useEffect(() => {
+    if (!autoFocusGross) return;
+    const field = document.getElementById(grossId);
+    if (field instanceof HTMLInputElement) field.focus();
+  }, [autoFocusGross, grossId, box.key]);
 
   return (
-    <section className="job-batch" aria-label={title}>
-      <div className="draft-row-head">
-        <div className="draft-row-title">
-          <h3 className="form-section-title">{title}</h3>
-          {locked && (
-            <Badge variant="secondary" className="status-badge">
-              Sent or used
-            </Badge>
+    <Fragment>
+      <tr className="entry-row" aria-label={title}>
+        <td>
+          <div className="entry-row-index">
+            <span>{box.boxNo.trim() || index + 1}</span>
+            {locked && (
+              <Badge variant="secondary" className="status-badge">
+                Sent or used
+              </Badge>
+            )}
+            {box.isReject && (
+              <Badge variant="warning" className="status-badge">
+                Reject
+              </Badge>
+            )}
+          </div>
+        </td>
+        {/* The column headers name each field, so the cell labels stay
+            available to screen readers without repeating the header text
+            above every input. */}
+        <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
+          <Field data-invalid={grossInvalid || undefined}>
+            <FieldLabel htmlFor={grossId} required>
+              Gross weight
+            </FieldLabel>
+            <WeightInput
+              id={grossId}
+              label="Gross weight"
+              unit={box.unit}
+              showUnit
+              readOnly={locked}
+              data-readonly={locked ? "" : undefined}
+              required
+              value={box.gross}
+              aria-invalid={grossInvalid || undefined}
+              aria-describedby={describe(
+                Boolean(errors.gross) && `${grossId}-error`,
+                netProblem && !box.manualLess && netErrorId,
+              )}
+              onChange={(gross) => onChange({ gross })}
+            />
+            {errors.gross && (
+              <FieldError id={`${grossId}-error`}>{errors.gross}</FieldError>
+            )}
+          </Field>
+        </td>
+        <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
+          <Field data-invalid={Boolean(errors.cones) || undefined}>
+            <FieldLabel htmlFor={conesId} required>
+              Cones
+            </FieldLabel>
+            <UnitSuffixInput
+              id={conesId}
+              suffix="cones"
+              inputMode="numeric"
+              readOnly={locked}
+              data-readonly={locked ? "" : undefined}
+              required
+              value={box.cones}
+              aria-invalid={Boolean(errors.cones) || undefined}
+              aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+              onChange={(cones) => onChange({ cones })}
+            />
+            {errors.cones && (
+              <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
+            )}
+          </Field>
+        </td>
+        <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
+          <div className="grid gap-(--space-1)">
+            <Field data-invalid={lessInvalid || undefined}>
+              <FieldLabel
+                htmlFor={box.manualLess ? lessId : autoLessId}
+                required={box.manualLess}
+              >
+                Tare weight
+              </FieldLabel>
+              {box.manualLess ? (
+                <UnitSuffixInput
+                  id={lessId}
+                  suffix={box.unit}
+                  inputMode="decimal"
+                  readOnly={locked}
+                  data-readonly={locked ? "" : undefined}
+                  required
+                  value={box.less}
+                  aria-invalid={lessInvalid || undefined}
+                  aria-describedby={describe(
+                    Boolean(errors.less) && `${lessId}-error`,
+                    netProblem && box.manualLess && netErrorId,
+                  )}
+                  onChange={(less) => onChange({ less })}
+                />
+              ) : (
+                <output
+                  id={autoLessId}
+                  className="entry-cell-derived gap-(--space-1)"
+                >
+                  <span>{fmtKg(metrics.autoLessKg)}</span>
+                  <span className="draft-derived-unit">kg</span>
+                </output>
+              )}
+              {errors.less && (
+                <FieldError id={`${lessId}-error`}>{errors.less}</FieldError>
+              )}
+            </Field>
+            <label className="flex cursor-pointer items-center gap-(--space-inline) text-(length:--text-meta) text-muted-foreground">
+              <Checkbox
+                checked={box.manualLess}
+                disabled={locked}
+                aria-label="Enter tare manually"
+                onChange={(event) =>
+                  onChange({
+                    manualLess: event.target.checked,
+                    less:
+                      event.target.checked && !box.less.trim()
+                        ? String(
+                            box.unit === "g"
+                              ? Math.round(metrics.autoLessKg * 1000)
+                              : metrics.autoLessKg,
+                          )
+                        : box.less,
+                  })
+                }
+              />
+              Manual
+            </label>
+          </div>
+        </td>
+        <td className="[&_[data-slot=field-label]]:sr-only">
+          <Field data-invalid={netProblem || undefined}>
+            <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
+            <output
+              id={netId}
+              className={cn(
+                "entry-cell-derived gap-(--space-1)",
+                metrics.netKg === null && "text-muted-foreground",
+                (metrics.negativeNet || netProblem) && "text-destructive",
+              )}
+              data-invalid={metrics.negativeNet || netProblem ? "" : undefined}
+              data-placeholder={metrics.netKg === null ? "" : undefined}
+              aria-live="polite"
+            >
+              <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
+              <span className="draft-derived-unit">kg</span>
+            </output>
+            {errors.net && (
+              <FieldError id={netErrorId}>{errors.net}</FieldError>
+            )}
+          </Field>
+        </td>
+        <td>
+          <div className="entry-cell-check">
+            <Checkbox
+              checked={box.isReject}
+              disabled={locked}
+              aria-label="Mark as packing reject"
+              onChange={(event) => onChange({ isReject: event.target.checked })}
+            />
+          </div>
+        </td>
+        <td className="entry-cell-actions">
+          {canRemove && !locked && (
+            <button
+              type="button"
+              className="entry-row-remove"
+              aria-label={`Remove box ${index + 1}`}
+              onClick={async (event) => {
+                await animateRowRemoval(
+                  event.currentTarget.closest<HTMLElement>(".entry-row"),
+                );
+                onRemove(box.key);
+              }}
+            >
+              <Trash aria-hidden />
+            </button>
           )}
-          {box.isReject && (
-            <Badge variant="warning" className="status-badge">
-              Reject
-            </Badge>
-          )}
-        </div>
-        {canRemove && !locked && (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            aria-label={`Remove ${title}`}
-            onClick={async (event) => {
-              await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".job-batch"),
-              );
-              onRemove(box.key);
-            }}
-          >
-            <Trash aria-hidden />
-            Remove
-          </Button>
-        )}
-      </div>
-      <PackingBoxInputs
-        box={box}
-        tubeGrams={tubeGrams}
-        boxGrams={boxGrams}
-        errors={errors}
-        locked={locked}
-        autoFocusGross={autoFocusGross}
-        onChange={(change) => onPatch(box.key, change)}
-      />
-    </section>
+        </td>
+      </tr>
+      {box.isReject && (
+        <tr className="entry-row-sub">
+          <td colSpan={7}>
+            <Field data-invalid={Boolean(errors.rejectNote) || undefined}>
+              <FieldLabel htmlFor={rejectNoteId}>Reject note</FieldLabel>
+              <Input
+                id={rejectNoteId}
+                value={box.rejectNote}
+                readOnly={locked}
+                data-readonly={locked ? "" : undefined}
+                enterKeyHint="next"
+                maxLength={160}
+                placeholder="Reason, such as an oil stain"
+                aria-invalid={Boolean(errors.rejectNote) || undefined}
+                aria-describedby={
+                  errors.rejectNote ? `${rejectNoteId}-error` : undefined
+                }
+                onChange={(event) =>
+                  onChange({ rejectNote: event.target.value })
+                }
+              />
+              {errors.rejectNote && (
+                <FieldError id={`${rejectNoteId}-error`}>
+                  {errors.rejectNote}
+                </FieldError>
+              )}
+            </Field>
+          </td>
+        </tr>
+      )}
+    </Fragment>
   );
 });
 
@@ -1468,10 +1667,84 @@ export function PackingForm({
     </>
   );
 
+  // Phone keeps the totals bar above the box cards; on wide it moves directly
+  // under the entry table, ahead of the Add box action as before.
+  const totalsBar = hasBoxValues ? (
+    <div
+      className="draft-totals-bar"
+      data-invalid={totals.hasNegativeNet ? "" : undefined}
+      aria-live="polite"
+      aria-label="Packing totals"
+    >
+      <div className="draft-total-cell">
+        <span className="draft-total-label">Boxes</span>
+        <span className="draft-total-value">{fmtInt(totals.totalBoxes)}</span>
+      </div>
+      <div className="draft-total-cell">
+        <span className="draft-total-label">Cones</span>
+        <span className="draft-total-value">{fmtInt(totals.totalCones)}</span>
+      </div>
+      <div className="draft-total-cell">
+        <span className="draft-total-label">Gross</span>
+        <span className="draft-total-value">
+          {fmtKg(totals.totalGrossKg)}{" "}
+          <span className="draft-total-unit">kg</span>
+        </span>
+      </div>
+      <div className="draft-total-cell">
+        <span className="draft-total-label">Tare</span>
+        <span className="draft-total-value">
+          {fmtKg(totals.totalLessKg)}{" "}
+          <span className="draft-total-unit">kg</span>
+        </span>
+      </div>
+      <div className="draft-total-cell" data-total="net">
+        <span className="draft-total-label">Total net</span>
+        <span
+          className="draft-total-value"
+          data-invalid={totals.hasNegativeNet ? "" : undefined}
+        >
+          {fmtKg(totals.totalNetKg)}{" "}
+          <span className="draft-total-unit">kg</span>
+        </span>
+      </div>
+      {totals.hasNegativeNet && (
+        <p className="draft-totals-warning">
+          <TriangleAlert aria-hidden />A box has a net weight below zero. Check
+          its gross and tare weight.
+        </p>
+      )}
+    </div>
+  ) : null;
+
+  const addBoxButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="self-start"
+      aria-invalid={boxesError ? true : undefined}
+      aria-describedby={boxesError ? boxesErrorId : undefined}
+      onClick={() => {
+        const next = createBox(unit, boxes.at(-1)?.cones ?? "");
+        if (phone) {
+          setBoxSheet({ key: null, draft: next, errors: {} });
+        } else {
+          setBoxes((current) => [...current, next]);
+          setBoxesError(null);
+          setGrossFocusKey(next.key);
+        }
+      }}
+    >
+      <Plus aria-hidden />
+      Add box
+    </Button>
+  );
+
   return (
     <WorkPage
       id="packing-form"
-      width="form"
+      width="standard"
       title={
         initialDraft
           ? initialDraft.lotNo
@@ -1646,164 +1919,138 @@ export function PackingForm({
               })}
             </SlidingChoiceGroup>
           </div>
-          {hasBoxValues && (
-            <div
-              className="draft-totals-bar"
-              data-invalid={totals.hasNegativeNet ? "" : undefined}
-              aria-live="polite"
-              aria-label="Packing totals"
-            >
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Boxes</span>
-                <span className="draft-total-value">
-                  {fmtInt(totals.totalBoxes)}
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Cones</span>
-                <span className="draft-total-value">
-                  {fmtInt(totals.totalCones)}
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Gross</span>
-                <span className="draft-total-value">
-                  {fmtKg(totals.totalGrossKg)}{" "}
-                  <span className="draft-total-unit">kg</span>
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Tare</span>
-                <span className="draft-total-value">
-                  {fmtKg(totals.totalLessKg)}{" "}
-                  <span className="draft-total-unit">kg</span>
-                </span>
-              </div>
-              <div className="draft-total-cell" data-total="net">
-                <span className="draft-total-label">Total net</span>
-                <span
-                  className="draft-total-value"
-                  data-invalid={totals.hasNegativeNet ? "" : undefined}
-                >
-                  {fmtKg(totals.totalNetKg)}{" "}
-                  <span className="draft-total-unit">kg</span>
-                </span>
-              </div>
-              {totals.hasNegativeNet && (
-                <p className="draft-totals-warning">
-                  <TriangleAlert aria-hidden />A box has a net weight below
-                  zero. Check its gross and tare weight.
-                </p>
-              )}
-            </div>
-          )}
-          {boxesError && (
+          {phone && totalsBar}
+          {phone && boxesError && (
             <FieldError id={boxesErrorId}>{boxesError}</FieldError>
           )}
 
-          {phone
-            ? boxes.map((box, index) => {
-                const locked = isBoxLocked(box);
-                const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
-                const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
-                const firstError = Object.values(
-                  boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
-                ).find(Boolean);
-                const blank = !box.gross.trim() && !box.cones.trim();
-                const statusBadges =
-                  locked || box.isReject ? (
-                    <span className="register-badges">
-                      {locked && (
-                        <Badge variant="secondary" className="status-badge">
-                          Sent or used
-                        </Badge>
-                      )}
-                      {box.isReject && (
-                        <Badge variant="warning" className="status-badge">
-                          Reject
-                        </Badge>
-                      )}
-                    </span>
-                  ) : undefined;
-                return (
-                  <RowSummaryCard
-                    key={box.key}
-                    title={boxTitle}
-                    label={`Box ${index + 1}`}
-                    status={statusBadges}
-                    quantity={
-                      metrics.netKg !== null
-                        ? { value: fmtKg(metrics.netKg), unit: "kg net" }
-                        : null
-                    }
-                    facts={
-                      blank
-                        ? []
-                        : [
-                            metrics.grossKg !== null &&
-                              `Gross ${fmtKg(metrics.grossKg)} kg`,
-                            metrics.lessKg !== null &&
-                              `Tare ${fmtKg(metrics.lessKg)} kg`,
-                            metrics.cones !== null && `${metrics.cones} cones`,
-                            box.isReject &&
-                              box.rejectNote.trim() &&
-                              `Note: ${box.rejectNote.trim()}`,
-                          ]
-                    }
-                    emptyText="Weight and cones not entered yet"
-                    error={firstError}
-                    editLabel={
-                      locked ? `View ${boxTitle}` : `Edit box ${index + 1}`
-                    }
-                    onEdit={() =>
-                      setBoxSheet({
-                        key: box.key,
-                        draft: box,
-                        errors: boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
-                      })
-                    }
-                    removeLabel={`Remove box ${index + 1}`}
-                    onRemove={locked ? undefined : () => removeBox(box.key)}
-                  />
-                );
-              })
-            : boxes.map((box, index) => (
-                <PackingBoxCard
+          {phone ? (
+            boxes.map((box, index) => {
+              const locked = isBoxLocked(box);
+              const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
+              const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+              const firstError = Object.values(
+                boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
+              ).find(Boolean);
+              const blank = !box.gross.trim() && !box.cones.trim();
+              const statusBadges =
+                locked || box.isReject ? (
+                  <span className="register-badges">
+                    {locked && (
+                      <Badge variant="secondary" className="status-badge">
+                        Sent or used
+                      </Badge>
+                    )}
+                    {box.isReject && (
+                      <Badge variant="warning" className="status-badge">
+                        Reject
+                      </Badge>
+                    )}
+                  </span>
+                ) : undefined;
+              return (
+                <RowSummaryCard
                   key={box.key}
-                  box={box}
-                  index={index}
-                  canRemove={boxes.length > 1}
-                  locked={isBoxLocked(box)}
-                  autoFocusGross={grossFocusKey === box.key}
-                  tubeGrams={tubeGrams}
-                  boxGrams={boxGrams}
-                  errors={boxErrors[box.key] ?? EMPTY_BOX_ERRORS}
-                  onPatch={patchBox}
-                  onRemove={removeBox}
+                  title={boxTitle}
+                  label={`Box ${index + 1}`}
+                  status={statusBadges}
+                  quantity={
+                    metrics.netKg !== null
+                      ? { value: fmtKg(metrics.netKg), unit: "kg net" }
+                      : null
+                  }
+                  facts={
+                    blank
+                      ? []
+                      : [
+                          metrics.grossKg !== null &&
+                            `Gross ${fmtKg(metrics.grossKg)} kg`,
+                          metrics.lessKg !== null &&
+                            `Tare ${fmtKg(metrics.lessKg)} kg`,
+                          metrics.cones !== null && `${metrics.cones} cones`,
+                          box.isReject &&
+                            box.rejectNote.trim() &&
+                            `Note: ${box.rejectNote.trim()}`,
+                        ]
+                  }
+                  emptyText="Weight and cones not entered yet"
+                  error={firstError}
+                  editLabel={
+                    locked ? `View ${boxTitle}` : `Edit box ${index + 1}`
+                  }
+                  onEdit={() =>
+                    setBoxSheet({
+                      key: box.key,
+                      draft: box,
+                      errors: boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
+                    })
+                  }
+                  removeLabel={`Remove box ${index + 1}`}
+                  onRemove={locked ? undefined : () => removeBox(box.key)}
                 />
-              ))}
+              );
+            })
+          ) : (
+            <div className="entry-table-wrap">
+              <table className="entry-table" aria-label="Boxes">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-th-num entry-col-num"
+                    >
+                      Gross weight
+                    </th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-th-num entry-col-count"
+                    >
+                      Cones
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-num">
+                      Tare weight
+                    </th>
+                    <th scope="col" className="entry-th-num">
+                      Net weight
+                    </th>
+                    <th scope="col">Reject</th>
+                    <th scope="col" className="entry-th-actions">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {boxes.map((box, index) => (
+                    <PackingBoxRow
+                      key={box.key}
+                      box={box}
+                      index={index}
+                      canRemove={boxes.length > 1}
+                      locked={isBoxLocked(box)}
+                      autoFocusGross={grossFocusKey === box.key}
+                      tubeGrams={tubeGrams}
+                      boxGrams={boxGrams}
+                      errors={boxErrors[box.key] ?? EMPTY_BOX_ERRORS}
+                      onPatch={patchBox}
+                      onRemove={removeBox}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            aria-invalid={boxesError ? true : undefined}
-            aria-describedby={boxesError ? boxesErrorId : undefined}
-            onClick={() => {
-              const next = createBox(unit, boxes.at(-1)?.cones ?? "");
-              if (phone) {
-                setBoxSheet({ key: null, draft: next, errors: {} });
-              } else {
-                setBoxes((current) => [...current, next]);
-                setBoxesError(null);
-                setGrossFocusKey(next.key);
-              }
-            }}
-          >
-            <Plus aria-hidden />
-            Add box
-          </Button>
+          {!phone && totalsBar}
+          {!phone && boxesError && (
+            <FieldError id={boxesErrorId}>{boxesError}</FieldError>
+          )}
+
+          {phone ? (
+            addBoxButton
+          ) : (
+            <div className="entry-table-toolbar">{addBoxButton}</div>
+          )}
         </div>
 
         <DisclosureRow

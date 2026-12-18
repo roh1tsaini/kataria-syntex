@@ -236,7 +236,7 @@ test("packing validation returns to the first invalid field and keeps the draft"
     await box.getByLabel("Cones", { exact: true }).fill("10");
     await saveRowSheet(box, "Add box");
   } else {
-    const card = form.locator("section.job-batch").first();
+    const card = form.locator("tr.entry-row").first();
     await card.getByLabel("Gross weight", { exact: true }).fill("10");
     await card.getByLabel("Cones", { exact: true }).fill("10");
   }

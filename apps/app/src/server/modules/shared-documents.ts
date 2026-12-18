@@ -11,12 +11,13 @@ import type {
 } from "@kataria-syntex/shared/shared-documents";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
-import { operationRecords, sharedDocumentLinks } from "../db/schema";
+import { companies, operationRecords, sharedDocumentLinks } from "../db/schema";
 import { toIso } from "../lib/datetime";
 import type { Database, Transaction } from "../lib/db";
 import { generateId, generateToken } from "../lib/token";
 import { listMasters, listPartyMasters } from "./masters";
 import { RegisterError } from "./operation-register-rules";
+import { resolveSeriesTerms } from "./operation-records";
 
 async function lockOperationChallan(tx: Transaction, challanId: string) {
   const [row] = await tx
@@ -107,12 +108,9 @@ async function readSharedOperationChallan(
   const record = challanRecordSchema.parse(JSON.parse(row.data));
   const partyIds = [
     ...new Set(
-      [
-        record.partyId,
-        record.consigneePartyId,
-        record.throughPartyId,
-        record.brokerId,
-      ].filter((value): value is string => Boolean(value)),
+      [record.partyId, record.brokerId].filter((value): value is string =>
+        Boolean(value),
+      ),
     ),
   ];
   const colorIds = [
@@ -126,27 +124,30 @@ async function readSharedOperationChallan(
   // top-level request. Party masters read their locations and worker settings
   // together, and the printed view only reads a color's name, code and shade
   // system, so the large recipe JSON never leaves the database.
-  const [companyRows, partyList, colorList] = await Promise.all([
-    listMasters(db, "company", companyId),
-    partyIds.length ? listPartyMasters(db, partyIds) : [],
-    colorIds.length
-      ? listMasters(db, "color", colorIds, { includeRecipes: false })
-      : [],
-  ]);
+  const [companyRows, partyList, colorList, companyTermsRow, seriesTerms] =
+    await Promise.all([
+      listMasters(db, "company", companyId),
+      partyIds.length ? listPartyMasters(db, partyIds) : [],
+      colorIds.length
+        ? listMasters(db, "color", colorIds, { includeRecipes: false })
+        : [],
+      db
+        .select({ terms: companies.terms })
+        .from(companies)
+        .where(and(eq(companies.id, companyId), isNull(companies.deletedAt)))
+        .limit(1),
+      resolveSeriesTerms(db, companyId, record.seriesCode),
+    ]);
   const [company] = companyRows;
   const partyById = new Map(partyList.map((item) => [item.id, item]));
   const view = deliveryChallanView(record, {
     company: company ?? null,
     companyName: company?.name ?? "",
     party: partyById.get(record.partyId) ?? null,
-    consignee: record.consigneePartyId
-      ? (partyById.get(record.consigneePartyId) ?? null)
-      : null,
-    through: record.throughPartyId
-      ? (partyById.get(record.throughPartyId) ?? null)
-      : null,
     broker: record.brokerId ? (partyById.get(record.brokerId) ?? null) : null,
     colors: colorMap(colorList),
+    seriesTerms,
+    companyTerms: companyTermsRow[0]?.terms ?? null,
   });
   return {
     kind: "challan",
@@ -159,14 +160,8 @@ async function readSharedOperationChallan(
       ? view.party
       : { name: "", address: "", mobile: "", gstin: "", printName: false },
     deliveryAt: view.deliveryAt,
-    vehicleNo: view.vehicleNo,
-    driver: view.driver,
-    ewayBillNo: view.ewayBillNo,
     hsnCode: view.hsnCode,
     remarks: view.remarks,
-    through: view.through,
-    ppRrMrNo: view.ppRrMrNo,
-    lrNo: view.lrNo,
     broker: view.broker,
     buyersOrderNo: view.buyersOrderNo,
     invoiceNo: view.invoiceNo,

@@ -74,29 +74,7 @@ export function ChallanDetailsPage({
     ...(record.deliveryLocationLabel
       ? [{ label: "Delivery location", value: record.deliveryLocationLabel }]
       : []),
-    ...(record.consigneeName
-      ? [
-          {
-            label: "Consignee",
-            value: record.consigneeAddress
-              ? `${record.consigneeName} · ${record.consigneeAddress}`
-              : record.consigneeName,
-          },
-        ]
-      : []),
-    ...(record.through ? [{ label: "Through", value: record.through }] : []),
     ...(record.broker ? [{ label: "Broker", value: record.broker }] : []),
-    ...(record.vehicleNo
-      ? [{ label: "Vehicle number", value: record.vehicleNo }]
-      : []),
-    ...(record.driver ? [{ label: "Driver", value: record.driver }] : []),
-    ...(record.ppRrMrNo
-      ? [{ label: "P/P / R.R / M.R. No.", value: record.ppRrMrNo }]
-      : []),
-    ...(record.lrNo ? [{ label: "L.R. No.", value: record.lrNo }] : []),
-    ...(record.ewayBillNo
-      ? [{ label: "E-way bill no", value: record.ewayBillNo }]
-      : []),
     ...(record.buyersOrderNo
       ? [{ label: "Buyer's order number", value: record.buyersOrderNo }]
       : []),
@@ -188,9 +166,7 @@ export function ChallanDetailsPage({
             ))}
           </dl>
         ) : (
-          <p className="job-detail-empty">
-            No transport or reference details recorded.
-          </p>
+          <p className="job-detail-empty">No reference details recorded.</p>
         )}
         {record.remarks && (
           <div className="job-remarks">

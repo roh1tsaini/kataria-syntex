@@ -138,7 +138,7 @@ function DeliveryChallanDetails({
     ...(challan.deliveryAt
       ? [
           {
-            label: "Consignee / Delivery At",
+            label: "Delivery At",
             value: show(
               [challan.deliveryAt.name, challan.deliveryAt.address]
                 .filter(Boolean)

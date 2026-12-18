@@ -93,9 +93,6 @@ function baseChallanSave() {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      vehicleNo: "GJ-05-AB-1234",
-      driver: "Ramesh",
-      ewayBillNo: "",
       hsnCode: "5402",
       remarks: "",
       rows: [
@@ -468,7 +465,6 @@ describe("operation register domain helpers", () => {
       ...liveChallan,
       revision: 1,
       challanNo: "DC1-1",
-      vehicleNo: "GJ-05-OLD",
     };
     const restoredChallan = restoreOperationSnapshot(
       "challan",
@@ -616,9 +612,6 @@ describe("operation register domain helpers", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      vehicleNo: "",
-      driver: "",
-      ewayBillNo: "",
       hsnCode: "",
       remarks: "",
       rows: [
@@ -647,10 +640,6 @@ describe("operation register domain helpers", () => {
       totalLessKg: 0,
       totalNetKg: 10,
     });
-    expect(legacyChallan.consigneePartyId).toBeNull();
-    expect(legacyChallan.through).toBe("");
-    expect(legacyChallan.ppRrMrNo).toBe("");
-    expect(legacyChallan.lrNo).toBe("");
     expect(legacyChallan.broker).toBe("");
     expect(legacyChallan.buyersOrderNo).toBe("");
     expect(legacyChallan.invoiceNo).toBe("");
@@ -663,6 +652,8 @@ describe("operation register domain helpers", () => {
     expect(parsedSettings.settings[0]).toEqual({
       series: "DC1",
       resetOnFinancialYear: true,
+      label: "",
+      terms: "",
     });
   });
 });

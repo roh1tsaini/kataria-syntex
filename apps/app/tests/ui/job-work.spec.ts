@@ -350,18 +350,22 @@ for (const theme of THEMES) {
       await form
         .getByRole("button", { name: "Add loose row", exact: true })
         .click();
-      const row = form.locator("section.job-batch").nth(1);
-      await row.getByLabel("Lot number", { exact: true }).fill("KS-LOOSE-1");
-      await pickOption(
-        page,
-        row,
-        "Denier / quality",
-        "150/48",
-        /150\/48/,
-        isMobile,
-      );
-      await row.getByLabel("Gross weight", { exact: true }).fill("4");
-      await row.getByLabel("Cones", { exact: true }).fill("2");
+      // Wide entry-table controls carry the row name in their aria-label.
+      const row = form.locator("tr.entry-row").nth(1);
+      await row
+        .getByLabel("Lot number, Row 2", { exact: true })
+        .fill("KS-LOOSE-1");
+      const denierCombo = row.getByRole("combobox", {
+        name: /^Denier \/ quality/,
+      });
+      await denierCombo.click();
+      await denierCombo.fill("150/48");
+      await page
+        .getByRole("option", { name: /150\/48/ })
+        .first()
+        .click();
+      await row.getByLabel("Gross weight, Row 2", { exact: true }).fill("4");
+      await row.getByLabel("Cones, Row 2", { exact: true }).fill("2");
     }
 
     await expect(form.getByLabel("Send totals")).toContainText("Total net");
@@ -436,13 +440,15 @@ for (const theme of THEMES) {
       await sheet.getByLabel("Cones", { exact: true }).fill("3");
       await saveRowSheet(sheet, "Save changes");
     } else {
-      const row1 = form.locator("section.job-batch").first();
-      await expect(row1.getByLabel("Lot number", { exact: true })).toHaveValue(
-        "KS-JW-150",
-      );
-      await row1.getByLabel("Box number", { exact: true }).fill("BOX-601");
-      await row1.getByLabel("Gross weight", { exact: true }).fill("4");
-      await row1.getByLabel("Cones", { exact: true }).fill("3");
+      const row1 = form.locator("tr.entry-row").first();
+      await expect(
+        row1.getByLabel("Lot number, Row 1", { exact: true }),
+      ).toHaveValue("KS-JW-150");
+      await row1
+        .getByLabel("Box number, Row 1", { exact: true })
+        .fill("BOX-601");
+      await row1.getByLabel("Gross weight, Row 1", { exact: true }).fill("4");
+      await row1.getByLabel("Cones, Row 1", { exact: true }).fill("3");
     }
 
     if (isMobile) {
@@ -471,22 +477,31 @@ for (const theme of THEMES) {
       await saveRowSheet(sheet, "Add row");
     } else {
       await form.getByRole("button", { name: "Add row", exact: true }).click();
-      const row2 = form.locator("section.job-batch").nth(1);
-      await row2.getByLabel("Lot number", { exact: true }).fill("KS-RCV-2");
-      await pickOption(
-        page,
-        row2,
-        "Denier / quality",
-        "300/96",
-        /300\/96/,
-        isMobile,
-      );
-      await pickOption(page, row2, "Color", "SKY", /SKY/, isMobile);
-      await row2.getByLabel("Box number", { exact: true }).fill("BOX-602");
-      await row2.getByLabel("Gross weight", { exact: true }).fill("2");
-      await row2.getByLabel("Cones", { exact: true }).fill("2");
+      const row2 = form.locator("tr.entry-row").nth(1);
+      await row2
+        .getByLabel("Lot number, Row 2", { exact: true })
+        .fill("KS-RCV-2");
+      const denierCombo = row2.getByRole("combobox", {
+        name: /^Denier \/ quality/,
+      });
+      await denierCombo.click();
+      await denierCombo.fill("300/96");
+      await page
+        .getByRole("option", { name: /300\/96/ })
+        .first()
+        .click();
+      const colorCombo = row2.getByRole("combobox", { name: /^Color/ });
+      await colorCombo.click();
+      await colorCombo.fill("SKY");
+      await page.getByRole("option", { name: /SKY/ }).first().click();
+      await row2
+        .getByLabel("Box number, Row 2", { exact: true })
+        .fill("BOX-602");
+      await row2.getByLabel("Gross weight, Row 2", { exact: true }).fill("2");
+      await row2.getByLabel("Cones, Row 2", { exact: true }).fill("2");
       await row2.getByLabel("Mark as reject", { exact: true }).click();
-      await row2.getByLabel("Reject note", { exact: true }).fill("Shade patch");
+      // The reject note rides in a sub-row directly beneath its main row.
+      await form.getByLabel("Reject note", { exact: true }).fill("Shade patch");
     }
 
     const balance = form.getByLabel("Sent versus received");
@@ -528,11 +543,10 @@ for (const theme of THEMES) {
       await expect(rowCard).toContainText("Box BOX-601");
       await expect(challanForm.locator("section.row-summary")).toHaveCount(1);
     } else {
-      const row1 = challanForm.locator("section.job-batch").first();
-      await expect(row1.getByLabel("Box number", { exact: true })).toHaveText(
-        "BOX-601",
-      );
-      await expect(challanForm.locator("section.job-batch")).toHaveCount(1);
+      const row1 = challanForm.locator("tr.entry-row").first();
+      // A stock-linked row shows the box number as a read-only cell value.
+      await expect(row1.getByText("BOX-601", { exact: true })).toBeVisible();
+      await expect(challanForm.locator("tr.entry-row")).toHaveCount(1);
     }
     await expect(challanForm.getByText("BOX-602", { exact: true })).toHaveCount(
       0,
@@ -764,26 +778,25 @@ for (const theme of THEMES) {
       ).toHaveCount(0);
     } else {
       // Wide shows the rows inline with read-only fields and the badge.
-      const row1 = form.locator("section.job-batch").first();
+      const row1 = form.locator("tr.entry-row").first();
       await expect(row1.getByText("Used on a challan")).toBeVisible();
       await expect(
-        row1.getByLabel("Gross weight", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(row1.getByLabel("Cones", { exact: true })).toHaveAttribute(
-        "readonly",
-        "",
-      );
-      await expect(
-        row1.getByLabel("Box number", { exact: true }),
+        row1.getByLabel("Gross weight, Row 1", { exact: true }),
       ).toHaveAttribute("readonly", "");
       await expect(
-        row1.getByRole("button", { name: "Remove", exact: true }),
+        row1.getByLabel("Cones, Row 1", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        row1.getByLabel("Box number, Row 1", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        row1.getByRole("button", { name: /^Remove row/ }),
       ).toHaveCount(0);
 
-      const row2 = form.locator("section.job-batch").nth(1);
+      const row2 = form.locator("tr.entry-row").nth(1);
       await expect(row2.getByText("Used on a challan")).toBeVisible();
       await expect(
-        row2.getByLabel("Gross weight", { exact: true }),
+        row2.getByLabel("Gross weight, Row 2", { exact: true }),
       ).toHaveAttribute("readonly", "");
     }
   });

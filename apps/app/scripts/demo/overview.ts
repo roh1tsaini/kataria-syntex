@@ -205,7 +205,6 @@ export function demoOverviewApi({
               fmtDay(record.date),
               record.jobWorkerName,
               record.orderNo,
-              record.vehicleNo,
               record.remarks,
               record.dueDate
                 ? `${record.dueDate} ${fmtDay(record.dueDate)}`
@@ -274,13 +273,6 @@ export function demoOverviewApi({
               record.financialYear,
               record.partyName,
               record.deliveryLocationLabel ?? "",
-              record.consigneeName ?? "",
-              record.through ?? "",
-              record.ppRrMrNo ?? "",
-              record.lrNo ?? "",
-              record.vehicleNo ?? "",
-              record.driver ?? "",
-              record.ewayBillNo ?? "",
               record.broker ?? "",
               record.buyersOrderNo ?? "",
               record.invoiceNo ?? "",

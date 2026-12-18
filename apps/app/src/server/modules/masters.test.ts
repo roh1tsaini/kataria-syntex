@@ -264,7 +264,6 @@ describe("saveMaster no-change guard", () => {
       gstin: "24abcde1234f1z5",
       pan: "abcde1234f",
       mobile: "+919876543210",
-      terms: "Check yarn",
     });
     const result = await saveMaster(db, submitted, businessAuth, "comp-1");
     expect(result).toEqual({
@@ -278,7 +277,6 @@ describe("saveMaster no-change guard", () => {
       phones: ["+919876543210"],
       email: "",
       website: "",
-      terms: "Check yarn",
     });
     done();
   });
@@ -699,14 +697,11 @@ describe("WP-2 structured master equality, normalization and search", () => {
     const partyA = masterInputSchema.parse({
       kind: "party",
       name: "Surat Express",
-      tags: ["transporter"],
+      tags: ["customer"],
       shortCode: "SXP",
       city: "Surat",
       state: "Gujarat",
       printNameOnDocument: false,
-      bookingStation: "Udhna",
-      godownAddress: "Ring Road",
-      distanceKm: 310,
     });
     expect(
       masterInputsEqual(
@@ -730,7 +725,7 @@ describe("WP-2 structured master equality, normalization and search", () => {
     ).toBe(false);
   });
 
-  test("strips transporter-only and tube-only fields before persisting", async () => {
+  test("strips removed transporter fields and tube-only fields before persisting", async () => {
     const partyCalls: string[] = [];
     const client = connect({
       host: "database.example.invalid",
@@ -790,28 +785,27 @@ describe("WP-2 structured master equality, normalization and search", () => {
       },
     });
     const db = drizzle({ client });
-    const party = await saveMaster(
-      db,
-      masterInputSchema.parse({
-        kind: "party",
-        name: "Plain Customer",
-        tags: ["customer"],
-        shortCode: "plc",
-        city: "Surat",
-        state: "Gujarat",
-        printNameOnDocument: false,
-        bookingStation: "Should Clear",
-        godownAddress: "Should Clear",
-        distanceKm: 120,
-      }),
-      businessAuth,
-    );
+    // Old clients may still send the removed transporter fields; the schema
+    // strips the unknown keys, so the save reads and writes cleanly without them.
+    const input = masterInputSchema.parse({
+      kind: "party",
+      name: "Plain Customer",
+      tags: ["customer"],
+      shortCode: "plc",
+      city: "Surat",
+      state: "Gujarat",
+      printNameOnDocument: false,
+      bookingStation: "Should Clear",
+      godownAddress: "Should Clear",
+      distanceKm: 120,
+    });
+    expect("bookingStation" in input).toBe(false);
+    expect("godownAddress" in input).toBe(false);
+    expect("distanceKm" in input).toBe(false);
+    const party = await saveMaster(db, input, businessAuth);
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
       expect(party.printNameOnDocument).toBe(false);
-      expect(party.bookingStation).toBe("");
-      expect(party.godownAddress).toBe("");
-      expect(party.distanceKm).toBeNull();
     }
 
     const box = await saveMaster(

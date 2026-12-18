@@ -5,6 +5,7 @@ import {
   longtext,
   mysqlTable,
   primaryKey,
+  text,
   varchar,
 } from "drizzle-orm/mysql-core";
 
@@ -52,6 +53,9 @@ export const operationSeriesSettings = mysqlTable(
     companyId: varchar("company_id", { length: 36 }).notNull(),
     series: varchar("series", { length: 16 }).notNull(),
     resetOnFinancialYear: int("reset_on_financial_year").notNull().default(0),
+    label: varchar("label", { length: 80 }),
+    challanType: varchar("challan_type", { length: 24 }),
+    terms: text("terms"),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.companyId, table.series] })],

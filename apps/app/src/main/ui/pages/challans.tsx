@@ -265,7 +265,6 @@ const ChallanCardList = memo(function ChallanCardList({
                   fmtDay(row.date),
                   row.financialYear || financialYearLabel(row.date),
                   challanTypeTitle(row),
-                  row.vehicleNo || null,
                   row.totalCones > 0 ? `${row.totalCones} cones` : null,
                 ]}
               />
@@ -377,14 +376,9 @@ const ChallanTableList = memo(function ChallanTableList({
                         <span className="record-id">{row.challanNo}</span> ·{" "}
                         {row.partyName}
                       </button>
-                      {(row.deliveryLocationLabel || row.vehicleNo) && (
+                      {row.deliveryLocationLabel && (
                         <div className="table-secondary">
-                          {[
-                            row.deliveryLocationLabel || null,
-                            row.vehicleNo || null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          {row.deliveryLocationLabel}
                         </div>
                       )}
                     </div>
@@ -970,7 +964,7 @@ export function ChallansPage() {
                       {noCompany
                         ? "Challan records and their numbers belong to one company."
                         : companyId
-                          ? "Saved challans with their party, item rows and transport details appear here."
+                          ? "Saved challans with their party, item rows and reference details appear here."
                           : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
                     </EmptyDescription>
                   </EmptyHeader>

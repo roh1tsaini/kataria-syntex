@@ -25,9 +25,6 @@ const view: DeliveryChallanView = {
     printName: true,
   },
   deliveryAt: null,
-  vehicleNo: "GJ-05-AB-1234",
-  driver: "Ramesh",
-  ewayBillNo: "",
   hsnCode: "5402",
   remarks: "Handle with care",
   rows: [

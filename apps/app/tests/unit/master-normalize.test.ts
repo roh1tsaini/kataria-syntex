@@ -251,24 +251,19 @@ describe("party print rules, tare formula and master schemas", () => {
     expect(partyPrintsName(shownParty)).toBe(true);
   });
 
-  test("validates structured master fields and strips non-applicable details cleanly", () => {
+  test("validates structured master fields", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Sagar Roadlines",
-      tags: ["transporter"],
       shortCode: "SGR",
       city: "Surat",
       state: "Gujarat",
       printNameOnDocument: false,
-      bookingStation: "Udhna",
-      godownAddress: "Plot 12, Ring Road",
-      distanceKm: 280,
     });
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
       expect(party.shortCode).toBe("SGR");
       expect(party.printNameOnDocument).toBe(false);
-      expect(party.distanceKm).toBe(280);
     }
 
     const tube = masterInputSchema.parse({

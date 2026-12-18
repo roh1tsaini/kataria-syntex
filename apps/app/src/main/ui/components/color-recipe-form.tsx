@@ -264,7 +264,7 @@ function IngredientInputs({
   );
 }
 
-const IngredientCard = memo(function IngredientCard({
+const IngredientRow = memo(function IngredientRow({
   item,
   index,
   canRemove,
@@ -283,41 +283,104 @@ const IngredientCard = memo(function IngredientCard({
   onPatch: (key: string, change: Partial<RecipeIngredientDraft>) => void;
   onRemove: (key: string) => void;
 }) {
+  const qtyId = useId();
+  const gramsPerKg = gramsPerKgOf(item, unit);
+  const scaled =
+    batchKg !== null && gramsPerKg !== null
+      ? scaledWeightParts(gramsPerKg * batchKg)
+      : null;
+
   return (
-    <section className="job-batch" aria-label={`Ingredient ${index + 1}`}>
-      <div className="draft-row-head">
-        <div className="draft-row-title">
-          <h3 className="form-section-title">Ingredient {index + 1}</h3>
-          <Badge variant="secondary" className="status-badge">
-            {roleLabel(item.role)}
-          </Badge>
+    <tr className="entry-row" aria-label={`Ingredient ${index + 1}`}>
+      <td>
+        <span className="entry-row-index">{index + 1}</span>
+      </td>
+      <td className="[&_[data-slot=field-label]]:sr-only">
+        <DyeSuggestionField
+          label="Dye / chemical"
+          accessibleLabel={`Dye / chemical for ingredient ${index + 1}`}
+          value={item.name}
+          error={errors.name}
+          required
+          onChange={(name) => onPatch(item.key, { name })}
+        />
+      </td>
+      <td>
+        <Select
+          items={ROLE_ITEMS}
+          value={item.role}
+          onValueChange={(value) => {
+            if (
+              value === "dye" ||
+              value === "auxiliary" ||
+              value === "salt_alkali" ||
+              value === "other"
+            ) {
+              onPatch(item.key, { role: value });
+            }
+          }}
+          sheetTitle="Ingredient role"
+        >
+          <SelectTrigger
+            aria-label={`Role for ingredient ${index + 1}`}
+            layout="field"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ROLE_ITEMS.map((role) => (
+              <SelectItem key={role.value} value={role.value}>
+                {role.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={qtyId}
+          suffix={DOSE_UNIT_LABEL[unit]}
+          inputMode="decimal"
+          value={item.dose}
+          required
+          placeholder={unit === "percent" ? "0.000" : "0.00"}
+          aria-label={`Dose for ingredient ${index + 1}`}
+          aria-invalid={Boolean(errors.dose) || undefined}
+          aria-describedby={errors.dose ? `${qtyId}-error` : undefined}
+          onChange={(dose) => onPatch(item.key, { dose })}
+          onBlur={() => {
+            // The card form 0.000.500 settles to 0.500 once typed.
+            const tidy = formatDoseText(item.dose, unit);
+            if (tidy !== item.dose) onPatch(item.key, { dose: tidy });
+          }}
+        />
+        {errors.dose && (
+          <FieldError id={`${qtyId}-error`}>{errors.dose}</FieldError>
+        )}
+      </td>
+      <td>
+        <div className="entry-cell-derived" aria-live="polite">
+          {scaled ? `${scaled.value} ${scaled.unit}` : "-"}
         </div>
+      </td>
+      <td className="entry-cell-actions">
         {canRemove && (
-          <Button
+          <button
             type="button"
-            variant="destructive"
-            size="sm"
+            className="entry-row-remove"
             aria-label={`Remove ingredient ${index + 1}`}
             onClick={async (event) => {
               await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".job-batch"),
+                event.currentTarget.closest<HTMLElement>(".entry-row"),
               );
               onRemove(item.key);
             }}
           >
             <Trash aria-hidden />
-            Remove
-          </Button>
+          </button>
         )}
-      </div>
-      <IngredientInputs
-        item={item}
-        unit={unit}
-        batchKg={batchKg}
-        errors={errors}
-        onChange={(change) => onPatch(item.key, change)}
-      />
-    </section>
+      </td>
+    </tr>
   );
 });
 
@@ -776,7 +839,7 @@ export function ColorRecipeForm({
   return (
     <WorkPage
       id="color-recipe-form"
-      width="form"
+      width="standard"
       title={seedColor ? `Recipe for ${seedColor.name}` : "New color recipe"}
       onBack={requestBack}
       backDisabled={locked}
@@ -1113,8 +1176,9 @@ export function ColorRecipeForm({
             )}
           </div>
 
-          {phone
-            ? items.map((item, index) => {
+          {phone ? (
+            <>
+              {items.map((item, index) => {
                 const grams = gramsPerKgOf(item, unit);
                 const scaledGrams =
                   validBatchKg !== null && grams !== null
@@ -1169,44 +1233,92 @@ export function ColorRecipeForm({
                     onRemove={() => removeItem(item.key)}
                   />
                 );
-              })
-            : items.map((item, index) => (
-                <IngredientCard
-                  key={item.key}
-                  item={item}
-                  index={index}
-                  canRemove={items.length > 1}
-                  unit={unit}
-                  batchKg={validBatchKg}
-                  errors={itemErrors[item.key] ?? EMPTY_ITEM_ERRORS}
-                  onPatch={patchItem}
-                  onRemove={removeItem}
-                />
-              ))}
-
-          {itemsError && (
-            <FieldError id={itemsErrorId}>{itemsError}</FieldError>
+              })}
+              {itemsError && (
+                <FieldError id={itemsErrorId}>{itemsError}</FieldError>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                aria-invalid={itemsError ? true : undefined}
+                aria-describedby={itemsError ? itemsErrorId : undefined}
+                onClick={() => {
+                  const next = createIngredient();
+                  setItemSheet({ key: null, draft: next, errors: {} });
+                }}
+              >
+                <Plus aria-hidden />
+                Add ingredient
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="entry-table-wrap">
+                <table className="entry-table" aria-label="Dyes and chemicals">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col" className="entry-th-required">
+                        Dye / chemical
+                      </th>
+                      <th scope="col">Role</th>
+                      <th
+                        scope="col"
+                        className="entry-th-required entry-th-num entry-col-dose"
+                      >
+                        Dose ({DOSE_UNIT_LABEL[unit]})
+                      </th>
+                      <th scope="col" className="entry-th-num">
+                        {validBatchKg !== null
+                          ? `For ${fmtInt(validBatchKg)} kg batch`
+                          : "Batch amount"}
+                      </th>
+                      <th scope="col" className="entry-th-actions">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item, index) => (
+                      <IngredientRow
+                        key={item.key}
+                        item={item}
+                        index={index}
+                        canRemove={items.length > 1}
+                        unit={unit}
+                        batchKg={validBatchKg}
+                        errors={itemErrors[item.key] ?? EMPTY_ITEM_ERRORS}
+                        onPatch={patchItem}
+                        onRemove={removeItem}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {itemsError && (
+                <FieldError id={itemsErrorId}>{itemsError}</FieldError>
+              )}
+              <div className="entry-table-toolbar">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-invalid={itemsError ? true : undefined}
+                  aria-describedby={itemsError ? itemsErrorId : undefined}
+                  onClick={() => {
+                    const next = createIngredient();
+                    setItems((current) => [...current, next]);
+                    setItemsError(null);
+                  }}
+                >
+                  <Plus aria-hidden />
+                  Add ingredient
+                </Button>
+              </div>
+            </>
           )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            aria-invalid={itemsError ? true : undefined}
-            aria-describedby={itemsError ? itemsErrorId : undefined}
-            onClick={() => {
-              const next = createIngredient();
-              if (phone) {
-                setItemSheet({ key: null, draft: next, errors: {} });
-              } else {
-                setItems((current) => [...current, next]);
-                setItemsError(null);
-              }
-            }}
-          >
-            <Plus aria-hidden />
-            Add ingredient
-          </Button>
         </div>
 
         <Field>

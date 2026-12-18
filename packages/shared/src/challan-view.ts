@@ -32,7 +32,7 @@ export function firmFromMaster(
       : (record?.mobile ?? ""),
     gstin: record?.gstin ?? "",
     pan: record?.pan ?? "",
-    terms: record?.terms ?? "",
+    terms: "",
   };
 }
 
@@ -122,38 +122,18 @@ export type ChallanPrintSources = {
   company: MasterRecord | null | undefined;
   companyName: string;
   party: MasterRecord | null | undefined;
-  consignee?: MasterRecord | null | undefined;
-  through?: MasterRecord | null | undefined;
   broker?: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
+  /** Per-series print terms; blank falls back to the company terms. */
+  seriesTerms?: string | null;
+  /** The company master's stored terms, kept as the fallback. */
+  companyTerms?: string | null;
 };
 
 function resolveDeliveryAt(
   record: ChallanRecord,
   party: PartyMaster | null,
-  consignee: PartyMaster | null,
 ): { name: string; address: string } | null {
-  const hasSecondConsignee = Boolean(
-    record.consigneePartyId ||
-    record.consigneeName.trim() ||
-    record.consigneeAddress.trim(),
-  );
-  if (hasSecondConsignee) {
-    const printName = partyPrintsName(consignee);
-    const name = printName
-      ? record.consigneeName.trim() || consignee?.name || ""
-      : "";
-    const defaultLoc =
-      consignee?.locations.find((row) => row.isDefault) ??
-      consignee?.locations[0];
-    const address =
-      record.consigneeAddress.trim() ||
-      defaultLoc?.address ||
-      consignee?.address ||
-      "";
-    if (!name && !address) return null;
-    return { name, address };
-  }
   const location = record.deliveryLocationId
     ? party?.locations.find((row) => row.id === record.deliveryLocationId)
     : undefined;
@@ -172,29 +152,23 @@ export function deliveryChallanView(
   options: { triplicate?: boolean; qrSvg?: string | null } = {},
 ): DeliveryChallanView {
   const party = sources.party?.kind === "party" ? sources.party : null;
-  const consignee =
-    sources.consignee?.kind === "party" ? sources.consignee : null;
-  const throughParty =
-    sources.through?.kind === "party" ? sources.through : null;
   const brokerParty = sources.broker?.kind === "party" ? sources.broker : null;
-  const deliveryAt = resolveDeliveryAt(record, party, consignee);
+  const deliveryAt = resolveDeliveryAt(record, party);
   const copies: ChallanCopy[] = options.triplicate
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
+  const firm = firmFromMaster(sources.company, sources.companyName);
+  const seriesTerms = sources.seriesTerms?.trim() ?? "";
+  const companyTerms = sources.companyTerms?.trim() ?? "";
+  firm.terms = seriesTerms || companyTerms;
   return {
     title: challanTitle(record),
     number: record.challanNo,
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),
-    firm: firmFromMaster(sources.company, sources.companyName),
+    firm,
     party: partyFromMaster(party, record.partyName),
     deliveryAt,
-    through: record.through || throughParty?.name || "",
-    ppRrMrNo: record.ppRrMrNo,
-    lrNo: record.lrNo,
-    vehicleNo: record.vehicleNo,
-    driver: record.driver,
-    ewayBillNo: record.ewayBillNo,
     broker: record.broker || brokerParty?.name || "",
     buyersOrderNo: record.buyersOrderNo,
     invoiceNo: record.invoiceNo,
@@ -211,6 +185,10 @@ export type JobWorkSendPrintSources = {
   companyName: string;
   jobWorker: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
+  /** Per-series print terms; blank falls back to the company terms. */
+  seriesTerms?: string | null;
+  /** The company master's stored terms, kept as the fallback. */
+  companyTerms?: string | null;
 };
 
 /**
@@ -229,20 +207,18 @@ export function jobWorkSendView(
   const copies: ChallanCopy[] = options.triplicate
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
+  const firm = firmFromMaster(sources.company, sources.companyName);
+  const seriesTerms = sources.seriesTerms?.trim() ?? "";
+  const companyTerms = sources.companyTerms?.trim() ?? "";
+  firm.terms = seriesTerms || companyTerms;
   return {
     title: "Job Work Challan",
     number: record.sendNo,
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),
-    firm: firmFromMaster(sources.company, sources.companyName),
+    firm,
     party: partyFromMaster(jobWorker, record.jobWorkerName),
     deliveryAt: null,
-    through: "",
-    ppRrMrNo: "",
-    lrNo: "",
-    vehicleNo: record.vehicleNo,
-    driver: "",
-    ewayBillNo: "",
     broker: "",
     buyersOrderNo: record.orderNo,
     invoiceNo: "",

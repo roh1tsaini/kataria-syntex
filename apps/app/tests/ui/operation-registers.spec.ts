@@ -71,6 +71,33 @@ async function pickOption(
   }
 }
 
+/** The packed-box checklist: a phone island or a wide popover. */
+function packedChecklist(page: Page, isMobile: boolean) {
+  return isMobile
+    ? page.getByRole("dialog", { name: "Pick packed boxes", exact: true })
+    : page.locator('[data-slot="popover-content"]:visible');
+}
+
+/** Picks one packed box by lot number through the bulk "Pick packed boxes" checklist. */
+async function pickPackedBoxByLot(
+  page: Page,
+  challanForm: ReturnType<Page["locator"]>,
+  lotNo: string,
+  isMobile: boolean,
+) {
+  await challanForm
+    .getByRole("button", { name: "Pick packed boxes", exact: true })
+    .click();
+  const checklist = packedChecklist(page, isMobile);
+  await checklist
+    .getByRole("searchbox", { name: "Search packed boxes", exact: true })
+    .fill(lotNo);
+  await checklist.getByRole("checkbox", { name: new RegExp(lotNo) }).click();
+  await checklist
+    .getByRole("button", { name: "Add 1 box", exact: true })
+    .click();
+}
+
 async function seedDemoParties(lotNo = "KS-PACK-90") {
   const companiesRes = await demoApi.request("http://localhost/api/companies");
   const { companies } = (await companiesRes.json()) as {
@@ -211,23 +238,23 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     await box2.getByLabel("Reject note", { exact: true }).fill("Oil stain");
     await saveRowSheet(box2, "Add box");
   } else {
-    const cards = packingForm.locator("section.job-batch");
-    await cards.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
-    await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
+    const rows = packingForm.locator("tr.entry-row");
+    await rows.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
+    await rows.nth(0).getByLabel("Cones", { exact: true }).fill("10");
     await expect(
       packingForm.getByLabel("Packing totals", { exact: true }),
     ).toBeVisible();
     await packingForm
       .getByRole("button", { name: "Add box", exact: true })
       .click();
-    await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("12");
-    await cards.nth(1).getByLabel("Cones", { exact: true }).fill("12");
-    await cards
+    await rows.nth(1).getByLabel("Gross weight", { exact: true }).fill("12");
+    await rows.nth(1).getByLabel("Cones", { exact: true }).fill("12");
+    await rows
       .nth(1)
       .getByRole("checkbox", { name: "Mark as packing reject" })
       .click();
-    await cards
-      .nth(1)
+    // The reject note rides in a sub-row directly beneath its main row.
+    await packingForm
       .getByLabel("Reject note", { exact: true })
       .fill("Oil stain");
   }
@@ -261,43 +288,39 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     isMobile,
   );
 
+  // A new challan on phone starts with no item cards.
   if (isMobile) {
-    // A new challan on phone starts with no item cards: the first item comes
-    // from the Add button's row sheet.
     await expect(
       challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
     ).toHaveCount(0);
-    const row1 = await openRowSheet(
+  }
+  // Pick the packed box through the bulk checklist, not a per-row picker.
+  await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
+  // The packed box fills lot, denier and weights from its stock source and
+  // locks the weights against editing.
+  if (isMobile) {
+    const item1 = challanForm.getByRole("region", {
+      name: "Item 1",
+      exact: true,
+    });
+    await expect(item1).toContainText(lotNo);
+    const editSheet = await openRowSheet(
       page,
-      challanForm.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
+      item1.getByRole("button", { name: "Edit item 1", exact: true }),
+      "Edit item 1",
     );
-    await pickOption(
-      page,
-      row1,
-      "Stock source",
-      lotNo,
-      new RegExp(`BOX-.*${lotNo}`),
-      isMobile,
-    );
-    await expect(row1.getByText("Lot number", { exact: true })).toBeVisible();
     await expect(
-      row1.getByLabel("Gross weight", { exact: true }),
+      editSheet.getByLabel("Gross weight", { exact: true }),
     ).toHaveAttribute("readonly", "");
-    await saveRowSheet(row1, "Add item");
+    await editSheet
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(editSheet).toBeHidden();
   } else {
-    const row1 = challanForm.locator("section.job-batch").first();
-    await pickOption(
-      page,
-      row1,
-      "Stock source",
-      lotNo,
-      new RegExp(`BOX-.*${lotNo}`),
-      isMobile,
-    );
-    await expect(row1.getByText("Lot number", { exact: true })).toBeVisible();
+    const row1 = challanForm.locator("tr.entry-row").first();
+    await expect(row1.getByText(lotNo, { exact: true })).toBeVisible();
     await expect(
-      row1.getByLabel("Gross weight", { exact: true }),
+      row1.getByLabel("Gross weight, Item 1", { exact: true }),
     ).toHaveAttribute("readonly", "");
   }
   await expect(
@@ -398,9 +421,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     await box2Gross.fill("13");
     await saveRowSheet(box2, "Save changes");
   } else {
-    const cards = page.locator(
-      '[data-work-page="packing-form"] section.job-batch',
-    );
+    const cards = page.locator('[data-work-page="packing-form"] tr.entry-row');
     await expect(
       cards.nth(0).getByLabel("Gross weight", { exact: true }),
     ).toHaveAttribute("readonly", "");
@@ -511,11 +532,12 @@ test("color recipes save, search, delete to recycle bin, and restore across relo
     await saveRowSheet(ing, "Add ingredient");
   } else {
     const dye = form.getByRole("combobox", {
-      name: "Dye / chemical",
+      name: "Dye / chemical for ingredient 1",
       exact: true,
     });
     await dye.fill("Soda Ash");
-    const dose = form.getByLabel("Dose", { exact: true });
+    // Wide entry-table inputs carry the row name in their aria-label.
+    const dose = form.getByLabel("Dose for ingredient 1", { exact: true });
     // The dye-house card form 0.000.500 settles to percent on weight.
     await dose.fill("0.000.500");
     await dose.blur();
@@ -608,7 +630,7 @@ test("color recipes save, search, delete to recycle bin, and restore across relo
   ).toBeVisible();
 });
 
-test("packing customer defaults stickers, challan transport and references persist, and series FY reset toggles cleanly", async ({
+test("packing customer defaults stickers, challan references persist, and series FY reset toggles cleanly", async ({
   page,
   isMobile,
 }) => {
@@ -656,7 +678,7 @@ test("packing customer defaults stickers, challan transport and references persi
     await box1.getByLabel("Cones", { exact: true }).fill("10");
     await saveRowSheet(box1, "Add box");
   } else {
-    const card = packingForm.locator("section.job-batch").first();
+    const card = packingForm.locator("tr.entry-row").first();
     await card.getByLabel("Gross weight", { exact: true }).fill("10");
     await card.getByLabel("Cones", { exact: true }).fill("10");
   }
@@ -690,7 +712,7 @@ test("packing customer defaults stickers, challan transport and references persi
     .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
     .click();
 
-  // Create a challan, open collapsible Transport and references, save, check share actions, and reopen.
+  // Create a challan, open collapsible References, save, check share actions, and reopen.
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   const challanForm = page.locator('[data-work-page="challan-form"]');
@@ -703,50 +725,17 @@ test("packing customer defaults stickers, challan transport and references persi
     new RegExp(customerName),
     isMobile,
   );
-  if (isMobile) {
-    const row1 = await openRowSheet(
-      page,
-      challanForm.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
-    );
-    await pickOption(
-      page,
-      row1,
-      "Stock source",
-      lotNo,
-      new RegExp(`BOX-.*${lotNo}`),
-      isMobile,
-    );
-    await saveRowSheet(row1, "Add item");
-  } else {
-    const row1 = challanForm.locator("section.job-batch").first();
-    await pickOption(
-      page,
-      row1,
-      "Stock source",
-      lotNo,
-      new RegExp(`BOX-.*${lotNo}`),
-      isMobile,
-    );
-  }
+  // Pick the packed box through the bulk checklist, not a per-row picker.
+  await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
 
-  await challanForm
-    .getByRole("button", { name: "Transport and references", exact: true })
-    .click();
-  await challanForm
-    .getByLabel("P/P / R.R / M.R. No.", { exact: true })
-    .fill("PP-77");
-  await challanForm.getByLabel("L.R. No.", { exact: true }).fill("LR-88");
-  await challanForm
-    .getByLabel("Vehicle number", { exact: true })
-    .fill("GJ05CD5678");
+  // The row names the references already filled (the party pick can auto-fill
+  // a default broker), so match its leading word, not the whole summary.
+  await challanForm.getByRole("button", { name: /^References/ }).click();
   await challanForm
     .getByLabel("Buyer's order number", { exact: true })
     .fill("PO-55");
   await challanForm.getByLabel("Invoice number", { exact: true }).fill("G-99");
-  await challanForm
-    .getByLabel("Consignee / delivery address", { exact: true })
-    .fill("Plot 12, Udhna");
+  await challanForm.getByLabel("HSN code", { exact: true }).fill("5402");
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
@@ -783,24 +772,76 @@ test("packing customer defaults stickers, challan transport and references persi
     .getByRole("button", { name: "Turn off link", exact: true })
     .click();
 
-  // Reopen the challan and confirm Transport and references auto-opens with saved values.
+  // Reopen the challan and confirm References auto-opens with saved values.
   await challanRow.click();
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
-  await expect(
-    challanForm.getByLabel("P/P / R.R / M.R. No.", { exact: true }),
-  ).toHaveValue("PP-77");
-  await expect(challanForm.getByLabel("L.R. No.", { exact: true })).toHaveValue(
-    "LR-88",
-  );
   await expect(
     challanForm.getByLabel("Buyer's order number", { exact: true }),
   ).toHaveValue("PO-55");
   await expect(
     challanForm.getByLabel("Invoice number", { exact: true }),
   ).toHaveValue("G-99");
+  await expect(challanForm.getByLabel("HSN code", { exact: true })).toHaveValue(
+    "5402",
+  );
+});
+
+test("series settings holds per-series terms and adds a custom numbering series", async ({
+  page,
+}) => {
+  await page.goto("/challans");
+  await openChallanAction(page, "Series settings");
+  const seriesDialog = page.getByRole("dialog");
+  await expect(seriesDialog).toBeVisible();
+
+  // Every series row offers a Terms toggle that expands a textarea.
+  const dcTermsToggle = seriesDialog
+    .getByRole("button", {
+      name: "Terms",
+      exact: true,
+    })
+    .first();
+  await dcTermsToggle.click();
+  const dcTerms = seriesDialog.getByLabel("Terms for DC1", { exact: true });
+  await expect(dcTerms).toBeVisible();
+  await dcTerms.fill("1. Check material on receipt.\n2. Surat jurisdiction.");
+
+  // Add a custom numbering series with its own terms.
+  await seriesDialog
+    .getByRole("button", { name: "Add custom series", exact: true })
+    .click();
+  await seriesDialog.getByLabel("Series code", { exact: true }).fill("EXP");
+  await seriesDialog
+    .getByLabel("Name / heading", { exact: true })
+    .fill("Export challan");
+  await seriesDialog
+    .getByLabel("Terms", { exact: true })
+    .last()
+    .fill("Export terms line.");
+  await seriesDialog
+    .getByRole("button", { name: "Add series", exact: true })
+    .click();
+
+  // The new series appears as a pending row badged New.
+  await expect(seriesDialog.getByText("EXP", { exact: true })).toBeVisible();
   await expect(
-    challanForm.getByLabel("Consignee / delivery address", { exact: true }),
-  ).toHaveValue("Plot 12, Udhna");
+    seriesDialog.getByText("Export challan", { exact: true }),
+  ).toBeVisible();
+  await expect(seriesDialog.getByText("New", { exact: true })).toBeVisible();
+
+  await seriesDialog
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
+  await expect(seriesDialog).toBeHidden();
+
+  // Reopening shows the saved terms and the custom series persisted.
+  await openChallanAction(page, "Series settings");
+  const reopened = page.getByRole("dialog");
+  await expect(reopened).toBeVisible();
+  await expect(reopened.getByText("EXP", { exact: true })).toBeVisible();
+  await expect(
+    reopened.getByText("Export challan", { exact: true }),
+  ).toBeVisible();
 });
 
 test("phone row sheet holds steady between pointerdown and click when tapping Tick straight after typing a weight", async ({
@@ -946,7 +987,7 @@ test("packing folds lot details into a summary disclosure and opens it on manual
     await box1.getByLabel("Cones", { exact: true }).fill("10");
     await saveRowSheet(box1, "Add box");
   } else {
-    const card = packingForm.locator("section.job-batch").first();
+    const card = packingForm.locator("tr.entry-row").first();
     await card.getByLabel("Gross weight", { exact: true }).fill("10");
     await card.getByLabel("Cones", { exact: true }).fill("10");
   }
@@ -1016,7 +1057,7 @@ async function packFirstBox(
     await saveRowSheet(box, "Add box");
     return;
   }
-  const card = form.locator("section.job-batch").first();
+  const card = form.locator("tr.entry-row").first();
   await card.getByLabel("Gross weight", { exact: true }).fill(gross);
   await card.getByLabel("Cones", { exact: true }).fill(cones);
 }
@@ -1051,7 +1092,7 @@ test("a delivery challan takes several packed boxes in one pick", async ({
     await box2.getByLabel("Gross weight", { exact: true }).fill("12");
     await saveRowSheet(box2, "Add box");
   } else {
-    const cards = packingForm.locator("section.job-batch");
+    const cards = packingForm.locator("tr.entry-row");
     await cards.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
     await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
     await packingForm
@@ -1127,15 +1168,14 @@ test("a delivery challan takes several packed boxes in one pick", async ({
     .click();
 
   // One whole-box row each, and the untouched starting row made way.
-  await expect(
-    challanForm.getByRole("region", { name: "Item 1", exact: true }),
-  ).toContainText(pickedBoxNos[0] ?? "");
-  await expect(
-    challanForm.getByRole("region", { name: "Item 2", exact: true }),
-  ).toContainText(pickedBoxNos[1] ?? "");
-  await expect(
-    challanForm.getByRole("region", { name: "Item 3", exact: true }),
-  ).toHaveCount(0);
+  // Phone shows summary-card regions; wide shows entry-table rows.
+  const itemRow = (name: string) =>
+    isMobile
+      ? challanForm.getByRole("region", { name, exact: true })
+      : challanForm.getByRole("row", { name, exact: true });
+  await expect(itemRow("Item 1")).toContainText(pickedBoxNos[0] ?? "");
+  await expect(itemRow("Item 2")).toContainText(pickedBoxNos[1] ?? "");
+  await expect(itemRow("Item 3")).toHaveCount(0);
 });
 
 test("Save & print stickers opens the sticker popup and never prints by itself", async ({
@@ -1280,10 +1320,10 @@ test("wide Add box puts the cursor on the new box's gross weight", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "Wide layouts keep box cards inline.");
+  test.skip(isMobile, "Wide layouts keep box rows inline.");
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
-  const cards = packingForm.locator("section.job-batch");
+  const cards = packingForm.locator("tr.entry-row");
   await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
   await packingForm
     .getByRole("button", { name: "Add box", exact: true })

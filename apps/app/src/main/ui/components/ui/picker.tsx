@@ -327,6 +327,7 @@ function VirtualPickerList({
 export function PickerField({
   label,
   accessibleLabel,
+  hideLabel = false,
   value,
   options,
   onChange,
@@ -346,6 +347,9 @@ export function PickerField({
   label: string;
   /** Names the field for assistive tech when rows repeat the same label. */
   accessibleLabel?: string;
+  /** Hides the visible label (kept for assistive tech) when a surrounding
+   *  table header already names the column. */
+  hideLabel?: boolean;
   value: string | null;
   options: PickerOption[];
   onChange: (id: string | null) => void;
@@ -590,7 +594,11 @@ export function PickerField({
   if (sheet) {
     return (
       <Field data-invalid={visibleError ? true : undefined}>
-        <FieldLabel htmlFor={fieldId} required={required}>
+        <FieldLabel
+          htmlFor={fieldId}
+          required={required}
+          className={hideLabel ? "sr-only" : undefined}
+        >
           {label}
         </FieldLabel>
         <button
@@ -710,7 +718,11 @@ export function PickerField({
 
   return (
     <Field data-invalid={visibleError ? true : undefined}>
-      <FieldLabel htmlFor={fieldId} required={required}>
+      <FieldLabel
+        htmlFor={fieldId}
+        required={required}
+        className={hideLabel ? "sr-only" : undefined}
+      >
         {label}
       </FieldLabel>
       <Combobox

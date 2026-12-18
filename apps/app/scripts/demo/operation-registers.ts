@@ -314,7 +314,15 @@ export function demoOperationRegisters(
     }
   >();
   const numbers = new Map<string, number>();
-  const seriesSettings = new Map<string, boolean>();
+  const seriesSettings = new Map<
+    string,
+    {
+      resetOnFinancialYear: boolean;
+      label: string;
+      challanType: string;
+      terms: string;
+    }
+  >();
   const shareLinks = new Map<string, string>();
   let boxSequence = 1;
   let nextWrite = Promise.resolve();
@@ -333,7 +341,13 @@ export function demoOperationRegisters(
   };
 
   function isSeriesReset(company: string, series: string): boolean {
-    return seriesSettings.get(`${company}:${series}`) ?? false;
+    return (
+      seriesSettings.get(`${company}:${series}`)?.resetOnFinancialYear ?? false
+    );
+  }
+
+  function getSeriesSetting(company: string, series: string) {
+    return seriesSettings.get(`${company}:${series}`);
   }
 
   function rememberNumber(company: string, series: string, number: string) {
@@ -385,23 +399,48 @@ export function demoOperationRegisters(
     company: string,
     date = todayIso(),
   ): ChallanSeriesSetting[] {
-    const meta = new Map<string, { challanType: ChallanType; label: string }>([
+    const BUILT_IN_TYPES: ReadonlyMap<string, ChallanType> = new Map([
+      [CHALLAN_SERIES.delivery, "delivery"],
+      [CHALLAN_SERIES.return, "return"],
+      [CHALLAN_SERIES.custom, "custom"],
+      [JOB_WORK_SERIES.send, "custom"],
+      [JOB_WORK_SERIES.receive, "custom"],
+    ]);
+    const meta = new Map<
+      string,
+      { challanType: ChallanType | null; label: string; isCustom: boolean }
+    >([
       [
         CHALLAN_SERIES.delivery,
-        { challanType: "delivery", label: CHALLAN_SERIES_LABELS.delivery },
+        {
+          challanType: "delivery",
+          label: CHALLAN_SERIES_LABELS.delivery,
+          isCustom: false,
+        },
       ],
       [
         CHALLAN_SERIES.return,
-        { challanType: "return", label: CHALLAN_SERIES_LABELS.return },
+        {
+          challanType: "return",
+          label: CHALLAN_SERIES_LABELS.return,
+          isCustom: false,
+        },
       ],
       [
         CHALLAN_SERIES.custom,
-        { challanType: "custom", label: CHALLAN_SERIES_LABELS.custom },
+        {
+          challanType: "custom",
+          label: CHALLAN_SERIES_LABELS.custom,
+          isCustom: false,
+        },
       ],
-      [JOB_WORK_SERIES.send, { challanType: "custom", label: "Job Work Send" }],
+      [
+        JOB_WORK_SERIES.send,
+        { challanType: "custom", label: "Job Work Send", isCustom: false },
+      ],
       [
         JOB_WORK_SERIES.receive,
-        { challanType: "custom", label: "Job Work Receive" },
+        { challanType: "custom", label: "Job Work Receive", isCustom: false },
       ],
     ]);
     for (const entry of records.values()) {
@@ -417,6 +456,7 @@ export function demoOperationRegisters(
           ? entry.record.challanType
           : "custom",
         label,
+        isCustom: true,
       });
     }
     const prefix = `${company}:`;
@@ -424,17 +464,48 @@ export function demoOperationRegisters(
       if (!key.startsWith(prefix)) continue;
       const series = key.slice(prefix.length);
       if (!meta.has(series) && challanSeriesSchema.safeParse(series).success) {
-        meta.set(series, { challanType: "custom", label: series });
+        const saved = getSeriesSetting(company, series);
+        const savedType = saved?.challanType;
+        meta.set(series, {
+          challanType:
+            savedType === "delivery" ||
+            savedType === "return" ||
+            savedType === "custom"
+              ? savedType
+              : null,
+          label: saved?.label || series,
+          isCustom: true,
+        });
+      }
+    }
+    // Stored label and challanType refine custom series; built-ins keep their
+    // own type and label whatever the stored row says.
+    for (const [series, info] of meta) {
+      if (!info.isCustom) continue;
+      const saved = getSeriesSetting(company, series);
+      if (!saved) continue;
+      if (saved.label) info.label = saved.label;
+      if (
+        saved.challanType === "delivery" ||
+        saved.challanType === "return" ||
+        saved.challanType === "custom"
+      ) {
+        info.challanType = saved.challanType;
       }
     }
     const financialYear = financialYearLabel(date);
     return [...meta.entries()].map(([series, info]) => {
       const resetOnFinancialYear = isSeriesReset(company, series);
       const { sequence } = nextDemoNumber(company, series, date);
+      const saved = getSeriesSetting(company, series);
       return {
         series,
-        challanType: info.challanType,
+        challanType: info.isCustom
+          ? info.challanType
+          : (BUILT_IN_TYPES.get(series) ?? null),
         label: info.label,
+        terms: saved?.terms ?? "",
+        isCustom: info.isCustom,
         resetOnFinancialYear,
         financialYear,
         nextNumber: `${series}-${sequence}`,
@@ -512,28 +583,6 @@ export function demoOperationRegisters(
       throw new RegisterError("invalid_request", 400);
     }
 
-    let consigneeName = fields.consigneeName;
-    let consigneeAddress = fields.consigneeAddress;
-    if (fields.consigneePartyId) {
-      const consignee = findDemoParty(fields.consigneePartyId);
-      if (!consignee.party) throw new RegisterError("invalid_request", 400);
-      consigneeName = consignee.party.name;
-      if (!consigneeAddress.trim()) {
-        const defaultLoc =
-          consignee.master?.locations.find((loc) => loc.isDefault) ??
-          consignee.master?.locations[0];
-        consigneeAddress =
-          defaultLoc?.address || consignee.master?.address || "";
-      }
-    }
-
-    let through = fields.through;
-    if (fields.throughPartyId) {
-      const transporter = findDemoParty(fields.throughPartyId);
-      if (!transporter.party) throw new RegisterError("invalid_request", 400);
-      through = transporter.party.name;
-    }
-
     let broker = fields.broker;
     if (fields.brokerId) {
       const brokerEntry = findDemoParty(fields.brokerId);
@@ -545,9 +594,6 @@ export function demoOperationRegisters(
     return {
       partyName: party.name,
       deliveryLocationLabel: location?.name ?? "",
-      consigneeName,
-      consigneeAddress,
-      through,
       broker,
       orderNo: resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
     };
@@ -1318,17 +1364,9 @@ export function demoOperationRegisters(
         record.financialYear,
         record.partyName,
         record.deliveryLocationLabel,
-        record.consigneeName,
-        record.consigneeAddress,
-        record.through,
-        record.ppRrMrNo,
-        record.lrNo,
         record.broker,
         record.buyersOrderNo,
         record.invoiceNo,
-        record.vehicleNo,
-        record.driver,
-        record.ewayBillNo,
         record.hsnCode,
         record.customHeading,
         record.remarks,
@@ -1350,7 +1388,6 @@ export function demoOperationRegisters(
         record.financialYear,
         record.jobWorkerName,
         record.orderNo,
-        record.vehicleNo,
         record.remarks,
         record.dueDate ?? "",
         ...record.rows.flatMap((r) => [
@@ -1888,10 +1925,12 @@ export function demoOperationRegisters(
           return c.json({ error: "not_found" }, 404);
         }
         for (const item of parsed.data.settings) {
-          seriesSettings.set(
-            `${parsed.data.companyId}:${item.series}`,
-            item.resetOnFinancialYear,
-          );
+          seriesSettings.set(`${parsed.data.companyId}:${item.series}`, {
+            resetOnFinancialYear: item.resetOnFinancialYear,
+            label: item.label,
+            challanType: item.challanType ?? "",
+            terms: item.terms,
+          });
         }
         return c.json({
           settings: listDemoSeriesSettings(parsed.data.companyId),

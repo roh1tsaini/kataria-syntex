@@ -40,9 +40,6 @@ const challan: SharedChallan = {
     printName: true,
   },
   deliveryAt: null,
-  vehicleNo: "",
-  driver: "",
-  ewayBillNo: "",
   hsnCode: "5402",
   remarks: "",
   rows: [

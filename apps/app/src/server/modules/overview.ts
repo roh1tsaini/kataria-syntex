@@ -334,7 +334,6 @@ function jobWorkSearchWord(word: string) {
     jobWorkField("$.orderNo"),
     jobWorkField("$.financialYear"),
     jobWorkField("$.remarks"),
-    jobWorkField("$.vehicleNo"),
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].denier') as char)`,

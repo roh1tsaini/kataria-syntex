@@ -74,7 +74,6 @@ export const PARTY_ROLE_TAGS = [
   "customer",
   "job worker",
   "broker",
-  "transporter",
 ] as const;
 
 const collapse = (text: string) => text.trim().replace(/\s+/g, " ");

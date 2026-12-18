@@ -378,7 +378,6 @@ const sendFields = (overrides: object = {}) => ({
   jobWorkerName: "Surat Dye Works",
   orderId: null,
   orderNo: "",
-  vehicleNo: "",
   remarks: "",
   closedManually: false,
   rows: [looseRow("TEST-LOT")],
@@ -733,9 +732,6 @@ describe("demo job work and linked operations", () => {
             partyName: "Shah Textiles",
             deliveryLocationId: null,
             deliveryLocationLabel: "",
-            vehicleNo: "",
-            driver: "",
-            ewayBillNo: "",
             hsnCode: "",
             remarks: "",
             rows: [

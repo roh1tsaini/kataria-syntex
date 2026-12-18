@@ -263,7 +263,13 @@ for (const theme of ["light", "dark"] as const) {
     } else {
       await form.getByRole("button", { name: "Add item" }).click();
     }
-    await expect(form.getByText("Item 2", { exact: true })).toBeVisible();
+    // Phone shows "Item 2" as a summary-card heading; wide shows it as the
+    // entry-table row's accessible name.
+    await expect(
+      isMobile
+        ? form.getByText("Item 2", { exact: true })
+        : form.getByRole("row", { name: "Item 2", exact: true }),
+    ).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

@@ -26,6 +26,7 @@ import {
 } from "@kataria-syntex/shared/grams";
 import { randomId } from "@kataria-syntex/app-core/id";
 import {
+  listChallanSeriesSettings,
   readNextChallanNumber,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
@@ -55,6 +56,7 @@ import {
   type ChallanType,
 } from "@/store/draft-workspaces";
 import { toast } from "@/ui/components/toast";
+import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -275,7 +277,6 @@ function validateChallanRow(
 function ChallanRowInputs({
   row,
   stock,
-  usedBatchIds,
   qualityOptions,
   colorOptions,
   errors,
@@ -284,7 +285,6 @@ function ChallanRowInputs({
 }: {
   row: ChallanItemDraft;
   stock?: StockChoice[];
-  usedBatchIds?: ReadonlySet<string>;
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -305,8 +305,8 @@ function ChallanRowInputs({
   const metrics = computeRowMetrics(row, unit);
   const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
   const hasStock = Boolean(stock);
-  // A packed-box item reads box, lot, denier and colour from the stock source
-  // it picks, so those four rows wait until one is chosen.
+  // A row that came from Pick packed boxes reads box, lot, denier and colour
+  // from its stock source, so those fields stay read-only.
   const isPackedRow =
     hasStock &&
     Boolean(row.sourceBatchId) &&
@@ -322,83 +322,8 @@ function ChallanRowInputs({
       .filter(Boolean)
       .join(" ") || undefined;
 
-  // A packed box stays with the row that already sends it, so the offered
-  // sources read from the row and the batches its siblings hold. One memo
-  // keeps the option list stable while the row is edited.
-  const stockOptions = useMemo<PickerOption[]>(() => {
-    const options: PickerOption[] = stock
-      ? stock
-          .filter(
-            (item) =>
-              !item.box ||
-              item.id === row.sourceBatchId ||
-              !usedBatchIds?.has(item.id),
-          )
-          .map((item) => ({
-            id: item.id,
-            name: [
-              item.box?.boxNo,
-              item.lotNo || "No lot",
-              item.denier,
-              fmtKg(item.availableKg) + " kg",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          }))
-      : [];
-    if (
-      row.sourceBatchId &&
-      stock &&
-      !stock.some((item) => item.id === row.sourceBatchId)
-    ) {
-      options.push({
-        id: row.sourceBatchId,
-        name: row.boxNo || row.lotNo || "Saved stock source",
-      });
-    }
-    return options;
-  }, [stock, row.sourceBatchId, row.boxNo, row.lotNo, usedBatchIds]);
-
   return (
     <div className="grid gap-(--space-grid)">
-      {stock && (
-        <PickerField
-          label="Stock source"
-          options={stockOptions}
-          value={row.sourceBatchId}
-          placeholder="Choose packed box (optional)"
-          description={
-            pickedStock
-              ? `${fmtKg(pickedStock.availableKg)} kg available`
-              : isPackedRow
-                ? "Packed box locked to this challan item"
-                : undefined
-          }
-          onChange={(id) => {
-            const item = stock.find((entry) => entry.id === id);
-            if (!item) return;
-            const resolvedColorLabel = item.colorId
-              ? (colorOptions.find((option) => option.id === item.colorId)
-                  ?.name ?? "")
-              : "";
-            onChange({
-              sourceBatchId: item.id,
-              lotNo: item.lotNo ?? "",
-              denier: item.denier ?? "",
-              colorId: item.colorId,
-              colorLabel: resolvedColorLabel,
-              boxNo: item.box?.boxNo ?? "",
-              ...(item.box
-                ? {
-                    grossKg: weightTextFromKg(item.box.grossKg, unit),
-                    lessKg: weightTextFromKg(item.box.lessKg, unit),
-                    cones: String(item.box.cones),
-                  }
-                : {}),
-            });
-          }}
-        />
-      )}
       {
         <div className="job-field-grid">
           {hasStock && row.sourceBatchId ? (
@@ -613,10 +538,9 @@ function ChallanRowInputs({
   );
 }
 
-const ChallanRowCard = memo(function ChallanRowCard({
+const ChallanEntryRow = memo(function ChallanEntryRow({
   row,
   stock,
-  usedBatchIds,
   index,
   canRemove,
   qualityOptions,
@@ -628,7 +552,6 @@ const ChallanRowCard = memo(function ChallanRowCard({
 }: {
   row: ChallanItemDraft;
   stock?: StockChoice[];
-  usedBatchIds?: ReadonlySet<string>;
   index: number;
   canRemove: boolean;
   qualityOptions: PickerOption[];
@@ -638,39 +561,239 @@ const ChallanRowCard = memo(function ChallanRowCard({
   onPatch: (key: string, change: Partial<ChallanItemDraft>) => void;
   onRemove: (key: string) => void;
 }) {
+  const boxNoId = useId();
+  const lotNoId = useId();
+  const denierId = useId();
+  const colorId = useId();
+  const bagsId = useId();
+  const conesId = useId();
+  const grossId = useId();
+  const lessId = useId();
+  const netId = useId();
+  const netErrorId = useId();
+  const metrics = computeRowMetrics(row, unit);
+  const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
+  const hasStock = Boolean(stock);
+  // A row that came from Pick packed boxes reads box, lot, denier and colour
+  // from its stock source, so those cells stay read-only.
+  const isPackedRow =
+    hasStock &&
+    Boolean(row.sourceBatchId) &&
+    (Boolean(pickedStock?.box) || Boolean(row.boxNo.trim()));
+  const stockLinked = hasStock && Boolean(row.sourceBatchId);
+  const selectedColorName = row.colorId
+    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
+      (row.colorLabel || "Selected shade"))
+    : "Undyed / Raw";
+  // A negative net is fixed in the less weight.
+  const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
+  const lessDescribedBy =
+    [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  const itemLabel = `Item ${index + 1}`;
+  const patch = (change: Partial<ChallanItemDraft>) => onPatch(row.key, change);
+
   return (
-    <section className="job-batch" aria-label={`Item ${index + 1}`}>
-      <div className="draft-row-head">
-        <h3 className="form-section-title">Item {index + 1}</h3>
+    <tr className="entry-row" aria-label={itemLabel}>
+      <td>
+        <div className="entry-row-index">
+          {index + 1}
+          {row.sourceBatchId && <Badge variant="secondary">Packed</Badge>}
+        </div>
+      </td>
+      <td>
+        {stockLinked ? (
+          <div className="entry-cell-readonly" id={boxNoId}>
+            {row.boxNo || (row.sourceBatchId ? "Loose lot" : "-")}
+          </div>
+        ) : (
+          <Input
+            id={boxNoId}
+            aria-label={`Box number, ${itemLabel}`}
+            value={row.boxNo}
+            enterKeyHint="next"
+            maxLength={32}
+            placeholder="Blank for loose lot"
+            className="tabular-nums"
+            onChange={(event) => patch({ boxNo: event.target.value })}
+          />
+        )}
+      </td>
+      <td>
+        {stockLinked ? (
+          <div className="entry-cell-readonly" id={lotNoId}>
+            {row.lotNo || "-"}
+          </div>
+        ) : (
+          <>
+            <Input
+              id={lotNoId}
+              aria-label={`Lot number, ${itemLabel}`}
+              value={row.lotNo}
+              required={!row.boxNo.trim()}
+              enterKeyHint="next"
+              maxLength={60}
+              placeholder="e.g. KS-1048"
+              className="tabular-nums"
+              aria-invalid={Boolean(errors.lotNo) || undefined}
+              aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+              onChange={(event) => patch({ lotNo: event.target.value })}
+            />
+            {errors.lotNo && (
+              <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
+            )}
+          </>
+        )}
+      </td>
+      <td>
+        {stockLinked ? (
+          <div className="entry-cell-readonly" id={denierId}>
+            {row.denier || "Not specified"}
+          </div>
+        ) : (
+          <PickerField
+            label="Denier / quality"
+            accessibleLabel={`Denier / quality, ${itemLabel}`}
+            hideLabel
+            value={row.denier || null}
+            options={qualityOptions}
+            placeholder="Choose denier"
+            error={errors.denier}
+            required
+            onChange={(denier) => patch({ denier: denier ?? "" })}
+          />
+        )}
+      </td>
+      <td>
+        {stockLinked ? (
+          <div className="entry-cell-readonly" id={colorId}>
+            {selectedColorName}
+          </div>
+        ) : (
+          <PickerField
+            label="Color"
+            accessibleLabel={`Color, ${itemLabel}`}
+            hideLabel
+            value={row.colorId}
+            options={colorOptions}
+            placeholder="Undyed / Raw"
+            optional
+            clearLabel="Undyed / Raw"
+            onChange={(colorId) =>
+              patch({
+                colorId,
+                colorLabel: colorId
+                  ? (colorOptions.find((option) => option.id === colorId)
+                      ?.name ?? "")
+                  : "",
+              })
+            }
+          />
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <WeightInput
+          id={grossId}
+          label="Gross weight"
+          aria-label={`Gross weight, ${itemLabel}`}
+          unit={unit}
+          showUnit
+          readOnly={isPackedRow}
+          data-readonly={isPackedRow ? "" : undefined}
+          required
+          value={row.grossKg}
+          aria-invalid={Boolean(errors.grossKg) || undefined}
+          aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
+          onChange={(grossKg) => patch({ grossKg })}
+        />
+        {errors.grossKg && (
+          <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={lessId}
+          aria-label={`Tare weight, ${itemLabel}`}
+          suffix={unit}
+          inputMode="decimal"
+          readOnly={isPackedRow}
+          data-readonly={isPackedRow ? "" : undefined}
+          value={row.lessKg}
+          aria-invalid={lessInvalid || undefined}
+          aria-describedby={lessDescribedBy}
+          onChange={(lessKg) => patch({ lessKg })}
+        />
+        {errors.lessKg && (
+          <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
+        )}
+      </td>
+      <td>
+        <div
+          className="entry-cell-derived"
+          id={netId}
+          data-invalid={metrics.negativeNet || errors.netKg ? "" : undefined}
+          data-placeholder={metrics.netKg === null ? "" : undefined}
+          aria-live="polite"
+        >
+          <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
+          <span className="draft-derived-unit">kg</span>
+        </div>
+        {errors.netKg && (
+          <FieldError id={netErrorId}>{errors.netKg}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={bagsId}
+          aria-label={`Bags, ${itemLabel}`}
+          suffix="bags"
+          inputMode="numeric"
+          value={row.bags}
+          aria-invalid={Boolean(errors.bags) || undefined}
+          aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
+          onChange={(bags) => patch({ bags })}
+        />
+        {errors.bags && (
+          <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={conesId}
+          aria-label={`Cones, ${itemLabel}`}
+          suffix="cones"
+          inputMode="numeric"
+          readOnly={isPackedRow}
+          data-readonly={isPackedRow ? "" : undefined}
+          value={row.cones}
+          aria-invalid={Boolean(errors.cones) || undefined}
+          aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+          onChange={(cones) => patch({ cones })}
+        />
+        {errors.cones && (
+          <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-actions">
         {canRemove && (
-          <Button
+          <button
             type="button"
-            variant="destructive"
-            size="sm"
+            className="entry-row-remove"
             aria-label={`Remove item ${index + 1}`}
             onClick={async (event) => {
               await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".job-batch"),
+                event.currentTarget.closest<HTMLElement>(".entry-row"),
               );
               onRemove(row.key);
             }}
           >
             <Trash aria-hidden />
-            Remove
-          </Button>
+          </button>
         )}
-      </div>
-      <ChallanRowInputs
-        stock={stock}
-        usedBatchIds={usedBatchIds}
-        row={row}
-        qualityOptions={qualityOptions}
-        colorOptions={colorOptions}
-        errors={errors}
-        unit={unit}
-        onChange={(change) => onPatch(row.key, change)}
-      />
-    </section>
+      </td>
+    </tr>
   );
 });
 
@@ -970,14 +1093,6 @@ export function ChallanForm({
         })),
     [parties],
   );
-  const consigneeOptions = useMemo<PickerOption[]>(
-    () => partyOptionsForRole(parties, "customer"),
-    [parties],
-  );
-  const transporterOptions = useMemo<PickerOption[]>(
-    () => partyOptionsForRole(parties, "transporter"),
-    [parties],
-  );
   const brokerOptions = useMemo<PickerOption[]>(
     () => partyOptionsForRole(parties, "broker"),
     [parties],
@@ -995,9 +1110,42 @@ export function ChallanForm({
     [colorOptions],
   );
 
+  // Custom numbering series created in Challan settings surface here as
+  // extra type choices. A safe fallback keeps the built-in three while the
+  // settings load or if the request fails.
+  const seriesToday = useMemo(() => todayIso(), []);
+  const seriesSettingsQuery = useQuery({
+    queryKey: [
+      "operations",
+      account,
+      companyId,
+      "challan",
+      "series-settings",
+      seriesToday,
+    ],
+    enabled: Boolean(account && companyId),
+    queryFn: ({ signal }) =>
+      listChallanSeriesSettings(companyId, seriesToday, signal),
+    staleTime: 30_000,
+  });
+  const customSeriesSettings = useMemo(
+    () =>
+      (seriesSettingsQuery.data?.settings ?? []).filter(
+        (setting) => setting.isCustom,
+      ),
+    [seriesSettingsQuery.data],
+  );
+
   const [challanType, setChallanType] = useState<ChallanType>(
     initialDraft?.challanType ?? "delivery",
   );
+  /** Set when staff picked a settings-defined series; null for the built-in
+   *  types and the ad-hoc Custom challan option. */
+  const [pickedSeries, setPickedSeries] = useState<string | null>(() => {
+    if (!initialDraft) return null;
+    const code = initialDraft.seriesCode;
+    return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
+  });
   // Every challan type can send a packed box: delivery, return and custom all
   // read the same unified pool, while loose weight rows stay allowed too.
   // Editing reads the stock against this challan, so its own boxes stay
@@ -1025,24 +1173,6 @@ export function ChallanForm({
       ? (initialDraft.deliveryLocationId ?? NONE_LOCATION)
       : DEFAULT_LOCATION,
   );
-  const [consigneePartyId, setConsigneePartyId] = useState<string | null>(
-    initialDraft?.consigneePartyId ?? null,
-  );
-  const [consigneeName, setConsigneeName] = useState(
-    initialDraft?.consigneeName ?? "",
-  );
-  const [consigneeAddress, setConsigneeAddress] = useState(
-    initialDraft?.consigneeAddress ?? "",
-  );
-  const [throughPartyId, setThroughPartyId] = useState<string | null>(
-    initialDraft?.throughPartyId ?? null,
-  );
-  const [through, setThrough] = useState(initialDraft?.through ?? "");
-  const [ppRrMrNo, setPpRrMrNo] = useState(initialDraft?.ppRrMrNo ?? "");
-  const [lrNo, setLrNo] = useState(initialDraft?.lrNo ?? "");
-  const [vehicleNo, setVehicleNo] = useState(initialDraft?.vehicleNo ?? "");
-  const [driver, setDriver] = useState(initialDraft?.driver ?? "");
-  const [ewayBillNo, setEwayBillNo] = useState(initialDraft?.ewayBillNo ?? "");
   const [brokerId, setBrokerId] = useState<string | null>(
     initialDraft?.brokerId ?? null,
   );
@@ -1131,22 +1261,13 @@ export function ChallanForm({
   const snapshot = useMemo(
     () => [
       challanType,
+      pickedSeries,
       customHeading,
       customSeries,
       date,
       partyId,
       orderId,
       deliveryLocationId,
-      consigneePartyId,
-      consigneeName,
-      consigneeAddress,
-      throughPartyId,
-      through,
-      ppRrMrNo,
-      lrNo,
-      vehicleNo,
-      driver,
-      ewayBillNo,
       brokerId,
       broker,
       buyersOrderNo,
@@ -1159,22 +1280,13 @@ export function ChallanForm({
     ],
     [
       challanType,
+      pickedSeries,
       customHeading,
       customSeries,
       date,
       partyId,
       orderId,
       deliveryLocationId,
-      consigneePartyId,
-      consigneeName,
-      consigneeAddress,
-      throughPartyId,
-      through,
-      ppRrMrNo,
-      lrNo,
-      vehicleNo,
-      driver,
-      ewayBillNo,
       brokerId,
       broker,
       buyersOrderNo,
@@ -1206,12 +1318,6 @@ export function ChallanForm({
   const headingId = useId();
   const seriesId = useId();
   const locationLabelId = useId();
-  const ppRrMrId = useId();
-  const lrId = useId();
-  const vehicleId = useId();
-  const driverId = useId();
-  const ewayId = useId();
-  const consigneeAddressId = useId();
   const buyersOrderId = useId();
   const invoiceId = useId();
   const hsnId = useId();
@@ -1223,38 +1329,28 @@ export function ChallanForm({
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
 
-  const defaultAddressForParty = useCallback(
-    (id: string | null) => {
-      if (!id) return "";
-      const record = (partyMastersQuery.data?.records ?? []).find(
-        (item) => item.kind === "party" && item.id === id,
-      );
-      if (record?.kind !== "party") return "";
-      const loc =
-        record.locations.find((row) => row.isDefault) ?? record.locations[0];
-      return loc?.address || record.address || "";
-    },
-    [partyMastersQuery.data],
-  );
-
-  const hasInitialTransportOrReferences = Boolean(
+  const hasInitialReferences = Boolean(
     initialDraft &&
-    (initialDraft.consigneePartyId ||
-      initialDraft.consigneeName ||
-      initialDraft.consigneeAddress ||
-      initialDraft.throughPartyId ||
-      initialDraft.through ||
-      initialDraft.ppRrMrNo ||
-      initialDraft.lrNo ||
-      initialDraft.vehicleNo ||
-      initialDraft.driver ||
-      initialDraft.ewayBillNo ||
-      initialDraft.brokerId ||
+    (initialDraft.brokerId ||
       initialDraft.broker ||
       initialDraft.buyersOrderNo ||
       initialDraft.invoiceNo ||
       initialDraft.hsnCode),
   );
+
+  const resolvedBroker = brokerId
+    ? (parties.find((item) => item.id === brokerId)?.name ?? broker)
+    : broker.trim();
+  // The collapsed row names the references already filled, so staff see them
+  // without opening it.
+  const referencesSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (resolvedBroker) parts.push(`Broker: ${resolvedBroker}`);
+    if (buyersOrderNo.trim()) parts.push(`Order: ${buyersOrderNo.trim()}`);
+    if (invoiceNo.trim()) parts.push(`Invoice: ${invoiceNo.trim()}`);
+    if (hsnCode.trim()) parts.push(`HSN: ${hsnCode.trim()}`);
+    return parts.join(" · ");
+  }, [resolvedBroker, buyersOrderNo, invoiceNo, hsnCode]);
 
   const stockById = useMemo(
     () => new Map((stock ?? []).map((item) => [item.id, item])),
@@ -1281,21 +1377,6 @@ export function ChallanForm({
       if (sep >= 0) used.add(entry.slice(sep + 1));
     }
     return used;
-  }, [packedBatchKey]);
-  const usedBatchIdsByRow = useMemo(() => {
-    const byRow = new Map<string, ReadonlySet<string>>();
-    if (!packedBatchKey) return byRow;
-    const entries = packedBatchKey.split("\n").map((entry) => {
-      const sep = entry.indexOf(":");
-      return [entry.slice(0, sep), entry.slice(sep + 1)] as const;
-    });
-    const allIds = new Set<string>(entries.map(([, batchId]) => batchId));
-    for (const [rowKey, batchId] of entries) {
-      const used = new Set(allIds);
-      used.delete(batchId);
-      byRow.set(rowKey, used);
-    }
-    return byRow;
   }, [packedBatchKey]);
   // Packed boxes this challan does not already send, ready to add in one go.
   const unusedPackedBoxes = useMemo(
@@ -1510,11 +1591,37 @@ export function ChallanForm({
     colorNameById,
   ]);
 
+  /** Built-in types plus every custom numbering series from Challan
+   *  settings. A settings series uses a `series:CODE` value so it never
+   *  collides with a built-in ChallanType. */
+  const typeItems = useMemo<
+    { value: string; label: string; series: string }[]
+  >(() => {
+    const items: { value: string; label: string; series: string }[] = [
+      ...CHALLAN_TYPE_ITEMS,
+    ];
+    for (const setting of customSeriesSettings) {
+      items.push({
+        value: `series:${setting.series}`,
+        label: `${setting.label} (${setting.series})`,
+        series: setting.series,
+      });
+    }
+    return items;
+  }, [customSeriesSettings]);
+
+  const typeSelectValue =
+    pickedSeries &&
+    customSeriesSettings.some((setting) => setting.series === pickedSeries)
+      ? `series:${pickedSeries}`
+      : challanType;
+
   const seriesCode =
-    challanType === "custom"
+    pickedSeries ??
+    (challanType === "custom"
       ? customSeries.trim().toUpperCase() || "CH1"
       : (CHALLAN_TYPE_ITEMS.find((item) => item.value === challanType)
-          ?.series ?? "DC1");
+          ?.series ?? "DC1"));
   const numberQuery = useQuery({
     queryKey: [
       "operations",
@@ -1738,13 +1845,17 @@ export function ChallanForm({
       if (!customHeading.trim()) {
         nextHeader.customHeading = "Enter a custom challan heading.";
       }
-      const normalizedSeries = customSeries.trim().toUpperCase();
-      if (!SERIES_PATTERN.test(normalizedSeries)) {
-        nextHeader.customSeries =
-          "Use 1 to 16 letters, digits, slash or hyphen.";
-      } else if (RESERVED_SERIES_CODES.has(normalizedSeries)) {
-        nextHeader.customSeries =
-          "This series code is reserved. Choose a custom code.";
+      // A settings-defined series code is already validated; only the ad-hoc
+      // Custom challan option needs the pattern and reserved-code checks.
+      if (!pickedSeries) {
+        const normalizedSeries = customSeries.trim().toUpperCase();
+        if (!SERIES_PATTERN.test(normalizedSeries)) {
+          nextHeader.customSeries =
+            "Use 1 to 16 letters, digits, slash or hyphen.";
+        } else if (RESERVED_SERIES_CODES.has(normalizedSeries)) {
+          nextHeader.customSeries =
+            "This series code is reserved. Choose a custom code.";
+        }
       }
     }
     const nextRows: Record<string, RowErrors> = {};
@@ -1767,16 +1878,6 @@ export function ChallanForm({
 
     const partyName =
       parties.find((item) => item.id === partyId)?.name ?? "Party";
-    const resolvedThrough = throughPartyId
-      ? (parties.find((item) => item.id === throughPartyId)?.name ?? through)
-      : through.trim();
-    const resolvedBroker = brokerId
-      ? (parties.find((item) => item.id === brokerId)?.name ?? broker)
-      : broker.trim();
-    const resolvedConsignee = consigneePartyId
-      ? (parties.find((item) => item.id === consigneePartyId)?.name ??
-        consigneeName)
-      : consigneeName.trim();
     const parsed = challanFieldsSchema.safeParse({
       companyId,
       challanType,
@@ -1791,16 +1892,6 @@ export function ChallanForm({
         activeLocationId === NONE_LOCATION ? null : activeLocationId,
       deliveryLocationLabel:
         activeLocationId === NONE_LOCATION ? "" : locationLabel,
-      consigneePartyId,
-      consigneeName: resolvedConsignee,
-      consigneeAddress: consigneeAddress.trim(),
-      throughPartyId,
-      through: resolvedThrough,
-      ppRrMrNo: ppRrMrNo.trim(),
-      lrNo: lrNo.trim(),
-      vehicleNo: vehicleNo.trim().toUpperCase(),
-      driver: driver.trim(),
-      ewayBillNo: ewayBillNo.trim(),
       brokerId,
       broker: resolvedBroker,
       buyersOrderNo: buyersOrderNo.trim(),
@@ -1869,7 +1960,7 @@ export function ChallanForm({
   return (
     <WorkPage
       id="challan-form"
-      width="form"
+      width="wide"
       title={
         initialDraft ? `Edit challan ${initialDraft.challanNo}` : "New challan"
       }
@@ -1905,22 +1996,34 @@ export function ChallanForm({
           <Field>
             <FieldLabel id={typeLabelId}>Challan type</FieldLabel>
             <Select
-              items={CHALLAN_TYPE_ITEMS}
-              value={challanType}
+              items={typeItems}
+              value={typeSelectValue}
               disabled={Boolean(initialDraft)}
               onValueChange={(value) => {
-                if (
+                if (typeof value !== "string") return;
+                if (value.startsWith("series:")) {
+                  const code = value.slice("series:".length);
+                  const setting = customSeriesSettings.find(
+                    (row) => row.series === code,
+                  );
+                  if (!setting) return;
+                  setPickedSeries(code);
+                  setChallanType(setting.challanType ?? "custom");
+                  setCustomSeries(code);
+                  setCustomHeading(setting.label);
+                } else if (
                   value === "delivery" ||
                   value === "return" ||
                   value === "custom"
                 ) {
+                  setPickedSeries(null);
                   setChallanType(value);
-                  setHeaderErrors((current) => ({
-                    ...current,
-                    customHeading: undefined,
-                    customSeries: undefined,
-                  }));
                 }
+                setHeaderErrors((current) => ({
+                  ...current,
+                  customHeading: undefined,
+                  customSeries: undefined,
+                }));
               }}
               sheetTitle="Challan type"
             >
@@ -1932,7 +2035,7 @@ export function ChallanForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {CHALLAN_TYPE_ITEMS.map((item) => (
+                {typeItems.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
                   </SelectItem>
@@ -2045,9 +2148,11 @@ export function ChallanForm({
               </FieldLabel>
               <Input
                 id={seriesId}
-                value={customSeries}
-                readOnly={Boolean(initialDraft)}
-                data-readonly={initialDraft ? "" : undefined}
+                value={pickedSeries ?? customSeries}
+                readOnly={Boolean(initialDraft) || pickedSeries !== null}
+                data-readonly={
+                  initialDraft || pickedSeries !== null ? "" : undefined
+                }
                 required
                 enterKeyHint="next"
                 maxLength={16}
@@ -2194,206 +2299,192 @@ export function ChallanForm({
 
           {rowsError && <FieldError id={rowsErrorId}>{rowsError}</FieldError>}
 
-          {phone
-            ? rows.map((row, index) => {
-                const metrics = computeRowMetrics(row, unit);
-                const firstError = Object.values(rowErrors[row.key] ?? {}).find(
-                  Boolean,
-                );
-                const colorText = row.colorId
-                  ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-                  : "Undyed / Raw";
-                // Until a delivery item picks its stock there is nothing to
-                // read box, lot, denier or colour from.
-                const readFromStock = !stock || Boolean(row.sourceBatchId);
-                const blank =
-                  !row.boxNo.trim() &&
-                  !row.lotNo.trim() &&
-                  !row.denier &&
-                  !row.grossKg.trim();
-                return (
-                  <RowSummaryCard
-                    key={row.key}
-                    title={`Item ${index + 1}`}
-                    label={`Item ${index + 1}`}
-                    quantity={
-                      metrics.netKg !== null
-                        ? { value: fmtKg(metrics.netKg), unit: "kg net" }
-                        : null
-                    }
-                    facts={
-                      blank
-                        ? []
-                        : [
-                            readFromStock &&
-                              row.boxNo.trim() &&
-                              `Box ${row.boxNo.trim()}`,
-                            readFromStock &&
-                              row.lotNo.trim() &&
-                              `Lot ${row.lotNo.trim()}`,
-                            readFromStock && (row.denier || "No denier"),
-                            readFromStock && colorText,
-                            metrics.bags > 0 && `${metrics.bags} bags`,
-                            metrics.cones > 0 && `${metrics.cones} cones`,
-                          ]
-                    }
-                    emptyText="Lot, denier and weight not entered yet"
-                    error={firstError}
-                    editLabel={`Edit item ${index + 1}`}
-                    onEdit={() =>
-                      setRowSheet({
-                        key: row.key,
-                        draft: row,
-                        errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                      })
-                    }
-                    removeLabel={`Remove item ${index + 1}`}
-                    onRemove={() => removeRow(row.key)}
-                  />
-                );
-              })
-            : rows.map((row, index) => (
-                <ChallanRowCard
+          {phone ? (
+            rows.map((row, index) => {
+              const metrics = computeRowMetrics(row, unit);
+              const firstError = Object.values(rowErrors[row.key] ?? {}).find(
+                Boolean,
+              );
+              const colorText = row.colorId
+                ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+                : "Undyed / Raw";
+              // A row from Pick packed boxes reads box, lot, denier and
+              // colour from its stock source; a loose row shows what was typed.
+              const readFromStock = !stock || Boolean(row.sourceBatchId);
+              const blank =
+                !row.boxNo.trim() &&
+                !row.lotNo.trim() &&
+                !row.denier &&
+                !row.grossKg.trim();
+              return (
+                <RowSummaryCard
                   key={row.key}
-                  row={row}
-                  stock={stock}
-                  usedBatchIds={
-                    usedBatchIdsByRow.get(row.key) ?? packedBatchIds
+                  title={`Item ${index + 1}`}
+                  label={`Item ${index + 1}`}
+                  quantity={
+                    metrics.netKg !== null
+                      ? { value: fmtKg(metrics.netKg), unit: "kg net" }
+                      : null
                   }
-                  index={index}
-                  canRemove={rows.length > 1}
-                  qualityOptions={qualityOptions}
-                  colorOptions={colorOptions}
-                  errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
-                  unit={unit}
-                  onPatch={patchRow}
-                  onRemove={removeRow}
+                  facts={
+                    blank
+                      ? []
+                      : [
+                          readFromStock &&
+                            row.boxNo.trim() &&
+                            `Box ${row.boxNo.trim()}`,
+                          readFromStock &&
+                            row.lotNo.trim() &&
+                            `Lot ${row.lotNo.trim()}`,
+                          readFromStock && (row.denier || "No denier"),
+                          readFromStock && colorText,
+                          metrics.bags > 0 && `${metrics.bags} bags`,
+                          metrics.cones > 0 && `${metrics.cones} cones`,
+                        ]
+                  }
+                  emptyText="Lot, denier and weight not entered yet"
+                  error={firstError}
+                  editLabel={`Edit item ${index + 1}`}
+                  onEdit={() =>
+                    setRowSheet({
+                      key: row.key,
+                      draft: row,
+                      errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
+                    })
+                  }
+                  removeLabel={`Remove item ${index + 1}`}
+                  onRemove={() => removeRow(row.key)}
                 />
-              ))}
+              );
+            })
+          ) : (
+            <>
+              <div className="entry-table-wrap">
+                <table className="entry-table" aria-label="Challan items">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col" className="entry-col-code">
+                        Box #
+                      </th>
+                      <th scope="col" className="entry-col-code">
+                        Lot #
+                      </th>
+                      <th
+                        scope="col"
+                        className="entry-th-required entry-col-picker"
+                      >
+                        Denier / quality
+                      </th>
+                      <th scope="col" className="entry-col-picker">
+                        Color
+                      </th>
+                      <th
+                        scope="col"
+                        className="entry-th-required entry-th-num entry-col-num"
+                      >
+                        Gross weight
+                      </th>
+                      <th scope="col" className="entry-th-num entry-col-num">
+                        Tare weight
+                      </th>
+                      <th scope="col" className="entry-th-num">
+                        Net weight
+                      </th>
+                      <th scope="col" className="entry-th-num entry-col-count">
+                        Bags
+                      </th>
+                      <th scope="col" className="entry-th-num entry-col-count">
+                        Cones
+                      </th>
+                      <th scope="col" className="entry-th-actions">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row, index) => (
+                      <ChallanEntryRow
+                        key={row.key}
+                        row={row}
+                        stock={stock}
+                        index={index}
+                        canRemove={rows.length > 1}
+                        qualityOptions={qualityOptions}
+                        colorOptions={colorOptions}
+                        errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
+                        unit={unit}
+                        onPatch={patchRow}
+                        onRemove={removeRow}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="entry-table-toolbar">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-invalid={rowsError ? true : undefined}
+                  aria-describedby={rowsError ? rowsErrorId : undefined}
+                  onClick={() => {
+                    const next = createItemRow();
+                    setRows((current) => [...current, next]);
+                    setRowsError(null);
+                  }}
+                >
+                  <Plus aria-hidden />
+                  Add item
+                </Button>
+                {unusedPackedBoxes.length > 0 && (
+                  <PackedBoxPicker
+                    boxes={unusedPackedBoxes}
+                    colorNameById={colorNameById}
+                    onPick={addPackedBoxRows}
+                  />
+                )}
+              </div>
+            </>
+          )}
 
-          <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-invalid={rowsError ? true : undefined}
-              aria-describedby={rowsError ? rowsErrorId : undefined}
-              onClick={() => {
-                const next = createItemRow();
-                if (phone) {
+          {phone && (
+            <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-invalid={rowsError ? true : undefined}
+                aria-describedby={rowsError ? rowsErrorId : undefined}
+                onClick={() => {
+                  const next = createItemRow();
                   setRowSheet({ key: null, draft: next, errors: {} });
-                } else {
-                  setRows((current) => [...current, next]);
-                  setRowsError(null);
-                }
-              }}
-            >
-              <Plus aria-hidden />
-              Add item
-            </Button>
-            {unusedPackedBoxes.length > 0 && (
-              <PackedBoxPicker
-                boxes={unusedPackedBoxes}
-                colorNameById={colorNameById}
-                onPick={addPackedBoxRows}
-              />
-            )}
-          </div>
+                }}
+              >
+                <Plus aria-hidden />
+                Add item
+              </Button>
+              {unusedPackedBoxes.length > 0 && (
+                <PackedBoxPicker
+                  boxes={unusedPackedBoxes}
+                  colorNameById={colorNameById}
+                  onPick={addPackedBoxRows}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         <div className="job-section">
           <DisclosureRow
-            summary="Transport and references"
-            defaultOpen={hasInitialTransportOrReferences}
+            summary={
+              referencesSummary
+                ? `References · ${referencesSummary}`
+                : "References"
+            }
+            defaultOpen={hasInitialReferences}
           >
             <div className="job-field-grid">
-              <PickerField
-                label="Through"
-                value={throughPartyId}
-                options={transporterOptions}
-                placeholder="Choose transporter"
-                description={
-                  !throughPartyId && through
-                    ? `Saved transporter: ${through}`
-                    : undefined
-                }
-                optional
-                clearLabel="None"
-                addLabel={canCreateParty ? "Add transporter" : undefined}
-                onAdd={
-                  canCreateParty
-                    ? (name) =>
-                        addParty(name, "transporter").then((party) => party.id)
-                    : undefined
-                }
-                onChange={(id) => {
-                  setThroughPartyId(id);
-                  setThrough(
-                    id
-                      ? (parties.find((item) => item.id === id)?.name ?? "")
-                      : "",
-                  );
-                }}
-              />
-              <Field>
-                <FieldLabel htmlFor={ppRrMrId}>P/P / R.R / M.R. No.</FieldLabel>
-                <Input
-                  id={ppRrMrId}
-                  value={ppRrMrNo}
-                  enterKeyHint="next"
-                  maxLength={60}
-                  placeholder="Receipt or parcel no"
-                  onChange={(event) => setPpRrMrNo(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={lrId}>L.R. No.</FieldLabel>
-                <Input
-                  id={lrId}
-                  value={lrNo}
-                  enterKeyHint="next"
-                  maxLength={60}
-                  placeholder="Lorry receipt no"
-                  onChange={(event) => setLrNo(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={vehicleId}>Vehicle number</FieldLabel>
-                <Input
-                  id={vehicleId}
-                  value={vehicleNo}
-                  enterKeyHint="next"
-                  maxLength={24}
-                  placeholder="e.g. GJ-05-AB-1234"
-                  className="tabular-nums"
-                  onChange={(event) =>
-                    setVehicleNo(event.target.value.toUpperCase())
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={driverId}>Driver</FieldLabel>
-                <Input
-                  id={driverId}
-                  value={driver}
-                  enterKeyHint="next"
-                  maxLength={80}
-                  placeholder="Driver name or contact"
-                  onChange={(event) => setDriver(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={ewayId}>E-way bill number</FieldLabel>
-                <Input
-                  id={ewayId}
-                  value={ewayBillNo}
-                  enterKeyHint="next"
-                  maxLength={32}
-                  className="tabular-nums"
-                  inputMode="numeric"
-                  onChange={(event) => setEwayBillNo(event.target.value)}
-                />
-              </Field>
               <PickerField
                 label="Broker"
                 value={brokerId}
@@ -2420,62 +2511,6 @@ export function ChallanForm({
                   );
                 }}
               />
-              <PickerField
-                label="Consignee / deliver at"
-                value={consigneePartyId}
-                options={consigneeOptions}
-                placeholder="Same as party"
-                description={
-                  !consigneePartyId && consigneeName
-                    ? `Saved consignee: ${consigneeName}`
-                    : "Choose a second consignee when goods deliver elsewhere."
-                }
-                optional
-                clearLabel="Same as bill-to"
-                addLabel={canCreateParty ? "Add consignee" : undefined}
-                onAdd={
-                  canCreateParty
-                    ? (name) =>
-                        addParty(name, "customer").then((party) => party.id)
-                    : undefined
-                }
-                onChange={(id) => {
-                  const prevDefault = defaultAddressForParty(consigneePartyId);
-                  setConsigneePartyId(id);
-                  if (!id) {
-                    setConsigneeName("");
-                    if (
-                      !consigneeAddress.trim() ||
-                      consigneeAddress === prevDefault
-                    ) {
-                      setConsigneeAddress("");
-                    }
-                    return;
-                  }
-                  setConsigneeName(
-                    parties.find((item) => item.id === id)?.name ?? "",
-                  );
-                  if (
-                    !consigneeAddress.trim() ||
-                    consigneeAddress === prevDefault
-                  ) {
-                    setConsigneeAddress(defaultAddressForParty(id));
-                  }
-                }}
-              />
-              <Field className="md:col-span-2">
-                <FieldLabel htmlFor={consigneeAddressId}>
-                  Consignee / delivery address
-                </FieldLabel>
-                <Textarea
-                  id={consigneeAddressId}
-                  rows={2}
-                  maxLength={1000}
-                  value={consigneeAddress}
-                  placeholder="Second consignee delivery address"
-                  onChange={(event) => setConsigneeAddress(event.target.value)}
-                />
-              </Field>
               <Field>
                 <FieldLabel htmlFor={buyersOrderId}>
                   Buyer&apos;s order number
@@ -2576,11 +2611,6 @@ export function ChallanForm({
               <ChallanRowInputs
                 row={rowSheet.draft}
                 stock={stock}
-                usedBatchIds={
-                  rowSheet.key === null
-                    ? packedBatchIds
-                    : (usedBatchIdsByRow.get(rowSheet.key) ?? packedBatchIds)
-                }
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}

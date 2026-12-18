@@ -101,9 +101,6 @@ const sampleChallanRecord = {
   partyName: "Party",
   deliveryLocationId: null,
   deliveryLocationLabel: "",
-  vehicleNo: "",
-  driver: "",
-  ewayBillNo: "",
   hsnCode: "",
   remarks: "",
   rows: [
@@ -456,9 +453,6 @@ const validChallanBody = {
     partyName: "Party",
     deliveryLocationId: null,
     deliveryLocationLabel: "",
-    vehicleNo: "",
-    driver: "",
-    ewayBillNo: "",
     hsnCode: "",
     remarks: "",
     rows: [

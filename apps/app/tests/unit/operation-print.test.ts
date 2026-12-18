@@ -49,7 +49,6 @@ const company: MasterRecord = {
   phones: ["+91 93758 30760"],
   email: "",
   website: "",
-  terms: "",
 };
 
 const party: MasterRecord = {
@@ -74,9 +73,6 @@ const party: MasterRecord = {
   state: "",
   printNameOnDocument: true,
   defaultBrokerId: null,
-  bookingStation: "",
-  godownAddress: "",
-  distanceKm: null,
 };
 
 const color: MasterRecord = {
@@ -110,9 +106,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     partyName: "SHRI RAM EMBROIDERY",
     deliveryLocationId: "loc1",
     deliveryLocationLabel: "Godown 2",
-    vehicleNo: "GJ05AB1234",
-    driver: "",
-    ewayBillNo: "",
     hsnCode: "54023300",
     remarks: "Keep lots separate",
     challanNo: "DC1-267",
@@ -228,6 +221,8 @@ describe("delivery challan", () => {
     companyName: "Fallback",
     party,
     colors,
+    // Print terms come from the series settings now, not the company master.
+    seriesTerms: "",
   };
 
   test("maps the record, masters and copies into the view", () => {
@@ -255,7 +250,30 @@ describe("delivery challan", () => {
       color: "1152 COFFEE",
     });
     expect(view.rows[1].color).toBe("OFF WHITE -8012");
-    expect(view.through).toBe("");
+  });
+
+  test("series terms override company terms, and blank both print the standard lines", () => {
+    const both = deliveryChallanView(challan(), {
+      ...sources,
+      seriesTerms: "Series terms line.",
+      companyTerms: "Company terms line.",
+    });
+    expect(both.firm.terms).toBe("Series terms line.");
+    const companyOnly = deliveryChallanView(challan(), {
+      ...sources,
+      seriesTerms: "  ",
+      companyTerms: "Company terms line.",
+    });
+    expect(companyOnly.firm.terms).toBe("Company terms line.");
+    const neither = deliveryChallanView(challan(), {
+      ...sources,
+      seriesTerms: "",
+      companyTerms: "",
+    });
+    expect(neither.firm.terms).toBe("");
+    const html = deliveryChallanHtml(neither);
+    expect(html).toContain("1. Please do not mix different lots.");
+    expect(html).toContain("2. Subject to Surat jurisdiction.");
   });
 
   test("titles follow the challan type", () => {
@@ -304,10 +322,6 @@ describe("delivery challan", () => {
       "PAN No. : ABCDE1234F",
       "Receiver's Sign.",
       "AUTHORISED SIGNATORY",
-      "Through:",
-      "P/P / R.R / M.R. No.:",
-      "L.R. No.:",
-      "Consignee / Delivery At:",
       "FY 2026-27",
       "08-08-26",
       "@page{size:A5 landscape",
@@ -335,7 +349,6 @@ describe("delivery challan", () => {
     expect(html).toContain("R K AGENCY");
     expect(html).toContain("Invoice No.:");
     expect(html).not.toContain("Buyer's Order No.:");
-    expect(html).not.toContain("Driver:");
   });
 
   test("wrapped names make a row taller and leave less room", () => {
@@ -628,60 +641,29 @@ describe("sales challan report", () => {
       expect(html).toContain(word);
   });
 
-  test("renders stored transport, reference fields, second consignee and QR SVG", () => {
+  test("renders stored reference fields and QR SVG", () => {
     const testSources = {
       company,
       companyName: "Fallback",
       party,
       colors,
     };
-    const consigneeParty = {
-      ...party,
-      id: "party-consignee",
-      name: "BHARAT DYEING",
-      address: "Plot 88, GIDC Sachin",
-      locations: [],
-    };
     const filled = challan({
-      consigneePartyId: consigneeParty.id,
-      consigneeName: consigneeParty.name,
-      consigneeAddress: consigneeParty.address,
-      throughPartyId: "party-transporter",
-      through: "Ratan Transport",
-      ppRrMrNo: "PP-112",
-      lrNo: "LR-908",
       brokerId: "party-broker",
       broker: "Mehta Agency",
       buyersOrderNo: "PO-445",
       invoiceNo: "G-712",
-      driver: "Suresh",
-      ewayBillNo: "123456789012",
     });
-    const view = deliveryChallanView(
-      filled,
-      { ...testSources, consignee: consigneeParty },
-      {
-        qrSvg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
-      },
-    );
-    expect(view.deliveryAt).toEqual({
-      name: "BHARAT DYEING",
-      address: "Plot 88, GIDC Sachin",
+    const view = deliveryChallanView(filled, testSources, {
+      qrSvg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
     });
-    expect(view.through).toBe("Ratan Transport");
-    expect(view.ppRrMrNo).toBe("PP-112");
-    expect(view.lrNo).toBe("LR-908");
     expect(view.broker).toBe("Mehta Agency");
     expect(view.buyersOrderNo).toBe("PO-445");
     expect(view.invoiceNo).toBe("G-712");
+    expect(view.hsnCode).toBe("54023300");
 
     const html = deliveryChallanHtml(view);
     for (const text of [
-      "BHARAT DYEING",
-      "Plot 88, GIDC Sachin",
-      "Ratan Transport",
-      "PP-112",
-      "LR-908",
       "Mehta Agency",
       "PO-445",
       "G-712",
@@ -689,14 +671,5 @@ describe("sales challan report", () => {
     ]) {
       expect(html).toContain(text);
     }
-
-    const hiddenConsigneeView = deliveryChallanView(filled, {
-      ...testSources,
-      consignee: { ...consigneeParty, printNameOnDocument: false },
-    });
-    expect(hiddenConsigneeView.deliveryAt).toEqual({
-      name: "",
-      address: "Plot 88, GIDC Sachin",
-    });
   });
 });

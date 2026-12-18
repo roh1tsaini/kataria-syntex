@@ -282,7 +282,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
         record.sendNo,
         record.jobWorkerName,
         record.orderNo,
-        record.vehicleNo,
         record.remarks,
         ...record.rows.flatMap((item) => [
           item.lotNo,
@@ -363,7 +362,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     chips: [{ label: typeLabel, tone: "secondary" as const }],
     link: `/challans?task=view:${encodeURIComponent(record.id)}`,
     extra: [
-      record.vehicleNo,
       record.remarks,
       ...record.rows.flatMap((item) => [
         item.lotNo,

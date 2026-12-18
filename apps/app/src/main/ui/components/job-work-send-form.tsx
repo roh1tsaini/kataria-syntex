@@ -11,6 +11,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
+  JOB_WORK_SERIES,
   packingBoxWeights,
   roundKg3,
   type StockChoice,
@@ -37,6 +38,7 @@ import {
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { seriesTerms } from "@/lib/operation-print";
 import {
   invalidateOperations,
   useNextJobWorkSendNumber,
@@ -53,6 +55,7 @@ import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
+import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -291,10 +294,11 @@ async function fetchMasters(kind: MasterKind): Promise<MasterRecord[]> {
 export async function printJobWorkSendSlip(
   record: JobWorkSendRecord,
 ): Promise<void> {
-  const [companies, parties, colors] = await Promise.all([
+  const [companies, parties, colors, terms] = await Promise.all([
     fetchMasters("company"),
     fetchMasters("party"),
     fetchMasters("color"),
+    seriesTerms(record.companyId, JOB_WORK_SERIES.send, record.date),
   ]);
   const companyName =
     useMasters.getState().companies.find((row) => row.id === record.companyId)
@@ -304,6 +308,8 @@ export async function printJobWorkSendSlip(
     companyName,
     jobWorker: parties.find((row) => row.id === record.jobWorkerId),
     colors: colorMap(colors),
+    // The JW1 series prints its own terms when set, else the standard lines.
+    seriesTerms: terms || null,
   });
   await printDocument(
     deliveryChallanHtml(view),
@@ -569,7 +575,15 @@ function SendRowInputs({
   );
 }
 
-const SendRowCard = memo(function SendRowCard({
+/**
+ * One wide entry-table row. Phone keeps RowSummaryCard + RowSheetDialog; on
+ * wide the Rows section reads as a single shared .entry-table, so the column
+ * headers name each field and every control carries its full name plus the
+ * row as an aria-label, with its FieldError directly beneath it in the cell.
+ * The business logic matches SendRowInputs exactly: a packed box locks its
+ * box, lot, denier, color, gross, tare and cones, while bags stays editable.
+ */
+const SendRowTableRow = memo(function SendRowTableRow({
   row,
   index,
   canRemove,
@@ -590,44 +604,240 @@ const SendRowCard = memo(function SendRowCard({
   onPatch: (key: string, change: Partial<SendRowDraft>) => void;
   onRemove: (key: string) => void;
 }) {
-  const title = row.boxNo.trim() || row.lotNo.trim() || `Row ${index + 1}`;
+  const boxNoId = useId();
+  const lotNoId = useId();
+  const denierId = useId();
+  const colorId = useId();
+  const bagsId = useId();
+  const conesId = useId();
+  const grossId = useId();
+  const lessId = useId();
+  const netId = useId();
+  const netErrorId = useId();
+  const metrics = computeRowMetrics(row, unit);
+  const packed = Boolean(row.sourceBatchId);
+  // A negative net is fixed in the tare weight.
+  const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
+  const lessDescribedBy =
+    [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  const selectedColorName = row.colorId
+    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
+      (row.colorLabel || "Selected shade"))
+    : "Undyed / Raw";
+  const rowLabel = `Row ${index + 1}`;
+  const patch = (change: Partial<SendRowDraft>) => onPatch(row.key, change);
+
   return (
-    <section className="job-batch" aria-label={`Row ${index + 1}`}>
-      <div className="draft-row-head">
-        <div className="draft-row-title">
-          <h3 className="form-section-title">Row {index + 1}</h3>
-          <span className="table-secondary">
-            {title}
-            {row.sourceBatchId ? " · from packed box" : " · loose"}
-          </span>
+    <tr className="entry-row" aria-label={rowLabel}>
+      <td>
+        <div className="entry-row-index">
+          {index + 1}
+          {packed && <Badge variant="secondary">Packed</Badge>}
         </div>
+      </td>
+      <td>
+        {packed ? (
+          <div className="entry-cell-readonly" id={boxNoId}>
+            {row.boxNo || "Loose lot"}
+          </div>
+        ) : (
+          <Input
+            id={boxNoId}
+            aria-label={`Box number, ${rowLabel}`}
+            value={row.boxNo}
+            enterKeyHint="next"
+            maxLength={32}
+            placeholder="Blank for loose lot"
+            className="tabular-nums"
+            onChange={(event) => patch({ boxNo: event.target.value })}
+          />
+        )}
+      </td>
+      <td>
+        {packed ? (
+          <div className="entry-cell-readonly" id={lotNoId}>
+            {row.lotNo || "-"}
+          </div>
+        ) : (
+          <>
+            <Input
+              id={lotNoId}
+              aria-label={`Lot number, ${rowLabel}`}
+              value={row.lotNo}
+              required={!row.boxNo.trim()}
+              enterKeyHint="next"
+              maxLength={60}
+              placeholder="e.g. KS-1048"
+              className="tabular-nums"
+              aria-invalid={Boolean(errors.lotNo) || undefined}
+              aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+              onChange={(event) => patch({ lotNo: event.target.value })}
+            />
+            {errors.lotNo && (
+              <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
+            )}
+          </>
+        )}
+      </td>
+      <td>
+        {packed ? (
+          <div className="entry-cell-readonly" id={denierId}>
+            {row.denier || "Not specified"}
+          </div>
+        ) : (
+          <PickerField
+            label="Denier / quality"
+            accessibleLabel={`Denier / quality, ${rowLabel}`}
+            hideLabel
+            value={row.denier || null}
+            options={qualityOptions}
+            placeholder="Choose denier"
+            error={errors.denier}
+            required
+            onChange={(denier) => patch({ denier: denier ?? "" })}
+          />
+        )}
+      </td>
+      <td>
+        {packed ? (
+          <div className="entry-cell-readonly" id={colorId}>
+            {selectedColorName}
+          </div>
+        ) : (
+          <PickerField
+            label="Color"
+            accessibleLabel={`Color, ${rowLabel}`}
+            hideLabel
+            value={row.colorId}
+            options={colorOptions}
+            placeholder="Undyed / Raw"
+            optional
+            clearLabel="Undyed / Raw"
+            onChange={(colorId) =>
+              patch({
+                colorId,
+                colorLabel: colorId
+                  ? (colorOptions.find((option) => option.id === colorId)
+                      ?.name ?? "")
+                  : "",
+              })
+            }
+          />
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <WeightInput
+          id={grossId}
+          label="Gross weight"
+          aria-label={`Gross weight, ${rowLabel}`}
+          unit={unit}
+          showUnit
+          readOnly={packed}
+          data-readonly={packed ? "" : undefined}
+          required
+          value={row.grossKg}
+          aria-invalid={Boolean(errors.grossKg) || undefined}
+          aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
+          onChange={(grossKg) => patch({ grossKg })}
+        />
+        {errors.grossKg && (
+          <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={lessId}
+          aria-label={`Tare weight, ${rowLabel}`}
+          suffix={unit}
+          inputMode="decimal"
+          readOnly={packed || !row.manualLess}
+          data-readonly={packed || !row.manualLess ? "" : undefined}
+          value={row.lessKg}
+          aria-invalid={lessInvalid || undefined}
+          aria-describedby={lessDescribedBy}
+          onChange={(lessKg) => patch({ lessKg })}
+        />
+        {errors.lessKg && (
+          <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
+        )}
+        {!packed && (
+          <label className="mt-(--space-1) flex cursor-pointer items-center gap-(--space-inline) text-(length:--text-meta) text-muted-foreground">
+            <Checkbox
+              checked={row.manualLess}
+              aria-label="Enter tare manually"
+              onChange={(event) => patch({ manualLess: event.target.checked })}
+            />
+            Manual
+          </label>
+        )}
+      </td>
+      <td>
+        <div
+          className="entry-cell-derived gap-(--space-1)"
+          id={netId}
+          data-invalid={metrics.negativeNet || errors.netKg ? "" : undefined}
+          data-placeholder={metrics.netKg === null ? "" : undefined}
+          aria-live="polite"
+        >
+          <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
+          <span className="draft-derived-unit">kg</span>
+        </div>
+        {errors.netKg && (
+          <FieldError id={netErrorId}>{errors.netKg}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={bagsId}
+          aria-label={`Bags, ${rowLabel}`}
+          suffix="bags"
+          inputMode="numeric"
+          value={row.bags}
+          aria-invalid={Boolean(errors.bags) || undefined}
+          aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
+          onChange={(bags) => patch({ bags })}
+        />
+        {errors.bags && (
+          <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-num">
+        <UnitSuffixInput
+          id={conesId}
+          aria-label={`Cones, ${rowLabel}`}
+          suffix="cones"
+          inputMode="numeric"
+          readOnly={packed}
+          data-readonly={packed ? "" : undefined}
+          value={row.cones}
+          aria-invalid={Boolean(errors.cones) || undefined}
+          aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+          onChange={(cones) => patch({ cones })}
+        />
+        {errors.cones && (
+          <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
+        )}
+      </td>
+      <td className="entry-cell-actions">
         {canRemove && (
-          <Button
+          <button
             type="button"
-            variant="destructive"
-            size="sm"
+            className="entry-row-remove"
             aria-label={`Remove row ${index + 1}`}
             onClick={async (event) => {
               await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".job-batch"),
+                event.currentTarget.closest<HTMLElement>(".entry-row"),
               );
               onRemove(row.key);
             }}
           >
             <Trash aria-hidden />
-            Remove
-          </Button>
+          </button>
         )}
-      </div>
-      <SendRowInputs
-        row={row}
-        unit={unit}
-        qualityOptions={qualityOptions}
-        colorOptions={colorOptions}
-        errors={errors}
-        onChange={(change) => onPatch(row.key, change)}
-      />
-    </section>
+      </td>
+    </tr>
   );
 });
 
@@ -920,7 +1130,6 @@ export function JobWorkSendForm({
     }
     return options;
   }, [orderPicker.options, orderDetail.data, orderId, orderNo]);
-  const [vehicleNo, setVehicleNo] = useState(initialDraft?.vehicleNo ?? "");
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   const [reason, setReason] = useState("");
   const [unit, setUnit] = useState<WeightUnit>("kg");
@@ -1039,24 +1248,12 @@ export function JobWorkSendForm({
       jobWorkerId,
       orderId,
       orderNo,
-      vehicleNo,
       remarks,
       rows,
       unit,
       reason,
     ],
-    [
-      date,
-      dueDate,
-      jobWorkerId,
-      orderId,
-      orderNo,
-      vehicleNo,
-      remarks,
-      rows,
-      unit,
-      reason,
-    ],
+    [date, dueDate, jobWorkerId, orderId, orderNo, remarks, rows, unit, reason],
   );
   const [baseline, setBaseline] = useState(snapshot);
   // A deep-link prefill is the draft's starting point, not an unsaved change:
@@ -1076,7 +1273,6 @@ export function JobWorkSendForm({
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
   const remarksId = useId();
-  const vehicleId = useId();
   const reasonId = useId();
   const rowsErrorId = useId();
 
@@ -1252,7 +1448,6 @@ export function JobWorkSendForm({
       jobWorkerName,
       orderId,
       orderNo: orderId ? orderNo : "",
-      vehicleNo: vehicleNo.trim().toUpperCase(),
       remarks: remarks.trim(),
       closedManually: initialDraft?.closedManually ?? false,
       rows: rows.map((row) => ({
@@ -1319,7 +1514,7 @@ export function JobWorkSendForm({
   return (
     <WorkPage
       id="job-work-send-form"
-      width="form"
+      width="wide"
       title={
         initialDraft ? `Edit send ${initialDraft.sendNo}` : "Send to job worker"
       }
@@ -1506,70 +1701,123 @@ export function JobWorkSendForm({
 
           {rowsError && <FieldError id={rowsErrorId}>{rowsError}</FieldError>}
 
-          {phone
-            ? rows.map((row, index) => {
-                const metrics = computeRowMetrics(row, unit);
-                const firstError = Object.values(
-                  rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                ).find(Boolean);
-                const blank = isBlankSendRow(row);
-                const colorText = row.colorId
-                  ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-                  : "Undyed / Raw";
-                return (
-                  <RowSummaryCard
-                    key={row.key}
-                    title={`Row ${index + 1}`}
-                    label={`Row ${index + 1}`}
-                    quantity={
-                      metrics.netKg !== null
-                        ? { value: fmtKg(metrics.netKg), unit: "kg net" }
-                        : null
-                    }
-                    facts={
-                      blank
-                        ? []
-                        : [
-                            row.sourceBatchId &&
-                              row.boxNo &&
-                              `Box ${row.boxNo}`,
-                            row.lotNo && `Lot ${row.lotNo}`,
-                            row.denier || "No denier",
-                            colorText,
-                            metrics.cones > 0 && `${metrics.cones} cones`,
-                          ]
-                    }
-                    emptyText="Box or lot, denier and weight not entered yet"
-                    error={firstError}
-                    editLabel={`Edit row ${index + 1}`}
-                    onEdit={() =>
-                      setRowSheet({
-                        key: row.key,
-                        draft: row,
-                        errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                      })
-                    }
-                    removeLabel={`Remove row ${index + 1}`}
-                    onRemove={() => removeRow(row.key)}
-                  />
-                );
-              })
-            : rows.map((row, index) => (
-                <SendRowCard
+          {phone ? (
+            rows.map((row, index) => {
+              const metrics = computeRowMetrics(row, unit);
+              const firstError = Object.values(
+                rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
+              ).find(Boolean);
+              const blank = isBlankSendRow(row);
+              const colorText = row.colorId
+                ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+                : "Undyed / Raw";
+              return (
+                <RowSummaryCard
                   key={row.key}
-                  row={row}
-                  index={index}
-                  canRemove={rows.length > 1}
-                  unit={unit}
-                  qualityOptions={qualityOptions}
-                  colorOptions={colorOptions}
-                  errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
-                  onPatch={patchRow}
-                  onRemove={removeRow}
+                  title={`Row ${index + 1}`}
+                  label={`Row ${index + 1}`}
+                  quantity={
+                    metrics.netKg !== null
+                      ? { value: fmtKg(metrics.netKg), unit: "kg net" }
+                      : null
+                  }
+                  facts={
+                    blank
+                      ? []
+                      : [
+                          row.sourceBatchId && row.boxNo && `Box ${row.boxNo}`,
+                          row.lotNo && `Lot ${row.lotNo}`,
+                          row.denier || "No denier",
+                          colorText,
+                          metrics.cones > 0 && `${metrics.cones} cones`,
+                        ]
+                  }
+                  emptyText="Box or lot, denier and weight not entered yet"
+                  error={firstError}
+                  editLabel={`Edit row ${index + 1}`}
+                  onEdit={() =>
+                    setRowSheet({
+                      key: row.key,
+                      draft: row,
+                      errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
+                    })
+                  }
+                  removeLabel={`Remove row ${index + 1}`}
+                  onRemove={() => removeRow(row.key)}
                 />
-              ))}
+              );
+            })
+          ) : (
+            <div className="entry-table-wrap">
+              <table className="entry-table" aria-label="Rows">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col" className="entry-col-code">
+                      Box #
+                    </th>
+                    <th scope="col" className="entry-col-code">
+                      Lot #
+                    </th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-col-picker"
+                    >
+                      Denier / quality
+                    </th>
+                    <th scope="col" className="entry-col-picker">
+                      Color
+                    </th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-th-num entry-col-num"
+                    >
+                      Gross weight
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-num">
+                      Tare weight
+                    </th>
+                    <th scope="col" className="entry-th-num">
+                      Net weight
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-count">
+                      Bags
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-count">
+                      Cones
+                    </th>
+                    <th scope="col" className="entry-th-actions">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, index) => (
+                    <SendRowTableRow
+                      key={row.key}
+                      row={row}
+                      index={index}
+                      canRemove={rows.length > 1}
+                      unit={unit}
+                      qualityOptions={qualityOptions}
+                      colorOptions={colorOptions}
+                      errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
+                      onPatch={patchRow}
+                      onRemove={removeRow}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-          <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
+          <div
+            className={
+              phone
+                ? "flex flex-wrap items-center gap-(--space-inline) self-start"
+                : "entry-table-toolbar"
+            }
+          >
             <Button
               type="button"
               variant="outline"
@@ -1600,37 +1848,18 @@ export function JobWorkSendForm({
         </div>
 
         <div className="job-section">
-          <DisclosureRow
-            summary="Vehicle and remarks"
-            defaultOpen={Boolean(vehicleNo || remarks)}
-          >
-            <div className="job-field-grid">
-              <Field>
-                <FieldLabel htmlFor={vehicleId}>Vehicle number</FieldLabel>
-                <Input
-                  id={vehicleId}
-                  value={vehicleNo}
-                  enterKeyHint="next"
-                  maxLength={24}
-                  placeholder="e.g. GJ-05-AB-1234"
-                  className="tabular-nums"
-                  onChange={(event) =>
-                    setVehicleNo(event.target.value.toUpperCase())
-                  }
-                />
-              </Field>
-              <Field className="md:col-span-2">
-                <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
-                <Textarea
-                  id={remarksId}
-                  rows={2}
-                  maxLength={1000}
-                  value={remarks}
-                  placeholder="Dyeing instructions or notes"
-                  onChange={(event) => setRemarks(event.target.value)}
-                />
-              </Field>
-            </div>
+          <DisclosureRow summary="Remarks" defaultOpen={Boolean(remarks)}>
+            <Field>
+              <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
+              <Textarea
+                id={remarksId}
+                rows={2}
+                maxLength={1000}
+                value={remarks}
+                placeholder="Dyeing instructions or notes"
+                onChange={(event) => setRemarks(event.target.value)}
+              />
+            </Field>
           </DisclosureRow>
           {initialDraft && (
             <Field>

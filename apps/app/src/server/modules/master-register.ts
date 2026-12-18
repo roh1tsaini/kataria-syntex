@@ -95,8 +95,6 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
           parties.shortCode,
           parties.city,
           parties.state,
-          parties.bookingStation,
-          parties.godownAddress,
           sql`case when ${parties.printNameOnDocument} = 0 then 'name not printed' end`,
         ),
         exists(

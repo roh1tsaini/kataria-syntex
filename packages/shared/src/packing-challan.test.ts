@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   challanFieldsSchema,
+  challanRecordSchema,
   challanSeriesSettingInputSchema,
   jobWorkReceiveFieldsSchema,
   jobWorkReceiveRowSchema,
@@ -64,9 +65,6 @@ const challan = {
   partyName: "Party",
   deliveryLocationId: null,
   deliveryLocationLabel: "",
-  vehicleNo: "",
-  driver: "",
-  ewayBillNo: "",
   hsnCode: "",
   remarks: "",
   rows: [challanRow],
@@ -163,13 +161,120 @@ describe("packing and challan links", () => {
         series: "jw1",
         resetOnFinancialYear: true,
       }),
-    ).toEqual({ series: "JW1", resetOnFinancialYear: true });
+    ).toEqual({
+      series: "JW1",
+      resetOnFinancialYear: true,
+      label: "",
+      terms: "",
+    });
     expect(
       challanSeriesSettingInputSchema.safeParse({
         series: "BOX",
         resetOnFinancialYear: true,
       }).success,
     ).toBe(false);
+  });
+
+  test("built-in series keep their type and label, custom series set their own", () => {
+    // A built-in series refuses a different challanType or a label.
+    expect(
+      challanSeriesSettingInputSchema.safeParse({
+        series: "DC1",
+        resetOnFinancialYear: false,
+        challanType: "return",
+      }).success,
+    ).toBe(false);
+    expect(
+      challanSeriesSettingInputSchema.safeParse({
+        series: "RT1",
+        resetOnFinancialYear: false,
+        label: "My label",
+      }).success,
+    ).toBe(false);
+    // But terms and the yearly reset stay editable on built-ins.
+    expect(
+      challanSeriesSettingInputSchema.safeParse({
+        series: "DC1",
+        resetOnFinancialYear: true,
+        terms: "1. Please do not mix lots.",
+      }).success,
+    ).toBe(true);
+    expect(
+      challanSeriesSettingInputSchema.safeParse({
+        series: "JW1",
+        resetOnFinancialYear: false,
+        challanType: "custom",
+      }).success,
+    ).toBe(true);
+    // A user-defined series takes its own label, type and terms.
+    const custom = challanSeriesSettingInputSchema.parse({
+      series: "smp",
+      resetOnFinancialYear: true,
+      label: "Sample Pass",
+      challanType: "custom",
+      terms: "1. Sample not for sale.",
+    });
+    expect(custom).toEqual({
+      series: "SMP",
+      resetOnFinancialYear: true,
+      label: "Sample Pass",
+      challanType: "custom",
+      terms: "1. Sample not for sale.",
+    });
+  });
+
+  test("old stored records with removed transport fields still parse", () => {
+    // Records saved before the transport & consignee removal keep those keys
+    // in their JSON; the schemas strip unknown keys, so old rows read fine.
+    const legacy = challanRecordSchema.parse({
+      ...challan,
+      consigneePartyId: "party-2",
+      consigneeName: "Surat Weaver",
+      consigneeAddress: "Pandesara GIDC",
+      throughPartyId: "party-3",
+      through: "Ratan Transport",
+      ppRrMrNo: "PP-12",
+      lrNo: "LR-34",
+      vehicleNo: "GJ-05-AB-1234",
+      driver: "Ramesh",
+      ewayBillNo: "987654321000",
+      id: "challan-1",
+      revision: 1,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 0.5,
+      totalNetKg: 9.5,
+      challanNo: "RT1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+    });
+    expect(legacy.challanNo).toBe("RT1-1");
+    expect("consigneeName" in legacy).toBe(false);
+    expect("through" in legacy).toBe(false);
+    expect("vehicleNo" in legacy).toBe(false);
+    expect("ewayBillNo" in legacy).toBe(false);
+
+    const legacySend = jobWorkSendRecordSchema.parse({
+      ...send,
+      vehicleNo: "GJ-05-AB-1234",
+      id: "send-1",
+      revision: 1,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 0.5,
+      totalNetKg: 9.5,
+      sendNo: "JW1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+    });
+    expect(legacySend.sendNo).toBe("JW1-1");
+    expect("vehicleNo" in legacySend).toBe(false);
   });
 });
 
@@ -179,7 +284,6 @@ describe("job work send", () => {
     expect(parsed.dueDate).toBeNull();
     expect(parsed.orderId).toBeNull();
     expect(parsed.orderNo).toBe("");
-    expect(parsed.vehicleNo).toBe("");
     expect(parsed.closedManually).toBe(false);
   });
 
@@ -228,7 +332,6 @@ describe("job work send", () => {
       dueDate: null,
       orderId: null,
       orderNo: "",
-      vehicleNo: "",
       remarks: "",
       closedManually: false,
       id: "send-1",

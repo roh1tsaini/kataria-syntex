@@ -61,14 +61,8 @@ export type DeliveryChallanView = {
   party: PrintParty;
   /** Second party block: where the goods go when it differs from the bill-to party. */
   deliveryAt: { name: string; address: string } | null;
-  vehicleNo: string;
-  driver: string;
-  ewayBillNo: string;
   hsnCode: string;
   remarks: string;
-  through?: string;
-  ppRrMrNo?: string;
-  lrNo?: string;
   broker?: string;
   buyersOrderNo?: string;
   invoiceNo?: string;
@@ -153,28 +147,20 @@ const ROW_PADDING_MM = 0.8;
 
 type Extra = { label: string; value: string };
 
-/** Pad fields always print (blank lines get filled by pen); the rest only when filled. */
+/** The reference lines print only when filled. */
 export function challanExtras(view: DeliveryChallanView): Extra[] {
-  const always: Extra[] = [
-    { label: "Through", value: view.through ?? "" },
-    { label: "P/P / R.R / M.R. No.", value: view.ppRrMrNo ?? "" },
-    { label: "L.R. No.", value: view.lrNo ?? "" },
-    { label: "Vehicle", value: view.vehicleNo },
-  ];
   const optional: Extra[] = [
-    { label: "Driver", value: view.driver },
-    { label: "E-way bill", value: view.ewayBillNo },
     { label: "Broker", value: view.broker ?? "" },
     { label: "Buyer's Order No.", value: view.buyersOrderNo ?? "" },
     { label: "Invoice No.", value: view.invoiceNo ?? "" },
     { label: "HSN", value: view.hsnCode },
   ];
-  return [...always, ...optional.filter((extra) => extra.value.trim())];
+  return optional.filter((extra) => extra.value.trim());
 }
 
 /**
  * Millimetres left for table rows in one copy after the masthead, party,
- * transport and footer blocks. The estimate errs on the safe side so rows
+ * reference and footer blocks. The estimate errs on the safe side so rows
  * never run into the totals; a printed check covers the worst cases.
  */
 export function challanRowSpaceMm(view: DeliveryChallanView): number {
@@ -334,7 +320,7 @@ function copyPage(
 <header class="mast"><div class="doc-title">${escapeHtml(view.title)}</div><div class="copy-mark">${copy.toUpperCase()}</div>${firmHeading(firm.name)}${firm.address || contact ? `<p class="firm-address">${joinFilled([multiline(firm.address), contact], "<br>")}</p>` : ""}</header>
 <div class="frame">
 <div class="party-row">${partyBlock(view)}<div class="number"><span>Challan No.</span><b>${escapeHtml(view.number)}</b><span>Date</span><b>${escapeHtml(printShortDate(view.date))}</b><span class="fy">${escapeHtml(view.financialYear)}</span></div></div>
-${view.deliveryAt ? `<div class="delivery-at"><span>Consignee / Delivery At:</span> ${deliveryHeading || "-"}</div>` : ""}
+${view.deliveryAt ? `<div class="delivery-at"><span>Delivery At:</span> ${deliveryHeading || "-"}</div>` : ""}
 <dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>
 <div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${COLUMNS.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
 <div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p>${view.qrSvg ? `<figure class="qr">${view.qrSvg}<figcaption>Scan for electronic copy</figcaption></figure>` : ""}</div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>

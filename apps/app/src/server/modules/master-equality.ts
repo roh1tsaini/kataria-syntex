@@ -4,9 +4,8 @@ import type { MasterInput } from "@kataria-syntex/shared/masters";
 /**
  * The stored form of a master payload, shared by the server save path, the
  * demo API and change comparison: schema trimming and casing, the implied
- * "job worker" tag when job-worker settings exist, transporter details only
- * while the party is a transporter, no party as its own broker, and a tube
- * material only on tubes.
+ * "job worker" tag when job-worker settings exist, and a tube material only
+ * on tubes.
  */
 export function normalizedMasterInput(value: MasterInput): MasterInput {
   const parsed = masterInputSchema.parse(value);
@@ -15,14 +14,7 @@ export function normalizedMasterInput(value: MasterInput): MasterInput {
       const tags = parsed.jobWorker
         ? [...new Set([...parsed.tags, "job worker"])]
         : parsed.tags;
-      const transporter = tags.includes("transporter");
-      return {
-        ...parsed,
-        tags,
-        bookingStation: transporter ? parsed.bookingStation : "",
-        godownAddress: transporter ? parsed.godownAddress : "",
-        distanceKm: transporter ? parsed.distanceKm : null,
-      };
+      return { ...parsed, tags };
     }
     case "tare_item":
       return parsed.type === "tube" ? parsed : { ...parsed, material: null };

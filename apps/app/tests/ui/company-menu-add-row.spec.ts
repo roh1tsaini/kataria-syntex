@@ -127,7 +127,6 @@ for (const colorScheme of ["light", "dark"] as const) {
         "Website",
         "GST number",
         "PAN number",
-        "Challan terms",
       ]) {
         await expect(form.getByLabel(label, { exact: true })).toBeVisible();
       }

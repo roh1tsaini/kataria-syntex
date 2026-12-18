@@ -138,7 +138,7 @@
   align-self: flex-start;
 }
 
-/* A role-driven group (transporter or job worker details) reads as a titled
+/* A role-driven group (job worker details) reads as a titled
    part of the form, never as a box inside it. */
 .master-role-section {
   display: flex;

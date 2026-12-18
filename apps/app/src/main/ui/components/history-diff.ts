@@ -197,23 +197,6 @@ export function challanFields(data: ChallanRecord): DiffField[] {
       data.deliveryLocationId ?? "",
     ),
     diffField(
-      "consignee",
-      "Consignee / deliver at",
-      [data.consigneeName, data.consigneeAddress].filter(Boolean).join(" · "),
-      `${data.consigneePartyId ?? ""}:${data.consigneeName}:${data.consigneeAddress}`,
-    ),
-    diffField(
-      "through",
-      "Through",
-      data.through,
-      `${data.throughPartyId ?? ""}:${data.through}`,
-    ),
-    diffField("ppRrMrNo", "P/P / R.R / M.R. No.", data.ppRrMrNo),
-    diffField("lrNo", "L.R. No.", data.lrNo),
-    diffField("vehicle", "Vehicle no", data.vehicleNo),
-    diffField("driver", "Driver", data.driver),
-    diffField("eway", "E-way bill no", data.ewayBillNo),
-    diffField(
       "broker",
       "Broker",
       data.broker,
@@ -279,7 +262,6 @@ export function masterFields(
     add("website", "Website", data.website);
     add("gstin", "GST number", data.gstin);
     add("pan", "PAN number", data.pan);
-    add("terms", "Challan terms", data.terms);
   }
   if (data.kind === "party") {
     add("address", "Address", data.address);
@@ -303,9 +285,6 @@ export function masterFields(
         : null,
       data.defaultBrokerId ?? "",
     );
-    add("bookingStation", "Booking station", data.bookingStation);
-    add("godownAddress", "Godown address", data.godownAddress);
-    add("distanceKm", "Distance (km)", data.distanceKm);
     for (const location of data.locations) {
       const prefix = `location:${location.id}`;
       const label = `Location: ${location.name}`;
@@ -539,7 +518,6 @@ export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
       data.dueDate ? fmtDay(data.dueDate) : null,
       data.dueDate ?? "",
     ),
-    diffField("vehicle", "Vehicle no", data.vehicleNo),
     diffField("remarks", "Remarks", data.remarks),
     diffField("closed", "Closed by hand", data.closedManually),
     diffField("reason", "Change reason", data.reason),

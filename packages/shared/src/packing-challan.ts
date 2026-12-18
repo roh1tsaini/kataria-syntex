@@ -22,6 +22,7 @@ import {
   challanRowWeights,
   packingBoxWeights,
 } from "./packing-challan-core";
+import type { ChallanType } from "./packing-challan-core";
 
 export const operationIdSchema = string().trim().min(1).max(36).toLowerCase();
 const id = operationIdSchema;
@@ -118,16 +119,6 @@ const challan = object({
   orderNo: text(32).default(""),
   deliveryLocationId: id.nullable(),
   deliveryLocationLabel: text(1000),
-  consigneePartyId: id.nullable().default(null),
-  consigneeName: text(120).default(""),
-  consigneeAddress: text(1000).default(""),
-  throughPartyId: id.nullable().default(null),
-  through: text(120).default(""),
-  ppRrMrNo: text(60).default(""),
-  lrNo: text(60).default(""),
-  vehicleNo: text(32),
-  driver: text(120),
-  ewayBillNo: text(40),
   brokerId: id.nullable().default(null),
   broker: text(120).default(""),
   buyersOrderNo: text(60).default(""),
@@ -149,7 +140,14 @@ export const challanFieldsSchema = challan.refine((value) => {
       )
     )
       return false;
-  } else if (value.seriesCode !== CHALLAN_SERIES[value.challanType]) {
+  } else if (
+    value.seriesCode !== CHALLAN_SERIES[value.challanType] &&
+    (value.seriesCode === "BOX" ||
+      Object.values(CHALLAN_SERIES).some((code) => code === value.seriesCode) ||
+      Object.values(JOB_WORK_SERIES).some((code) => code === value.seriesCode))
+  ) {
+    // A delivery or return challan takes its own built-in code or a custom
+    // series code, never a reserved code another sequence owns.
     return false;
   }
   return (
@@ -225,7 +223,6 @@ const jobWorkSend = object({
   jobWorkerName: text(120).min(1),
   orderId: id.nullable().default(null),
   orderNo: text(32).default(""),
-  vehicleNo: text(32).default(""),
   remarks: text(1000).default(""),
   closedManually: boolean().default(false),
   rows: array(item).min(1).max(100),
@@ -406,11 +403,43 @@ export const jobWorkReceiveRecordSchema = jobWorkReceive.extend({
   remainingToPackKg: zNumber().optional(),
 });
 
+const optionalText = (max: number) => string().trim().max(max).default("");
+
+const BUILT_IN_SERIES_TYPES: ReadonlyMap<string, ChallanType> = new Map([
+  [CHALLAN_SERIES.delivery, "delivery"],
+  [CHALLAN_SERIES.return, "return"],
+  [CHALLAN_SERIES.custom, "custom"],
+  [JOB_WORK_SERIES.send, "custom"],
+  [JOB_WORK_SERIES.receive, "custom"],
+]);
+
 export const challanSeriesSettingInputSchema = object({
   // JW1 and JWR are job-work series and keep their own settings; BOX is the
   // permanent carton sequence and can never be reconfigured.
   series: challanSeriesSchema.refine((value) => value !== "BOX"),
   resetOnFinancialYear: boolean(),
+  label: optionalText(80),
+  challanType: zEnum(["delivery", "return", "custom"]).optional(),
+  terms: optionalText(4000),
+}).superRefine((value, ctx) => {
+  const builtIn = BUILT_IN_SERIES_TYPES.get(value.series);
+  if (builtIn === undefined) return;
+  // A built-in series keeps its own type and label; only its terms and
+  // yearly-reset flag are editable.
+  if (value.challanType !== undefined && value.challanType !== builtIn) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["challanType"],
+      message: "A built-in series keeps its own challan type.",
+    });
+  }
+  if (value.label) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["label"],
+      message: "A built-in series keeps its own label.",
+    });
+  }
 });
 
 export const challanSeriesSettingsSaveSchema = object({

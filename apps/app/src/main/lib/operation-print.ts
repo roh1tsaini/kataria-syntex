@@ -5,6 +5,7 @@
  */
 import { printDocument } from "@kataria-syntex/app-core/adapter";
 import {
+  listChallanSeriesSettings,
   listOperationRegister,
   type OperationCursor,
 } from "@kataria-syntex/app-core/operation-registers";
@@ -56,17 +57,53 @@ async function firm(companyId: string) {
   );
 }
 
+/**
+ * The printed terms for one series: the series' own terms when set, blank
+ * otherwise so the company terms (then the two standard Surat lines) apply.
+ * Returns blank when series settings have not loaded, so printing never
+ * blocks on a settings request.
+ */
+export async function seriesTerms(
+  companyId: string,
+  seriesCode: string,
+  date: string,
+): Promise<string> {
+  const account = registerAccountKey(useAuth.getState().user);
+  if (!account) return "";
+  try {
+    const result = await appQueryClient.fetchQuery({
+      queryKey: [
+        "operations",
+        account,
+        companyId,
+        "challan",
+        "series-settings",
+        date,
+      ],
+      queryFn: ({ signal }) =>
+        listChallanSeriesSettings(companyId, date, signal),
+      staleTime: 30_000,
+    });
+    return (
+      result.settings.find((row) => row.series === seriesCode)?.terms ?? ""
+    );
+  } catch {
+    return "";
+  }
+}
+
 export async function printChallanRecord(
   record: ChallanRecord,
   options: { triplicate?: boolean; includeQr?: boolean } = {},
 ): Promise<{ withQr: boolean }> {
-  const [companies, parties, colors, qrSvg] = await Promise.all([
+  const [companies, parties, colors, qrSvg, terms] = await Promise.all([
     masters("company"),
     masters("party"),
     masters("color"),
     options.includeQr === false
       ? Promise.resolve(null)
       : operationChallanQrSvg(record.id),
+    seriesTerms(record.companyId, record.seriesCode, record.date),
   ]);
   const partyById = new Map(parties.map((row) => [row.id, row]));
   const view = deliveryChallanView(
@@ -75,14 +112,11 @@ export async function printChallanRecord(
       company: companies.find((row) => row.id === record.companyId),
       companyName: companyName(record.companyId),
       party: partyById.get(record.partyId),
-      consignee: record.consigneePartyId
-        ? partyById.get(record.consigneePartyId)
-        : undefined,
-      through: record.throughPartyId
-        ? partyById.get(record.throughPartyId)
-        : undefined,
       broker: record.brokerId ? partyById.get(record.brokerId) : undefined,
       colors: colorMap(colors),
+      // A series with its own terms prints them; blank falls back to the
+      // company terms (server-side shared documents) then the standard lines.
+      seriesTerms: terms || null,
     },
     { triplicate: options.triplicate, qrSvg },
   );

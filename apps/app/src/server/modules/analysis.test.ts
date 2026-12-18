@@ -220,9 +220,6 @@ function challanRow() {
     partyName: "Customer",
     deliveryLocationId: null,
     deliveryLocationLabel: "",
-    vehicleNo: "",
-    driver: "",
-    ewayBillNo: "",
     hsnCode: "",
     remarks: "",
     rows: [

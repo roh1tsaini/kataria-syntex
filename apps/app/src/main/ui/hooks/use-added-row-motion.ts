@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 
-/** Repeating rows staff add inside an entry form: wide item cards and phone row summaries. */
-const ADDED_ROW = "form .job-batch, form .row-summary";
+/** Repeating rows staff add inside an entry form: wide item cards, wide entry
+ *  table rows and phone row summaries. */
+const ADDED_ROW = "form .job-batch, form .entry-row, form .row-summary";
 
 /**
  * Rows that staff remove from an open form fade and shrink out before the

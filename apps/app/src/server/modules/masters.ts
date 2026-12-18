@@ -102,8 +102,6 @@ function partyRecords(
       city: row.city ?? "",
       state: row.state ?? "",
       printNameOnDocument: row.printNameOnDocument !== 0,
-      bookingStation: row.bookingStation ?? "",
-      godownAddress: row.godownAddress ?? "",
       locations: delivery
         .filter((location) => location.partyId === row.id)
         .map((location) => ({
@@ -185,7 +183,6 @@ export async function listMasters(
           phones: parseTags(row.phones ?? "[]"),
           email: row.email ?? "",
           website: row.website ?? "",
-          terms: row.terms ?? "",
         }),
       );
     }
@@ -549,7 +546,6 @@ export async function saveMaster(
             phones: JSON.stringify(input.phones),
             email: input.email,
             website: input.website,
-            terms: input.terms,
           };
           if (id)
             await tx
@@ -576,9 +572,6 @@ export async function saveMaster(
             state: input.state,
             printNameOnDocument: Number(input.printNameOnDocument),
             defaultBrokerId: input.defaultBrokerId,
-            bookingStation: input.bookingStation,
-            godownAddress: input.godownAddress,
-            distanceKm: input.distanceKm,
             tags: JSON.stringify(
               input.jobWorker
                 ? [...new Set([...input.tags, "job worker"])]

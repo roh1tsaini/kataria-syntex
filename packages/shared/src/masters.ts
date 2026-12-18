@@ -150,7 +150,6 @@ export const companySchema = object({
       "Enter a 10-character PAN.",
     ),
   mobile,
-  terms: optionalText(4000),
 }).transform((value) => {
   const cleanPhones = value.phones.length
     ? value.phones
@@ -211,15 +210,6 @@ const partySchema = object({
   /** "NAME JAYGA / NAME NAHI JAYGA": print this party's name on challans and stickers. */
   printNameOnDocument: boolean().default(true),
   defaultBrokerId: optionalId,
-  /** Transporter details; kept only while the party has the transporter tag. */
-  bookingStation: optionalText(120),
-  godownAddress: optionalText(1000),
-  distanceKm: number()
-    .int("Enter whole kilometres.")
-    .positive("Enter a distance above zero.")
-    .max(10_000)
-    .nullable()
-    .default(null),
 });
 export const colorMasterInputSchema = object({
   kind: literal("color"),
@@ -333,8 +323,6 @@ export function masterSearchText(record: MasterRecord): string[] {
         record.shortCode,
         record.city,
         record.state,
-        record.bookingStation,
-        record.godownAddress,
         record.printNameOnDocument ? "" : "name not printed",
         ...record.tags,
         ...record.locations.flatMap((row) => [row.name, row.address]),

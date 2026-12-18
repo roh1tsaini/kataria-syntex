@@ -194,12 +194,14 @@ test("recipe dye suggestions show shades and allow typing an unlisted chemical",
     await second.getByLabel("Dose", { exact: true }).fill("12");
     await saveRowSheet(second, "Add ingredient");
   } else {
-    const ing1 = recipeForm.getByRole("region", {
+    // Wide entry-table rows carry role "row", and inputs carry the row name
+    // in their aria-label.
+    const ing1 = recipeForm.getByRole("row", {
       name: "Ingredient 1",
       exact: true,
     });
     const dye = ing1.getByRole("combobox", {
-      name: "Dye / chemical",
+      name: "Dye / chemical for ingredient 1",
       exact: true,
     });
     await dye.fill("coralite bl");
@@ -210,23 +212,23 @@ test("recipe dye suggestions show shades and allow typing an unlisted chemical",
     await dye.press("ArrowDown");
     await dye.press("Enter");
     await expect(dye).toHaveValue("Coralite Blue R-HL");
-    await ing1.getByLabel("Dose", { exact: true }).fill("5");
+    await ing1.getByLabel("Dose for ingredient 1", { exact: true }).fill("5");
 
     await recipeForm
       .getByRole("button", { name: "Add ingredient", exact: true })
       .click();
-    const ing2 = recipeForm.getByRole("region", {
+    const ing2 = recipeForm.getByRole("row", {
       name: "Ingredient 2",
       exact: true,
     });
     const chemical = ing2.getByRole("combobox", {
-      name: "Dye / chemical",
+      name: "Dye / chemical for ingredient 2",
       exact: true,
     });
     await chemical.fill("Salt");
     await expect(page.getByText("No matching dyes.")).toBeVisible();
     await expect(page.getByRole("option")).toHaveCount(0);
-    await ing2.getByLabel("Dose", { exact: true }).fill("12");
+    await ing2.getByLabel("Dose for ingredient 2", { exact: true }).fill("12");
   }
 
   await recipeForm
@@ -273,13 +275,19 @@ test("recipe dye suggestions show shades and allow typing an unlisted chemical",
   }
   await expect(
     recipeForm
-      .getByRole("region", { name: "Ingredient 1", exact: true })
-      .getByRole("combobox", { name: "Dye / chemical", exact: true }),
+      .getByRole("row", { name: "Ingredient 1", exact: true })
+      .getByRole("combobox", {
+        name: "Dye / chemical for ingredient 1",
+        exact: true,
+      }),
   ).toHaveValue("Coralite Blue R-HL");
   await expect(
     recipeForm
-      .getByRole("region", { name: "Ingredient 2", exact: true })
-      .getByRole("combobox", { name: "Dye / chemical", exact: true }),
+      .getByRole("row", { name: "Ingredient 2", exact: true })
+      .getByRole("combobox", {
+        name: "Dye / chemical for ingredient 2",
+        exact: true,
+      }),
   ).toHaveValue("Salt");
 });
 
@@ -368,9 +376,11 @@ test("company details validate, survive a failed save, update the switcher and r
   await expect(form.getByText("Enter a 15-character GSTIN.")).toBeVisible();
   await form.getByLabel("GST number", { exact: true }).fill("24ABCDE1234F1Z5");
   await form.getByLabel("PAN number", { exact: true }).fill("ABCDE1234F");
-  await form
-    .getByLabel("Challan terms", { exact: true })
-    .fill("Check material on receipt.");
+  // Challan terms moved out of the Company form into per-series terms in
+  // Challan settings; the Company form must not offer the field.
+  await expect(
+    form.getByLabel("Challan terms", { exact: true }),
+  ).not.toBeVisible();
   await page.route(
     "**/api/masters/company/*",
     async (route) => {
@@ -520,12 +530,12 @@ test("party locations keep one default and job-worker details persist", async ({
       form.getByRole("region", { name: "Location 2", exact: true }),
     ).toContainText("Ring road");
   } else {
+    // Wide entry-table checkboxes carry the row number in their aria-label.
     await form
-      .getByLabel("Default delivery location", { exact: true })
-      .nth(1)
+      .getByLabel("Default delivery location 2", { exact: true })
       .check();
     await expect(
-      form.getByLabel("Default delivery location", { exact: true }).nth(0),
+      form.getByLabel("Default delivery location 1", { exact: true }),
     ).not.toBeChecked();
   }
   await fits(page);
@@ -549,11 +559,11 @@ test("party locations keep one default and job-worker details persist", async ({
     return;
   }
   await expect(
-    edit.getByLabel("Default delivery location", { exact: true }).nth(1),
+    edit.getByLabel("Default delivery location 2", { exact: true }),
   ).toBeChecked();
   await edit.getByRole("button", { name: "Remove location 2" }).click();
   await expect(
-    edit.getByLabel("Default delivery location", { exact: true }),
+    edit.getByLabel("Default delivery location 1", { exact: true }),
   ).toBeChecked();
 });
 
@@ -611,9 +621,14 @@ test("color recipes retain revisions and party shades can share a name", async (
     await saveRowSheet(ing, "Add ingredient");
   } else {
     await recipeForm
-      .getByRole("combobox", { name: "Dye / chemical", exact: true })
+      .getByRole("combobox", {
+        name: "Dye / chemical for ingredient 1",
+        exact: true,
+      })
       .fill("Red dye");
-    await recipeForm.getByLabel("Dose", { exact: true }).fill("15");
+    await recipeForm
+      .getByLabel("Dose for ingredient 1", { exact: true })
+      .fill("15");
   }
   await recipeForm
     .getByRole("button", { name: "Save recipe", exact: true })
@@ -652,7 +667,9 @@ test("color recipes retain revisions and party shades can share a name", async (
     await saved.getByLabel("Dose", { exact: true }).fill("20");
     await saveRowSheet(saved, "Save changes");
   } else {
-    await recipeForm.getByLabel("Dose", { exact: true }).fill("20");
+    await recipeForm
+      .getByLabel("Dose for ingredient 1", { exact: true })
+      .fill("20");
   }
   await recipeForm
     .getByRole("button", { name: "Save recipe", exact: true })
@@ -1239,17 +1256,6 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   ).toContainText("Lightest (LL)");
 
   await page.goto("/masters?list=party");
-  await page
-    .getByRole("button", { name: "Edit Shivam Roadlines", exact: true })
-    .click();
-  const transporter = page.locator('[data-work-page="master-form"]');
-  await expect(
-    transporter.getByLabel("Booking station", { exact: true }),
-  ).toHaveValue("Surat");
-  await expect(
-    transporter.getByRole("spinbutton", { name: "Distance (km)" }),
-  ).toHaveValue("310");
-  await page.goBack();
 
   // The built-in In-house worker keeps its name and job-worker role fixed.
   // Wide narrows the list to it first; phone taps the card it already shows.

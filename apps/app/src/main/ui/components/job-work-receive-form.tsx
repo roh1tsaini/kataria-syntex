@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -81,6 +82,7 @@ import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { cn } from "@/ui/lib/cn";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { convertWeightText } from "@/ui/lib/form-weight-unit";
 import type { WeightUnit } from "@/ui/lib/weight-scan";
@@ -301,9 +303,16 @@ function ReceiveRowInputs({
   const grossId = useId();
   const lessId = useId();
   const netId = useId();
+  const netErrorId = useId();
   const rejectId = useId();
   const weights = receiveRowMetrics(row, tubeGrams, boxGrams);
   const netProblem = Boolean(errors.net);
+  // A net below zero is fixed in the weight staff can edit: the gross when
+  // the tare is automatic, the hand-entered tare otherwise.
+  const grossInvalid = Boolean(errors.gross) || (netProblem && !row.manualLess);
+  const lessInvalid = Boolean(errors.less) || (netProblem && row.manualLess);
+  const describe = (...ids: (string | false)[]) =>
+    ids.filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="grid gap-(--space-grid)">
@@ -366,7 +375,7 @@ function ReceiveRowInputs({
       </div>
 
       <div className="draft-field-grid-3">
-        <Field data-invalid={Boolean(errors.gross) || undefined}>
+        <Field data-invalid={grossInvalid || undefined}>
           <FieldLabel htmlFor={grossId} required>
             Gross weight
           </FieldLabel>
@@ -379,15 +388,18 @@ function ReceiveRowInputs({
             data-readonly={locked ? "" : undefined}
             required
             value={row.gross}
-            aria-invalid={Boolean(errors.gross) || undefined}
-            aria-describedby={errors.gross ? `${grossId}-error` : undefined}
+            aria-invalid={grossInvalid || undefined}
+            aria-describedby={describe(
+              Boolean(errors.gross) && `${grossId}-error`,
+              netProblem && !row.manualLess && netErrorId,
+            )}
             onChange={(gross) => onChange({ gross })}
           />
           {errors.gross && (
             <FieldError id={`${grossId}-error`}>{errors.gross}</FieldError>
           )}
         </Field>
-        <Field data-invalid={Boolean(errors.less) || netProblem || undefined}>
+        <Field data-invalid={lessInvalid || undefined}>
           <FieldLabel htmlFor={row.manualLess ? lessId : undefined}>
             Tare weight
           </FieldLabel>
@@ -399,7 +411,11 @@ function ReceiveRowInputs({
               readOnly={locked}
               data-readonly={locked ? "" : undefined}
               value={row.less}
-              aria-invalid={Boolean(errors.less) || undefined}
+              aria-invalid={lessInvalid || undefined}
+              aria-describedby={describe(
+                Boolean(errors.less) && `${lessId}-error`,
+                netProblem && row.manualLess && netErrorId,
+              )}
               onChange={(less) => onChange({ less })}
             />
           ) : (
@@ -413,12 +429,24 @@ function ReceiveRowInputs({
               checked={row.manualLess}
               disabled={locked}
               onChange={(event) =>
-                onChange({ manualLess: event.target.checked })
+                onChange({
+                  manualLess: event.target.checked,
+                  less:
+                    event.target.checked && !row.less.trim()
+                      ? String(
+                          row.unit === "g"
+                            ? Math.round(weights.lessKg * 1000)
+                            : weights.lessKg,
+                        )
+                      : row.less,
+                })
               }
             />
             Enter tare manually
           </label>
-          {errors.less && <FieldError>{errors.less}</FieldError>}
+          {errors.less && (
+            <FieldError id={`${lessId}-error`}>{errors.less}</FieldError>
+          )}
         </Field>
         <Field data-invalid={netProblem || undefined}>
           <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
@@ -431,7 +459,7 @@ function ReceiveRowInputs({
             <span>{fmtKg(weights.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
-          {errors.net && <FieldError>{errors.net}</FieldError>}
+          {errors.net && <FieldError id={netErrorId}>{errors.net}</FieldError>}
         </Field>
       </div>
 
@@ -497,7 +525,13 @@ function ReceiveRowInputs({
   );
 }
 
-const ReceiveRowCard = memo(function ReceiveRowCard({
+/**
+ * One row of the wide entry table: every control sits in its own cell under
+ * the column header, so the Rows section reads as a single compact table
+ * instead of stacked cards. Phone keeps the RowSummaryCard + RowSheetDialog
+ * flow, which still renders ReceiveRowInputs.
+ */
+const ReceiveEntryRow = memo(function ReceiveEntryRow({
   row,
   index,
   canRemove,
@@ -527,55 +561,296 @@ const ReceiveRowCard = memo(function ReceiveRowCard({
   onPatch: (key: string, change: Partial<ReceiveRowDraft>) => void;
   onRemove: (key: string) => void;
 }) {
-  const title = row.boxNo.trim() || row.lotNo.trim() || `Row ${index + 1}`;
+  const boxId = useId();
+  const lotId = useId();
+  const bagsId = useId();
+  const conesId = useId();
+  const grossId = useId();
+  const lessId = useId();
+  const netId = useId();
+  const netErrorId = useId();
+  const rejectId = useId();
+  const weights = receiveRowMetrics(row, tubeGrams, boxGrams);
+  const netProblem = Boolean(errors.net);
+  const netInvalid = weights.netKg < 0 || netProblem;
+  // A net below zero is fixed in the weight staff can edit: the gross when
+  // the tare is automatic, the hand-entered tare otherwise.
+  const grossInvalid = Boolean(errors.gross) || (netProblem && !row.manualLess);
+  const lessInvalid = Boolean(errors.less) || (netProblem && row.manualLess);
+  const describe = (...ids: (string | false)[]) =>
+    ids.filter(Boolean).join(" ") || undefined;
+  const rowLabel = `Row ${index + 1}`;
+  const onChange = (change: Partial<ReceiveRowDraft>) =>
+    onPatch(row.key, change);
+  // Base columns plus the conditional Box # column, for the reject-note sub-row.
+  const colSpan = alreadyPacked ? 12 : 11;
   return (
-    <section className="job-batch" aria-label={`Row ${index + 1}`}>
-      <div className="draft-row-head">
-        <div className="draft-row-title">
-          <h3 className="form-section-title">Row {index + 1}</h3>
-          <span className="table-secondary">{title}</span>
-          {row.isReject && (
-            <Badge variant="warning" className="status-badge">
-              Reject
-            </Badge>
-          )}
-          {locked && (
-            <Badge variant="secondary" className="status-badge">
-              Used on a challan
-            </Badge>
-          )}
-        </div>
-        {canRemove && !locked && (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            aria-label={`Remove row ${index + 1}`}
-            onClick={async (event) => {
-              await animateRowRemoval(
-                event.currentTarget.closest<HTMLElement>(".job-batch"),
-              );
-              onRemove(row.key);
-            }}
-          >
-            <Trash aria-hidden />
-            Remove
-          </Button>
+    <Fragment>
+      <tr className="entry-row" aria-label={rowLabel}>
+        <td>
+          <div className="entry-row-index">
+            <span>{index + 1}</span>
+            {row.isReject && (
+              <Badge variant="warning" className="status-badge">
+                Reject
+              </Badge>
+            )}
+            {locked && (
+              <Badge variant="secondary" className="status-badge">
+                Used on a challan
+              </Badge>
+            )}
+          </div>
+        </td>
+        {alreadyPacked && (
+          <td>
+            <Input
+              id={boxId}
+              aria-label={`Box number, ${rowLabel}`}
+              value={row.boxNo}
+              readOnly={locked}
+              data-readonly={locked ? "" : undefined}
+              enterKeyHint="next"
+              maxLength={32}
+              placeholder="Auto when blank"
+              className="tabular-nums"
+              onChange={(event) => onChange({ boxNo: event.target.value })}
+            />
+          </td>
         )}
-      </div>
-      <ReceiveRowInputs
-        row={row}
-        unit={unit}
-        tubeGrams={tubeGrams}
-        boxGrams={boxGrams}
-        alreadyPacked={alreadyPacked}
-        locked={locked}
-        qualityOptions={qualityOptions}
-        colorOptions={colorOptions}
-        errors={errors}
-        onChange={(change) => onPatch(row.key, change)}
-      />
-    </section>
+        <td>
+          <Input
+            id={lotId}
+            aria-label={`Lot number, ${rowLabel}`}
+            value={row.lotNo}
+            enterKeyHint="next"
+            maxLength={60}
+            placeholder="e.g. KS-1048"
+            className="tabular-nums"
+            aria-invalid={Boolean(errors.lotNo) || undefined}
+            aria-describedby={errors.lotNo ? `${lotId}-error` : undefined}
+            onChange={(event) => onChange({ lotNo: event.target.value })}
+          />
+          {errors.lotNo && (
+            <FieldError id={`${lotId}-error`}>{errors.lotNo}</FieldError>
+          )}
+        </td>
+        <td>
+          <PickerField
+            label="Denier / quality"
+            accessibleLabel={`Denier / quality, ${rowLabel}`}
+            hideLabel
+            value={row.denier || null}
+            options={qualityOptions}
+            placeholder="Choose denier"
+            error={errors.denier}
+            required
+            onChange={(denier) => onChange({ denier: denier ?? "" })}
+          />
+        </td>
+        <td>
+          <PickerField
+            label="Color"
+            accessibleLabel={`Color, ${rowLabel}`}
+            hideLabel
+            value={row.colorId}
+            options={colorOptions}
+            placeholder="Undyed / Raw"
+            optional
+            clearLabel="Undyed / Raw"
+            onChange={(colorId) =>
+              onChange({
+                colorId,
+                colorLabel: colorId
+                  ? (colorOptions.find((option) => option.id === colorId)
+                      ?.name ?? "")
+                  : "",
+              })
+            }
+          />
+        </td>
+        <td className="entry-cell-num">
+          <WeightInput
+            id={grossId}
+            label="Gross weight"
+            aria-label={`Gross weight, ${rowLabel}`}
+            unit={unit}
+            showUnit
+            readOnly={locked}
+            data-readonly={locked ? "" : undefined}
+            required
+            value={row.gross}
+            aria-invalid={grossInvalid || undefined}
+            aria-describedby={describe(
+              Boolean(errors.gross) && `${grossId}-error`,
+              netProblem && !row.manualLess && netErrorId,
+            )}
+            onChange={(gross) => onChange({ gross })}
+          />
+          {errors.gross && (
+            <FieldError id={`${grossId}-error`}>{errors.gross}</FieldError>
+          )}
+        </td>
+        <td className="entry-cell-num">
+          <div className="grid gap-(--space-1)">
+            {row.manualLess ? (
+              <UnitSuffixInput
+                id={lessId}
+                aria-label={`Tare weight, ${rowLabel}`}
+                suffix={unit}
+                inputMode="decimal"
+                readOnly={locked}
+                data-readonly={locked ? "" : undefined}
+                value={row.less}
+                aria-invalid={lessInvalid || undefined}
+                aria-describedby={describe(
+                  Boolean(errors.less) && `${lessId}-error`,
+                  netProblem && row.manualLess && netErrorId,
+                )}
+                onChange={(less) => onChange({ less })}
+              />
+            ) : (
+              <output className="entry-cell-derived gap-(--space-1)">
+                <span>{fmtKg(weights.lessKg)}</span>
+                <span className="draft-derived-unit">kg</span>
+              </output>
+            )}
+            {errors.less && (
+              <FieldError id={`${lessId}-error`}>{errors.less}</FieldError>
+            )}
+            <label className="flex cursor-pointer items-center gap-(--space-inline) text-(length:--text-meta) text-muted-foreground">
+              <Checkbox
+                checked={row.manualLess}
+                disabled={locked}
+                aria-label="Enter tare manually"
+                onChange={(event) =>
+                  onChange({
+                    manualLess: event.target.checked,
+                    less:
+                      event.target.checked && !row.less.trim()
+                        ? String(
+                            row.unit === "g"
+                              ? Math.round(weights.lessKg * 1000)
+                              : weights.lessKg,
+                          )
+                        : row.less,
+                  })
+                }
+              />
+              Manual
+            </label>
+          </div>
+        </td>
+        <td>
+          <output
+            id={netId}
+            className={cn(
+              "entry-cell-derived gap-(--space-1)",
+              netInvalid && "text-destructive",
+            )}
+            data-invalid={netInvalid ? "" : undefined}
+            aria-live="polite"
+          >
+            <span>{fmtKg(weights.netKg)}</span>
+            <span className="draft-derived-unit">kg</span>
+          </output>
+          {errors.net && <FieldError id={netErrorId}>{errors.net}</FieldError>}
+        </td>
+        <td className="entry-cell-num">
+          <UnitSuffixInput
+            id={bagsId}
+            aria-label={`Bags, ${rowLabel}`}
+            suffix="bags"
+            inputMode="numeric"
+            readOnly={locked}
+            data-readonly={locked ? "" : undefined}
+            value={row.bags}
+            aria-invalid={Boolean(errors.bags) || undefined}
+            aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
+            onChange={(bags) => onChange({ bags })}
+          />
+          {errors.bags && (
+            <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
+          )}
+        </td>
+        <td className="entry-cell-num">
+          <UnitSuffixInput
+            id={conesId}
+            aria-label={`Cones, ${rowLabel}`}
+            suffix="cones"
+            inputMode="numeric"
+            readOnly={locked}
+            data-readonly={locked ? "" : undefined}
+            required={alreadyPacked}
+            aria-required={alreadyPacked}
+            value={row.cones}
+            aria-invalid={Boolean(errors.cones) || undefined}
+            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+            onChange={(cones) => onChange({ cones })}
+          />
+          {errors.cones && (
+            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
+          )}
+        </td>
+        <td>
+          <div className="entry-cell-check">
+            <Checkbox
+              checked={row.isReject}
+              disabled={locked}
+              aria-label="Mark as reject"
+              onChange={(event) => onChange({ isReject: event.target.checked })}
+            />
+          </div>
+        </td>
+        <td className="entry-cell-actions">
+          {canRemove && !locked && (
+            <button
+              type="button"
+              className="entry-row-remove"
+              aria-label={`Remove row ${index + 1}`}
+              onClick={async (event) => {
+                await animateRowRemoval(
+                  event.currentTarget.closest<HTMLElement>(".entry-row"),
+                );
+                onRemove(row.key);
+              }}
+            >
+              <Trash aria-hidden />
+            </button>
+          )}
+        </td>
+      </tr>
+      {row.isReject && (
+        <tr className="entry-row-sub">
+          <td colSpan={colSpan}>
+            <Field>
+              <FieldLabel htmlFor={rejectId}>Reject note</FieldLabel>
+              <Input
+                id={rejectId}
+                value={row.rejectNote}
+                readOnly={locked}
+                data-readonly={locked ? "" : undefined}
+                enterKeyHint="next"
+                maxLength={160}
+                placeholder="Reason, such as an oil stain"
+                aria-invalid={Boolean(errors.rejectNote) || undefined}
+                aria-describedby={
+                  errors.rejectNote ? `${rejectId}-error` : undefined
+                }
+                onChange={(event) =>
+                  onChange({ rejectNote: event.target.value })
+                }
+              />
+              {errors.rejectNote && (
+                <FieldError id={`${rejectId}-error`}>
+                  {errors.rejectNote}
+                </FieldError>
+              )}
+            </Field>
+          </td>
+        </tr>
+      )}
+    </Fragment>
   );
 });
 
@@ -1257,10 +1532,33 @@ export function JobWorkReceiveForm({
 
   useEnterToNext(formRef);
 
+  const addRowButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="self-start"
+      aria-invalid={rowsError ? true : undefined}
+      aria-describedby={rowsError ? rowsErrorId : undefined}
+      onClick={() => {
+        const next = createReceiveRow(unit);
+        if (phone) {
+          setRowSheet({ key: null, draft: next, errors: {} });
+        } else {
+          setRows((current) => [...current, next]);
+          setRowsError(null);
+        }
+      }}
+    >
+      <Plus aria-hidden />
+      Add row
+    </Button>
+  );
+
   return (
     <WorkPage
       id="job-work-receive-form"
-      width="form"
+      width="wide"
       title={
         initialDraft
           ? `Edit receive ${initialDraft.receiveNo}`
@@ -1657,113 +1955,157 @@ export function JobWorkReceiveForm({
 
           {rowsError && <FieldError id={rowsErrorId}>{rowsError}</FieldError>}
 
-          {phone
-            ? rows.map((row, index) => {
-                const weights = receiveRowMetrics(row, tubeGrams, boxGrams);
-                const firstError = Object.values(
-                  rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                ).find(Boolean);
-                const blank = isBlankReceiveRow(row);
-                const rawGross = parseNumberField(row.gross);
-                const locked = isRowLocked(row);
-                const colorText = row.colorId
-                  ? (colorOptions.find((option) => option.id === row.colorId)
-                      ?.name ?? row.colorLabel)
-                  : "Undyed / Raw";
-                return (
-                  <RowSummaryCard
-                    key={row.key}
-                    title={`Row ${index + 1}`}
-                    label={`Row ${index + 1}`}
-                    status={
-                      locked || row.isReject ? (
-                        <>
-                          {row.isReject && (
-                            <Badge variant="warning" className="status-badge">
-                              Reject
-                            </Badge>
-                          )}
-                          {locked && (
-                            <Badge variant="secondary" className="status-badge">
-                              Used on a challan
-                            </Badge>
-                          )}
-                        </>
-                      ) : undefined
-                    }
-                    quantity={
-                      blank || rawGross === null || Number.isNaN(rawGross)
-                        ? null
-                        : { value: fmtKg(weights.netKg), unit: "kg net" }
-                    }
-                    facts={
-                      blank
-                        ? []
-                        : [
-                            row.boxNo && `Box ${row.boxNo}`,
-                            row.lotNo && `Lot ${row.lotNo}`,
-                            row.denier || "No denier",
-                            colorText,
-                            Number(row.cones) > 0 && `${row.cones} cones`,
-                            row.isReject &&
-                              row.rejectNote.trim() &&
-                              `Note: ${row.rejectNote.trim()}`,
-                          ]
-                    }
-                    emptyText="Lot, denier and weight not entered yet"
-                    error={firstError}
-                    editLabel={`Edit row ${index + 1}`}
-                    onEdit={() =>
-                      setRowSheet({
-                        key: row.key,
-                        draft: row,
-                        errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                      })
-                    }
-                    removeLabel={`Remove row ${index + 1}`}
-                    onRemove={locked ? undefined : () => removeRow(row.key)}
-                  />
-                );
-              })
-            : rows.map((row, index) => (
-                <ReceiveRowCard
+          {phone ? (
+            rows.map((row, index) => {
+              const weights = receiveRowMetrics(row, tubeGrams, boxGrams);
+              const firstError = Object.values(
+                rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
+              ).find(Boolean);
+              const blank = isBlankReceiveRow(row);
+              const rawGross = parseNumberField(row.gross);
+              const locked = isRowLocked(row);
+              const colorText = row.colorId
+                ? (colorOptions.find((option) => option.id === row.colorId)
+                    ?.name ?? row.colorLabel)
+                : "Undyed / Raw";
+              return (
+                <RowSummaryCard
                   key={row.key}
-                  row={row}
-                  index={index}
-                  canRemove={rows.length > 1}
-                  locked={isRowLocked(row)}
-                  unit={unit}
-                  tubeGrams={tubeGrams}
-                  boxGrams={boxGrams}
-                  alreadyPacked={alreadyPacked}
-                  qualityOptions={qualityOptions}
-                  colorOptions={colorOptions}
-                  errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
-                  onPatch={patchRow}
-                  onRemove={removeRow}
+                  title={`Row ${index + 1}`}
+                  label={`Row ${index + 1}`}
+                  status={
+                    locked || row.isReject ? (
+                      <>
+                        {row.isReject && (
+                          <Badge variant="warning" className="status-badge">
+                            Reject
+                          </Badge>
+                        )}
+                        {locked && (
+                          <Badge variant="secondary" className="status-badge">
+                            Used on a challan
+                          </Badge>
+                        )}
+                      </>
+                    ) : undefined
+                  }
+                  quantity={
+                    blank || rawGross === null || Number.isNaN(rawGross)
+                      ? null
+                      : { value: fmtKg(weights.netKg), unit: "kg net" }
+                  }
+                  facts={
+                    blank
+                      ? []
+                      : [
+                          row.boxNo && `Box ${row.boxNo}`,
+                          row.lotNo && `Lot ${row.lotNo}`,
+                          row.denier || "No denier",
+                          colorText,
+                          Number(row.cones) > 0 && `${row.cones} cones`,
+                          row.isReject &&
+                            row.rejectNote.trim() &&
+                            `Note: ${row.rejectNote.trim()}`,
+                        ]
+                  }
+                  emptyText="Lot, denier and weight not entered yet"
+                  error={firstError}
+                  editLabel={`Edit row ${index + 1}`}
+                  onEdit={() =>
+                    setRowSheet({
+                      key: row.key,
+                      draft: row,
+                      errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
+                    })
+                  }
+                  removeLabel={`Remove row ${index + 1}`}
+                  onRemove={locked ? undefined : () => removeRow(row.key)}
                 />
-              ))}
+              );
+            })
+          ) : (
+            <div className="entry-table-wrap">
+              <table className="entry-table" aria-label="Rows">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    {alreadyPacked && (
+                      <th scope="col" className="entry-col-code">
+                        Box #
+                      </th>
+                    )}
+                    <th scope="col" className="entry-col-code">
+                      Lot #
+                    </th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-col-picker"
+                    >
+                      Denier / quality
+                    </th>
+                    <th scope="col" className="entry-col-picker">
+                      Color
+                    </th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-th-num entry-col-num"
+                    >
+                      Gross weight
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-num">
+                      Tare weight
+                    </th>
+                    <th scope="col" className="entry-th-num">
+                      Net weight
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-count">
+                      Bags
+                    </th>
+                    <th
+                      scope="col"
+                      className={
+                        alreadyPacked
+                          ? "entry-th-num entry-th-required entry-col-count"
+                          : "entry-th-num entry-col-count"
+                      }
+                    >
+                      Cones
+                    </th>
+                    <th scope="col">Reject</th>
+                    <th scope="col" className="entry-th-actions">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, index) => (
+                    <ReceiveEntryRow
+                      key={row.key}
+                      row={row}
+                      index={index}
+                      canRemove={rows.length > 1}
+                      locked={isRowLocked(row)}
+                      unit={unit}
+                      tubeGrams={tubeGrams}
+                      boxGrams={boxGrams}
+                      alreadyPacked={alreadyPacked}
+                      qualityOptions={qualityOptions}
+                      colorOptions={colorOptions}
+                      errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
+                      onPatch={patchRow}
+                      onRemove={removeRow}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            aria-invalid={rowsError ? true : undefined}
-            aria-describedby={rowsError ? rowsErrorId : undefined}
-            onClick={() => {
-              const next = createReceiveRow(unit);
-              if (phone) {
-                setRowSheet({ key: null, draft: next, errors: {} });
-              } else {
-                setRows((current) => [...current, next]);
-                setRowsError(null);
-              }
-            }}
-          >
-            <Plus aria-hidden />
-            Add row
-          </Button>
+          {phone ? (
+            addRowButton
+          ) : (
+            <div className="entry-table-toolbar">{addRowButton}</div>
+          )}
         </div>
 
         <div className="job-section">

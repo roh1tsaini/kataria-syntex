@@ -174,14 +174,6 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.consigneeName'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.consigneeAddress'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.through'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.ppRrMrNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.lrNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.vehicleNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.driver'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.ewayBillNo'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.broker'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.buyersOrderNo'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.invoiceNo'))`,
@@ -201,7 +193,6 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.vehicleNo'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
       sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
       sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
@@ -908,23 +899,58 @@ export async function listChallanSeriesSettings(
   const resets = new Map(
     settingRows.map((row) => [row.series, Boolean(row.resetOnFinancialYear)]),
   );
-  const meta = new Map<string, { challanType: ChallanType; label: string }>([
+  const stored = new Map(
+    settingRows.map((row) => [
+      row.series,
+      {
+        label: row.label ?? "",
+        challanType: row.challanType ?? "",
+        terms: row.terms ?? "",
+      },
+    ]),
+  );
+  const BUILT_IN_TYPES: ReadonlyMap<string, ChallanType> = new Map([
+    [CHALLAN_SERIES.delivery, "delivery"],
+    [CHALLAN_SERIES.return, "return"],
+    [CHALLAN_SERIES.custom, "custom"],
+    [JOB_WORK_SERIES.send, "custom"],
+    [JOB_WORK_SERIES.receive, "custom"],
+  ]);
+  const meta = new Map<
+    string,
+    { challanType: ChallanType | null; label: string; isCustom: boolean }
+  >([
     [
       CHALLAN_SERIES.delivery,
-      { challanType: "delivery", label: CHALLAN_SERIES_LABELS.delivery },
+      {
+        challanType: "delivery",
+        label: CHALLAN_SERIES_LABELS.delivery,
+        isCustom: false,
+      },
     ],
     [
       CHALLAN_SERIES.return,
-      { challanType: "return", label: CHALLAN_SERIES_LABELS.return },
+      {
+        challanType: "return",
+        label: CHALLAN_SERIES_LABELS.return,
+        isCustom: false,
+      },
     ],
     [
       CHALLAN_SERIES.custom,
-      { challanType: "custom", label: CHALLAN_SERIES_LABELS.custom },
+      {
+        challanType: "custom",
+        label: CHALLAN_SERIES_LABELS.custom,
+        isCustom: false,
+      },
     ],
-    [JOB_WORK_SERIES.send, { challanType: "custom", label: "Job work send" }],
+    [
+      JOB_WORK_SERIES.send,
+      { challanType: "custom", label: "Job work send", isCustom: false },
+    ],
     [
       JOB_WORK_SERIES.receive,
-      { challanType: "custom", label: "Job work receive" },
+      { challanType: "custom", label: "Job work receive", isCustom: false },
     ],
   ]);
 
@@ -942,6 +968,7 @@ export async function listChallanSeriesSettings(
             ? row.challanType
             : "custom",
         label: row.customHeading || row.seriesCode,
+        isCustom: true,
       });
     }
   }
@@ -950,7 +977,17 @@ export async function listChallanSeriesSettings(
       !meta.has(row.series) &&
       challanSeriesSchema.safeParse(row.series).success
     ) {
-      meta.set(row.series, { challanType: "custom", label: row.series });
+      const savedType = stored.get(row.series)?.challanType;
+      meta.set(row.series, {
+        challanType:
+          savedType === "delivery" ||
+          savedType === "return" ||
+          savedType === "custom"
+            ? savedType
+            : null,
+        label: stored.get(row.series)?.label || row.series,
+        isCustom: true,
+      });
     }
   }
   for (const row of sequenceRows) {
@@ -959,7 +996,28 @@ export async function listChallanSeriesSettings(
       !meta.has(row.series) &&
       challanSeriesSchema.safeParse(row.series).success
     ) {
-      meta.set(row.series, { challanType: "custom", label: row.series });
+      meta.set(row.series, {
+        challanType: null,
+        label: row.series,
+        isCustom: true,
+      });
+    }
+  }
+
+  // Stored label and challanType refine custom series; built-ins keep their
+  // own type and label whatever the stored row says.
+  for (const [series, info] of meta) {
+    const saved = stored.get(series);
+    if (!saved) continue;
+    if (info.isCustom) {
+      if (saved.label) info.label = saved.label;
+      if (
+        saved.challanType === "delivery" ||
+        saved.challanType === "return" ||
+        saved.challanType === "custom"
+      ) {
+        info.challanType = saved.challanType;
+      }
     }
   }
 
@@ -1039,8 +1097,12 @@ export async function listChallanSeriesSettings(
     const next = nextBySeries.get(series) ?? (maxIssued.get(series) ?? 0) + 1;
     results.push({
       series,
-      challanType: info.challanType,
+      challanType: info.isCustom
+        ? info.challanType
+        : (BUILT_IN_TYPES.get(series) ?? null),
       label: info.label,
+      terms: stored.get(series)?.terms ?? "",
+      isCustom: info.isCustom,
       resetOnFinancialYear,
       financialYear,
       nextNumber: `${series}-${next}`,
@@ -1065,18 +1127,52 @@ export function saveChallanSeriesSettings(
             companyId: input.companyId,
             series: item.series,
             resetOnFinancialYear: item.resetOnFinancialYear ? 1 : 0,
+            label: item.label || null,
+            challanType: item.challanType ?? null,
+            terms: item.terms || null,
             updatedAt: now,
           })),
         )
         .onDuplicateKeyUpdate({
           set: {
             resetOnFinancialYear: sql`values(${sql.identifier(operationSeriesSettings.resetOnFinancialYear.name)})`,
+            label: sql`values(${sql.identifier(operationSeriesSettings.label.name)})`,
+            challanType: sql`values(${sql.identifier(operationSeriesSettings.challanType.name)})`,
+            terms: sql`values(${sql.identifier(operationSeriesSettings.terms.name)})`,
             updatedAt: now,
           },
         });
+      await appendVersion(tx, {
+        entity: "challan_series_settings",
+        recordId: input.companyId,
+        kind: "edit",
+        before: null,
+        data: input.settings,
+        userId: auth.userId,
+      });
     }
     return listChallanSeriesSettings(tx, input.companyId);
   });
+}
+
+/** The print terms stored for one series, or null when none are set. */
+export async function resolveSeriesTerms(
+  db: Db,
+  companyId: string,
+  seriesCode: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ terms: operationSeriesSettings.terms })
+    .from(operationSeriesSettings)
+    .where(
+      and(
+        eq(operationSeriesSettings.companyId, companyId),
+        eq(operationSeriesSettings.series, seriesCode),
+      ),
+    )
+    .limit(1);
+  const terms = row?.terms?.trim() ?? "";
+  return terms || null;
 }
 
 async function allocate(
@@ -1180,12 +1276,9 @@ async function validateChallanReferences(
 
   const partyIds = [
     ...new Set(
-      [
-        fields.partyId,
-        fields.consigneePartyId,
-        fields.throughPartyId,
-        fields.brokerId,
-      ].filter((id): id is string => Boolean(id)),
+      [fields.partyId, fields.brokerId].filter((id): id is string =>
+        Boolean(id),
+      ),
     ),
   ].sort();
   const partyRows = await tx
@@ -1223,34 +1316,6 @@ async function validateChallanReferences(
   }
 
   const partyUses: Array<readonly [string, string]> = [];
-  let consigneeName = fields.consigneeName;
-  let consigneeAddress = fields.consigneeAddress;
-  if (fields.consigneePartyId) {
-    const consignee = partyById.get(fields.consigneePartyId);
-    if (!consignee) throw new RegisterError("invalid_request", 400);
-    consigneeName = consignee.name;
-    if (!consigneeAddress.trim()) {
-      const [defaultLocation] = await tx
-        .select({ address: locations.address })
-        .from(locations)
-        .where(eq(locations.partyId, fields.consigneePartyId))
-        .orderBy(desc(locations.isDefault))
-        .limit(1)
-        .for("update");
-      consigneeAddress = defaultLocation?.address || consignee.address || "";
-    }
-    if (tagUse && fields.challanType === "delivery")
-      partyUses.push([fields.consigneePartyId, "customer"]);
-  }
-
-  let through = fields.through;
-  if (fields.throughPartyId) {
-    const transporter = partyById.get(fields.throughPartyId);
-    if (!transporter) throw new RegisterError("invalid_request", 400);
-    through = transporter.name;
-    if (tagUse) partyUses.push([fields.throughPartyId, "transporter"]);
-  }
-
   let broker = fields.broker;
   if (fields.brokerId) {
     const brokerRow = partyById.get(fields.brokerId);
@@ -1265,9 +1330,6 @@ async function validateChallanReferences(
   return {
     partyName: party.name,
     deliveryLocationLabel,
-    consigneeName,
-    consigneeAddress,
-    through,
     broker,
   };
 }

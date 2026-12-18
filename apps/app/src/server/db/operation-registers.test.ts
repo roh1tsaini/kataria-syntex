@@ -248,9 +248,6 @@ describe("TiDB operation register transactions", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      vehicleNo: "",
-      driver: "",
-      ewayBillNo: "",
       hsnCode: "",
       remarks: "",
       reason: "",
@@ -313,9 +310,6 @@ describe("TiDB operation register transactions", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      vehicleNo: "",
-      driver: "",
-      ewayBillNo: "",
       hsnCode: "",
       remarks: "",
       reason: "",
@@ -895,9 +889,6 @@ describe("TiDB operation register transactions", () => {
         partyName: "Client Forged",
         deliveryLocationId: "loc-1",
         deliveryLocationLabel: "",
-        vehicleNo: "GJ-05-AB-1234",
-        driver: "Ramesh",
-        ewayBillNo: "",
         hsnCode: "5402",
         remarks: "",
         rows: [
@@ -1011,9 +1002,6 @@ describe("TiDB operation register transactions", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      vehicleNo: "GJ-05-NEW",
-      driver: "",
-      ewayBillNo: "",
       hsnCode: "",
       remarks: "",
       rows: [
@@ -1046,7 +1034,7 @@ describe("TiDB operation register transactions", () => {
     const version1 = {
       ...liveChallan,
       revision: 1,
-      vehicleNo: "GJ-05-OLD",
+      remarks: "Old gate note",
       reason: "",
     };
 
@@ -1091,7 +1079,7 @@ describe("TiDB operation register transactions", () => {
       {
         query: /^update `operation_records`/,
         inspect: (q) => {
-          expect(q).toContain("GJ-05-OLD");
+          expect(q).toContain("Old gate note");
           expect(q).toContain("Restored version 1");
         },
       },

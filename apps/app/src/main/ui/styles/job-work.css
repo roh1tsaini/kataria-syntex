@@ -502,3 +502,315 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Editable entry tables: the shared wide-only foundation for repeating item
+ * sections (Rohit: on PC, repeating item sections everywhere read as a single
+ * compact, rectangular table instead of stacked cards).
+ *
+ * Phone widths keep the stacked .job-batch cards below untouched: every rule
+ * here lives inside the wide media query, and the existing .job-batch rules
+ * above stay in force until each form migrates, or for any remaining consumer.
+ *
+ * The frame matches the .data-table registers: flat and shadow-free, one
+ * hairline border, --card fill and --radius-surface corners. Every color is a
+ * token; --table-head-surface is scoped on .entry-table exactly the way
+ * .data-table scopes it in screens.css, because it is not a global token.
+ * ------------------------------------------------------------------------- */
+
+@media (width >= 768px) {
+  /* The outer frame. Base UI select/combobox popups portal to body, so this
+   * scroll container never clips an open picker. The inner table keeps no
+   * border or radius of its own, so its hairlines stay crisp inside the frame. */
+  .entry-table-wrap {
+    min-width: 0;
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--card);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    /* A table that overflows keeps a slim, visible rail instead of no cue at
+     * all, so sideways travel stays discoverable on smaller wide windows. */
+    scrollbar-width: thin;
+  }
+
+  .entry-table {
+    /* One faint tint marks the header band apart from the rows below it. The
+     * value is opaque, so the band still paints over rows beneath it. */
+    --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    text-align: left;
+  }
+
+  /* Dark mode: --muted sits too close to --card to separate the header band,
+   * so the surface steps cleanly toward --foreground, same as the registers. */
+  .dark .entry-table {
+    --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
+  }
+
+  .entry-table thead th {
+    padding: var(--space-2) var(--space-2-5);
+    border-bottom: var(--border-w) solid var(--border);
+    background: var(--table-head-surface);
+    color: var(--secondary-foreground);
+    font-size: var(--text-dense);
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .entry-table thead th:first-child {
+    padding-inline-start: var(--space-3);
+  }
+  .entry-table thead th:last-child {
+    padding-inline-end: var(--space-3);
+  }
+  /* Numeric columns read right-aligned, directly over their figures. */
+  .entry-table thead th.entry-th-num {
+    text-align: right;
+  }
+  /* The trailing actions column shrinks to the width of its button. */
+  .entry-table thead th.entry-th-actions {
+    width: 1%;
+    text-align: right;
+  }
+  /* Readable column widths: a dense table keeps each column at least wide
+   * enough that no input or placeholder clips mid-word, and the frame
+   * scrolls sideways inside .entry-table-wrap instead of squashing columns.
+   * Pickers need the most room for their placeholder text, counts the
+   * least, and the recipe Dose column takes a fixed width so it stops
+   * stretching while Dye/chemical stays flexible. */
+  .entry-col-code {
+    min-width: 176px;
+  }
+  .entry-col-picker {
+    min-width: 184px;
+  }
+  .entry-col-num {
+    min-width: 144px;
+  }
+  .entry-col-count {
+    min-width: 128px;
+  }
+  .entry-col-dose {
+    width: 148px;
+    min-width: 132px;
+  }
+  .entry-col-note {
+    min-width: 160px;
+  }
+  /* A header centered over a centered cell control (a Default checkbox). */
+  .entry-table thead th.entry-th-center {
+    text-align: center;
+  }
+  /* A quiet asterisk marks a required column; the header text already names
+   * the field, so the mark stays decorative. */
+  .entry-table thead th.entry-th-required::after {
+    content: " *";
+    color: var(--muted-foreground);
+  }
+
+  /* Top-aligned cells: an inline FieldError under one input never pushes the
+   * neighbouring inputs down. The cell padding doubles as ring room: it keeps
+   * focus rings and forced-colors outlines clear of the scroll wrap's edge,
+   * which would otherwise clip them. */
+  .entry-table tbody tr > td {
+    vertical-align: top;
+    overflow: visible;
+    padding: var(--space-2) var(--space-2-5);
+  }
+  .entry-table tbody tr > td:first-child {
+    padding-inline-start: var(--space-3);
+  }
+  .entry-table tbody tr > td:last-child {
+    padding-inline-end: var(--space-3);
+  }
+  /* One hairline between rows, never around individual cells. */
+  .entry-table tbody tr + tr > td {
+    border-top: var(--border-w) solid var(--border);
+  }
+  /* An optional conditional sub-row (a Reject note directly beneath its main
+   * row) rides on the row above: no divider and no top padding. */
+  .entry-table tbody tr.entry-row-sub > td {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  /* A crisp tabular row number, centered on the control height. */
+  .entry-row-index {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    min-height: var(--control-h);
+    color: var(--muted-foreground);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* A badge beside the row number (a Challan packed state) never wraps
+   * mid-word or shrinks under pressure. */
+  .entry-row-index [data-slot="badge"] {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* A derived read-only output (a running total) sits flush right on the same
+   * vertical rhythm as the inputs beside it. */
+  .entry-cell-derived {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: var(--control-h);
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* A derived value that fails validation (a negative net) reads in the
+   * destructive ink, matching the inline FieldError beneath it. */
+  .entry-cell-derived[data-invalid] {
+    color: var(--destructive);
+  }
+
+  /* Column headers name each field, so a FieldLabel inside a cell stays
+   * available to screen readers without repeating the header text above
+   * every input. Forms that render FieldLabel in a cell (packing boxes) also
+   * apply Tailwind's sr-only inline; this rule is the shared safety net. A
+   * full-width sub-row (a Reject note directly beneath its main row) answers
+   * to no column header, so its label stays visible. */
+  .entry-table tr:not(.entry-row-sub) > td [data-slot="field-label"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+
+  /* A read-only plain value (a packed box's denier, color or lot) aligns to
+   * the control height exactly like an input would. */
+  .entry-cell-readonly {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-h);
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+  }
+
+  /* A centered checkbox cell. */
+  .entry-cell-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-h);
+  }
+
+  /* The trailing actions column shrinks to its button and stays top-aligned
+   * with the row's first control line, so the remove button lines up with
+   * var(--control-h) inputs even on tall multi-line address rows. */
+  .entry-table td.entry-cell-actions {
+    width: 1%;
+    white-space: nowrap;
+    vertical-align: top;
+  }
+
+  /* A compact circular remove button: quiet at rest, destructive on hover,
+   * matching the ghost icon buttons the master forms use. The top margin
+   * centers the smaller button on the first var(--control-h) control line,
+   * so it aligns cleanly beside inputs on tall multi-line rows. */
+  .entry-row-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    margin-top: calc((var(--control-h) - var(--control-h-sm)) / 2);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .entry-row-remove:hover {
+      background-color: var(--destructive-soft);
+      color: var(--destructive);
+    }
+  }
+  .entry-row-remove:active {
+    background-color: var(--destructive-hover);
+    color: var(--destructive);
+  }
+  .entry-row-remove:focus-visible {
+    outline: var(--focus-outline-w) solid var(--ring);
+    outline-offset: var(--focus-outline-offset);
+  }
+  /* The trash icon takes its size from this one shared rule, so no table
+   * needs an inline size class on its icon. */
+  .entry-row-remove svg {
+    width: var(--icon-size);
+    height: var(--icon-size);
+    flex-shrink: 0;
+  }
+
+  /* animateRowRemoval fades the row out through the Web Animations API with
+   * fill: forwards; the leaving row stays inert so a click mid-fade cannot
+   * re-trigger the removal. */
+  .entry-table tbody tr[data-removing] {
+    pointer-events: none;
+  }
+
+  /* Every editor fills its cell and can shrink below its content size, so the
+   * frame scrolls instead of the table forcing the page wider. */
+  .entry-table
+    td
+    :is(
+      .ui-input,
+      .ui-input-group,
+      .ui-select-trigger,
+      [data-slot="textarea"],
+      [data-slot="combobox-trigger"]
+    ) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* A textarea inside a table cell keeps flat row edges: no drag handle
+   * that would break the column width or the row height. */
+  .entry-table td textarea {
+    resize: none;
+  }
+
+  /* An inline FieldError stays crisp and compact directly under its input. */
+  .entry-table td [data-slot="field-error"] {
+    margin-top: var(--space-1);
+  }
+
+  /* Numeric entries and numeric cells read right-aligned on tabular figures. */
+  .entry-table td input[type="number"],
+  .entry-table td .entry-cell-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The editable numeric inputs use type="text" with inputMode, so the type
+   * selector above never matches them: a cell carrying .entry-cell-num
+   * right-aligns the input inside it on tabular figures. */
+  .entry-table td.entry-cell-num input {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The toolbar directly under the frame: + Add item, Pick packed boxes and
+   * an optional unit hint share one quiet row. */
+  .entry-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-inline) var(--space-grid);
+  }
+}

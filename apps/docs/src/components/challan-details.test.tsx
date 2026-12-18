@@ -25,12 +25,6 @@ const delivery: SharedChallan = {
     printName: true,
   },
   deliveryAt: { name: "Bharat Dyeing", address: "Plot 8, Sachin" },
-  through: "Ratan Transport",
-  ppRrMrNo: "PP-12",
-  lrNo: "LR-88",
-  vehicleNo: "GJ-05-AB-1234",
-  driver: "Ramesh",
-  ewayBillNo: "987654321000",
   broker: "Mehta Agency",
   buyersOrderNo: "PO-42",
   invoiceNo: "G-90",
@@ -71,7 +65,7 @@ describe("challan details", () => {
     ]);
   });
 
-  test("renders operation delivery challans including transport references and hidden buyer privacy", () => {
+  test("renders operation delivery challans including reference fields and hidden buyer privacy", () => {
     const html = render({
       ...delivery,
       party: {
@@ -86,9 +80,6 @@ describe("challan details", () => {
       "DC1-42",
       "FY 2026-27",
       "Bharat Dyeing",
-      "Ratan Transport",
-      "PP-12",
-      "LR-88",
       "Mehta Agency",
       "PO-42",
       "G-90",

@@ -219,16 +219,6 @@ export function JobWorkSendDetails({
               )}
             </dd>
           </div>
-          <div>
-            <dt>Vehicle</dt>
-            <dd>
-              {record.vehicleNo ? (
-                record.vehicleNo
-              ) : (
-                <MutedValue>Not recorded</MutedValue>
-              )}
-            </dd>
-          </div>
         </dl>
         {record.remarks && (
           <div className="job-remarks">

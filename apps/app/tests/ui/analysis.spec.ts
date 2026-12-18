@@ -167,7 +167,7 @@ for (const theme of THEMES) {
       await box.getByLabel("Cones", { exact: true }).fill("5");
       await saveRowSheet(box, "Add box");
     } else {
-      const card = packingForm.locator("section.job-batch").first();
+      const card = packingForm.locator("tr.entry-row").first();
       await card.getByLabel("Gross weight", { exact: true }).fill("5");
       await card.getByLabel("Cones", { exact: true }).fill("5");
     }

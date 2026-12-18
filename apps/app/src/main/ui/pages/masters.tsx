@@ -116,7 +116,7 @@ const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
 
 /** What each empty list will hold, shown to every reader of the list. */
 const EMPTY_DESCRIPTIONS: Record<MasterKind, string> = {
-  company: "Company details and challan terms appear here once added.",
+  company: "Company details appear here once added.",
   party: "Suppliers, customers and job workers appear here once added.",
   color: "Saved shades appear here once added.",
   quality: "Denier and quality names appear here once added.",
@@ -188,7 +188,6 @@ function details(
           record.tags.join(", "),
           record.city,
           record.mobile,
-          record.distanceKm ? `${record.distanceKm} km` : "",
           record.printNameOnDocument ? "" : "Name not printed",
           record.locations.length
             ? `${record.locations.length} delivery location${record.locations.length === 1 ? "" : "s"}`

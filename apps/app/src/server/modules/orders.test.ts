@@ -1352,9 +1352,6 @@ test("order detail carries live progress and every linked document", async () =>
     customHeading: "",
     deliveryLocationId: null,
     deliveryLocationLabel: "",
-    vehicleNo: "",
-    driver: "",
-    ewayBillNo: "",
     hsnCode: "",
     remarks: "",
     rows: [

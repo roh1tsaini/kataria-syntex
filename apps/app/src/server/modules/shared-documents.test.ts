@@ -193,18 +193,8 @@ describe("challan share links", () => {
       financialYear: "FY 2026-27",
       partyId: "party-1",
       partyName: "Hidden Buyer",
-      deliveryLocationId: null,
+      deliveryLocationId: "loc-1",
       deliveryLocationLabel: "",
-      consigneePartyId: "party-2",
-      consigneeName: "Surat Weaver",
-      consigneeAddress: "Pandesara GIDC",
-      throughPartyId: null,
-      through: "Ratan Transport",
-      ppRrMrNo: "PP-12",
-      lrNo: "LR-34",
-      vehicleNo: "GJ-05-AB-1234",
-      driver: "Ramesh",
-      ewayBillNo: "987654321000",
       brokerId: null,
       broker: "Mehta Agency",
       buyersOrderNo: "PO-88",
@@ -281,26 +271,24 @@ describe("challan share links", () => {
             godown_address: "",
             distance_km: null,
           },
-          {
-            id: "party-2",
-            name: "Surat Weaver",
-            address: "Pandesara GIDC",
-            gstin: "",
-            mobile: "",
-            tags: '["customer"]',
-            short_code: "",
-            city: "",
-            state: "",
-            print_name_on_document: 1,
-            default_broker_id: null,
-            booking_station: "",
-            godown_address: "",
-            distance_km: null,
-          },
         ],
       },
-      { query: /^select .* from `locations`/ },
+      {
+        query: /^select .* from `locations`/,
+        row: {
+          id: "loc-1",
+          party_id: "party-1",
+          name: "Surat Unit 2",
+          address: "Plot 8, Sachin",
+          is_default: 1,
+        },
+      },
       { query: /^select .* from `job_workers`/ },
+      { query: /^select .* from `operation_series_settings`/ },
+      {
+        query: /^select .* from `companies`/,
+        row: { terms: "" },
+      },
     ]);
     const shared = await readSharedChallan(readDb.db, code);
     readDb.done();
@@ -315,11 +303,9 @@ describe("challan share links", () => {
         printName: false,
       });
       expect(shared.deliveryAt).toEqual({
-        name: "Surat Weaver",
-        address: "Pandesara GIDC",
+        name: "Surat Unit 2",
+        address: "Plot 8, Sachin",
       });
-      expect(shared.through).toBe("Ratan Transport");
-      expect(shared.lrNo).toBe("LR-34");
       expect(shared.invoiceNo).toBe("G-105");
       expect("reason" in shared).toBe(false);
     }
@@ -347,9 +333,6 @@ describe("challan share links", () => {
       partyName: "Party",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      vehicleNo: "",
-      driver: "",
-      ewayBillNo: "",
       hsnCode: "",
       remarks: "",
       reason: "",

@@ -184,7 +184,6 @@ export function createDemoRecords() {
     { id: IN_HOUSE_PARTY_ID, name: IN_HOUSE_PARTY_NAME, tags: ["job worker"] },
     { id: "demo-worker", name: "Surat Dye Works", tags: ["job worker"] },
     { id: "demo-broker", name: "Navkar Yarn Agency", tags: ["broker"] },
-    { id: "demo-transport", name: "Shivam Roadlines", tags: ["transporter"] },
     { id: "demo-quiet-buyer", name: "Om Lace Works", tags: ["customer"] },
   ];
   const qualities: Quality[] = [
@@ -239,13 +238,6 @@ export function createDemoRecords() {
     },
     "demo-worker": { shortCode: "SDW", city: "Surat", state: "Gujarat" },
     "demo-broker": { shortCode: "NAVKAR", city: "Surat", state: "Gujarat" },
-    "demo-transport": {
-      city: "Surat",
-      state: "Gujarat",
-      bookingStation: "Surat",
-      godownAddress: "Plot 14, Transport Nagar, Surat",
-      distanceKm: 310,
-    },
     "demo-quiet-buyer": {
       city: "Bhiwandi",
       state: "Maharashtra",
@@ -659,7 +651,6 @@ export function createDemoRecords() {
     jobWorkerName: string;
     orderId?: string | null;
     orderNo?: string;
-    vehicleNo?: string;
     remarks?: string;
     closedManually?: boolean;
     rows: Array<ImportRow | LooseRow>;
@@ -673,7 +664,6 @@ export function createDemoRecords() {
       jobWorkerName: input.jobWorkerName,
       orderId: input.orderId ?? null,
       orderNo: input.orderNo ?? "",
-      vehicleNo: input.vehicleNo ?? "",
       remarks: input.remarks ?? "",
       closedManually: input.closedManually ?? false,
       rows: input.rows,
@@ -809,16 +799,6 @@ export function createDemoRecords() {
       orderNo: input.orderNo ?? "",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      consigneePartyId: null,
-      consigneeName: "",
-      consigneeAddress: "",
-      throughPartyId: "demo-transport",
-      through: "Shivam Roadlines",
-      ppRrMrNo: "",
-      lrNo: "",
-      vehicleNo: "GJ05AB1234",
-      driver: "",
-      ewayBillNo: "",
       brokerId: null,
       broker: "",
       buyersOrderNo: "",
@@ -930,7 +910,6 @@ export function createDemoRecords() {
     jobWorkerName: "Surat Dye Works",
     orderId: orderSeeds[0]?.id ?? null,
     orderNo: "ORD-1",
-    vehicleNo: "GJ05AB1234",
     remarks: "Dark shade dyeing, urgent.",
     rows: [
       boxRow(packingJw, "c1000000-0000-4000-8000-000000000001"),

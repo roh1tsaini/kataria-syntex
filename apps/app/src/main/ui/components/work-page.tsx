@@ -49,8 +49,9 @@ function assignRef(
  *   route.
  * - `id` becomes `data-work-page` for tests and styling hooks.
  * - Pass `width="form"` for entry forms (one left-aligned column on wide),
- *   `width="compact"` (default) for focused details and
- *   `width="standard"` for comparison-heavy pages.
+ *   `width="compact"` (default) for focused details,
+ *   `width="standard"` for comparison-heavy pages and
+ *   `width="wide"` for dense multi-column entry tables.
  * - Keep the Back action single: never also render a header close button.
  * - Wire `onBack` to pop one layer of the page's task stack; while a save
  *   is pending or uncertain, disable it with `backDisabled` and hold
@@ -70,7 +71,7 @@ export function WorkPage({
   id: string;
   title: string;
   description?: string;
-  width?: "form" | "compact" | "standard";
+  width?: "form" | "compact" | "standard" | "wide";
   onBack: () => void;
   backDisabled?: boolean;
   children: ReactNode;

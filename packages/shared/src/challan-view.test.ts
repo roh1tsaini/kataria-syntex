@@ -13,7 +13,6 @@ const record: JobWorkSendRecord = {
   jobWorkerName: "Shree Dyers",
   orderId: null,
   orderNo: "ORD-7",
-  vehicleNo: "GJ-05-1234",
   remarks: "Dye deep",
   closedManually: false,
   rows: [
@@ -56,7 +55,6 @@ describe("job work send print view", () => {
     expect(view.number).toBe("JW1-5");
     expect(view.party.name).toBe("Shree Dyers");
     expect(view.buyersOrderNo).toBe("ORD-7");
-    expect(view.vehicleNo).toBe("GJ-05-1234");
     expect(view.remarks).toBe("Dye deep");
     expect(view.copies).toEqual(["Original", "Duplicate"]);
     expect(view.rows[0]).toEqual({
