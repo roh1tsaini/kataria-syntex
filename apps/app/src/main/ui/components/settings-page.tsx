@@ -147,45 +147,34 @@ function useSectionOrder(): SectionId[] {
     : SECTION_ORDER;
 }
 
-const SECTION_META: Record<
-  SectionId,
-  { label: string; icon: LucideIcon; description: string }
-> = {
+const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
   appearance: {
     label: "Appearance",
     icon: SunMoon,
-    description: "Color mode, theme, text size and preview",
   },
   contrast: {
     label: "Contrast",
     icon: Contrast,
-    description: "App contrast, borders, colors and solid surfaces",
   },
   controls: {
     label: "Controls",
     icon: SlidersHorizontal,
-    description:
-      "Vibration feedback on taps and alerts, and keyboard shortcuts.",
   },
   updates: {
     label: "Updates",
     icon: RefreshCw,
-    description: "Installed version and available updates",
   },
   permissions: {
     label: "Permissions",
     icon: ShieldCheck,
-    description: "Camera and app update access on this phone",
   },
   devices: {
     label: "Connected devices",
     icon: MonitorSmartphone,
-    description: "Signed-in sessions and linking another device.",
   },
   security: {
     label: "Security",
     icon: KeyRound,
-    description: "Staff access, sign-in approval and account security",
   },
 };
 
@@ -1260,17 +1249,7 @@ function SettingsPage() {
                         className="settings-nav-item"
                       >
                         <Icon aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block">
-                            {SECTION_META[id].label}
-                          </span>
-                          <span
-                            data-setting-description
-                            className="block text-muted-foreground"
-                          >
-                            {SECTION_META[id].description}
-                          </span>
-                        </span>
+                        <span>{SECTION_META[id].label}</span>
                         <ChevronRight
                           className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
                           aria-hidden

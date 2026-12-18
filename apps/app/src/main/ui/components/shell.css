@@ -1555,12 +1555,6 @@
 .settings-nav-item[aria-current="page"] > svg:first-child {
   color: var(--primary);
 }
-.settings-nav-item [data-setting-description] {
-  margin-top: var(--space-unit);
-  font-size: var(--text-meta);
-  font-weight: 400;
-  line-height: 1.5;
-}
 .appearance-section {
   min-width: 0;
 }
@@ -3109,47 +3103,22 @@
     border-radius: var(--radius-surface);
     background: var(--card);
   }
+  /* Phone index rows are single-line: the leading icon, the section heading
+     and the trailing chevron center on one row, and the heading wraps as
+     text grows. */
   .settings-page-navigation .settings-nav-item {
     display: grid;
     min-height: var(--touch-min);
     grid-template-columns: var(--icon-size) minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
     align-items: center;
     column-gap: var(--surface-padding);
-    row-gap: var(--space-unit);
     padding: var(--space-2) var(--space-grid);
     border: 0;
     border-radius: var(--radius-none);
     background: transparent;
   }
-  /* Keep icon, title and chevron centered on the first row while allowing the
-     description to use the full width across the trailing edge. */
-  .settings-page-navigation .settings-nav-item > svg:first-child {
-    grid-column: 1;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .settings-page-navigation .settings-nav-item > span:first-of-type {
-    display: contents;
-  }
-  .settings-page-navigation
-    .settings-nav-item
-    > span:first-of-type
-    > span:first-child {
-    grid-column: 2;
-    grid-row: 1;
+  .settings-page-navigation .settings-nav-item > span {
     min-width: 0;
-  }
-  .settings-page-navigation .settings-nav-item [data-setting-description] {
-    grid-column: 2 / -1;
-    grid-row: 2;
-    margin-top: 0;
-  }
-  .settings-page-navigation .settings-nav-item > svg:last-child {
-    grid-column: 3;
-    grid-row: 1 / -1;
-    align-self: center;
-    margin-top: 0;
   }
   .settings-page-navigation .settings-nav-item + .settings-nav-item {
     border-top: var(--border-w) solid var(--border);

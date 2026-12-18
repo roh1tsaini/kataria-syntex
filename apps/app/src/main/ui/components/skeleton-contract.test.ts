@@ -725,15 +725,20 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
     countOf(wide, "settings-nav-list"),
     "the wide frame keeps one flat list of section rows",
   ).toBe(1);
-  // Phone keeps its real heading and every section's real description, grouped
+  // Phone keeps its real heading and every section's real label, grouped
   // under the same category headings the loaded page renders, with no
-  // right-side summary value on any row.
+  // description line and no right-side summary value on any row.
   expect(phone, "the phone frame keeps the real Settings heading").toContain(
     '<PageHeader title="Settings" />',
   );
-  expect(phone).toContain("data-setting-description");
-  expect(phone, "the phone frame describes every section").toContain(
+  expect(phone, "the phone frame paints no description line").not.toContain(
+    "data-setting-description",
+  );
+  expect(phone, "the phone frame carries no description copy").not.toContain(
     "{description}",
+  );
+  expect(phone, "the phone frame keeps every section label").toContain(
+    "{label}",
   );
   expect(
     phone,

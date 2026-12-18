@@ -355,30 +355,33 @@ test("Settings follows section history and keyboard access at each width", async
 
   // General files Appearance and Contrast, App & Device files Controls and
   // Updates, and Access & Safety files Connected devices and Security.
-  // Phone rows carry a label plus a static description, so match by name.
+  // Phone rows are single-line: icon, heading and chevron only, so each
+  // link's accessible name is exactly its heading.
   const groups = nav.locator(".settings-nav-group");
   await expect(
-    groups.nth(0).getByRole("link", { name: /^Appearance/ }),
+    groups.nth(0).getByRole("link", { name: "Appearance", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(0).getByRole("link", { name: /^Contrast/ }),
+    groups.nth(0).getByRole("link", { name: "Contrast", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: /^Controls/ }),
+    groups.nth(1).getByRole("link", { name: "Controls", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: /^Updates/ }),
+    groups.nth(1).getByRole("link", { name: "Updates", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(2).getByRole("link", { name: /^Connected devices/ }),
+    groups.nth(2).getByRole("link", { name: "Connected devices", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(2).getByRole("link", { name: /^Security/ }),
+    groups.nth(2).getByRole("link", { name: "Security", exact: true }),
   ).toBeVisible();
 
+  // No description line renders under any row heading.
+  await expect(nav.locator("[data-setting-description]")).toHaveCount(0);
+
   // No sectionValue summaries (such as the current skin, contrast, haptics
-  // or version) render on the phone index: each row carries only its label
-  // and a static description.
+  // or version) render on the phone index: each row carries only its heading.
   await expect(nav.getByText(/Solar Blue/)).toHaveCount(0);
   await expect(nav.getByText(/Haptics on/)).toHaveCount(0);
   await expect(nav.getByText(/\bHigh\b/)).toHaveCount(0);
@@ -394,7 +397,7 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBe(true);
 
   // A link opens its section with a real navigation.
-  await page.getByRole("link", { name: /^Appearance/ }).click();
+  await page.getByRole("link", { name: "Appearance", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Appearance", exact: true }),
   ).toBeVisible();

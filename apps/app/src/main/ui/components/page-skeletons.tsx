@@ -161,47 +161,39 @@ function useActionAllowed(permission: WorkPermission): boolean {
 
 /**
  * The Settings sections' copy, mirroring the loaded page's SECTION_META
- * (which stays in the settings chunk; the boot frame only needs the labels,
- * descriptions and icons).
+ * (which stays in the settings chunk; the boot frame only needs the labels
+ * and icons).
  */
 const SETTINGS_SECTION_META: Record<
   SettingsSectionId,
-  { label: string; description: string; icon: LucideIcon }
+  { label: string; icon: LucideIcon }
 > = {
   appearance: {
     label: "Appearance",
-    description: "Color mode, theme, text size and preview",
     icon: SunMoon,
   },
   contrast: {
     label: "Contrast",
-    description: "App contrast, borders, colors and solid surfaces",
     icon: Contrast,
   },
   controls: {
     label: "Controls",
-    description:
-      "Vibration feedback on taps and alerts, and keyboard shortcuts.",
     icon: SlidersHorizontal,
   },
   updates: {
     label: "Updates",
-    description: "Installed version and available updates",
     icon: RefreshCw,
   },
   permissions: {
     label: "Permissions",
-    description: "Camera and app update access on this phone",
     icon: ShieldCheck,
   },
   devices: {
     label: "Connected devices",
-    description: "Signed-in sessions and linking another device.",
     icon: MonitorSmartphone,
   },
   security: {
     label: "Security",
-    description: "Staff access, sign-in approval and account security",
     icon: KeyRound,
   },
 };
@@ -551,23 +543,11 @@ function SettingsSkeleton() {
               </h2>
               <div className="settings-nav-list">
                 {ids.map((id) => {
-                  const {
-                    icon: Icon,
-                    label,
-                    description,
-                  } = SETTINGS_SECTION_META[id];
+                  const { icon: Icon, label } = SETTINGS_SECTION_META[id];
                   return (
                     <div key={id} className="settings-nav-item">
                       <Icon aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block">{label}</span>
-                        <span
-                          data-setting-description
-                          className="block text-muted-foreground"
-                        >
-                          {description}
-                        </span>
-                      </span>
+                      <span>{label}</span>
                       <ChevronRight
                         className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
                         aria-hidden
