@@ -5,7 +5,7 @@
 - Scratch galleries, separate from product templates and live UI.
 - Never source UI values, layout, business facts or code from these files.
 - Pending decisions live only in [backlog.md](../apps/app/backlog.md).
-- Brand rules belong to [website design](../apps/web/design.md); business print requirements remain separate.
+- Public-website brand rules belong to [website design](../apps/web/design.md); internal business-app UI and brand rules belong to [app design](../apps/app/design.md), and the business contract to [spec.md](../apps/app/spec.md).
 - Product print requirements: [spec.md](../apps/app/spec.md#printing) Part 1 Printing and Challans.
 
 **Files**
@@ -14,6 +14,7 @@
 | -------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Yarn cones     | [yarn-cone-compare.html](yarn-cone-compare.html)           | Canvas winding selected. Tune fullness, thread density and thread thickness at large and small sizes.                                                                                                                                                                                                                |
 | Brand identity | [brand-identity-compare.html](brand-identity-compare.html) | One self-contained brand studio: 15 directions across Trade, Editorial, Heritage and Contemporary with category filters, 14 logo styles (mixed-case, bespoke cuts, serifs and tracked caps), 16 font pairings from 14 embedded OFL fonts, cards, website layouts, 1-colour print proofs, stationery and a live mixer |
+| Threads app brand | [threads-brand-compare.html](threads-brand-compare.html) | Single-file brand studio: 3 sculptural `T` ribbon marks (Taut Spool, Woven Tuck, Unspool Ribbon), 19 open-source thread fonts (10 modern geometric/monoline and 9 flowing script/filament/multi-ply), and real-font `T` to `Threads` animations |
 | Challan        | [challan-styles-compare.html](challan-styles-compare.html) | Six A5 landscape layouts, C1–C6; includes Reference classic and Refined classic based on the supplied challan PDF                                                                                                                                                                                                    |
 | Carton sticker | [sticker-styles-compare.html](sticker-styles-compare.html) | Six label layouts, S1–S6; includes Black header and Heavy frame; six labels on A4                                                                                                                                                                                                                                    |
 | Sales report   | [report-styles-compare.html](report-styles-compare.html)   | Four A4 layouts, R1–R4: Ledger, Editorial, Grouped register and Daybook; portrait and landscape                                                                                                                                                                                                                      |

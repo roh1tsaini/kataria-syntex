@@ -53,6 +53,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - Yarn cone style: Canvas winding selected. Tune fullness, thread density and thread thickness in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html)
 - **Yarn texture presentation:** review [sol.html](../web/design-compare/sol.html) before any app or website integration; confirm unresolved trade labels against physical samples or supplier specifications before changing stock masters.
+- **Threads brand font, mark and animation:** App name **Threads** is confirmed in [spec.md](spec.md#app-structure-and-hosting); choose the thread-styled font, collapsed `T` mark, and collapsed-to-expanded `T` to `Threads` animation in [threads-brand-compare.html](../../design-compare/threads-brand-compare.html) (owner: Rohit).
+  - **Current code:** shipped app headers, `<title>`, signed-out `BrandLockup`, Electron label, and Android app/APK labels still display `Kataria Syntex` / `Kataria Syntex Biz App` with the `Building2` glyph until the Threads selection is picked and applied.
 
 **Business rules and fields still to decide**
 

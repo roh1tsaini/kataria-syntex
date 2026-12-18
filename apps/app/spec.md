@@ -24,7 +24,8 @@
 - **Business data:** one authoritative TiDB database. Operations require both Cloudflare and TiDB online; no offline stock-write queue. Handle concurrency and uncertain saves explicitly.
 - **Other data:** website inquiries live in separate D1 storage per [AGENTS.md](../../AGENTS.md) Section 4.2.
 - **Shells:** one shared app for web, Electron (office and remote PCs), and Capacitor Android (phones). Authorized work can run away from the factory. No iOS. Devices are never classified as shared or personal for sign-in.
-- **Visual continuity:** keep the current app design, components, tokens, and layouts; no visual redesign is authorized.
+- **Confirmed: app display name:** the internal business app display name is **Threads**. **Kataria Syntex** remains the business entity and firm name for companies, invoice and challan series, and shared business details.
+- **Visual continuity:** keep the current app design, components, tokens, and layouts; no visual redesign is authorized. The confirmed app name **Threads** and its forthcoming brand mark and animation are allowed; every other screen, token, and layout stays unchanged.
 - **Planning load:** about 10 users now and 50+ in a few years (owner planning inputs, not measured traffic).
 - **Discovery:** authenticate private business data and mark app pages `noindex`. Noindex is crawler guidance, not access control. Public website SEO belongs to [website reference](../web/APP.md) Section 7.
 
