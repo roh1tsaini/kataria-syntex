@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  keepRegisterRead,
-  sameRegisterRecords,
-  sameRegisterRows,
-} from "./register-controls";
+import { keepRegisterRead, sameRegisterRows } from "./register-controls";
 
 /**
  * The keepers behind every register read: a refresh that repeats what is
@@ -88,31 +84,6 @@ describe("sameRegisterRows", () => {
   });
 });
 
-describe("sameRegisterRecords", () => {
-  test("a repeated side table is equal", () => {
-    const before = { a: { netKg: 10 }, b: { netKg: 20 } };
-    expect(
-      sameRegisterRecords(before, { a: { netKg: 10 }, b: { netKg: 20 } }),
-    ).toBe(true);
-  });
-
-  test("a changed number, a missing key and a new key are not equal", () => {
-    const before = { a: { netKg: 10 }, b: { netKg: 20 } };
-    expect(
-      sameRegisterRecords(before, { a: { netKg: 11 }, b: { netKg: 20 } }),
-    ).toBe(false);
-    expect(sameRegisterRecords(before, { a: { netKg: 10 } })).toBe(false);
-    expect(
-      sameRegisterRecords(before, {
-        a: { netKg: 10 },
-        b: { netKg: 20 },
-        c: { netKg: 30 },
-      }),
-    ).toBe(false);
-    expect(sameRegisterRecords<number>({}, {})).toBe(true);
-  });
-});
-
 describe("keepRegisterRead", () => {
   test("an equal read keeps the previous array", () => {
     const kept = rows();
@@ -130,8 +101,5 @@ describe("keepRegisterRead", () => {
     expect(keepRegisterRead<Row[] | null>(null, first, sameRegisterRows)).toBe(
       first,
     );
-    const records = { a: { netKg: 10 } };
-    const empty: Record<string, { netKg: number }> = {};
-    expect(keepRegisterRead(empty, records, sameRegisterRecords)).toBe(records);
   });
 });

@@ -33,25 +33,6 @@ export type {
   WhatsAppTabPresentation,
 };
 
-/** An app-generated document to share. The host makes the file itself; pages
- *  never hand over file paths. */
-export type ShareableDocument = { kind: "pdf"; title: string; html: string };
-
-/** Sends documents to the app's WhatsApp tab and resolves once they wait
- *  there for the staff member to attach them. */
-export type WhatsAppShare = (
-  documents: ShareableDocument[],
-) => Promise<WhatsAppShareResult>;
-
-/** The WhatsApp share capability. Desktop only, by the owner's decision; null
- *  on web, Android and desktop builds without the bridge, so pages hide the
- *  action instead of detecting the shell. */
-export function whatsAppShare(): WhatsAppShare | null {
-  const share = desktopBridge()?.shareOnWhatsApp;
-  if (!share) return null;
-  return (documents) => share({ documents });
-}
-
 /** True when this shell can host the dedicated WhatsApp tab in its work pane.
  *  False on web and Android, so the tab never appears there. */
 export function supportsWhatsAppTab(): boolean {

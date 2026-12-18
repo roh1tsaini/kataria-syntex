@@ -17,7 +17,6 @@ import { ChevronDown, Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 
-import { LoadingButton } from "@/ui/components/loading-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -33,13 +32,6 @@ import {
   useComboboxAnchor,
 } from "@/ui/components/ui/combobox";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import {
   Field,
   FieldDescription,
   FieldError,
@@ -47,7 +39,6 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
-import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
 import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -80,139 +71,6 @@ type PickerComboboxGroup = {
   label: string;
   items: string[];
 };
-
-/** A compact name-only create dialog shared by pickers and the company switcher. */
-export function ThinCreateDialog({
-  open,
-  onOpenChange,
-  title,
-  placeholder,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  placeholder?: string;
-  /** Creates the record; rejects with the API error when saving fails. */
-  onSubmit: (name: string) => Promise<void>;
-}) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const fieldId = useId();
-  const formId = useId();
-  const errorId = `${fieldId}-error`;
-  const phone = useFormFactor();
-  const nameInputRef = useRef<HTMLInputElement>(null);
-
-  // A save closes on its own; every user dismissal waits for it to land.
-  const handleOpenChange = (next: boolean) => {
-    if (!next && savingRef.current) return;
-    if (!next) {
-      setName("");
-      setError(null);
-    }
-    onOpenChange(next);
-  };
-
-  const submit = async () => {
-    if (savingRef.current) return;
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError("Enter a name.");
-      return;
-    }
-    savingRef.current = true;
-    setSaving(true);
-    setError(null);
-    try {
-      await onSubmit(trimmed);
-      setName("");
-      onOpenChange(false);
-    } catch (err) {
-      setError(friendlyError(err, "Could not save. Try again."));
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        presentation="form"
-        className="ui-compact-dialog"
-        showCloseButton={!phone}
-        initialFocus={nameInputRef}
-      >
-        {phone ? (
-          <SheetTopBar
-            title={title}
-            // While the save lands the island holds its draft, so the bar says
-            // so instead of leaving a backdrop tap with no visible answer.
-            hint={saving ? "Saving…" : undefined}
-            back={{
-              label: "Cancel",
-              onClick: () => handleOpenChange(false),
-              disabled: saving,
-            }}
-            action={{ label: "Add", form: formId, loading: saving }}
-          />
-        ) : (
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
-        )}
-        <form
-          id={formId}
-          onSubmit={(e) => {
-            e.preventDefault();
-            // Never let this submit reach an enclosing form through the React
-            // tree, because the picker opens inside the entry dialogs' forms.
-            e.stopPropagation();
-            void submit();
-          }}
-          noValidate
-          className="flex flex-col gap-(--overlay-padding)"
-        >
-          <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor={fieldId}>Name</FieldLabel>
-            <Input
-              ref={nameInputRef}
-              id={fieldId}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (error) setError(null);
-              }}
-              placeholder={placeholder}
-              autoComplete="off"
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
-            />
-            {error && <FieldError id={errorId}>{error}</FieldError>}
-          </Field>
-          {!phone && (
-            <DialogFooter>
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => handleOpenChange(false)}
-                disabled={saving}
-              >
-                Cancel
-              </Button>
-              <LoadingButton type="submit" loading={saving}>
-                Add
-              </LoadingButton>
-            </DialogFooter>
-          )}
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /** Sentinel for the clear row: no record carries this id. */
 const NONE_ID = "__none__";

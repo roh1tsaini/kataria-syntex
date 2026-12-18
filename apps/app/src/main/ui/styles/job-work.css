@@ -96,15 +96,6 @@
 .job-weight-summary strong[data-empty] {
   color: var(--muted-foreground);
 }
-.job-tare-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--space-grid);
-}
-.job-tare-pair > * {
-  min-width: 0;
-}
 .job-batch {
   display: grid;
   gap: var(--surface-padding);
@@ -115,9 +106,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.job-batch > .receipt-weight-grid {
-  margin-block-start: 0;
-}
 .job-section {
   display: grid;
   gap: var(--surface-padding);
@@ -127,21 +115,12 @@
 .job-batch > [data-slot="button"] {
   justify-self: start;
 }
-.job-challan-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-inline);
-}
 .job-inline-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-inline);
-}
-.job-review {
-  display: grid;
-  gap: var(--space-group);
 }
 
 /* Send details rework (Decision 10) and shared detail surfaces */
@@ -190,8 +169,7 @@
  * quiet unit adds none. */
 .job-summary-lead .receipt-weight-unit,
 .job-facts .receipt-weight-unit,
-.job-fact-note .receipt-weight-unit,
-.job-detail-line .receipt-weight-unit {
+.job-fact-note .receipt-weight-unit {
   margin-inline-start: 0;
 }
 /* A count beside the lead figure reads one step back from it. */
@@ -220,8 +198,7 @@
   line-height: 1.4;
 }
 /* A section with nothing to list yet keeps one quiet muted note. */
-.job-detail-empty,
-.job-reconciliation-empty {
+.job-detail-empty {
   padding-inline: var(--space-unit);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
@@ -247,29 +224,12 @@
   display: grid;
   gap: var(--surface-padding);
 }
-/* The disclosure triggers carry their own touch height, so the card adds
- * only side padding. */
-.job-detail-disclosures.ui-surface {
-  padding-block: 0;
-}
-.job-detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline);
-}
 .job-detail-title {
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: var(--tracking-section);
   line-height: 1.3;
-}
-.job-detail-line {
-  font-size: var(--text-body);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 .job-list {
   display: grid;
@@ -303,29 +263,6 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.job-list-skeleton {
-  display: grid;
-  gap: var(--space-inline);
-}
-.job-rows {
-  display: grid;
-}
-.job-case-item {
-  display: grid;
-  gap: var(--surface-padding);
-  padding-top: var(--surface-padding);
-  border-top: var(--border-w) solid var(--border);
-}
-.job-case-item:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-.job-inline-form {
-  display: grid;
-  gap: var(--surface-padding);
-  padding-top: var(--surface-padding);
-  border-top: var(--border-w) solid var(--border);
-}
 .job-detail-footer {
   justify-content: space-between;
 }
@@ -351,24 +288,6 @@
 }
 .job-detail-danger [data-variant="destructive-outline"]:active {
   background-color: var(--destructive-hover);
-}
-/* A destructive action that belongs inside a card keeps its own hairline row
- * with one quiet line saying what turning it off changes. */
-.job-detail-danger-row {
-  display: grid;
-  gap: var(--space-inline);
-  padding-top: var(--surface-padding);
-  border-top: var(--border-w) solid var(--border);
-}
-.job-detail-danger-row > [data-slot="button"] {
-  justify-self: start;
-}
-/* The one-line effect of that action, so it never reads as a bare control. */
-.job-detail-danger-note {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
 }
 
 /* A field slot that waits on an earlier choice names the next step instead of
@@ -505,10 +424,6 @@
 }
 
 /* Receipt weights (Decision 12): plain section, Net first and larger, Gross & Tare below */
-.receipt-weights-plain {
-  display: grid;
-  gap: var(--space-grid);
-}
 .receipt-weights-head {
   display: flex;
   flex-wrap: wrap;
@@ -558,113 +473,9 @@
     forced-color-adjust: none;
   }
 }
-.receipt-net-field [data-slot="input-group"] {
-  min-height: var(--control-h-lg);
-}
-.receipt-net-input,
-/* A calculated Net keeps its larger figure, so the read-only rule that
-   normalises other derived fields does not quieten it. */
-.receipt-net-field [data-readonly] {
-  font-size: var(--text-section);
-  font-weight: 600;
-}
-/* Net sits directly above the Gross column its calculation comes from, so the
-   weight block keeps one column width instead of spanning the whole form. */
-@media (width >= 768px) {
-  :root:not([data-text-large]) .receipt-net-field {
-    max-inline-size: calc((100% - var(--space-grid)) / 2);
-  }
-}
-.receipt-gt-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-grid);
-}
-.receipt-gt-grid > * {
-  min-width: 0;
-}
-
-.receipt-stock-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-inline) var(--space-grid);
-}
-.receipt-stock-figures .metric-value > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-@media (width < 768px) {
-  .receipt-stock-actions > button {
-    flex: 1 1 auto;
-  }
-}
-
-.job-table {
-  min-width: 45rem;
-}
-/* A narrow-wide window cannot hold the send table's full width, so the table
- * gives up the slack its clamped cells no longer need instead of pushing the
- * action column out of view. */
-@container register-table (width < 62rem) {
-  .job-table {
-    min-width: 40rem;
-  }
-}
-.job-table td {
-  overflow-wrap: anywhere;
-}
-/* Worker and challan share the width with Lot / owner instead of taking every
- * spare pixel, so the lot, denier and owner read inside a fitted column rather
- * than at the far edge of a dead gap after a short worker name. */
-.job-table th:first-child {
-  width: 26%;
-  min-width: 11rem;
-}
-.job-table td:first-child {
-  min-width: 9.5rem;
-}
-.job-table .register-col-lot {
-  width: auto;
-  min-width: 10rem;
-}
-.job-ledger-table {
-  min-width: 34rem;
-  /* A detail page sits outside the register card that defines this softer row
-   * divider, so the ledger sets the same quiet line itself. */
-  --register-divider: color-mix(
-    in srgb,
-    var(--border) var(--divider-mix),
-    transparent
-  );
-}
-/* The card already pads its content, so the outer columns drop that much
- * again and their text lines up with the section heading. */
-.job-ledger-table :is(th, td):first-child {
-  padding-inline-start: 0;
-}
-.job-ledger-table :is(th, td):last-child {
-  padding-inline-end: 0;
-}
-/* The ledger is wider than a compact page, so it scrolls inside its card
- * instead of pushing the card wider. */
-.job-detail-section > .table-wrap {
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-}
-.job-ledger-opening {
-  display: grid;
-  gap: var(--space-inline);
-  padding: var(--surface-padding);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--muted);
-}
 
 @media (width < 768px) {
-  .job-field-grid,
-  .job-tare-pair {
+  .job-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .job-facts {
@@ -684,140 +495,10 @@
   }
 }
 
-:root[data-text-large] .receipt-gt-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
 /* The smallest phones keep one fact per row; the step includes 360px itself,
    which is the width where two columns first stop fitting. */
 @media (width <= 360px) {
-  .receipt-gt-grid,
   .job-facts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Job statement: the month stepper sizes to its content and the worker control
- * takes the rest of the row; phone stacks them. The circles sit on the input's
- * line, below the field's own label. */
-.job-reconciliation-controls {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-grid);
-}
-.job-reconciliation-month {
-  display: flex;
-  min-width: 0;
-  align-items: flex-end;
-  gap: var(--space-inline);
-}
-.job-reconciliation-month-field {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-@media (width >= 768px) {
-  .job-reconciliation-month-field {
-    max-inline-size: 14rem;
-  }
-}
-/* The smallest phones leave the month only just enough room between the
- * step buttons; a tighter gap keeps "November 2026" whole, and very large
- * text ends in an ellipsis rather than a cut-off digit. */
-@media (width <= 360px) {
-  .job-reconciliation-month {
-    gap: var(--space-unit);
-  }
-}
-.job-reconciliation-month-field input {
-  text-overflow: ellipsis;
-}
-/* Report actions sit in the page header on both layouts, so the phone folds
-   them into one More circle that the header's own row holds. */
-.job-reconciliation-report-actions {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-inline);
-}
-.job-reconciliation-content {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-section);
-}
-/* Six reconciliation facts share one summary card in two hairline-separated
- * three-column rows on wide layouts, leading with Closing. */
-@media (width >= 768px) {
-  .register-summary.job-reconciliation-summary .metric:nth-child(3n + 1) {
-    border-inline-start: 0;
-  }
-  .register-summary.job-reconciliation-summary .metric:nth-child(n + 4) {
-    border-top: var(--border-w) solid var(--border);
-  }
-}
-.job-reconciliation-groups {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-group);
-}
-.job-reconciliation-group {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-inline);
-}
-.job-reconciliation-chip-figure {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-}
-.job-reconciliation-workers
-  > .section-chip[aria-pressed="true"]
-  .job-reconciliation-chip-figure {
-  color: inherit;
-}
-.job-reconciliation-more {
-  align-self: center;
-  padding-inline: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-/* An empty lower section keeps its note inside the same card the filled
- * section uses, so the page stays one column of surfaces. */
-.ui-surface > .job-reconciliation-empty {
-  padding: 0;
-}
-.ui-register > .job-reconciliation-empty {
-  padding: var(--surface-padding) var(--space-grid);
-}
-.job-reconciliation-card-facts {
-  margin-top: var(--space-3);
-}
-/* The total row closes a quality table with foreground figures under one
- * full-strength rule, so the last body row drops its hairline while that row
- * is there. The send details ledger keeps its own line when it shows no total. */
-.job-reconciliation-table tbody tr:last-child td,
-.job-ledger-table:has(tfoot) tbody tr:last-child td {
-  border-bottom: 0;
-}
-.job-reconciliation-table tfoot :is(th, td),
-.job-ledger-table tfoot :is(th, td) {
-  height: var(--row-h-data);
-  padding: var(--table-row-padding) var(--table-px);
-  border-top: var(--border-w) solid var(--border);
-  border-bottom: 0;
-  background: var(--card);
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-.job-reconciliation-table tfoot .table-secondary {
-  font-weight: 400;
-}
-
-@media (width < 768px) {
-  .job-reconciliation-controls {
     grid-template-columns: minmax(0, 1fr);
   }
 }

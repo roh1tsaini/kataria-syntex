@@ -6,9 +6,7 @@ import {
   type OrderSortKey,
 } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
-import { invalidateAnalysisQueries } from "./analysis-queries";
 import { fetchOrder, listOrders } from "./business-api";
-import { appQueryClient } from "./query";
 
 export type OrdersRegisterCriteria = {
   companyId: string;
@@ -68,20 +66,4 @@ export function orderEnvelopeQuery(
         ),
       ),
   });
-}
-
-/**
- * Marks the order registers and Match & Analysis stale after an order write.
- * Home overview lanes refresh through invalidateOverviewQueries.
- */
-export async function invalidateOrderQueries(
-  account: string | null,
-  companyId: string | null,
-) {
-  await Promise.all([
-    appQueryClient.invalidateQueries({
-      queryKey: ["orders", account, companyId],
-    }),
-    invalidateAnalysisQueries(account, companyId),
-  ]);
 }

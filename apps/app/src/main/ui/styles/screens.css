@@ -705,7 +705,7 @@
 }
 
 /* Section switchers: chip row for sibling lists on a page (Job work tabs,
- * Masters lists, Reconciliation quick picks and phone board column tabs).
+ * Masters lists and phone board column tabs).
  * Wide layouts wrap chips onto additional rows; phone keeps one scrolling row. */
 .section-chips {
   display: flex;
@@ -1326,33 +1326,12 @@
   border-inline-start-color: var(--border);
 }
 
-.raw-material-table {
-  min-width: 44rem;
-}
-
 /* Below a wide container the cells tighten so every control keeps one line
  * instead of pushing the table sideways. */
 @container register-table (width < 64rem) {
   .data-table {
     --table-px: var(--space-3);
   }
-}
-
-.raw-material-table th:first-child {
-  width: 22%;
-  min-width: 11rem;
-}
-
-.register-col-lot {
-  width: 10rem;
-}
-
-/* Owner and company names are staff names, not sentences: the column holds
- * the longest one on one line (`Kataria Syntex` needs about 7rem of text) so
- * a name never splits across two lines while the table has room to give. */
-.register-col-owner {
-  width: 11%;
-  min-width: 9rem;
 }
 
 .register-col-date {
@@ -1435,38 +1414,16 @@
   }
 }
 
-.raw-material-table td:nth-child(2) {
-  min-width: 7rem;
-  overflow-wrap: break-word;
-}
-
-.raw-material-table td:nth-last-child(2) {
-  min-width: 10.5rem;
-}
-
 /* Narrow containers: tighter columns keep every figure readable beside the
  * pinned action column, and the table scrolls under that column when the
  * figures still need more room. */
 @container register-table (width < 64rem) {
-  .raw-material-table {
-    min-width: 39rem;
-  }
-
-  .raw-material-table th:first-child {
-    min-width: 9rem;
-  }
-
-  .register-col-lot {
-    width: 8rem;
-  }
-
   .register-col-date {
     width: 7.5rem;
     min-width: 7.5rem;
   }
 
-  .register-col-weight,
-  .raw-material-table td:nth-last-child(2) {
+  .register-col-weight {
     width: 7.5rem;
     min-width: 7.5rem;
   }
@@ -1659,9 +1616,7 @@
     --table-px: var(--space-2-5);
   }
 
-  .data-table
-    td
-    :is(.record-link, p, .table-secondary):not(.table-owner, .flex) {
+  .data-table td :is(.record-link, p, .table-secondary):not(.flex) {
     display: block;
     max-height: 2lh;
     overflow: hidden;
@@ -1694,8 +1649,7 @@
   }
 }
 
-.data-table .record-link,
-.data-table .receipt-weight-number {
+.data-table .record-link {
   color: var(--foreground);
   font-weight: 500;
 }
@@ -1750,38 +1704,7 @@
   overflow-wrap: break-word;
 }
 
-.table-owner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-0-5) var(--space-inline);
-}
-
-/* Owner gets its own column once the table itself is wide enough for it
- * beside the labelled row actions; narrower tables show it beneath the
- * sender, so the lot counts keep their room. The page caps content at
- * --content-max (70rem), so 62rem is the widest step a normal wide page
- * can reach; a column and its fallback swap in the same range, so owner
- * never shows twice. */
-.register-owner-cell {
-  display: none;
-}
-
-@container register-table (width >= 62rem) {
-  .register-owner-cell {
-    display: table-cell;
-  }
-
-  .table-owner-secondary {
-    display: none;
-  }
-}
-
 .data-table .receipt-weight-stock {
-  white-space: nowrap;
-}
-
-.data-table .receipt-weight-number {
   white-space: nowrap;
 }
 
@@ -1834,12 +1757,6 @@ button.receipt-title {
   button.receipt-title:hover {
     color: var(--primary);
   }
-}
-
-.record-link-muted,
-.data-table .record-link.record-link-muted {
-  color: var(--muted-foreground);
-  font-weight: 400;
 }
 
 .receipt-cards {
@@ -1982,8 +1899,7 @@ button.receipt-title {
   .receipt-weight {
     text-align: left;
   }
-  .receipt-weight-value,
-  .receipt-weight-number {
+  .receipt-weight-value {
     justify-content: flex-start;
   }
 }
@@ -1998,8 +1914,7 @@ button.receipt-title {
   text-align: left;
 }
 
-:root[data-text-large] .receipt-weight-value,
-:root[data-text-large] .receipt-weight-number {
+:root[data-text-large] .receipt-weight-value {
   justify-content: flex-start;
 }
 
@@ -2057,17 +1972,6 @@ button.receipt-title {
   max-height: none;
 }
 
-.receipt-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-inline);
-  margin-top: var(--space-unit);
-  overflow-wrap: anywhere;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.35;
-}
-
 .receipt-weight {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -2079,19 +1983,10 @@ button.receipt-title {
   white-space: normal;
 }
 
-.receipt-weight-number {
-  overflow-wrap: normal;
-}
-
-.receipt-weight-number {
-  white-space: nowrap;
-}
-
 /* The figure and its unit share one wrapping line: the number stays whole and
  * the unit steps to the next line when the column is tight. Both states read
  * the same markup, so no `:has()` runs per card. */
-.receipt-weight-value,
-.receipt-weight-number {
+.receipt-weight-value {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -2099,8 +1994,7 @@ button.receipt-title {
   column-gap: var(--space-unit);
 }
 
-.receipt-weight-value > .receipt-weight-unit,
-.receipt-weight-number > .receipt-weight-unit {
+.receipt-weight-value > .receipt-weight-unit {
   margin-inline-start: 0;
 }
 
@@ -2156,16 +2050,6 @@ button.receipt-title {
 
 .receipt-status > div {
   gap: var(--space-unit);
-}
-
-.receipt-owner {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-inline);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
 }
 
 .receipt-actions {
@@ -2265,38 +2149,7 @@ button.receipt-title {
   }
 }
 
-.receipt-recovery {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  gap: var(--space-inline);
-}
-
-.receipt-recovery-status {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.5;
-}
-
-.receipt-recovery-status:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
-.receipt-recovery-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-inline);
-}
-
-.receipt-recovery-actions > [data-slot="button"] {
-  min-width: 0;
-  flex: 1 1 10rem;
-}
-
-.receipt-details-grid,
-.receipt-reference-grid,
-.receipt-weight-grid {
+.receipt-details-grid {
   display: grid;
   align-items: start;
   gap: var(--space-grid);
@@ -2310,28 +2163,12 @@ button.receipt-title {
   grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(0, 12rem);
 }
 
-.receipt-details-grid-opening {
-  grid-template-columns: minmax(0, 11.5rem) minmax(0, 1fr);
-}
-
-.receipt-reference-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.receipt-weight-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: var(--space-grid);
-}
-
 /* A form body narrower than three comfortable fields takes two, so the sender,
    party or challan-type field is never squeezed to a sliver between the fixed
    date columns and a weight field keeps room for its unit and scan action. A
    third field starts the next row at its own half width. */
 @container work-page (inline-size < 36rem) {
-  .receipt-details-grid,
-  .receipt-details-grid-opening,
-  .receipt-reference-grid,
-  .receipt-weight-grid {
+  .receipt-details-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -2745,9 +2582,7 @@ button.receipt-title {
     width: var(--fab-icon-size);
     height: var(--fab-icon-size);
   }
-  .receipt-details-grid,
-  .receipt-reference-grid,
-  .receipt-weight-grid {
+  .receipt-details-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

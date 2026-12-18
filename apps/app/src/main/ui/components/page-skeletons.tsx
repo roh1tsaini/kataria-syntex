@@ -1,6 +1,5 @@
 import { useSearchParams } from "react-router-dom";
 import {
-  Building2,
   ChevronRight,
   Contrast,
   Ellipsis,
@@ -27,12 +26,10 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import {
   InputGroup,
   InputGroupAddon,
-  InputGroupButton,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import {
@@ -42,25 +39,13 @@ import {
 import {
   CountPillSkeleton,
   RegisterCard,
-  RegisterCardActions,
-  RegisterCardHeader,
   PendingRegisterToolbar,
-  REGISTER_ACTION,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { cn } from "@/ui/lib/cn";
 // The skeleton's classes live in the shell's own stylesheets, which load
 // with the lazy app-shell and page chunks. Self-importing them keeps the
 // boot skeleton styled from its first paint instead of flashing unstyled.
@@ -68,11 +53,7 @@ import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
 import "@/ui/styles/job-work.css";
-export {
-  AuthSkeleton,
-  DownloadSkeleton,
-  ScanApproveSkeleton,
-} from "@/ui/components/public-skeletons";
+export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
 
 /**
  * Route-level loading skeletons. One skeleton per screen, mirroring that

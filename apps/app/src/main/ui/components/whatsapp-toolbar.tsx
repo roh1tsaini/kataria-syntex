@@ -120,7 +120,7 @@ export function WhatsAppToolbar({
     accounts.find((account) => account.id === state?.activeAccountId) ??
     accounts[0];
   const busy = state?.busy ?? null;
-  const pane = state?.paneState ?? state?.load ?? null;
+  const pane = state?.paneState ?? null;
   const loading = pane === "loading";
   const shown = paneShown(pane) && !covered;
   const statusText = PANE_STATUS[pane ?? "loading"];

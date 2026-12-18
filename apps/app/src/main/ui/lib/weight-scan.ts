@@ -20,7 +20,7 @@ export const NO_READ_HELP_MS = 4000;
 /** Frames are sampled at most this often. */
 export const SCAN_INTERVAL_MS = 75;
 
-/** Largest weight any stock form accepts, from spec.md receipt bounds. */
+/** Largest weight any stock form accepts, from spec.md stock bounds. */
 const MAX_KG = 100_000_000;
 
 type ReadingLock = {

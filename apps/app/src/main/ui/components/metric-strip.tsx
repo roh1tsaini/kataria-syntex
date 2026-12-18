@@ -5,7 +5,7 @@ import { cn } from "@/ui/lib/cn";
 
 type Metric = {
   label: string;
-  /** Label used when `value` is `"1"`, for example `"Receipt"` for `"Receipts"`. */
+  /** Label used when `value` is `"1"`, for example `"Order"` for `"Orders"`. */
   singular?: string;
   value: string | undefined;
   unit?: string;

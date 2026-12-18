@@ -932,7 +932,7 @@ export type ScaleScan = {
  * the same digits is checked first on its own tone, box and pass; anything else
  * gets the full scan. The returned hint is what the next frame is compared with.
  */
-export function scaleScan(
+function scaleScan(
   frame: ScalePixels,
   remembered: ScaleHint | undefined,
   now: number,

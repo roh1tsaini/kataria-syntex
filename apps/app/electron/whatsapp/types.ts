@@ -86,15 +86,11 @@ export type WhatsAppState = {
   maxAccounts: number;
   /** Null while no WhatsApp tab is open. */
   paneState: WhatsAppPaneState | null;
-  /** Alias for the current toolbar. */
-  load: WhatsAppPaneState | null;
   /** Attaching, or clearing an account's sign-in: account changes, reload
    *  and removal wait for it. */
   busy: "attaching" | "clearing" | null;
   /** Files waiting for WhatsApp, and the account they were prepared for. */
   waiting: { accountId: string; count: number } | null;
-  /** The floating attach card is on screen. */
-  attachCard: boolean;
   /** WhatsApp's own logo as an image data URL (logo.ts), shown only as an
    *  image source; null until one has been fetched or read from the cache. */
   logo: string | null;

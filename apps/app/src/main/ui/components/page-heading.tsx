@@ -13,13 +13,16 @@ import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
 
 type PageHeading = { element: HTMLHeadingElement; title: string };
+/** The context value carries only the title; the element stays internal to
+ *  the provider's stack tracking. */
+type HeadingTitle = { title: string };
 /** Element registration and title updates stay separate: a title change must
  *  never unregister and re-push an already-mounted heading to the top. */
 type HeadingRegistry = {
   register: (element: HTMLHeadingElement) => () => void;
   update: (element: HTMLHeadingElement, title: string) => void;
 };
-const HeadingContext = createContext<PageHeading | null>(null);
+const HeadingContext = createContext<HeadingTitle | null>(null);
 const RegisterHeadingContext = createContext<HeadingRegistry | null>(null);
 
 export function PageHeadingProvider({ children }: { children: ReactNode }) {
@@ -46,7 +49,11 @@ export function PageHeadingProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const registry = useMemo(() => ({ register, update }), [register, update]);
-  const heading = stack.at(-1) ?? null;
+  const top = stack.at(-1);
+  const heading = useMemo<HeadingTitle | null>(
+    () => (top ? { title: top.title } : null),
+    [top],
+  );
 
   return (
     <RegisterHeadingContext.Provider value={registry}>

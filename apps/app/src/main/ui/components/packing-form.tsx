@@ -1219,11 +1219,6 @@ export function PackingForm({
     ? (colorOptions.find((option) => option.id === colorId)?.name ??
       (initialDraft?.colorLabel || "Selected shade"))
     : "Undyed / Raw";
-  const stockDetailsSummary = [
-    lotNo.trim() ? `Lot ${lotNo.trim()}` : "No lot",
-    selectedColorName,
-    denier || "No denier",
-  ].join(" · ");
 
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);

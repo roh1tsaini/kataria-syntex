@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import { readAnalysis } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type {
@@ -53,14 +53,5 @@ export function analysisQueryOptions(
     enabled: Boolean(companyId),
     queryFn: (): Promise<AnalysisResponse> =>
       readAnalysis({ ...criteria, company: companyId ?? "" }),
-  });
-}
-
-export function useAnalysis(criteria: AnalysisCriteria) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  const { company, ...rest } = criteria;
-  return useQuery({
-    ...analysisQueryOptions(company, rest),
-    enabled: Boolean(account && company),
   });
 }

@@ -1250,22 +1250,6 @@ export function sameRegisterRows<T extends { id: string }>(
   });
 }
 
-/** The same answer for a register's per-record side table, such as stock. */
-export function sameRegisterRecords<T>(
-  before: Readonly<Record<string, T>> | null,
-  after: Readonly<Record<string, T>> | null,
-): boolean {
-  if (before === after) return true;
-  if (!before || !after) return false;
-  const keys = Object.keys(after);
-  return (
-    keys.length === Object.keys(before).length &&
-    keys.every(
-      (key) => key in before && sameRegisterValue(before[key], after[key]),
-    )
-  );
-}
-
 /**
  * The kept value for one render: the previous one while `same` answers true,
  * otherwise the new one. Pure, so the keeper hooks and their tests share one
@@ -1277,27 +1261,6 @@ export function keepRegisterRead<T>(
   same: (before: T, after: T) => boolean,
 ): T {
   return kept !== next && !same(kept, next) ? next : kept;
-}
-
-/**
- * Keeps the previous value while `same` answers true. A register read fires on
- * save, on a foreground return and on a filter change, and most of those land
- * on the rows already on screen: keeping the array is what stops the whole
- * mounted list from rebuilding under a scroll.
- *
- * The write happens during render on purpose. Moving it into an effect would
- * paint one frame of the new rows before the kept array replaced them, and a
- * render React discards is harmless here: it leaves the ref holding either the
- * value already committed or one that `same` calls equal, and a real change is
- * written again on the next render.
- */
-export function useKeptRegisterRead<T>(
-  value: T,
-  same: (before: T, after: T) => boolean,
-): T {
-  const kept = useRef(value);
-  kept.current = keepRegisterRead(kept.current, value, same);
-  return kept.current;
 }
 
 /**
@@ -1318,7 +1281,7 @@ export function useRegisterWindow<T extends { id: string }>(
   // A register read hands over a new array whenever its payload reloads. The
   // rows it renders are usually the same ones, so the window, the derive maps
   // and the row keys work from the array that is already on screen. The write
-  // stays in render for the reason `useKeptRegisterRead` gives above.
+  // stays in render for the reason `keepRegisterRead` gives above.
   const rowsKept = useRef(rows);
   rowsKept.current = keepRegisterRead(rowsKept.current, rows, sameRegisterRows);
   const windowRows = rowsKept.current;

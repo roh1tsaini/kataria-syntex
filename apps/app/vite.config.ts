@@ -418,7 +418,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // before the first paint, so naming them here reaches the
                 // browser inside this one chunk instead of four more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|next-path|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
                 priority: 30,
               },
               {
@@ -455,12 +455,12 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               },
               {
                 // Fields only a dialog or a form screen mounts: pickers, date
-                // and month fields, the calendar and the weight keypad.
+                // fields, the calendar and the weight keypad.
                 // Nothing the sign-in screen or the shell paints first reads
                 // them, so they stay off that path while the small primitives
                 // below ride with their importers.
                 name: "ui-form-fields",
-                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|month-field|calendar|select)|weight-input)\./,
+                test: /src[\\/]main[\\/]ui[\\/]components[\\/](?:ui[\\/](?:picker|combobox|date-field|calendar|select)|weight-input)\./,
                 priority: 12,
               },
               {

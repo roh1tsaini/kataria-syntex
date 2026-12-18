@@ -32,7 +32,6 @@ const buttonVariants = cva(
         icon: "size-(--control-h)",
         "icon-xs": "size-(--control-h-sm)",
         "icon-sm": "size-(--control-h-sm)",
-        "icon-lg": "size-(--control-h-lg)",
       },
       shape: {
         default: "rounded-(--radius-full)",

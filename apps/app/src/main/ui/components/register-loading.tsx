@@ -133,7 +133,7 @@ export function rememberRegisterColumnWidths(
 }
 
 /** The column widths a register painted at one container width, or null. */
-export function registerColumnWidths(
+function registerColumnWidths(
   kind: RegisterKind,
   containerWidth: number,
 ): readonly number[] | null {

@@ -1244,7 +1244,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     },
     [tab.id],
   );
-  const load = host?.paneState ?? host?.load ?? "loading";
+  const load = host?.paneState ?? "loading";
   const activeLabel =
     host?.accounts.find((account) => account.id === host.activeAccountId)
       ?.label ?? "Account 1";

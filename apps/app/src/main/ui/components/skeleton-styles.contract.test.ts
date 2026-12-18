@@ -166,7 +166,7 @@ function endOfBalanced(source: string, open: number): number {
 }
 
 /** String literals that stand for values (class lists), not for comparison
- * operands: `kind === "raw" && "raw-material-table"` keeps only the class. */
+ * operands: `kind === "raw" && "some-class"` keeps only the class. */
 function expressionStrings(region: string): string[] {
   const found: string[] = [];
   for (const match of region.matchAll(/(["'])(?:[^"'\\]|\\.)*\1/g)) {
@@ -2481,7 +2481,6 @@ test("vignette fades and shade strips are gone from every surface", () => {
   const whatsapp = readSource("..", "components", "whatsapp-toolbar.tsx");
   const controls = readSource("..", "components", "register-controls.tsx");
   const dateField = readSource("..", "components", "ui", "date-field.tsx");
-  const monthField = readSource("..", "components", "ui", "month-field.tsx");
   for (const [name, source] of [
     ["the select popup", select],
     ["the combobox popup", combobox],
@@ -2506,7 +2505,6 @@ test("vignette fades and shade strips are gone from every surface", () => {
     ["the WhatsApp account menu", whatsapp],
     ["the filter panel", controls],
     ["the calendar", dateField],
-    ["the month grid", monthField],
   ] as const) {
     expect(source, `${name} scrolls its rows in the popup viewport`).toContain(
       '<div className="ui-popup-scroll">',
@@ -2514,7 +2512,6 @@ test("vignette fades and shade strips are gone from every surface", () => {
   }
   for (const [name, className] of [
     ["the calendar popover", ".date-picker-popover.ui-popover {"],
-    ["the month popover", ".month-picker-popover.ui-popover {"],
   ] as const) {
     expect(tight(ruleBlock(primitives, className)), `${name} clips`).toContain(
       "overflow:hidden;",
@@ -2979,9 +2976,8 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(heading, "reduced motion skips the crossfade").toContain("reduced ||");
 
-  /* Calendar and month picker step animations attach before first paint. */
+  /* Calendar step animations attach before first paint. */
   const calendar = readSource("ui", "calendar.tsx");
-  const monthField = readSource("ui", "month-field.tsx");
   expect(
     calendar,
     "calendar month step animates in useLayoutEffect so frame 1 never flashes",
@@ -2989,18 +2985,8 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     /useLayoutEffect\(\(\)\s*=>\s*\{\s*const direction = slideDirection/,
   );
   expect(
-    monthField,
-    "month picker year step animates in useLayoutEffect so frame 1 never flashes",
-  ).toMatch(
-    /useLayoutEffect\(\(\)\s*=>\s*\{\s*const direction = yearDirection/,
-  );
-  expect(
     calendar,
     "calendar reads the shared reduced-motion list instead of calling matchMedia per step",
-  ).toContain("reducedMotionList()");
-  expect(
-    monthField,
-    "month picker reads the shared reduced-motion list instead of calling matchMedia per step",
   ).toContain("reducedMotionList()");
 
   /* Phone corner glyph hands over to the one on the opposite edge: a fixed,

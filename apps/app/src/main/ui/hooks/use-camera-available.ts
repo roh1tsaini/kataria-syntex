@@ -34,11 +34,6 @@ export function useCameraAvailability(): boolean | null {
   );
 }
 
-/** True once this device is known to have a camera the app can use. */
-export function useCameraAvailable(): boolean {
-  return useCameraAvailability() === true;
-}
-
 // One shared scan-support check; null until known.
 let scanSupported: boolean | null = null;
 const scanListeners = new Set<() => void>();

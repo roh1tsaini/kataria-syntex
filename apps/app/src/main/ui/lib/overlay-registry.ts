@@ -68,10 +68,7 @@ export function useOverlayOwner(): object {
 }
 
 /** The work page a component renders; `null` unregisters on unmount. */
-export function setWorkPageElement(
-  owner: object,
-  element: HTMLElement | null,
-): void {
+function setWorkPageElement(owner: object, element: HTMLElement | null): void {
   if (element) workPages.set(owner, element);
   else workPages.delete(owner);
 }
@@ -102,10 +99,7 @@ export function visibleWorkPages(): HTMLElement[] {
  * `role="dialog"` register, so the shell's own navigation drawer and the
  * floating calculator (neither of which blocks a shortcut) never do.
  */
-export function setDialogElement(
-  owner: object,
-  element: HTMLElement | null,
-): void {
+function setDialogElement(owner: object, element: HTMLElement | null): void {
   if (element) dialogs.set(owner, element);
   else dialogs.delete(owner);
 }

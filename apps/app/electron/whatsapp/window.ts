@@ -797,13 +797,11 @@ function rendererState(): WhatsAppState {
     activeAccountId: registry.activeAccountId,
     maxAccounts: MAX_ACCOUNTS,
     paneState,
-    load: paneState,
     busy: attaching ? "attaching" : clearing.size > 0 ? "clearing" : null,
     waiting:
       queue && queue.files.length > 0
         ? { accountId: queue.accountId, count: queue.files.length }
         : null,
-    attachCard: !!s && alive(s) && (s.overlay?.getVisible() ?? false),
     logo,
   };
 }
@@ -834,9 +832,7 @@ function sameRendererState(a: WhatsAppState, b: WhatsAppState): boolean {
     a.activeAccountId === b.activeAccountId &&
     a.maxAccounts === b.maxAccounts &&
     a.paneState === b.paneState &&
-    a.load === b.load &&
     a.busy === b.busy &&
-    a.attachCard === b.attachCard &&
     sameWaiting(a.waiting, b.waiting) &&
     sameAccountList(a.accounts, b.accounts)
   );

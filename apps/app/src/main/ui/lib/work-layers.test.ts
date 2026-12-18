@@ -77,16 +77,16 @@ describe("createOverlaySheet", () => {
 
 describe("work layer scroll offsets", () => {
   test("the reset leaves no stored offset behind", () => {
-    rememberWorkLayerScroll("/raw-material", 480);
+    rememberWorkLayerScroll("/orders", 480);
     rememberWorkLayerScroll("/challans?task=check:raw-1", 96);
-    expect(workLayerScrollOffset("/raw-material")).toBe(480);
+    expect(workLayerScrollOffset("/orders")).toBe(480);
     expect(workLayerScrollOffset("/challans?task=check:raw-1")).toBe(96);
 
     clearWorkLayerScrollOffsets();
 
     // Null is the map's own answer for an absent layer, so both readings prove
     // the entries are gone rather than reset to an offset of zero.
-    expect(workLayerScrollOffset("/raw-material")).toBeNull();
+    expect(workLayerScrollOffset("/orders")).toBeNull();
     expect(workLayerScrollOffset("/challans?task=check:raw-1")).toBeNull();
   });
 
@@ -181,14 +181,14 @@ beforeEach(() => {
 describe("restoreLayerScroll", () => {
   test("stops once the layer it was started for is no longer the one", () => {
     const box = new FakeScrollBox();
-    let key = "/raw-material";
+    let key = "/orders";
     restoreLayerScroll(box as unknown as HTMLElement, 600, () => key);
     // The box can hold 200 of the wanted 600, so the loop keeps trying.
     expect(box.scrollTop).toBe(200);
     expect(frames.size).toBe(1);
 
     // The person navigates: the box repaints the new page at its top.
-    key = "/orders";
+    key = "/masters";
     box.scrollTop = 0;
     flush();
 
@@ -199,7 +199,7 @@ describe("restoreLayerScroll", () => {
 
   test("keeps applying the offset while the layer stays the same", () => {
     const box = new FakeScrollBox();
-    const key = "/raw-material";
+    const key = "/orders";
     restoreLayerScroll(box as unknown as HTMLElement, 600, () => key);
     expect(box.scrollTop).toBe(200);
 

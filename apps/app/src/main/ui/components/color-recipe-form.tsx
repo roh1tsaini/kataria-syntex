@@ -375,7 +375,7 @@ export function ColorRecipeForm({
   }, [seedColor, seedRecipeId]);
 
   const [colorId, setColorId] = useState<string | null>(seedColor?.id ?? null);
-  const [expectedShade, setExpectedShade] = useState(() =>
+  const [expectedShade] = useState(() =>
     seedColor ? recipeShade(seedColor) : undefined,
   );
   const [shadeName, setShadeName] = useState(seedColor?.name ?? "");

@@ -13,7 +13,7 @@ function open(path: string, href = path) {
 beforeEach(() => state().reset());
 
 test("ordinary navigation replaces the active tab in its original position", () => {
-  const first = open("/raw-material");
+  const first = open("/orders");
   const second = open("/masters");
   state().select(first);
   visit("/orders", "/orders?view=board#current");
@@ -25,7 +25,7 @@ test("ordinary navigation replaces the active tab in its original position", () 
 });
 
 test("the first navigation initializes one tab, further navigation replaces it", () => {
-  visit("/raw-material");
+  visit("/orders");
   const id = state().activeId;
   if (!id) throw new Error("Expected an initialized tab");
   visit("/masters");
@@ -37,8 +37,8 @@ test("the first navigation initializes one tab, further navigation replaces it",
 });
 
 test("new tabs and current-tab navigation can show the same page independently", () => {
-  const first = open("/raw-material", "/raw-material?lot=first");
-  const second = open("/raw-material", "/raw-material?lot=second");
+  const first = open("/orders", "/orders?view=board");
+  const second = open("/orders", "/orders?view=list");
   expect(second).not.toBe(first);
   state().select(first);
   visit("/masters");
@@ -50,7 +50,7 @@ test("new tabs and current-tab navigation can show the same page independently",
 });
 
 test("selecting a tab preserves both page URLs", () => {
-  const first = open("/raw-material", "/raw-material?lot=first");
+  const first = open("/orders", "/orders?view=board");
   const second = open("/masters", "/masters?tab=colors");
   const tabs = state().tabs;
   state().select(first);
@@ -62,7 +62,7 @@ test("selecting a tab preserves both page URLs", () => {
 
 test("closing the active tab selects its right neighbour, then its left", () => {
   const first = open("/");
-  const second = open("/raw-material");
+  const second = open("/orders");
   const third = open("/masters");
   state().select(second);
   state().close(second);
@@ -72,12 +72,12 @@ test("closing the active tab selects its right neighbour, then its left", () => 
 });
 
 test("closing an inactive duplicate preserves the selected tab", () => {
-  const first = open("/raw-material");
-  const second = open("/raw-material");
+  const first = open("/orders");
+  const second = open("/orders");
   state().close(first);
   expect(state().activeId).toBe(second);
   expect(state().tabs).toEqual([
-    { id: second, path: "/raw-material", href: "/raw-material" },
+    { id: second, path: "/orders", href: "/orders" },
   ]);
 });
 
@@ -91,18 +91,18 @@ test("closing the final tab and reopening creates a fresh identity", () => {
 });
 
 test("reordering preserves tab identity, URL and active selection", () => {
-  const first = open("/raw-material", "/raw-material?lot=first");
+  const first = open("/orders", "/orders?view=board");
   const second = open("/masters");
   state().reorder(first, second);
   expect(state().tabs.map((tab) => tab.id)).toEqual([second, first]);
-  expect(state().tabs[1]?.href).toBe("/raw-material?lot=first");
+  expect(state().tabs[1]?.href).toBe("/orders?view=board");
   expect(state().activeId).toBe(second);
 });
 
 test("permission reconciliation removes every unauthorized copy", () => {
   const first = open("/masters");
-  open("/raw-material");
-  open("/raw-material");
+  open("/orders");
+  open("/orders");
   state().reconcile(["/masters"]);
   expect(state().tabs).toEqual([
     { id: first, path: "/masters", href: "/masters" },
@@ -115,7 +115,7 @@ test("permission reconciliation removes every unauthorized copy", () => {
 
 test("reconciliation names the page to show when it drops the active tab", () => {
   const kept = open("/masters", "/masters?tab=colors#list");
-  open("/raw-material", "/raw-material?lot=first");
+  open("/orders", "/orders?view=board");
   // The active page is gone, so the shell has to move to the tab that is
   // left: its stored URL, not the dropped one.
   expect(state().reconcile(["/masters"])).toBe("/masters?tab=colors#list");
@@ -131,9 +131,9 @@ test("reconciliation names the page to show when it drops the active tab", () =>
 
 test("reconciliation leaves a surviving active tab alone and reports nothing", () => {
   open("/masters");
-  const active = open("/raw-material", "/raw-material?lot=first");
+  const active = open("/orders", "/orders?view=board");
   const tabs = state().tabs;
-  expect(state().reconcile(["/masters", "/raw-material"])).toBeNull();
+  expect(state().reconcile(["/masters", "/orders"])).toBeNull();
   expect(state().tabs).toBe(tabs);
   expect(state().activeId).toBe(active);
 });
@@ -168,7 +168,7 @@ test("external and mismatched URLs cannot open or replace a work tab", () => {
     { path: "/", href: "https://outside.invalid/" },
     { path: "/", href: "//outside.invalid/" },
     { path: "/", href: "/\\outside.invalid/" },
-    { path: "/raw-material", href: "/masters" },
+    { path: "/orders", href: "/masters" },
   ]) {
     expect(state().open(page)).toBeNull();
     state().navigate(page);
@@ -218,7 +218,7 @@ test("opening the WhatsApp path through open reuses the singleton", () => {
 });
 
 test("selecting between a work tab and the WhatsApp tab preserves both hrefs", () => {
-  const origin = open("/raw-material", "/raw-material?lot=first");
+  const origin = open("/orders", "/orders?view=board");
   const whatsapp = state().openWhatsApp();
   const tabs = state().tabs;
   state().select(origin);
@@ -227,7 +227,7 @@ test("selecting between a work tab and the WhatsApp tab preserves both hrefs", (
   expect(state().activeId).toBe(whatsapp);
   expect(state().tabs).toBe(tabs);
   expect(state().tabs).toEqual([
-    { id: origin, path: "/raw-material", href: "/raw-material?lot=first" },
+    { id: origin, path: "/orders", href: "/orders?view=board" },
     { id: whatsapp, path: WHATSAPP_TAB_PATH, href: WHATSAPP_TAB_PATH },
   ]);
 });
@@ -244,7 +244,7 @@ test("reordering moves the WhatsApp tab like any other tab", () => {
 test("closing the active WhatsApp tab selects its right neighbour, then its left", () => {
   const first = open("/masters");
   const whatsapp = state().openWhatsApp();
-  const third = open("/raw-material");
+  const third = open("/orders");
   state().select(whatsapp);
   state().close(whatsapp);
   expect(state().tabs.map((tab) => tab.id)).toEqual([first, third]);

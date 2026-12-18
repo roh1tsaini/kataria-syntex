@@ -13,7 +13,6 @@ import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 
 import {
-  createCompany,
   createParty,
   createQuality,
   listCompanies,
@@ -37,7 +36,6 @@ type MastersState = {
   load: (refresh?: boolean) => Promise<void>;
   acceptRecord: (record: MasterRecord) => void;
   setActiveCompany: (id: string) => void;
-  addCompany: (name: string) => Promise<Company>;
   addParty: (name: string, tag?: string) => Promise<Party>;
   addQuality: (name: string) => Promise<Quality>;
 };
@@ -228,21 +226,6 @@ export const useMasters = create<MastersState>()((set, get) => ({
     set({ activeCompanyId: id });
     const uid = accountId();
     if (uid) writeActive(uid, id);
-  },
-
-  addCompany: async (name) => {
-    const started = generation;
-    const { company } = await createCompany(name);
-    if (started !== generation) return company;
-    refreshMasterList("company");
-    set((state) => ({
-      companies: [...state.companies, company].sort(byName),
-    }));
-    // A company the user just created is the one they are working in.
-    set({ activeCompanyId: company.id });
-    const uid = accountId();
-    if (uid) writeActive(uid, company.id);
-    return company;
   },
 
   addParty: async (name, tag) => {

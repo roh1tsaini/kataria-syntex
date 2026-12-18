@@ -298,16 +298,14 @@
   --table-row-padding: 8px;
   --table-head-h: 40px;
   --focus-room: 6px;
-  /* Tailwind v4 reads these six to build its `.text-xs` to `.text-2xl`
+  /* Tailwind v4 reads these to build its `.text-xs` to `.text-xl`
      utilities, so they carry the same `--text-scale` step as the app's own
      type tokens. Without them the utility family would fall back to fixed
      rem sizes and ignore the text-size setting. */
   --text-xs: calc(12px * var(--text-scale));
   --text-sm: calc(14px * var(--text-scale));
-  --text-base: calc(16px * var(--text-scale));
   --text-lg: calc(18px * var(--text-scale));
   --text-xl: calc(20px * var(--text-scale));
-  --text-2xl: calc(24px * var(--text-scale));
   --text-dense: calc(13px * var(--text-scale));
   /* Metadata reads at 13px on both form factors: 12px was the one step the
      text-size setting could not rescue on a bright office monitor. */
@@ -997,7 +995,6 @@
   --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
-  --radius-xs: var(--shape-xs);
   --radius-sm: var(--shape-sm);
   --radius-md: var(--shape-md);
   --radius-lg: var(--shape-lg);

@@ -6,7 +6,6 @@
  * serves the state to sheets and inputs through one subscription.
  */
 
-import { useSyncExternalStore } from "react";
 import {
   subscribeKeyboardInset,
   type KeyboardInsetSample,
@@ -55,14 +54,6 @@ export function subscribeKeyboardInsetState(listener: () => void): () => void {
 
 function emit() {
   for (const listener of listeners) listener();
-}
-
-export function useKeyboardInset(): KeyboardInsetState {
-  return useSyncExternalStore(
-    subscribeKeyboardInsetState,
-    getKeyboardInsetState,
-    getKeyboardInsetState,
-  );
 }
 
 // ── minimal sheet lift math (pure, no DOM reads) ─────────────────────────────

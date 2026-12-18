@@ -108,7 +108,7 @@ prewarmDevicePermissions();
 // query needs to run at all.
 prefetchRouteData(location.pathname);
 // That seed runs before companies arrive, so a company-scoped landing route
-// (the overview, orders, job work, packing, challans, raw material) stopped at
+// (the overview, orders, job work, packing, challans) stopped at
 // the missing company. The first company a load resolves is the earliest those
 // registers can read, so the landing route is seeded once more there. Nothing
 // is guessed from stored state: the callback carries the company the load
