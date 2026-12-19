@@ -123,16 +123,25 @@ test("search shows categories and quick actions", async ({
     "Job work",
     "Challans",
     "Match & Analysis",
-    "Color recipes",
     "Masters",
     "Settings",
   ]) {
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
+  // Color recipes has no search-result category chip of its own; the page
+  // shortcut stays in the catalog.
+  await expect(
+    page.getByRole("button", { name: "Color recipes", exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByText("Quick actions", { exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: /New order/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /^Home/ })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Search" }).fill("Text size");
+  const input = page.getByRole("combobox", { name: "Search" });
+  await input.fill("color recipes");
+  await expect(
+    page.getByRole("option", { name: /Open Color recipes/ }),
+  ).toBeVisible();
+  await input.fill("Text size");
   await expect(page.getByRole("option", { name: /Text size/ })).toBeVisible();
 });
 
@@ -243,9 +252,7 @@ test("search finds a packed box and opens the packing record", async ({
   await expect(hit.first()).toBeVisible();
 
   // Each register chip keeps only its own records for the same words.
-  await page
-    .getByRole("button", { name: "Color recipes", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Masters", exact: true }).click();
   await expect(page.getByText("No results found.")).toBeVisible();
   await page.getByRole("button", { name: "Packing", exact: true }).click();
   await expect(hit.first()).toBeVisible();
@@ -953,7 +960,6 @@ const SEARCH_CHIPS = [
   "Job work",
   "Challans",
   "Match & Analysis",
-  "Color recipes",
   "Masters",
   "Settings",
 ];

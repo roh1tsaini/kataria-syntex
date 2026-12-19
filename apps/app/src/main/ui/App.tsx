@@ -246,13 +246,13 @@ function seedRouteQuery(key: string, account: string) {
         .catch(() => {});
       return;
     case "/color-recipes":
-      // The register's own rows are shades; the rest of its filters read the
-      // master list the boot already started.
-      void import("@/lib/masters-api")
-        .then(({ masterListQuery }) => {
+      // The register reads its own saved color names, detached from the
+      // Color book master, so it seeds its own list query.
+      void import("@/ui/pages/color-recipes")
+        .then(({ colorRecipesQueryOptions }) => {
           if (!stillCurrent()) return;
           return appQueryClient.prefetchQuery(
-            masterListQuery(account, "color"),
+            colorRecipesQueryOptions(account),
           );
         })
         .catch(() => {});

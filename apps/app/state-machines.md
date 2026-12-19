@@ -88,8 +88,8 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 4      | Packing and challan record    | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
 | 4      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 4      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
-| 4      | Colour recipe version         | implicit | `colors.recipes` JSON plus `history`                                                                               | current, retained revision                                                        |
 | 4      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
+| 4      | Color recipe record           | explicit | `color_recipes` (detached from the Color book)                                                                     | live, edited                                                                      |
 | 4      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
 | 5      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
 | 5      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
@@ -329,27 +329,24 @@ stateDiagram-v2
 
 States: unseeded, seeded, backfilled, stored on `history_version_counters` with `last_version`.
 
-| From     | To       | Trigger                                                         | Guard                                |
-| -------- | -------- | --------------------------------------------------------------- | ------------------------------------ |
-| unseeded | seeded   | first version for an entity and record                          | counter row locked, then updated     |
-| seeded   | seeded   | each later version                                              | row locked for the whole transaction |
-| unseeded | rejected | a color recipe is reintroduced while the backfill is incomplete | `history_preparing` 503              |
+| From     | To     | Trigger                                | Guard                                |
+| -------- | ------ | -------------------------------------- | ------------------------------------ |
+| unseeded | seeded | first version for an entity and record | counter row locked, then updated     |
+| seeded   | seeded | each later version                     | row locked for the whole transaction |
 
 - `HISTORY_BACKFILL_KEY` in [history-counters.ts](src/server/lib/history-counters.ts) is `history-counters-v1`.
 - `historyBackfillComplete` reads that key from `app_settings`; a read failure logs the key, never the value, and keeps the gate shut.
-- Colour recipe versions use `counterKey("color_recipe", recipeCounterId(colorId, recipeId))`, because recipes are JSON inside `colors.recipes` rather than their own table.
 - Retention is 30 days (`HISTORY_RETENTION_MS` in [history.ts](src/server/lib/history.ts)); `historyCutoff` is the single source of that boundary.
 
 ### Recycle bin per-entity lifecycle
 
 One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
 
-| Entity         | Table                             | Protected when |
-| -------------- | --------------------------------- | -------------- |
-| `order`        | `orders` and `order_lines`        | never          |
-| `packing`      | `operation_records`               | never          |
-| `challan`      | `operation_records`               | never          |
-| `color_recipe` | the entry inside `colors.recipes` | never          |
+| Entity    | Table                      | Protected when |
+| --------- | -------------------------- | -------------- |
+| `order`   | `orders` and `order_lines` | never          |
+| `packing` | `operation_records`        | never          |
+| `challan` | `operation_records`        | never          |
 
 | From      | To        | Trigger                              | Guard                                        |
 | --------- | --------- | ------------------------------------ | -------------------------------------------- |
@@ -425,15 +422,9 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 | allocated | free      | the record is binned             | allocations removed in the same transaction           |
 | free      | packed    | packing save creates the box     | `packing_box_links` unique per batch                  |
 
-### Colour recipe versions
-
-- Recipes are JSON in `colors.recipes`, and each recipe carries its own `version`.
-- Versions come from `history_version_counters` under the `color_recipe` entity, so a removed recipe cannot replay its number when it returns.
-- Every recipe edit appends a `history` row; the current array is the live view.
-
 ### Masters
 
-[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`.
+[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Color recipes (`color_recipes`) is a detached standalone table with simple live and edited records, outside the masters module.
 
 | From | To        | Trigger                            | Guard                                                                                                                              |
 | ---- | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -572,7 +563,7 @@ The store holds local workspace only: no business data and no drafts. `reconcile
 
 ### Draft workspaces and shell preferences
 
-- [draft-workspaces.ts](src/main/store/draft-workspaces.ts) holds in-progress packing, challan and recipe drafts. A draft is cleared on save, discard or sign-out.
+- [draft-workspaces.ts](src/main/store/draft-workspaces.ts) holds in-progress packing and challan drafts plus the remembered Tube tare and Box tare ids. A draft is cleared on save, discard or sign-out.
 - [shell.ts](src/main/store/shell.ts) holds the sidebar preference. It persists across pages and never gates a permission.
 
 ### URL task stack and work layers
@@ -876,14 +867,14 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Defect: the duplicate check read all live qualities without a lock or a unique index, and `saveMaster` locks a record only when editing, so two creates on different staff accounts could both pass.
 - Evidence: [masters.ts](src/server/modules/masters.ts) `checkMasterLinks` scanned `qualities` with no lock held.
 - Trace:
-  1. Two staff open New quality with names that normalise to the same key.
+  1. Two staff open New quality with names that differ only by case or whitespace.
   2. Both transactions read the live list and find no match.
   3. Neither insert is serialized, so both commit.
-  4. Two qualities now share one normalised name and every picker lists both.
-- Invariant: a normalised quality name is unique among live qualities.
+  4. Two qualities now share one name up to case and whitespace, and every picker lists both.
+- Invariant: a quality name is unique among live qualities, ignoring case and whitespace.
 - Fix: serialize quality writes on one settings row with the insert-then-`for update` pattern, and take that lock before the duplicate scan and the write.
-- Guard now: [masters.ts](src/server/modules/masters.ts) line 296 `const QUALITY_SAVE_LOCK_KEY = "lock:master:quality"`, line 305 `async function lockQualitySave`, called at line 422 before `checkMasterLinks` at line 423, which scans live names at line 354 and throws `master_name_taken` at line 363.
-- Regression test: [masters.test.ts](src/server/modules/masters.test.ts) line 861 "a new quality takes the lock before scanning names and inserting", line 884 "a renamed quality takes the same lock before scanning names and updating"; [tidb.test.ts](src/server/db/tidb.test.ts) line 124 "failed history rolls back the master rather than returning a saved record" scripts the same lock statements.
+- Guard now: [masters.ts](src/server/modules/masters.ts) line 338 `const QUALITY_SAVE_LOCK_KEY = "lock:master:quality"`, line 347 `async function lockQualitySave`, called at line 442 before `checkMasterLinks` at line 443, which computes the case- and whitespace-insensitive name key at line 381, scans live names at line 389 and throws `master_name_taken` at line 391.
+- Regression test: [masters.test.ts](src/server/modules/masters.test.ts) line 1051 "a new quality takes the lock before scanning names and inserting", line 1074 "a renamed quality takes the same lock before scanning names and updating"; [tidb.test.ts](src/server/db/tidb.test.ts) line 124 "failed history rolls back the master rather than returning a saved record" scripts the same lock statements.
 
 ### Issue 5 (P1 Medium) - Staff-login OTP state-machine hardening
 
@@ -998,14 +989,14 @@ These are recorded so the refresh pass does not rediscover them as new defects. 
 ### SM-D1 - A purge date exists while physical purge is disabled
 
 - Status: `Tracked / Deferred`
-- `purge_at` is computed for orders, packing, challans and colour recipes, but physical purge stays disabled until the history and rollout prerequisites pass, per the planned implementation table in [backlog.md](backlog.md) and the Recycle bin rule in [spec.md](spec.md#unreviewed-implementation-inventory).
+- `purge_at` is computed for orders, packing and challans, but physical purge stays disabled until the history and rollout prerequisites pass, per the planned implementation table in [backlog.md](backlog.md) and the Recycle bin rule in [spec.md](spec.md#unreviewed-implementation-inventory).
 - Only `purgeExpiredBin` deletes rows.
 - Owner: [backlog.md](backlog.md).
 
-### SM-D2 - No duplicate-name rule for `company`, `party` or `tare_item`
+### SM-D2 - No duplicate-name rule for `company`, `party`, `color` or `tare_item`
 
 - Status: `Tracked / Deferred`
-- `quality` rejects a duplicate normalised name. The other three master kinds have no such check in `checkMasterLinks`, and [spec.md](spec.md#masters-and-change-history) states no rule for them yet.
+- `quality` rejects a duplicate name ignoring case and whitespace. The other four master kinds have no such check in `checkMasterLinks`, and [spec.md](spec.md#masters-and-change-history) states no rule for them yet.
 - Treating a missing rule as a bug would invent intent, so it stays a gap until the rule is written.
 
 ## Verified-guarded concurrency summary

@@ -1,50 +1,45 @@
-import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
-  lazy,
   memo,
-  Suspense,
   useCallback,
   useDeferredValue,
+  useId,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Calculator, FlaskConical, RotateCcwClock, Plus } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
-import {
-  colorDisplayName,
-  colorSpellings,
-} from "@kataria-syntex/shared/master-normalize";
-import type { MasterRecord } from "@kataria-syntex/shared/masters";
+import { useMutation, useQuery, queryOptions } from "@tanstack/react-query";
+import { Eye, FlaskConical, PencilLine, Plus } from "lucide-react";
+import { api } from "@kataria-syntex/app-core/api";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
+import {
+  colorRecipeInputSchema,
+  type ColorRecipeRecord,
+} from "@kataria-syntex/shared/color-recipes";
+import { foldSearch, fmtDay } from "@kataria-syntex/shared/format";
+import { MASTER_NAME_MAX_LENGTH } from "@kataria-syntex/shared/master-normalize";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
-import { useMasters } from "@/store/masters";
-import { ColorRecipeForm } from "@/ui/components/color-recipe-form";
-import { foldSearch, fmtInt } from "@kataria-syntex/shared/format";
-const MasterHistoryPage = lazy(() =>
-  import("@/ui/components/master-history").then((module) => ({
-    default: module.MasterHistoryPage,
-  })),
-);
-import { MetricStrip } from "@/ui/components/metric-strip";
+import { CloseButton } from "@/ui/components/icon-button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   RegisterActions,
-  RegisterCard,
-  RegisterCardActions,
-  RegisterCardFacts,
-  RegisterCardHeader,
+  RegisterCardHead,
   RegisterTable,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  RegisterFilterField,
+  RegisterCard,
+  RegisterCardFacts,
+} from "@/ui/components/register-chrome";
+import {
+  REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -58,8 +53,13 @@ import {
 } from "@/ui/components/register-controls";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import {
   Empty,
   EmptyDescription,
@@ -67,120 +67,165 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
-import { WorkPage } from "@/ui/components/work-page";
+import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import { Input } from "@/ui/components/ui/input";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
-import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
-import {
-  WORK_LAYER_PARAM,
-  createWorkLayers,
-  isWorkLayerId,
-  useWorkLayerMemory,
-  useWorkLayers,
-} from "@/ui/lib/work-layers";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/masters.css";
 
-type ColorRecord = Extract<MasterRecord, { kind: "color" }>;
+/** The account-scoped cache key every read and write of this register uses. */
+function colorRecipesKey(account: string | null) {
+  return ["color-recipes", account] as const;
+}
 
-type RecipeLayer =
-  | { kind: "new" }
-  | { kind: "history"; id: string }
-  | { kind: "color"; colorId: string; recipeId?: string };
+function listColorRecipes(signal?: AbortSignal) {
+  return api<{ items: ColorRecipeRecord[] }>("/color-recipes", { signal });
+}
 
-const recipeLayers = createWorkLayers<RecipeLayer>(
-  (part) => {
-    if (part === "new") return { kind: "new" };
-    const edit = /^history:(.+)$/.exec(part);
-    if (edit && isWorkLayerId(edit[1])) return { kind: "history", id: edit[1] };
-    const seeded = /^color:([^:]+)(?::([^:]+))?$/.exec(part);
-    if (
-      seeded &&
-      isWorkLayerId(seeded[1]) &&
-      (!seeded[2] || isWorkLayerId(seeded[2]))
-    ) {
-      return { kind: "color", colorId: seeded[1], recipeId: seeded[2] };
-    }
-    return null;
-  },
-  (layer) => {
-    if (layer.kind === "new") return "new";
-    if (layer.kind === "history") return `history:${layer.id}`;
-    return layer.recipeId
-      ? `color:${layer.colorId}:${layer.recipeId}`
-      : `color:${layer.colorId}`;
-  },
-);
+function createColorRecipe(colorName: string) {
+  return api<{ item: ColorRecipeRecord }>("/color-recipes", {
+    method: "POST",
+    body: { colorName },
+  });
+}
 
-type RecipeSortKey = "name" | "recipes";
+function updateColorRecipe(id: string, colorName: string) {
+  return api<{ item: ColorRecipeRecord }>(
+    `/color-recipes/${encodeURIComponent(id)}`,
+    { method: "PUT", body: { colorName } },
+  );
+}
 
-type RecipeFilters = {
-  recipeState: "" | "saved" | "none";
-  tone: "" | "dark" | "standard";
-};
+/**
+ * The list query, keyed by account like every register read: an account
+ * switch moves the key, and the data cache wipe on logout clears the old
+ * one, so one account's color names never leak into another's session.
+ * Exported so the shell can seed the read when the route is prefetched.
+ */
+export function colorRecipesQueryOptions(account: string | null) {
+  return queryOptions({
+    queryKey: colorRecipesKey(account),
+    queryFn: async ({ signal }) => (await listColorRecipes(signal)).items,
+  });
+}
 
-const EMPTY_FILTERS: RecipeFilters = {
-  recipeState: "",
-  tone: "",
-};
-
-const DEFAULT_SORT: RegisterSort<RecipeSortKey> = {
-  key: "name",
-  direction: "asc",
-};
-
-const SORT_OPTIONS: RegisterSortOption<RecipeSortKey>[] = [
-  { label: "Name: A to Z", sort: DEFAULT_SORT },
+const SORTS: RegisterSortOption<"name">[] = [
+  { label: "Name: A to Z", sort: { key: "name", direction: "asc" } },
   { label: "Name: Z to A", sort: { key: "name", direction: "desc" } },
-  { label: "Recipes: most first", sort: { key: "recipes", direction: "desc" } },
-  {
-    label: "Recipes: fewest first",
-    sort: { key: "recipes", direction: "asc" },
-  },
 ];
 
-/** Module scope so the filter sheet's option list keeps one identity: it
- *  re-maps every row whenever the array changes. */
-const RECIPE_STATE_OPTIONS: readonly {
-  value: RecipeFilters["recipeState"];
-  label: string;
-}[] = [
-  { value: "", label: "All shades" },
-  { value: "saved", label: "Has saved recipes" },
-  { value: "none", label: "Needs recipe" },
-];
-
-const TONE_OPTIONS: readonly {
-  value: RecipeFilters["tone"];
-  label: string;
-}[] = [
-  { value: "", label: "All tones" },
-  { value: "dark", label: "Dark shades" },
-  { value: "standard", label: "Standard shades" },
-];
+const DEFAULT_SORT: RegisterSort<"name"> = SORTS[0].sort;
 
 const nameOrder = new Intl.Collator("en-IN", {
   numeric: true,
   sensitivity: "base",
 });
 
-type ColorRecipeListProps = {
-  rows: readonly ColorRecord[];
-  windowKey: string;
-  partyNames: ReadonlyMap<string, string>;
-  actionsFor: (color: ColorRecord) => readonly RegisterAction[];
-  onOpen: (color: ColorRecord) => void;
-  footer: ReactNode;
+type ColorRecipeRowProps = {
+  record: ColorRecipeRecord;
+  index: number;
+  isLast: boolean;
+  /** Defined on a phone card, undefined on a wide table row. */
+  start?: number;
+  measure: (element: HTMLElement | null) => void;
+  canManage: boolean;
+  onOpen: (record: ColorRecipeRecord) => void;
+  actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
 };
 
-/** Owns the phone card virtualizer so scrolling never re-renders ColorRecipesPage chrome. */
+/** One row for both layouts, so the card and the table never drift apart. */
+const ColorRecipeRow = memo(function ColorRecipeRow({
+  record,
+  index,
+  isLast,
+  start,
+  measure,
+  canManage,
+  onOpen,
+  actionsFor,
+}: ColorRecipeRowProps) {
+  // The name opens the record itself; the menu carries the same action, the
+  // way every register row works.
+  const openLabel = `${canManage ? "Edit" : "View"} ${record.colorName}`;
+  const actions = actionsFor(record);
+  if (start !== undefined) {
+    return (
+      <li
+        data-index={index}
+        data-last={isLast ? "" : undefined}
+        ref={measure}
+        className="receipt-card"
+        style={{ transform: `translateY(${start}px)` }}
+      >
+        {/* A color recipe holds only its name, so the card leads with the
+            name beside the menu on the title row, the facts line inside the
+            same text block. */}
+        <RegisterCardHead
+          actions={
+            <RegisterActions
+              record={record.colorName}
+              actions={actions}
+              layout="card"
+            />
+          }
+        >
+          <button
+            type="button"
+            className="receipt-title text-left"
+            aria-label={openLabel}
+            onClick={() => onOpen(record)}
+          >
+            {record.colorName}
+          </button>
+          <RegisterCardFacts facts={[`Added ${fmtDay(record.createdAt)}`]} />
+        </RegisterCardHead>
+      </li>
+    );
+  }
+  return (
+    <tr data-index={index} ref={measure} data-opens-record="">
+      <td>
+        <button
+          type="button"
+          className="record-link text-left"
+          aria-label={openLabel}
+          onClick={() => onOpen(record)}
+        >
+          {record.colorName}
+        </button>
+      </td>
+      <td className="register-col-actions text-right" data-actions="">
+        <div className="register-row-actions">
+          <RegisterActions
+            record={record.colorName}
+            actions={actions}
+            layout="row"
+          />
+        </div>
+      </td>
+    </tr>
+  );
+});
+
+/** Owns the phone card virtualizer so scrolling never re-renders page chrome. */
 const ColorRecipeCardList = memo(function ColorRecipeCardList({
   rows,
   windowKey,
-  partyNames,
-  actionsFor,
+  canManage,
   onOpen,
+  actionsFor,
   footer,
-}: ColorRecipeListProps) {
+}: {
+  rows: readonly ColorRecipeRecord[];
+  windowKey: string;
+  canManage: boolean;
+  onOpen: (record: ColorRecipeRecord) => void;
+  actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
+  footer: ReactNode;
+}) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const cardsWindow = useRegisterWindow(rows, listRef, 132, {
     enabled: true,
@@ -197,55 +242,19 @@ const ColorRecipeCardList = memo(function ColorRecipeCardList({
         style={{ height: cardsHeight }}
       >
         {cardsItems.map((virtualRow) => {
-          const color = rows[virtualRow.index];
-          const first = color.recipes[0];
-          const party = color.partyId ? partyNames.get(color.partyId) : null;
+          const record = rows[virtualRow.index];
           return (
-            <li
-              key={color.id}
-              data-index={virtualRow.index}
-              data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
-              ref={cardsWindow.measureElement}
-              className="receipt-card"
-              style={{ transform: `translateY(${virtualRow.start}px)` }}
-            >
-              <RegisterCardHeader>
-                <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
-                  <button
-                    type="button"
-                    className="receipt-title min-w-0 text-left"
-                    aria-label={`Details for ${colorDisplayName(color)}`}
-                    onClick={() => onOpen(color)}
-                  >
-                    {colorDisplayName(color)}
-                  </button>
-                  {color.isDark && (
-                    <Badge
-                      variant="info"
-                      className="status-badge shade-tone-badge"
-                    >
-                      Dark
-                    </Badge>
-                  )}
-                </div>
-              </RegisterCardHeader>
-              <RegisterCardFacts
-                facts={[
-                  party ?? "Shared shade",
-                  color.recipes.length
-                    ? `${color.recipes.length} ${color.recipes.length === 1 ? "recipe" : "recipes"}`
-                    : "No recipe yet",
-                  first ? first.yarnName : null,
-                ]}
-              />
-              <RegisterCardActions>
-                <RegisterActions
-                  record={color.name}
-                  actions={actionsFor(color)}
-                  layout="card"
-                />
-              </RegisterCardActions>
-            </li>
+            <ColorRecipeRow
+              key={record.id}
+              record={record}
+              index={virtualRow.index}
+              isLast={virtualRow.index === rows.length - 1}
+              start={virtualRow.start}
+              measure={cardsWindow.measureElement}
+              canManage={canManage}
+              onOpen={onOpen}
+              actionsFor={actionsFor}
+            />
           );
         })}
       </ul>
@@ -254,19 +263,25 @@ const ColorRecipeCardList = memo(function ColorRecipeCardList({
   );
 });
 
-/** Owns the wide table virtualizer so scrolling never re-renders ColorRecipesPage chrome. */
+/** Owns the wide table virtualizer so scrolling never re-renders page chrome. */
 const ColorRecipeTableList = memo(function ColorRecipeTableList({
   rows,
   windowKey,
-  partyNames,
-  actionsFor,
+  canManage,
   onOpen,
+  actionsFor,
   footer,
   sort,
   onSortChange,
-}: ColorRecipeListProps & {
-  sort: RegisterSort<RecipeSortKey>;
-  onSortChange: (next: RegisterSort<RecipeSortKey>) => void;
+}: {
+  rows: readonly ColorRecipeRecord[];
+  windowKey: string;
+  canManage: boolean;
+  onOpen: (record: ColorRecipeRecord) => void;
+  actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
+  footer: ReactNode;
+  sort: RegisterSort<"name">;
+  onSortChange: (next: RegisterSort<"name">) => void;
 }) {
   const listRef = useRef<HTMLTableSectionElement | null>(null);
   const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
@@ -279,7 +294,7 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   return (
     <RegisterTable
-      label="Color book shades"
+      label="Color recipes"
       criteriaKey={windowKey}
       footer={footer}
     >
@@ -291,15 +306,7 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
               sort={sort}
               onSortChange={onSortChange}
             >
-              Color / shade
-            </SortableHeading>
-            <th scope="col">Party</th>
-            <SortableHeading
-              column="recipes"
-              sort={sort}
-              onSortChange={onSortChange}
-            >
-              Saved recipes
+              Color name
             </SortableHeading>
             <th scope="col" className="register-col-actions text-right">
               Actions
@@ -309,387 +316,322 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
         <tbody ref={listRef}>
           <RegisterWindowRows
             items={tableItems}
-            colSpan={4}
+            colSpan={2}
             renderRow={(virtualRow) => {
-              const color = rows[virtualRow.index];
-              const party = color.partyId
-                ? partyNames.get(color.partyId)
-                : null;
+              const record = rows[virtualRow.index];
               return (
-                <tr
-                  key={color.id}
-                  data-index={virtualRow.index}
-                  data-opens-record=""
-                  data-last={
-                    virtualRow.index === rows.length - 1 ? "" : undefined
-                  }
-                  ref={tableWindow.measureElement}
-                >
-                  <td>
-                    <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
-                      <button
-                        type="button"
-                        className="record-link min-w-0"
-                        aria-label={`Details for ${colorDisplayName(color)}`}
-                        onClick={() => onOpen(color)}
-                      >
-                        {colorDisplayName(color)}
-                      </button>
-                      {color.isDark && (
-                        <Badge
-                          variant="info"
-                          className="status-badge shade-tone-badge"
-                        >
-                          Dark
-                        </Badge>
-                      )}
-                    </div>
-                  </td>
-                  <td className="text-foreground">{party ?? "Shared shade"}</td>
-                  <td>
-                    {color.recipes.length > 0 ? (
-                      <>
-                        <div className="tabular-nums text-foreground">
-                          {color.recipes.length}{" "}
-                          {color.recipes.length === 1 ? "recipe" : "recipes"}
-                        </div>
-                        {color.recipes.map((recipe, recipeIndex) => (
-                          <div key={recipe.id} className="table-secondary">
-                            {color.recipes.length > 1 &&
-                              `Recipe ${recipeIndex + 1}: `}
-                            {recipe.yarnName || "Yarn not set"} ·{" "}
-                            {recipe.items.length}{" "}
-                            {recipe.items.length === 1
-                              ? "ingredient"
-                              : "ingredients"}
-                          </div>
-                        ))}
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        No recipe yet
-                      </span>
-                    )}
-                  </td>
-                  <td className="register-col-actions" data-actions="">
-                    <div className="register-row-actions">
-                      <RegisterActions
-                        record={color.name}
-                        actions={actionsFor(color)}
-                        layout="row"
-                      />
-                    </div>
-                  </td>
-                </tr>
+                <ColorRecipeRow
+                  key={record.id}
+                  record={record}
+                  index={virtualRow.index}
+                  isLast={virtualRow.index === rows.length - 1}
+                  measure={tableWindow.measureElement}
+                  canManage={canManage}
+                  onOpen={onOpen}
+                  actionsFor={actionsFor}
+                />
               );
             }}
           />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={2} />
         </tbody>
       </table>
     </RegisterTable>
   );
 });
 
+/**
+ * The one-field popup: add a color name, edit one, or view one read-only.
+ * Opens over the register, which stays mounted and visible behind it, the
+ * same dialog pattern the Masters forms use.
+ */
+function ColorRecipeFormDialog({
+  record,
+  account,
+  onClose,
+  onSaved,
+}: {
+  /** Null opens the create form; a record opens edit or read-only view. */
+  record: ColorRecipeRecord | null;
+  account: string | null;
+  onClose: () => void;
+  onSaved: (item: ColorRecipeRecord, editing: boolean) => void;
+}) {
+  const user = useAuth((state) => state.user);
+  const canManage = canWork(user, "masters.manage");
+  const [colorName, setColorName] = useState(record?.colorName ?? "");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const pending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
+  const inputId = useId();
+  // The saved name the draft is compared against, so retyping the same name
+  // (or only its spacing) never asks to discard nothing.
+  const [baseline] = useState(() => (record?.colorName ?? "").trim());
+  const saveMutation = useMutation({
+    mutationKey: [...colorRecipesKey(account), "save"],
+    mutationFn: (name: string) =>
+      record === null
+        ? createColorRecipe(name)
+        : updateColorRecipe(record.id, name),
+  });
+  const saving = saveMutation.isPending;
+  // A pending save holds the browser-history trap and blocks navigation.
+  usePendingSaveGuard(saving);
+  const { requestBack, dialog } = useDiscardGuard(
+    canManage && colorName.trim() !== baseline,
+    onClose,
+  );
+  const title = `${canManage ? (record ? "Edit" : "Add") : "View"} color`;
+
+  async function submit() {
+    if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
+      return;
+    const parsed = colorRecipeInputSchema.safeParse({ colorName });
+    if (!parsed.success) {
+      setFieldError(parsed.error.issues[0]?.message ?? "Enter a color name.");
+      setNotice(null);
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
+    pending.current = true;
+    setNotice(null);
+    setFieldError(null);
+    try {
+      const { item } = await saveMutation.mutateAsync(parsed.data.colorName);
+      onSaved(item, record !== null);
+    } catch (cause) {
+      // The failed save shows one error notice above the field.
+      setNotice(friendlyError(cause));
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) requestBack();
+      }}
+    >
+      <DialogContent
+        presentation="form"
+        className="master-dialog"
+        showCloseButton={false}
+        data-work-page="color-recipe-form"
+        aria-describedby={undefined}
+      >
+        {dialog}
+        <div className="master-dialog-header">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogClose
+            render={
+              <CloseButton className="master-dialog-close" disabled={saving} />
+            }
+          />
+        </div>
+        <div className="master-dialog-body">
+          <form
+            ref={formRef}
+            id={formId}
+            noValidate
+            className="work-page-form"
+            onSubmit={(event) => {
+              if (event.target !== event.currentTarget) return;
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <fieldset
+              disabled={saving || !canManage}
+              className="work-page-form"
+            >
+              {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
+              <Field data-invalid={Boolean(fieldError)}>
+                <FieldLabel htmlFor={inputId} required>
+                  Color name
+                </FieldLabel>
+                <Input
+                  id={inputId}
+                  value={colorName}
+                  onChange={(event) => {
+                    setColorName(event.target.value);
+                    if (fieldError) setFieldError(null);
+                  }}
+                  maxLength={MASTER_NAME_MAX_LENGTH}
+                  autoComplete="off"
+                  required
+                  aria-invalid={Boolean(fieldError)}
+                  aria-describedby={fieldError ? `${inputId}-error` : undefined}
+                />
+                {fieldError && (
+                  <FieldError id={`${inputId}-error`}>{fieldError}</FieldError>
+                )}
+              </Field>
+            </fieldset>
+          </form>
+        </div>
+        <div className="master-dialog-footer">
+          <DialogClose
+            render={
+              <Button variant="outline" disabled={saving}>
+                {canManage ? "Cancel" : "Close"}
+              </Button>
+            }
+          />
+          {canManage && (
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={saving}
+              disabled={saving}
+            >
+              {record ? "Save changes" : "Add color"}
+            </LoadingButton>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function ColorRecipesPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const parties = useMasters((state) => state.parties);
-  const canSave = canWork(user, "masters.manage");
+  const canManage = canWork(user, "masters.manage");
   const phone = useFormFactor();
-  const [params, setParams] = useLiveSearchParams();
-  const layers = useMemo(
-    () => recipeLayers.parse(params.get(WORK_LAYER_PARAM)),
-    [params],
-  );
-  const { appendLayer, closeLayers } = useWorkLayers(recipeLayers, setParams);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const suppressLayerFocusRef = useRef<() => boolean>(() => false);
-  useWorkLayerMemory(rootRef, layers.length, () =>
-    suppressLayerFocusRef.current(),
-  );
-
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<RecipeFilters>(EMPTY_FILTERS);
-  const [sort, setSort] = useState<RegisterSort<RecipeSortKey>>(DEFAULT_SORT);
+  const [sort, setSort] = useState<RegisterSort<"name">>(DEFAULT_SORT);
   const deferredSearch = useDeferredValue(search);
+  // Null closes the popup; a null record inside opens the create form.
+  const [dialog, setDialog] = useState<{
+    record: ColorRecipeRecord | null;
+  } | null>(null);
 
-  const colorsQuery = useQuery({
-    ...masterListQuery(account, "color"),
-    enabled: Boolean(account),
+  const recipesQuery = useQuery({
+    ...colorRecipesQueryOptions(account),
+    enabled: account !== null,
   });
-  const colors = useMemo(
-    () =>
-      (colorsQuery.data?.records ?? []).filter(
-        (record): record is ColorRecord => record.kind === "color",
-      ),
-    [colorsQuery.data],
-  );
-  const partyNames = useMemo(
-    () => new Map(parties.map((party) => [party.id, party.name])),
-    [parties],
-  );
+  const items = useMemo(() => recipesQuery.data ?? [], [recipesQuery.data]);
 
-  // One folded haystack per shade, rebuilt only when the book changes, so a
-  // keystroke never re-joins and re-folds every row.
+  // One folded haystack per color name, rebuilt only when the list changes,
+  // so a keystroke never re-folds every row.
   const haystacks = useMemo(
     () =>
       new Map(
-        colors.map((color) => {
-          const party = color.partyId ? partyNames.get(color.partyId) : "";
-          const haystack = foldSearch(
-            [
-              color.name,
-              color.code,
-              ...colorSpellings(color),
-              party,
-              ...color.recipes.flatMap((recipe) => [
-                recipe.yarnName,
-                recipe.yarnType,
-                recipe.steps,
-                ...recipe.items.map((item) => item.name),
-              ]),
-            ]
-              .filter(Boolean)
-              .join(" "),
-          );
-          return [color.id, haystack] as const;
-        }),
+        items.map(
+          (record) => [record.id, foldSearch(record.colorName)] as const,
+        ),
       ),
-    [colors, partyNames],
+    [items],
   );
 
   const filtered = useMemo(() => {
     const words = foldSearch(deferredSearch.trim())
       .split(/\s+/)
       .filter(Boolean);
-    const list = colors.filter((color) => {
-      if (filters.recipeState === "saved" && color.recipes.length === 0)
-        return false;
-      if (filters.recipeState === "none" && color.recipes.length > 0)
-        return false;
-      if (filters.tone === "dark" && !color.isDark) return false;
-      if (filters.tone === "standard" && color.isDark) return false;
+    const list = items.filter((record) => {
       if (!words.length) return true;
-      const haystack = haystacks.get(color.id) ?? "";
+      const haystack = haystacks.get(record.id) ?? "";
       return words.every((word) => haystack.includes(word));
     });
     const direction = sort.direction === "asc" ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sort.key === "recipes") {
-        const diff = a.recipes.length - b.recipes.length;
-        if (diff !== 0) return diff * direction;
-      }
-      return (
-        nameOrder.compare(a.name, b.name) *
-        (sort.key === "name" ? direction : 1)
-      );
-    });
-  }, [colors, deferredSearch, filters, haystacks, sort]);
-
-  const savedRecipeCount = useMemo(
-    () => colors.reduce((total, color) => total + color.recipes.length, 0),
-    [colors],
-  );
-  // The same shades the Needs recipe filter picks.
-  const missingRecipeCount = useMemo(
-    () => colors.filter((color) => color.recipes.length === 0).length,
-    [colors],
-  );
-
-  const activeFilters = [
-    ...(filters.recipeState
-      ? [
-          {
-            key: "recipeState",
-            label:
-              filters.recipeState === "saved"
-                ? "Has saved recipes"
-                : "Needs recipe",
-            onRemove: () =>
-              setFilters((current) => ({ ...current, recipeState: "" })),
-          },
-        ]
-      : []),
-    ...(filters.tone
-      ? [
-          {
-            key: "tone",
-            label: filters.tone === "dark" ? "Dark shades" : "Standard shades",
-            onRemove: () => setFilters((current) => ({ ...current, tone: "" })),
-          },
-        ]
-      : []),
-  ];
-
-  const clearAll = () => {
-    setSearch("");
-    setFilters(EMPTY_FILTERS);
-  };
+    return [...list].sort(
+      (a, b) => nameOrder.compare(a.colorName, b.colorName) * direction,
+    );
+  }, [items, deferredSearch, haystacks, sort]);
 
   const viewKey = useMemo(
-    () => JSON.stringify([account, filters, deferredSearch, sort]),
-    [account, filters, deferredSearch, sort],
+    () => JSON.stringify([account, deferredSearch, sort]),
+    [account, deferredSearch, sort],
   );
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(filtered, viewKey, presentation);
-  const registerSectionRef = useRef<HTMLElement>(null);
-  const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
-    reveal.rows,
-    registerSectionRef,
-    { paused: layers.length > 0 },
-  );
-  suppressLayerFocusRef.current = hasPendingRowFocus;
   const revealEnd = useRegisterRevealEnd(reveal);
-  const openColor = useCallback(
-    (color: ColorRecord) =>
-      appendLayer({
-        kind: "color",
-        colorId: color.id,
-        recipeId: color.recipes[0]?.id,
-      }),
-    [appendLayer],
-  );
 
-  const colorActionsFor = useCallback(
-    (color: ColorRecord): RegisterAction[] => [
-      ...color.recipes.map((recipe, index) => ({
-        label:
-          color.recipes.length === 1 ? "Open recipe" : `Recipe ${index + 1}`,
-        name: `Open recipe ${index + 1} for ${color.name}`,
-        title: recipe.yarnName,
-        icon: Calculator,
-        onSelect: () =>
-          appendLayer({
-            kind: "color",
-            colorId: color.id,
-            recipeId: recipe.id,
-          }),
-      })),
-      ...(canSave
-        ? [
-            {
-              label: "Add recipe",
-              name: `Add a recipe for ${color.name}`,
-              icon: Plus,
-              onSelect: () => appendLayer({ kind: "color", colorId: color.id }),
-            },
-          ]
-        : []),
+  const openCreate = useCallback(() => {
+    if (!canWork(useAuth.getState().user, "masters.manage")) return;
+    setDialog({ record: null });
+  }, []);
+  const openRecord = useCallback((record: ColorRecipeRecord) => {
+    setDialog({ record });
+  }, []);
+  const actionsFor = useCallback(
+    (record: ColorRecipeRecord): RegisterAction[] => [
       {
-        label: "History",
-        name: `Change history for ${color.name}`,
-        icon: RotateCcwClock,
-        onSelect: () => appendLayer({ kind: "history", id: color.id }),
+        label: canManage ? "Edit" : "View",
+        name: `${canManage ? "Edit" : "View"} ${record.colorName}`,
+        icon: canManage ? PencilLine : Eye,
+        onSelect: () => openRecord(record),
       },
     ],
-    [appendLayer, canSave],
+    [canManage, openRecord],
   );
+
+  // A save lands in the cache of the account that opened the dialog; an
+  // account switch in between drops the write instead of leaking it across.
+  const handleSaved = useCallback(
+    (item: ColorRecipeRecord, editing: boolean) => {
+      const current = registerAccountKey(useAuth.getState().user);
+      setDialog(null);
+      if (current !== account) return;
+      appQueryClient.setQueryData<ColorRecipeRecord[]>(
+        colorRecipesKey(account),
+        (existing) => {
+          if (existing === undefined) return existing;
+          return editing
+            ? existing.map((row) => (row.id === item.id ? item : row))
+            : [...existing, item];
+        },
+      );
+      if (editing) toastUpdate("Color name saved");
+      else toastSuccess("Color added");
+    },
+    [account],
+  );
+
+  const loading = recipesQuery.isPending;
+  const failed = recipesQuery.isError;
 
   return (
     <>
-      <div
-        ref={rootRef}
-        hidden={layers.length > 0}
-        inert={layers.length > 0}
-        className="work-page-host"
-      >
+      <div className="work-page-host">
         <PageLayout>
           <PageHeader
             title="Color recipes"
             action={
-              canSave && (
+              canManage && (
                 <PagePrimaryAction
-                  onClick={() => appendLayer({ kind: "new" })}
+                  onClick={openCreate}
                   icon={<Plus aria-hidden />}
-                  label="New recipe"
+                  label="Add color"
                 />
               )
             }
           />
 
-          <MetricStrip
-            className="register-summary"
-            label="Color recipe summary"
-            metrics={[
-              {
-                label: "Saved colors",
-                singular: "Saved color",
-                value:
-                  colorsQuery.isPending || colorsQuery.isError
-                    ? undefined
-                    : fmtInt(colors.length),
-              },
-              {
-                label: "Recipes",
-                singular: "Recipe",
-                value:
-                  colorsQuery.isPending || colorsQuery.isError
-                    ? undefined
-                    : fmtInt(savedRecipeCount),
-              },
-              {
-                label: "Needs recipe",
-                value:
-                  colorsQuery.isPending || colorsQuery.isError
-                    ? undefined
-                    : fmtInt(missingRecipeCount),
-              },
-            ]}
-          />
-
-          <section ref={registerSectionRef} className="register-section">
+          <section className="register-section">
             <RegisterToolbar
-              title="Color book shades"
-              loading={colorsQuery.isPending}
-              count={
-                colorsQuery.isPending || colorsQuery.isError
-                  ? undefined
-                  : filtered.length
-              }
-              total={
-                colorsQuery.isPending || colorsQuery.isError
-                  ? undefined
-                  : colors.length
-              }
+              title="Color recipes"
+              loading={loading}
+              count={loading || failed ? undefined : filtered.length}
+              total={loading || failed ? undefined : items.length}
               search={search}
               onSearchChange={setSearch}
-              searchLabel="Search color recipes"
-              placeholder="Search shades"
+              searchLabel="Search color names"
+              placeholder="Search color names"
               sort={sort}
-              sortOptions={SORT_OPTIONS}
+              sortOptions={SORTS}
               onSortChange={setSort}
-              filters={activeFilters}
-              onClearFilters={() => setFilters(EMPTY_FILTERS)}
-              onClearAll={clearAll}
-            >
-              <RegisterFilterField
-                label="Recipes"
-                value={filters.recipeState}
-                options={RECIPE_STATE_OPTIONS}
-                onChange={(value) =>
-                  setFilters((current) => ({
-                    ...current,
-                    recipeState:
-                      value === "saved" || value === "none" ? value : "",
-                  }))
-                }
-              />
-              <RegisterFilterField
-                label="Shade tone"
-                value={filters.tone}
-                options={TONE_OPTIONS}
-                onChange={(value) =>
-                  setFilters((current) => ({
-                    ...current,
-                    tone: value === "dark" || value === "standard" ? value : "",
-                  }))
-                }
-              />
-            </RegisterToolbar>
+              filters={[]}
+              onClearFilters={() => undefined}
+              onClearAll={() => setSearch("")}
+            />
 
             <RegisterCard>
-              {colorsQuery.isError ? (
+              {failed ? (
                 <div className="m-3 md:m-4">
                   <ScreenNotice
                     tone="error"
@@ -697,17 +639,17 @@ export function ColorRecipesPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => void colorsQuery.refetch()}
+                        onClick={() => void recipesQuery.refetch()}
                       >
                         Try again
                       </Button>
                     }
                   >
-                    Could not load the Color book. Check the connection and try
+                    Could not load saved colors. Check the connection and try
                     again.
                   </ScreenNotice>
                 </div>
-              ) : colorsQuery.isPending ? (
+              ) : loading ? (
                 <DelayedSkeleton
                   reserve={
                     <div className="register-loading-reserve" aria-hidden />
@@ -716,40 +658,43 @@ export function ColorRecipesPage() {
                   <RegisterRowsSkeleton
                     kind="colorRecipes"
                     rows={3}
-                    label="Loading Color book shades…"
+                    cardMenu="title"
+                    label="Loading color recipes…"
                   />
                 </DelayedSkeleton>
-              ) : colors.length === 0 ? (
+              ) : items.length === 0 ? (
                 <Empty className="register-empty">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <FlaskConical aria-hidden />
                     </EmptyMedia>
-                    <EmptyTitle>No saved shades yet</EmptyTitle>
+                    <EmptyTitle>No saved colors yet</EmptyTitle>
                     <EmptyDescription>
-                      Saved shade recipes appear here, ready to scale to a
-                      batch. Colors come from the Color book in Masters.
+                      Saved color names appear here once added.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : filtered.length === 0 ? (
-                <RegisterNoMatches onClear={clearAll} />
+                <RegisterNoMatches
+                  description={REGISTER_NO_MATCH_SEARCH}
+                  onClear={() => setSearch("")}
+                />
               ) : phone ? (
                 <ColorRecipeCardList
                   rows={reveal.rows}
                   windowKey={viewKey}
-                  partyNames={partyNames}
-                  actionsFor={colorActionsFor}
-                  onOpen={openColor}
+                  canManage={canManage}
+                  onOpen={openRecord}
+                  actionsFor={actionsFor}
                   footer={revealEnd}
                 />
               ) : (
                 <ColorRecipeTableList
                   rows={reveal.rows}
                   windowKey={viewKey}
-                  partyNames={partyNames}
-                  actionsFor={colorActionsFor}
-                  onOpen={openColor}
+                  canManage={canManage}
+                  onOpen={openRecord}
+                  actionsFor={actionsFor}
                   footer={revealEnd}
                   sort={sort}
                   onSortChange={setSort}
@@ -760,129 +705,15 @@ export function ColorRecipesPage() {
         </PageLayout>
       </div>
 
-      {layers.map((layer, index) => {
-        const visible = index === layers.length - 1;
-        const back = () => closeLayers(index);
-        const seedColor =
-          layer.kind === "new"
-            ? null
-            : (colors.find(
-                (row) =>
-                  row.id ===
-                  (layer.kind === "color" ? layer.colorId : layer.id),
-              ) ?? null);
-        const missingRecipe =
-          layer.kind === "color" &&
-          Boolean(seedColor) &&
-          Boolean(layer.recipeId) &&
-          !seedColor?.recipes.some((recipe) => recipe.id === layer.recipeId);
-        return (
-          <div
-            key={`${layer.kind}-${layer.kind === "history" ? layer.id : layer.kind === "color" ? `${layer.colorId}:${layer.recipeId ?? "new"}` : index}`}
-            data-work-layer={index}
-            hidden={!visible}
-            inert={!visible}
-            className="work-page-host"
-          >
-            {layer.kind !== "new" && colorsQuery.isPending ? (
-              <WorkLayerSkeleton
-                width="form"
-                hasDescription={layer.kind === "history"}
-                title={layer.kind === "history" ? "Change history" : undefined}
-                actionLabel={
-                  layer.kind === "color" && canSave ? "Save recipe" : undefined
-                }
-                onBack={back}
-              />
-            ) : layer.kind !== "new" &&
-              !colorsQuery.data &&
-              colorsQuery.isError ? (
-              <WorkPage
-                id="color-recipe-missing"
-                width="compact"
-                title="Recipe unavailable"
-                onBack={back}
-              >
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void colorsQuery.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  }
-                >
-                  Could not load this recipe from the Color book. Check your
-                  connection and try again.
-                </ScreenNotice>
-              </WorkPage>
-            ) : layer.kind !== "new" && (!seedColor || missingRecipe) ? (
-              <WorkPage
-                id="color-recipe-missing"
-                width="compact"
-                title="Recipe unavailable"
-                onBack={back}
-              >
-                <ScreenNotice tone="info">
-                  That color or saved recipe is no longer available in the Color
-                  book.
-                </ScreenNotice>
-              </WorkPage>
-            ) : layer.kind === "history" && seedColor ? (
-              <Suspense
-                fallback={
-                  <WorkLayerSkeleton
-                    width="form"
-                    hasDescription
-                    title="Change history"
-                    onBack={back}
-                  />
-                }
-              >
-                <MasterHistoryPage
-                  record={seedColor}
-                  onBack={back}
-                  onRestored={() => {
-                    void Promise.all([
-                      appQueryClient.invalidateQueries({
-                        queryKey: ["master-list", account, "color"],
-                      }),
-                      appQueryClient.invalidateQueries({
-                        queryKey: ["master-register", account, "color"],
-                      }),
-                      appQueryClient.invalidateQueries({
-                        queryKey: ["master-detail", account, "color"],
-                      }),
-                    ]).catch(() => undefined);
-                  }}
-                />
-              </Suspense>
-            ) : (
-              <ColorRecipeForm
-                seedColor={seedColor}
-                seedRecipeId={
-                  layer.kind === "color" ? (layer.recipeId ?? null) : null
-                }
-                onBack={back}
-                onSaved={() => closeLayers(0)}
-                onDeleted={() => {
-                  if (
-                    seedColor &&
-                    filters.recipeState === "saved" &&
-                    seedColor.recipes.length <= 1
-                  ) {
-                    recoverRowFocus(seedColor.id);
-                  }
-                  closeLayers(0);
-                }}
-              />
-            )}
-          </div>
-        );
-      })}
+      {dialog && (
+        <ColorRecipeFormDialog
+          key={dialog.record?.id ?? "new"}
+          record={dialog.record}
+          account={account}
+          onClose={() => setDialog(null)}
+          onSaved={handleSaved}
+        />
+      )}
     </>
   );
 }

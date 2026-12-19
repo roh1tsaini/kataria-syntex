@@ -127,18 +127,7 @@ function rowReply(query: string, values: RegisterValues) {
   );
 }
 
-const recipeData = JSON.stringify([
-  {
-    id: "recipe-1",
-    version: 1,
-    yarnName: "Poly Cotton",
-    yarnType: "Grey",
-    steps: "Add salt first",
-    items: [{ name: "Coralene Yellow", gramsPerKg: 12 }],
-  },
-]);
-
-/** Serves one packing, challan and color recipe row to the search queries. */
+/** Serves one packing, challan and job work row to the search queries. */
 function mockRegisterRows(permissions: string[] = ["stock.view"]) {
   const timestamp = "2026-11-26T00:00:00.000Z";
   const send = jobWorkSendRecordSchema.parse({
@@ -268,14 +257,6 @@ function mockRegisterRows(permissions: string[] = ["stock.view"]) {
           });
         return databaseReply();
       }
-      if (query.includes("from `colors`") && query.includes("`recipes`"))
-        return rowReply(query, {
-          id: "color-1",
-          name: "Sunrise Yellow",
-          code: "SY-1",
-          recipes: recipeData,
-          partyName: null,
-        });
       return databaseReply();
     }) as unknown as typeof fetch);
 }
@@ -316,20 +297,19 @@ describe("workspace search", () => {
       packing: [],
       job_work: [],
       challans: [],
-      color_recipes: [],
       masters: [],
     });
     expect(transport).toHaveBeenCalledTimes(1);
   });
   test.each([
-    { permissions: ["orders.view"], registers: 0, recipes: 0 },
-    { permissions: ["challans.manage"], registers: 1, recipes: 0 },
-    { permissions: ["packing.manage"], registers: 1, recipes: 0 },
-    { permissions: ["masters.manage"], registers: 0, recipes: 1 },
-    { permissions: ["stock.view"], registers: 3, recipes: 1 },
+    { permissions: ["orders.view"], orders: 1, operations: 0, masters: 0 },
+    { permissions: ["challans.manage"], orders: 0, operations: 1, masters: 0 },
+    { permissions: ["packing.manage"], orders: 0, operations: 1, masters: 0 },
+    { permissions: ["masters.manage"], orders: 0, operations: 0, masters: 5 },
+    { permissions: ["stock.view"], orders: 0, operations: 3, masters: 5 },
   ])(
     "reads only the records $permissions may open",
-    async ({ permissions, registers, recipes }) => {
+    async ({ permissions, orders, operations, masters }) => {
       const transport = spyOn(globalThis, "fetch")
         .mockResolvedValueOnce(
           session("staff", true, JSON.stringify(permissions)),
@@ -345,19 +325,24 @@ describe("workspace search", () => {
       const body = (await response.json()) as Record<string, unknown>;
       expect(body.packing).toEqual([]);
       expect(body.challans).toEqual([]);
-      expect(body.color_recipes).toEqual([]);
+      expect(body.masters).toEqual([]);
       const sql = transport.mock.calls
         .slice(1)
         .map((call) => call[1]?.body?.toString() ?? "");
       expect(
-        sql.filter((query) => query.includes("operation_records")),
-      ).toHaveLength(registers);
-      expect(sql.filter((query) => query.includes("`recipes`"))).toHaveLength(
-        recipes,
-      );
+        sql.filter((query) => query.includes("from `orders`")),
+      ).toHaveLength(orders);
+      expect(
+        sql.filter((query) => query.includes("from `operation_records`")),
+      ).toHaveLength(operations);
+      expect(
+        sql.filter((query) =>
+          /from `(companies|parties|colors|qualities|tare_items)`/.test(query),
+        ),
+      ).toHaveLength(masters);
     },
   );
-  test("maps packing, challan and color recipe hits to their detail links", async () => {
+  test("maps packing, challan and job work hits to their detail links", async () => {
     mockRegisterRows();
     const response = await app.request(
       "/api/search?q=yellow&company=company",
@@ -396,15 +381,6 @@ describe("workspace search", () => {
       }),
     ]);
     expect(body.challans[0]?.subtitle).toContain("Yellow Traders");
-    expect(body.color_recipes).toEqual([
-      expect.objectContaining({
-        id: "recipe-1",
-        category: "color_recipes",
-        title: "Sunrise Yellow · Poly Cotton",
-        href: "/color-recipes?task=color:color-1:recipe-1",
-        badge: "1 ingredient",
-      }),
-    ]);
   });
   test("keeps register hits behind their own work permissions", async () => {
     mockRegisterRows(["packing.manage"]);
@@ -418,7 +394,7 @@ describe("workspace search", () => {
     expect(body.packing).toHaveLength(1);
     expect(body.job_work).toEqual([]);
     expect(body.challans).toEqual([]);
-    expect(body.color_recipes).toEqual([]);
+    expect(body.masters).toEqual([]);
   });
   test("requires authentication", async () => {
     const response = await app.request(

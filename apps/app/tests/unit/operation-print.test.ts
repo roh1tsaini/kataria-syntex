@@ -79,15 +79,6 @@ const color: MasterRecord = {
   kind: "color",
   id: "col1",
   name: "COFFEE",
-  code: "1152",
-  partyId: null,
-  notes: "",
-  isDark: true,
-  shadeSystem: "customer_name",
-  depth: null,
-  defaultQualityId: null,
-  aliases: [],
-  recipes: [],
 };
 
 const colors = colorMap([color]);
@@ -247,7 +238,7 @@ describe("delivery challan", () => {
       grossKg: 40,
       lessKg: 3.35,
       netKg: 36.65,
-      color: "1152 COFFEE",
+      color: "COFFEE",
     });
     expect(view.rows[1].color).toBe("OFF WHITE -8012");
   });
@@ -482,7 +473,7 @@ describe("carton stickers", () => {
       netKg: 26.17,
       cheese: 18,
       denier: "300 LICHI",
-      shade: "1152 COFFEE",
+      shade: "COFFEE",
     });
   });
 
@@ -564,7 +555,7 @@ describe("sales challan report", () => {
     expect(view.groups[0].rows[0]).toMatchObject({
       boxNo: "1596",
       netKg: 36.65,
-      color: "1152 COFFEE",
+      color: "COFFEE",
     });
   });
 

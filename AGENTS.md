@@ -239,11 +239,10 @@
 
 **4.0.1 Updates and versioning**
 
-- Agents never bump `version` or `minAppVersion` during ordinary work.
-- A bump happens only in a commit or release Rohit explicitly requests.
-- For that authorized action, increment once: `0.41` to `0.42`; no skips or third part.
+- Every finished update to the business app (`apps/app`, the shared app code in `packages`, or `apps/android`) increments `version` in `apps/app/package.json` by +0.01 once for that update (`0.41` to `0.42`; two numeric parts, no skips or third part), and the update is committed and pushed to `origin/main` on GitHub once the applicable checks pass.
+- Docs-only changes do not bump `version`.
 - This pre-production business-app rebuild has no backward-compatibility requirement. Remove obsolete compatibility code as part of the agreed implementation, after the discussion checkpoint; do not retain it for old clients or test data. Future releases with real deployed clients must plan compatibility deliberately.
-- A breaking release also raises `minAppVersion` to its installable release version.
+- `minAppVersion` rises only for a breaking release, to that release's installable version; this rebuild stays pre-production until live clients exist.
 - Breaking code without release authority: report the required floor change.
 - Update-floor behavior: `apps/app/spec.md` Section 12.
 - Sources and manifests: `apps/app/spec.md` Section 12. Release operations: `DEPLOY.md`.

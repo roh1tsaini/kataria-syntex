@@ -1,7 +1,6 @@
 import type { ExportedHandler } from "@cloudflare/workers-types";
 import type { Env } from "./env";
 import { app } from "./index";
-import { getDb } from "./lib/db";
 
 // Worker entry: every /api/* request hits the Hono app, so unknown API paths
 // answer JSON not_found from the app itself, never the SPA. /releases/*
@@ -39,26 +38,6 @@ function requestPath(url: string): string {
  */
 export default {
   scheduled: (controller, env, ctx) => {
-    if (controller.cron === "17 20 * * *") {
-      ctx.waitUntil(
-        (async () => {
-          const [{ readColourtexCatalog }, { upsertDyeCatalog }] =
-            await Promise.all([
-              import("./modules/colourtex-scraper"),
-              import("./modules/dye-catalog"),
-            ]);
-          const entries = await readColourtexCatalog();
-          await upsertDyeCatalog(
-            getDb(env),
-            entries,
-            new Date(controller.scheduledTime).toISOString(),
-          );
-        })().catch(() => {
-          console.error("dye_catalog_refresh_failed");
-        }),
-      );
-      return;
-    }
     ctx.waitUntil(
       import("./lib/maintenance").then(({ runScheduledMaintenance }) =>
         runScheduledMaintenance(env),

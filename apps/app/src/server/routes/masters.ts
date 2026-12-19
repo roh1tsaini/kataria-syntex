@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { coerce, object, strictObject, string } from "zod";
+import { coerce, object, string } from "zod";
 import {
   masterInputSchema,
   masterKindSchema,
@@ -15,7 +15,6 @@ import { HistoryError } from "../lib/history";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";
 import { readJson } from "../lib/validate";
-import { listDyeSuggestions } from "../modules/dye-catalog";
 import { masterRegister } from "../modules/master-register";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import {
@@ -31,9 +30,6 @@ const paramsSchema = object({
   kind: masterKindSchema,
   id: string().trim().min(1).max(36),
 });
-const dyeQuerySchema = strictObject({
-  q: string().trim().max(120).default(""),
-});
 export const mastersRoute = new Hono<AuthEnv>();
 mastersRoute.use("*", requireAuth);
 mastersRoute.use(
@@ -47,30 +43,15 @@ mastersRoute.onError((error, c) => {
     return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
   throw error;
 });
-mastersRoute.get("/dye-suggestions", async (c) => {
-  const query = dyeQuerySchema.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request");
-  return c.json({
-    suggestions: await listDyeSuggestions(getDb(c.env), query.data.q),
-  });
-});
 mastersRoute.get("/:kind", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));
   if (!kind.success) return apiError(c, "invalid_request");
   const db = getDb(c.env);
-  // Color pickers never read recipes: `?summary=1` keeps the large recipe
-  // JSON out of the transfer. Other kinds ignore the flag.
-  const summary = kind.data === "color" && c.req.query("summary") === "1";
   return c.json({
     records:
       kind.data === "party"
         ? await listPartyMasters(db)
-        : await listMasters(
-            db,
-            kind.data,
-            undefined,
-            summary ? { includeRecipes: false } : undefined,
-          ),
+        : await listMasters(db, kind.data, undefined),
   });
 });
 // Register and history reads serve the Masters workspace, gated to View stock

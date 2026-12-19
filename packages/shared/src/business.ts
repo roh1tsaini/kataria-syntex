@@ -50,20 +50,13 @@ export type Party = {
 export type Quality = {
   id: string;
   name: string;
-  /** Other spellings pickers also match ("2-40", Hindi names). */
-  aliases?: string[];
 };
 
 export type HistoryKind = "create" | "edit" | "delete" | "restore";
 
 export type RecycleItem = {
   entity:
-    | "order"
-    | "packing"
-    | "challan"
-    | "color_recipe"
-    | "job_work_send"
-    | "job_work_receive";
+    "order" | "packing" | "challan" | "job_work_send" | "job_work_receive";
   id: string;
   title: string;
   description: string;

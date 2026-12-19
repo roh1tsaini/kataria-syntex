@@ -1246,12 +1246,13 @@ test("the work layer placeholder requires Back and paints no topline bar", () =>
     }
   };
   walk(join(here, ".."));
-  // Nine call sites remain after Masters moved to popup dialogs; the guard
-  // fails if a page drops the placeholder without the test noticing.
+  // Seven call sites remain after Masters and Color recipes moved to popup
+  // dialogs; the guard fails if a page drops the placeholder without the
+  // test noticing.
   expect(
     callSites,
     "the renderer still mounts the placeholder",
-  ).toBeGreaterThan(8);
+  ).toBeGreaterThanOrEqual(7);
   expect(
     missing.join(", "),
     "every WorkLayerSkeleton call site passes onBack=",

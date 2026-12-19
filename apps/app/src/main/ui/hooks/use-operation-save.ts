@@ -38,7 +38,7 @@ type SaveIntent = {
 };
 
 type OperationSaveOptions = {
-  kind: OperationKind | "color_recipe";
+  kind: OperationKind;
   onSnapshot: (snapshot: OperationSaveSnapshot) => void;
   /** Identity of the signed-in user. */
   readUserId?: () => string | null;
@@ -256,7 +256,7 @@ export type OperationSaveController = ReturnType<
   typeof createOperationSaveController
 >;
 
-export function useOperationSave(kind: OperationKind | "color_recipe") {
+export function useOperationSave(kind: OperationKind) {
   const [state, setState] = useState<OperationSaveSnapshot>(EMPTY_SNAPSHOT);
   const controllerRef = useRef<OperationSaveController | null>(null);
   let controller = controllerRef.current;

@@ -100,6 +100,32 @@ export function RegisterActions({
 }
 
 /**
+ * A simple card's title row: the name (and any secondary line) in one text
+ * block beside the record's actions, so the three-dot menu sits at the top
+ * right of the card instead of floating in a footer row of its own under a
+ * short name. Cards with a status or badge bar keep the shared footer
+ * instead. The text block wraps inside its own track, so a long name never
+ * runs under the menu, and the head actions lift above the title's stretched
+ * hit area exactly like the footer's do.
+ */
+export function RegisterCardHead({
+  children,
+  actions,
+}: {
+  /** The title button and any secondary line, in one wrapping text block. */
+  children: ReactNode;
+  /** The row's actions, normally one `RegisterActions` three-dot menu. */
+  actions: ReactNode;
+}) {
+  return (
+    <div className="receipt-card-head">
+      <div className="receipt-card-head-text">{children}</div>
+      <div className="receipt-card-head-actions">{actions}</div>
+    </div>
+  );
+}
+
+/**
  * A pinned action renders as the labelled register capsule beside the menu,
  * the shape row actions wore before every action moved inside the menu.
  */

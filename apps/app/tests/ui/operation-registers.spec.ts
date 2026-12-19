@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
@@ -500,163 +500,125 @@ test("packing details names each box's stock status instead of a bare used lock"
   await expect(boxCards.nth(1).getByText("On challan · DC1-2")).toBeVisible();
 });
 
-test("color recipes save, search, delete to recycle bin, and restore across reload", async ({
+test("color recipes add, search, sort and edit one color name on the detached page", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/color-recipes");
-  await page.getByRole("button", { name: "New recipe", exact: true }).click();
-  const form = page.locator('[data-work-page="color-recipe-form"]');
-  await form.getByLabel("Shade name", { exact: true }).fill("Peacock Blue");
-  await form.getByLabel("Shade code", { exact: true }).fill("PB-88");
-  await pickOption(
-    page,
-    form,
-    "Denier / quality",
-    "300 LICHI",
-    /300 LICHI/,
-    isMobile,
-  );
-  await form.getByLabel("Lab-dip reference", { exact: true }).fill("115/10");
-
-  if (isMobile) {
-    // A new recipe on phone starts with no ingredient cards: the first comes
-    // from the Add button's row sheet.
-    const ing = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add ingredient", exact: true }),
-      "Add ingredient",
-    );
-    await ing
-      .getByRole("combobox", { name: "Dye / chemical", exact: true })
-      .click();
-    await page
-      .getByRole("combobox", { name: "Search dye / chemical", exact: true })
-      .fill("Soda Ash");
-    await page
-      .getByRole("button", { name: "Use “Soda Ash”", exact: true })
-      .tap();
-    await ing.getByLabel("Dose", { exact: true }).fill("3");
-    await saveRowSheet(ing, "Add ingredient");
-  } else {
-    const dye = form.getByRole("combobox", {
-      name: "Dye / chemical for ingredient 1",
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Color recipes",
       exact: true,
-    });
-    await dye.fill("Soda Ash");
-    // Wide entry-table inputs carry the row name in their aria-label.
-    const dose = form.getByLabel("Dose for ingredient 1", { exact: true });
-    // The dye-house card form 0.000.500 settles to percent on weight.
-    await dose.fill("0.000.500");
-    await dose.blur();
-    await expect(dose).toHaveValue("0.500");
-    await form.getByRole("button", { name: "g per kg", exact: true }).click();
-    await expect(dose).toHaveValue("5");
-    await dose.fill("30");
-    await form
-      .getByRole("button", { name: "% on weight", exact: true })
-      .click();
-    await expect(dose).toHaveValue("3.000");
-  }
-
-  let dropped = false;
-  await page.route("**/api/color-recipes", async (route) => {
-    const request = route.request();
-    if (request.method() !== "POST" || dropped) return route.fallback();
-    dropped = true;
-    const saved = await demoApi.request(request.url(), {
-      method: "POST",
-      headers: request.headers(),
-      body: request.postData(),
-    });
-    expect(saved.ok).toBe(true);
-    await route.abort("connectionreset");
-  });
-  const formUrl = page.url();
-  await page.getByRole("button", { name: "Save recipe", exact: true }).click();
-  const check = page.getByRole("button", { name: "Check save status" });
-  await expect(check).toBeVisible();
-  await expect(form.locator("form")).toHaveAttribute("inert", "");
-  const viewport = page.viewportSize();
-  if (!viewport) throw new Error("Expected a viewport");
-  await page.setViewportSize(
-    isMobile ? { width: 1280, height: 800 } : { width: 390, height: 844 },
-  );
-  await expect(check).toBeVisible();
-  await expect(form.getByLabel("Shade name", { exact: true })).toHaveValue(
-    "Peacock Blue",
-  );
-  await page.setViewportSize(viewport);
-  await page.evaluate(() => history.back());
-  await expect(page).toHaveURL(formUrl);
-  await check.click();
-  await expect(form).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: /^Details for (PB-88 )?Peacock Blue\b/ }),
+    }),
   ).toBeVisible();
-
-  await page.reload();
+  // The page keeps only a color name: no recipe fields, no dye suggestions
+  // and no delete to a recycle bin.
   await expect(
-    page.getByRole("button", { name: /^Details for (PB-88 )?Peacock Blue\b/ }),
+    page.getByRole("button", { name: "New recipe", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Add color", exact: true }).click();
+  const form = page.locator('[data-work-page="color-recipe-form"]');
+  await expect(form).toBeVisible();
+  await expect(page).toHaveURL(/\/color-recipes$/);
+  await expect(
+    form.getByRole("heading", { name: "Add color", exact: true }),
   ).toBeVisible();
-
-  await page
-    .getByRole("button", { name: /^Details for (PB-88 )?Peacock Blue\b/ })
-    .click();
-  await expect(
-    form.getByLabel("Lab-dip reference", { exact: true }),
-  ).toHaveValue("115/10");
+  await expect(form.getByLabel("Color name", { exact: true })).toHaveAttribute(
+    "maxlength",
+    "120",
+  );
+  await expect(form.getByLabel("Shade name", { exact: true })).toHaveCount(0);
+  await expect(form.getByLabel("Shade code", { exact: true })).toHaveCount(0);
   await expect(
     form.getByRole("combobox", { name: "Denier / quality", exact: true }),
-  ).toHaveValue("300 LICHI");
-  await page
-    .getByRole("button", { name: "Delete recipe", exact: true })
-    .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Delete recipe", exact: true })
-    .click();
-  await expect(form).toBeHidden();
-
-  await page.goto("/recycle-bin");
-  await expect(page.getByText(/Peacock Blue · 300 LICHI/)).toBeVisible();
-  // Every row action lives inside the row's three-dot menu now: open it
-  // first, then choose Restore from the menu (wide) or the sheet (phone).
-  await page
-    .getByRole("button", {
-      name: "More actions for Peacock Blue · 300 LICHI",
-      exact: true,
-    })
-    .click();
-  await page
-    .getByRole("menuitem", {
-      name: "Restore Peacock Blue · 300 LICHI",
-      exact: true,
-    })
-    .or(
-      page.getByRole("button", {
-        name: "Restore Peacock Blue · 300 LICHI",
-        exact: true,
-      }),
-    )
-    .first()
-    .click();
-  // The sheet closes on the choice and its title names the same record, so
-  // read the bin row itself, not a page-wide text match.
-  await expect(
-    page.locator(".receipt-card, tbody tr", {
-      hasText: "Peacock Blue · 300 LICHI",
-    }),
   ).toHaveCount(0);
-
-  await page.goto("/color-recipes");
   await expect(
-    page
-      .locator("tr, li")
-      .filter({ hasText: "Peacock Blue" })
-      .filter({ hasText: "1 recipe" })
-      .first(),
+    form.getByRole("button", { name: "Add ingredient", exact: true }),
+  ).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /Delete/ })).toHaveCount(0);
+  await form.getByLabel("Color name", { exact: true }).fill("Peacock Blue");
+
+  // A failed save keeps the draft in the dialog and shows one error notice.
+  const failSave = async (route: Route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "internal_server_error" }),
+    });
+  };
+  await page.route("**/api/color-recipes", failSave);
+  await form.getByRole("button", { name: "Add color", exact: true }).click();
+  await expect(
+    form.getByText("Something went wrong on our side. Try again in a moment."),
   ).toBeVisible();
+  await expect(form.getByLabel("Color name", { exact: true })).toHaveValue(
+    "Peacock Blue",
+  );
+  await page.unroute("**/api/color-recipes", failSave);
+  await form.getByRole("button", { name: "Add color", exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Edit Peacock Blue", exact: true }),
+  ).toBeVisible();
+
+  // Search and the sort control live in the wide toolbar; a phone register
+  // keeps every row and sorts from its floating Sort sheet instead.
+  if (!isMobile) {
+    const search = page.getByRole("searchbox");
+    await search.fill("peacock");
+    await expect(
+      page.getByRole("button", { name: "Edit Peacock Blue", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Edit Maroon", exact: true }),
+    ).toHaveCount(0);
+    await search.fill("");
+    const firstRowName = async () =>
+      (
+        await page
+          .locator(".data-table tbody tr:not(.register-virtual-spacer):visible")
+          .first()
+          .textContent()
+      )?.trim() ?? "";
+    await expect.poll(firstRowName).toContain("Maroon");
+    await page.getByRole("combobox", { name: "Sort records" }).click();
+    await page.getByRole("option", { name: "Name: Z to A" }).click();
+    await expect.poll(firstRowName).toContain("SKY");
+    await page.getByRole("combobox", { name: "Sort records" }).click();
+    await page.getByRole("option", { name: "Name: A to Z" }).click();
+    await expect.poll(firstRowName).toContain("Maroon");
+  }
+
+  // Edit renames the color through the same one-field popup.
+  await page
+    .getByRole("button", { name: "Edit Peacock Blue", exact: true })
+    .click();
+  await expect(
+    form.getByRole("heading", { name: "Edit color", exact: true }),
+  ).toBeVisible();
+  await expect(form.getByLabel("Color name", { exact: true })).toHaveValue(
+    "Peacock Blue",
+  );
+  await form.getByLabel("Color name", { exact: true }).fill("Peacock Blue 2");
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
+  ).toBeVisible();
+
+  // The saved name survives a reload and never reaches the color book.
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
+  ).toBeVisible();
+  await page.goto("/masters?list=color");
+  await expect(
+    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
+  ).toHaveCount(0);
+  await page.goto("/recycle-bin");
+  await expect(page.getByText(/Peacock Blue/)).toHaveCount(0);
 });
 
 test("packing customer defaults stickers, challan references persist, and series FY reset toggles cleanly", async ({

@@ -311,9 +311,6 @@ describe("order reads and transitions", () => {
             color_id: "color",
             joined_color_id: "color",
             joined_color_name: "Blue",
-            joined_color_code: "B",
-            joined_color_party_id: "owner",
-            joined_color_party_name: "Owner",
           },
           {
             ...lineRow("missing-color", "missing", 0, "open"),
@@ -322,7 +319,6 @@ describe("order reads and transitions", () => {
         ],
         inspect: (q) => {
           expect(q).toContain("left join `colors`");
-          expect(q).toContain("left join `parties` `color_party`");
           expect(q).not.toContain("`recipe`");
         },
       },
@@ -334,9 +330,6 @@ describe("order reads and transitions", () => {
       lines: [
         {
           colorName: "Blue",
-          colorCode: "B",
-          colorPartyId: "owner",
-          colorPartyName: "Owner",
         },
       ],
     });
@@ -346,9 +339,6 @@ describe("order reads and transitions", () => {
         {
           colorId: "gone",
           colorName: null,
-          colorCode: null,
-          colorPartyId: null,
-          colorPartyName: null,
         },
       ],
     });
@@ -638,9 +628,6 @@ const snapshot = {
       denier: "75D",
       colorId: "color",
       colorName: "Old color",
-      colorCode: null,
-      colorPartyId: null,
-      colorPartyName: null,
       targetKg: null,
       targetCones: null,
       notes: null,

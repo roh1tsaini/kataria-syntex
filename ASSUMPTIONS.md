@@ -78,24 +78,6 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** Masters edit forms keep **Save changes** enabled all the time, like every other form, showing field errors if something is wrong instead of greying the button out. See [Masters and change history](apps/app/spec.md#masters-and-change-history).
   - **Why:** a greyed-out button looked like missing permission, and every other form stays clickable.
   - **Undo:** disable **Save changes** again until a field changes.
-- **Decision:** extend **Denier / quality** with optional structured fields (`family`, `denierOrCount`, `ply` like `2/40`, `qualityName`, `hsnCode`, `tubeColor` nose ring colour and search aliases) while keeping one fused display/print name (`300 LICHI`, `2/40 SPUN`), auto-building the name until hand-edited, and blocking canonical spelling duplicates (`2-40 spun` = `2/40 SPUN`, `40s` = `40/1`, `300D` = `300`). See [Masters management](apps/app/spec.md#masters-management).
-  - **Why:** challans and stickers print one fused name while invoicing, search and shed work need HSN, ply and tube colours without duplicate spellings splitting records.
-  - **Undo:** keep qualities as a single plain name string only.
-- **Decision:** support all three real shade systems (`RAJ card`, `block code`, plain/lab-dip names), store `code` and `name` separately while displaying and searching them together (`1152 COFFEE`, `OFF WHITE -8012`), auto-suggest `shadeSystem` and RAJ `depth` (`LL`/`L`/base/`D`/`DD`) with manual override, add `isDark`, optional `defaultQualityId` and Hindi/spelling aliases (`लाल`, `MEHNDI`/`MEHANDI`), and clear inactive transporter-only or tube-only fields on save. See [Masters management](apps/app/spec.md#masters-management).
-  - **Why:** real records use all three systems and dyers reconcile using `code + name`, while inactive role fields should not linger in history or search.
-  - **Undo:** keep shades as one free-text string with `isDark` only, or keep hidden fields across saves.
-- **Decision:** save recipes and bath settings directly in the shared Color book, starting with **Denier / quality** picked from the quality list (saved by name in `yarnName`, keeping older free-text names selectable; picking a Color book shade fills its default quality or last recipe's quality), then **Shade**. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
-  - **Why:** Masters and Color recipes share one recipe book, and real dye cards are headed by quality first.
-  - **Undo:** store quality IDs instead of names or separate recipe fields from the Color book.
-- **Decision:** keep canonical storage in `gramsPerKg` while opening recipe doses in **% on weight** with three decimals (`0.500%`), offering a remembered **% on weight / g per kg** switch per device, and reading card input `0.000.500` as `0.500%`, with the separate `Masters > Color` recipe editor planned to merge into **Color recipes**. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
-  - **Why:** physical dye cards write three-decimal percent on weight, while a remembered switch helps staff who think in grams per kg.
-  - **Undo:** default to `g per kg` or remove the unit switch.
-- **Decision:** keep **Lab-dip reference** on a recipe as optional free text (such as `115/10`).
-  - **Why:** the card line `115/10 Mint.` may mean 115 °C for 10 minutes or a lab-dip code, and Time and Temperature still hold bath settings separately.
-  - **Undo:** rename the field or move its values into Temperature and Time.
-- **Decision:** build the 186 dyes from the August 2022 Colourtex disperse-dye price list (code, name, strength and form, but no prices) into the app with automatic shop short-name matching (ignoring dots, spaces, leading zeros and brand/strength words, expanding `Y`, `N`, `T`, `VOILET`, `GODEN`, `GRAY`, mapping `YELLOW 2RFL` to `CORALENE YELLOW BROWN 2RFL`, offering both `RED 2BN 150%` and `DARK RED 2B` for `RED 2B`, and never guessing ambiguous names like `RED2BX`). A dye defaults to powder unless named liquid or grains. See [Dye suggestions for recipes](apps/app/spec.md#dye-suggestions-for-recipes).
-  - **Why:** the shop writes about 30 dyes in 33 different ways, and matching rules cover most of them without staff maintaining an alias table.
-  - **Undo:** add a staff-editable dye alias list in Masters.
 
 ## Design and look
 
@@ -145,7 +127,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 
 ## Data, server and performance
 
-- **Decision:** give Packing and Challans their own separate work permissions, and use **Manage masters** for recipe edits.
+- **Decision:** give Packing and Challans their own separate work permissions, and use **Manage masters** for Color recipes changes.
   - **Why:** Rohit can assign staff only the exact work they handle.
   - **Undo:** move those actions to different permissions.
 - **Decision:** log active staff-code reveals as one non-secret `staff.codes.reveal` event per staff member only when active codes are actually shown, and log `owner.enrollment.issue` and `owner.otp.issue` with only the request ID (never OTP values).
@@ -163,6 +145,9 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** in the local sample demo, **Sign out** ends the sample session and the sign-in screen shows a demo-only **Open the sample workspace** button to start a fresh one.
   - **Why:** the demo has no real accounts or OTP codes, so without that button signing out would strand the user until cookies were cleared.
   - **Undo:** remove the button from `apps/app/src/main/ui/pages/auth.tsx` and `/api/auth/demo/session` from `apps/app/scripts/demo/api.ts`.
+- **Decision:** pre-change order history snapshots that still contain the removed `colorCode`, `colorPartyId` and `colorPartyName` keys get no legacy compatibility parser; the rebuild reads only the current snapshot shape.
+  - **Why:** this rebuild is pre-production under [AGENTS.md](AGENTS.md) Section 4.0.1, which carries no backward-compatibility requirement, so obsolete compatibility code is removed instead of retained. Existing dev database history rows holding the old keys would need a reset or cleanup before old order history is read again.
+  - **Undo:** add a legacy parser for the old snapshot keys and keep dev history rows readable without a reset.
 
 ## Website
 

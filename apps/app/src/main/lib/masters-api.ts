@@ -8,30 +8,8 @@ import type {
   MasterVersion,
 } from "@kataria-syntex/shared/masters";
 
-export type MasterListOptions = {
-  signal?: AbortSignal;
-  /**
-   * Color pickers that never read recipes: asks the server to leave the
-   * recipe JSON out of the transfer (`?summary=1`).
-   */
-  summary?: boolean;
-};
-
-/**
- * A bare signal keeps the long-standing call shape; pickers pass
- * `{ summary: true, signal }` instead.
- */
-export function listMasterRecords(
-  kind: MasterKind,
-  options?: AbortSignal | MasterListOptions,
-) {
-  const signal = options instanceof AbortSignal ? options : options?.signal;
-  const summary =
-    !(options instanceof AbortSignal) && options?.summary === true;
-  const query = summary ? "?summary=1" : "";
-  return api<{ records: MasterRecord[] }>(`/masters/${kind}${query}`, {
-    signal,
-  });
+export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
+  return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
 }
 
 export function saveMasterRecord(input: MasterInput, id?: string) {
@@ -92,21 +70,12 @@ export function createQuality(name: string) {
  * The master list query lives here, not in register-queries, so the boot
  * graph (App shell into the masters store) never pulls the register chunk.
  */
-export function masterListQuery(
-  account: string | null,
-  kind: MasterKind,
-  options?: { summary?: boolean },
-) {
-  const summary = options?.summary === true;
+export function masterListQuery(account: string | null, kind: MasterKind) {
   return queryOptions({
-    // The suffix keeps the summary shape (no recipe JSON) and the full
-    // shape in separate cache entries: one download can serve every
-    // picker that reads the same shape, and neither can leak into the
-    // other.
-    queryKey: ["master-list", account, kind, summary ? "summary" : "full"],
+    queryKey: ["master-list", account, kind],
     queryFn: async ({ signal }) => ({
       kind,
-      ...(await listMasterRecords(kind, { summary, signal })),
+      ...(await listMasterRecords(kind, signal)),
     }),
   });
 }

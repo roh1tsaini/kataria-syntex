@@ -8,7 +8,7 @@ Local implementation of confirmed authentication, Orders, Packing, Job work, Mat
 
 - **Current topic:** packing, challans and printed documents ([spec.md](spec.md#packing-challans-and-color-recipes)).
 - **Discussion order:** hosting and security; account setup and sign-in; users, devices and access; companies and stock identity; each real operation in order; packing and dispatch; returns, rejects and corrections; masters, search, reports and printing; settings and operations; acceptance and rollout.
-- **Screen discovery:** core operations screens are confirmed (`Home`, `Orders`, `Packing`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`). Detailed field and edge-case rules for statutory challans, reports and printing, and automatic Order completion remain open; for each remaining screen or edge case, cover who uses it, fields and defaults, stock effects, permissions, edits and cancellations, partial, mixed, and repeated entries, concurrent saves, and phone and wide differences.
+- **Screen discovery:** core operations screens are confirmed (`Home`, `Orders`, `Packing`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`). Color recipes is a detached color-name-only screen awaiting future fields from the owner. Detailed field and edge-case rules for statutory challans, reports and printing, and automatic Order completion remain open; for each remaining screen or edge case, cover who uses it, fields and defaults, stock effects, permissions, edits and cancellations, partial, mixed, and repeated entries, concurrent saves, and phone and wide differences.
 
 ### Open owner questions
 
@@ -52,7 +52,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Orders, board and dashboard:** start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports and stickers:** party report remarks meaning and relation to delivery location.
 - **Masters and Recycle bin:** master deletion behavior (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows.
-- **Scan extraction and images:** on-device extraction tool and any permitted free provider fallback (verify allowance before building); retention policy for scanned challan photos and color-book sample images.
+- **Color recipes fields:** the screen holds only the color name for now; future fields wait until the owner specifies them ([spec.md](spec.md#packing-challans-and-color-recipes)). The detached `color_recipes` table currently has no delete action and no duplicate-name check; both await Rohit's future rules.
+- **Scan extraction and images:** on-device extraction tool and any permitted free provider fallback (verify allowance before building); retention policy for scanned challan photos.
 - **Money features and where rates exist in practice:** prices and billing stay out of scope unless the owner asks to add them later ([spec.md](spec.md#business-scope-and-firms)). Real business records show rates in these places if pricing is ever added later:
   - **Sales and purchase invoices (Tally):** per-kg yarn rate, `per` unit, item/bill discounts, GST slabs (`5%` or `12%` on yarn), credit/debit notes, and party outstanding/broker pending-payment ledgers.
   - **Consumables and materials:** dye and chemical per-kg rates (`₹` per kg per batch).
@@ -86,8 +87,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed ([spec.md](spec.md#orders)).
 - **Operation follow-up:** further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`), packing across multiple sources, differences between packed and source weights, and additional dispatch and return movements.
-- **Color-book sample photos and scan extraction:** implement after the photo-retention and extraction-provider decisions in [Open decisions](#open-decisions) are settled.
-- **Dye names:** shop spellings that the matching rules cannot place (`RED2BX`, `RED 02 B SUPRA`, `RED C2B`, `BLUE GNX`, `BLUE LX`, `GREEN M`) still need a staff-editable alias list, and the built-in Colourtex price list (August 2022) needs a way to refresh when a newer list arrives ([spec.md](spec.md#dye-suggestions-for-recipes)).
 
 **UI and shell follow-ups**
 

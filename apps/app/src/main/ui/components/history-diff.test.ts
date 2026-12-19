@@ -35,7 +35,7 @@ test("compares identities and empty values", () => {
   });
 });
 
-test("matches locations and recipes by ID across reordering", () => {
+test("matches locations by ID across reordering", () => {
   const party = masterInputSchema.parse({
     kind: "party",
     name: "Party",
@@ -54,26 +54,41 @@ test("matches locations and recipes by ID across reordering", () => {
       masterFields({ ...party, locations }, []),
     ).map((row) => row.label),
   ).toEqual(["Location: First · Address"]);
-  const color = masterInputSchema.parse({
-    kind: "color",
-    name: "Blue",
-    recipes: [
-      { id: "a", yarnName: "Cotton", items: [{ name: "Dye", gramsPerKg: 2 }] },
-      { id: "b", yarnName: "Silk", items: [{ name: "Ink", gramsPerKg: 3 }] },
-    ],
-  });
+});
+
+test("master diffs cover the simplified color, quality and tare fields", () => {
+  const color = masterInputSchema.parse({ kind: "color", name: "Blue" });
   if (color.kind !== "color") throw new Error("wrong kind");
+  expect(masterFields(color, []).map((field) => field.key)).toEqual(["name"]);
   expect(
     compareFields(
       masterFields(color, []),
-      masterFields({ ...color, recipes: [...color.recipes].reverse() }, []),
-    ),
-  ).toEqual([]);
+      masterFields({ ...color, name: "Red" }, []),
+    ).map((row) => row.key),
+  ).toEqual(["name"]);
+
+  const quality = masterInputSchema.parse({
+    kind: "quality",
+    name: "300 LICHI",
+  });
+  expect(masterFields(quality, []).map((field) => field.key)).toEqual(["name"]);
+
+  const tare = masterInputSchema.parse({
+    kind: "tare_item",
+    name: "42g PVC tube",
+    grams: 42,
+  });
+  if (tare.kind !== "tare_item") throw new Error("wrong kind");
+  expect(masterFields(tare, []).map((field) => field.key)).toEqual([
+    "name",
+    "grams",
+  ]);
   expect(
-    compareFields([], masterFields(color, [])).some((row) =>
-      row.label.includes("Cotton"),
-    ),
-  ).toBe(true);
+    compareFields(
+      masterFields(tare, []),
+      masterFields({ ...tare, grams: 50 }, []),
+    ).map((row) => row.key),
+  ).toEqual(["grams"]);
 });
 
 test("formats order dates, due date, weights and per-field item diffs", () => {
@@ -83,9 +98,6 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
     denier: "150/48",
     colorId: null,
     colorName: null,
-    colorCode: null,
-    colorPartyId: null,
-    colorPartyName: null,
     targetKg: 1250.5,
     targetCones: 60,
     notes: null,

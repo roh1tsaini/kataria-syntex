@@ -18,7 +18,7 @@ export {
   operationSeriesSettings,
   packingBoxLinks,
 } from "./operation-registers";
-export { dyeCatalog } from "./dye-catalog";
+export { colorRecipes } from "./color-recipes";
 export { orderSequences, orders, orderLines } from "./orders";
 export { stockOperations } from "./stock-operations";
 export { staffLogins } from "./staff-logins";
@@ -251,16 +251,7 @@ export const qualities = mysqlTable(
   "qualities",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    // The fused name staff pick ("300 LICHI"); the parts below are optional.
-    name: varchar("name", { length: 60 }).notNull(),
-    family: varchar("family", { length: 16 }),
-    denierOrCount: double("denier_or_count"),
-    ply: int("ply"),
-    qualityName: varchar("quality_name", { length: 40 }),
-    hsnCode: varchar("hsn_code", { length: 8 }),
-    tubeColor: varchar("tube_color", { length: 30 }),
-    // JSON array of other spellings ("2-40", Hindi names); null reads as none.
-    aliases: text("aliases"),
+    name: varchar("name", { length: 120 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
@@ -295,29 +286,11 @@ export const colors = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey(),
     name: varchar("name", { length: 120 }).notNull(),
-    code: varchar("code", { length: 40 }),
-    partyId: varchar("party_id", { length: 36 }).references(() => parties.id),
-    notes: text("notes"),
-    isDark: int("is_dark").notNull().default(0),
-    shadeSystem: varchar("shade_system", { length: 16 })
-      .notNull()
-      .default("customer_name"),
-    depth: varchar("depth", { length: 8 }),
-    defaultQualityId: varchar("default_quality_id", { length: 36 }),
-    // JSON array of other spellings (Hindi names, misspellings); null reads as none.
-    aliases: text("aliases"),
-    // Current recipes; immutable revisions are retained in the color's history.
-    recipes: longtext("recipes")
-      .notNull()
-      .$defaultFn(() => "[]"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
-  (t) => [
-    index("idx_colors_party").on(t.partyId),
-    index("idx_colors_active_name").on(t.deletedAt, t.name),
-  ],
+  (t) => [index("idx_colors_active_name").on(t.deletedAt, t.name)],
 );
 
 export const tareItems = mysqlTable(
@@ -325,16 +298,12 @@ export const tareItems = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey(),
     name: varchar("name", { length: 120 }).notNull(),
-    type: varchar("type", { length: 8 }).notNull(),
-    // Tubes only: paper or pvc.
-    material: varchar("material", { length: 8 }),
     grams: double("grams"),
-    active: int("active").notNull().default(1),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
-  (t) => [index("idx_tare_items_active_name").on(t.deletedAt, t.name)],
+  (t) => [index("idx_tare_items_name").on(t.deletedAt, t.name)],
 );
 
 // ── Business: stock ────────────────────────────────────────────────────────
@@ -386,7 +355,7 @@ export const history = mysqlTable(
   "history",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    // Business table the version belongs to ("order", "party", "color_recipe", "job_work_send", ...).
+    // Business table the version belongs to ("order", "party", "job_work_send", ...).
     entity: varchar("entity", { length: 24 }).notNull(),
     recordId: varchar("record_id", { length: 36 }).notNull(),
     version: int("version").notNull(),

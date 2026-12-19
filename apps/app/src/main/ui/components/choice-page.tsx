@@ -462,7 +462,6 @@ const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
     job_work: { label: "Job work", icon: Repeat },
     challans: { label: "Challans", icon: FileSpreadsheet },
     analysis: { label: "Match & Analysis", icon: BarChart3 },
-    color_recipes: { label: "Color recipes", icon: FlaskConical },
     masters: { label: "Masters", icon: BookOpen },
     settings: { label: "Settings", icon: Settings },
     actions: { label: "Quick actions", icon: Plus },
@@ -482,7 +481,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-job-work-send": Repeat,
   "receive-job-work": ArrowLeftRight,
   "new-challan": FileSpreadsheet,
-  "new-color-recipe": FlaskConical,
   "new-staff": Users,
   "new-role": ShieldCheck,
   "open-home": House,
@@ -505,7 +503,6 @@ export type SearchFilterId =
   | "job-work"
   | "challans"
   | "analysis"
-  | "color-recipes"
   | "masters"
   | "settings";
 
@@ -557,12 +554,6 @@ const SEARCH_FILTERS: readonly SearchFilter[] = [
     label: "Match & Analysis",
     categories: ["analysis"],
     actions: ["open-analysis"],
-  },
-  {
-    id: "color-recipes",
-    label: "Color recipes",
-    categories: ["color_recipes"],
-    actions: [],
   },
   {
     id: "masters",
@@ -856,7 +847,7 @@ function RouteSearchList({
         ? ["analysis" as const]
         : []),
       ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
-        ? ["color_recipes" as const, "masters" as const]
+        ? ["masters" as const]
         : []),
       "settings" as const,
     ],

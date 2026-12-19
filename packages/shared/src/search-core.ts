@@ -4,7 +4,6 @@ export const SEARCH_CATEGORIES = [
   "job_work",
   "challans",
   "analysis",
-  "color_recipes",
   "masters",
   "settings",
   "actions",
@@ -14,7 +13,6 @@ export const SERVER_SEARCH_CATEGORIES = [
   "packing",
   "job_work",
   "challans",
-  "color_recipes",
   "masters",
 ] as const;
 export type SearchCategory = (typeof SEARCH_CATEGORIES)[number];
@@ -32,6 +30,5 @@ export type SearchResponse = {
   packing: SearchHit[];
   job_work: SearchHit[];
   challans: SearchHit[];
-  color_recipes: SearchHit[];
   masters: SearchHit[];
 };

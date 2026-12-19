@@ -1,8 +1,6 @@
-import { eq, inArray, sql } from "drizzle-orm";
-import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
+import { eq, sql } from "drizzle-orm";
 import { history, versionCounters, appSettings } from "../db/schema";
 import type { Db, Transaction } from "./db";
-import { versionRecipes } from "../modules/master-recipes";
 
 export const HISTORY_BACKFILL_KEY = "history-counters-v1";
 const MAX_VERSION = 2_147_483_647;
@@ -33,10 +31,6 @@ export function counterKey(entity: string, recordId: string): string {
     throw new HistoryError("history_preparing", 503);
   }
   return `${entity}:${recordId}`;
-}
-
-export function recipeCounterId(colorId: string, recipeId: string): string {
-  return `${colorId.length}:${colorId}${recipeId}`;
 }
 
 function checkedVersion(value: number): number {
@@ -149,97 +143,4 @@ export async function historyBackfillComplete(db: Db): Promise<boolean> {
     "phase" in state &&
     state.phase === "done"
   );
-}
-
-/** Revisions come from durable counters, never a scan of retained snapshots. */
-export async function versionColorRecipes(
-  tx: Transaction,
-  input: MasterInput,
-  current: MasterRecord | undefined,
-  colorId: string,
-): Promise<MasterInput> {
-  if (input.kind !== "color") return input;
-  const previous = current?.kind === "color" ? current.recipes : [];
-  const identities = new Map(
-    [...previous, ...input.recipes].map((recipe) => [
-      recipe.id,
-      counterKey("color_recipe", recipeCounterId(colorId, recipe.id)),
-    ]),
-  );
-  if (identities.size === 0) return input;
-  const existing = await tx
-    .select({
-      key: versionCounters.key,
-      version: versionCounters.lastVersion,
-    })
-    .from(versionCounters)
-    .where(inArray(versionCounters.key, [...identities.values()]));
-  const known = new Set(existing.map((row) => row.key));
-  const unknownReintroduced =
-    current &&
-    input.recipes.some(
-      (recipe) =>
-        !previous.some((old) => old.id === recipe.id) &&
-        !known.has(
-          counterKey("color_recipe", recipeCounterId(colorId, recipe.id)),
-        ),
-    );
-  if (unknownReintroduced && !(await historyBackfillComplete(tx))) {
-    throw new HistoryError("history_preparing", 503);
-  }
-  // Capture removed identities too, before replacing the current recipe array.
-  const initial: VersionFloor[] = [
-    ...previous.map((recipe) => ({
-      entity: "color_recipe",
-      recordId: recipeCounterId(colorId, recipe.id),
-      version: recipe.version,
-    })),
-    ...input.recipes.map((recipe) => ({
-      entity: "color_recipe",
-      recordId: recipeCounterId(colorId, recipe.id),
-      version: 0,
-    })),
-  ];
-  await rememberVersionFloors(tx, initial);
-  const locked = await tx
-    .select({
-      key: versionCounters.key,
-      version: versionCounters.lastVersion,
-    })
-    .from(versionCounters)
-    .where(inArray(versionCounters.key, [...identities.values()]))
-    .orderBy(versionCounters.key)
-    .for("update");
-  const allocated = new Map(
-    locked.map((row) => [row.key, Number(row.version)]),
-  );
-  const maximums = new Map(
-    input.recipes.map((recipe) => {
-      const value = allocated.get(
-        counterKey("color_recipe", recipeCounterId(colorId, recipe.id)),
-      );
-      if (value === undefined) throw new HistoryError("history_preparing", 503);
-      return [recipe.id, checkedVersion(value)] as const;
-    }),
-  );
-  let revised: MasterInput;
-  try {
-    revised = versionRecipes(input, current, maximums);
-  } catch {
-    // Same answer as before; the trace says which recipe revision failed so a
-    // malformed recipe array is not mistaken for an exhausted counter.
-    console.error("history_recipe_revision_failed");
-    throw new HistoryError("history_version_exhausted", 409);
-  }
-  if (revised.kind !== "color")
-    throw new HistoryError("history_preparing", 503);
-  const next: VersionFloor[] = revised.recipes
-    .filter((recipe) => recipe.version > (maximums.get(recipe.id) ?? 0))
-    .map((recipe) => ({
-      entity: "color_recipe",
-      recordId: recipeCounterId(colorId, recipe.id),
-      version: recipe.version,
-    }));
-  await rememberVersionFloors(tx, next);
-  return revised;
 }

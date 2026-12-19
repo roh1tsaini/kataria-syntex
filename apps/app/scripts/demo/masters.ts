@@ -10,23 +10,12 @@ import {
   type MasterRecord,
   type MasterVersion,
 } from "@kataria-syntex/shared/masters";
-import { versionRecipes } from "../../src/server/modules/master-recipes.ts";
-import {
-  dyeMatchKey,
-  mergeDyeSuggestions,
-} from "../../src/server/modules/dye-names.ts";
-import {
-  masterInputsEqual,
-  normalizedMasterInput,
-} from "../../src/server/modules/master-equality.ts";
+import { masterNameKey } from "@kataria-syntex/shared/master-normalize";
 import type { createDemoRecords } from "./content/records.ts";
-import type { DyeSuggestion } from "@kataria-syntex/shared";
 import {
   masterRegisterCriteriaSchema,
   masterRegisterCursorSchema,
   masterSearchText,
-  qualityNameKey,
-  qualityQueryWords,
 } from "@kataria-syntex/shared";
 import {
   REGISTER_BATCH,
@@ -35,18 +24,39 @@ import {
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 
-const demoDyeSuggestions: DyeSuggestion[] = [
-  { name: "Coralite Blue R-HL", shade: "#658eb4" },
-  { name: "Coralite Olive R-HL", shade: "#807f68" },
-  { name: "Coralite Red R-HL", shade: "#c86e96" },
-  { name: "Coralite Yellow R-HL", shade: "#ffb847" },
-];
+/** The stored form of a master payload: schema parsing plus the implied tag. */
+function normalizedMasterInput(value: MasterInput): MasterInput {
+  const parsed = masterInputSchema.parse(value);
+  if (parsed.kind === "party" && parsed.jobWorker) {
+    return {
+      ...parsed,
+      tags: [...new Set([...parsed.tags, "job worker"])],
+    };
+  }
+  return parsed;
+}
+
+/** Canonical form for comparing two master payloads. */
+function canonicalMasterPayload(value: MasterInput): unknown {
+  const parsed = normalizedMasterInput(value);
+  if (parsed.kind === "party") {
+    return { ...parsed, tags: [...parsed.tags].sort() };
+  }
+  return parsed;
+}
+
+function masterInputsEqual(a: MasterInput, b: MasterInput): boolean {
+  if (a.kind !== b.kind) return false;
+  return (
+    JSON.stringify(canonicalMasterPayload(a)) ===
+    JSON.stringify(canonicalMasterPayload(b))
+  );
+}
 
 export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
   const app = new Hono();
   const records = data.masters;
   const recordCounters = new Map(records.map((record) => [record.id, 1]));
-  const recipeCounters = new Map<string, Map<string, number>>();
   const versions = new Map<string, MasterVersion[]>(
     records.map((record) => [
       record.id,
@@ -75,21 +85,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     }
     if (restoring) input = masterInputSchema.parse(input);
     const history = versions.get(id) ?? [];
-    const maximums = recipeCounters.get(id) ?? new Map<string, number>();
-    if (current?.kind === "color") {
-      for (const recipe of current.recipes) {
-        maximums.set(
-          recipe.id,
-          Math.max(maximums.get(recipe.id) ?? 0, recipe.version),
-        );
-      }
-    }
-    input = versionRecipes(input, current, maximums);
-    if (input.kind === "color") {
-      for (const recipe of input.recipes)
-        maximums.set(recipe.id, recipe.version);
-      recipeCounters.set(id, maximums);
-    }
     const nextVersion = (recordCounters.get(id) ?? 0) + 1;
     recordCounters.set(id, nextVersion);
     if (input.kind === "party" && input.jobWorker)
@@ -126,30 +121,16 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     }
     return record;
   }
-  /** Same rule as the server: one quality per name in the trade's spelling. */
+  /** Same rule as the server: one quality per normalized name. */
   const nameTaken = (input: MasterInput, id?: string) =>
     input.kind === "quality" &&
     records.some(
       (row) =>
         row.kind === "quality" &&
         row.id !== id &&
-        qualityNameKey(row.name) === qualityNameKey(input.name),
+        masterNameKey(row.name) === masterNameKey(input.name),
     );
   const valid = (input: MasterInput, id?: string) => {
-    if (
-      input.kind === "color" &&
-      input.partyId &&
-      !data.parties.some((row) => row.id === input.partyId)
-    )
-      return false;
-    if (
-      input.kind === "color" &&
-      input.defaultQualityId &&
-      !records.some(
-        (row) => row.kind === "quality" && row.id === input.defaultQualityId,
-      )
-    )
-      return false;
     if (
       input.kind === "party" &&
       input.defaultBrokerId &&
@@ -165,18 +146,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
         !input.jobWorker)
     );
   };
-  app.get("/masters/dye-suggestions", (c) => {
-    const query = (c.req.query("q") ?? "").trim();
-    const lower = query.toLowerCase();
-    const key = dyeMatchKey(query);
-    const catalog = demoDyeSuggestions.filter(
-      ({ name, shade }) =>
-        (key !== "" && dyeMatchKey(name).includes(key)) ||
-        name.toLowerCase().includes(lower) ||
-        shade.includes(lower),
-    );
-    return c.json({ suggestions: mergeDyeSuggestions(catalog, query, 40) });
-  });
   app.get("/masters/:kind", (c) => {
     const kind = masterKindSchema.safeParse(c.req.param("kind"));
     if (!kind.success) return c.json({ error: "invalid_request" }, 400);
@@ -204,28 +173,10 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     const matching = all
       .filter((row) => {
         const fields = masterSearchText(row);
-        if (row.kind === "color") {
-          fields.push(
-            data.parties.find((party) => party.id === row.partyId)?.name ?? "",
-          );
-          if (row.isDark) fields.push("Dark color");
-        }
         if (row.kind === "party" && row.jobWorker?.capacityCones)
           fields.push(`${row.jobWorker.capacityCones} cones per dye batch`);
-        if (row.kind === "tare_item")
-          fields.push(
-            row.grams === null
-              ? "Weight not filled in"
-              : `${row.grams / 1000} kg per piece`,
-          );
         const text = fields.join(" ").toLowerCase();
-        return words.every((word) =>
-          row.kind === "quality"
-            ? qualityQueryWords(word).some((spelling) =>
-                text.includes(spelling),
-              )
-            : text.includes(word),
-        );
+        return words.every((word) => text.includes(word));
       })
       .sort(
         (a, b) =>
@@ -251,16 +202,8 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     const page = matching.slice(start, end);
     const first = page[0];
     const last = page.at(-1);
-    const recipeCounts = Object.fromEntries(
-      page.flatMap((row) =>
-        row.kind === "color" ? [[row.id, row.recipes.length]] : [],
-      ),
-    );
     return c.json({
-      records: page.map((row) =>
-        row.kind === "color" ? { ...row, recipes: [] } : row,
-      ),
-      recipeCounts,
+      records: page,
       count: matching.length,
       total: all.length,
       nextCursor:
@@ -316,11 +259,7 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
       return c.json({ error: "invalid_request" }, 400);
     if (nameTaken(parsed.data, id))
       return c.json({ error: "master_name_taken" }, 400);
-    const next =
-      record.kind === "color" && parsed.data.kind === "color"
-        ? { ...parsed.data, recipes: record.recipes }
-        : parsed.data;
-    return c.json({ record: save(next, id) });
+    return c.json({ record: save(parsed.data, id) });
   });
   app.get("/masters/:kind/:id/history", (c) => {
     const record = records.find(
@@ -364,11 +303,7 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     app.post(`/${path}`, async (c) => {
       const body = z
         .object({
-          name: z
-            .string()
-            .trim()
-            .min(1)
-            .max(kind === "quality" ? 60 : 120),
+          name: z.string().trim().min(1).max(120),
           tag: z.string().trim().min(1).max(24).optional(),
         })
         .safeParse(await c.req.json<unknown>().catch(() => null));

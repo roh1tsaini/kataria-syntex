@@ -169,7 +169,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S17 - Partially integrated: bounded list loading, history and save receipts
 
 - Server-side scoped cursor batches and automatic scroll loading are implemented across Overview, Orders, Packing, Challans, [Masters](apps/app/src/server/modules/master-register.ts) and Recycle bin, with bounded full-match aggregates and no page-size or pager controls.
-- Bin reads never purge records. History maintenance enforces the rolling 30-day cutoff on reads and restores, stores before evidence and allocates durable record/recipe versions independently of retained snapshots, with physical purge disabled by default (`HISTORY_PURGE_ENABLED=false`) until migration snapshot validation and checkpointed backfill pass.
+- Bin reads never purge records. History maintenance enforces the rolling 30-day cutoff on reads and restores, stores before evidence and allocates durable record versions independently of retained snapshots, with physical purge disabled by default (`HISTORY_PURGE_ENABLED=false`) until migration snapshot validation and checkpointed backfill pass.
 - Stock writes accept optional operation references (`X-Operation-Id`, `X-Operation-Created-At`) and commit the record, stock and history atomically ([spec.md](apps/app/spec.md#7-api)).
 - Remaining in [backlog.md](apps/app/backlog.md): durable cross-restart pending-save recovery, extending operation-reference protection to remaining stock writes, and measuring live TiDB query plans, CPU and RUs under real load.
 

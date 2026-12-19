@@ -2065,6 +2065,32 @@ button.receipt-title {
   line-height: 1.3;
 }
 
+/* A simple card leads with its name beside the three-dot menu on the title
+   row, so the menu sits at the top right instead of floating in a footer row
+   of its own under a short name. The text block takes the free width and
+   wraps inside its own track, so a long name never runs under the menu, and
+   a secondary line inside the block keeps its 4px rhythm under the name. */
+.receipt-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-inline);
+}
+
+.receipt-card-head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The head actions sit above the title's stretched hit area, the same lift
+   the card footer's actions keep, so the menu stays tappable and a tap on it
+   never presses the title behind it. */
+.receipt-card-head-actions {
+  position: relative;
+  z-index: calc(var(--z-base) + 1);
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
 .receipt-footer {
   display: flex;
   flex-wrap: wrap;

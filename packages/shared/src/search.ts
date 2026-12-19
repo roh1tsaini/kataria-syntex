@@ -21,6 +21,5 @@ export const searchResponseSchema = object({
   packing: array(searchHitSchema),
   job_work: array(searchHitSchema),
   challans: array(searchHitSchema),
-  color_recipes: array(searchHitSchema),
   masters: array(searchHitSchema),
 });

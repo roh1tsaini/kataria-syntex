@@ -141,7 +141,6 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup runs through the primary owner's private Telegram `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#owner-access-and-recovery)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements-discussion-active).
 - Local migration files are prepared but unapplied. The rebuild's auth/profile and Electron IPC changes require an appropriate `minAppVersion` floor at an authorized release ([AGENTS.md](AGENTS.md) Section 4.0.1).
 - History maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) with `HISTORY_PURGE_ENABLED=false` by default in `apps/app/wrangler.jsonc`. Complete migration snapshot validation and the checkpointed backfill before enabling `HISTORY_PURGE_ENABLED` during an authorized rollout; app requests never run physical purge.
-- The dye catalog refresh uses the daily trigger in `apps/app/wrangler.jsonc`. Check Worker logs for `dye_catalog_refresh_failed` and the Worker's CPU-limit errors if suggestions stop receiving updates. See [Dye suggestions for recipes](apps/app/spec.md#dye-suggestions-for-recipes).
 - Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0003_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then ([spec.md](apps/app/spec.md#part-2---tech)).
 - Pre-production live verification (after authorized setup):
   - TiDB HTTP interactive transactions are marked experimental; local contract tests do not prove live database correctness.
@@ -170,7 +169,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 
 ## Releases
 
-- Version changes are release actions; bump only in an explicitly requested commit or release ([AGENTS.md](AGENTS.md) Section 4.0.1).
+- Version bumps and pushes follow [AGENTS.md](AGENTS.md) Section 4.0.1.
 - Pushing to `main` with a version above the live manifest, or when the live manifest returns HTTP 404 (first release), plans both native legs, publishes the release and then deploys the app Worker.
 - A transient network error, an exhausted retry, or a manifest error that is not a 404 fails the plan instead of guessing a release, so a broken version check never publishes a downgrade or a duplicate.
 - An unchanged version skips native desktop and Android packaging and records the reason in the plan summary; the rest of the plan still runs, so app changes deploy the app Worker without rebuilding installers. Bump `apps/app` version to rebuild them.

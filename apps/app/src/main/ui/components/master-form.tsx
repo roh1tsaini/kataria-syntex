@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -17,10 +16,7 @@ import {
 } from "@kataria-syntex/shared/masters";
 import { saveMasterRecord } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
-import {
-  MasterFields,
-  masterIssueMessage,
-} from "@/ui/components/master-fields";
+import { MasterFields } from "@/ui/components/master-fields";
 import { CloseButton } from "@/ui/components/icon-button";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -76,13 +72,8 @@ export function MasterFormPage({
   const pending = useRef(false);
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
-  const navigate = useNavigate();
   const [baseline] = useState(draft);
-  const {
-    requestBack: confirmBack,
-    confirmLeave,
-    dialog,
-  } = useDiscardGuard(
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
     canManage &&
       isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
     onBack,
@@ -91,13 +82,6 @@ export function MasterFormPage({
   const requestBack = () => {
     if (pending.current) return;
     confirmBack();
-  };
-  const openRecipe = (recipeId?: string) => {
-    if (pending.current || !editing) return;
-    const target = recipeId
-      ? `/color-recipes?task=color:${editing.id}:${recipeId}`
-      : `/color-recipes?task=color:${editing.id}`;
-    confirmLeave(() => navigate(target));
   };
   const formRef = useRef<HTMLFormElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -114,7 +98,7 @@ export function MasterFormPage({
       const issues = Object.fromEntries(
         parsed.error.issues.map((issue) => [
           issue.path.join("."),
-          masterIssueMessage(issue.path, issue.message),
+          issue.message,
         ]),
       );
       setErrors(issues);
@@ -196,15 +180,10 @@ export function MasterFormPage({
                 </div>
               )}
               <MasterFields
-                value={
-                  editing?.kind === "color" && draft.kind === "color"
-                    ? { ...draft, recipes: editing.recipes }
-                    : draft
-                }
+                value={draft}
                 onChange={setDraft}
                 errors={errors}
                 recordId={editing?.id}
-                onOpenRecipe={openRecipe}
               />
             </fieldset>
           </form>

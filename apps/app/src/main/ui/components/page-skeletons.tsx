@@ -41,7 +41,10 @@ import {
   RegisterCard,
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  RegisterRowsSkeleton,
+  masterListRowLayout,
+} from "@/ui/components/register-loading";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
@@ -852,29 +855,22 @@ function ColorRecipesSkeleton() {
     <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
         title="Color recipes"
-        action={canSave ? { icon: Plus, label: "New recipe" } : undefined}
-      />
-      <MetricStrip
-        className="register-summary"
-        label="Color recipe summary"
-        metrics={[
-          { label: "Saved colors", singular: "Saved color", value: undefined },
-          { label: "Recipes", singular: "Recipe", value: undefined },
-          { label: "Needs recipe", value: undefined },
-        ]}
+        action={canSave ? { icon: Plus, label: "Add color" } : undefined}
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
-          title="Color book shades"
-          searchLabel="Search color recipes"
-          placeholder="Search shades"
+          showFilters={false}
+          title="Color recipes"
+          searchLabel="Search color names"
+          placeholder="Search color names"
           sortLabel="Name: A to Z"
         />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="colorRecipes"
             rows={3}
-            label="Loading Color book shades…"
+            cardMenu="title"
+            label="Loading color recipes…"
           />
         </RegisterCard>
       </section>
@@ -891,6 +887,9 @@ function MastersSkeleton() {
   const list =
     MASTER_LISTS.find((item) => item.kind === params.get("list")) ??
     MASTER_LISTS[0];
+  // The route skeleton wears the row shape the addressed list paints, so the
+  // handoff to the loaded page never changes the columns or the card layout.
+  const rowLayout = masterListRowLayout(list.kind);
   return (
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader
@@ -923,7 +922,9 @@ function MastersSkeleton() {
         />
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton
-            kind="masters"
+            kind={rowLayout.skeletonKind}
+            cardMenu={rowLayout.titleRowMenu ? "title" : "footer"}
+            cardDetails={rowLayout.hasDetails}
             label={`Loading ${list.label.toLowerCase()}…`}
           />
         </RegisterCard>

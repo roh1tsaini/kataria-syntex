@@ -233,7 +233,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
         ...order.lines.flatMap((item) => [
           item.denier,
           item.colorName,
-          item.colorCode,
           item.notes,
         ]),
       ],

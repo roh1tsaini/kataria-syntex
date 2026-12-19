@@ -472,8 +472,6 @@ export async function getOrderHistory(
         for (const line of snapshot.lines) {
           if (line.colorId && line.colorName)
             colorNames[line.colorId] = line.colorName;
-          if (line.colorPartyId && line.colorPartyName)
-            partyNames[line.colorPartyId] = line.colorPartyName;
         }
       }
   const partyIds = Object.keys(partyNames),

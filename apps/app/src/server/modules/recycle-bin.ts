@@ -45,7 +45,6 @@ import {
   registerOrder,
   registerWords,
 } from "../lib/register-read";
-import { recipeBinItem } from "./color-recipes";
 import { operationBinItem } from "./operation-records";
 
 const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -240,20 +239,15 @@ export async function listRecycleBinPage(
     when ${operationRecords.kind} = 'challan' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.partyName')), ''))
     when ${operationRecords.kind} = 'job_work_send' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.sendNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
     when ${operationRecords.kind} = 'job_work_receive' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
-    else concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.shadeName')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.recipe.yarnName')), ''))
   end`;
   const opTitleLower = sql<string>`lower(${opTitleExpr})`;
-  const opDescExpr = sql<string>`case
-    when ${operationRecords.kind} = 'color_recipe' then concat('Removed ', left(${operationRecords.deletedAt}, 10), ' ', coalesce(date_format(left(${operationRecords.deletedAt}, 10), '%e %b %Y'), ''))
-    else concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%e %b %Y'), ''), ' · ', coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), ''), ' kg')
-  end`;
+  const opDescExpr = sql<string>`concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%e %b %Y'), ''), ' · ', coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), ''), ' kg')`;
   const opsBase = and(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),
     inArray(operationRecords.kind, [
       "packing",
       "challan",
-      "color_recipe",
       "job_work_send",
       "job_work_receive",
     ]),
@@ -380,11 +374,9 @@ export async function listRecycleBinPage(
   }
   for (const row of opRows) {
     const item =
-      row.kind === "color_recipe"
-        ? recipeBinItem(row)
-        : row.kind === "job_work_send" || row.kind === "job_work_receive"
-          ? jobWorkBinItem(row)
-          : operationBinItem(row);
+      row.kind === "job_work_send" || row.kind === "job_work_receive"
+        ? jobWorkBinItem(row)
+        : operationBinItem(row);
     if (item) candidates.push(item);
   }
 

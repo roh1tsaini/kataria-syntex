@@ -1,19 +1,18 @@
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { enum as zEnum, object, string, type z } from "zod";
-import { appSettings, colors, history } from "../db/schema";
+import { appSettings, history } from "../db/schema";
 import { changedRows, type Database } from "./db";
 import { historyCutoff } from "./history";
 import {
   HISTORY_BACKFILL_KEY,
   HistoryError,
   historyBackfillComplete,
-  recipeCounterId,
   rememberVersionFloors,
   type VersionFloor,
 } from "./history-counters";
 
 const checkpointSchema = object({
-  phase: zEnum(["history", "colors", "done"]),
+  phase: zEnum(["history", "done"]),
   after: string().max(36),
 });
 
@@ -40,63 +39,18 @@ function parseJson(text: string): unknown {
   }
 }
 
-function recipeVersionFloors(colorId: string, value: unknown): VersionFloor[] {
-  if (!Array.isArray(value) || value.length > 50) {
-    throw new HistoryError("history_preparing", 503);
-  }
-  const recipes: unknown[] = value;
-  return recipes.map((recipe) => {
-    if (
-      typeof recipe !== "object" ||
-      recipe === null ||
-      !("id" in recipe) ||
-      typeof recipe.id !== "string" ||
-      recipe.id.length === 0 ||
-      recipe.id.length > 36
-    )
-      throw new HistoryError("history_preparing", 503);
-    const version = "version" in recipe ? recipe.version : 1;
-    if (
-      typeof version !== "number" ||
-      !Number.isInteger(version) ||
-      version < 1
-    ) {
-      throw new HistoryError("history_preparing", 503);
-    }
-    return {
-      entity: "color_recipe",
-      recordId: recipeCounterId(colorId, recipe.id),
-      version,
-    };
-  });
-}
-
 export function historicalVersionFloors(row: {
   entity: string;
   recordId: string;
   version: number;
-  data: string;
-  beforeData?: string | null;
 }): VersionFloor[] {
-  const entries: VersionFloor[] = [
+  return [
     {
       entity: row.entity,
       recordId: row.recordId,
       version: row.version,
     },
   ];
-  if (row.entity !== "color") return entries;
-  for (const text of [row.data, row.beforeData]) {
-    if (!text) continue;
-    const value = parseJson(text);
-    if (value === null) continue;
-    if (typeof value !== "object" || Array.isArray(value)) {
-      throw new HistoryError("history_preparing", 503);
-    }
-    if ("recipes" in value)
-      entries.push(...recipeVersionFloors(row.recordId, value.recipes));
-  }
-  return entries;
 }
 
 /** Checkpoint and floors commit together; failures never authorize history deletion. */
@@ -135,36 +89,18 @@ export async function backfillHistoryCounters(
     };
     let processed = 0;
     while (processed < limit && state.phase !== "done") {
-      if (state.phase === "history") {
-        const [row] = await tx
-          .select()
-          .from(history)
-          .where(state.after ? gt(history.id, state.after) : undefined)
-          .orderBy(asc(history.id))
-          .limit(1);
-        if (!row) {
-          state = { phase: "colors", after: "" };
-          continue;
-        }
-        await rememberVersionFloors(tx, historicalVersionFloors(row));
-        state.after = row.id;
-      } else {
-        const [row] = await tx
-          .select({ id: colors.id, recipes: colors.recipes })
-          .from(colors)
-          .where(state.after ? gt(colors.id, state.after) : undefined)
-          .orderBy(asc(colors.id))
-          .limit(1);
-        if (!row) {
-          state = { phase: "done", after: "" };
-          continue;
-        }
-        await rememberVersionFloors(
-          tx,
-          recipeVersionFloors(row.id, parseJson(row.recipes)),
-        );
-        state.after = row.id;
+      const [row] = await tx
+        .select()
+        .from(history)
+        .where(state.after ? gt(history.id, state.after) : undefined)
+        .orderBy(asc(history.id))
+        .limit(1);
+      if (!row) {
+        state = { phase: "done", after: "" };
+        continue;
       }
+      await rememberVersionFloors(tx, historicalVersionFloors(row));
+      state.after = row.id;
       processed++;
     }
     await tx

@@ -32,6 +32,7 @@ import {
 } from "@kataria-syntex/shared/packing-challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { OrderInput } from "@kataria-syntex/shared/orders";
+import type { ColorRecipeRecord } from "@kataria-syntex/shared/color-recipes";
 
 export const DEMO_LOGIN = {
   id: "demo-login-request",
@@ -279,29 +280,6 @@ export function createDemoRecords() {
       printNameOnDocument: false,
     },
   };
-  const qualityDetails: Record<
-    string,
-    Partial<Extract<MasterInput, { kind: "quality" }>>
-  > = {
-    "demo-quality-1": {
-      family: "filament_dty",
-      denierOrCount: 150,
-      hsnCode: "54023300",
-      tubeColor: "Green",
-    },
-    "demo-quality-2": {
-      family: "filament_dty",
-      denierOrCount: 75,
-      hsnCode: "54023300",
-      tubeColor: "Yellow",
-    },
-    "demo-quality-3": {
-      family: "filament_dty",
-      denierOrCount: 300,
-      hsnCode: "54023300",
-      tubeColor: "Orange",
-    },
-  };
   const masters: MasterRecord[] = [
     ...companies.map((row) =>
       seed(row.id, { kind: "company", name: row.name }),
@@ -322,118 +300,42 @@ export function createDemoRecords() {
       }),
     ),
     ...qualities.map((row) =>
-      seed(row.id, {
-        kind: "quality",
-        name: row.name,
-        ...qualityDetails[row.id],
-      }),
+      seed(row.id, { kind: "quality", name: row.name }),
     ),
-    seed("demo-quality-4", {
-      kind: "quality",
-      name: "300 LICHI",
-      family: "filament_dty",
-      denierOrCount: 300,
-      qualityName: "LICHI",
-      hsnCode: "54023300",
-      tubeColor: "Red",
-      aliases: ["300D LICHI"],
-    }),
-    seed("demo-quality-5", {
-      kind: "quality",
-      name: "255 NEPS",
-      family: "filament_dty",
-      denierOrCount: 255,
-      qualityName: "NEPS",
-      hsnCode: "54023300",
-      tubeColor: "Blue",
-    }),
-    seed("demo-quality-6", {
-      kind: "quality",
-      name: "2/40 SPUN",
-      family: "spun",
-      denierOrCount: 40,
-      ply: 2,
-      qualityName: "SPUN",
-      hsnCode: "55092100",
-      tubeColor: "Black",
-      aliases: ["2/40 SPUN YARN"],
-    }),
-    seed("demo-quality-7", {
-      kind: "quality",
-      name: "40/1 SPUN",
-      family: "spun",
-      denierOrCount: 40,
-      ply: 1,
-      qualityName: "SPUN",
-      hsnCode: "55092100",
-      tubeColor: "White",
-    }),
-    seed("demo-color", {
-      kind: "color",
-      name: "Maroon",
-      code: "8016",
-      shadeSystem: "block_code",
-      partyId: "demo-owner",
-      notes: "Sample shade",
-      isDark: true,
-    }),
-    seed("demo-color-sky", {
-      kind: "color",
-      name: "SKY",
-      code: "60L",
-      shadeSystem: "raj_card",
-      depth: "L",
-      defaultQualityId: "demo-quality-4",
-    }),
-    seed("demo-color-coffee", {
-      kind: "color",
-      name: "COFFEE",
-      code: "2215",
-      shadeSystem: "customer_name",
-      isDark: true,
-      aliases: ["COFFY"],
-    }),
-    seed("demo-color-mehndi", {
-      kind: "color",
-      name: "MEHNDI",
-      code: "1043",
-      shadeSystem: "block_code",
-      defaultQualityId: "demo-quality-6",
-      aliases: ["MEHANDI", "मेहंदी"],
-    }),
-    seed("demo-color-red", {
-      kind: "color",
-      name: "RED",
-      shadeSystem: "customer_name",
-      aliases: ["लाल"],
-    }),
-    seed("demo-color-offwhite", {
-      kind: "color",
-      name: "OFF WHITE",
-      code: "LD-117",
-      shadeSystem: "lab_dip",
-      defaultQualityId: "demo-quality-4",
-    }),
-    seed("demo-tube", {
-      kind: "tare_item",
-      name: "Paper tube",
-      type: "tube",
-      material: "paper",
-      grams: 25,
-    }),
-    seed("demo-pvc-tube", {
-      kind: "tare_item",
-      name: "PVC tube",
-      type: "tube",
-      material: "pvc",
-      grams: 42,
-    }),
-    seed("demo-carton", {
-      kind: "tare_item",
-      name: "Carton",
-      type: "box",
-      grams: 1860,
-    }),
+    seed("demo-quality-4", { kind: "quality", name: "300 LICHI" }),
+    seed("demo-quality-5", { kind: "quality", name: "255 NEPS" }),
+    seed("demo-quality-6", { kind: "quality", name: "2/40 SPUN" }),
+    seed("demo-quality-7", { kind: "quality", name: "40/1 SPUN" }),
+    seed("demo-color", { kind: "color", name: "Maroon" }),
+    seed("demo-color-sky", { kind: "color", name: "SKY" }),
+    seed("demo-color-coffee", { kind: "color", name: "COFFEE" }),
+    seed("demo-color-mehndi", { kind: "color", name: "MEHNDI" }),
+    seed("demo-color-red", { kind: "color", name: "RED" }),
+    seed("demo-color-offwhite", { kind: "color", name: "OFF WHITE" }),
+    seed("demo-tube", { kind: "tare_item", name: "Paper tube", grams: 25 }),
+    seed("demo-pvc-tube", { kind: "tare_item", name: "PVC tube", grams: 42 }),
+    seed("demo-carton", { kind: "tare_item", name: "Carton", grams: 1860 }),
+  ];
+  // Standalone color recipes, completely detached from the color masters.
+  const demoColorRecipes: ColorRecipeRecord[] = [
+    {
+      id: "demo-recipe-1",
+      colorName: "Maroon",
+      createdAt: ago(10),
+      updatedAt: ago(10),
+    },
+    {
+      id: "demo-recipe-2",
+      colorName: "SKY",
+      createdAt: ago(8),
+      updatedAt: ago(5),
+    },
+    {
+      id: "demo-recipe-3",
+      colorName: "OFF WHITE",
+      createdAt: ago(3),
+      updatedAt: ago(3),
+    },
   ];
   const isoDay = (offset: number) =>
     new Date(now + offset * day).toISOString().slice(0, 10);
@@ -1198,6 +1100,7 @@ export function createDemoRecords() {
     qualities,
     devices,
     masters,
+    demoColorRecipes,
     orderSeeds,
     operationSeeds,
   };

@@ -1,16 +1,9 @@
 import { Hono } from "hono";
 import {
   canWork,
-  colorDisplayName,
-  colorSpellings,
   formatOrderNumber,
-  qualityQueryWords,
-  qualitySpellings,
   searchQuerySchema,
   searchResponseSchema,
-  SHADE_SYSTEM_LABELS,
-  TARE_TYPE_LABELS,
-  TUBE_MATERIAL_LABELS,
   type ChallanRecord,
   type MasterRecord,
   type SearchResponse,
@@ -57,7 +50,6 @@ export function demoSearchApi({
       packing: [],
       job_work: [],
       challans: [],
-      color_recipes: [],
       masters: [],
     };
     if (
@@ -280,52 +272,6 @@ export function demoSearchApi({
     }
     const masterAccess =
       canWork(data.user, "stock.view") || canWork(data.user, "masters.manage");
-    if (allowed("color_recipes") && masterAccess) {
-      const partyNames = new Map(data.parties.map((p) => [p.id, p.name]));
-      const hits: SearchResponse["color_recipes"] = [];
-      const colors = data.masters
-        .filter((m) => m.kind === "color" && m.recipes.length > 0)
-        .sort(
-          (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
-        );
-      for (const color of colors) {
-        if (color.kind !== "color") continue;
-        const partyName = color.partyId
-          ? partyNames.get(color.partyId)
-          : undefined;
-        const shadeMatches = match(
-          color.name,
-          color.code,
-          `${color.code} ${color.name}`,
-          `${color.name} ${color.code}`,
-          partyName,
-        );
-        for (const recipe of color.recipes) {
-          const recipeMatches =
-            match(
-              recipe.yarnName,
-              recipe.yarnType,
-              recipe.labDipRef,
-              recipe.steps,
-            ) || recipe.items.some((item) => match(item.name));
-          if (!shadeMatches && !recipeMatches) continue;
-          hits.push({
-            id: recipe.id,
-            category: "color_recipes",
-            title: `${color.name} · ${recipe.yarnName}`,
-            subtitle:
-              [color.code || null, recipe.yarnType || null, partyName]
-                .filter(Boolean)
-                .join(" · ") || undefined,
-            badge: `${recipe.items.length} ${recipe.items.length === 1 ? "ingredient" : "ingredients"}`,
-            href: `/color-recipes?task=color:${color.id}:${recipe.id}`,
-          });
-          if (hits.length >= 8) break;
-        }
-        if (hits.length >= 8) break;
-      }
-      result.color_recipes = hits;
-    }
     if (allowed("masters") && masterAccess) {
       const badgeFor = {
         company: "Company",
@@ -359,41 +305,21 @@ export function demoSearchApi({
                 ...master.tags,
               ];
             case "color":
-              // Exclude recipes here so category=masters stays distinct from color_recipes.
-              return [
-                master.name,
-                master.code,
-                SHADE_SYSTEM_LABELS[master.shadeSystem],
-                ...colorSpellings(master),
-              ];
+              return [master.name];
             case "quality":
-              return [
-                master.name,
-                master.qualityName,
-                master.hsnCode,
-                master.tubeColor,
-                ...master.aliases,
-                ...qualitySpellings(master.name),
-                ...master.aliases.flatMap(qualitySpellings),
-              ];
+              return [master.name];
             case "tare_item":
               return [
                 master.name,
-                master.type,
-                TARE_TYPE_LABELS[master.type],
-                master.material ? TUBE_MATERIAL_LABELS[master.material] : "",
+                master.grams === null ? "" : `${master.grams} g`,
               ];
           }
         })()
           .filter(Boolean)
           .map((value) => value.toLowerCase());
-        return queryWords.every((word) => {
-          const candidates =
-            master.kind === "quality" ? qualityQueryWords(word) : [word];
-          return candidates.some((candidate) =>
-            fields.some((field) => field.includes(candidate)),
-          );
-        });
+        return queryWords.every((word) =>
+          fields.some((field) => field.includes(word)),
+        );
       };
       const matched = data.masters
         .filter(masterMatches)
@@ -416,7 +342,7 @@ export function demoSearchApi({
       result.masters = picked.map((m) => ({
         id: m.id,
         category: "masters",
-        title: m.kind === "color" ? colorDisplayName(m) : m.name,
+        title: m.name,
         badge: badgeFor[m.kind],
         href: `/masters?list=${m.kind}&task=form:${m.id}`,
       }));

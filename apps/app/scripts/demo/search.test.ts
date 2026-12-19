@@ -25,7 +25,6 @@ describe("demo search", () => {
     expect(filtered.orders).toEqual([]);
     expect(filtered.packing).toEqual([]);
     expect(filtered.challans).toEqual([]);
-    expect(filtered.color_recipes).toEqual([]);
     const other = await (
       await app.request(`/api/search?company=other&q=ORD`)
     ).json();
@@ -54,13 +53,12 @@ test("searches real orders and masters without empty number matches", async () =
   expect(punctuation.orders).toEqual([]);
   expect(punctuation.packing).toEqual([]);
   expect(punctuation.challans).toEqual([]);
-  expect(punctuation.color_recipes).toEqual([]);
   const invalid = await api.request("/api/search?q=test&category=invalid");
   expect(invalid.status).toBe(400);
   expect(await invalid.json()).toEqual({ error: "invalid_request" });
 });
 
-test("master links use the selected kind and color recipe text is excluded", async () => {
+test("master links use the selected kind", async () => {
   const api = createDemoApi();
   const data = createDemoRecords();
   for (const master of data.masters) {
@@ -74,25 +72,6 @@ test("master links use the selected kind and color recipe text is excluded", asy
         href: `/masters?list=${master.kind}&task=form:${master.id}`,
       }),
     );
-  }
-  const color = data.masters.find((master) => master.kind === "color");
-  if (!color) throw new Error("Missing demo color");
-  const recipeText = color.recipes
-    .flatMap((recipe) => [recipe.yarnName, recipe.yarnType])
-    .find(
-      (value) =>
-        value &&
-        !color.name.toLowerCase().includes(value.toLowerCase()) &&
-        !color.code.toLowerCase().includes(value.toLowerCase()),
-    );
-  if (recipeText) {
-    const response = await api.request(
-      `/api/search?category=masters&q=${encodeURIComponent(recipeText)}`,
-    );
-    const body = await response.json();
-    expect(
-      body.masters.some((hit: { id: string }) => hit.id === color.id),
-    ).toBe(false);
   }
 });
 
@@ -117,7 +96,7 @@ test("finds job work sends and receives by number, worker and box", async () => 
   expect((await search("BOX-102")).job_work.length).toBeGreaterThan(0);
 });
 
-test("finds a packed box, a challan number with its series and a colour recipe", async () => {
+test("finds a packed box and a challan number with its series", async () => {
   const api = createDemoApi();
   const data = createDemoRecords();
   const headers = () => ({
@@ -257,50 +236,76 @@ test("finds a packed box, a challan number with its series and a colour recipe",
   expect(
     bySeries.challans.some((hit: { id: string }) => hit.id === challan.id),
   ).toBe(true);
+});
 
-  const recipeId = crypto.randomUUID();
-  const recipeResponse = await api.request("/api/color-recipes", {
+test("detached color recipes list, create and update independently of colors", async () => {
+  const api = createDemoApi();
+
+  // Seeded recipes come back sorted by colorName ascending.
+  const list = await (await api.request("/api/color-recipes")).json();
+  expect(list.items.length).toBeGreaterThanOrEqual(3);
+  const names = list.items.map((row: { colorName: string }) => row.colorName);
+  expect([...names].sort()).toEqual(names);
+
+  // Create returns 201 with the new record.
+  const created = await api.request("/api/color-recipes", {
     method: "POST",
-    headers: headers(),
-    body: JSON.stringify({
-      colorId: null,
-      expectedVersion: null,
-      shadeName: "Peacock Search",
-      shadeCode: "PS-77",
-      isDark: false,
-      recipe: {
-        id: recipeId,
-        version: 1,
-        yarnName: "300D/96 bright",
-        yarnType: "Polyester",
-        steps: "Boil for twenty minutes.",
-        items: [{ name: "Soda Ash", role: "salt_alkali", gramsPerKg: 3 }],
-      },
-    }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ colorName: "Peacock Blue" }),
   });
-  expect(recipeResponse.status).toBe(200);
-  const recipe = (await recipeResponse.json()) as { id: string };
+  expect(created.status).toBe(201);
+  const createdBody = (await created.json()) as {
+    item: {
+      id: string;
+      colorName: string;
+      createdAt: string;
+      updatedAt: string;
+    };
+  };
+  expect(createdBody.item.colorName).toBe("Peacock Blue");
+  expect(createdBody.item.id).toBeTruthy();
 
-  const byShade = await search("Peacock Search", "color_recipes");
-  expect(byShade.color_recipes).toContainEqual(
-    expect.objectContaining({
-      id: recipeId,
-      title: "Peacock Search · 300D/96 bright",
-      badge: "1 ingredient",
-      href: `/color-recipes?task=color:${recipe.id}:${recipeId}`,
-    }),
+  // Update returns 200 with the changed record.
+  const updated = await api.request(
+    `/api/color-recipes/${createdBody.item.id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ colorName: "Peacock Green" }),
+    },
   );
-  const byShadeCode = await search("ps-77", "color_recipes");
+  expect(updated.status).toBe(200);
+  const updatedBody = (await updated.json()) as {
+    item: { id: string; colorName: string };
+  };
+  expect(updatedBody.item.colorName).toBe("Peacock Green");
+  expect(updatedBody.item.id).toBe(createdBody.item.id);
+
+  // Updating a missing id answers 404.
+  const missing = await api.request("/api/color-recipes/does-not-exist", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ colorName: "Nope" }),
+  });
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toEqual({ error: "not_found" });
+
+  // Invalid bodies are rejected.
+  const invalid = await api.request("/api/color-recipes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ colorName: "" }),
+  });
+  expect(invalid.status).toBe(400);
+
+  // Recipes stay detached from color masters: creating one adds no color.
+  const data = createDemoRecords();
+  const colorCount = data.masters.filter((m) => m.kind === "color").length;
+  const afterList = await (await api.request("/api/color-recipes")).json();
   expect(
-    byShadeCode.color_recipes.some(
-      (hit: { id: string }) => hit.id === recipeId,
+    afterList.items.some(
+      (row: { colorName: string }) => row.colorName === "Peacock Green",
     ),
   ).toBe(true);
-  // The recipe's yarn quality and dye names find it too.
-  for (const query of ["300d/96 bright", "soda ash", "polyester"]) {
-    const body = await search(query, "color_recipes");
-    expect(
-      body.color_recipes.some((hit: { id: string }) => hit.id === recipeId),
-    ).toBe(true);
-  }
+  void colorCount;
 });

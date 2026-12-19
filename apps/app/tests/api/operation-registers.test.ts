@@ -191,12 +191,7 @@ function mockSql(
     colors: {
       id: "color-1",
       name: "Blue",
-      code: "B1",
-      party_id: null,
-      notes: "",
-      recipes: "[]",
-      is_dark: 0,
-      version: 1,
+      created_at: nowIso,
       updated_at: nowIso,
       deleted_at: null,
     },
@@ -480,7 +475,6 @@ describe("operation register HTTP routes and permission matrix", () => {
       ["packing", nowIso, { status: "committed", result: { id: "saved-1" } }],
       ["packing", futureIso, { status: "unknown" }],
       ["challans", nowIso, { status: "unknown" }],
-      ["color-recipes", nowIso, { status: "unknown" }],
     ] as const) {
       const query = new URLSearchParams({ createdAt });
       const response = await app.request(
@@ -521,28 +515,7 @@ describe("operation register HTTP routes and permission matrix", () => {
     for (const [path, payload] of [
       ["/api/packing", validPackingBody],
       ["/api/challans", validChallanBody],
-      [
-        "/api/color-recipes",
-        {
-          colorId: "color-1",
-          expectedVersion: null,
-          shadeName: "Blue",
-          shadeCode: "B1",
-          isDark: false,
-          recipe: {
-            id: "rec-1",
-            yarnName: "150D",
-            yarnType: "polyester",
-            timeMinutes: 45,
-            temperatureC: 130,
-            liquorRatio: "1:10",
-            bathPh: "5.5",
-            targetBatchKg: 100,
-            steps: "",
-            items: [{ name: "Blue R", role: "dye", gramsPerKg: 2 }],
-          },
-        },
-      ],
+      ["/api/color-recipes", { colorName: "Blue" }],
     ] as const) {
       const write = await app.request(
         path,
@@ -560,7 +533,7 @@ describe("operation register HTTP routes and permission matrix", () => {
     expect(restoreDenied.status).toBe(403);
   });
 
-  test("packing.manage cannot write challans, color recipes, or restore history versions without explicit permissions", async () => {
+  test("packing.manage cannot write challans or restore history versions without explicit permissions", async () => {
     mockSql({
       permissions: ["stock.view", "packing.manage"],
       allPermissions: false,
@@ -678,71 +651,6 @@ describe("operation register HTTP routes and permission matrix", () => {
     expect(await res.json()).toMatchObject({
       error: "operation_challan_reason_required",
     });
-  });
-
-  test("color recipes POST and DELETE succeed with masters.manage and enforce X-Operation-Id", async () => {
-    mockSql({
-      permissions: ["stock.view", "masters.manage"],
-      allPermissions: false,
-    });
-
-    const missingOp = await app.request(
-      "/api/color-recipes",
-      {
-        method: "POST",
-        headers: baseHeaders,
-        body: JSON.stringify({
-          colorId: "color-1",
-          expectedVersion: null,
-          shadeName: "Blue",
-          shadeCode: "B1",
-          isDark: false,
-          recipe: {
-            id: "rec-1",
-            yarnName: "150D",
-            yarnType: "polyester",
-            timeMinutes: 45,
-            temperatureC: 130,
-            liquorRatio: "1:10",
-            bathPh: "5.5",
-            targetBatchKg: 100,
-            steps: "",
-            items: [{ name: "Blue R", role: "dye", gramsPerKg: 2 }],
-          },
-        }),
-      },
-      databaseEnv,
-    );
-    expect(missingOp.status).toBe(400);
-
-    const saved = await app.request(
-      "/api/color-recipes",
-      {
-        method: "POST",
-        headers: opHeaders,
-        body: JSON.stringify({
-          colorId: "color-1",
-          expectedVersion: null,
-          shadeName: "Blue",
-          shadeCode: "B1",
-          isDark: false,
-          recipe: {
-            id: "rec-1",
-            yarnName: "150D",
-            yarnType: "polyester",
-            timeMinutes: 45,
-            temperatureC: 130,
-            liquorRatio: "1:10",
-            bathPh: "5.5",
-            targetBatchKg: 100,
-            steps: "",
-            items: [{ name: "Blue R", role: "dye", gramsPerKg: 2 }],
-          },
-        }),
-      },
-      databaseEnv,
-    );
-    expect(saved.status).toBe(200);
   });
 
   test("series settings and view permissions enforce challans.manage", async () => {

@@ -187,47 +187,17 @@ describe("masterInputsEqual", () => {
     ).toBe(false);
   });
 
-  test("ignores server-assigned recipe versions when comparing colors", () => {
-    const saved = masterInputSchema.parse({
-      kind: "color",
-      name: "Maroon",
-      recipes: [
-        {
-          id: "recipe-1",
-          version: 3,
-          yarnName: "Polyester",
-          items: [{ name: "Red", gramsPerKg: 15 }],
-        },
-      ],
-    });
+  test("compares colors by their trimmed name only", () => {
+    const saved = masterInputSchema.parse({ kind: "color", name: "Maroon" });
     const submitted = masterInputSchema.parse({
       kind: "color",
-      name: "Maroon",
-      recipes: [
-        {
-          id: "recipe-1",
-          version: 1,
-          yarnName: "Polyester",
-          items: [{ name: "Red", gramsPerKg: 15 }],
-        },
-      ],
+      name: "  Maroon  ",
     });
     expect(masterInputsEqual(saved, submitted)).toBe(true);
     expect(
       masterInputsEqual(
         saved,
-        masterInputSchema.parse({
-          kind: "color",
-          name: "Maroon",
-          recipes: [
-            {
-              id: "recipe-1",
-              version: 3,
-              yarnName: "Polyester",
-              items: [{ name: "Red", gramsPerKg: 20 }],
-            },
-          ],
-        }),
+        masterInputSchema.parse({ kind: "color", name: "Maroon 2" }),
       ),
     ).toBe(false);
   });
@@ -281,31 +251,10 @@ describe("saveMaster no-change guard", () => {
     done();
   });
 
-  test("ignores an unchanged color edit without touching recipe counters or history", async () => {
-    const storedRecipes = [
-      {
-        id: "rec-1",
-        version: 4,
-        yarnName: "150/48",
-        yarnType: "Polyester",
-        timeMinutes: 45,
-        temperatureC: 130,
-        steps: "",
-        items: [{ name: "Coralite Red R-HL", gramsPerKg: 12 }],
-      },
-    ];
+  test("ignores an unchanged color edit with no update and no history write", async () => {
     const colorRow = {
       id: "color-1",
       name: "Maroon",
-      code: "8016",
-      party_id: null,
-      notes: "",
-      is_dark: 1,
-      shade_system: "customer_name",
-      depth: null,
-      default_quality_id: null,
-      aliases: "[]",
-      recipes: JSON.stringify(storedRecipes),
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
       deleted_at: null,
@@ -319,57 +268,21 @@ describe("saveMaster no-change guard", () => {
     ]);
     const submitted = masterInputSchema.parse({
       kind: "color",
-      name: "Maroon",
-      code: "8016",
-      partyId: null,
-      notes: "",
-      isDark: true,
-      recipes: [
-        {
-          id: "rec-1",
-          version: 1,
-          yarnName: "150/48",
-          yarnType: "Polyester",
-          timeMinutes: 45,
-          temperatureC: 130,
-          steps: "",
-          items: [{ name: "Coralite Red R-HL", gramsPerKg: 12 }],
-        },
-      ],
+      name: "  Maroon ",
     });
     const result = await saveMaster(db, submitted, businessAuth, "color-1");
-    expect(result.kind).toBe("color");
-    if (result.kind === "color") {
-      expect(result.recipes[0]?.version).toBe(4);
-    }
+    expect(result).toEqual({
+      id: "color-1",
+      kind: "color",
+      name: "Maroon",
+    });
     done();
   });
 
-  test("editing an existing color master preserves locked database recipes", async () => {
-    const storedRecipes = [
-      {
-        id: "rec-1",
-        version: 4,
-        yarnName: "150/48",
-        yarnType: "Polyester",
-        timeMinutes: 45,
-        temperatureC: 130,
-        steps: "",
-        items: [{ name: "Coralite Red R-HL", gramsPerKg: 12 }],
-      },
-    ];
+  test("commits a real color rename and appends a new history version", async () => {
     const colorRow = {
       id: "color-1",
       name: "Maroon",
-      code: "8016",
-      party_id: null,
-      notes: "",
-      is_dark: 1,
-      shade_system: "customer_name",
-      depth: null,
-      default_quality_id: null,
-      aliases: "[]",
-      recipes: JSON.stringify(storedRecipes),
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
       deleted_at: null,
@@ -380,45 +293,26 @@ describe("saveMaster no-change guard", () => {
       if (/^select .*`colors`.*for update$/.test(query))
         return rowStep(/./, { id: "color-1" });
       if (/^select .*`colors`/.test(query)) return rowStep(/./, colorRow);
-      if (
-        /^select `key`, `last_version` from `history_version_counters`/i.test(
-          query,
-        )
-      )
-        return rowStep(/./, {
-          key: "color_recipe:7:color-1rec-1",
-          last_version: 4,
-        });
       if (/^select .*history_version_counters.*for update$/.test(query))
         return rowStep(/./, { last_version: 2, legacy_max: 0 });
       return undefined;
     });
     const submitted = masterInputSchema.parse({
       kind: "color",
-      name: "Maroon",
-      code: "8016",
-      partyId: null,
-      notes: "Updated note",
-      isDark: true,
-      recipes: [],
+      name: "Maroon 2",
     });
     const result = await saveMaster(db, submitted, businessAuth, "color-1");
-    expect(result.kind).toBe("color");
-    if (result.kind === "color") {
-      expect(result.notes).toBe("Updated note");
-      expect(result.recipes).toHaveLength(1);
-      expect(result.recipes[0]).toMatchObject({
-        id: "rec-1",
-        version: 4,
-        yarnName: "150/48",
-      });
-    }
+    expect(result).toMatchObject({
+      id: "color-1",
+      kind: "color",
+      name: "Maroon 2",
+    });
     const update = queries.find((query) => query.startsWith("update `colors`"));
-    expect(update).toContain("Coralite Red R-HL");
+    expect(update).toContain("Maroon 2");
     const historyInsert = queries.find((query) =>
       query.startsWith("insert into `history`"),
     );
-    expect(historyInsert).toContain("Coralite Red R-HL");
+    expect(historyInsert).toContain("Maroon 2");
   });
 
   test("commits a real company edit and appends a new history version", async () => {
@@ -571,7 +465,7 @@ describe("saveMaster no-change guard", () => {
 });
 
 describe("saveMaster quality names and links", () => {
-  test("rejects a quality whose name differs only by spelling", async () => {
+  test("rejects a quality whose name differs only by spacing and case", async () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
@@ -590,7 +484,7 @@ describe("saveMaster quality names and links", () => {
     ]);
     const submitted = masterInputSchema.parse({
       kind: "quality",
-      name: " 2-40  spun ",
+      name: " 2/40  spun ",
     });
     await expect(saveMaster(db, submitted, businessAuth)).rejects.toMatchObject(
       { code: "master_name_taken" },
@@ -638,59 +532,23 @@ describe("saveMaster quality names and links", () => {
     ).rejects.toMatchObject({ code: "invalid_request" });
     done();
   });
-
-  test("rejects unknown defaultQualityId on color save", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      ...writeSteps(),
-      { query: /^select `id` from `qualities`/ },
-      { query: /^ROLLBACK$/ },
-    ]);
-    const submitted = masterInputSchema.parse({
-      kind: "color",
-      name: "SKY",
-      code: "60L",
-      shadeSystem: "raj_card",
-      depth: "L",
-      defaultQualityId: "missing-quality",
-      aliases: ["आसमानी"],
-    });
-    await expect(saveMaster(db, submitted, businessAuth)).rejects.toMatchObject(
-      { code: "invalid_request" },
-    );
-    done();
-  });
 });
 
-describe("WP-2 structured master equality, normalization and search", () => {
-  test("compares quality, color, party and tare WP-2 fields accurately", () => {
+describe("master equality, normalization and register search", () => {
+  test("compares quality, party and tare fields accurately", () => {
     const qualityA = masterInputSchema.parse({
       kind: "quality",
       name: "300 LICHI",
-      family: "filament_dty",
-      denierOrCount: 300,
-      ply: null,
-      qualityName: "LICHI",
-      hsnCode: "5402",
-      tubeColor: "Red",
-      aliases: ["LITCHI 300"],
     });
     const qualityB = masterInputSchema.parse({
       kind: "quality",
       name: "  300 LICHI ",
-      family: "filament_dty",
-      denierOrCount: 300,
-      ply: null,
-      qualityName: " LICHI ",
-      hsnCode: " 5402 ",
-      tubeColor: " Red ",
-      aliases: [" LITCHI 300 "],
     });
     expect(masterInputsEqual(qualityA, qualityB)).toBe(true);
     expect(
       masterInputsEqual(
         qualityA,
-        masterInputSchema.parse({ ...qualityA, tubeColor: "Green" }),
+        masterInputSchema.parse({ kind: "quality", name: "300 LICHI SLUB" }),
       ),
     ).toBe(false);
 
@@ -713,19 +571,27 @@ describe("WP-2 structured master equality, normalization and search", () => {
     const tubeA = masterInputSchema.parse({
       kind: "tare_item",
       name: "42g PVC tube",
-      type: "tube",
-      material: "pvc",
       grams: 42,
     });
     expect(
       masterInputsEqual(
         tubeA,
-        masterInputSchema.parse({ ...tubeA, material: "paper" }),
+        masterInputSchema.parse({ ...tubeA, grams: 43 }),
       ),
     ).toBe(false);
+    expect(
+      masterInputsEqual(
+        tubeA,
+        masterInputSchema.parse({
+          kind: "tare_item",
+          name: " 42g PVC tube ",
+          grams: 42,
+        }),
+      ),
+    ).toBe(true);
   });
 
-  test("strips removed transporter fields and tube-only fields before persisting", async () => {
+  test("strips removed transporter and tare-type fields before persisting", async () => {
     const partyCalls: string[] = [];
     const client = connect({
       host: "database.example.invalid",
@@ -821,14 +687,19 @@ describe("WP-2 structured master equality, normalization and search", () => {
     );
     expect(box.kind).toBe("tare_item");
     if (box.kind === "tare_item") {
-      expect(box.material).toBeNull();
+      expect(box.grams).toBe(900);
     }
+    expect("type" in box).toBe(false);
+    expect("material" in box).toBe(false);
     expect(partyCalls.some((q) => q.startsWith("insert into `parties`"))).toBe(
       true,
     );
+    expect(
+      partyCalls.some((q) => q.startsWith("insert into `tare_items`")),
+    ).toBe(true);
   });
 
-  test("masterRegister expands quality spellings and searches color aliases and tare material", async () => {
+  test("masterRegister searches the simplified master columns", async () => {
     const scope = "s".repeat(43);
     const seen: string[] = [];
     const client = connect({
@@ -863,6 +734,7 @@ describe("WP-2 structured master equality, normalization and search", () => {
     });
     const db = drizzle({ client });
 
+    // Quality words match the name column as typed, with no spelling expansion.
     await masterRegister(
       db,
       "quality",
@@ -870,15 +742,18 @@ describe("WP-2 structured master equality, normalization and search", () => {
       scope,
     );
     const qualitySql = seen.join("\n").toLowerCase();
-    expect(qualitySql).toContain("'40/1'");
-    expect(qualitySql).toContain("'2/40'");
-    expect(qualitySql).toContain("'300'");
+    expect(qualitySql).toContain("instr(lower(`qualities`.`name`), '40s')");
+    expect(qualitySql).toContain("instr(lower(`qualities`.`name`), '2-40')");
+    expect(qualitySql).toContain("instr(lower(`qualities`.`name`), '300d')");
+    expect(qualitySql).not.toContain("'40/1'");
+    expect(qualitySql).not.toContain("aliases");
 
     seen.length = 0;
     await masterRegister(db, "color", { direction: "asc", q: "लाल" }, scope);
     const colorSql = seen.join("\n");
     expect(colorSql).toContain("'लाल'");
-    expect(colorSql).toContain("`colors`.`aliases`");
+    expect(colorSql).toContain("`colors`.`name`");
+    expect(colorSql).not.toContain("`colors`.`aliases`");
 
     seen.length = 0;
     await masterRegister(
@@ -889,7 +764,18 @@ describe("WP-2 structured master equality, normalization and search", () => {
     );
     const tareSql = seen.join("\n");
     expect(tareSql).toContain("'pvc'");
-    expect(tareSql).toContain("`tare_items`.`material`");
+    expect(tareSql).toContain("`tare_items`.`name`");
+    expect(tareSql).toContain("kg per piece");
+    expect(tareSql).not.toContain("`tare_items`.`material`");
+
+    seen.length = 0;
+    await masterRegister(db, "party", { direction: "asc", q: "surat" }, scope);
+    const partySql = seen.join("\n");
+    expect(partySql).toContain("`parties`.`name`");
+    expect(partySql).toContain("`parties`.`short_code`");
+    expect(partySql).toContain("`parties`.`city`");
+    expect(partySql).toContain("from `locations`");
+    expect(partySql).toContain("from `job_workers`");
 
     seen.length = 0;
     await masterRegister(
@@ -1124,13 +1010,6 @@ describe("saveMaster quality concurrency lock", () => {
   const storedQualityRow = (name: string): Record<string, string | null> => ({
     id: "qual-1",
     name,
-    family: null,
-    denier_or_count: null,
-    ply: null,
-    quality_name: "",
-    hsn_code: "",
-    tube_color: "",
-    aliases: "[]",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     deleted_at: null,

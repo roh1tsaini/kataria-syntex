@@ -102,7 +102,6 @@ const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
   ["/orders", "orders"],
   ["/packing", "packing"],
   ["/challans", "challans"],
-  ["/color-recipes", "color-recipes"],
   ["/masters", "masters"],
   ["/settings", "settings"],
 ];

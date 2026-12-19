@@ -11,7 +11,7 @@
   // resolves behaviour from Function.name.
   "keep_names": false,
   "triggers": {
-    "crons": ["*/5 * * * *", "17 20 * * *"],
+    "crons": ["*/5 * * * *"],
   },
   "observability": {
     "enabled": true,

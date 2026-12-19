@@ -813,8 +813,7 @@ export function PackingForm({
   );
 
   const colorsQuery = useQuery({
-    // Picker only: the summary shape leaves recipe JSON on the server.
-    ...masterListQuery(account, "color", { summary: true }),
+    ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
   const taresQuery = useQuery({
@@ -833,20 +832,18 @@ export function PackingForm({
   );
 
   const { tubeTares, boxTares } = useMemo(() => {
+    // Both pickers list every tare item; the choice names how it is used.
     const records = taresQuery.data?.records ?? [];
-    const tubes: TareChoice[] = [];
-    const boxes: TareChoice[] = [];
+    const choices: TareChoice[] = [];
     for (const record of records) {
-      if (record.kind !== "tare_item" || !record.active) continue;
+      if (record.kind !== "tare_item") continue;
       const grams = record.grams ?? 0;
       const label = record.grams
         ? `${record.name} · ${record.grams} g`
         : `${record.name} · weight not set`;
-      if (record.type === "tube") tubes.push({ id: record.id, label, grams });
-      else if (record.type === "box")
-        boxes.push({ id: record.id, label, grams });
+      choices.push({ id: record.id, label, grams });
     }
-    return { tubeTares: tubes, boxTares: boxes };
+    return { tubeTares: choices, boxTares: choices };
   }, [taresQuery.data]);
 
   // A reopened draft keeps its saved tares, including an explicit None.

@@ -229,21 +229,6 @@ const indexedAdminActions: IndexedEntry[] = adminActions.map((entry) => ({
   haystack: `${entry.title} ${entry.keywords}`.toLowerCase(),
 }));
 
-const recipeActionEntries: CatalogEntry[] = [
-  {
-    id: "new-color-recipe",
-    category: "actions",
-    title: "New color recipe",
-    href: "/color-recipes?task=new",
-    keywords: "color recipe shade dye formula batch",
-    permission: "masters.manage",
-  },
-];
-
-const indexedRecipeActions: IndexedEntry[] = recipeActionEntries.map(
-  (entry) => ({ ...entry, haystack: catalogHaystack(entry) }),
-);
-
 // Only shells that report Android permissions have this Settings section.
 const permissionEntries: CatalogEntry[] = [
   {
@@ -268,10 +253,7 @@ type PageTemplate = {
   href: string;
   keywords: string;
   haystack: string;
-  permission?: (
-    user: AuthUser | null,
-    recipeReadPermission: WorkPermission,
-  ) => WorkPermission;
+  permission?: (user: AuthUser | null) => WorkPermission;
 };
 
 const pageEntries: Omit<PageTemplate, "haystack">[] = [
@@ -317,8 +299,9 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
     id: "open-color-recipes",
     title: "Open Color recipes",
     href: "/color-recipes",
-    keywords: "color recipes shades dyes formula",
-    permission: (_user, recipeReadPermission) => recipeReadPermission,
+    keywords: "color names saved colors",
+    permission: (user) =>
+      canWork(user, "stock.view") ? "stock.view" : "masters.manage",
   },
   {
     id: "open-masters",
@@ -337,12 +320,9 @@ const pageTemplates: PageTemplate[] = pageEntries.map((entry) => ({
   haystack: catalogHaystack(entry),
 }));
 
-function resolvePages(
-  user: AuthUser | null,
-  recipeReadPermission: WorkPermission,
-): IndexedEntry[] {
+function resolvePages(user: AuthUser | null): IndexedEntry[] {
   return pageTemplates.map((page) => {
-    const permission = page.permission?.(user, recipeReadPermission);
+    const permission = page.permission?.(user);
     return {
       id: page.id,
       category: "actions",
@@ -365,28 +345,21 @@ function resolvePages(
 const PAGES_CACHE_LIMIT = 8;
 const pagesCache = new Map<string, IndexedEntry[]>();
 
-function pagesCacheKey(
-  user: AuthUser | null,
-  recipeReadPermission: WorkPermission,
-): string {
+function pagesCacheKey(user: AuthUser | null): string {
   return [
     user?.id ?? "",
     user?.permissionVersion ?? 0,
     user?.role ?? "",
     user?.workRole?.id ?? "",
     user?.workRole?.version ?? 0,
-    recipeReadPermission,
   ].join("|");
 }
 
-function resolvedPages(
-  user: AuthUser | null,
-  recipeReadPermission: WorkPermission,
-): IndexedEntry[] {
-  const key = pagesCacheKey(user, recipeReadPermission);
+function resolvedPages(user: AuthUser | null): IndexedEntry[] {
+  const key = pagesCacheKey(user);
   const cached = pagesCache.get(key);
   if (cached) return cached;
-  const pages = resolvePages(user, recipeReadPermission);
+  const pages = resolvePages(user);
   if (pagesCache.size >= PAGES_CACHE_LIMIT) {
     const oldest = pagesCache.keys().next().value;
     if (oldest !== undefined) pagesCache.delete(oldest);
@@ -450,17 +423,13 @@ export function workspaceSearchCatalog(
   const needle = query.trim().toLowerCase();
   // Words match in any order, as the workspace search rules require.
   const words = needle.split(/\s+/).filter(Boolean);
-  const recipeReadPermission: WorkPermission = canWork(user, "stock.view")
-    ? "stock.view"
-    : "masters.manage";
   const matched = [
     ...indexedEntries,
     ...(hasDevicePermissions() ? indexedPermissionEntries : []),
-    ...indexedRecipeActions,
     ...indexedAdminActions,
     // An empty query lists the work of the day, which is exactly the entries
     // that need no page rows.
-    ...(needle ? resolvedPages(user, recipeReadPermission) : []),
+    ...(needle ? resolvedPages(user) : []),
   ].filter(
     (entry) =>
       (!entry.owner || user?.role === "super_admin") &&

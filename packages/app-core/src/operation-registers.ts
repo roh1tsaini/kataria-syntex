@@ -24,10 +24,6 @@ import {
   type OperationRecords,
   type PackingSave,
 } from "@kataria-syntex/shared/packing-challan";
-import type {
-  ColorRecipeDelete,
-  ColorRecipeSave,
-} from "@kataria-syntex/shared/color-recipe-save";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { api } from "./api";
 
@@ -80,15 +76,13 @@ const OPERATION_PATHS = {
 const scope = (company: string) => new URLSearchParams({ company });
 
 export async function readOperationSaveStatus(
-  kind: OperationKind | "color_recipe",
+  kind: OperationKind,
   reference: StockOperationReference,
 ) {
-  const path =
-    kind === "color_recipe" ? "/color-recipes" : OPERATION_PATHS[kind];
   const params = new URLSearchParams({ createdAt: reference.createdAt });
   return operationSaveStatusSchema.parse(
     await api<unknown>(
-      `${path}/operations/${encodeURIComponent(reference.id)}?${params}`,
+      `${OPERATION_PATHS[kind]}/operations/${encodeURIComponent(reference.id)}?${params}`,
     ),
   );
 }
@@ -266,19 +260,4 @@ export function deleteOperationEntry(
     `${OPERATION_PATHS[kind]}/${encodeURIComponent(id)}?${scope(company)}`,
     { method: "DELETE", body: { revision } },
   );
-}
-
-export function saveColorRecipeEntry(
-  body: ColorRecipeSave,
-  operation: StockOperationReference,
-) {
-  return api<{ id: string }>("/color-recipes", {
-    method: "POST",
-    body,
-    operation,
-  });
-}
-
-export function deleteColorRecipeEntry(body: ColorRecipeDelete) {
-  return api<void>("/color-recipes", { method: "DELETE", body });
 }

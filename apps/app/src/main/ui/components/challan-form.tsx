@@ -1072,8 +1072,7 @@ export function ChallanForm({
     enabled: Boolean(account),
   });
   const colorsQuery = useQuery({
-    // Picker only: the summary shape leaves recipe JSON on the server.
-    ...masterListQuery(account, "color", { summary: true }),
+    ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
 

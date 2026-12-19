@@ -114,7 +114,6 @@ async function queryOrdersLane(
 ) {
   const reverse = Boolean(cursor && cursor.edge === "prev");
   const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
-  const colorParty = alias(parties, "overview_color_party");
   const statusLabel = sql<string>`case when ${orders.status} = 'in_progress' then 'in progress' else 'open' end`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%e %b %Y'), ''))`;
   const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%e %b %Y'), ''))`;
@@ -139,7 +138,6 @@ async function queryOrdersLane(
             .select({ id: orderLines.id })
             .from(orderLines)
             .leftJoin(colors, eq(colors.id, orderLines.colorId))
-            .leftJoin(colorParty, eq(colorParty.id, colors.partyId))
             .where(
               and(
                 eq(orderLines.orderId, orders.id),
@@ -148,8 +146,6 @@ async function queryOrdersLane(
                   orderLines.denier,
                   orderLines.notes,
                   colors.name,
-                  colors.code,
-                  colorParty.name,
                 ),
               ),
             ),

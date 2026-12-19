@@ -224,5 +224,4 @@ export const operationPermissions = {
   challan: "challans.manage",
   job_work_send: "job_work.manage",
   job_work_receive: "job_work.manage",
-  color_recipe: "masters.manage",
 } as const;

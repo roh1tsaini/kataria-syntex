@@ -1,4 +1,4 @@
-/* Shared layout helpers for Packing, Challans and Color recipes draft workspaces.
+/* Shared layout helpers for Packing and Challans draft workspaces.
  * Uses only semantic tokens from globals.css (no hardcoded colors or radii). */
 
 /* Totals wrap as flexible cells: a cell left alone on the last line, such as
@@ -303,21 +303,9 @@
   line-height: var(--leading-body);
 }
 
-.draft-recipe-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-grid);
-}
-
-.draft-recipe-fields > * {
-  min-width: 0;
-}
-
 @media (width < 768px) {
   .draft-field-grid-3,
-  .draft-calc-row,
-  .draft-recipe-fields {
+  .draft-calc-row {
     grid-template-columns: minmax(0, 1fr);
   }
 

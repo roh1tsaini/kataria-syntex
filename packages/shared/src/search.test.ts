@@ -13,7 +13,6 @@ describe("workspace search contracts", () => {
       "job_work",
       "challans",
       "analysis",
-      "color_recipes",
       "masters",
       "settings",
       "actions",
@@ -23,7 +22,6 @@ describe("workspace search contracts", () => {
       "packing",
       "job_work",
       "challans",
-      "color_recipes",
       "masters",
     ]);
   });

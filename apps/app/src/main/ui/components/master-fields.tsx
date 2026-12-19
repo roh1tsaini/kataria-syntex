@@ -8,30 +8,13 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Check, FlaskConical, Plus, Trash, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Check, Plus, Trash, X } from "lucide-react";
 import {
   masterInputSchema,
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
-import {
-  colorDisplayName,
-  PARTY_ROLE_TAGS,
-  QUALITY_FAMILIES,
-  QUALITY_FAMILY_LABELS,
-  qualityFusedName,
-  rajShadeParts,
-  SHADE_DEPTH_LABELS,
-  SHADE_DEPTHS,
-  SHADE_SYSTEM_LABELS,
-  SHADE_SYSTEMS,
-  suggestShadeSystem,
-  TARE_TYPE_LABELS,
-  TARE_TYPES,
-  TUBE_MATERIAL_LABELS,
-  TUBE_MATERIALS,
-} from "@kataria-syntex/shared/master-normalize";
+import { PARTY_ROLE_TAGS } from "@kataria-syntex/shared/master-normalize";
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -43,7 +26,6 @@ import {
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { PickerField } from "@/ui/components/ui/picker";
-import { RegisterFilterField } from "@/ui/components/register-controls";
 import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { WeightInput } from "@/ui/components/weight-input";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
@@ -71,12 +53,11 @@ const NO_ERRORS: Errors = {};
 const MAX_PHONES = 10;
 const identityText = (item: string) => item;
 /** Fields whose typed text is stored uppercased, applied by the stable
- *  per-field handlers in MasterFields and QualityDetailFields. */
+ *  per-field handlers in MasterFields. */
 const UPPERCASE_MASTER_FIELDS: ReadonlySet<string> = new Set([
   "shortCode",
   "gstin",
   "pan",
-  "qualityName",
 ]);
 /** One stable handler shape for every leaf field: wider than any single
  *  field's value type, so it assigns to each field's onChange. */
@@ -84,26 +65,14 @@ type MasterFieldHandler = (
   fieldValue: string | number | boolean | readonly string[] | null,
 ) => void;
 
-/** Plain wording for a master validation issue. */
-export function masterIssueMessage(
-  path: readonly PropertyKey[],
-  message: string,
-): string {
-  if (path.at(-1) === "gramsPerKg" && message.includes("expected number")) {
-    return "Enter a dose above zero.";
-  }
-  return message;
-}
-
-/** Problems that belong to one row, such as `recipes.2`, keyed by full path. */
+/** Problems that belong to one row, such as `locations.2`, keyed by full path. */
 function rowIssues(value: MasterInput, prefix: string): Errors {
   const parsed = masterInputSchema.safeParse(value);
   const issues: Errors = {};
   if (!parsed.success)
     for (const issue of parsed.error.issues) {
       const key = issue.path.join(".");
-      if (key.startsWith(`${prefix}.`))
-        issues[key] = masterIssueMessage(issue.path, issue.message);
+      if (key.startsWith(`${prefix}.`)) issues[key] = issue.message;
     }
   return issues;
 }
@@ -564,193 +533,6 @@ const ListTextField = memo(function ListTextField({
   );
 });
 
-type QualityValue = Extract<MasterInput, { kind: "quality" }>;
-const NO_CHOICE = "none";
-
-// These choice lists never change with the form, so they are built once and
-// keep the same reference while staff type in the fields beside them.
-const QUALITY_FAMILY_OPTIONS: {
-  value: (typeof QUALITY_FAMILIES)[number] | typeof NO_CHOICE;
-  label: string;
-}[] = [
-  { value: NO_CHOICE, label: "Not specified" },
-  ...QUALITY_FAMILIES.map((family) => ({
-    value: family,
-    label: QUALITY_FAMILY_LABELS[family],
-  })),
-];
-const SHADE_SYSTEM_OPTIONS = SHADE_SYSTEMS.map((system) => ({
-  value: system,
-  label: SHADE_SYSTEM_LABELS[system],
-}));
-const SHADE_DEPTH_OPTIONS: {
-  value: (typeof SHADE_DEPTHS)[number] | typeof NO_CHOICE;
-  label: string;
-}[] = [
-  { value: NO_CHOICE, label: "Not specified" },
-  ...SHADE_DEPTHS.map((depth) => ({
-    value: depth,
-    label: SHADE_DEPTH_LABELS[depth],
-  })),
-];
-const TARE_TYPE_OPTIONS = TARE_TYPES.map((type) => ({
-  value: type,
-  label: TARE_TYPE_LABELS[type],
-}));
-const TUBE_MATERIAL_OPTIONS: {
-  value: (typeof TUBE_MATERIALS)[number] | typeof NO_CHOICE;
-  label: string;
-}[] = [
-  { value: NO_CHOICE, label: "Not specified" },
-  ...TUBE_MATERIALS.map((material) => ({
-    value: material,
-    label: TUBE_MATERIAL_LABELS[material],
-  })),
-];
-
-/** The parts behind a fused quality name; the name follows them until staff change it. */
-function QualityDetailFields({
-  value,
-  onChange,
-  errors,
-}: {
-  value: QualityValue;
-  onChange: (value: MasterInput) => void;
-  errors: Errors;
-}) {
-  const change = (patch: Partial<QualityValue>) => {
-    const next = { ...value, ...patch };
-    const name = value.name.trim();
-    onChange(
-      !name || name === "Untitled" || name === qualityFusedName(value)
-        ? { ...next, name: qualityFusedName(next) || value.name }
-        : next,
-    );
-  };
-  // Stable per-field handlers over the latest draft (through refs), so
-  // typing in one quality field does not re-render the others. The fused
-  // fields keep the name-following rule above; the rest patch directly.
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  const fieldHandlers = useRef(new Map<string, MasterFieldHandler>());
-  const fieldHandler = (field: string): MasterFieldHandler => {
-    let handler = fieldHandlers.current.get(field);
-    if (!handler) {
-      handler = (fieldValue) => {
-        const current = valueRef.current;
-        const nextValue =
-          typeof fieldValue === "string" && UPPERCASE_MASTER_FIELDS.has(field)
-            ? fieldValue.toUpperCase()
-            : fieldValue;
-        if (
-          field === "hsnCode" ||
-          field === "tubeColor" ||
-          field === "aliases"
-        ) {
-          onChangeRef.current({
-            ...current,
-            [field]: nextValue,
-          } as MasterInput);
-          return;
-        }
-        const next = { ...current, [field]: nextValue } as QualityValue;
-        const name = current.name.trim();
-        onChangeRef.current(
-          !name || name === "Untitled" || name === qualityFusedName(current)
-            ? { ...next, name: qualityFusedName(next) || current.name }
-            : next,
-        );
-      };
-      fieldHandlers.current.set(field, handler);
-    }
-    return handler;
-  };
-  return (
-    <>
-      <div className="master-field-grid">
-        <RegisterFilterField
-          label="Family"
-          value={value.family ?? NO_CHOICE}
-          options={QUALITY_FAMILY_OPTIONS}
-          onChange={(family) =>
-            change({
-              family: family === NO_CHOICE ? null : family,
-              ply: family === "spun" ? value.ply : null,
-            })
-          }
-        />
-        <TextField
-          label="Quality word"
-          value={value.qualityName}
-          onChange={fieldHandler("qualityName")}
-          maxLength={40}
-          placeholder="e.g. LICHI"
-          autoCapitalize="characters"
-          spellCheck={false}
-          error={errors.qualityName}
-        />
-      </div>
-      <div className="master-field-grid">
-        <NumberField
-          label={value.family === "spun" ? "Count" : "Denier"}
-          value={value.denierOrCount}
-          onChange={fieldHandler("denierOrCount")}
-          error={errors.denierOrCount}
-        />
-        {value.family === "spun" && (
-          <NumberField
-            label="Ply"
-            value={value.ply}
-            onChange={fieldHandler("ply")}
-            min={1}
-            max={12}
-            hint="2 for 2/40, 1 for 40/1"
-            error={errors.ply}
-          />
-        )}
-      </div>
-      <DisclosureGroup>
-        <DisclosureRow
-          summary="More details"
-          defaultOpen={Boolean(
-            value.hsnCode || value.tubeColor || value.aliases.length,
-          )}
-          openWhen={hasError(errors, "hsnCode", "tubeColor", "aliases")}
-        >
-          <div className="master-field-grid">
-            <TextField
-              label="HSN code"
-              value={value.hsnCode}
-              onChange={fieldHandler("hsnCode")}
-              inputMode="numeric"
-              maxLength={8}
-              placeholder="e.g. 54023300"
-              error={errors.hsnCode}
-            />
-            <TextField
-              label="Tube nose color"
-              value={value.tubeColor}
-              onChange={fieldHandler("tubeColor")}
-              maxLength={30}
-              hint="The ring or dot that marks this quality in the shed."
-              error={errors.tubeColor}
-            />
-          </div>
-          <ListTextField
-            label="Other names"
-            value={value.aliases}
-            onChange={fieldHandler("aliases")}
-            hint="Separate with commas. 2-40, 40s and 300D already find 2/40, 40/1 and 300."
-            error={errors.aliases ?? firstRowError(errors, "aliases")}
-          />
-        </DisclosureRow>
-      </DisclosureGroup>
-    </>
-  );
-}
-
 function LocationTextFields({
   location,
   onChange,
@@ -789,12 +571,10 @@ function LocationTextFields({
 function TareWeightFields({
   value,
   onChange,
-  hint,
   error,
 }: {
   value: number | null;
   onChange: (grams: number | null) => void;
-  hint: string;
   error?: string;
 }) {
   const [unit, setUnit] = useState<"kg" | "g">("kg");
@@ -843,9 +623,7 @@ function TareWeightFields({
             onChange(weight === null ? null : weight * factor)
           }
           hint={
-            value === null
-              ? "Leave blank for a name-only item; fill it before using automatic tare."
-              : hint
+            value === null ? "Optional. Leave blank until weighed." : undefined
           }
           error={error}
         />
@@ -896,17 +674,13 @@ export function MasterFields({
   onChange,
   errors = NO_ERRORS,
   recordId,
-  onOpenRecipe,
 }: {
   value: MasterInput;
   onChange: (value: MasterInput) => void;
   errors?: Errors;
   recordId?: string;
-  onOpenRecipe?: (recipeId?: string) => void;
 }) {
-  const navigate = useNavigate();
   const parties = useMasters((s) => s.parties);
-  const qualities = useMasters((s) => s.qualities);
   const defaultBrokerId = value.kind === "party" ? value.defaultBrokerId : null;
   const defaultBrokerOptions = useMemo(
     () =>
@@ -977,18 +751,6 @@ export function MasterFields({
     markFixed(draft.id);
     return true;
   };
-  const openRecipe = (recipeId?: string) => {
-    if (!recordId) return;
-    if (onOpenRecipe) {
-      onOpenRecipe(recipeId);
-      return;
-    }
-    navigate(
-      recipeId
-        ? `/color-recipes?task=color:${recordId}:${recipeId}`
-        : `/color-recipes?task=color:${recordId}`,
-    );
-  };
   // Stable per-field handlers over the latest draft (through refs), so a
   // keystroke re-renders only the field being edited, not every picker
   // and text field in the form. Code fields are uppercased as typed.
@@ -1021,7 +783,7 @@ export function MasterFields({
       onChange={fieldHandler("name")}
       readOnly={inHouse}
       data-readonly={inHouse || undefined}
-      maxLength={value.kind === "quality" ? 60 : 120}
+      maxLength={120}
       error={errors.name}
       required
       hint={
@@ -1058,13 +820,6 @@ export function MasterFields({
         </div>
       ) : (
         nameField
-      )}
-      {value.kind === "quality" && (
-        <QualityDetailFields
-          value={value}
-          onChange={onChange}
-          errors={errors}
-        />
       )}
       {value.kind === "company" && (
         <>
@@ -1573,262 +1328,12 @@ export function MasterFields({
           </DisclosureGroup>
         </>
       )}
-      {value.kind === "color" && (
-        <>
-          <div className="master-field-grid">
-            <TextField
-              label="Color code"
-              value={value.code}
-              onChange={(code) => {
-                // Follow the code's shape until staff choose a system or depth.
-                const shadeSystem =
-                  value.shadeSystem === suggestShadeSystem(value.code)
-                    ? suggestShadeSystem(code)
-                    : value.shadeSystem;
-                const oldDepth = rajShadeParts(value.code)?.depth ?? null;
-                const depth =
-                  value.depth === oldDepth
-                    ? shadeSystem === "raj_card"
-                      ? (rajShadeParts(code)?.depth ?? null)
-                      : null
-                    : value.depth;
-                onChange({ ...value, code, shadeSystem, depth });
-              }}
-              maxLength={40}
-              autoCapitalize="characters"
-              spellCheck={false}
-              placeholder="e.g. 1152 or SRE-101"
-              hint={
-                value.name.trim() && value.code.trim()
-                  ? `Shows as ${colorDisplayName(value)}`
-                  : undefined
-              }
-              error={errors.code}
-            />
-            <RegisterFilterField
-              label="Shade system"
-              value={value.shadeSystem}
-              options={SHADE_SYSTEM_OPTIONS}
-              onChange={(shadeSystem) =>
-                onChange({
-                  ...value,
-                  shadeSystem,
-                  depth:
-                    shadeSystem === "raj_card"
-                      ? (value.depth ??
-                        rajShadeParts(value.code)?.depth ??
-                        null)
-                      : null,
-                })
-              }
-            />
-          </div>
-          {value.shadeSystem === "raj_card" && (
-            <div className="master-field-grid">
-              <RegisterFilterField
-                label="Depth"
-                value={value.depth ?? NO_CHOICE}
-                options={SHADE_DEPTH_OPTIONS}
-                onChange={(depth) =>
-                  onChange({
-                    ...value,
-                    depth: depth === NO_CHOICE ? null : depth,
-                  })
-                }
-              />
-            </div>
-          )}
-          <Toggle checked={value.isDark} onChange={fieldHandler("isDark")}>
-            Dark color
-          </Toggle>
-          <div className="master-field-grid">
-            <PickerField
-              label="Party"
-              optional
-              clearLabel="No party"
-              value={value.partyId}
-              options={parties}
-              onChange={(partyId) => onChange({ ...value, partyId })}
-              addLabel="Add party"
-              onAdd={async (name) =>
-                (await useMasters.getState().addParty(name)).id
-              }
-              placeholder="Choose party"
-              error={errors.partyId}
-            />
-            <PickerField
-              label="Default quality"
-              optional
-              clearLabel="No default quality"
-              value={value.defaultQualityId}
-              options={qualities}
-              onChange={(defaultQualityId) =>
-                onChange({ ...value, defaultQualityId })
-              }
-              addLabel="Add quality"
-              onAdd={async (name) =>
-                (await useMasters.getState().addQuality(name)).id
-              }
-              placeholder="Choose quality"
-              error={errors.defaultQualityId}
-            />
-          </div>
-          <section
-            className="master-fields"
-            aria-labelledby={`${sectionId}-recipes`}
-          >
-            <div className="grid gap-(--space-1)">
-              <h3 id={`${sectionId}-recipes`} className="form-section-title">
-                Color recipes
-              </h3>
-              <FieldDescription>
-                {recordId
-                  ? "Ingredients, doses and batch scaling are managed in Color recipes."
-                  : "Save this color first to add or edit its recipes in Color recipes."}
-              </FieldDescription>
-            </div>
-            {recordId &&
-              (value.recipes.length === 0 ? (
-                <FieldDescription>
-                  No recipes saved for this color yet.
-                </FieldDescription>
-              ) : (
-                value.recipes.map((recipe, index) => {
-                  const ingredientCount = recipe.items.length;
-                  const shadeLabel = value.name.trim()
-                    ? colorDisplayName(value)
-                    : "";
-                  const summary = [
-                    `Recipe ${index + 1}`,
-                    `Version ${recipe.version}`,
-                    recipe.yarnName.trim() || "Yarn not set",
-                    shadeLabel,
-                    `${ingredientCount} ${ingredientCount === 1 ? "ingredient" : "ingredients"}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <section
-                      key={recipe.id}
-                      className="master-subsection"
-                      aria-label={`Recipe ${index + 1}`}
-                    >
-                      <div className="master-section-heading">
-                        <div className="grid min-w-0 gap-(--space-1)">
-                          <h4 className="form-section-title">
-                            Recipe {index + 1}{" "}
-                            <span className="text-(length:--text-meta) font-normal text-muted-foreground">
-                              · Version {recipe.version}
-                            </span>
-                          </h4>
-                          <p className="text-(length:--text-meta) wrap-anywhere text-muted-foreground">
-                            {summary}
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Open recipe ${index + 1}`}
-                          onClick={() => openRecipe(recipe.id)}
-                        >
-                          <FlaskConical aria-hidden />
-                          Open recipe
-                        </Button>
-                      </div>
-                    </section>
-                  );
-                })
-              ))}
-            {recordId && (
-              <Button
-                size="sm"
-                type="button"
-                variant="outline"
-                className="self-start"
-                onClick={() => openRecipe()}
-              >
-                <Plus aria-hidden />
-                Add recipe
-              </Button>
-            )}
-          </section>
-          <DisclosureGroup>
-            <DisclosureRow
-              summary="More details"
-              defaultOpen={Boolean(value.aliases.length || value.notes)}
-              openWhen={hasError(errors, "aliases", "notes")}
-            >
-              <ListTextField
-                label="Other names"
-                value={value.aliases}
-                onChange={fieldHandler("aliases")}
-                hint="Hindi names and other spellings, separated by commas (लाल, MEHANDI)."
-                error={errors.aliases ?? firstRowError(errors, "aliases")}
-              />
-              <TextField
-                label="Notes"
-                value={value.notes}
-                onChange={fieldHandler("notes")}
-                multiline
-                maxLength={4000}
-                error={errors.notes}
-              />
-            </DisclosureRow>
-          </DisclosureGroup>
-        </>
-      )}
       {value.kind === "tare_item" && (
-        <>
-          <div className="master-field-grid">
-            <RegisterFilterField
-              label="Item type"
-              value={value.type}
-              options={TARE_TYPE_OPTIONS}
-              onChange={(type) =>
-                onChange({
-                  ...value,
-                  type,
-                  material: type === "tube" ? value.material : null,
-                })
-              }
-            />
-            {value.type === "tube" && (
-              <RegisterFilterField
-                label="Tube material"
-                value={value.material ?? NO_CHOICE}
-                options={TUBE_MATERIAL_OPTIONS}
-                onChange={(material) =>
-                  onChange({
-                    ...value,
-                    material: material === NO_CHOICE ? null : material,
-                  })
-                }
-              />
-            )}
-          </div>
-          <Toggle
-            checked={value.active}
-            onChange={fieldHandler("active")}
-            hint={
-              value.active
-                ? undefined
-                : "Inactive items never fill in automatic tare."
-            }
-          >
-            Active for use in forms
-          </Toggle>
-          <TareWeightFields
-            value={value.grams}
-            onChange={(grams) => onChange({ ...value, grams })}
-            hint={
-              value.type === "tube"
-                ? "Packing works out the tare as cones × this weight plus the cover weight. Staff can still enter the tare by hand."
-                : "Packing adds this cover weight once per box."
-            }
-            error={errors.grams}
-          />
-        </>
+        <TareWeightFields
+          value={value.grams}
+          onChange={(grams) => onChange({ ...value, grams })}
+          error={errors.grams}
+        />
       )}
     </div>
   );

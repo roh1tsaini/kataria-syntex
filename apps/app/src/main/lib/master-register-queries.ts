@@ -24,7 +24,6 @@ export function masterRegisterPageQuery(
         kind,
         ...(await api<{
           records: MasterRecord[];
-          recipeCounts: Record<string, number>;
           count: number;
           total: number;
           nextCursor: MasterRegisterCursor | null;

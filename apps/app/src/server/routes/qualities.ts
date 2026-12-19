@@ -1,4 +1,5 @@
 import { newMaster } from "@kataria-syntex/shared/masters";
+import { MASTER_NAME_MAX_LENGTH } from "@kataria-syntex/shared/master-normalize";
 import { MasterError, saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
@@ -9,12 +10,11 @@ import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { parseTags } from "../lib/tags";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
 
 const createSchema = object({
-  name: string().trim().min(1).max(60),
+  name: string().trim().min(1).max(MASTER_NAME_MAX_LENGTH),
 });
 
 export const qualitiesRoute = new Hono<AuthEnv>();
@@ -33,20 +33,11 @@ qualitiesRoute.use(
 qualitiesRoute.get("/", async (c) => {
   const db = getDb(c.env);
   const rows = await db
-    .select({
-      id: qualities.id,
-      name: qualities.name,
-      aliases: qualities.aliases,
-    })
+    .select({ id: qualities.id, name: qualities.name })
     .from(qualities)
     .where(isNull(qualities.deletedAt))
     .orderBy(asc(qualities.name));
-  return c.json({
-    qualities: rows.map((row) => ({
-      ...row,
-      aliases: parseTags(row.aliases ?? "[]"),
-    })),
-  });
+  return c.json({ qualities: rows });
 });
 
 /** Name-only creation from a shared entry picker. */

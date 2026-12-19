@@ -8,9 +8,9 @@ import {
 } from "@kataria-syntex/shared/packing-challan";
 import { OperationError } from "../lib/stock-operation";
 import {
-  deleteColorRecipe,
-  restoreColorRecipe,
-  saveColorRecipe,
+  createColorRecipe,
+  listColorRecipes,
+  updateColorRecipe,
 } from "../modules/color-recipes";
 import {
   changeOperationDeletion,
@@ -1093,165 +1093,100 @@ describe("TiDB operation register transactions", () => {
     done();
   });
 
-  test("color recipe save, delete to recycle bin, and restore run atomically", async () => {
-    const colorRow: Row = {
-      id: "color-1",
-      name: "Royal Blue",
-      code: "RB-1",
-      party_id: null,
-      notes: "",
-      recipes: JSON.stringify([
-        {
-          id: "rec-1",
-          yarnName: "150D",
-          yarnType: "polyester",
-          timeMinutes: 45,
-          temperatureC: 130,
-          liquorRatio: "1:10",
-          bathPh: "5.5",
-          targetBatchKg: 100,
-          steps: "",
-          version: 1,
-          updatedAt: "2026-11-26T09:00:00.000Z",
-          items: [{ name: "Blue R", role: "dye", gramsPerKg: 2 }],
-        },
-      ]),
-      is_dark: 0,
-      version: 1,
-      updated_at: "2026-11-26T09:00:00.000Z",
-      deleted_at: null,
-    };
-
-    const saveDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("color-recipe.save", opRef.id),
+  test("detached color recipes list, create and rename run against their own table", async () => {
+    const listDb = database([
       {
-        query: /^select .* `recipes`.* from `colors`.*for update$/,
-        row: colorRow,
-      },
-      {
-        query: /^select `key`, `last_version` from `history_version_counters`/,
-      },
-      {
-        query: /^select `value` from `app_settings`/,
-        row: { value: JSON.stringify({ phase: "done" }) },
-      },
-      { query: /^insert into `history_version_counters`/ },
-      {
-        query:
-          /^select `key`, `last_version` from `history_version_counters`.*for update$/,
+        query: /^select .* from `color_recipes`.*order by/,
         rows: [
-          { key: "color_recipe:7:color-1rec-1", last_version: 1 },
-          { key: "color_recipe:7:color-1rec-2", last_version: 0 },
+          {
+            id: "rec-2",
+            color_name: "Royal Blue",
+            created_at: "2026-11-26T09:00:00.000Z",
+            updated_at: "2026-11-26T09:00:00.000Z",
+            deleted_at: null,
+          },
+          {
+            id: "rec-1",
+            color_name: "Maroon",
+            created_at: "2026-11-26T09:00:00.000Z",
+            updated_at: "2026-11-26T09:00:00.000Z",
+            deleted_at: null,
+          },
         ],
       },
-      { query: /^insert into `history_version_counters`/ },
-      { query: /^update `colors`/ },
-      ...historySteps(1),
-      { query: /^update `stock_operations`/ },
+    ]);
+    await expect(listColorRecipes(listDb.db)).resolves.toEqual([
+      {
+        id: "rec-2",
+        colorName: "Royal Blue",
+        createdAt: "2026-11-26T09:00:00.000Z",
+        updatedAt: "2026-11-26T09:00:00.000Z",
+      },
+      {
+        id: "rec-1",
+        colorName: "Maroon",
+        createdAt: "2026-11-26T09:00:00.000Z",
+        updatedAt: "2026-11-26T09:00:00.000Z",
+      },
+    ]);
+    listDb.done();
+
+    const createDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^insert into `color_recipes`/,
+        inspect: (q) => {
+          expect(q).toContain("Royal Blue");
+          expect(q).not.toContain("`colors`");
+        },
+      },
+      commit,
+    ]);
+    const created = await createColorRecipe(createDb.db, auth, {
+      colorName: "Royal Blue",
+    });
+    expect(created.colorName).toBe("Royal Blue");
+    expect(typeof created.id).toBe("string");
+    createDb.done();
+
+    const renameDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select .* from `color_recipes`.*for update$/,
+        row: {
+          id: "rec-1",
+          color_name: "Maroon",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: "2026-11-26T09:00:00.000Z",
+          deleted_at: null,
+        },
+      },
+      {
+        query: /^update `color_recipes`/,
+        inspect: (q) => expect(q).toContain("Royal Blue"),
+      },
       commit,
     ]);
     await expect(
-      saveColorRecipe(
-        saveDb.db,
-        auth,
-        {
-          colorId: "color-1",
-          expectedVersion: null,
-          shadeName: "Royal Blue",
-          shadeCode: "RB-1",
-          isDark: false,
-          recipe: {
-            id: "rec-2",
-            version: 1,
-            yarnName: "300D",
-            yarnType: "polyester",
-            labDipRef: "115/10",
-            timeMinutes: 60,
-            temperatureC: 130,
-            liquorRatio: "1:10",
-            bathPh: "5.5",
-            targetBatchKg: 100,
-            steps: "Hold 30m",
-            items: [{ name: "Acid", role: "auxiliary", gramsPerKg: 1.5 }],
-          },
-        },
-        opRef,
-      ),
-    ).resolves.toEqual({ id: "color-1" });
-    saveDb.done();
-
-    const deleteDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select .* `recipes`.* from `colors`.*for update$/,
-        row: colorRow,
-      },
-      {
-        query: /^select `key`, `last_version` from `history_version_counters`/,
-        row: { key: "color_recipe:7:color-1rec-1", last_version: 1 },
-      },
-      { query: /^insert into `history_version_counters`/ },
-      {
-        query:
-          /^select `key`, `last_version` from `history_version_counters`.*for update$/,
-        row: { key: "color_recipe:7:color-1rec-1", last_version: 1 },
-      },
-      { query: /^update `colors`/ },
-      ...historySteps(1),
-      { query: /^insert into `operation_records`/ },
-      commit,
-    ]);
-    await deleteColorRecipe(deleteDb.db, auth, {
-      colorId: "color-1",
-      recipeId: "rec-1",
-      version: 1,
-    });
-    deleteDb.done();
-
-    const binRow = {
-      id: "bin-rec-1",
-      kind: "color_recipe",
-      company_id: null,
-      date: "2026-11-26",
-      deleted_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      data: JSON.stringify({
-        colorId: "color-1",
-        shadeName: "Royal Blue",
-        recipe: JSON.parse(String(colorRow.recipes))[0],
+      updateColorRecipe(renameDb.db, auth, "rec-1", {
+        colorName: "Royal Blue",
       }),
-    };
-    const restoreDb = database([
+    ).resolves.toMatchObject({ id: "rec-1", colorName: "Royal Blue" });
+    renameDb.done();
+
+    const missingDb = database([
       begin,
       ...writeAuthority(auth.userId),
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: binRow,
-      },
-      {
-        query: /^select .* `recipes`.* from `colors`.*for update$/,
-        row: { ...colorRow, recipes: "[]" },
-      },
-      {
-        query: /^select `key`, `last_version` from `history_version_counters`/,
-        row: { key: "color_recipe:7:color-1rec-1", last_version: 1 },
-      },
-      { query: /^insert into `history_version_counters`/ },
-      {
-        query:
-          /^select `key`, `last_version` from `history_version_counters`.*for update$/,
-        row: { key: "color_recipe:7:color-1rec-1", last_version: 1 },
-      },
-      { query: /^insert into `history_version_counters`/ },
-      { query: /^update `colors`/ },
-      ...historySteps(1),
-      { query: /^delete from `operation_records`/ },
-      commit,
+      { query: /^select .* from `color_recipes`.*for update$/ },
+      rollback,
     ]);
-    await restoreColorRecipe(restoreDb.db, auth, "bin-rec-1");
-    restoreDb.done();
+    await expect(
+      updateColorRecipe(missingDb.db, auth, "rec-9", {
+        colorName: "Royal Blue",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    missingDb.done();
   });
 });

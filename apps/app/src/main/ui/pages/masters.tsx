@@ -22,13 +22,7 @@ import {
   MASTER_LISTS,
   type MasterKind,
 } from "@kataria-syntex/shared/master-kinds";
-import {
-  QUALITY_FAMILY_LABELS,
-  SHADE_SYSTEM_LABELS,
-  TARE_TYPE_LABELS,
-  TUBE_MATERIAL_LABELS,
-  colorDisplayName,
-} from "@kataria-syntex/shared/master-normalize";
+import { fmtKg } from "@kataria-syntex/shared/format";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   masterKindSchema,
@@ -60,11 +54,15 @@ import {
   isWorkLayerId,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  RegisterRowsSkeleton,
+  masterListRowLayout,
+} from "@/ui/components/register-loading";
 import {
   RegisterActions,
   RegisterCard,
   RegisterCardActions,
+  RegisterCardHead,
   RegisterTable,
   type RegisterAction,
 } from "@/ui/components/register-card";
@@ -121,7 +119,7 @@ const EMPTY_DESCRIPTIONS: Record<MasterKind, string> = {
   party: "Suppliers, customers and job workers appear here once added.",
   color: "Saved shades appear here once added.",
   quality: "Denier and quality names appear here once added.",
-  tare_item: "Tube, box and bag weights appear here once added.",
+  tare_item: "Tare items and their weights appear here once added.",
 };
 
 type MasterLayer =
@@ -164,11 +162,7 @@ function facts(
   return text ? { text, missing: false } : { text: fallback, missing: true };
 }
 
-function details(
-  record: MasterRecord,
-  partyNames: ReadonlyMap<string, string>,
-  recipeCount: number,
-): MasterDetail {
+function details(record: MasterRecord): MasterDetail | undefined {
   switch (record.kind) {
     case "company":
       return facts(
@@ -200,43 +194,15 @@ function details(
         "Party details not filled in",
       );
     case "color":
-      return facts(
-        [
-          record.code ? colorDisplayName(record) : "",
-          record.code ? SHADE_SYSTEM_LABELS[record.shadeSystem] : "",
-          record.partyId === null ? undefined : partyNames.get(record.partyId),
-          record.isDark ? "Dark color" : "",
-          recipeCount
-            ? `${recipeCount} recipe${recipeCount === 1 ? "" : "s"}`
-            : "",
-        ],
-        "Color details not filled in",
-      );
-    case "tare_item":
-      // A tare item always names its type and state, so its line is a fact
-      // line even while the weight is unrecorded.
-      return {
-        text: [
-          record.material
-            ? `${TUBE_MATERIAL_LABELS[record.material]} ${TARE_TYPE_LABELS[record.type].toLowerCase()}`
-            : TARE_TYPE_LABELS[record.type],
-          record.grams === null
-            ? "Weight not filled in"
-            : `${Number((record.grams / 1000).toPrecision(12))} kg per piece`,
-          record.active ? "Active" : "Inactive",
-        ].join(" · "),
-        missing: false,
-      };
+      // A color holds only its name, so its row carries no details line.
+      return undefined;
     case "quality":
-      return facts(
-        [
-          record.family ? QUALITY_FAMILY_LABELS[record.family] : "",
-          record.hsnCode ? `HSN ${record.hsnCode}` : "",
-          record.tubeColor ? `${record.tubeColor} tube nose` : "",
-          record.aliases.length ? `Also ${record.aliases.join(", ")}` : "",
-        ],
-        "Quality details not filled in",
-      );
+      // A quality holds only its name, so its row carries no details line.
+      return undefined;
+    case "tare_item":
+      return record.grams === null
+        ? { text: "Weight not filled in", missing: true }
+        : { text: `${fmtKg(record.grams / 1000)} kg`, missing: false };
   }
 }
 
@@ -282,7 +248,28 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       onSelect: () => history(record),
     },
   ];
+  // One mapping owns how this list paints its rows, so the card, the wide
+  // row and the loading skeleton never drift apart.
+  const { hasDetails, titleRowMenu } = masterListRowLayout(record.kind);
   if (start !== undefined) {
+    const titleButton = (
+      <button
+        type="button"
+        className="receipt-title text-left"
+        aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+        onClick={() => startForm(record)}
+      >
+        {record.name}
+      </button>
+    );
+    const infoLine = info ? (
+      <p className="master-card-info" data-missing={info.missing || undefined}>
+        {info.text}
+      </p>
+    ) : null;
+    const menu = (
+      <RegisterActions record={record.name} actions={actions} layout="card" />
+    );
     return (
       <li
         data-index={index}
@@ -293,27 +280,21 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           transform: `translateY(${start}px)`,
         }}
       >
-        <button
-          type="button"
-          className="receipt-title text-left"
-          aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
-          onClick={() => startForm(record)}
-        >
-          {record.name}
-        </button>
-        <p
-          className="master-card-info"
-          data-missing={info?.missing || undefined}
-        >
-          {info?.text}
-        </p>
-        <RegisterCardActions>
-          <RegisterActions
-            record={record.name}
-            actions={actions}
-            layout="card"
-          />
-        </RegisterCardActions>
+        {titleRowMenu ? (
+          // A simple list leads with its name beside the menu on the title
+          // row; company and party keep the shared footer under their
+          // details line.
+          <RegisterCardHead actions={menu}>
+            {titleButton}
+            {infoLine}
+          </RegisterCardHead>
+        ) : (
+          <>
+            {titleButton}
+            {infoLine}
+            <RegisterCardActions>{menu}</RegisterCardActions>
+          </>
+        )}
       </li>
     );
   }
@@ -329,12 +310,14 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           {record.name}
         </button>
       </td>
-      <td
-        className="text-(length:--text-dense) text-muted-foreground"
-        data-missing={info?.missing || undefined}
-      >
-        {info?.text}
-      </td>
+      {hasDetails && (
+        <td
+          className="text-(length:--text-dense) text-muted-foreground"
+          data-missing={info?.missing || undefined}
+        >
+          {info?.text}
+        </td>
+      )}
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
           <RegisterActions
@@ -360,7 +343,7 @@ const MasterCardList = memo(function MasterCardList({
   records: readonly MasterRecord[];
   windowKey: string;
   canManage: boolean;
-  detailsById: ReadonlyMap<string, MasterDetail>;
+  detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
   history: (record: MasterRecord) => void;
 }) {
@@ -407,6 +390,7 @@ const MasterTableList = memo(function MasterTableList({
   sort,
   onSortChange,
   canManage,
+  hasDetails,
   detailsById,
   startForm,
   history,
@@ -418,7 +402,9 @@ const MasterTableList = memo(function MasterTableList({
   sort: RegisterSort<"name">;
   onSortChange: (next: RegisterSort<"name">) => void;
   canManage: boolean;
-  detailsById: ReadonlyMap<string, MasterDetail>;
+  /** Lists whose records hold no facts paint no Details column. */
+  hasDetails: boolean;
+  detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
   history: (record: MasterRecord) => void;
   footer: ReactNode;
@@ -432,6 +418,7 @@ const MasterTableList = memo(function MasterTableList({
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const columnCount = hasDetails ? 3 : 2;
   return (
     <RegisterTable
       label={`${label} records`}
@@ -449,7 +436,7 @@ const MasterTableList = memo(function MasterTableList({
             >
               Name
             </SortableHeading>
-            <th scope="col">Details</th>
+            {hasDetails && <th scope="col">Details</th>}
             <th scope="col" className="register-col-actions text-right">
               Actions
             </th>
@@ -458,7 +445,7 @@ const MasterTableList = memo(function MasterTableList({
         <tbody ref={listRef}>
           <RegisterWindowRows
             items={tableItems}
-            colSpan={3}
+            colSpan={columnCount}
             renderRow={(virtualRow) => {
               const record = records[virtualRow.index];
               return (
@@ -476,7 +463,7 @@ const MasterTableList = memo(function MasterTableList({
               );
             }}
           />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={3} />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={columnCount} />
         </tbody>
       </table>
     </RegisterTable>
@@ -624,7 +611,9 @@ export function MastersPage() {
       : null;
   const list =
     MASTER_LISTS.find((item) => item.kind === kind) ?? MASTER_LISTS[0];
-  const parties = useMasters((s) => s.parties);
+  // One mapping owns the list's row shape for the table, the cards and the
+  // loading skeleton alike.
+  const rowLayout = masterListRowLayout(kind);
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
@@ -701,21 +690,11 @@ export function MastersPage() {
       );
   };
 
-  const partyNames = useMemo(
-    () => new Map(parties.map((party) => [party.id, party.name])),
-    [parties],
-  );
   const detailsById = useMemo(() => {
-    const recipeCounts = new Map(
-      pages?.flatMap((page) => Object.entries(page.recipeCounts)),
-    );
     return new Map(
-      (records ?? []).map((record) => [
-        record.id,
-        details(record, partyNames, recipeCounts.get(record.id) ?? 0),
-      ]),
+      (records ?? []).map((record) => [record.id, details(record)]),
     );
-  }, [pages, records, partyNames]);
+  }, [records]);
   const filtered = records ?? [];
   const viewKey = useMemo(
     () => JSON.stringify([kind, searchQuery, sort]),
@@ -950,7 +929,9 @@ export function MastersPage() {
                     }
                   >
                     <RegisterRowsSkeleton
-                      kind="masters"
+                      kind={rowLayout.skeletonKind}
+                      cardMenu={rowLayout.titleRowMenu ? "title" : "footer"}
+                      cardDetails={rowLayout.hasDetails}
                       label={`Loading ${list.label.toLowerCase()}…`}
                     />
                   </DelayedSkeleton>
@@ -976,12 +957,17 @@ export function MastersPage() {
                     {revealStart}
                     {!phone ? (
                       <MasterTableList
+                        // The table names its register kind from its own
+                        // column labels once, so a list switch remounts it
+                        // rather than keeping the previous list's kind.
+                        key={kind}
                         records={filtered}
                         windowKey={viewKey}
                         label={list.label}
                         sort={sort}
                         onSortChange={setSort}
                         canManage={canManage}
+                        hasDetails={rowLayout.hasDetails}
                         detailsById={detailsById}
                         startForm={startForm}
                         history={history}

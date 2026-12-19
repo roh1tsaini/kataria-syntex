@@ -125,32 +125,24 @@ function refreshMasterList(kind: MasterKind, record?: MasterRecord) {
     appQueryClient.setQueryData(["master-detail", account, kind, record.id], {
       record,
     });
-  // Both shapes (full and summary) sit under this prefix. With the saved
-  // record in hand, patch each cached shape instead of refetching both:
-  // the summary copy carries no recipes, exactly as its server read does,
-  // so one colour save costs no colour download. Without a record (a list
-  // changed elsewhere) both shapes invalidate and refetch as before.
+  // With the saved record in hand, patch the cached list instead of
+  // refetching it. Without a record (a list changed elsewhere) the list
+  // invalidates and refetches as before.
   const filters = { queryKey: ["master-list", account, kind], exact: false };
   void appQueryClient.cancelQueries(filters);
   if (record) {
-    const summaryRecord: MasterRecord =
-      record.kind === "color" ? { ...record, recipes: [] } : record;
-    for (const shape of ["full", "summary"] as const) {
-      const { queryKey } = masterListQuery(account, kind, {
-        summary: shape === "summary",
-      });
-      appQueryClient.setQueryData(queryKey, (current) =>
-        current
-          ? {
-              ...current,
-              records: [
-                ...current.records.filter((row) => row.id !== record.id),
-                shape === "summary" ? summaryRecord : record,
-              ],
-            }
-          : current,
-      );
-    }
+    const { queryKey } = masterListQuery(account, kind);
+    appQueryClient.setQueryData(queryKey, (current) =>
+      current
+        ? {
+            ...current,
+            records: [
+              ...current.records.filter((row) => row.id !== record.id),
+              record,
+            ],
+          }
+        : current,
+    );
   } else {
     void appQueryClient.invalidateQueries(filters);
   }

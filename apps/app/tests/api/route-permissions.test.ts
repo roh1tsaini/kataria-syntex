@@ -102,7 +102,7 @@ const BUSINESS_RULES: readonly BusinessRule[] = [
   {
     prefix: "/api/color-recipes",
     write: ["masters.manage"],
-    read: ["masters.manage"],
+    read: ["stock.view", "masters.manage"],
   },
   {
     prefix: "/api/recycle-bin",

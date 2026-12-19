@@ -595,8 +595,7 @@
    * enough that no input or placeholder clips mid-word, and the frame
    * scrolls sideways inside .entry-table-wrap instead of squashing columns.
    * Pickers need the most room for their placeholder text, counts the
-   * least, and the recipe Dose column takes a fixed width so it stops
-   * stretching while Dye/chemical stays flexible. */
+   * least. */
   .entry-col-code {
     min-width: 176px;
   }
@@ -608,10 +607,6 @@
   }
   .entry-col-count {
     min-width: 128px;
-  }
-  .entry-col-dose {
-    width: 148px;
-    min-width: 132px;
   }
   .entry-col-note {
     min-width: 160px;

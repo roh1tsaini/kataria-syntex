@@ -10,7 +10,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash } from "lucide-react";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
-import { colorPickerOption, qualityPickerOptions } from "@/lib/master-options";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { randomId } from "@kataria-syntex/app-core/id";
@@ -499,15 +499,14 @@ export function OrderForm({
     onBack,
   );
   // Party and colour picks come from the shared cached master queries:
-  // parties stay full (the form reads their delivery locations) while
-  // colours are the summary shape, since the picker never reads recipes.
+  // parties stay full (the form reads their delivery locations).
   const account = registerAccountKey(user);
   const partyQuery = useQuery({
     ...masterListQuery(account, "party"),
     enabled: Boolean(account),
   });
   const colorQuery = useQuery({
-    ...masterListQuery(account, "color", { summary: true }),
+    ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
   useEffect(() => {
@@ -575,27 +574,7 @@ export function OrderForm({
     () => qualityPickerOptions(qualities),
     [qualities],
   );
-  const partyNames = useMemo(
-    () => new Map(parties.map(({ id, name }) => [id, name])),
-    [parties],
-  );
-  const colorOptions = useMemo(() => {
-    const rank = (id: string | null) =>
-      id === party && id !== null ? 0 : id === null ? 1 : 2;
-    return colors
-      .filter((item) => item.kind === "color")
-      .sort(
-        (a, b) =>
-          rank(a.partyId) - rank(b.partyId) || a.name.localeCompare(b.name),
-      )
-      .map((item) => {
-        const owner =
-          item.partyId && item.partyId !== party
-            ? (partyNames.get(item.partyId) ?? "Other party")
-            : null;
-        return colorPickerOption(item, owner ? ` (${owner})` : "");
-      });
-  }, [colors, party, partyNames]);
+  const colorOptions = useMemo(() => colorPickerOptions(colors), [colors]);
   const duplicates = useMemo(
     () => findDuplicateOrderMatches(lines, matches),
     [lines, matches],
@@ -694,24 +673,12 @@ export function OrderForm({
   );
   const addLineColor = useCallback(
     async (name: string) => {
-      const result = await saveMasterRecord({
-        kind: "color",
-        name,
-        code: "",
-        partyId: party,
-        notes: "",
-        isDark: false,
-        shadeSystem: "customer_name",
-        depth: null,
-        defaultQualityId: null,
-        aliases: [],
-        recipes: [],
-      });
+      const result = await saveMasterRecord({ kind: "color", name });
       acceptRecord(result.record);
       setColors((current) => [...current, result.record]);
       return result.record.id;
     },
-    [party, acceptRecord],
+    [acceptRecord],
   );
   function getController() {
     if (!controller.current)

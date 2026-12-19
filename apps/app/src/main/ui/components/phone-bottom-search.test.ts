@@ -90,8 +90,6 @@ test("a workspace route opens the Search page on its own category", () => {
   expect(routeSearchFilter("/packing/KS-2")).toBe("packing");
   expect(routeSearchFilter("/challans")).toBe("challans");
   expect(routeSearchFilter("/challans/9")).toBe("challans");
-  expect(routeSearchFilter("/color-recipes")).toBe("color-recipes");
-  expect(routeSearchFilter("/color-recipes/shades")).toBe("color-recipes");
   expect(routeSearchFilter("/masters")).toBe("masters");
   expect(routeSearchFilter("/masters/parties")).toBe("masters");
   expect(routeSearchFilter("/settings")).toBe("settings");
@@ -110,6 +108,9 @@ test("every other route starts on All", () => {
   // A lookalike segment is not the area itself.
   expect(routeSearchFilter("/orders-archive")).toBe("all");
   expect(routeSearchFilter("/mastersheet")).toBe("all");
+  // Color recipes keeps no filter chip of its own, so its route starts on All.
+  expect(routeSearchFilter("/color-recipes")).toBe("all");
+  expect(routeSearchFilter("/color-recipes/shades")).toBe("all");
 });
 
 /* ------------------------------------------------------------------ */

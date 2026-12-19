@@ -1,15 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { type Database } from "./db";
 import { appendVersion, listVersions, retainedVersion } from "./history";
-import {
-  allocateRecordVersion,
-  counterKey,
-  recipeCounterId,
-  versionColorRecipes,
-} from "./history-counters";
+import { allocateRecordVersion } from "./history-counters";
 import {
   backfillHistoryCounters,
   cleanupExpiredHistory,
@@ -128,7 +122,7 @@ describe("history storage contracts through the TiDB driver", () => {
     const { db, done } = database([begin, counter(7, 0), bump(8), commit]);
     expect(
       await db.transaction((tx) =>
-        allocateRecordVersion(tx, "color_recipe", "record-a"),
+        allocateRecordVersion(tx, "color", "record-a"),
       ),
     ).toBe(8);
     done();
@@ -140,7 +134,7 @@ describe("history storage contracts through the TiDB driver", () => {
     const { db, done } = database([begin, counter(4, 12), bump(13), commit]);
     expect(
       await db.transaction((tx) =>
-        allocateRecordVersion(tx, "color_recipe", "record-a"),
+        allocateRecordVersion(tx, "color", "record-a"),
       ),
     ).toBe(13);
     done();
@@ -283,7 +277,7 @@ describe("history storage contracts through the TiDB driver", () => {
       await db.transaction((tx) =>
         retainedVersion(
           tx,
-          "color_recipe",
+          "color",
           "record-a",
           3,
           new Date("2026-10-29T12:00:00.000Z"),
@@ -302,7 +296,7 @@ describe("history storage contracts through the TiDB driver", () => {
       },
     ]);
     expect(
-      await listVersions(db, "color_recipe", "record-a", {
+      await listVersions(db, "color", "record-a", {
         beforeVersion: 20,
         limit: 10,
         now: new Date("2026-10-29T12:00:00.000Z"),
@@ -312,7 +306,7 @@ describe("history storage contracts through the TiDB driver", () => {
   });
 
   test("physical cleanup does nothing until backfill has completed", async () => {
-    const { db, done } = database([checkpoint("colors", "color-a")]);
+    const { db, done } = database([checkpoint("history", "old-a")]);
     expect(await cleanupExpiredHistory(db)).toBe(0);
     done();
   });
@@ -332,15 +326,13 @@ describe("history storage contracts through the TiDB driver", () => {
   });
 
   test("backfill floors and its checkpoint commit as one bounded step", async () => {
-    const data = JSON.stringify({
-      recipes: [{ id: "removed", version: 9 }],
-    });
+    const data = JSON.stringify({ kind: "color", name: "Maroon" });
     const { db, done } = database([
       begin,
       { query: /^insert into .app_settings/, changed: 1 },
       checkpoint("history", "old-a", true),
       {
-        query: /^select .*history.*id.*>.*order by.*limit/,
+        query: /^select .* from `history`.*order by.*limit/,
         rows: [
           [
             "old-b",
@@ -385,8 +377,8 @@ describe("history storage contracts through the TiDB driver", () => {
     const { db, done } = database([
       begin,
       { query: /^insert into .app_settings/ },
-      checkpoint("colors", "last-color", true),
-      { query: /^select .*colors.*id.*>.*order by.*limit/ },
+      checkpoint("history", "old-a", true),
+      { query: /^select .* from `history`.*order by.*limit/ },
       {
         query: /^update .app_settings/,
         inspect: (body) => expect(JSON.stringify(body)).toContain("done"),
@@ -399,171 +391,14 @@ describe("history storage contracts through the TiDB driver", () => {
     });
     done();
   });
-});
 
-const color = masterInputSchema.parse({
-  kind: "color",
-  name: "Maroon",
-  recipes: [
-    {
-      id: "recipe-a",
-      yarnName: "Polyester",
-      items: [{ name: "Red", gramsPerKg: 15 }],
-    },
-  ],
-});
-if (color.kind !== "color") throw new Error("invalid_fixture");
-const recipeKey = counterKey(
-  "color_recipe",
-  recipeCounterId("color-a", "recipe-a"),
-);
-const recipeRows = (value: number, locked = false): Step => ({
-  query: locked
-    ? /^select .*history_version_counters.*for update$/
-    : /^select .*history_version_counters/,
-  rows: [[recipeKey, String(value)]],
-  types: [
-    { name: "key", type: "VARCHAR" },
-    { name: "last_version", type: "INT" },
-  ],
-});
-
-describe("durable recipe revisions", () => {
-  test("client-supplied revision cannot choose the allocated number", async () => {
-    const { db, done } = database([
-      begin,
-      { query: /^select .*history_version_counters/ },
-      floor,
-      recipeRows(0, true),
-      floor,
-      commit,
-    ]);
-    const result = await db.transaction((tx) =>
-      versionColorRecipes(
-        tx,
-        {
-          ...color,
-          recipes: color.recipes.map((recipe) => ({ ...recipe, version: 500 })),
-        },
-        undefined,
-        "color-a",
-      ),
-    );
-    expect(result).toMatchObject({ recipes: [{ version: 1 }] });
-    done();
-  });
-
-  test("a reintroduced recipe uses its durable maximum without old snapshots", async () => {
-    const { db, done } = database([
-      begin,
-      recipeRows(12),
-      floor,
-      recipeRows(12, true),
-      floor,
-      commit,
-    ]);
-    const result = await db.transaction((tx) =>
-      versionColorRecipes(
-        tx,
-        color,
-        { ...color, id: "color-a", recipes: [] },
-        "color-a",
-      ),
-    );
-    expect(result).toMatchObject({ recipes: [{ version: 13 }] });
-    done();
-  });
-
-  test("unknown removed identities wait for backfill instead of reusing a number", async () => {
-    const { db, done } = database([
-      begin,
-      { query: /^select .*history_version_counters/ },
-      checkpoint("history"),
-      rollback,
-    ]);
-    await expect(
-      db.transaction((tx) =>
-        versionColorRecipes(
-          tx,
-          color,
-          { ...color, id: "color-a", recipes: [] },
-          "color-a",
-        ),
-      ),
-    ).rejects.toMatchObject({ code: "history_preparing" });
-    done();
-  });
-
-  test("an unchanged recipe preserves its actual revision despite a forged input version", async () => {
-    const { db, done } = database([
-      begin,
-      recipeRows(5),
-      floor,
-      recipeRows(5, true),
-      commit,
-    ]);
-    const previous = {
-      ...color,
-      id: "color-a",
-      recipes: color.recipes.map((recipe) => ({ ...recipe, version: 5 })),
-    };
-    expect(
-      await db.transaction((tx) =>
-        versionColorRecipes(
-          tx,
-          {
-            ...color,
-            recipes: color.recipes.map((recipe) => ({
-              ...recipe,
-              version: 99,
-            })),
-          },
-          previous,
-          "color-a",
-        ),
-      ),
-    ).toMatchObject({ recipes: [{ version: 5 }] });
-    done();
-  });
-
-  test("backfill includes removed recipe revisions in before evidence", () => {
+  test("backfill floors remember each row's own entity, record and version", () => {
     expect(
       historicalVersionFloors({
         entity: "color",
         recordId: "color-a",
         version: 8,
-        data: JSON.stringify({ recipes: [] }),
-        beforeData: JSON.stringify({
-          recipes: [{ id: "recipe-a", version: 7 }],
-        }),
       }),
-    ).toContainEqual({
-      entity: "color_recipe",
-      recordId: recipeCounterId("color-a", "recipe-a"),
-      version: 7,
-    });
-  });
-
-  test("malformed legacy recipe evidence blocks backfill instead of being discarded", () => {
-    expect(() =>
-      historicalVersionFloors({
-        entity: "color",
-        recordId: "color-a",
-        version: 2,
-        data: JSON.stringify({ recipes: [{ id: "recipe-a", version: -1 }] }),
-      }),
-    ).toThrow();
-    expect(() =>
-      historicalVersionFloors({
-        entity: "color",
-        recordId: "color-a",
-        version: 2,
-        data: "not-json",
-      }),
-    ).toThrow();
-  });
-
-  test("compound identities cannot collide through embedded separators", () => {
-    expect(recipeCounterId("a:b", "c")).not.toBe(recipeCounterId("a", "b:c"));
+    ).toEqual([{ entity: "color", recordId: "color-a", version: 8 }]);
   });
 });

@@ -3,15 +3,7 @@ import {
   challanRowWeights,
   packingBoxWeights,
 } from "@kataria-syntex/shared/packing-challan-core";
-import { doseTextFromGramsPerKg } from "@kataria-syntex/shared/recipe-dose";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  QUALITY_FAMILY_LABELS,
-  SHADE_DEPTH_LABELS,
-  SHADE_SYSTEM_LABELS,
-  TARE_TYPE_LABELS,
-  TUBE_MATERIAL_LABELS,
-} from "@kataria-syntex/shared/master-normalize";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
@@ -235,17 +227,9 @@ export function challanFields(data: ChallanRecord): DiffField[] {
   ];
 }
 
-const ROLE_LABELS = {
-  dye: "Dye",
-  auxiliary: "Auxiliary",
-  salt_alkali: "Salt / Alkali",
-  other: "Other",
-} as const;
-
 export function masterFields(
   data: MasterInput,
   parties: { id: string; name: string }[],
-  qualities: readonly { id: string; name: string }[] = [],
 ): DiffField[] {
   const fields: DiffField[] = [];
   const add = (
@@ -301,93 +285,8 @@ export function masterFields(
       add("alert", "Job worker · Alert days", data.jobWorker.alertDays);
     }
   }
-  if (data.kind === "color") {
-    add("code", "Code", data.code);
-    add("shadeSystem", "Shade system", SHADE_SYSTEM_LABELS[data.shadeSystem]);
-    add("depth", "Depth", data.depth ? SHADE_DEPTH_LABELS[data.depth] : null);
-    add(
-      "defaultQuality",
-      "Default quality",
-      data.defaultQualityId
-        ? (qualities.find((quality) => quality.id === data.defaultQualityId)
-            ?.name ?? "Name unavailable")
-        : null,
-      data.defaultQualityId ?? "",
-    );
-    for (const alias of data.aliases)
-      add(`alias:${alias}`, "Other name", alias);
-    add(
-      "party",
-      "Party",
-      data.partyId
-        ? (parties.find((party) => party.id === data.partyId)?.name ??
-            "Name unavailable")
-        : null,
-      data.partyId ?? "",
-    );
-    add("notes", "Notes", data.notes);
-    add("dark", "Dark shade", data.isDark);
-    for (const recipe of data.recipes) {
-      const prefix = `recipe:${recipe.id}`;
-      const label = `Recipe: ${recipe.yarnName}`;
-      add(`${prefix}:yarn`, `${label} · Denier / quality`, recipe.yarnName);
-      add(`${prefix}:type`, `${label} · Yarn type`, recipe.yarnType);
-      add(`${prefix}:labDip`, `${label} · Lab-dip reference`, recipe.labDipRef);
-      add(`${prefix}:time`, `${label} · Time (minutes)`, recipe.timeMinutes);
-      add(
-        `${prefix}:temperature`,
-        `${label} · Temperature (°C)`,
-        recipe.temperatureC,
-      );
-      add(
-        `${prefix}:liquorRatio`,
-        `${label} · Liquor ratio`,
-        recipe.liquorRatio,
-      );
-      add(`${prefix}:bathPh`, `${label} · Bath pH`, recipe.bathPh);
-      add(
-        `${prefix}:targetBatchKg`,
-        `${label} · Target batch (kg)`,
-        recipe.targetBatchKg,
-      );
-      add(`${prefix}:steps`, `${label} · Steps`, recipe.steps);
-      recipe.items.forEach((item, index) => {
-        add(
-          `${prefix}:item:${index}:name`,
-          `${label} · Ingredient ${index + 1}`,
-          item.role ? `${item.name} (${ROLE_LABELS[item.role]})` : item.name,
-        );
-        add(
-          `${prefix}:item:${index}:amount`,
-          `${label} · Ingredient ${index + 1} (% on weight)`,
-          doseTextFromGramsPerKg(item.gramsPerKg, "percent"),
-        );
-      });
-    }
-  }
-  if (data.kind === "quality") {
-    add(
-      "family",
-      "Family",
-      data.family ? QUALITY_FAMILY_LABELS[data.family] : null,
-    );
-    add("denierOrCount", "Denier or count", data.denierOrCount);
-    add("ply", "Ply", data.ply);
-    add("qualityName", "Quality word", data.qualityName);
-    add("hsnCode", "HSN code", data.hsnCode);
-    add("tubeColor", "Tube nose color", data.tubeColor);
-    for (const alias of data.aliases)
-      add(`alias:${alias}`, "Other name", alias);
-  }
   if (data.kind === "tare_item") {
-    add("type", "Type", TARE_TYPE_LABELS[data.type]);
-    add(
-      "material",
-      "Tube material",
-      data.material ? TUBE_MATERIAL_LABELS[data.material] : null,
-    );
     add("grams", "Weight (g)", data.grams);
-    add("active", "Active", data.active);
   }
   return fields;
 }
@@ -433,15 +332,7 @@ export function orderFields(order: OrderRecord): DiffField[] {
       const colorValue =
         line.colorId === null
           ? "Undyed / Raw"
-          : [
-              line.colorName,
-              line.colorCode,
-              line.colorPartyName && line.colorPartyId !== order.partyId
-                ? line.colorPartyName
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || "Name unavailable";
+          : line.colorName || "Name unavailable";
       return [
         diffField(
           `${prefix}:denier`,

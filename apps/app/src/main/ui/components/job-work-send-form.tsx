@@ -1064,7 +1064,7 @@ export function JobWorkSendForm({
   const canCreateParty = canWork(user, "masters.manage");
 
   const colorsQuery = useQuery({
-    ...masterListQuery(account, "color", { summary: true }),
+    ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
   const orderPicker = useOrderOptions(companyId);

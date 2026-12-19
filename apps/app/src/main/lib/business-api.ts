@@ -5,7 +5,6 @@
  */
 import { api } from "@kataria-syntex/app-core/api";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
-import type { DyeSuggestion } from "@kataria-syntex/shared/dye-catalog";
 import {
   orderPageSchema,
   orderEnvelopeSchema,
@@ -37,15 +36,6 @@ import {
 } from "@kataria-syntex/shared/recycle-bin";
 import { searchResponseSchema } from "@kataria-syntex/shared/search";
 import type { ServerSearchCategory } from "@kataria-syntex/shared/search-core";
-
-export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
-  const search = new URLSearchParams({ q: query });
-  const { suggestions } = await api<{ suggestions: DyeSuggestion[] }>(
-    `/masters/dye-suggestions?${search}`,
-    { signal },
-  );
-  return suggestions;
-}
 
 export {
   listMasterRecords,

@@ -460,8 +460,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 12,
               },
               {
-                // Small form primitives. dye-suggestion-field asks business-api
-                // for suggestions, so it rides with the pages that use it.
+                // Small form primitives the dialog and form screens mount.
                 name: "ui-forms",
                 test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|ui[\\/](?:badge|checkbox|textarea))))\./,
               },

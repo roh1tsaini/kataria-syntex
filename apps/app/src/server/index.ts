@@ -15,10 +15,8 @@ import { companiesRoute } from "./routes/companies";
 import { partiesRoute } from "./routes/parties";
 import { qualitiesRoute } from "./routes/qualities";
 import { mastersRoute } from "./routes/masters";
-import {
-  colorRecipesRoute,
-  operationRegisterRoute,
-} from "./routes/operation-registers";
+import { operationRegisterRoute } from "./routes/operation-registers";
+import { colorRecipesRoute } from "./routes/color-recipes";
 import { ordersRoute } from "./routes/orders";
 import { overviewRoute } from "./routes/overview";
 import { searchRoute } from "./routes/search";

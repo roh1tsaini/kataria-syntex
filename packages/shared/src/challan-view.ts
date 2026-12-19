@@ -4,7 +4,6 @@ import type {
   PrintFirm,
   PrintParty,
 } from "./delivery-challan-html";
-import { colorDisplayName } from "./master-normalize";
 import type { MasterRecord } from "./masters";
 import type {
   ChallanFields,
@@ -59,8 +58,8 @@ export function partyFromMaster(
 }
 
 /**
- * Shade as the trade writes it, code and name together ("1152 COFFEE",
- * "COFFEE-1006"), following the shade's system in the Color book.
+ * Shade name for a challan row: the saved label when present, otherwise the
+ * color master's name.
  */
 export function shadeText(
   colorId: string | null,
@@ -70,7 +69,7 @@ export function shadeText(
   const saved = label.trim();
   const color = colorId ? colors.get(colorId) : undefined;
   if (!color) return saved;
-  return colorDisplayName({ ...color, name: saved || color.name });
+  return saved || color.name;
 }
 
 export function colorMap(

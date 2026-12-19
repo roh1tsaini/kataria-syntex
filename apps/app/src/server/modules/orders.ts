@@ -39,7 +39,6 @@ import type {
   JobWorkSendRecord,
   PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
-import { alias } from "drizzle-orm/mysql-core";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   colors,
@@ -93,7 +92,6 @@ async function hydrateOrdersWith(
   ) => Promise<[Lines, Parties]>,
 ): Promise<OrderRecord[]> {
   if (!rows.length) return [];
-  const colorParty = alias(parties, "color_party");
   const missingPartyIds = [
     ...new Set(
       rows.filter((row) => !("partyName" in row)).map((row) => row.partyId),
@@ -105,17 +103,9 @@ async function hydrateOrdersWith(
         line: getTableColumns(orderLines),
         colorId: sql<string | null>`${colors.id}`.as("joined_color_id"),
         colorName: sql<string | null>`${colors.name}`.as("joined_color_name"),
-        colorCode: sql<string | null>`${colors.code}`.as("joined_color_code"),
-        colorPartyId: sql<string | null>`${colors.partyId}`.as(
-          "joined_color_party_id",
-        ),
-        colorPartyName: sql<string | null>`${colorParty.name}`.as(
-          "joined_color_party_name",
-        ),
       })
       .from(orderLines)
       .leftJoin(colors, eq(colors.id, orderLines.colorId))
-      .leftJoin(colorParty, eq(colorParty.id, colors.partyId))
       .where(
         inArray(
           orderLines.orderId,
@@ -143,26 +133,21 @@ async function hydrateOrdersWith(
       partyName:
         ("partyName" in row ? row.partyName : partyMap.get(row.partyId)) ??
         "Unknown party",
-      lines: (linesByOrder.get(row.id) ?? []).map(
-        ({ line, colorName, colorCode, colorPartyId, colorPartyName }) => {
-          return {
-            id: line.id,
-            position: line.position,
-            denier: line.denier,
-            colorId: line.colorId,
-            colorName: colorName ?? null,
-            colorCode: colorCode ?? null,
-            colorPartyId: colorPartyId ?? null,
-            colorPartyName: colorPartyId ? (colorPartyName ?? null) : null,
-            targetKg: line.targetKg,
-            targetCones: line.targetCones,
-            notes: line.notes,
-            status: line.status,
-            statusReason: line.statusReason,
-            statusChangedAt: line.statusChangedAt,
-          };
-        },
-      ),
+      lines: (linesByOrder.get(row.id) ?? []).map(({ line, colorName }) => {
+        return {
+          id: line.id,
+          position: line.position,
+          denier: line.denier,
+          colorId: line.colorId,
+          colorName: colorName ?? null,
+          targetKg: line.targetKg,
+          targetCones: line.targetCones,
+          notes: line.notes,
+          status: line.status,
+          statusReason: line.statusReason,
+          statusChangedAt: line.statusChangedAt,
+        };
+      }),
     }),
   );
 }
@@ -663,7 +648,6 @@ export async function listOrders(db: Database, query: ListQuery) {
     party: sql`lower(${partyName})`,
     number: orders.number,
   }[sort];
-  const colorParty = alias(parties, "search_color_party");
   const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%e %b %Y'), ''))`;
   const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%e %b %Y'), ''))`;
@@ -700,7 +684,6 @@ export async function listOrders(db: Database, query: ListQuery) {
             .select({ id: orderLines.id })
             .from(orderLines)
             .leftJoin(colors, eq(colors.id, orderLines.colorId))
-            .leftJoin(colorParty, eq(colorParty.id, colors.partyId))
             .where(
               and(
                 eq(orderLines.orderId, orders.id),
@@ -709,8 +692,6 @@ export async function listOrders(db: Database, query: ListQuery) {
                   orderLines.denier,
                   orderLines.notes,
                   colors.name,
-                  colors.code,
-                  colorParty.name,
                 ),
               ),
             ),

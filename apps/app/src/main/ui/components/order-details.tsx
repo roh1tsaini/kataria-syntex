@@ -1096,16 +1096,7 @@ export function OrderDetailsPage({
                 <dd>
                   {line.colorId === null
                     ? "Undyed / Raw"
-                    : [
-                        line.colorName,
-                        line.colorCode,
-                        line.colorPartyName &&
-                        line.colorPartyId !== order.partyId
-                          ? line.colorPartyName
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                    : (line.colorName ?? "")}
                 </dd>
               </div>
               <div>

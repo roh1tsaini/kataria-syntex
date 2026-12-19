@@ -6,21 +6,17 @@ import {
   challanSaveSchema,
   challanSeriesSchema,
   challanSeriesSettingsSaveSchema,
-  colorRecipeSaveSchema,
-  colorMasterInputSchema,
   packingBoxWeights,
   packingFieldsSchema,
   packingRecordSchema,
   packingSaveSchema,
   type ChallanRecord,
-  type MasterRecord,
   type PackingRecord,
   type PackingSave,
 } from "@kataria-syntex/shared";
 import {
   buildChallanRecord,
   buildPackingRecord,
-  mergeRecipe,
   RegisterError,
   restoreOperationSnapshot,
   stockAllocation,
@@ -215,6 +211,12 @@ describe("operation register domain helpers", () => {
       rows: [{ ...baseChallanSave().fields.rows[0]!, sourceBatchId: null }],
     };
     expect(challanFieldsSchema.safeParse(validCustom).success).toBe(true);
+
+    const noLot = packingFieldsSchema.parse({
+      ...basePackingSave().fields,
+      lotNo: "  ",
+    });
+    expect(noLot.lotNo).toBe("");
   });
 
   test("buildPackingRecord preserves existing boxes/batchIds and allocates sequence only for new boxes", async () => {
@@ -480,81 +482,6 @@ describe("operation register domain helpers", () => {
       "Restored version 1",
     );
     expect(restoredChallan.revision).toBe(3);
-  });
-
-  test("mergeRecipe appends, updates with optimistic lock check, and validates recipe schema", () => {
-    const color: Extract<MasterRecord, { kind: "color" }> = {
-      id: "color-1",
-      ...colorMasterInputSchema.parse({
-        kind: "color",
-        name: "Royal Blue",
-        code: "RB-01",
-        recipes: [
-          {
-            id: "rec-1",
-            yarnName: "300D",
-            yarnType: "polyester",
-            timeMinutes: 45,
-            temperatureC: 130,
-            liquorRatio: "1:10",
-            bathPh: "5.5",
-            targetBatchKg: 100,
-            steps: "",
-            version: 1,
-            items: [{ name: "Blue R", role: "dye", gramsPerKg: 2 }],
-          },
-        ],
-      }),
-    };
-
-    const parsed = colorRecipeSaveSchema.parse({
-      colorId: "color-1",
-      expectedVersion: 1,
-      shadeName: "Royal Blue",
-      shadeCode: "RB-01",
-      isDark: false,
-      recipe: {
-        id: "rec-1",
-        yarnName: "300D/96",
-        yarnType: "polyester",
-        timeMinutes: 50,
-        temperatureC: 130,
-        liquorRatio: "1:10",
-        bathPh: "5.2",
-        targetBatchKg: 120,
-        steps: "Heat slowly",
-        items: [{ name: "Blue R", role: "dye", gramsPerKg: 2.5 }],
-      },
-    });
-    const merged = mergeRecipe(parsed, color);
-    expect(merged.recipes).toHaveLength(1);
-    expect(merged.recipes[0]!.yarnName).toBe("300D/96");
-
-    const newerColor = { ...color, name: "Updated Blue" };
-    const expectedShade = {
-      shadeName: "Royal Blue",
-      shadeCode: "RB-01",
-      isDark: false,
-    };
-    expect(mergeRecipe({ ...parsed, expectedShade }, newerColor).name).toBe(
-      "Updated Blue",
-    );
-    expect(
-      mergeRecipe({ ...parsed, expectedShade, shadeCode: "NEW" }, color).code,
-    ).toBe("NEW");
-    expect(() =>
-      mergeRecipe({ ...parsed, expectedShade, shadeCode: "NEW" }, newerColor),
-    ).toThrow(RegisterError);
-
-    expect(() =>
-      mergeRecipe({ ...parsed, expectedVersion: 99 }, color),
-    ).toThrow(RegisterError);
-
-    const noLot = packingFieldsSchema.parse({
-      ...basePackingSave().fields,
-      lotNo: "  ",
-    });
-    expect(noLot.lotNo).toBe("");
   });
 
   test("decodes legacy records with defaulted fields and validates series settings", () => {

@@ -1058,7 +1058,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   );
 });
 
-test("party defaults and color choices follow the selected party", async ({
+test("party defaults set the delivery location and color choices sort by name", async ({
   page,
   demoApi,
   isMobile,
@@ -1067,12 +1067,8 @@ test("party defaults and color choices follow the selected party", async ({
     await demoApi.request("/api/masters/party")
   ).json()) as { records: Array<Record<string, unknown>> };
   const selected = parties.records.find((record) => record.id === "demo-owner");
-  const other = parties.records.find(
-    (record) => record.id !== "demo-owner" && record.name !== "In-house",
-  );
   expect(selected).toBeDefined();
-  expect(other).toBeDefined();
-  if (!selected || !other) return;
+  if (!selected) return;
   const update = await demoApi.request("/api/masters/party/demo-owner", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -1089,21 +1085,11 @@ test("party defaults and color choices follow the selected party", async ({
     }),
   });
   expect(update.status).toBe(200);
-  for (const color of [
-    { name: "General test color", partyId: null },
-    { name: "Other test color", partyId: other.id },
-  ]) {
+  for (const name of ["General test color", "Other test color"]) {
     const response = await demoApi.request("/api/masters/color", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "color",
-        ...color,
-        code: "",
-        notes: "",
-        isDark: false,
-        recipes: [],
-      }),
+      body: JSON.stringify({ kind: "color", name }),
     });
     expect(response.status).toBe(201);
   }
@@ -1131,14 +1117,12 @@ test("party defaults and color choices follow the selected party", async ({
   await color.click();
   const options = page.getByRole("option");
   const names = await options.allTextContents();
-  expect(names.findIndex((name) => name.includes("Maroon"))).toBeLessThan(
-    names.findIndex((name) => name.includes("General test color")),
-  );
+  // A color holds only its name, so the picker sorts every color by name.
   expect(
     names.findIndex((name) => name.includes("General test color")),
-  ).toBeLessThan(names.findIndex((name) => name.includes("Other test color")));
-  await expect(options.filter({ hasText: "Other test color" })).toContainText(
-    String(other.name),
+  ).toBeLessThan(names.findIndex((name) => name.includes("Maroon")));
+  expect(names.findIndex((name) => name.includes("Maroon"))).toBeLessThan(
+    names.findIndex((name) => name.includes("Other test color")),
   );
   if (isMobile) {
     // The phone island searches and offers the typed name as an Add row;
@@ -1148,7 +1132,7 @@ test("party defaults and color choices follow the selected party", async ({
       .fill("New linked shade");
     await page.getByRole("option", { name: /New linked shade/ }).click();
     await expect(color).toHaveText("New linked shade");
-    // The shade is already saved against the party; discard the item draft.
+    // The shade is already saved; discard the item draft.
     await colorScope
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
@@ -1159,11 +1143,10 @@ test("party defaults and color choices follow the selected party", async ({
   }
   const colors = (await (
     await demoApi.request("/api/masters/color")
-  ).json()) as { records: Array<{ name: string; partyId: string | null }> };
+  ).json()) as { records: Array<{ name: string }> };
   expect(
-    colors.records.find((record) => record.name === "New linked shade")
-      ?.partyId,
-  ).toBe("demo-owner");
+    colors.records.find((record) => record.name === "New linked shade"),
+  ).toBeDefined();
 });
 
 test("server sorting shows no partial warning banner and bounds loaded batches while scrolling both ways", async ({

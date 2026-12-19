@@ -24,8 +24,7 @@ export const MASTER_LISTS = [
     label: "Color book",
     singular: "color",
     emptyTitle: "No colors yet",
-    description:
-      "Party shades, notes and dye recipes, shared across companies.",
+    description: "Color names, shared across companies.",
   },
   {
     kind: "quality",
@@ -39,7 +38,7 @@ export const MASTER_LISTS = [
     label: "Tare items",
     singular: "tare item",
     emptyTitle: "No tare items yet",
-    description: "Tube, box and bag weights, shared across companies.",
+    description: "Tare item weights, shared across companies.",
   },
 ] as const;
 

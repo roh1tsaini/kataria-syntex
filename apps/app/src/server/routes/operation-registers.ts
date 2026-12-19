@@ -12,10 +12,6 @@ import {
   packingRegisterCriteriaSchema,
   packingSaveSchema,
 } from "@kataria-syntex/shared/packing-challan";
-import {
-  colorRecipeDeleteSchema,
-  colorRecipeSaveSchema,
-} from "@kataria-syntex/shared/color-recipe-save";
 import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type {
@@ -39,7 +35,6 @@ import {
 } from "../lib/stock-operation";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
-import { deleteColorRecipe, saveColorRecipe } from "../modules/color-recipes";
 import {
   changeOperationDeletion,
   getOperationRecordDetail,
@@ -313,20 +308,3 @@ export function operationRegisterRoute(kind: "packing" | "challan") {
   });
   return route;
 }
-
-export const colorRecipesRoute = registerRoute("masters.manage");
-registerSaveLookup(colorRecipesRoute, "masters.manage", "color-recipe.save");
-colorRecipesRoute.post("/", async (c) => {
-  const reference = readStockOperationReference(c.req.raw.headers);
-  const input = await readJson(c.req, colorRecipeSaveSchema);
-  if (!input) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await saveColorRecipe(getDb(c.env), c.get("auth"), input, reference),
-  );
-});
-colorRecipesRoute.delete("/", async (c) => {
-  const input = await readJson(c.req, colorRecipeDeleteSchema);
-  if (!input) return apiError(c, "invalid_request", 400);
-  await deleteColorRecipe(getDb(c.env), c.get("auth"), input);
-  return c.body(null, 204);
-});

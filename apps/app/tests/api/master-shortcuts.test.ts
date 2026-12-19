@@ -225,11 +225,13 @@ describe("master shortcut creation through the full app", () => {
     for (const item of writeReplies([
       reply(),
       reply({ key: "lock:master:quality" }),
-      reply({ id: "existing-quality", name: "2/40" }),
+      reply({ id: "existing-quality", name: "2/40 SPUN" }),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
-    const response = await post("/api/qualities", { name: "2-40" });
+    // The duplicate key trims, collapses spaces and folds case, so this
+    // spelling collides with the stored "2/40 SPUN".
+    const response = await post("/api/qualities", { name: " 2/40  spun " });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "master_name_taken" });
     const lastQuery = String(transport.mock.calls.at(-1)?.[1]?.body ?? "");

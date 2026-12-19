@@ -157,9 +157,10 @@ test("discard confirmation opens as a bottom action sheet on phone and stays cen
   isMobile,
 }) => {
   await page.goto("/color-recipes");
-  await page.getByRole("button", { name: "New recipe" }).click();
-  await page.getByLabel("Shade name").fill("Navy 42");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Add color" }).click();
+  const form = page.locator('[data-work-page="color-recipe-form"]');
+  await form.getByLabel("Color name").fill("Navy 42");
+  await form.getByRole("button", { name: "Close", exact: true }).click();
 
   const sheet = page.getByRole("alertdialog", {
     name: "Discard unsaved changes?",

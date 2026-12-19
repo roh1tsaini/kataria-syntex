@@ -105,10 +105,6 @@ export function demoOrdersApi(data: Data, registers: Operations) {
         id: previous?.id ?? crypto.randomUUID(),
         position,
         colorName: shade?.name ?? null,
-        colorCode: shade?.code ?? null,
-        colorPartyId: shade?.partyId ?? null,
-        colorPartyName:
-          data.parties.find((p) => p.id === shade?.partyId)?.name ?? null,
         status: previous?.status ?? "open",
         statusReason: previous?.statusReason ?? null,
         statusChangedAt: previous?.statusChangedAt ?? null,
@@ -440,13 +436,7 @@ export function demoOrdersApi(data: Data, registers: Operations) {
       statusWords[o.status] ?? "",
       `${o.date} ${fmtDay(o.date)}`,
       o.dueDate ? `${o.dueDate} ${fmtDay(o.dueDate)}` : "",
-      ...o.lines.flatMap((l) => [
-        l.denier,
-        l.colorName ?? "",
-        l.colorCode ?? "",
-        l.colorPartyName ?? "",
-        l.notes ?? "",
-      ]),
+      ...o.lines.flatMap((l) => [l.denier, l.colorName ?? "", l.notes ?? ""]),
     ];
     let matching = orders
       .filter((r) => !r.deletedAt && r.order.companyId === company)

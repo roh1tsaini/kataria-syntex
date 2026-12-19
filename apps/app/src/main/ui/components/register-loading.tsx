@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
+import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import { Button } from "@/ui/components/ui/button";
 import { Skeleton } from "@/ui/components/motion";
 import {
@@ -14,6 +15,7 @@ export type RegisterKind =
   | "orders"
   | "overview"
   | "masters"
+  | "mastersSimple"
   | "colorRecipes"
   | "recycle"
   | "packing"
@@ -28,7 +30,8 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   orders: ["Party / order", "Items / targets", "Dates", "Status", "Actions"],
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   masters: ["Name", "Details", "Actions"],
-  colorRecipes: ["Color / shade", "Party", "Saved recipes", "Actions"],
+  mastersSimple: ["Name", "Actions"],
+  colorRecipes: ["Color name", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
   packing: ["Lot / Shade", "Date", "Boxes / Cones", "Net kg", "Actions"],
   challan: [
@@ -68,6 +71,31 @@ function numericClass(column: string) {
 
 /** Every kind, for the reverse lookup below. */
 const REGISTER_KINDS = Object.keys(COLUMNS) as RegisterKind[];
+
+/**
+ * How one masters list paints its rows, read by the loaded page and by every
+ * skeleton that stands for it so the two never drift. A list whose records
+ * hold no facts (color, quality) paints no Details column on the wide table
+ * and no details line on the phone card, so its skeleton kind is
+ * `mastersSimple`. A simple list (color, quality, tare_item) leads its phone
+ * card with the name beside the three-dot menu on the title row; company and
+ * party keep the shared footer under their details line.
+ */
+export function masterListRowLayout(kind: MasterKind): {
+  /** The wide table keeps a Details column and the phone card a details line. */
+  hasDetails: boolean;
+  /** The phone card leads with its name beside the three-dot menu. */
+  titleRowMenu: boolean;
+  /** The skeleton kind whose columns match the list's wide table. */
+  skeletonKind: RegisterKind;
+} {
+  const hasDetails = kind !== "color" && kind !== "quality";
+  return {
+    hasDetails,
+    titleRowMenu: kind !== "company" && kind !== "party",
+    skeletonKind: hasDetails ? "masters" : "mastersSimple",
+  };
+}
 
 /**
  * The widths a register's loaded table painted for its columns, keyed by the
@@ -167,6 +195,8 @@ export function RegisterRowsSkeleton({
   rows = 4,
   label = "Loading records…",
   boardColumns,
+  cardMenu = "footer",
+  cardDetails = true,
 }: {
   kind: RegisterKind;
   view?: "list" | "board";
@@ -178,6 +208,19 @@ export function RegisterRowsSkeleton({
    * per-kind default.
    */
   boardColumns?: number;
+  /**
+   * Where the phone card skeleton puts its three-dot trigger: the shared
+   * footer row under the details line (default), or the title row beside the
+   * name, matching a loaded simple card that leads with its name next to the
+   * menu.
+   */
+  cardMenu?: "footer" | "title";
+  /**
+   * Whether the phone card skeleton keeps its details line. A list whose
+   * records hold no facts paints no details line, so its skeleton drops the
+   * bar too and the swap never changes the card's height.
+   */
+  cardDetails?: boolean;
 }) {
   const phone = useFormFactor();
   const columns = COLUMNS[kind];
@@ -210,38 +253,64 @@ export function RegisterRowsSkeleton({
         />
       ) : phone ? (
         <div aria-hidden>
-          {Array.from({ length: rows }, (_, row) => (
-            <div key={row} className="receipt-card register-loading-card">
-              <RegisterCardHeader
-                quantity={
-                  hasWeight ? (
-                    <>
-                      <Skeleton className="ml-auto h-[1lh] w-20 max-w-full" />
-                      <Skeleton className="receipt-weight-stock h-[1lh] w-28 max-w-full" />
-                    </>
-                  ) : undefined
-                }
-              >
-                <Skeleton className="receipt-title h-[1lh] w-40 max-w-full" />
-              </RegisterCardHeader>
-              <div className="receipt-details">
-                <div className="flex h-[1lh] items-center">
-                  <Skeleton className="h-2.5 w-2/3" />
+          {Array.from({ length: rows }, (_, row) =>
+            cardMenu === "title" ? (
+              /* A simple loaded card leads with its name beside the menu on
+                 the title row, so the skeleton wears the same head row. */
+              <div key={row} className="receipt-card register-loading-card">
+                <div className="receipt-card-head">
+                  <div className="receipt-card-head-text">
+                    <Skeleton className="receipt-title h-[1lh] w-40 max-w-full" />
+                    {cardDetails && (
+                      <div className="receipt-details">
+                        <div className="flex h-[1lh] items-center">
+                          <Skeleton className="h-2.5 w-2/3" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="receipt-card-head-actions">
+                    {/* The head holds its one three-dot trigger, disabled, so
+                        the row keeps the loaded width. */}
+                    <LoadingMoreButton />
+                  </div>
                 </div>
               </div>
-              <RegisterCardActions
-                status={
-                  kind === "orders" ? (
-                    <Skeleton className="h-5 w-16" />
-                  ) : undefined
-                }
-              >
-                {/* The card foot holds its one three-dot trigger, disabled,
-                    so the footer keeps the loaded width. */}
-                <LoadingMoreButton />
-              </RegisterCardActions>
-            </div>
-          ))}
+            ) : (
+              <div key={row} className="receipt-card register-loading-card">
+                <RegisterCardHeader
+                  quantity={
+                    hasWeight ? (
+                      <>
+                        <Skeleton className="ml-auto h-[1lh] w-20 max-w-full" />
+                        <Skeleton className="receipt-weight-stock h-[1lh] w-28 max-w-full" />
+                      </>
+                    ) : undefined
+                  }
+                >
+                  <Skeleton className="receipt-title h-[1lh] w-40 max-w-full" />
+                </RegisterCardHeader>
+                {cardDetails && (
+                  <div className="receipt-details">
+                    <div className="flex h-[1lh] items-center">
+                      <Skeleton className="h-2.5 w-2/3" />
+                    </div>
+                  </div>
+                )}
+                <RegisterCardActions
+                  status={
+                    kind === "orders" ? (
+                      <Skeleton className="h-5 w-16" />
+                    ) : undefined
+                  }
+                >
+                  {/* The card foot holds its one three-dot trigger, disabled,
+                      so the footer keeps the loaded width. */}
+                  <LoadingMoreButton />
+                </RegisterCardActions>
+              </div>
+            ),
+          )}
         </div>
       ) : (
         <div ref={tableScrollRef} className="register-table-scroll" aria-hidden>

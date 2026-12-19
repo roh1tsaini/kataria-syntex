@@ -241,7 +241,6 @@ describe("demo orders", () => {
       "LineNeedle",
       created.partyName,
       created.lines[1]?.colorName,
-      created.lines[1]?.colorCode,
     ]) {
       if (!q) continue;
       const page = orderPageSchema.parse(

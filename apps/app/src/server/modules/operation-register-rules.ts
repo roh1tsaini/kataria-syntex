@@ -1,6 +1,4 @@
 import type { ApiCode } from "@kataria-syntex/shared/errors";
-import { colorMasterInputSchema } from "@kataria-syntex/shared/masters";
-import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   challanRecordSchema,
@@ -23,11 +21,7 @@ import type {
   PackingRecord,
   PackingSave,
 } from "@kataria-syntex/shared/packing-challan";
-import type { ColorRecipeSave } from "@kataria-syntex/shared/color-recipe-save";
 import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
-
-type Color = Extract<MasterRecord, { kind: "color" }>;
-type ColorFields = Extract<MasterInput, { kind: "color" }>;
 
 export class RegisterError extends Error {
   constructor(
@@ -351,53 +345,4 @@ export function restoreOperationSnapshot(
     };
   }
   throw new RegisterError("invalid_request", 400);
-}
-
-export function mergeRecipe(
-  input: ColorRecipeSave,
-  color: Color | null,
-): ColorFields {
-  const old = color?.recipes.find((recipe) => recipe.id === input.recipe.id);
-  if ((old?.version ?? null) !== input.expectedVersion) {
-    throw new RegisterError("operation_revision_changed");
-  }
-  const recipes = old
-    ? (color?.recipes ?? []).map((recipe) =>
-        recipe.id === old.id ? input.recipe : recipe,
-      )
-    : [...(color?.recipes ?? []), input.recipe];
-  if (recipes.length > 50)
-    throw new RegisterError("operation_recipe_limit", 400);
-  const shade = color ? mergeRecipeShade(input, color) : input;
-  return colorMasterInputSchema.parse({
-    ...color,
-    kind: "color",
-    name: shade.shadeName,
-    code: shade.shadeCode,
-    isDark: shade.isDark,
-    recipes,
-  });
-}
-
-type RecipeShade = NonNullable<ColorRecipeSave["expectedShade"]>;
-
-function sameShade(a: RecipeShade, b: RecipeShade) {
-  return (
-    a.shadeName === b.shadeName &&
-    a.shadeCode === b.shadeCode &&
-    a.isDark === b.isDark
-  );
-}
-
-function mergeRecipeShade(input: ColorRecipeSave, color: Color): RecipeShade {
-  const current = {
-    shadeName: color.name,
-    shadeCode: color.code,
-    isDark: color.isDark,
-  };
-  if (sameShade(input, current)) return current;
-  const expected = input.expectedShade;
-  if (expected && sameShade(input, expected)) return current;
-  if (expected && sameShade(current, expected)) return input;
-  throw new RegisterError("operation_revision_changed");
 }

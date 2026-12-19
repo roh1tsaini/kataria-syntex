@@ -1733,7 +1733,10 @@ describe("planner entry point", () => {
         root: REPO_ROOT,
         git,
         fetchImpl: async () =>
-          new Response(JSON.stringify({ version: "0.71" }), { status: 200 }),
+          new Response(
+            JSON.stringify({ version: readAppManifest(REPO_ROOT).version }),
+            { status: 200 },
+          ),
         log: (message) => {
           logs.push(message);
         },

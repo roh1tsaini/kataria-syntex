@@ -87,7 +87,7 @@ export const SECTIONS: NavSection[] = [
         to: "/color-recipes",
         label: "Color recipes",
         icon: FlaskConical,
-        description: "Shade recipes, bath settings and batch scaling",
+        description: "Saved color names.",
         permissions: ["stock.view", "masters.manage"],
       },
     ],

@@ -18,7 +18,6 @@ import { toIso } from "../lib/datetime";
 import { appendVersion, HistoryError, historyCutoff } from "../lib/history";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import { changeOperationDeletion } from "../modules/operation-records";
-import { restoreColorRecipe } from "../modules/color-recipes";
 import { RegisterError } from "../modules/operation-register-rules";
 import { hydrateOrders } from "../modules/orders";
 import { listRecycleBinPage } from "../modules/recycle-bin";
@@ -62,7 +61,6 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
     (entity !== "order" &&
       entity !== "packing" &&
       entity !== "challan" &&
-      entity !== "color_recipe" &&
       entity !== "job_work_send" &&
       entity !== "job_work_receive") ||
     id.length === 0 ||
@@ -82,10 +80,6 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
     entity === "job_work_receive"
   ) {
     await changeOperationDeletion(db, c.get("auth"), entity, id, null);
-    return c.json({ status: "restored" });
-  }
-  if (entity === "color_recipe") {
-    await restoreColorRecipe(db, c.get("auth"), id);
     return c.json({ status: "restored" });
   }
   await businessTransaction(

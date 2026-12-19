@@ -80,7 +80,6 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   order: "Order",
   packing: "Packing",
   challan: "Challan",
-  color_recipe: "Color recipe",
   job_work_send: "Job work send",
   job_work_receive: "Job work receive",
 };
@@ -457,13 +456,6 @@ export function RecycleBinPage() {
         await appQueryClient.invalidateQueries({
           queryKey: recycleBinKeys.all,
         });
-        if (item.entity === "color_recipe") {
-          void Promise.all([
-            appQueryClient.invalidateQueries({ queryKey: ["master-list"] }),
-            appQueryClient.invalidateQueries({ queryKey: ["master-register"] }),
-            appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
-          ]).catch(() => undefined);
-        }
         if (
           item.entity === "packing" ||
           item.entity === "challan" ||

@@ -88,7 +88,6 @@ export function createDemoApi() {
     null;
   const operations = demoOperationRegisters(
     data,
-    masters.save,
     (id) => findOrder?.(id) ?? null,
   );
   const orders = demoOrdersApi(data, operations);

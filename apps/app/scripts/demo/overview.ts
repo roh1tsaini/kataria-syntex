@@ -179,7 +179,6 @@ export function demoOverviewApi({
                 line.denier,
                 line.notes ?? "",
                 line.colorName ?? "",
-                line.colorCode ?? "",
               ]),
             ].join(" "),
             words,
